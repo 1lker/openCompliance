@@ -28,8 +28,14 @@
     "audit_request_message": "C’è un nuovo messaggio sulla richiesta di audit {{title}}",
     "audit_completed": "L’auditor ha completato l’audit {{title}}",
     "trust_center_proof_expiring": "{{title}} è valido fino al {{date}}. Dopo, il suo Trust Center mostra solo il nome del framework, senza «Conforme».",
+    "backup_overdue": "Nessun backup notturno è stato completato dal {{date}}",
     "trust_center_proof_expired": "{{title}} era valido fino al {{date}}. Il suo Trust Center ora mostra solo il nome del framework, senza «Conforme».",
-    "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}"
+    "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}",
+    "returned_for_changes": "{{title}} le è stato rinviato per modifiche",
+    "retest_ready": "La correzione è verificata, può ripetere il test: {{title}}"
+  },
+  "consequence": {
+    "backup_overdue": "Sul server, «docker compose logs backup» ne mostra il motivo."
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",

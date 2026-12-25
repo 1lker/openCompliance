@@ -12,12 +12,11 @@ import { buildFrameworkOptions, useFrameworkReferenceLabels } from "../internal-
 import { sameAccess, sessionScopeKey } from "../shared/access";
 import { isRecord } from "../shared/decoders";
 import { createRequestId } from "../shared/requestId";
-import { useIsNarrow } from "../ui/breakpoints";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
-  ActionLink, DividerRows, FormRow, InlineRow, Page, PageFailure, RowSection, RowSections, TimelineEntry,
+  ActionLink, FormRow, InlineRow, Page, PageFailure, RowSection, RowSections, Timeline, TimelineEntry,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
@@ -64,7 +63,6 @@ export function AuditProgramme({ access, toolbar }: {
   toolbar: ReactNode;
 }) {
   const { t } = useTranslation();
-  const narrow = useIsNarrow();
   const toast = useActionToast();
   const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "audit-programme");
   const [editor, setEditor] = useState<Editor>();
@@ -142,7 +140,7 @@ export function AuditProgramme({ access, toolbar }: {
           {Array.from(byStartYear(query.data), ([year, plans]) => (
             <RowSection key={year} label={year} count={plans.length}
               isOpen={groupOpen(year)} onOpenChange={(open) => toggleGroup(year, open)}>
-              <DividerRows as="ol" aria-label={year}>
+              <Timeline aria-label={year}>
                 {plans.map((plan) => {
                   const actions = (
                     <InlineRow>
@@ -157,18 +155,15 @@ export function AuditProgramme({ access, toolbar }: {
                   return (
                     <TimelineEntry
                       key={plan.id}
+                      icon="oc:factDate"
                       title={plan.scope}
-                      meta={[
-                        <><DateText value={plan.targetStart} /> – <DateText value={plan.targetEnd} /></>,
-                        formatCode(plan.framework), plan.auditType,
-                      ]}
-                      actions={narrow ? undefined : actions}
-                    >
-                      {narrow && actions}
-                    </TimelineEntry>
+                      at={<><DateText value={plan.targetStart} /> – <DateText value={plan.targetEnd} /></>}
+                      by={[formatCode(plan.framework), plan.auditType]}
+                      actions={actions}
+                    />
                   );
                 })}
-              </DividerRows>
+              </Timeline>
             </RowSection>
           ))}
         </RowSections>

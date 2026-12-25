@@ -1,5 +1,6 @@
 import { workspaceHref } from "../routes/paths";
-import type { MigrationCounts, SourcePlatform } from "./transport";
+import type { BarSegment } from "../ui/SegmentedBar";
+import type { MigrationCounts, MigrationFindingCategory, SourcePlatform } from "./transport";
 
 export type MigrationLimitSettings = {
   documentStorageAvailable: boolean;
@@ -205,6 +206,19 @@ export function totalPreserved(counts: MigrationCounts): number {
 export function totalUnresolved(counts: MigrationCounts): number {
   return counts.missingLinks + counts.unsupportedItems + counts.outsidePeriodEvidence + counts.provenanceOnlyItems;
 }
+
+/** The groups of unresolved items, in the order of the preview, each with the count the import keeps for it. */
+export const UNRESOLVED_GROUPS = [
+  { key: "missingLinks", categories: ["missing_link"], label: "migrations.missingLinks", variant: "warning" },
+  { key: "unsupportedItems", categories: ["unsupported_field", "unsupported_entity", "validation_rejected"], label: "migrations.unsupported", variant: "accent-soft" },
+  { key: "outsidePeriodEvidence", categories: ["outside_period"], label: "migrations.outside", variant: "info" },
+  { key: "provenanceOnlyItems", categories: ["no_inferred_pass"], label: "migrations.provenance", variant: "neutral" },
+] as const satisfies readonly {
+  key: keyof MigrationCounts;
+  categories: readonly MigrationFindingCategory[];
+  label: string;
+  variant: BarSegment["variant"];
+}[];
 
 /** Links a migrated Open Compliance target record to its native screen when one exists. */
 export function targetRecordHref(targetEntityType: string, targetId: string): string | undefined {

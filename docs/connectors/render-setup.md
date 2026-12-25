@@ -113,8 +113,8 @@ key file, and set `OPEN_COMPLIANCE_RENDER_ORG_ID`):
 1. **Connect (`POST /api/connectors/render/connect`)** — Supply optional `ownerId`, optional
    `plan` (`hobby`, `pro`, `scale`, `enterprise`, `unknown`), optional `orgId` (e.g.
    `{ "ownerId": "...", "plan": "...", "orgId": "org-..." }` when `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`
-   is configured), and optional rule `parameters` (raw credentials are never accepted in the request body). Open Compliance reads the workspace
-   key from `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` (and optional organization audit key from
+   is configured), and optional rule `parameters` (never the keys themselves). Open Compliance reads the workspace
+   key saved in the form or in `OPEN_COMPLIANCE_RENDER_TOKEN_FILE` (and optional organization audit key from
    `OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE`), verifies them against Render, seals them at
    rest in `render_connections`, reconnects the connector inventory, and records `render_connected`.
 2. **Verify (`POST /api/connectors/render/verify`)** — Re-verifies the sealed key(s) against

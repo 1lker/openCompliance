@@ -1,3 +1,4 @@
+import type { TimelineEntryProps } from "../ui/layout";
 import { dateLabel, translate } from "../i18n/securityOperations";
 import { formatNumber } from "../i18n";
 import { parseInstant } from "../ui/format";
@@ -150,6 +151,34 @@ export const historyKindLabels: Record<string, string> = {
 
 export function historyKindLabel(kind: string): string {
   return Object.hasOwn(historyKindLabels, kind) ? historyKindLabels[kind]! : translate("vulnerabilities.recordedChange");
+}
+
+type HistorySign = Pick<TimelineEntryProps, "icon" | "tone">;
+
+/** The sign of each event on a vulnerability's history. An accepted risk or a false positive is not a fix, so it stays grey. */
+const HISTORY_KIND_SIGNS: Record<string, HistorySign> = {
+  created: { icon: "oc:findings" },
+  updated: { icon: "oc:draft" },
+  fixed: { icon: "oc:statusOn", tone: "success" },
+  reopened: { icon: "oc:withdrawn", tone: "warning" },
+  acceptance_proposed: { icon: "oc:proposed" },
+  acceptance_approved: { icon: "oc:approved" },
+  acceptance_rejected: { icon: "oc:revoked", tone: "error" },
+  acceptance_expired: { icon: "oc:factDate", tone: "warning" },
+  false_positive_proposed: { icon: "oc:proposed" },
+  false_positive_confirmed: { icon: "oc:approved" },
+  false_positive_rejected: { icon: "oc:revoked", tone: "error" },
+  imported_created: { icon: "oc:findings" },
+  imported_updated: { icon: "oc:draft" },
+  imported_closed_fixed: { icon: "oc:statusOn", tone: "success" },
+  upstream_ignored: { icon: "oc:dismissed" },
+  upstream_unignored: { icon: "oc:withdrawn" },
+  reviewer_selected: { icon: "oc:personalLink" },
+  reviewer_unselected: { icon: "oc:personalLink" },
+};
+
+export function historyKindSign(kind: string): HistorySign {
+  return Object.hasOwn(HISTORY_KIND_SIGNS, kind) ? HISTORY_KIND_SIGNS[kind]! : { icon: "oc:active" };
 }
 
 export function formatCvssScore(value: number): string {

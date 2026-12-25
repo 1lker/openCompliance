@@ -25,7 +25,7 @@ use zeroize::Zeroize;
 use super::rules::{
     Administrator, BitlockerVolume, DirectoryInsightsPremium, DirectoryInsightsStatus,
     DiskEncryptionVolume, ManagedSystem, MfaEnrollment, Organization, SourceError, SystemFde,
-    SystemUser, UserMfa,
+    SystemProtection, SystemUser, UserMfa,
 };
 use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
@@ -81,6 +81,21 @@ pub(crate) const DISK_ENCRYPTION_SORT: &str = "system_id,name,uuid";
 /// `style: form, explode: false`), matching the composite volume identity
 /// `(system_id, device_id, drive_letter, persistent_volume_id)`.
 pub(crate) const BITLOCKER_SORT: &str = "system_id,device_id,drive_letter,persistent_volume_id";
+
+/// System Insights table of the disk encryption of Macs and Linux computers, one row per volume.
+const DISK_ENCRYPTION_PATH: &str = "api/v2/systeminsights/disk_encryption";
+
+/// System Insights table of BitLocker on Windows computers, one row per volume.
+const BITLOCKER_PATH: &str = "api/v2/systeminsights/bitlocker_info";
+
+/// System Insights table of the macOS application firewall, one row per Mac.
+pub(crate) const ALF_PATH: &str = "api/v2/systeminsights/alf";
+
+/// System Insights table of Windows Security Center, one row per Windows computer.
+pub(crate) const SECURITY_CENTER_PATH: &str = "api/v2/systeminsights/windows_security_center";
+
+/// Deterministic sort for the System Insights tables that hold one row per computer.
+pub(crate) const SYSTEM_SORT: &str = "system_id";
 
 /// Retention window documented by JumpCloud's Directory Insights 1.0 OpenAPI spec
 /// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`, Data Retention:
@@ -155,6 +170,23 @@ pub(crate) fn valid_jumpcloud_id(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+/// Adds the rows of `page` whose key was not seen yet and says how many there were.
+fn add_new<R, K: Ord, V>(
+    page: Vec<R>,
+    parse: impl Fn(R) -> Option<(K, V)>,
+    seen: &mut BTreeSet<K>,
+    items: &mut Vec<V>,
+) -> Result<usize, SourceError> {
+    let before = items.len();
+    for raw in page {
+        let (key, item) = parse(raw).ok_or(SourceError::InvalidResponse)?;
+        if seen.insert(key) {
+            items.push(item);
+        }
+    }
+    Ok(items.len() - before)
 }
 
 /// Result of a paginated listing: items read before stopping, plus any error.
@@ -452,6 +484,50 @@ struct RawDiskEncryptionRow {
     uuid: Option<String>,
     #[serde(default)]
     collection_time: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawAlfRow {
+    #[serde(default)]
+    system_id: Option<String>,
+    #[serde(default)]
+    global_state: Option<i64>,
+    #[serde(default)]
+    collection_time: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawSecurityCenterRow {
+    #[serde(default)]
+    system_id: Option<String>,
+    #[serde(default)]
+    firewall: Option<String>,
+    #[serde(default)]
+    antivirus: Option<String>,
+    #[serde(default)]
+    collection_time: Option<String>,
+}
+
+/// Whether osquery's `alf.global_state` says the macOS application firewall is on: 0 is off, 1 on
+/// with exceptions, 2 on for all incoming connections. Any other value says nothing.
+/// Source: <https://osquery.io/schema/current/#alf>
+fn alf_firewall_on(global_state: i64) -> Option<bool> {
+    match global_state {
+        0 => Some(false),
+        1 | 2 => Some(true),
+        _ => None,
+    }
+}
+
+/// Whether osquery's `windows_security_center` says a kind of protection is healthy. `Good` is on;
+/// `Poor` and `Snoozed` leave the computer unprotected; `Not Monitored` and `Error` say nothing.
+/// Source: <https://osquery.io/schema/current/#windows_security_center>
+fn security_center_on(health: &str) -> Option<bool> {
+    match health.trim().to_ascii_lowercase().as_str() {
+        "good" => Some(true),
+        "poor" | "snoozed" => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Deserialize)]
@@ -1282,86 +1358,27 @@ impl JumpCloud {
     }
 
     /// Lists System Insights disk encryption rows for macOS and Linux
-    /// (`GET /api/v2/systeminsights/disk_encryption`, scope `systeminsights.readonly`; returns a
-    /// raw JSON array, documented max `limit = 10000`). Sends `x-org-id` when configured for MSP
-    /// tenants and deduplicates multi-volume systems by `(system_id, name, uuid)`.
-    /// Classifies HTTP 402 as [`SourceError::PaymentRequired`] (never missing scope).
+    /// (`GET /api/v2/systeminsights/disk_encryption`), deduplicating multi-volume systems by
+    /// `(system_id, name, uuid)`.
     pub(crate) async fn list_system_insights_disk_encryption(
         &self,
         api_key: &ApiKey,
         org_header: Option<&str>,
         deadline: Instant,
     ) -> Listing<DiskEncryptionVolume> {
-        let mut items = Vec::new();
-        let mut seen = BTreeSet::new();
-        let mut skip: usize = 0;
-        loop {
-            if Instant::now() >= deadline {
-                return Listing {
-                    items,
-                    error: Some(if skip > 0 {
-                        SourceError::PaginationGap
-                    } else {
-                        SourceError::Unavailable
-                    }),
-                };
-            }
-            let Ok(mut url) = self
-                .api_origin
-                .join("api/v2/systeminsights/disk_encryption")
-            else {
-                return Listing {
-                    items,
-                    error: Some(SourceError::Unavailable),
-                };
-            };
-            url.set_query(Some(&format!(
-                "limit={}&skip={skip}&sort={DISK_ENCRYPTION_SORT}",
-                self.system_insights_page_limit
-            )));
-            let page: Vec<RawDiskEncryptionRow> = match self
-                .get_with_retry(url, api_key, org_header, deadline)
-                .await
-            {
-                Ok(page) => page,
-                Err(error) => {
-                    let error = if skip > 0
-                        && !matches!(
-                            error,
-                            SourceError::Authentication
-                                | SourceError::ScopeDenied
-                                | SourceError::PaymentRequired
-                                | SourceError::RateLimited
-                                | SourceError::ResponseTooLarge
-                        ) {
-                        SourceError::PaginationGap
-                    } else {
-                        error
-                    };
-                    return Listing {
-                        items,
-                        error: Some(error),
-                    };
-                }
-            };
-            let count = page.len();
-            let mut added = 0_usize;
-            for raw in page {
-                let Some(system_id) = raw.system_id.filter(|id| valid_jumpcloud_id(id)) else {
-                    return Listing {
-                        items,
-                        error: Some(if skip > 0 {
-                            SourceError::PaginationGap
-                        } else {
-                            SourceError::InvalidResponse
-                        }),
-                    };
-                };
+        self.list_volumes(
+            DISK_ENCRYPTION_PATH,
+            DISK_ENCRYPTION_SORT,
+            api_key,
+            org_header,
+            deadline,
+            |raw: RawDiskEncryptionRow| {
+                let system_id = raw.system_id.filter(|id| valid_jumpcloud_id(id))?;
                 let name = trimmed(raw.name);
                 let uuid = trimmed(raw.uuid);
-                let key = (system_id.clone(), name.clone(), uuid.clone());
-                if seen.insert(key) {
-                    items.push(DiskEncryptionVolume {
+                Some((
+                    (system_id.clone(), name.clone(), uuid.clone()),
+                    DiskEncryptionVolume {
                         system_id,
                         encrypted: raw.encrypted,
                         encryption_status: trimmed(raw.encryption_status),
@@ -1369,114 +1386,41 @@ impl JumpCloud {
                         volume_type: trimmed(raw.volume_type),
                         uuid,
                         collection_time: trimmed(raw.collection_time),
-                    });
-                    added += 1;
-                }
-            }
-            if count < self.system_insights_page_limit {
-                return Listing { items, error: None };
-            }
-            if added == 0 {
-                return Listing {
-                    items,
-                    error: Some(SourceError::PaginationGap),
-                };
-            }
-            let Some(next_skip) = skip.checked_add(count) else {
-                return Listing {
-                    items,
-                    error: Some(SourceError::PaginationGap),
-                };
-            };
-            skip = next_skip;
-        }
+                    },
+                ))
+            },
+        )
+        .await
     }
 
     /// Lists System Insights BitLocker rows for Windows
-    /// (`GET /api/v2/systeminsights/bitlocker_info`, scope `systeminsights.readonly`; returns a
-    /// raw JSON array, documented max `limit = 10000`). Sends `x-org-id` when configured for MSP
-    /// tenants and deduplicates multi-volume systems by
+    /// (`GET /api/v2/systeminsights/bitlocker_info`), deduplicating multi-volume systems by
     /// `(system_id, device_id, drive_letter, persistent_volume_id)`.
-    /// Classifies HTTP 402 as [`SourceError::PaymentRequired`] (never missing scope).
     pub(crate) async fn list_system_insights_bitlocker(
         &self,
         api_key: &ApiKey,
         org_header: Option<&str>,
         deadline: Instant,
     ) -> Listing<BitlockerVolume> {
-        let mut items = Vec::new();
-        let mut seen = BTreeSet::new();
-        let mut skip: usize = 0;
-        loop {
-            if Instant::now() >= deadline {
-                return Listing {
-                    items,
-                    error: Some(if skip > 0 {
-                        SourceError::PaginationGap
-                    } else {
-                        SourceError::Unavailable
-                    }),
-                };
-            }
-            let Ok(mut url) = self.api_origin.join("api/v2/systeminsights/bitlocker_info") else {
-                return Listing {
-                    items,
-                    error: Some(SourceError::Unavailable),
-                };
-            };
-            url.set_query(Some(&format!(
-                "limit={}&skip={skip}&sort={BITLOCKER_SORT}",
-                self.system_insights_page_limit
-            )));
-            let page: Vec<RawBitlockerRow> = match self
-                .get_with_retry(url, api_key, org_header, deadline)
-                .await
-            {
-                Ok(page) => page,
-                Err(error) => {
-                    let error = if skip > 0
-                        && !matches!(
-                            error,
-                            SourceError::Authentication
-                                | SourceError::ScopeDenied
-                                | SourceError::PaymentRequired
-                                | SourceError::RateLimited
-                                | SourceError::ResponseTooLarge
-                        ) {
-                        SourceError::PaginationGap
-                    } else {
-                        error
-                    };
-                    return Listing {
-                        items,
-                        error: Some(error),
-                    };
-                }
-            };
-            let count = page.len();
-            let mut added = 0_usize;
-            for raw in page {
-                let Some(system_id) = raw.system_id.filter(|id| valid_jumpcloud_id(id)) else {
-                    return Listing {
-                        items,
-                        error: Some(if skip > 0 {
-                            SourceError::PaginationGap
-                        } else {
-                            SourceError::InvalidResponse
-                        }),
-                    };
-                };
+        self.list_volumes(
+            BITLOCKER_PATH,
+            BITLOCKER_SORT,
+            api_key,
+            org_header,
+            deadline,
+            |raw: RawBitlockerRow| {
+                let system_id = raw.system_id.filter(|id| valid_jumpcloud_id(id))?;
                 let device_id = trimmed(raw.device_id);
                 let drive_letter = trimmed(raw.drive_letter);
                 let persistent_volume_id = trimmed(raw.persistent_volume_id);
-                let key = (
-                    system_id.clone(),
-                    device_id.clone(),
-                    drive_letter.clone(),
-                    persistent_volume_id.clone(),
-                );
-                if seen.insert(key) {
-                    items.push(BitlockerVolume {
+                Some((
+                    (
+                        system_id.clone(),
+                        device_id.clone(),
+                        drive_letter.clone(),
+                        persistent_volume_id.clone(),
+                    ),
+                    BitlockerVolume {
                         system_id,
                         device_id,
                         persistent_volume_id,
@@ -1486,26 +1430,220 @@ impl JumpCloud {
                         percentage_encrypted: raw.percentage_encrypted,
                         encryption_method: trimmed(raw.encryption_method),
                         collection_time: trimmed(raw.collection_time),
-                    });
-                    added += 1;
-                }
-            }
+                    },
+                ))
+            },
+        )
+        .await
+    }
+
+    /// Reads a System Insights volume table (scope `systeminsights.readonly`; a raw JSON array,
+    /// documented max `limit = 10000`), page by page. `parse` gives a row's key and volume, or
+    /// `None` for a row without a valid system. HTTP 402 is [`SourceError::PaymentRequired`],
+    /// never a missing scope.
+    ///
+    /// The table states no total. A computer removed while the pages were read moved rows not read
+    /// yet onto an earlier page, so the pages before the last are read once more: a volume that is
+    /// new there was missed. It is judged too, and the list ends as a pagination gap.
+    async fn list_volumes<R: DeserializeOwned, K: Ord, V>(
+        &self,
+        path: &str,
+        sort: &str,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        deadline: Instant,
+        parse: impl Fn(R) -> Option<(K, V)>,
+    ) -> Listing<V> {
+        let mut items = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut starts = Vec::new();
+        let mut skip: usize = 0;
+        let error = loop {
+            let page: Vec<R> = match self
+                .volumes_page(path, sort, skip, api_key, org_header, deadline)
+                .await
+            {
+                Ok(page) => page,
+                Err(error) => break error,
+            };
+            let count = page.len();
+            let added = match add_new(page, &parse, &mut seen, &mut items) {
+                Ok(added) => added,
+                Err(_) if skip > 0 => break SourceError::PaginationGap,
+                Err(error) => break error,
+            };
             if count < self.system_insights_page_limit {
-                return Listing { items, error: None };
+                let mut missed = 0;
+                for start in starts {
+                    let again = self
+                        .volumes_page(path, sort, start, api_key, org_header, deadline)
+                        .await
+                        .and_then(|page| add_new(page, &parse, &mut seen, &mut items));
+                    match again {
+                        Ok(added) => missed += added,
+                        Err(_) => missed += 1,
+                    }
+                }
+                return Listing {
+                    items,
+                    error: (missed > 0).then_some(SourceError::PaginationGap),
+                };
             }
             if added == 0 {
-                return Listing {
-                    items,
-                    error: Some(SourceError::PaginationGap),
-                };
+                break SourceError::PaginationGap;
             }
+            starts.push(skip);
             let Some(next_skip) = skip.checked_add(count) else {
-                return Listing {
-                    items,
-                    error: Some(SourceError::PaginationGap),
-                };
+                break SourceError::PaginationGap;
             };
             skip = next_skip;
+        };
+        Listing {
+            items,
+            error: Some(error),
         }
+    }
+
+    /// One page of a System Insights volume table. A later page that fails for a reason of its own
+    /// is a pagination gap.
+    async fn volumes_page<R: DeserializeOwned>(
+        &self,
+        path: &str,
+        sort: &str,
+        skip: usize,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        deadline: Instant,
+    ) -> Result<Vec<R>, SourceError> {
+        let later = |error: SourceError| {
+            if skip > 0
+                && !matches!(
+                    error,
+                    SourceError::Authentication
+                        | SourceError::ScopeDenied
+                        | SourceError::PaymentRequired
+                        | SourceError::RateLimited
+                        | SourceError::ResponseTooLarge
+                )
+            {
+                SourceError::PaginationGap
+            } else {
+                error
+            }
+        };
+        if Instant::now() >= deadline {
+            return Err(later(SourceError::Unavailable));
+        }
+        let mut url = self
+            .api_origin
+            .join(path)
+            .map_err(|_| SourceError::Unavailable)?;
+        url.set_query(Some(&format!(
+            "limit={}&skip={skip}&sort={sort}",
+            self.system_insights_page_limit
+        )));
+        self.get_with_retry(url, api_key, org_header, deadline)
+            .await
+            .map_err(later)
+    }
+
+    /// Reads the firewall state of Macs (`GET /api/v2/systeminsights/alf`) and the firewall and
+    /// antivirus health of Windows computers (`GET /api/v2/systeminsights/windows_security_center`,
+    /// both scope `systeminsights.readonly`). What a read that stopped early did not return stays
+    /// unstated.
+    pub(crate) async fn list_system_protections(
+        &self,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        deadline: Instant,
+    ) -> Vec<SystemProtection> {
+        let firewalls: Vec<RawAlfRow> = self
+            .list_system_insights(
+                ALF_PATH,
+                api_key,
+                org_header,
+                deadline,
+                |row: &RawAlfRow| row.system_id.clone(),
+            )
+            .await;
+        let security_centers: Vec<RawSecurityCenterRow> = self
+            .list_system_insights(
+                SECURITY_CENTER_PATH,
+                api_key,
+                org_header,
+                deadline,
+                |row: &RawSecurityCenterRow| row.system_id.clone(),
+            )
+            .await;
+        firewalls
+            .into_iter()
+            .map(|row| {
+                (
+                    row.system_id,
+                    row.global_state.and_then(alf_firewall_on),
+                    None,
+                    row.collection_time,
+                )
+            })
+            .chain(security_centers.into_iter().map(|row| {
+                (
+                    row.system_id,
+                    row.firewall.as_deref().and_then(security_center_on),
+                    row.antivirus.as_deref().and_then(security_center_on),
+                    row.collection_time,
+                )
+            }))
+            .filter_map(|(system_id, firewall, antivirus, collection_time)| {
+                Some(SystemProtection {
+                    system_id: system_id.filter(|id| valid_jumpcloud_id(id))?,
+                    firewall,
+                    antivirus,
+                    collection_time: trimmed(collection_time),
+                })
+            })
+            .collect()
+    }
+
+    /// Every row of a System Insights table, until a page fails or brings no computer that an
+    /// earlier one did not. A computer may have several rows: its strictest one decides.
+    async fn list_system_insights<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        deadline: Instant,
+        system_id: impl Fn(&T) -> Option<String>,
+    ) -> Vec<T> {
+        let mut rows = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut skip = 0_usize;
+        while Instant::now() < deadline {
+            let Ok(mut url) = self.api_origin.join(path) else {
+                break;
+            };
+            url.set_query(Some(&format!(
+                "limit={}&skip={skip}&sort={SYSTEM_SORT}",
+                self.system_insights_page_limit
+            )));
+            let Ok(page) = self
+                .get_with_retry::<Vec<T>>(url, api_key, org_header, deadline)
+                .await
+            else {
+                break;
+            };
+            let count = page.len();
+            let known = seen.len();
+            for row in page {
+                if let Some(id) = system_id(&row) {
+                    seen.insert(id);
+                    rows.push(row);
+                }
+            }
+            if count < self.system_insights_page_limit || seen.len() == known {
+                break;
+            }
+            skip += count;
+        }
+        rows
     }
 }

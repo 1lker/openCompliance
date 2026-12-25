@@ -2619,6 +2619,28 @@ impl Source for Session {
         .await
     }
 
+    async fn security_hub_product_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        threat_detection::security_hub_product_names(&self.regional(region), token).await
+    }
+
+    async fn security_hub_has_findings_of(
+        &self,
+        region: &str,
+        product: &str,
+    ) -> Result<bool, CallError> {
+        threat_detection::security_hub_has_findings_of(
+            &self.regional(region),
+            self.account(),
+            region,
+            product,
+        )
+        .await
+    }
+
     async fn organization_status(&self) -> Result<AccountOrganization, CallError> {
         identity_center::organization_status(self).await
     }

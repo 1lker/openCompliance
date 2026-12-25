@@ -4,11 +4,12 @@
 //! running integration. When `OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE` is set the file stays the
 //! only source and the app shows it read-only.
 
-use super::{Config, Link, Slack, Tracker};
+use super::{Author, Config, Link, Slack, Tracker, refused_members};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors,
+    members::store::beyond_rights,
 };
 use axum::{
     Json,
@@ -123,6 +124,9 @@ pub struct TrackerView {
     links: Vec<LinkView>,
     /// False when the server could not open the saved secrets (another encryption secret).
     readable: bool,
+    /// True when somebody mapped here is refused until an administrator who may manage them saves
+    /// this again with its signing secret.
+    save_again: bool,
     /// When it was last saved in the app; absent when the server's file sets it.
     #[serde(skip_serializing_if = "Option::is_none")]
     updated_at: Option<DateTime<Utc>>,
@@ -136,6 +140,9 @@ pub struct SlackView {
     team: String,
     users: Vec<UserView>,
     readable: bool,
+    /// True when somebody mapped here is refused until an administrator who may manage them saves
+    /// this again with its signing secret.
+    save_again: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     updated_at: Option<DateTime<Utc>>,
 }
@@ -199,10 +206,14 @@ struct Row {
     team: Option<String>,
     users: Stored<HashMap<String, String>>,
     links: Stored<Vec<Link>>,
+    updated_by_member_id: String,
+    saved_by_administrator: bool,
+    signing_set_by_member_id: Option<String>,
+    signing_set_by_administrator: bool,
     updated_at: DateTime<Utc>,
 }
 
-const COLUMNS: &str = "workspace_id, provider, sealed_token, sealed_secret, open_state, done_state, team, users, links, updated_at";
+const COLUMNS: &str = "workspace_id, provider, sealed_token, sealed_secret, open_state, done_state, team, users, links, updated_by_member_id, saved_by_administrator, signing_set_by_member_id, signing_set_by_administrator, updated_at";
 
 fn encryption_secret() -> Option<EncryptionSecret> {
     server_secret::configure().ok().flatten()
@@ -222,6 +233,28 @@ fn open(secret: &EncryptionSecret, row: &Row, field: &str, sealed: &[u8]) -> Opt
 }
 
 impl Row {
+    fn authors(&self) -> Vec<Author> {
+        vec![
+            Author {
+                member_id: Some(self.updated_by_member_id.clone()),
+                administrator: self.saved_by_administrator,
+            },
+            Author {
+                member_id: self.signing_set_by_member_id.clone(),
+                administrator: self.signing_set_by_administrator,
+            },
+        ]
+    }
+
+    /// Whether somebody mapped here is refused until this is saved again with its signing secret.
+    async fn save_again(&self, db: &mut PgConnection) -> Result<bool, AppError> {
+        let mapped: Vec<&str> = self.users.0.values().map(String::as_str).collect();
+        let refused = refused_members(db, &self.workspace_id, &mapped, &self.authors())
+            .await
+            .map_err(errors::database_unavailable)?;
+        Ok(!refused.is_empty())
+    }
+
     fn readable(&self, secret: Option<&EncryptionSecret>) -> bool {
         secret.is_some_and(|secret| {
             open(secret, self, "secret", &self.sealed_secret).is_some()
@@ -235,6 +268,7 @@ impl Row {
     /// The row as the running integration reads it, or nothing when a secret does not open.
     fn into_config(self, secret: &EncryptionSecret) -> Option<Config> {
         let signing = open(secret, &self, "secret", &self.sealed_secret)?;
+        let authors = self.authors();
         let mut config = Config {
             workspace: self.workspace_id.clone(),
             slack: None,
@@ -246,6 +280,7 @@ impl Row {
                 team: self.team?,
                 secret: signing,
                 users: self.users.0,
+                authors,
             });
         } else {
             let token = open(secret, &self, "token", self.sealed_token.as_ref()?)?;
@@ -256,6 +291,7 @@ impl Row {
                 links: self.links.0,
                 open: self.open_state,
                 done: self.done_state,
+                authors,
             });
             if self.provider == "linear" {
                 config.linear = tracker;
@@ -444,6 +480,7 @@ async fn view(
                 users: user_views(db, &workspace, &t.users).await?,
                 links: link_views(db, &workspace, provider, &t.links).await?,
                 readable: true,
+                save_again: false,
                 updated_at: None,
             });
             if provider == "linear" {
@@ -457,6 +494,7 @@ async fn view(
                 team: s.team.clone(),
                 users: user_views(db, &workspace, &s.users).await?,
                 readable: true,
+                save_again: false,
                 updated_at: None,
             });
         }
@@ -464,11 +502,13 @@ async fn view(
     }
     for row in rows(db, &workspace).await? {
         let readable = row.readable(secret.as_ref());
+        let save_again = row.save_again(db).await?;
         if row.provider == "slack" {
             settings.slack = Some(SlackView {
                 team: row.team.unwrap_or_default(),
                 users: user_views(db, &workspace, &row.users.0).await?,
                 readable,
+                save_again,
                 updated_at: Some(row.updated_at),
             });
             continue;
@@ -479,6 +519,7 @@ async fn view(
             done_state: row.done_state,
             users: user_views(db, &workspace, &row.users.0).await?,
             readable,
+            save_again,
             updated_at: Some(row.updated_at),
         });
         if row.provider == "linear" {
@@ -557,7 +598,7 @@ pub(crate) async fn read(
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Administrator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such provider, or unavailable on this server", body = ApiError),
-        (status = 409, description = "The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed)", body = ApiError)
+        (status = 409, description = "The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), a mapped member has more permissions than the caller (member_has_more_rights), or than whoever entered the signing secret this save would keep (connector_secret_required)", body = ApiError)
     )
 )]
 pub(crate) async fn save(
@@ -613,10 +654,14 @@ pub(crate) async fn save(
         Vec<u8>,
         sqlx::types::Json<HashMap<String, String>>,
         sqlx::types::Json<Vec<Link>>,
+        Option<String>,
+        bool,
         DateTime<Utc>,
     );
     let current: Option<Saved> = sqlx::query_as(
-        "SELECT sealed_token, sealed_secret, users, links, updated_at FROM task_sync_settings
+        "SELECT sealed_token, sealed_secret, users, links, signing_set_by_member_id,
+                signing_set_by_administrator, updated_at
+           FROM task_sync_settings
           WHERE workspace_id = $1 AND provider = $2 FOR UPDATE",
     )
     .bind(&workspace)
@@ -631,10 +676,20 @@ pub(crate) async fn save(
     {
         return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
-    let (kept_token, kept_secret, saved_users, saved_links) = current.map_or(
-        (None, None, HashMap::new(), Vec::new()),
-        |(t, s, u, l, _)| (t, Some(s), u.0, l.0),
-    );
+    let caller = Author {
+        member_id: Some(member.member_id.clone()),
+        administrator: member.has_administrator_preset(),
+    };
+    let (kept_token, kept_secret, saved_users, saved_links, secret_author) = match current {
+        Some((token, secret, users, links, member_id, administrator, _)) => {
+            let author = Author {
+                member_id,
+                administrator,
+            };
+            (token, Some(secret), users.0, links.0, author)
+        }
+        None => (None, None, HashMap::new(), Vec::new(), caller.clone()),
+    };
     // A saved secret the current encryption secret no longer opens cannot be kept: it has to be
     // entered again, or the save would succeed and the integration would stay off.
     let opens = |field: &str, sealed: &Vec<u8>| {
@@ -675,6 +730,7 @@ pub(crate) async fn save(
             links: links.clone(),
             open: open_state.clone(),
             done: done_state.clone(),
+            authors: Vec::new(),
         });
         if provider == "linear" {
             candidate.linear = checked;
@@ -686,6 +742,7 @@ pub(crate) async fn save(
             team: team.clone().ok_or_else(errors::invalid)?,
             secret: signing.clone().unwrap_or_else(|| KEPT.into()),
             users: users.clone(),
+            authors: Vec::new(),
         });
     }
     if !candidate.holds(true) {
@@ -709,6 +766,34 @@ pub(crate) async fn save(
     .map_err(errors::database_unavailable)?;
     if known != members.iter().collect::<HashSet<_>>().len() as i64 {
         return Err(errors::invalid());
+    }
+    // The whole mapping is compared, also the part this save leaves as it was.
+    let mapped: Vec<&str> = users.values().map(String::as_str).collect();
+    if !beyond_rights(&mut tx, &workspace, &mapped, &member)
+        .await
+        .map_err(errors::database_unavailable)?
+        .is_empty()
+    {
+        return Err(errors::conflict(ErrorCode::MemberHasMoreRights));
+    }
+    // So is who entered the signing secret, when this save keeps it: whoever knows it speaks for
+    // everybody mapped here.
+    let secret_author = if signing.is_some() {
+        caller
+    } else {
+        secret_author
+    };
+    if !refused_members(
+        &mut tx,
+        &workspace,
+        &mapped,
+        std::slice::from_ref(&secret_author),
+    )
+    .await
+    .map_err(errors::database_unavailable)?
+    .is_empty()
+    {
+        return Err(errors::conflict(ErrorCode::ConnectorSecretRequired));
     }
     let added: Vec<Link> = links
         .iter()
@@ -760,11 +845,14 @@ pub(crate) async fn save(
     .map_err(errors::database_unavailable)?;
     sqlx::query(
         "INSERT INTO task_sync_settings(workspace_id, provider, sealed_token, sealed_secret,
-                open_state, done_state, team, users, links, updated_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                open_state, done_state, team, users, links, updated_by_member_id,
+                saved_by_administrator, signing_set_by_member_id, signing_set_by_administrator)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          ON CONFLICT (workspace_id, provider) DO UPDATE SET
             sealed_token = $3, sealed_secret = $4, open_state = $5, done_state = $6, team = $7,
-            users = $8, links = $9, updated_by_member_id = $10, updated_at = statement_timestamp()",
+            users = $8, links = $9, updated_by_member_id = $10,
+            saved_by_administrator = $11, signing_set_by_member_id = $12,
+            signing_set_by_administrator = $13, updated_at = statement_timestamp()",
     )
     .bind(&workspace)
     .bind(provider)
@@ -776,6 +864,9 @@ pub(crate) async fn save(
     .bind(Stored(&users))
     .bind(Stored(&links))
     .bind(&member.member_id)
+    .bind(member.has_administrator_preset())
+    .bind(secret_author.member_id)
+    .bind(secret_author.administrator)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;

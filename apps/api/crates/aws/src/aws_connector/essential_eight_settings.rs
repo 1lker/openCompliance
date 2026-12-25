@@ -1705,6 +1705,18 @@ impl EssentialEightSettings {
         );
         self
     }
+
+    #[cfg(test)]
+    pub(crate) fn with_securityhub_threat_products(mut self, names: &[&str]) -> Self {
+        self.security_findings_triage = self.security_findings_triage.with_for(
+            SECURITY_FINDINGS_TRIAGE_PARAMS.parameters,
+            SECURITYHUB_THREAT_PRODUCTS.key,
+            SettingValue::Names {
+                names: names.iter().map(|name| (*name).to_owned()).collect(),
+            },
+        );
+        self
+    }
 }
 
 /// Builds the serialized `Unreadable` judged payload for any of the eighteen judged AWS rules
@@ -3682,6 +3694,10 @@ pub(crate) struct CloudWatchServerLogsInputs {
     pub(crate) running_non_internet_facing_ec2: usize,
     pub(crate) failures: usize,
     pub(crate) unproven: usize,
+    /// Members left out what the test met and nothing else was judged, so it does not pass. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) nothing_left: bool,
 }
 
 impl CloudWatchServerLogsInputs {
@@ -3708,8 +3724,14 @@ impl CloudWatchServerLogsInputs {
             && self.running_internet_facing_ec2 == 0
             && self.running_non_internet_facing_ec2 == 0
             && self.failures == 0
-            && self.unproven == 0;
+            && self.unproven == 0
+            && !self.nothing_left;
         if self.region_count == 0 && !zero_counters {
+            return false;
+        }
+        if self.nothing_left
+            && (self.running_internet_facing_ec2 > 0 || self.running_non_internet_facing_ec2 > 0)
+        {
             return false;
         }
         match settings.get(SERVER_LOG_GROUPS.key).map(|s| &s.state) {
@@ -3719,7 +3741,7 @@ impl CloudWatchServerLogsInputs {
             Some(State::None) => {
                 let any_running = self.running_internet_facing_ec2 > 0
                     || self.running_non_internet_facing_ec2 > 0;
-                any_running == (self.failures > 0)
+                (any_running || self.nothing_left) == (self.failures > 0)
                     && self.failures <= self.region_count.saturating_sub(self.regions_with_gaps)
             }
             Some(State::Operator { .. }) => true,
@@ -3760,6 +3782,8 @@ pub(crate) fn cw_server_logs_outcome(
                 || missing_routing_target
             {
                 Outcome::InsufficientEvidence
+            } else if inputs.nothing_left {
+                Outcome::NotApplicable
             } else {
                 Outcome::Passed
             }
@@ -3798,6 +3822,10 @@ pub(crate) struct InspectorScanningCoverageInputs {
     pub(crate) unconditional_failures: usize,
     pub(crate) unproven: usize,
     pub(crate) ec2_ssm_agent_based_regions: usize,
+    /// Members left out what the test met and nothing else was judged, so it does not pass. Left out
+    /// when false, so records written before this field replay unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) nothing_left: bool,
 }
 
 impl InspectorScanningCoverageInputs {
@@ -3811,7 +3839,8 @@ impl InspectorScanningCoverageInputs {
             && (self.regions_with_gaps > 0
                 || self.unconditional_failures > 0
                 || self.unproven > 0
-                || self.ec2_ssm_agent_based_regions > 0)
+                || self.ec2_ssm_agent_based_regions > 0
+                || self.nothing_left)
         {
             return false;
         }
@@ -3832,6 +3861,8 @@ pub(crate) fn inspector_scanning_coverage_outcome(
         Outcome::Failed
     } else if inputs.region_count == 0 || inputs.regions_with_gaps > 0 || inputs.unproven > 0 {
         Outcome::InsufficientEvidence
+    } else if inputs.nothing_left {
+        Outcome::NotApplicable
     } else {
         Outcome::Passed
     }
@@ -3888,6 +3919,10 @@ pub(crate) struct SecurityFindingsTriageInputs {
     pub(crate) queried_min_severity: Option<ThreatSeverity>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) queried_securityhub_products: Vec<String>,
+    /// Queried names that no product of a selected Region has and no finding carries. A misspelled
+    /// name matches no finding, which would otherwise read as nothing to triage.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) unknown_securityhub_products: Vec<String>,
     pub(crate) region_count: usize,
     pub(crate) regions_with_gaps: usize,
     pub(crate) regions_without_detector_or_hub: usize,
@@ -3914,6 +3949,10 @@ impl SecurityFindingsTriageInputs {
             .names(SECURITYHUB_THREAT_PRODUCTS.key)
             .unwrap_or_default();
         if self.queried_securityhub_products != expected_products
+            || self
+                .unknown_securityhub_products
+                .iter()
+                .any(|unknown| expected_products.iter().all(|name| name.trim() != unknown))
             || self.regions_with_gaps > self.region_count
             || self.regions_without_detector_or_hub > self.region_count
         {
@@ -3925,6 +3964,7 @@ impl SecurityFindingsTriageInputs {
                 || self.unparseable_or_missing_timestamps > 0
                 || self.unknown_severity_findings > 0
                 || self.unrecognized_state_findings > 0
+                || !self.unknown_securityhub_products.is_empty()
                 || !self.bands.is_empty())
         {
             return false;
@@ -3952,6 +3992,7 @@ pub(crate) fn security_findings_triage_outcome(
         || inputs.unparseable_or_missing_timestamps > 0
         || inputs.unknown_severity_findings > 0
         || inputs.unrecognized_state_findings > 0
+        || !inputs.unknown_securityhub_products.is_empty()
         || min_sev.is_none();
 
     if let Some(min) = min_sev {

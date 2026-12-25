@@ -9,7 +9,7 @@ import type { Observation, WorkspaceAccess } from "../api";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
 import { API_LIMITS, TEXT_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { Actions, ContentStack, DividerRows, InlineRow, TightStack, TimelineEntry } from "../ui/layout";
+import { Actions, ContentStack, DividerRows, InlineFacts, InlineRow, TightStack } from "../ui/layout";
 import { useUnsavedText } from "../ui/overlay/useUnsavedText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
@@ -154,17 +154,21 @@ function FollowUpCard({
       containerRef={cardRef}
     >
       {unsaved.dialog}
-      <TimelineEntry
-        title={<FollowUpTargetText target={target} isTitle />}
-        status={<StatusMark form={followUp.status === "resolved" ? "done" : followUp.status === "superseded" ? "plain" : "progress"} label={t(followUp.status)} />}
-        meta={[
-          <InlineRow key="by" as="span">
-            <Text as="span" type="supporting" color="secondary">{t("requestedBy")}</Text>
-            {people(followUp.requestedBy)}
-          </InlineRow>,
-          <CheckTimestamp key="at" value={followUp.requestedAt} />,
-        ]}
-      />
+      <TightStack>
+        <InlineRow>
+          <Text weight="semibold"><FollowUpTargetText target={target} isTitle /></Text>
+          <StatusMark form={followUp.status === "resolved" ? "done" : followUp.status === "superseded" ? "plain" : "progress"} label={t(followUp.status)} />
+        </InlineRow>
+        <InlineFacts
+          items={[
+            <InlineRow key="by" as="span">
+              <Text as="span" type="supporting" color="secondary">{t("requestedBy")}</Text>
+              {people(followUp.requestedBy)}
+            </InlineRow>,
+            <CheckTimestamp key="at" value={followUp.requestedAt} />,
+          ]}
+        />
+      </TightStack>
 
       <WrittenText as="p">{followUp.prompt}</WrittenText>
 

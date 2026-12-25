@@ -7,24 +7,23 @@
     "filesCount": "Fichiers {{countText}}",
     "requiredCount": "Requis {{countText}}",
     "uploadNamedItem": "Importer {{name}}",
-    "versionUploadedAt": "Importé le",
     "versionRetention": "Conservation",
     "uploadForItem": "Importer",
     "finding": {
-      "rowFailed": "Échecs ({{failing}}) : {{items}}",
-      "row": "Échecs ({{failing}} sur {{total}}) : {{items}}",
-      "bucket": "Compartiments S3 en échec ({{failing}} sur {{total}}) : {{items}}.",
-      "unreadBuckets": "Compartiments S3 avec preuves incomplètes ({{failing}} sur {{total}}) : {{items}}.",
-      "resource": "Échecs sur {{failing}} ressources sur {{total}} : {{items}}.",
-      "resourceUnknownTotal": "Échecs sur {{failing}} ressources : {{items}}.",
-      "region": "La vérification a échoué dans {{failing}} régions sur {{total}} : {{items}}.",
-      "unreadRegions": "Les preuves sont insuffisantes dans {{failing}} régions sur {{total}} : {{items}}.",
-      "consoleUser_one": "Utilisateurs IAM avec mot de passe de console sans MFA ({{failing}} sur {{total}}) : {{items}}.",
-      "consoleUser_other": "Utilisateurs IAM avec mot de passe de console sans MFA ({{failing}} sur {{total}}) : {{items}}.",
-      "administrator_one": "Administrateurs IAM sans MFA ({{failing}} sur {{total}}) : {{items}}.",
-      "administrator_other": "Administrateurs IAM sans MFA ({{failing}} sur {{total}}) : {{items}}.",
-      "policy_one": "Politiques autorisant toutes les actions sur toutes les ressources ({{failing}} sur {{total}}) : {{items}}.",
-      "policy_other": "Politiques autorisant toutes les actions sur toutes les ressources ({{failing}} sur {{total}}) : {{items}}.",
+      "rowFailed": "Échecs ({{failing}}) : {{items}}",
+      "row": "Échecs ({{failing}} sur {{total}}) : {{items}}",
+      "bucket": "Compartiments S3 en échec ({{failing}} sur {{total}}) : {{items}}.",
+      "unreadBuckets": "Compartiments S3 avec preuves incomplètes ({{failing}} sur {{total}}) : {{items}}.",
+      "resource": "Échecs sur {{failing}} ressources sur {{total}} : {{items}}.",
+      "resourceUnknownTotal": "Échecs sur {{failing}} ressources : {{items}}.",
+      "region": "La vérification a échoué dans {{failing}} régions sur {{total}} : {{items}}.",
+      "unreadRegions": "Les preuves sont insuffisantes dans {{failing}} régions sur {{total}} : {{items}}.",
+      "consoleUser_one": "Utilisateurs IAM avec mot de passe de console sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "consoleUser_other": "Utilisateurs IAM avec mot de passe de console sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "administrator_one": "Administrateurs IAM sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "administrator_other": "Administrateurs IAM sans MFA ({{failing}} sur {{total}}) : {{items}}.",
+      "policy_one": "Politiques autorisant toutes les actions sur toutes les ressources ({{failing}} sur {{total}}) : {{items}}.",
+      "policy_other": "Politiques autorisant toutes les actions sur toutes les ressources ({{failing}} sur {{total}}) : {{items}}.",
       "more": "+{{amount}} de plus"
     },
     "checks_one": "{{total}} vérification",
@@ -143,7 +142,7 @@
     "word": "Word",
     "excel": "Excel",
     "documentStorageIsNotSetUpOn": "Le stockage des documents n’est pas configuré sur ce serveur.",
-    "thisFileTypeIsNotAccepted": "Ce fichier n’est pas accepté. Vérifiez son type ; les fichiers Office ne peuvent contenir ni macros, ni ActiveX, ni contenu externe lié.",
+    "thisFileTypeIsNotAccepted": "Ce fichier n’est pas accepté. Vérifiez son type ; les fichiers Office ne peuvent contenir ni macros, ni ActiveX, ni contenu externe lié.",
     "thisFileIsLargerThanTheUpload": "Ce fichier dépasse la taille maximale autorisée.",
     "theFileChangedWhileUploadingChooseIt": "Le fichier a changé pendant l’envoi. Sélectionnez-le à nouveau.",
     "thisFileIsEmpty": "Ce fichier est vide.",
@@ -190,7 +189,6 @@
     "rBACAccessReviewMatrix": "Matrice RBAC / revue des accès",
     "heldBy": "Conservation imposée par",
     "version": "Version {{version}}",
-    "uploadedBy": "Déposée par",
     "deletedUnderRetention": "Supprimée en application de la politique de conservation",
     "downloadNotAvailable": "Téléchargement indisponible",
     "retentionDue": "Fin de conservation",
@@ -199,9 +197,10 @@
     "couldNotLoadRedactedCopiesOfVersion": "Impossible de charger les copies expurgées de la version {{version}}",
     "tryLoadingRedactedCopiesAgain": "Réessayez de charger les copies expurgées.",
     "redactedCopiesOfVersion": "Copies expurgées de la version {{version}}",
-    "redactedFields": "Champs expurgés : {{value}}",
-    "reasonLabel": "Motif :",
+    "redactedCopyOfVersion": "Copie expurgée de la version {{version}}",
+    "copyFingerprint": "Empreinte",
     "downloadRedactedCopyOfVersion": "Télécharger la copie expurgée de la version {{version}}",
+    "reasonLabel": "Motif :",
     "redactedCopyPagesOfVersion": "Pages des copies expurgées de la version {{version}}",
     "couldNotLoadThisPageOfRedacted": "Impossible de charger cette page de copies expurgées de la version {{version}}.",
     "documentCouldNotBeRefreshed": "Impossible d’actualiser le document",
@@ -259,7 +258,7 @@
     "redactedCopyCreated": "Copie expurgée créée",
     "theRedactedCopyCouldNotBeCreated": "Impossible de créer la copie expurgée. Réessayez.",
     "fieldsToHide": "Champs à masquer",
-    "replacedWithREDACTEDInTheCopyThe": "Dans la copie, ces champs sont remplacés par [REDACTED]. La preuve d’origine reste intacte.",
+    "replacedWithREDACTEDInTheCopyThe": "Dans la copie, ces champs sont remplacés par [REDACTED]. La preuve d’origine reste intacte. Les motifs et les notes de votre équipe sur le résultat, et les noms des personnes qui ont décidé, restent visibles pour les auditeurs.",
     "otherFieldsToHide": "Autres champs à masquer",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Noms des champs de la preuve téléchargée, séparés par des virgules. Pour un champ imbriqué, reliez les deux noms par un point, par exemple observations.actor.",
     "textValuesCanBeHiddenOnThe": "Le serveur ne peut masquer des valeurs textuelles que dans les documents au format texte brut ou CSV.",
@@ -572,9 +571,9 @@
     "theOriginalStaysUnchanged": "L’original reste inchangé.",
     "partPassed": "Réussi",
     "partDidNotPass": "Échoué",
-    "observationsDidNotPass_one": "{{observations}} : échec.",
-    "observationsDidNotPass_other": "{{observations}} : échec.",
-    "observationsDidNotPass_many": "{{observations}} : échec.",
+    "observationsDidNotPass_one": "{{observations}} : échec.",
+    "observationsDidNotPass_other": "{{observations}} : échec.",
+    "observationsDidNotPass_many": "{{observations}} : échec.",
     "preview": {
       "title": "Aperçu",
       "loading": "Chargement de {{fileName}}",
@@ -626,7 +625,7 @@
       "awaitingNamed": "Transmis comme preuve pour {{controls}}, en attente d’examen.",
       "otherEvidence": "Une autre preuve compte aujourd’hui",
       "stillCovers": "Couvre toujours le {{date}}",
-      "otherToday": "Une autre preuve compte aujourd’hui ; celle-ci couvre toujours sa propre date.",
+      "otherToday": "Une autre preuve compte aujourd’hui ; celle-ci couvre toujours sa propre date.",
       "controlRetired": "Mesure retirée",
       "fileDeletedHere": "Fichier supprimé",
       "couldNotLoadVersions": "Impossible de charger d’autres versions"
@@ -637,7 +636,7 @@
       "notAsked": "Aucun modèle d’IA n’a été interrogé sur ce fichier.",
       "readBy": "{{model}} a lu le fichier le <date/>.",
       "forControl": "Pour <control>{{control}}</control>",
-      "forItem": "Pour <control>{{control}}</control> : {{item}}",
+      "forItem": "Pour <control>{{control}}</control> : {{item}}",
       "couldNotLoad": "Impossible de charger la note de l’IA",
       "state": {
         "waiting": "Le modèle d’IA n’a pas encore lu ce fichier.",
@@ -673,7 +672,7 @@
         "period_partly_covered": "Le fichier couvre la période du {{from}} au {{to}}. Elle ne comprend qu’une partie des dates visées par cette preuve.",
         "period_outside": "Le fichier couvre la période du {{from}} au {{to}}. Elle ne comprend pas les dates visées par cette preuve.",
         "period_not_stated": "La note ne peut pas dire quelle période couvre le fichier.",
-        "asked_part_not_found": "Introuvable dans le fichier : « {{asked}} »",
+        "asked_part_not_found": "Introuvable dans le fichier : « {{asked}} »",
         "text_addresses_model": "Le fichier contient un texte adressé à un modèle d’IA. Cette note n’en dit donc rien de plus."
       },
       "place": {
@@ -684,7 +683,7 @@
         "line": "Ligne {{number}}",
         "margin": "En-tête ou pied de page"
       },
-      "source": "{{place}} : « {{quote}} »"
+      "source": "{{place}} : « {{quote}} »"
     },
     "say": {
       "failedOn": "Cette vérification a échoué le {{date}}.",
@@ -1025,7 +1024,7 @@
     "aSavedKeyCannotBeRead": "Impossible de lire une clé enregistrée",
     "secretChanged": "Le secret de chiffrement du serveur a changé depuis l’enregistrement de la clé. Saisissez-la à nouveau.",
     "keysAreEncryptedOnTheServerAnd": "Les clés sont chiffrées sur le serveur et ne seront plus affichées.",
-    "fillInOneOf": "L’un de ces champs est nécessaire : {{names}}.",
+    "fillInOneOf": "L’un de ces champs est nécessaire : {{names}}.",
     "turnOff": "Désactiver",
     "enterEachRepositoryAsOwnerNameOne": "Saisissez un dépôt par ligne au format owner/name.",
     "enterAFileNameOrPathInside": "Saisissez un nom de fichier ou un chemin dans le répertoire des secrets des connecteurs.",
@@ -1273,6 +1272,8 @@
     "fixSentBack": "Correction renvoyée",
     "taskClosedByDecision": "Tâche clôturée sur décision",
     "nothingLeftToAssign": "Le problème a été corrigé ou fermé pendant votre choix. Fermez ce formulaire pour voir l’état actuel.",
+    "takesNoTask": "Il n’y a plus rien à attribuer ici",
+    "takesNoTaskReason": "Un résultat plus récent a peut-être remplacé celui-ci, ou sa correction est peut-être déjà fermée.",
     "openedMeanwhile": "Quelqu’un a ouvert cette tâche pendant votre choix. L’enregistrement la confie à la personne que vous avez choisie.",
     "openedForSameOwner": "Quelqu’un a ouvert cette tâche pour la même personne pendant votre choix. Il n’y a plus rien à enregistrer.",
     "theDueDateWasFixedWhenThe": "L’échéance a été fixée à l’enregistrement de la tâche et ne peut plus être modifiée.",
@@ -1410,7 +1411,7 @@
       },
       "ONEPASSWORD_CLIENT_SECRET_FILE": {
         "label": "Secret client",
-        "hint": "Affiché à la création de l’application ; accordez-lui seulement users.view et audit-events.view"
+        "hint": "Affiché à la création de l’application ; accordez-lui seulement users.view et audit-events.view"
       },
       "AWS_ACCOUNT_ID": {
         "label": "ID du compte",
@@ -1470,7 +1471,7 @@
       },
       "AZURE_DEVOPS_PAT_FILE": {
         "label": "Jeton d’accès personnel",
-        "hint": "Depuis User settings > Personal access tokens ; lecture seule, une organisation ; au lieu d’une app"
+        "hint": "Depuis User settings > Personal access tokens ; lecture seule, une organisation ; au lieu d’une app"
       },
       "BAMBOOHR_SUBDOMAIN": {
         "label": "Sous-domaine de l’entreprise",
@@ -1478,7 +1479,7 @@
       },
       "BAMBOOHR_API_KEY_FILE": {
         "label": "Clé d’API",
-        "hint": "Depuis le menu du compte > API Keys d'un utilisateur en lecture seule ; ou un jeton d'accès ci-dessous"
+        "hint": "Depuis le menu du compte > API Keys d'un utilisateur en lecture seule ; ou un jeton d'accès ci-dessous"
       },
       "BAMBOOHR_ACCESS_TOKEN_FILE": {
         "label": "Jeton d’accès OAuth",
@@ -1490,7 +1491,7 @@
       },
       "CLOUDFLARE_ACCOUNT_ID": {
         "label": "ID du compte",
-        "hint": "32 caractères : appuyez sur Ctrl+K dans le tableau de bord Cloudflare et choisissez Copy account ID"
+        "hint": "32 caractères : appuyez sur Ctrl+K dans le tableau de bord Cloudflare et choisissez Copy account ID"
       },
       "CLOUDFLARE_TOKEN_FILE": {
         "label": "Jeton d’API du compte",
@@ -1498,7 +1499,7 @@
       },
       "CROWDSTRIKE_FALCON_BASE_URL": {
         "label": "Adresse de l’API",
-        "hint": "L'adresse API de votre cloud : https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com ou https://api.laggar.gcw.crowdstrike.com"
+        "hint": "L'adresse API de votre cloud : https://api.crowdstrike.com (US-1), https://api.us-2.crowdstrike.com, https://api.eu-1.crowdstrike.com ou https://api.laggar.gcw.crowdstrike.com"
       },
       "CROWDSTRIKE_FALCON_CLIENT_ID": {
         "label": "ID client",
@@ -1554,7 +1555,7 @@
       },
       "SENTRY_URL": {
         "label": "Adresse de Sentry",
-        "hint": "Laissez vide pour sentry.io ; un Sentry auto-hébergé tel que https://sentry.example.com"
+        "hint": "Laissez vide pour sentry.io ; un Sentry auto-hébergé tel que https://sentry.example.com"
       },
       "SENTRY_ORGANIZATION": {
         "label": "Slug de l'organisation",
@@ -1562,11 +1563,11 @@
       },
       "SENTRY_AUTH_TOKEN_FILE": {
         "label": "Jeton d'authentification",
-        "hint": "Depuis Settings > Custom Integrations : une intégration interne avec Member sur Read"
+        "hint": "Depuis Settings > Custom Integrations : une intégration interne avec Member sur Read"
       },
       "TERRAFORM_URL": {
         "label": "Adresse de Terraform",
-        "hint": "Laissez vide pour app.terraform.io ; https://app.eu.terraform.io pour l’Europe, ou l’adresse de votre Terraform Enterprise"
+        "hint": "Laissez vide pour app.terraform.io ; https://app.eu.terraform.io pour l’Europe, ou l’adresse de votre Terraform Enterprise"
       },
       "TERRAFORM_ORGANIZATION": {
         "label": "Nom de l’organisation",
@@ -1574,7 +1575,7 @@
       },
       "TERRAFORM_TOKEN_FILE": {
         "label": "Jeton d’API de l’équipe",
-        "hint": "D’une équipe qui ne peut que lire : runs sur Read, variables et state sur No access"
+        "hint": "D’une équipe qui ne peut que lire : runs sur Read, variables et state sur No access"
       },
       "TERRAFORM_CA_FILE": {
         "label": "Autorité de certification privée",
@@ -1634,11 +1635,11 @@
       },
       "GITHUB_URL": {
         "label": "Adresse de GitHub",
-        "hint": "Laissez vide pour github.com ; votre GitHub Enterprise tel que https://github.example.com ou https://example.ghe.com"
+        "hint": "Laissez vide pour github.com ; votre GitHub Enterprise tel que https://github.example.com ou https://example.ghe.com"
       },
       "GITHUB_CA_FILE": {
         "label": "Autorité de certification",
-        "hint": "Uniquement si l’autorité interne de votre entreprise a signé le certificat de votre GitHub : le certificat PEM de cette autorité"
+        "hint": "Uniquement si l’autorité interne de votre entreprise a signé le certificat de votre GitHub : le certificat PEM de cette autorité"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Jeton d’accès",
@@ -1662,7 +1663,7 @@
       },
       "GOOGLE_CLIENT_ID": {
         "label": "ID client OAuth",
-        "hint": "Google Auth Platform > Clients : un client de type Web application avec l'adresse de redirection ci-dessus"
+        "hint": "Google Auth Platform > Clients : un client de type Web application avec l'adresse de redirection ci-dessus"
       },
       "GOOGLE_CLIENT_SECRET_FILE": {
         "label": "Secret client OAuth",
@@ -1678,11 +1679,11 @@
       },
       "JAMF_PRO_CLIENT_SECRET_FILE": {
         "label": "Secret du client d’API",
-        "hint": "Affiché à la génération du secret de ce client ; ne donnez à son rôle que des privilèges de lecture"
+        "hint": "Affiché à la génération du secret de ce client ; ne donnez à son rôle que des privilèges de lecture"
       },
       "JIRA_CLOUD_ID": {
         "label": "ID du cloud",
-        "hint": "Un UUID ; ouvrez https://<site>.atlassian.net/_edge/tenant_info pour le voir"
+        "hint": "Un UUID ; ouvrez https://<site>.atlassian.net/_edge/tenant_info pour le voir"
       },
       "JIRA_TOKEN_FILE": {
         "label": "Jeton d’API ou jeton d’accès OAuth",
@@ -1710,11 +1711,11 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Jeton d’API",
-        "hint": "Depuis Settings > Access > API Token, avec seulement les droits de lecture Device information et FileVault"
+        "hint": "Depuis Settings > Access > API Token, avec seulement les droits de lecture Device information, FileVault et, en option, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Adresse de l’API de rapports",
-        "hint": "Selon la région : https://us.api.knowbe4.com ou l'adresse eu, ca, uk ou de"
+        "hint": "Selon la région : https://us.api.knowbe4.com ou l'adresse eu, ca, uk ou de"
       },
       "KNOWBE4_API_KEY_FILE": {
         "label": "Clé d’API de rapports",
@@ -1726,7 +1727,7 @@
       },
       "LINEAR_CLIENT_ID": {
         "label": "ID client OAuth",
-        "hint": "Seulement pour une application OAuth Linear, avec son secret client ; laissez vide si vous utilisez une clé d’API"
+        "hint": "Seulement pour une application OAuth Linear, avec son secret client ; laissez vide si vous utilisez une clé d’API"
       },
       "LINEAR_CLIENT_SECRET_FILE": {
         "label": "Secret client OAuth",
@@ -1734,7 +1735,7 @@
       },
       "LINEAR_TOKEN_FILE": {
         "label": "Clé d’API",
-        "hint": "Depuis Settings > Account > Security & Access dans Linear, créée avec Read seulement ; ou un jeton d’accès OAuth avec l’autorisation read"
+        "hint": "Depuis Settings > Account > Security & Access dans Linear, créée avec Read seulement ; ou un jeton d’accès OAuth avec l’autorisation read"
       },
       "MICROSOFT_DEFENDER_ENDPOINT_TENANT_ID": {
         "label": "ID du locataire",
@@ -1794,7 +1795,7 @@
       },
       "MONGODB_ATLAS_CLIENT_SECRET_FILE": {
         "label": "Secret du compte de service",
-        "hint": "Affiché une seule fois à la création du compte de service ; donnez-lui Organization Read Only"
+        "hint": "Affiché une seule fois à la création du compte de service ; donnez-lui Organization Read Only"
       },
       "NETLIFY_ACCOUNT_SLUG": {
         "label": "Identifiant d’URL de l’équipe",
@@ -1814,7 +1815,7 @@
       },
       "OKTA_PRIVATE_KEY_FILE": {
         "label": "Clé privée",
-        "hint": "Clé privée PEM : celle qu'Okta génère (affichée une fois) ou votre propre clé RSA ou P-256"
+        "hint": "Clé privée PEM : celle qu'Okta génère (affichée une fois) ou votre propre clé RSA ou P-256"
       },
       "OKTA_KEY_ID": {
         "label": "ID de la clé",
@@ -1874,7 +1875,7 @@
       },
       "SLACK_CLIENT_ID": {
         "label": "ID client de l’application",
-        "hint": "Depuis Basic Information > App Credentials de l’app, avec un secret client ; ou un jeton ci-dessous"
+        "hint": "Depuis Basic Information > App Credentials de l’app, avec un secret client ; ou un jeton ci-dessous"
       },
       "SLACK_CLIENT_SECRET_FILE": {
         "label": "Secret client de l’application",
@@ -2038,15 +2039,15 @@
       },
       "DOPPLER_AUDIT_TOKEN_FILE": {
         "label": "Jeton d’audit",
-        "hint": "Commence par dp.audit. Lecture seule : il ne voit aucun secret et ne modifie rien."
+        "hint": "Commence par dp.audit. Lecture seule : il ne voit aucun secret et ne modifie rien."
       },
       "DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE": {
         "label": "Jeton de compte de service",
-        "hint": "Commence par dp.sa. Uniquement pour le test des jetons ; son rôle n’a besoin que de View Service Accounts et View Service Account API Tokens."
+        "hint": "Commence par dp.sa. Uniquement pour le test des jetons ; son rôle n’a besoin que de View Service Accounts et View Service Account API Tokens."
       },
       "HETZNER_PROJECT": {
         "label": "Nom du projet",
-        "hint": "Le nom affiché dans Hetzner Console. Hetzner ne l’envoie pas : les résultats utilisent donc le nom saisi ici."
+        "hint": "Le nom affiché dans Hetzner Console. Hetzner ne l’envoie pas : les résultats utilisent donc le nom saisi ici."
       },
       "HETZNER_TOKEN_FILE": {
         "label": "Jeton d’API",
@@ -2098,7 +2099,7 @@
       },
       "TAILSCALE_CLIENT_SECRET_FILE": {
         "label": "Secret client OAuth",
-        "hint": "Affiché une fois ; donnez seulement Devices: Core en Read"
+        "hint": "Affiché une fois ; donnez seulement Devices: Core en Read"
       }
     },
     "frameworkCount": "{{number}} {{name}}",
@@ -2156,7 +2157,6 @@
       "backfill": "Compléter une période plus courte",
       "updateFailed": "Impossible de mettre à jour la planification. Réessayez.",
       "runsFailed": "Impossible de charger les exécutions. Réessayez.",
-      "disableSchedule": "Désactiver la planification",
       "latestRuns": "Dernières exécutions",
       "olderRuns": "Exécutions antérieures",
       "githubSchedule": "Planification GitHub",
@@ -2218,9 +2218,9 @@
     "requirements": "Exigences",
     "issueOrSetup": "Problème ou configuration",
     "say": {
-      "failedAndInsufficient_one": "Sur {{total}} tests, échecs : {{failed}}, preuves insuffisantes : {{insufficient}}.",
-      "failedAndInsufficient_many": "Sur {{total}} tests, échecs : {{failed}}, preuves insuffisantes : {{insufficient}}.",
-      "failedAndInsufficient_other": "Sur {{total}} tests, échecs : {{failed}}, preuves insuffisantes : {{insufficient}}.",
+      "failedAndInsufficient_one": "Sur {{total}} tests, échecs : {{failed}}, preuves insuffisantes : {{insufficient}}.",
+      "failedAndInsufficient_many": "Sur {{total}} tests, échecs : {{failed}}, preuves insuffisantes : {{insufficient}}.",
+      "failedAndInsufficient_other": "Sur {{total}} tests, échecs : {{failed}}, preuves insuffisantes : {{insufficient}}.",
       "failed_one": "{{value}} test sur {{total}} a échoué.",
       "failed_many": "{{value}} tests sur {{total}} ont échoué.",
       "failed_other": "{{value}} tests sur {{total}} ont échoué.",
@@ -2236,7 +2236,7 @@
       "notRunBesides_one": "Il manque encore des résultats pour {{value}} autre test.",
       "notRunBesides_many": "Il manque encore des résultats pour {{value}} autres tests.",
       "notRunBesides_other": "Il manque encore des résultats pour {{value}} autres tests.",
-      "disconnected": "{{name}} est déconnecté : rien de nouveau n’est lu.",
+      "disconnected": "{{name}} est déconnecté : rien de nouveau n’est lu.",
       "attemptFailed": "La dernière tentative n’a pas pu lire {{name}}.",
       "runFailed": "La dernière exécution n’a pas pu lire {{name}}.",
       "resultsFrom": "Les résultats ci-dessous datent du {{date}}.",
@@ -2273,7 +2273,7 @@
         "add": "Ajouter un compte",
         "addFailed": "Impossible d’ajouter le compte. Réessayez.",
         "added": "Compte ajouté. La prochaine exécution le lira.",
-        "addedAndScheduled": "Compte ajouté. La planification est activée : {{interval}}.",
+        "addedAndScheduled": "Compte ajouté. La planification est activée : {{interval}}.",
         "alreadyConnected": "Ce compte est déjà connecté.",
         "externalIdHint": "L’ID externe de la politique d’approbation du rôle. Il ne sera plus affiché.",
         "externalIdInvalid": "Saisissez l’ID externe de la politique d’approbation du rôle.",
@@ -2334,19 +2334,19 @@
           "loadFailed": "Impossible de charger les comptes",
           "changed": "Les comptes ont changé entre-temps. Vérifiez votre sélection et réessayez.",
           "addFailed": "Impossible d’ajouter les comptes. Réessayez.",
-          "someAdded": "Comptes ajoutés : {{amount}} sur {{total}}",
+          "someAdded": "Comptes ajoutés : {{amount}} sur {{total}}",
           "noneAdded": "Aucun compte n’a été ajouté",
-          "roleRefused": "{{names}} : le rôle n’y existe pas ou ne fait pas confiance à cette connexion. Vérifiez le nom du rôle et l’ID externe.",
-          "noAnswer": "{{names}} : AWS n’a pas répondu. Réessayez.",
-          "notListed": "{{names}} : ne fait pas partie des comptes actifs de l’organisation.",
-          "wasConnected": "{{names}} : déjà connecté.",
-          "scheduled": "La planification est maintenant activée : {{interval}}.",
+          "roleRefused": "{{names}} : le rôle n’y existe pas ou ne fait pas confiance à cette connexion. Vérifiez le nom du rôle et l’ID externe.",
+          "noAnswer": "{{names}} : AWS n’a pas répondu. Réessayez.",
+          "notListed": "{{names}} : ne fait pas partie des comptes actifs de l’organisation.",
+          "wasConnected": "{{names}} : déjà connecté.",
+          "scheduled": "La planification est maintenant activée : {{interval}}.",
           "added_one": "{{amount}} compte ajouté. La prochaine exécution le lira.",
           "added_many": "{{amount}} comptes ajoutés. La prochaine exécution les lira.",
           "added_other": "{{amount}} comptes ajoutés. La prochaine exécution les lira.",
-          "addedAndScheduled_one": "{{amount}} compte ajouté. La planification est activée : {{interval}}.",
-          "addedAndScheduled_many": "{{amount}} comptes ajoutés. La planification est activée : {{interval}}.",
-          "addedAndScheduled_other": "{{amount}} comptes ajoutés. La planification est activée : {{interval}}."
+          "addedAndScheduled_one": "{{amount}} compte ajouté. La planification est activée : {{interval}}.",
+          "addedAndScheduled_many": "{{amount}} comptes ajoutés. La planification est activée : {{interval}}.",
+          "addedAndScheduled_other": "{{amount}} comptes ajoutés. La planification est activée : {{interval}}."
         }
       },
       "approvedAdministratorPrincipals": "Principaux autorisés à administrer",
@@ -3074,7 +3074,7 @@
       "notReported": "Non signalé",
       "notRequired": "Non requis",
       "notRunYet": "Pas encore exécuté",
-      "notApplicableCount": "Sans objet : {{v0}}",
+      "notApplicableCount": "Sans objet : {{v0}}",
       "notScheduled": "Non planifié",
       "notSet": "Non défini",
       "notSet2": "{{v0}} : valeur non définie",
@@ -4000,7 +4000,7 @@
       "iInstalledItConnect": "Application installée, connecter",
       "iStoredThisPrivateKey": "J’ai stocké cette clé privée",
       "theAppIsInstalledOnSeveralAccounts": "L’application est installée sur plusieurs comptes",
-      "chooseConnectGitHubAndEnterTheInstallation": "Choisissez « Connecter GitHub » et saisissez l’ID de l’installation utilisée par cet espace de travail.",
+      "chooseConnectGitHubAndEnterTheInstallation": "Choisissez « Connecter GitHub » et saisissez l’ID de l’installation utilisée par cet espace de travail.",
       "couldNotAskGitHubWhereTheAppIsInstalled": "Impossible de demander à GitHub où l’application est installée. Réessayez.",
       "noCollectionWindowRecorded": "Aucune fenêtre de collecte enregistrée.",
       "noCompleteHorizonRecorded": "Aucune date de couverture complète enregistrée.",
@@ -4217,7 +4217,7 @@
       "notReachable": "Inaccessible",
       "notReachableByCurrentToken": "Inaccessible avec le jeton actuel",
       "notSetYet2": "{{v0}} : valeur pas encore définie",
-      "numericMergeRequestIIDShownAs42In": "IID numérique de la merge request affiché sous la forme !42 dans GitLab.",
+      "numericMergeRequestIIDShownAs42In": "IID numérique de la merge request affiché sous la forme !42 dans GitLab.",
       "onExpiryDay": "Le jour de l’expiration",
       "openComplianceReadsGitLabUsingTheServerManaged": "Open Compliance lit les données GitLab via un jeton read_api conservé sur le serveur et n’écrit rien dans GitLab.",
       "optionalDaysBeforeTokenExpiry0ToTo": "Nombre de jours facultatif avant expiration du jeton (de 0 à {{v0}}) pour afficher un avertissement sur l’état de la connexion sans modifier les résultats des vérifications.",
@@ -4241,7 +4241,7 @@
       "recordIndependentPostMergeApprovalForAnEmergency": "Enregistrer une approbation indépendante après la fusion d’une merge request GitLab étiquetée comme urgente. Le serveur horodate l’approbation en UTC et refuse les identités inconnues du projet et l’autoapprobation.",
       "recordedRetrospectiveApprovals": "Approbations a posteriori enregistrées",
       "requiredApprovalsMustBeWholeNumbersFrom1": "Les nombres d’approbations requises doivent être des entiers de 1 à 100. Le minimum ne doit pas dépasser le maximum.",
-      "retrospectiveApprovalRecordedFor": "Approbation a posteriori enregistrée pour !{{v0}}",
+      "retrospectiveApprovalRecordedFor": "Approbation a posteriori enregistrée pour !{{v0}}",
       "reviewerHandle": "reviewer-handle",
       "saveThreshold": "Enregistrer le seuil",
       "scheduleIntervalMustBeAWholeNumberFrom": "L’intervalle de planification doit être un nombre entier d’heures de 1 à 168.",
@@ -4272,7 +4272,7 @@
       "theRunStoppedBeforeCatchingUpEveryWindow": "L’exécution s’est arrêtée avant le rattrapage de toutes les fenêtres. Le rattrapage se poursuivra à la prochaine exécution.",
       "theRunStoppedBeforeReadingEveryProjectWait": "L’exécution s’est arrêtée avant la lecture de tous les projets. Patientez un instant, puis relancez l’exécution.",
       "theSealedGitLabTokenIsDeletedAndScheduled": "Le jeton GitLab scellé est supprimé et les exécutions planifiées s’arrêtent. Les exécutions, vérifications et reçus antérieurs restent consultables et exportables. Vous pourrez vous reconnecter depuis cette page.",
-      "theNewAddressNeedsItsOwnToken": "L’adresse a changé. Choisissez « Supprimer la connexion », puis configurez de nouveau GitLab avec un jeton pour la nouvelle adresse. Si l’environnement du serveur indique le fichier de jeton, écrivez plutôt un nouveau jeton dans ce fichier.",
+      "theNewAddressNeedsItsOwnToken": "L’adresse a changé. Choisissez « Supprimer la connexion », puis configurez de nouveau GitLab avec un jeton pour la nouvelle adresse. Si l’environnement du serveur indique le fichier de jeton, écrivez plutôt un nouveau jeton dans ce fichier.",
       "theServerCouldNotReadTheGitLabToken": "Le serveur n’a pas pu lire le fichier de jeton GitLab. Demandez à l’administrateur du serveur de vérifier le chemin du fichier, les autorisations et la syntaxe du jeton.",
       "theServerGitLabTokenMustHaveOnlyThe": "Le jeton GitLab du serveur ne doit comporter que l’autorisation read_api.",
       "theServerStampsTheApprovalTimestampInUTC": "Le serveur horodate l’approbation en UTC. L’approbation ne peut pas être antidatée.",
@@ -4362,7 +4362,7 @@
         "search": "Rechercher des projets et des dossiers",
         "searchHint": "Porte sur le nom, l’identifiant et les dossiers parents.",
         "already": "Déjà exclu",
-        "incomplete": "Google n’a pas tout répertorié : un projet ou un dossier peut manquer ici.",
+        "incomplete": "Google n’a pas tout répertorié : un projet ou un dossier peut manquer ici.",
         "loadFailed": "Impossible de répertorier les projets et les dossiers",
         "noMatch": "Aucun projet ni dossier ne correspond",
         "noneFound": "Aucun projet ni dossier trouvé",
@@ -6382,7 +6382,7 @@
       "action": "Action corrective · {{title}}"
     },
     "remoteId": "ID de l'enregistrement {{name}}",
-    "remoteIdHint": "L'identifiant du ticket ou de la tâche chez le fournisseur : lettres, chiffres et tirets.",
+    "remoteIdHint": "L'identifiant du ticket ou de la tâche chez le fournisseur : lettres, chiffres et tirets.",
     "enterRecordId": "Saisissez l'identifiant du ticket ou de la tâche dans {{name}}.",
     "remoteIdShape": "Utilisez uniquement des lettres, des chiffres et des tirets.",
     "remoteAlreadyLinked": "Cet enregistrement est déjà lié.",
@@ -6394,6 +6394,10 @@
     "theChangeWasNotSaved": "La modification n'a pas été enregistrée. Réessayez.",
     "couldNotBeLoaded": "La synchronisation des tâches n'a pas pu être chargée",
     "enterTheSecretsAgain": "Le secret de chiffrement du serveur a changé. Modifiez la connexion et saisissez à nouveau les secrets {{name}}.",
+    "saveAgain": "Enregistrez à nouveau avec le secret",
+    "saveAgainDetail": "Les modifications et commandes de certaines personnes sont refusées ici. Un administrateur ayant au moins leurs autorisations doit modifier la connexion et saisir le secret de signature.",
+    "aPersonHasMorePermissions": "Une personne associée ici a des autorisations que vous n’avez pas. Adressez-vous à un administrateur qui les possède.",
+    "enterTheSigningSecretAgain": "Modifiez d’abord la connexion et saisissez à nouveau le secret de signature.",
     "webhookUrl": "URL du webhook",
     "requestUrl": "URL de requête",
     "secrets": "Identifiants",
@@ -6453,14 +6457,14 @@
     "tooLong": "Utilisez au plus {{max}} caractères.",
     "closedStillFailing": "Le test ne réussit que lorsqu'une nouvelle collecte montre la correction.",
     "body": {
-      "title": "Corriger le test en échec : {{test}}",
-      "failing": "En échec :",
+      "title": "Corriger le test en échec : {{test}}",
+      "failing": "En échec :",
       "more": "{{amount}} de plus",
       "moreResults_one": "{{amount}} autre résultat en échec",
       "moreResults_other": "{{amount}} autres résultats en échec",
       "moreResults_many": "{{amount}} autres résultats en échec",
-      "howToFix": "Comment corriger :",
-      "test": "Test dans Open Compliance : {{url}}",
+      "howToFix": "Comment corriger :",
+      "test": "Test dans Open Compliance : {{url}}",
       "affected_one": "{{amount}} concerné",
       "affected_other": "{{amount}} concernés",
       "unnamedResults_one": "{{amount}} résultat en échec, nom omis",
@@ -6525,7 +6529,7 @@
     },
     "names": "Inclure les noms et les détails pouvant identifier des personnes",
     "namesHint": "Toute personne pouvant ouvrir le ticket dans {{name}} les verra. Sinon, le ticket indique seulement combien sont concernés.",
-    "namesEdited": "Vous avez modifié cette partie du texte : modifiez les noms à cet endroit.",
+    "namesEdited": "Vous avez modifié cette partie du texte : modifiez les noms à cet endroit.",
     "statusLastRead": "Statut lu pour la dernière fois",
     "another": "Ouvrir quand même un autre ticket",
     "anotherHint": "{{key}} est peut-être encore ouvert dans {{name}}. Vérifiez-le d'abord.",
@@ -6546,17 +6550,17 @@
     "slackMembersTwoFactor_other": "Authentification à deux facteurs de {{total}} membres actifs dans Slack {{team}}.",
     "slackAdminsNoLimit_one": "{{total}} responsable ou administrateur actif dans Slack {{team}} (aucune limite définie).",
     "slackAdminsNoLimit_other": "{{total}} responsables et administrateurs actifs dans Slack {{team}} (aucune limite définie).",
-    "slackAdminsLimit_one": "{{total}} responsable ou administrateur actif dans Slack {{team}} (limite : {{limit}}).",
-    "slackAdminsLimit_other": "{{total}} responsables et administrateurs actifs dans Slack {{team}} (limite : {{limit}}).",
-    "slackMembersUnread": "La liste des membres de Slack {{team}} n’a pas pu être lue ; personne n’a donc été compté.",
+    "slackAdminsLimit_one": "{{total}} responsable ou administrateur actif dans Slack {{team}} (limite : {{limit}}).",
+    "slackAdminsLimit_other": "{{total}} responsables et administrateurs actifs dans Slack {{team}} (limite : {{limit}}).",
+    "slackMembersUnread": "La liste des membres de Slack {{team}} n’a pas pu être lue ; personne n’a donc été compté.",
     "slackLeavers_one": "Compte Slack de {{total}} personne partie, selon la liste des personnes {{source}}, dans Slack {{team}}.",
     "slackLeavers_other": "Comptes Slack de {{total}} personnes parties, selon la liste des personnes {{source}}, dans Slack {{team}}.",
-    "slackLeaversScope": "Les comptes des personnes parties n’ont pas pu être évalués dans Slack {{team}} : {{scope}} est requis pour rapprocher les membres par e-mail.",
-    "slackLeaversNoRoster": "Les comptes des personnes parties n’ont pas pu être évalués dans Slack {{team}} : aucune liste de personnes n’a été lue en entier.",
+    "slackLeaversScope": "Les comptes des personnes parties n’ont pas pu être évalués dans Slack {{team}} : {{scope}} est requis pour rapprocher les membres par e-mail.",
+    "slackLeaversNoRoster": "Les comptes des personnes parties n’ont pas pu être évalués dans Slack {{team}} : aucune liste de personnes n’a été lue en entier.",
     "slackLeaversNotJudged": "Les comptes des personnes parties n’ont pas pu être évalués dans Slack {{team}}.",
     "refusedInDemo": "{{name}} n’est pas disponible dans un espace de travail de démonstration",
     "refusedWithoutSignIn": "Configurez la connexion OIDC partagée avant d’activer {{name}}",
-    "refusedBothSet": "{{first}} et {{second}} sont tous deux définis ; n’en définissez qu’un",
+    "refusedBothSet": "{{first}} et {{second}} sont tous deux définis ; n’en définissez qu’un",
     "refusedWorkspace": "{{setting}} doit désigner l’espace de travail privé auquel appartient la connexion",
     "refusedFileUnfit": "{{setting}} doit désigner un fichier lisible, ni vide ni trop volumineux",
     "refusedFile": "{{setting}} doit désigner un fichier sur le serveur",
@@ -6566,7 +6570,7 @@
     "refusedValue": "{{setting}} n’est pas valide ({{detail}})",
     "refusedOtherGithub": "{{setting}} est un autre GitHub que celui utilisé avec cet ID d’installation. Saisissez l’ID d’installation de l’App sur ce GitHub",
     "refusedSecondGithubEnterprise": "{{setting}} est un deuxième GitHub Enterprise. Cet espace de travail contient déjà les résultats d’un autre et ne peut utiliser que celui-ci et github.com",
-    "slackLeaversManyRosters": "Les comptes Slack des personnes parties n’ont pas pu être évalués dans Slack {{team}} : plusieurs sources RH ont des listes de personnes ({{sources}}). Déconnectez celles que vous n’utilisez plus et relancez le test.",
+    "slackLeaversManyRosters": "Les comptes Slack des personnes parties n’ont pas pu être évalués dans Slack {{team}} : plusieurs sources RH ont des listes de personnes ({{sources}}). Déconnectez celles que vous n’utilisez plus et relancez le test.",
     "refusedOneOf": "Définissez exactement l’un des deux réglages {{first}} et {{second}}",
     "refusedEitherFile": "{{first}} ou {{second}} doit indiquer le fichier d’identifiants"
   }

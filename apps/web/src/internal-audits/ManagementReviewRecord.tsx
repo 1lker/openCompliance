@@ -27,7 +27,7 @@ import {
   ListRow,
   Page,
   PageFailure,
-  DividerRows,
+  Timeline,
   Rows,
   TightStack,
   useTabPanelIds,
@@ -206,7 +206,7 @@ function ManagementReviewHistory({
             <RegionSkeleton label={t("loadingRevisionHistory")} rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <DividerRows kind="log" aria-label={t("managementReviewRevisions")}>
+              <Timeline aria-label={t("managementReviewRevisions")}>
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [review];
                   const byRev = new Map<number, ManagementReview>();
@@ -223,7 +223,7 @@ function ManagementReviewHistory({
                     />
                   ));
                 })()}
-              </DividerRows>
+              </Timeline>
               {revisions.totalPages > 1 && (
                 <Pager
                   label={t("managementReviewRevisionPages")}
@@ -770,10 +770,10 @@ export default function ManagementReviewRecord({
             ) : (
               <Rows aria-label={t("recordedDecisions")}>
                 {review.decisions.map((decision, idx) => (
-                  <ListItem
+                  <ListRow
                     key={`${decision.category}:${idx}`}
-                    label={DECISION_CATEGORY_LABELS[decision.category]}
-                    description={<WrittenText as="p">{decision.summary}</WrittenText>}
+                    title={<WrittenText as="span" type="inherit">{decision.summary}</WrittenText>}
+                    meta={<InlineFacts items={[DECISION_CATEGORY_LABELS[decision.category]]} />}
                   />
                 ))}
               </Rows>

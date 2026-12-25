@@ -23,6 +23,7 @@ A Kandji (Iru) administrator performs these steps once in the Kandji (Iru) web a
 | --- | --- | --- |
 | `Device information` (Prism read-only `GET`) | `GET /api/v1/prism/device_information` | Lists every device with MDM enrollment (`mdm_enabled`), device family (`Mac`, `Windows`, `iPhone`, `iPad`, `Android`, etc.), serial number, OS version, blueprint ID/name, assigned user email, and check-in timestamps to scope managed Macs and record the shared device roster. |
 | `FileVault` (Prism read-only `GET`) | `GET /api/v1/prism/filevault` | Reads macOS FileVault encryption status (`status`), key type (`key_type`), and recovery-key escrow status (`key_escrowed`) without reading any recovery key value. |
+| `Application firewall` (Prism read-only `GET`, optional) | `GET /api/v1/prism/application_firewall` | Shows in **People > Devices** whether the firewall of each Mac is on (`status`). No check uses it: without this permission the firewall reads as not reported and the connection stays healthy. |
 
 > **Security warning — NEVER grant recovery-key or write permissions:**
 > - **Never grant** `Device FileVault recovery key` (`GET /api/v1/devices/{device_id}/secrets/filevaultkey`), `Device bypass code` (`GET /api/v1/devices/{device_id}/secrets/bypasscode`), or `Device recovery password` (`GET /api/v1/devices/{device_id}/secrets/recoverypassword`). Open Compliance never requests those endpoints and never stores recovery keys.
@@ -40,7 +41,7 @@ If the token lacks either read-only permission, Kandji (Iru) returns HTTP `403`,
 
 ## Connect the server
 
-Store only the Kandji (Iru) Bearer API token in a regular server-side file readable by the app container (UID `10001`, mode `0400` or `0600`), mounted read-only outside the checkout. The token is read fresh at the start of each run and wiped from memory on drop, so rotating the token by updating the file requires no restart. The token is never stored in PostgreSQL, logged, returned in HTTP responses, or written into receipts or portable exports.
+Store only the Kandji (Iru) Bearer API token in a regular server-side file readable by the app container (UID `10001`, mode `0400` or `0600`), mounted read-only outside the checkout. The token is read fresh at the start of each run and wiped from memory on drop, so rotating the token by updating the file requires no restart. The token is never stored in PostgreSQL, logged, returned in HTTP responses, or written into receipts or portable exports. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 | Setting | Value |
 | --- | --- |
@@ -63,7 +64,7 @@ docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml \
 
 ### Schedule, shared device roster, and disconnect
 
-- No scheduled collection runs until an operator enables the schedule (`POST /api/connectors/kandji/schedule`, interval 1 to 168 hours).
+- Connected in the app, the server reads right after the save and then every 24 hours, and an operator can change that or turn it off. Connected with server settings, nothing runs on a schedule until an operator enables the schedule (`POST /api/connectors/kandji/schedule`, interval 1 to 168 hours).
 - **Run now** (`POST /api/connectors/kandji/runs`) runs the check on demand.
 - Every complete run also records managed devices (macOS, Windows, Linux, iOS, iPadOS, Android, ChromeOS; excluding unmanaged devices and Apple non-computer appliances such as Apple TV / tvOS / visionOS / watchOS) into the workspace's shared `device_rosters` table. Open Compliance composes every active (non-disconnected) device connector's latest roster into one fleet for CrowdStrike Falcon and Microsoft Defender for Endpoint sensor-coverage checks (failing closed if any contributing connector is incomplete, namespacing provider-local IDs, and deduplicating dual-enrolled computers by normalized serial number or Entra device ID). An incomplete run marks Kandji (Iru)'s `device_rosters` row incomplete (`complete = false`, updating `asOf`) while keeping the previously recorded healthy `devices` list in PostgreSQL (or writing an empty incomplete row on a first-ever failure), and the composed fleet roster fails closed (`complete = false`, empty `devices`) so stale device lists never decide EDR checks.
 - Disconnecting Kandji (Iru) in the connector inventory (`POST /api/connectors/inventory/kandji/disconnect`) immediately stops manual runs, scheduled runs, and schedule activation until reconnected, and removes Kandji (Iru)'s `device_rosters` row so a reconnected connector contributes again only after its next run records a roster.

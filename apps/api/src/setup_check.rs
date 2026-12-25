@@ -147,6 +147,12 @@ async fn check(
         checked_at: Utc::now(),
         ready: report.ready,
         next_step: next_step(&report, has_checks),
-        probes: report.probes.clone(),
+        // On a shared installation the organizations' administrators cannot reach the database server.
+        probes: report
+            .probes
+            .iter()
+            .filter(|probe| !(state.access.multi_workspace && probe.id == ProbeId::DatabaseRole))
+            .cloned()
+            .collect(),
     })
 }
