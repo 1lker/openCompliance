@@ -21,8 +21,8 @@ use super::{
         self, ACCESS_JUDGE, ACCESS_RULE, JUDGE, Outcome, RULE, TicketStanding, valid_team_key,
     },
     test_support::{
-        CLIENT_ID, CLIENT_SECRET, FakeLinear, OAUTH_TOKEN, ORGANIZATION, Page, PageBody,
-        client_secret_file, default_settings, token_file, token_file_with,
+        CLIENT_ID, CLIENT_SECRET, FakeLinear, MISSING_NAME, OAUTH_TOKEN, ORGANIZATION, Page,
+        PageBody, client_secret_file, default_settings, settings_with, token_file, token_file_with,
     },
 };
 use crate::{
@@ -251,6 +251,45 @@ async fn approved_fixture_passes_replays_offline_and_uses_read_only_metadata_que
             "ENG-102"
         )]
     );
+
+    // A label or state Linear does not have leaves issues out without an error. The failure stays,
+    // without a complete list; nothing passes.
+    for (labels, states) in [
+        (vec!["change", MISSING_NAME], vec!["Deployed"]),
+        (vec!["change"], vec!["Deployed", MISSING_NAME]),
+    ] {
+        let misspelled = settings_with(
+            Some(vec!["ENG"]),
+            Some(labels),
+            Some(vec!["Approved"]),
+            Some(states),
+            Some(30),
+        );
+        for expected in [Outcome::Failed, Outcome::InsufficientEvidence] {
+            if expected == Outcome::Failed {
+                fake.serve_self_approved(Utc::now());
+            } else {
+                fake.serve_approved(Utc::now());
+            }
+            let collected = observe(&config, &misspelled, super::deadline()).await;
+            assert_eq!(collected.receipt.inputs.unknown_names, [MISSING_NAME]);
+            assert_eq!(collected.health.state, HealthState::Verified);
+            let result = rules::result(
+                "northwind",
+                config.organization(),
+                &config.target_name(),
+                &collected.receipt.inputs,
+                &collected.receipt.assessment,
+                &collected.settings,
+                collected.started_at,
+            );
+            assert_eq!(verify_portable("northwind", &result), expected);
+            assert!(result.failing_resources().is_empty());
+            assert!(result.observations().iter().any(|fact| {
+                fact.key == "names-not-found" && fact.detail.contains(MISSING_NAME)
+            }));
+        }
+    }
 
     use super::test_support::{APPROVER_ID, CREATOR_ID, state_transition_json, user_json};
     let now = Utc::now();

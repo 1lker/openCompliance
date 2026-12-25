@@ -557,6 +557,10 @@ pub struct Inputs {
     /// Configured team keys absent from accessible Linear teams (typo or private team without
     /// token user membership).
     pub missing_teams: Vec<String>,
+    /// Names in the test's settings that Linear does not have. Their issues are left out without an error,
+    /// so the test must not pass and the list of failures is not complete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unknown_names: Vec<String>,
     /// True when Linear's `organization.urlKey` did not match the configured organization slug.
     pub organization_mismatch: bool,
     pub tickets: Vec<ObservedTicket>,

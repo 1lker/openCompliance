@@ -381,6 +381,7 @@ fn empty_inputs(observed_at: DateTime<Utc>) -> Inputs {
         listing_error: None,
         missing_scopes: Vec::new(),
         unseen_projects: Vec::new(),
+        unknown_names: Vec::new(),
         tickets: Vec::new(),
     }
 }
@@ -483,6 +484,13 @@ async fn collect_tickets(
         && spec.emergency_label.is_some();
     let standard_updated_cutoff = standard_fetch_window_start
         .and_then(|start| start.checked_sub_signed(ChronoDuration::days(1)));
+
+    let mut unseen_types = type_set.clone();
+    let mut unseen_statuses = target_status_set.clone();
+    for listed in &listing.items {
+        unseen_types.remove(&rules::normalize_token(&listed.issue_type));
+        unseen_statuses.remove(&rules::normalize_token(&listed.current_status));
+    }
 
     for listed in listing.items {
         let proj_norm = listed.project_key.trim().to_ascii_lowercase();
@@ -616,6 +624,14 @@ async fn collect_tickets(
             }
         }
 
+        if let ChangelogFetch::Ok { transitions } = &changelog {
+            for transition in transitions {
+                if let Some(status) = &transition.to_status {
+                    unseen_statuses.remove(&rules::normalize_token(status));
+                }
+            }
+        }
+
         inputs.tickets.push(ObservedTicket {
             issue_id: listed.issue_id,
             key: listed.key,
@@ -632,6 +648,37 @@ async fn collect_tickets(
             approvals,
             remote_links,
         });
+    }
+
+    // A name on no ticket that was read may be one nobody uses yet, or a misspelled one whose
+    // tickets were left out.
+    for (kind, names) in [
+        (client::NameKind::IssueType, unseen_types),
+        (client::NameKind::Status, unseen_statuses),
+    ] {
+        if names.is_empty() || inputs.listing_error.is_some() || state.auth_revoked {
+            continue;
+        }
+        match config
+            .client
+            .unknown_names(auth, kind, names, spec.deadline)
+            .await
+        {
+            Ok(unknown) => inputs.unknown_names.extend(unknown),
+            Err(error) => {
+                inputs.listing_error = Some(error);
+                match error {
+                    SourceError::Authentication => {
+                        state.auth_revoked = true;
+                        state.failure = Some(Failure::TokenRefused);
+                    }
+                    SourceError::ScopeDenied => {
+                        push_scope(&mut inputs.missing_scopes, rules::WORK_SCOPE);
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
 }
 

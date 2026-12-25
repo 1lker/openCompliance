@@ -1,6 +1,6 @@
 //! Synthetic Linear GraphQL and OAuth 2.0 token server and fixture builders for tests.
 //! Serves `POST /oauth/token` (`client_credentials`) and `POST /graphql` for `TicketingTeams`,
-//! `TicketingIssues` (with each issue's first history and attachments pages nested from the
+//! `TicketingNames`, `TicketingIssues` (with each issue's first history and attachments pages nested from the
 //! issue's details or history script), `TicketingIssueLabels`, `TicketingIssueHistoryBatch`, and
 //! `TicketingIssueAttachments`. No test calls a live Linear API.
 
@@ -37,6 +37,9 @@ pub const OAUTH_TOKEN: &str = "linear-fixture-oauth-read-token-9b3e7a1c";
 const OAUTH_EXPIRES_IN_SECONDS: u64 = 2_591_999;
 pub const CLIENT_ID: &str = "linear-fixture-client-id-4f8a";
 pub const CLIENT_SECRET: &str = "linear-fixture-client-secret-7c2d9e1b";
+
+/// The one label and state name this server does not have.
+pub const MISSING_NAME: &str = "no-such-name";
 
 /// Synthetic creator and independent approver Linear user IDs.
 pub const CREATOR_ID: &str = "usr-alice-0001";
@@ -1170,6 +1173,21 @@ fn handle_sync(
     if payload.query.contains("query TicketingTeams") {
         let pages = inner.teams.get(&after).cloned();
         take_page(inner, format!("teams:{after}"), pages.as_ref())
+    } else if payload.query.contains("query TicketingNames") {
+        // Every name exists, unless it says otherwise.
+        let names: Vec<Value> = payload.variables["filter"]["or"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|any| any["name"]["eqIgnoreCase"].clone())
+            .filter(|name| name != MISSING_NAME)
+            .map(|name| json!({ "name": name }))
+            .collect();
+        Page::ok(json!({ "data": { "names": {
+            "nodes": names,
+            "pageInfo": { "hasNextPage": false, "endCursor": null }
+        } } }))
+        .into_response()
     } else if payload.query.contains("query TicketingIssueHistoryBatch") {
         let mut data = serde_json::Map::new();
         let include_history = query_field_includes_archived(&payload.query, "history(");

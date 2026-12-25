@@ -402,6 +402,7 @@ fn empty_inputs(observed_at: DateTime<Utc>) -> Inputs {
         listing_error: None,
         missing_scopes: Vec::new(),
         missing_teams: Vec::new(),
+        unknown_names: Vec::new(),
         organization_mismatch: false,
         tickets: Vec::new(),
     }
@@ -508,8 +509,14 @@ async fn collect_issues_with_auth(
     let label_set: BTreeSet<String> = filter.ticket_labels.iter().cloned().collect();
     let target_set: BTreeSet<String> = filter.target_states.iter().cloned().collect();
 
+    let mut unseen_labels = label_set.clone();
+    let mut unseen_states = target_set.clone();
     let mut kept = Vec::new();
     for listed in listing.items {
+        for label in &listed.labels {
+            unseen_labels.remove(&label.trim().to_ascii_lowercase());
+        }
+        unseen_states.remove(&listed.current_state.trim().to_ascii_lowercase());
         let team_norm = listed.team_key.trim().to_ascii_lowercase();
         if !team_set.contains(&team_norm) {
             continue;
@@ -652,6 +659,14 @@ async fn collect_issues_with_auth(
             }
         }
 
+        if let HistoryFetch::Ok { transitions, .. } = &history {
+            for transition in transitions {
+                if let Some(state) = &transition.to_state {
+                    unseen_states.remove(&state.trim().to_ascii_lowercase());
+                }
+            }
+        }
+
         sink.inputs.tickets.push(ObservedTicket {
             issue_id: listed.issue_id,
             identifier: listed.identifier,
@@ -666,6 +681,38 @@ async fn collect_issues_with_auth(
             history,
             attachments,
         });
+    }
+
+    // A name on no issue that was read may be one nobody uses yet, or a misspelled one whose
+    // issues were left out.
+    for (kind, names) in [
+        (client::NameKind::Label, unseen_labels),
+        (client::NameKind::State, unseen_states),
+    ] {
+        if names.is_empty() || sink.inputs.listing_error.is_some() || *sink.auth_revoked {
+            continue;
+        }
+        match ctx
+            .config
+            .client
+            .unknown_names(auth, kind, names, ctx.deadline)
+            .await
+        {
+            Ok(unknown) => sink.inputs.unknown_names.extend(unknown),
+            Err(error) => {
+                sink.inputs.listing_error = Some(error);
+                match error {
+                    SourceError::Authentication => {
+                        *sink.auth_revoked = true;
+                        *sink.failure = Some(Failure::TokenRefused);
+                    }
+                    SourceError::ScopeDenied => {
+                        push_scope(&mut sink.inputs.missing_scopes, rules::READ_SCOPE);
+                    }
+                    _ => {}
+                }
+            }
+        }
     }
 }
 

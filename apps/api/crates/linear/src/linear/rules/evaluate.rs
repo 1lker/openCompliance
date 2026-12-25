@@ -399,6 +399,9 @@ fn evaluate_domain(
         Some(error) => Coverage::interrupted(true, coverage_reason(error)),
         None => Coverage::complete(),
     };
+    if !inputs.unknown_names.is_empty() {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+    }
 
     let include_attachments = spec.domain == ApprovalDomain::Change;
     let missing_ts_reason = match spec.domain {

@@ -405,6 +405,19 @@ fn build_check_result(ctx: ResultContext<'_>) -> CheckResult {
         });
     }
 
+    if !ctx.inputs.unknown_names.is_empty() {
+        facts.push(Observation {
+            key: "names-not-found".to_owned(),
+            label: "Names not found".to_owned(),
+            detail: format!(
+                "Linear does not know these names from this test's settings, so issues may have been left out: {}. Correct them on this test's Settings page.",
+                ctx.inputs.unknown_names.join(", ")
+            ),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
+
     if !overlapping.is_empty() {
         let overlap_detail = match ctx.domain {
             ApprovalDomain::Change => format!(

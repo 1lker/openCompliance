@@ -646,6 +646,10 @@ pub struct Inputs {
     /// of a search without an error, so the listing cannot be complete.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unseen_projects: Vec<String>,
+    /// Names in the test's settings that Jira does not have. Their tickets are left out without an error,
+    /// so the test must not pass and the list of failures is not complete.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unknown_names: Vec<String>,
     pub tickets: Vec<ObservedTicket>,
 }
 

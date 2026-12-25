@@ -39,6 +39,8 @@ Both tests need you to say which issues are changes or access requests and which
 | **Audit period in days** | Your audit period, or the time since your last audit | `90` |
 | **Emergency change label** and **Retrospective approval window** | Optional: a label for urgent fixes that may be approved after they ship, and how many days that approval may take | `hotfix`, `3` |
 
+A label or state name that Linear does not have leaves the test undecided, and its result names it.
+
 An issue passes when someone other than its author moved it to an approved state before it reached an implemented state. An author who approves their own issue does not count, so a team where everyone moves their own issues to the approved state gets a failing result: that is a real finding for an auditor, not a setup error. The approved and implemented states must not overlap.
 
 For the access request test, name the team or label where people ask for access and the states that mean "approved" and "access granted". If your team does not track access requests in Linear, leave the test unset or turn it off on **Tests**.
@@ -68,7 +70,7 @@ Never grant write or admin scopes (`write`, `issues:create`, `comments:create`, 
 
 | Scope | Access | Why Open Compliance needs it |
 | --- | --- | --- |
-| `read` | Read-only GraphQL (`POST /graphql`, queries only) | Verify workspace identity (`organization.urlKey`), list accessible teams (`teams`), list active and archived issues and labels in configured teams (`issues` with `includeArchived: true`), read per-issue workflow state transitions (`IssueHistory`), and read linked pull request attachments (`attachments`) |
+| `read` | Read-only GraphQL (`POST /graphql`, queries only) | Verify workspace identity (`organization.urlKey`), list accessible teams (`teams`), list active and archived issues and labels in configured teams (`issues` with `includeArchived: true`), read per-issue workflow state transitions (`IssueHistory`), look up labels and states from the settings that no issue has (`issueLabels`, `workflowStates`), and read linked pull request attachments (`attachments`) |
 
 Plan and coverage notes:
 

@@ -386,6 +386,19 @@ fn build_check_result(spec: ResultBuildSpec<'_>) -> CheckResult {
         });
     }
 
+    if !spec.inputs.unknown_names.is_empty() {
+        facts.push(Observation {
+            key: "names-not-found".to_owned(),
+            label: "Names not found".to_owned(),
+            detail: format!(
+                "Jira does not know these names from this test's settings, so tickets may have been left out: {}. Correct them on this test's Settings page.",
+                spec.inputs.unknown_names.join(", ")
+            ),
+            source: SOURCE.to_owned(),
+            observed_at: finished_at,
+        });
+    }
+
     if domain == ApprovalDomain::Change && assessment.issue_linking_disabled {
         facts.push(Observation {
             key: "issue-linking-disabled".to_owned(),

@@ -71,6 +71,30 @@ const QUERY_TEAMS: &str = r#"query TicketingTeams($after: String) {
   }
 }"#;
 
+/// What a name in a test's settings stands for.
+#[derive(Clone, Copy)]
+pub enum NameKind {
+    Label,
+    State,
+}
+
+/// Reads the labels or workflow states with one of the names in `$filter`. A name can stand in
+/// many teams, so it can fill more than one page.
+fn names_query(kind: NameKind) -> String {
+    let (field, filter) = match kind {
+        NameKind::Label => ("issueLabels", "IssueLabelFilter"),
+        NameKind::State => ("workflowStates", "WorkflowStateFilter"),
+    };
+    format!(
+        r#"query TicketingNames($filter: {filter}, $after: String) {{
+  names: {field}(first: {PAGE_SIZE}, after: $after, filter: $filter, includeArchived: true) {{
+    nodes {{ name }}
+    pageInfo {{ hasNextPage endCursor }}
+  }}
+}}"#
+    )
+}
+
 /// Halve the previous issue batch to allow for two more user objects per history entry.
 pub const ISSUE_PAGE_SIZE: usize = 25 / 2;
 
@@ -483,6 +507,24 @@ struct PageInfo {
     has_next_page: Option<bool>,
     #[serde(default)]
     end_cursor: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct NamesData {
+    names: RawNameConnection,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RawNameConnection {
+    nodes: Vec<RawNamed>,
+    #[serde(default)]
+    page_info: Option<PageInfo>,
+}
+
+#[derive(Deserialize)]
+struct RawNamed {
+    name: String,
 }
 
 #[derive(Deserialize)]
@@ -1213,6 +1255,48 @@ impl LinearClient {
                         .map_err(|_| FetchError::InvalidResponse);
                 }
                 _ => return Err(FetchError::Unavailable),
+            }
+        }
+    }
+
+    /// The names, trimmed and in lower case, that Linear has no label or workflow state for.
+    pub async fn unknown_names(
+        &self,
+        auth: &mut AuthSession<'_>,
+        kind: NameKind,
+        mut names: BTreeSet<String>,
+        deadline: Instant,
+    ) -> Result<BTreeSet<String>, SourceError> {
+        let any_of: Vec<Value> = names
+            .iter()
+            .map(|name| json!({ "name": { "eqIgnoreCase": name } }))
+            .collect();
+        let query = names_query(kind);
+        let mut after: Option<String> = None;
+        let mut seen_cursors: HashSet<String> = HashSet::new();
+        loop {
+            let first = after.is_none();
+            if Instant::now() >= deadline {
+                return Err(SourceError::Unavailable);
+            }
+            let data: NamesData = self
+                .query(
+                    auth,
+                    &query,
+                    json!({ "filter": { "or": any_of }, "after": after }),
+                    deadline,
+                )
+                .await
+                .map_err(|error| map_fetch_error(error, first))?;
+            for node in data.names.nodes {
+                names.remove(&node.name.trim().to_ascii_lowercase());
+            }
+            if names.is_empty() {
+                return Ok(names);
+            }
+            match next_cursor(data.names.page_info.as_ref(), &mut seen_cursors)? {
+                Some(cursor) => after = Some(cursor),
+                None => return Ok(names),
             }
         }
     }

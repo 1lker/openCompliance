@@ -464,6 +464,9 @@ fn evaluate_domain(
     {
         coverage = coverage.and(true, CoverageReason::MissingPermission);
     }
+    if !inputs.unknown_names.is_empty() {
+        coverage = coverage.and(true, CoverageReason::NotStated);
+    }
 
     let mut counts = DomainCounts {
         judged: true,

@@ -458,6 +458,13 @@ struct RawChangelogItem {
     to_string: Option<String>,
 }
 
+/// What a name in a test's settings stands for.
+#[derive(Clone, Copy)]
+pub enum NameKind {
+    IssueType,
+    Status,
+}
+
 /// One page of `GET /rest/api/3/project/search`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -842,6 +849,40 @@ impl JiraClient {
             );
         }
         Ok(unseen)
+    }
+
+    /// The names, trimmed and in lower case, that this site has no issue type or status for, from
+    /// `GET /rest/api/3/issuetype` or `GET /rest/api/3/status`. Both answer with one whole list.
+    pub async fn unknown_names(
+        &self,
+        auth: &header::HeaderValue,
+        kind: NameKind,
+        mut names: BTreeSet<String>,
+        deadline: Instant,
+    ) -> Result<BTreeSet<String>, SourceError> {
+        let list = match kind {
+            NameKind::IssueType => "issuetype",
+            NameKind::Status => "status",
+        };
+        let url = self
+            .gateway_url(&["rest", "api", "3", list])
+            .map_err(|_| SourceError::Unavailable)?;
+        let bytes = self
+            .fetch_get(url, auth, deadline)
+            .await
+            .map_err(|error| match error {
+                FetchError::Authentication => SourceError::Authentication,
+                FetchError::ScopeDenied { .. } => SourceError::ScopeDenied,
+                FetchError::RateLimited => SourceError::RateLimited,
+                FetchError::ResponseTooLarge => SourceError::ResponseTooLarge,
+                FetchError::NotFound | FetchError::Unavailable => SourceError::Unavailable,
+            })?;
+        let listed: Vec<RawNamed> =
+            serde_json::from_slice(&bytes).map_err(|_| SourceError::InvalidResponse)?;
+        for name in listed.into_iter().filter_map(|item| item.name) {
+            names.remove(&name.trim().to_ascii_lowercase());
+        }
+        Ok(names)
     }
 
     /// Lists issues via `GET /rest/api/3/search/jql` (`maxResults=50`), requesting metadata fields

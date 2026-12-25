@@ -1,6 +1,6 @@
 //! Synthetic Jira Cloud + Jira Service Management server and fixture builders for tests.
-//! Serves `GET /ex/jira/{cloudId}/rest/api/3/search/jql`, `/project/search`, `/changelog`, `/remotelink`, and
-//! `GET /ex/jira/{cloudId}/rest/servicedeskapi/request/{key}/approval`. No test calls a live
+//! Serves `GET /ex/jira/{cloudId}/rest/api/3/search/jql`, `/project/search`,
+//! `/issuetype`, `/status`, `/changelog`, `/remotelink`, and `GET /ex/jira/{cloudId}/rest/servicedeskapi/request/{key}/approval`. No test calls a live
 //! Atlassian API.
 
 use std::{
@@ -706,6 +706,19 @@ async fn handle(
             return Page::status(StatusCode::NOT_FOUND).into_response();
         }
         return Page::ok(json!({ "isLast": true, "values": projects })).into_response();
+    }
+
+    if rest == "/rest/api/3/issuetype" {
+        return Page::ok(json!([{ "name": "Change" }, { "name": "Access Request" }]))
+            .into_response();
+    }
+
+    if rest == "/rest/api/3/status" {
+        return Page::ok(json!([
+            { "name": "Approved" }, { "name": "Implemented" }, { "name": "Done" },
+            { "name": "Granted" }, { "name": "Provisioned" }
+        ]))
+        .into_response();
     }
 
     if rest == "/rest/api/3/search/jql" {
