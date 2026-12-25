@@ -145,6 +145,8 @@
   "aws-acm-certificates-not-expiring": "ACM-certificaten in gebruik verlopen niet binnenkort",
   "aws-cloudfront-https-only": "CloudFront-distributies vereisen HTTPS",
   "aws-cloudfront-waf-enabled": "CloudFront-distributies hebben een webapplicatiefirewall",
+  "aws-ec2-imdsv2-required": "EC2-instanties vereisen IMDSv2",
+  "aws-s3-buckets-https-only": "S3-buckets vereisen HTTPS",
   "aws-rds-snapshots-not-public": "Geen openbare RDS- of Aurora-snapshots",
   "aws-rds-snapshots-encrypted": "RDS- en Aurora-snapshots versleuteld",
   "aws-documentdb-cluster-encrypted-at-rest": "DocumentDB-clusters in rust versleuteld",

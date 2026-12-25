@@ -19,6 +19,7 @@ pub mod routes;
 pub mod rules;
 pub mod sdk;
 pub mod source;
+mod untested;
 
 #[cfg(test)]
 mod tests;
@@ -1144,6 +1145,7 @@ async fn record_account(
     let mut unread_regions: Vec<String> = Vec::new();
     for (rule, evaluation) in reading.evaluations {
         let unread = evaluation.unread.clone();
+        let passed_over = evaluation.passed_over.clone();
         let result = collect::recorded(
             &config.workspace,
             config.label(),
@@ -1166,6 +1168,16 @@ async fn record_account(
             &reading.left_out.held(&failed),
         )
         .await?;
+        if result.outcome() == Outcome::Passed {
+            untested::record(
+                connection,
+                &config.workspace,
+                &check_id,
+                &passed_over,
+                &reading.regions,
+            )
+            .await?;
+        }
         left_out::follow(connection, &config.workspace, &check_id).await?;
         let coverage = &result.collection().coverage;
         complete &= coverage.complete_for_connection();

@@ -12,7 +12,7 @@ Choose **New change**. Describe it, pick the system and the category, and add th
 | Normal | Another member who may approve decides before it is carried out. |
 | Emergency | Carried out first and approved afterwards. It stays marked as an emergency for good. |
 
-The person who requested a change can never approve it. A normal change carried out before its approval is recorded as **Implemented without approval**.
+The person who requested a change can never approve it. Someone who edited it or submitted it for them can, so that a small team is not stuck: the approval says when its approver submitted the change too, and the history keeps every step with its person. A normal change carried out before its approval is recorded as **Implemented without approval**.
 
 **Emergency approval window**, in the page's menu, sets how many hours the follow-up approval may take. Until you set it, emergency changes wait without a due time. When nobody else in the workspace may approve, an emergency change can be closed without approval, and the record says so.
 
@@ -22,4 +22,4 @@ Use **Record implementation** for when it ran, the outcome (successful, rolled b
 
 ## Bring changes in from another tool
 
-**Import from CSV** reads up to 2 MiB from a ticketing tool. Download the template for the columns. Commas, semicolons and tabs between the cells are read, and dates such as 24.12.2026, so a spreadsheet in German or Turkish can save the file as it is. The preview names the rows it cannot read, and rows imported before are skipped. A script can record changes with an [API token](api.md).
+**Import from CSV** reads up to 2 MiB from a ticketing tool. Download the template for the columns. Commas, semicolons and tabs between the cells are read, and dates such as 24.12.2026, so a spreadsheet in German or Turkish can save the file as it is. The preview names the rows it cannot read, and rows imported before are skipped. A change with an approval date in the file arrives approved. Its page says **Imported approval** in place of an approver, because the approval was given in the other tool, and the history names who imported it. A script can record changes with an [API token](api.md).

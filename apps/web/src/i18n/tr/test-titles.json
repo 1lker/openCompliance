@@ -145,6 +145,8 @@
   "aws-acm-certificates-not-expiring": "Kullanımdaki ACM sertifikalarının süresi dolmak üzere değil",
   "aws-cloudfront-https-only": "CloudFront dağıtımları HTTPS’i zorunlu tutuyor",
   "aws-cloudfront-waf-enabled": "CloudFront dağıtımlarının web uygulaması güvenlik duvarı var",
+  "aws-ec2-imdsv2-required": "EC2 sunucuları IMDSv2’yi zorunlu tutuyor",
+  "aws-s3-buckets-https-only": "S3 depolama alanları HTTPS’i zorunlu tutuyor",
   "aws-rds-snapshots-not-public": "Herkese açık RDS veya Aurora anlık görüntüsü yok",
   "aws-rds-snapshots-encrypted": "RDS ve Aurora anlık görüntüleri şifreli",
   "aws-documentdb-cluster-encrypted-at-rest": "DocumentDB kümeleri depolamada şifreli",

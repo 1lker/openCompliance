@@ -145,6 +145,8 @@
   "aws-acm-certificates-not-expiring": "ACM certificates in use are not about to expire",
   "aws-cloudfront-https-only": "CloudFront distributions require HTTPS",
   "aws-cloudfront-waf-enabled": "CloudFront distributions have a web application firewall",
+  "aws-ec2-imdsv2-required": "EC2 instances require IMDSv2",
+  "aws-s3-buckets-https-only": "S3 buckets require HTTPS",
   "aws-rds-snapshots-not-public": "No public RDS or Aurora snapshots",
   "aws-rds-snapshots-encrypted": "RDS and Aurora snapshots encrypted",
   "aws-documentdb-cluster-encrypted-at-rest": "DocumentDB clusters encrypted at rest",

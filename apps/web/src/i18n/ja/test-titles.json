@@ -145,6 +145,8 @@
   "aws-acm-certificates-not-expiring": "使用中のACM証明書の有効期限が迫っていない",
   "aws-cloudfront-https-only": "CloudFrontディストリビューションがHTTPSを必須にしている",
   "aws-cloudfront-waf-enabled": "CloudFrontディストリビューションにWebアプリケーションファイアウォールがある",
+  "aws-ec2-imdsv2-required": "EC2インスタンスがIMDSv2を必須にしている",
+  "aws-s3-buckets-https-only": "S3バケットがHTTPSを必須にしている",
   "aws-rds-snapshots-not-public": "公開RDS・Auroraスナップショットなし",
   "aws-rds-snapshots-encrypted": "RDSとAuroraのスナップショットを暗号化",
   "aws-documentdb-cluster-encrypted-at-rest": "DocumentDBクラスターを保存時に暗号化",

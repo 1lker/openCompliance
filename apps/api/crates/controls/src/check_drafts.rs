@@ -15,7 +15,7 @@ use crate::{
     ai_drafting, check_review,
     errors::{self, conflict, forbidden, invalid, not_found},
     limits::FOLLOW_UP_TEXT_LIMIT,
-    validation::{multiline_text, positive_id},
+    validation::{multiline_text, positive_id, seen},
 };
 
 pub mod provider;
@@ -519,16 +519,17 @@ fn parse(content: &str) -> DraftResult<ModelDraft> {
         .unwrap_or(trimmed);
     let draft: ModelDraft = serde_json::from_str(body.trim()).map_err(|_| unusable_draft())?;
     let request = multiline_text(
-        &draft.request,
+        // The answer may write a character that is not shown as an escape, which only the parser reads.
+        &seen(&draft.request),
         FOLLOW_UP_TEXT_LIMIT,
         ErrorCode::DraftingFailed,
     )
     .map_err(|_| unusable_draft())?;
-    let mut seen = HashSet::new();
+    let mut named = HashSet::new();
     let citations = draft
         .citations
         .into_iter()
-        .filter(|citation| seen.insert(citation.clone()))
+        .filter(|citation| named.insert(citation.clone()))
         .collect();
     Ok(ModelDraft { request, citations })
 }
