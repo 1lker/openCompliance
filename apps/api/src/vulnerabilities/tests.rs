@@ -373,6 +373,10 @@ async fn known_exploitation_is_shown_and_moves_nothing(
         catalogue(1, now, &["CVE-2026-1001 "]).is_none(),
         "not a CVE"
     );
+    let twice = ["CVE-2026-1001", "CVE-2026-1001"];
+    assert!(catalogue(2, now, &twice).is_none(), "one CVE twice");
+    // A release with a damaged list would only log an error at start.
+    assert!(exploited::shipped().is_some());
 
     assert_eq!(before["cveIds"], json!(["CVE-2026-1001"]));
     let mut connection = pool.acquire().await.unwrap();
