@@ -62,6 +62,7 @@ pub(super) struct Words {
     pub(super) relay_subject: String,
     pub(super) relay_body: String,
     pub(super) open: String,
+    pub(super) backup_guide: String,
     pub(super) choose: String,
     pub(super) turn_off: String,
     pub(super) page: PageWords,

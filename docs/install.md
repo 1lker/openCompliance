@@ -28,7 +28,7 @@ To open the app from other machines, give the script a host name: `scripts/setup
 
 To back up the database and the documents every night, give it an empty folder, best on another disk: `scripts/setup.sh --nightly-backup /mnt/backups/open-compliance`. [Back up every night](workspace-recovery.md#back-up-every-night) says what is kept, and who is told when a backup fails.
 
-The server runs the published image, so nothing is built on your machine. It starts again on its own after a crash or a reboot, as long as Docker itself starts with the machine (`sudo systemctl enable docker` on most Linux servers). `docker compose stop` keeps it stopped.
+The server runs the published image, so nothing is built on your machine, except a small image for the [nightly backup](workspace-recovery.md#back-up-every-night) if you turn that on. It starts again on its own after a crash or a reboot, as long as Docker itself starts with the machine (`sudo systemctl enable docker` on most Linux servers). `docker compose stop` keeps it stopped.
 
 If the health check fails, inspect `docker compose ps` and `docker compose logs app`, and see the [operations guide](operations.md).
 

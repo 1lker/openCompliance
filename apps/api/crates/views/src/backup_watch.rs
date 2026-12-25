@@ -22,6 +22,8 @@ use serde::Deserialize;
 use serde_json::{Map, json};
 use sqlx::PgPool;
 
+use crate::notifications::message::BACKUP_PATH;
+
 /// The file the backup writes. Set by `deploy/compose/nightly-backup.yaml`; unset, nobody promised a backup.
 pub const SETTING: &str = "OPEN_COMPLIANCE_BACKUP_STATUS_FILE";
 
@@ -34,6 +36,10 @@ const LATE_AFTER: TimeDelta = TimeDelta::hours(28);
 
 /// The very first backup starts as soon as nightly backups are turned on.
 const FIRST_LATE_AFTER: TimeDelta = TimeDelta::hours(4);
+
+/// A date this far ahead was written while the machine's clock was wrong. Believed, it would hide missing backups
+/// until that day.
+const CLOCK_SLACK: TimeDelta = TimeDelta::hours(1);
 
 /// While no backup finishes, the administrators are told again after this long.
 const TELL_AGAIN_AFTER: TimeDelta = TimeDelta::days(7);
@@ -55,17 +61,21 @@ struct Waiting {
 
 impl Waiting {
     /// Without a readable file, from when its folder was made: the backup never got as far as writing one.
-    fn read(file: &Path) -> io::Result<Self> {
+    /// Dates in the future are passed over.
+    fn read(file: &Path, now: DateTime<Utc>) -> io::Result<Self> {
         let status = fs::read(file)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Status>(&bytes).ok());
-        let (since, allowed) = match status {
-            Some(Status {
-                last_success: Some(last),
-                ..
-            }) => (last, LATE_AFTER),
-            Some(status) => (status.watched_since, FIRST_LATE_AFTER),
-            None => {
+        let known = |moment: &DateTime<Utc>| *moment <= now + CLOCK_SLACK;
+        let last = status
+            .as_ref()
+            .and_then(|status| status.last_success)
+            .filter(known);
+        let watched = status.map(|status| status.watched_since).filter(known);
+        let (since, allowed) = match (last, watched) {
+            (Some(last), _) => (last, LATE_AFTER),
+            (None, Some(watched)) => (watched, FIRST_LATE_AFTER),
+            (None, None) => {
                 let folder = file.parent().unwrap_or(Path::new("/"));
                 (fs::metadata(folder)?.modified()?.into(), FIRST_LATE_AFTER)
             }
@@ -93,14 +103,15 @@ pub fn configured() -> Option<PathBuf> {
 pub async fn run(pool: PgPool, file: PathBuf, shared: bool) {
     loop {
         tokio::time::sleep(LOOK_EVERY).await;
-        let waiting = match Waiting::read(&file) {
+        let now = Utc::now();
+        let waiting = match Waiting::read(&file, now) {
             Ok(waiting) => waiting,
             Err(error) => {
                 tracing::error!(%error, "The state of the nightly backup cannot be read");
                 continue;
             }
         };
-        let Some(round) = waiting.round(Utc::now()) else {
+        let Some(round) = waiting.round(now) else {
             continue;
         };
         tracing::error!(since = %waiting.since, "No nightly backup has finished in time");
@@ -132,7 +143,7 @@ async fn tell(pool: &PgPool, since: DateTime<Utc>, round: i64) -> Result<(), sql
             kind,
             // Told once in each round: the emit ignores a key it already holds.
             format!("{}:{}:{round}", kind.as_str(), since.timestamp()),
-            NotificationTarget::new("installation", "backup", "Nightly backup", "/setup-check"),
+            NotificationTarget::new("installation", "backup", "Nightly backup", BACKUP_PATH),
             RecipientScope::capability(Capability::WorkspaceAdministration),
         )
         .with_payload(payload);

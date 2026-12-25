@@ -791,6 +791,7 @@
     "unavailable": "この通知は利用できなくなりました。",
     "resizePane": "通知パネルのサイズを変更",
     "openRecord": "記録を開く",
+    "openBackupGuide": "バックアップのガイドを開く",
     "viewFailedChecks": "不合格のチェックを表示",
     "viewChecks": "チェックを表示",
     "searchLoaded": "読み込んだ通知を検索",

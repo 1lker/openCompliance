@@ -791,6 +791,7 @@
     "unavailable": "This notification is no longer available.",
     "resizePane": "Resize notification pane",
     "openRecord": "Open record",
+    "openBackupGuide": "Open the backup guide",
     "viewFailedChecks": "View failed checks",
     "viewChecks": "View checks",
     "searchLoaded": "Search loaded notifications",

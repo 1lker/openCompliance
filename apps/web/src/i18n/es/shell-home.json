@@ -811,6 +811,7 @@
     "unavailable": "Esta notificación ya no está disponible.",
     "resizePane": "Cambiar el tamaño del panel de notificaciones",
     "openRecord": "Abrir registro",
+    "openBackupGuide": "Abrir la guía de copias de seguridad",
     "viewFailedChecks": "Ver las comprobaciones con fallos",
     "viewChecks": "Ver comprobaciones",
     "searchLoaded": "Buscar en las notificaciones cargadas",

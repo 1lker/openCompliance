@@ -811,6 +811,7 @@
     "unavailable": "Cette notification n’est plus disponible.",
     "resizePane": "Redimensionner le volet des notifications",
     "openRecord": "Ouvrir la fiche",
+    "openBackupGuide": "Ouvrir le guide de sauvegarde",
     "viewFailedChecks": "Voir les vérifications en échec",
     "viewChecks": "Voir les vérifications",
     "searchLoaded": "Rechercher dans les notifications chargées",

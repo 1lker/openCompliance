@@ -32,8 +32,12 @@ STAMP = "%Y%m%dT%H%M%SZ"
 FINISHED = re.compile(r"\d{8}T\d{6}Z")
 UNFINISHED = re.compile(r"\.unfinished-\d{8}T\d{6}Z")
 
-# How long a failed backup waits for its next try.
-RETRY_AFTER = timedelta(hours=1)
+# How long a failed backup waits for its next try, in seconds: soon at first, because after a reboot the
+# database can take a moment longer than this program, then every hour.
+RETRY_AFTER_SECONDS = (60, 300, 900, 3600)
+# A date this far ahead was written while the machine's clock was wrong. Believed, it would stop the backups
+# until that day.
+CLOCK_SLACK = timedelta(hours=1)
 # How often the clock is looked at. A machine that slept through the night is noticed within this time.
 LOOK_EVERY_SECONDS = 60
 
@@ -53,17 +57,19 @@ def settings():
     return (int(at[1]), int(at[2])), int(keep)
 
 
-def finished_backups():
-    """The folders of finished backups, oldest first."""
+def finished_backups(now):
+    """The folders of finished backups, oldest first, without those that carry a date in the future."""
+    ahead = (now + CLOCK_SLACK).strftime(STAMP)
     return sorted(
         entry
         for entry in BACKUPS.iterdir()
-        if FINISHED.fullmatch(entry.name) and not entry.is_symlink() and (entry / "manifest").is_file()
+        if FINISHED.fullmatch(entry.name) and entry.name <= ahead
+        and not entry.is_symlink() and (entry / "manifest").is_file()
     )
 
 
-def newest_backup():
-    return next(reversed(finished_backups()), None)
+def newest_backup(now):
+    return next(reversed(finished_backups(now)), None)
 
 
 def started_at(backup):
@@ -82,7 +88,11 @@ def write_status(**changes):
         status = json.loads(STATUS.read_text())
     except (OSError, ValueError):
         status = {}
-    status.setdefault("watchedSince", iso(datetime.now(timezone.utc)))
+    now = datetime.now(timezone.utc)
+    for name in ("watchedSince", "lastSuccess"):
+        if status.get(name, "") > iso(now + CLOCK_SLACK):
+            del status[name]
+    status.setdefault("watchedSince", iso(now))
     status.update(changes)
     new = STATUS.with_suffix(".new")
     new.write_text(json.dumps(status))
@@ -121,9 +131,19 @@ https://github.com/1lker/openCompliance/blob/main/docs/workspace-recovery.md#res
 def hand_over(folder):
     """Gives the backup to the owner of the backup folder, who can then copy and restore it."""
     owner = BACKUPS.stat()
+    refused = None
     for path in (*folder.iterdir(), folder):
-        path.chmod(0o700 if path == folder else 0o600)
-        os.chown(path, owner.st_uid, owner.st_gid)
+        try:
+            path.chmod(0o700 if path == folder else 0o600)
+        except OSError as error:
+            refused = error
+        try:
+            os.chown(path, owner.st_uid, owner.st_gid)
+        except OSError as error:
+            refused = error
+    if refused:
+        # Many network shares and USB disks have one owner and one set of rights for every file.
+        say(f"The disk or share keeps its own rights ({refused.strerror}): it decides who can read the backups.")
 
 
 def back_up(now):
@@ -151,6 +171,11 @@ def back_up(now):
     return folder.rename(BACKUPS / now.strftime(STAMP))
 
 
+def remove(backup):
+    """Removes an old backup. Cut off halfway, it is a leftover and never looks like a backup."""
+    shutil.rmtree(backup.rename(BACKUPS / f".unfinished-{backup.name}"))
+
+
 def remove_leftovers():
     """Removes what a try left behind that was cut off, and nothing else."""
     for entry in BACKUPS.iterdir():
@@ -166,32 +191,37 @@ def main():
         signal.signal(stop, lambda *_: sys.exit(0))
     os.umask(0o077)
     at, keep = settings()
-    write_status(**({"lastSuccess": iso(started_at(newest))} if (newest := newest_backup()) else {}))
+    newest = newest_backup(datetime.now(timezone.utc))
+    write_status(**({"lastSuccess": iso(started_at(newest))} if newest else {}))
     say(f"Backing up every day at {at[0]:02}:{at[1]:02} UTC, keeping the newest {keep}.")
-    next_try = datetime.min.replace(tzinfo=timezone.utc)
+    # Counted on a clock nobody can set.
+    next_try = time.monotonic()
+    failures = 0
     while True:
         now = datetime.now(timezone.utc)
         try:
-            if now >= next_try:
+            if time.monotonic() >= next_try:
                 if not MARKER.is_file():
                     raise RuntimeError(f"the backup folder has no {MARKER.name} file; is its disk mounted?")
-                newest = newest_backup()
+                newest = newest_backup(now)
                 if not newest or started_at(newest) < last_due(now, at):
-                    next_try = now + RETRY_AFTER
                     remove_leftovers()
                     say("Starting a backup.")
                     made = back_up(now)
                     size = sum(path.stat().st_size for path in made.iterdir())
+                    failures = 0
                     write_status(lastSuccess=iso(now), lastTry=iso(now), failed=False)
                     say(f"Finished backup {made.name}, {size / 1_000_000:.1f} MB.")
                     # Only a new backup makes an old one go, so failures never use up the good ones.
-                    for old in finished_backups()[:-keep]:
-                        shutil.rmtree(old)
+                    for old in finished_backups(now)[:-keep]:
+                        remove(old)
                         say(f"Removed backup {old.name}: {keep} newer ones are kept.")
         except (OSError, RuntimeError, subprocess.CalledProcessError) as error:
-            next_try = now + RETRY_AFTER
+            wait = RETRY_AFTER_SECONDS[min(failures, len(RETRY_AFTER_SECONDS) - 1)]
+            failures += 1
+            next_try = time.monotonic() + wait
             reason = "see the lines above" if isinstance(error, subprocess.CalledProcessError) else error
-            say(f"The backup FAILED ({reason}). Next try at {next_try:%H:%M} UTC.")
+            say(f"The backup FAILED ({reason}). Next try in {wait // 60} min.")
             try:
                 write_status(lastTry=iso(now), failed=True)
             except OSError as unwritten:

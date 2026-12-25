@@ -791,6 +791,7 @@
     "unavailable": "Bu bildirim artık mevcut değil.",
     "resizePane": "Bildirim bölmesinin boyutunu değiştir",
     "openRecord": "Kaydı aç",
+    "openBackupGuide": "Yedek kılavuzunu aç",
     "viewFailedChecks": "Başarısız doğrulamaları görüntüle",
     "viewChecks": "Doğrulamaları görüntüle",
     "searchLoaded": "Yüklenen bildirimlerde ara",

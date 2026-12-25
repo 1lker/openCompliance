@@ -12,8 +12,8 @@ services:
   backup:
     build: ./deploy/backup
     restart: unless-stopped
-    # Root in the container, with two rights: to read the app's documents, and to give each backup to the
-    # owner of the folder. It gets no access to Docker, no way out to the internet and never the server's
+    # Root in the container, with three rights: to read the app's documents, and to give each backup to the
+    # owner of the folder, also on a disk where every file belongs to one user (FOWNER). It gets no access to Docker, no way out to the internet and never the server's
     # encryption secret.
     user: "0:0"
     read_only: true
@@ -24,6 +24,7 @@ services:
     cap_add:
       - DAC_OVERRIDE
       - CHOWN
+      - FOWNER
     depends_on:
       app:
         condition: service_healthy
