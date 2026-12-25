@@ -50,6 +50,9 @@ const TELL_AGAIN_AFTER: TimeDelta = TimeDelta::days(7);
 struct Status {
     watched_since: DateTime<Utc>,
     last_success: Option<DateTime<Utc>>,
+    /// Whether the newest try failed. The file has no word on it before the first try ends.
+    #[serde(default)]
+    failed: bool,
 }
 
 /// How the nightly backup goes.
@@ -58,6 +61,8 @@ pub struct State {
     pub last_success: Option<DateTime<Utc>>,
     /// Whether the next one should have finished by now.
     pub is_late: bool,
+    /// Whether the newest try failed. It is tried again, so the next one may still be in time.
+    pub has_failed: bool,
 }
 
 /// Reads how the backup goes, by the rule the administrators are told by.
@@ -70,6 +75,7 @@ pub fn state(file: &Path, now: DateTime<Utc>) -> io::Result<State> {
     Ok(State {
         last_success: waiting.last_success,
         is_late: now >= waiting.late_at,
+        has_failed: waiting.has_failed,
     })
 }
 
@@ -77,6 +83,7 @@ pub fn state(file: &Path, now: DateTime<Utc>) -> io::Result<State> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Waiting {
     last_success: Option<DateTime<Utc>>,
+    has_failed: bool,
     since: DateTime<Utc>,
     late_at: DateTime<Utc>,
 }
@@ -93,6 +100,7 @@ impl Waiting {
             .as_ref()
             .and_then(|status| status.last_success)
             .filter(known);
+        let has_failed = status.as_ref().is_some_and(|status| status.failed);
         let watched = status.map(|status| status.watched_since).filter(known);
         let (since, allowed) = match (last, watched) {
             (Some(last), _) => (last, LATE_AFTER),
@@ -104,6 +112,7 @@ impl Waiting {
         };
         Ok(Self {
             last_success: last,
+            has_failed,
             since,
             late_at: since + allowed,
         })

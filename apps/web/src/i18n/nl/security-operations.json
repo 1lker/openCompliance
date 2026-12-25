@@ -2730,6 +2730,7 @@
     "evidence_directory_invalid_setting": "Stel OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES in op een geheel aantal mebibytes.",
     "low_free_space": "De vrije ruimte op het bewijsvolume ligt onder het ingestelde minimum. Maak ruimte vrij of vergroot het volume.",
     "backup_overdue": "Geen nachtelijke back-up is op tijd voltooid. Voer docker compose logs backup uit op de server om te zien waarom.",
+    "backup_failed": "De laatste poging van de nachtelijke back-up is mislukt. Er volgt vanzelf een nieuwe poging. Voer docker compose logs backup uit op de server om te zien waarom.",
     "backup_pending": "De eerste nachtelijke back-up is nog niet voltooid.",
     "backup_unreadable": "De server kan de status van de nachtelijke back-up niet lezen. Voer docker compose up -d uit op de server om ze weer te verbinden.",
     "directory_writable": "Er is geen minimum ingesteld. De vrije ruimte dient ter informatie.",

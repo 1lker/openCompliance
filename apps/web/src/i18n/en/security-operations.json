@@ -2730,6 +2730,7 @@
     "evidence_directory_invalid_setting": "Set OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES to a whole number of mebibytes.",
     "low_free_space": "Free space on the evidence volume is below the configured minimum. Free space or enlarge the volume.",
     "backup_overdue": "No nightly backup has finished in time. Run docker compose logs backup on the server to see why.",
+    "backup_failed": "The last try of the nightly backup failed. It is tried again on its own. Run docker compose logs backup on the server to see why.",
     "backup_pending": "The first nightly backup has not finished yet.",
     "backup_unreadable": "The server cannot read how the nightly backup goes. Run docker compose up -d on the server to connect the two again.",
     "directory_writable": "No minimum is set, so free space is shown for information.",

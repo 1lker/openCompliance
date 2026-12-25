@@ -2789,6 +2789,7 @@
     "evidence_directory_invalid_setting": "Impostare OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES su un numero intero di mebibyte.",
     "low_free_space": "Lo spazio libero sul volume delle evidenze è inferiore al minimo configurato. Liberare spazio o ampliare il volume.",
     "backup_overdue": "Nessun backup notturno è stato completato in tempo. Eseguire docker compose logs backup sul server per vedere il motivo.",
+    "backup_failed": "L’ultimo tentativo di backup notturno non è riuscito. Verrà ripetuto automaticamente. Eseguire docker compose logs backup sul server per vedere il motivo.",
     "backup_pending": "Il primo backup notturno non è ancora stato completato.",
     "backup_unreadable": "Il server non riesce a leggere lo stato del backup notturno. Eseguire docker compose up -d sul server per ricollegarli.",
     "directory_writable": "Nessun minimo impostato. Lo spazio libero è mostrato a titolo informativo.",

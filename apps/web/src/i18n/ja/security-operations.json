@@ -2730,6 +2730,7 @@
     "evidence_directory_invalid_setting": "OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES に容量を MiB 単位の整数で設定してください。",
     "low_free_space": "証拠ボリュームの空き容量が設定した下限を下回っています。空き容量を確保するかボリュームを拡張してください。",
     "backup_overdue": "夜間バックアップが時間内に完了していません。理由を確認するには、サーバーで docker compose logs backup を実行してください。",
+    "backup_failed": "夜間バックアップの直近の試行が失敗しました。自動的に再試行されます。理由を確認するには、サーバーで docker compose logs backup を実行してください。",
     "backup_pending": "最初の夜間バックアップはまだ完了していません。",
     "backup_unreadable": "サーバーが夜間バックアップの状態を読み取れません。サーバーで docker compose up -d を実行して、接続し直してください。",
     "directory_writable": "下限が未設定のため、参考情報として空き容量を表示しています。",

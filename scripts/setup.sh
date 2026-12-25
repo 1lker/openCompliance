@@ -433,6 +433,9 @@ fi
 
 if [ "$added_backup" = true ]; then
     printf 'Backups of the Open Compliance server in %s. It makes none here without this file.\n' "$here" >"$marker"
+    # Run with sudo, the file is root's: it goes to the owner of the folder, who may move both. A network share may refuse.
+    [ "$(id -u)" -ne 0 ] || chown "$(stat -c %u:%g "$backup_folder" 2>/dev/null || stat -f %u:%g "$backup_folder")" "$marker" 2>/dev/null \
+        || say "Note: $marker belongs to root. Copy it with sudo if you move the backups to another folder."
 fi
 
 if [ -z "$additions" ]; then

@@ -2730,6 +2730,7 @@
     "evidence_directory_invalid_setting": "Setzen Sie OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES auf eine ganze Anzahl von Mebibytes.",
     "low_free_space": "Der freie Speicherplatz auf dem Nachweisvolume liegt unter dem konfigurierten Mindestwert. Geben Sie Speicherplatz frei oder vergrößern Sie das Volume.",
     "backup_overdue": "Keine nächtliche Sicherung ist rechtzeitig fertig geworden. Führen Sie auf dem Server docker compose logs backup aus, um den Grund zu sehen.",
+    "backup_failed": "Der letzte Versuch der nächtlichen Sicherung ist fehlgeschlagen. Er wird von selbst wiederholt. Führen Sie auf dem Server docker compose logs backup aus, um den Grund zu sehen.",
     "backup_pending": "Die erste nächtliche Sicherung ist noch nicht fertig.",
     "backup_unreadable": "Der Server kann den Stand der nächtlichen Sicherung nicht lesen. Führen Sie auf dem Server docker compose up -d aus, um beide wieder zu verbinden.",
     "directory_writable": "Kein Mindestwert festgelegt. Der freie Speicherplatz wird zur Information angezeigt.",

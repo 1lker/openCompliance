@@ -2730,6 +2730,7 @@
     "evidence_directory_invalid_setting": "OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES için mebibayt miktarını tam sayı olarak girin.",
     "low_free_space": "Kanıt birimindeki boş alan belirlenen alt sınırın altında. Yer açın veya birimi genişletin.",
     "backup_overdue": "Hiçbir gece yedeği zamanında tamamlanmadı. Nedenini görmek için sunucuda docker compose logs backup komutunu çalıştırın.",
+    "backup_failed": "Gece yedeğinin son denemesi başarısız oldu. Kendiliğinden yeniden denenir. Nedenini görmek için sunucuda docker compose logs backup komutunu çalıştırın.",
     "backup_pending": "İlk gece yedeği henüz tamamlanmadı.",
     "backup_unreadable": "Sunucu gece yedeğinin durumunu okuyamıyor. İkisini yeniden bağlamak için sunucuda docker compose up -d komutunu çalıştırın.",
     "directory_writable": "Alt sınır belirlenmediği için boş alan bilgi amaçlı gösteriliyor.",

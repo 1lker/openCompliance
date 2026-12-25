@@ -221,11 +221,14 @@ def main():
                 if not MARKER.is_file():
                     raise RuntimeError(f"the backup folder has no {MARKER.name} file; is its disk mounted?")
                 newest = newest_backup(now)
-                if newest and newest != told:
-                    # Also puts right what was written while the clock was wrong.
-                    write_status(lastSuccess=iso(started_at(newest)))
+                due = not newest or started_at(newest) < last_due(now, at)
+                if newest and (newest != told or (failures and not due)):
+                    # Also puts right what was written while the clock was wrong or the disk was away.
+                    write_status(lastSuccess=iso(started_at(newest)), **({} if due else {"failed": False}))
                     told = newest
-                if not newest or started_at(newest) < last_due(now, at):
+                if not due:
+                    failures = 0
+                else:
                     remove_leftovers()
                     say("Starting a backup.")
                     made = back_up(now)
