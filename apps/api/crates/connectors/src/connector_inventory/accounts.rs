@@ -290,14 +290,23 @@ impl Reader {
     /// when it was connected or last changed, and which parts of the account are selected.
     pub fn connection(&self) -> serde_json::Value {
         let connected_at = self.binding.as_ref().map(|b| b.connected_at);
-        serde_json::json!([self.scope(), self.fence, connected_at])
+        serde_json::json!([self.scope(), self.target, self.fence, connected_at])
     }
 
     /// What the connection reads: the account, since when it is known to be that one, and the parts
-    /// of it that are selected. A new secret for the same account leaves it as it is.
+    /// of it that are selected. A new secret for the same account leaves it as it is, and so does what is
+    /// left out of a Google Cloud organization: the accounts known there stay known ([`Self::reads_above`]).
     pub fn scope(&self) -> serde_json::Value {
         let selection = self.binding.as_ref().map(|b| &b.selection);
-        serde_json::json!([self.target, self.renewed_at, selection])
+        let account = self.target.as_deref().map(|target| {
+            let is_organization = self.source.provider == Provider::GoogleCloud
+                && target.starts_with("organizations/");
+            target
+                .split_once(',')
+                .filter(|_| is_organization)
+                .map_or(target, |(organization, _)| organization)
+        });
+        serde_json::json!([account, self.renewed_at, selection])
     }
 
     /// Whether the list covers what is above the parts it reads. Google Cloud projects that were connected

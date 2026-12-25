@@ -3052,25 +3052,48 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
 
     // Everybody in Azure is moved into a group whose members are unknown: nobody's access ended, and
     // nobody vanishes. Once no such group is left, a missing account is closed, also by an empty list.
-    let azure = AzureLists::default();
+    // The same holds while a project is left out of a Google Cloud organization.
+    let cloud = CloudList::default();
     let mut extensions = axum::http::Extensions::new();
-    extensions.insert(azure.clone());
-    let connections = super::live::Connections::of(|e| Box::new(AzureLists::of(e)), &extensions);
-    for (listed, kept) in [
-        (vec!["lena", "omar"], vec![("lena", false), ("omar", false)]),
+    extensions.insert(cloud.clone());
+    let connections = super::live::Connections::of(|e| Box::new(CloudList::of(e)), &extensions);
+    for (target, listed, kept) in [
         (
+            AZURE,
+            vec!["lena", "omar"],
+            vec![("lena", false), ("omar", false)],
+        ),
+        (
+            AZURE,
             vec!["group:staff"],
             vec![("group:staff", false), ("lena", false), ("omar", false)],
         ),
-        (vec!["omar"], vec![("lena", true), ("omar", false)]),
-        (vec![], vec![("lena", true), ("omar", true)]),
+        (AZURE, vec!["omar"], vec![("lena", true), ("omar", false)]),
+        (AZURE, vec![], vec![("lena", true), ("omar", true)]),
+        (
+            "organizations/1",
+            vec!["ali", "omar"],
+            vec![("ali", false), ("omar", false)],
+        ),
+        (
+            "organizations/1,projects/trial",
+            vec!["omar"],
+            vec![("ali", false), ("omar", false)],
+        ),
+        (
+            "organizations/1",
+            vec!["omar"],
+            vec![("ali", true), ("omar", false)],
+        ),
     ] {
-        *azure.0.lock().unwrap() = listed;
+        *cloud.0.lock().unwrap() = (target, listed);
+        let provider = CloudList::provider(target).as_str();
         sqlx::query(
             "UPDATE system_account_sources SET next_read_at = statement_timestamp()
-             WHERE workspace_id = $1 AND provider = 'azure'",
+             WHERE workspace_id = $1 AND provider = $2",
         )
         .bind(&fixture.workspace)
+        .bind(provider)
         .execute(&fixture.pool)
         .await
         .unwrap();
@@ -3079,9 +3102,10 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
             .unwrap();
         let rows: Vec<(String, bool)> = sqlx::query_as(
             "SELECT account, closed_at IS NOT NULL FROM system_accounts
-             WHERE workspace_id = $1 AND provider = 'azure' ORDER BY account",
+             WHERE workspace_id = $1 AND provider = $2 ORDER BY account",
         )
         .bind(&fixture.workspace)
+        .bind(provider)
         .fetch_all(&fixture.pool)
         .await
         .unwrap();
@@ -3089,33 +3113,44 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
             .iter()
             .map(|(name, closed)| (name.as_str(), *closed))
             .collect();
-        assert_eq!(rows, kept);
+        assert_eq!(rows, kept, "{target}");
     }
 }
 
-/// An Azure connection that lists these accounts.
-#[derive(Clone, Default)]
-struct AzureLists(Arc<std::sync::Mutex<Vec<&'static str>>>);
+const AZURE: &str = "tenant/subscription";
 
-impl AzureLists {
+/// A Google Cloud or Azure connection: what it reads, and the accounts it lists.
+#[derive(Clone, Default)]
+struct CloudList(Arc<std::sync::Mutex<(&'static str, Vec<&'static str>)>>);
+
+impl CloudList {
     fn of(extensions: &axum::http::Extensions) -> Self {
         extensions.get().cloned().unwrap_or_default()
     }
+
+    fn provider(target: &str) -> Provider {
+        if target == AZURE {
+            Provider::Azure
+        } else {
+            Provider::GoogleCloud
+        }
+    }
 }
 
-impl Inventory for AzureLists {
+impl Inventory for CloudList {
     fn target<'a>(
         &'a self,
         _: &'a mut sqlx::PgConnection,
         _: &'a str,
         provider: Provider,
     ) -> Target<'a> {
-        let azure = provider == Provider::Azure;
-        Box::pin(async move { Ok(azure.then(|| "tenant/subscription".to_owned())) })
+        let target = self.0.lock().unwrap().0;
+        let is_connected = provider == Self::provider(target);
+        Box::pin(async move { Ok(is_connected.then(|| target.to_owned())) })
     }
 
     fn read<'a>(&'a self, _: &'a PgPool, _: &'a str, _: Provider) -> Read<'a> {
-        let listed = self.0.lock().unwrap().clone();
+        let listed = self.0.lock().unwrap().1.clone();
         let rows = listed.into_iter().map(|account| ReviewIdentity {
             account: account.to_owned(),
             members_unnamed: account.starts_with("group:"),

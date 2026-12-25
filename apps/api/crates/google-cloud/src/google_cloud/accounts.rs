@@ -50,15 +50,23 @@ pub async fn accounts(
     if !listed.gaps.is_empty() {
         return None;
     }
-    // Only what a project that is read inherits: a folder that is left out stays unread.
-    let resources: BTreeSet<String> = listed
+    let is_left_out = |resource: &String| left_out.iter().any(|item| item.resource == *resource);
+    // The organization and its folders count also without a project to read: their roles stand. What is
+    // left out stays unread, with everything in it.
+    let folders = listed
+        .folders
+        .iter()
+        .filter(|folder| !is_left_out(&folder.resource) && !folder.above.iter().any(is_left_out))
+        .map(|folder| folder.resource.clone());
+    let organization = match scope {
+        Scope::Organization(id) => Some(format!("organizations/{id}")),
+        Scope::Projects(_) => None,
+    };
+    let projects = listed
         .projects
         .iter()
-        .flat_map(|project| {
-            let above = project.ancestors.iter().flatten().cloned();
-            above.chain([format!("projects/{}", project.id)])
-        })
-        .collect();
+        .map(|project| format!("projects/{}", project.id));
+    let resources: BTreeSet<String> = projects.chain(folders).chain(organization).collect();
     let mut holders = BTreeMap::<Holder, BTreeSet<String>>::new();
     let reads: Vec<_> = resources
         .iter()
@@ -130,7 +138,7 @@ fn holder(member: &str) -> Option<Holder> {
 }
 
 /// What tells the projects `config` reads from others: an account the next list lacks lost its access
-/// only when both lists cover the same ones.
+/// only when both lists cover the same ones. An organization comes first, then what is left out of it.
 pub async fn scope(db: &mut sqlx::PgConnection, config: &Config) -> Result<String, sqlx::Error> {
     Ok(match &config.scope {
         Scope::Projects(ids) => ids.join(","),

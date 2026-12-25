@@ -944,6 +944,18 @@ async fn basic_roles_fail_here_or_above_and_unreadable_policy_is_insufficient() 
             .any(|(account, ..)| account.contains("gserviceaccount"))
     );
     let read = read_project(&source, project).await;
+    // The organization's and the folder's roles stand when no active project is left in them.
+    source.set(
+        format!("{RM}/projects?parent=folders/77"),
+        Ok(json!({ "projects": [{ "projectId": PROJECT, "state": "DELETE_REQUESTED" }] })),
+    );
+    let still = accounts(&source, &scope, &[]).await.unwrap();
+    for account in [
+        "former-admin@northwind.example",
+        "group:platform@northwind.example",
+    ] {
+        assert!(still.iter().any(|row| row.account == account));
+    }
     assert!(failed(&read, rules::BASIC_ROLES));
     assert!(
         observed(&read, rules::BASIC_ROLES)
