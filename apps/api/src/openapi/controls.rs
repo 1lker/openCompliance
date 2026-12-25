@@ -42,6 +42,7 @@ define_openapi! {
         control_register::policies::list,
         control_register::policies::create,
         control_register::policies::import::import,
+        control_register::policies::pictures::read,
         control_register::policies::detail,
         control_register::policies::history,
         control_register::policies::revise,

@@ -35,6 +35,9 @@ import { fetchEngagementPolicy } from "./transport";
 import type { PolicyFeedbackTarget, SelectedPolicy, SelectedPolicyDetail } from "./types";
 import { PeekNotFound } from "../ui/states";
 
+/** The pictures of a policy whose text shows none. */
+const NO_PICTURES: NonNullable<SelectedPolicyDetail["pictures"]> = [];
+
 type LoadState =
   | { status: "idle" }
   | { status: "loading"; key: string }
@@ -318,7 +321,7 @@ export default function PolicyInspectDrawer({
           <PeekBlock title={auditT("approvedPolicyText")}>
             {policy.secondText && <PolicyLanguageSwitch second={policy.secondText} value={language} onChange={setLanguage} />}
             {text && text.title !== policy.title && <Text weight="semibold">{text.title}</Text>}
-            {text && <MarkdownText text={withoutTitleHeading(text.content, text.title)} />}
+            {text && <MarkdownText text={withoutTitleHeading(text.content, text.title)} pictures={policy.pictures ?? NO_PICTURES} />}
           </PeekBlock>
         </>
       )}

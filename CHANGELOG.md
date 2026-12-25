@@ -7,7 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
+- **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
+  and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
+  are left out and named. Migration `0940_policy_pictures`
+  ([Policies](docs/policies.md#import-policies-you-already-have)).
+- **Import policies** names each Word file whose footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,

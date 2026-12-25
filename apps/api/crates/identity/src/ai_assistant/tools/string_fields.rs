@@ -101,7 +101,7 @@ const NON_PERSONAL: &[&str] = &[
     "likelyConsequences", "linkId", "linkIssuedAt", "linkPath", "linkedAt", "linkedByMemberId",
     "linkedCheckIds", "linkedControlIds", "linkedTicketRef", "low", "managementReviewId",
     "managementReviewTitle", "manualEvidenceId", "match", "matchedTopics", "materialKind", "materialUrl", "measurementMethod",
-    "measures", "measuresTaken", "mechanism", "medium", "memberId", "memberRole", "message",
+    "measures", "measuresTaken", "mechanism", "mediaType", "medium", "memberId", "memberRole", "message",
     "method", "missingParameters", "mlDsaFingerprint", "model", "name", "nameHint", "names", "ndaAcceptedAt", "ndaText",
     "necessityAndProportionality", "need", "newHireGap", "nextAfter", "nextBefore", "nextCursor",
     "nextDueOn", "nextHistoryBefore", "nextOn", "nextRenewalOn", "nextReview", "nextReviewDueOn", "nextReviewOn", "nextRunAt", "nextTaskId",
@@ -184,7 +184,7 @@ const NON_PERSONAL: &[&str] = &[
 const PERSONAL: &[&str] = &[
     "account", "acknowledgementLink", "affectedPeople", "appAccountEmail", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
     "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "currentName", "department",
-    "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "googleAdministrator", "healthReason",
+    "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fileContent", "fullName", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "itemLabels", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "newHireName", "oktaAdministrator", "organisation", "owedTo",
     "participants", "personDisplayName", "personEmail", "personName", "phone", "previousName",

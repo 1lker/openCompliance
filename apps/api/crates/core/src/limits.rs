@@ -45,6 +45,9 @@ pub const SIGNATURE_SIGNERS: usize = 20;
 /// Maximum pages before appending the certificate.
 pub const SIGNATURE_PAGES: usize = 200;
 
+/// An imported policy file with its pictures, base64-encoded.
+pub const POLICY_IMPORT_BODY_BYTES: usize = 9 * 1024 * 1024;
+
 /// Request body limit (1 KiB) for session, sign-in, switch, and minimal action payloads.
 pub const BODY_LIMIT_1K: usize = 1024;
 /// Request body limit (2 KiB) for compact action and schedule payloads.

@@ -12,10 +12,17 @@ In **Policies**, open the menu beside **New policy** and choose **Import policie
 
 A Word file keeps its headings, lists, tables, links, and bold and italic text. After the import, the app names each file whose draft differs from it, and says how:
 
-- **Left out:** pictures and embedded files, text boxes, footnotes and endnotes, headers and footers that hold more than the page number, comments, symbols, checkboxes and drop-down choices from Word's older form fields, and list numbers that Word takes from a list style.
+- **Left out:** some pictures (see below), charts, drawn shapes and embedded files, text boxes, footnotes and endnotes, headers and footers that hold more than the page number, comments, symbols, checkboxes and drop-down choices from Word's older form fields, and list numbers that Word takes from a list style.
 - **Changed:** tracked changes count as accepted. Merged cells are split into plain cells, and the cells of a table inside a table are joined as plain text in the cell around it. Raised or lowered text stands on the line, so 72¹, for example, reads 721. Equations are written on one line without fraction bars, so a fraction a/b reads ab.
 - **In the draft without its mark:** struck-out text, and hidden text that Word does not show, whether set on the text itself or by its style.
 - **Parts may have been left out.** The app could not look through the file. Compare the whole draft with it.
+
+The pictures of a Word file are kept with the policy. You see them wherever you read, edit, approve or sign the text, and they are part of its PDF, of its Markdown export and of the audit package. A picture stands in a paragraph of its own after the paragraph that held it. In the editor you can move or delete it; you cannot add one there. A revision, its approval and its signatures cover the pictures: another picture is another text.
+
+- **Kept:** PNG, JPEG and WebP pictures, up to 20 from one file and 4 MB together. The app writes each again at up to 1,600 pixels a side, on white, without the parts that were cropped away in Word and without hidden data such as the place a photo was taken.
+- **Left out, and named after the import:** pictures in tables, pictures of other kinds (such as SVG, EMF or GIF), pictures cut to a shape or set at an angle, and pictures that are too large. A picture that the Word file only links to is left out too: the app never loads anything from outside the file.
+
+A Word file may be up to about 6 MB.
 
 A PDF only says where its letters stand, so headings, paragraphs, lists and tables are worked out from the size and place of the text. **Compare the draft with the PDF before you submit it.** When you have the Word file, import that instead.
 

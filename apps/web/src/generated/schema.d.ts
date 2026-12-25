@@ -11996,6 +11996,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/policy-pictures/{digest}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readPolicyPicture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/profile": {
         parameters: {
             query?: never;
@@ -19056,6 +19072,8 @@ export interface components {
             dueOn: string | null;
             /** Format: date */
             effectiveFrom: string;
+            /** @description The pictures the text names. */
+            pictures: components["schemas"]["PolicyPicture"][];
             policyId: string;
             /** Format: date-time */
             publishedAt: string;
@@ -32076,6 +32094,15 @@ export interface components {
             /** @description Rows whose key the engagement already had. */
             skipped: number;
         };
+        ImportedPolicyResponse: {
+            access: components["schemas"]["Member"];
+            /**
+             * @description How many pictures of a Word file its draft does not hold: one in a table, outside the file,
+             *     of a kind that is not kept, too large, or cut out or turned in a way that is not drawn.
+             */
+            picturesLeftOut: number;
+            revision: components["schemas"]["PolicyRevision"];
+        };
         /** @description One stretch of days a scope entry is in scope, as the scope register states it. */
         InScopeDates: {
             /**
@@ -40773,6 +40800,15 @@ export interface components {
              */
             total: number;
         };
+        /** @description A picture of a policy text, sent with the text. */
+        PolicyPicture: {
+            /** @description The SHA-256 the text names the picture by. */
+            digest: string;
+            /** @description The file, base64-encoded. An AI assistant is not given it. */
+            fileContent: string;
+            /** @description `image/png` or `image/jpeg`. */
+            mediaType: string;
+        };
         PolicyPublication: {
             /** @description False for revisions published before approvals recorded effective dates and independence. */
             approvalRecorded: boolean;
@@ -42290,6 +42326,8 @@ export interface components {
             content: string;
             /** Format: date */
             dueOn: string;
+            /** @description The pictures the text names. */
+            pictures: components["schemas"]["PolicyPicture"][];
             /** Format: int32 */
             revision: number;
             secondText?: components["schemas"]["PolicySecondText"] | null;
@@ -47110,6 +47148,8 @@ export interface components {
             /** Format: date */
             effectiveFrom: string;
             frozen: boolean;
+            /** @description The pictures the text names, when one policy is read. A list and the audit package leave them out. */
+            pictures?: components["schemas"]["PolicyPicture"][];
             policyId: string;
             /** Format: int32 */
             revision: number;
@@ -47792,6 +47832,8 @@ export interface components {
         };
         SignatureDocument: {
             content: string;
+            /** @description The pictures the text names. */
+            pictures: components["schemas"]["PolicyPicture"][];
             /** Format: int32 */
             revision: number;
             /** Format: date-time */
@@ -111062,7 +111104,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PolicyRevisionResponse"];
+                    "application/json": components["schemas"]["ImportedPolicyResponse"];
                 };
             };
             /** @description New policy draft with the file's text as Markdown, titled by its first heading or file name */
@@ -111071,7 +111113,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PolicyRevisionResponse"];
+                    "application/json": components["schemas"]["ImportedPolicyResponse"];
                 };
             };
             /** @description Invalid binding, file name or base64, or a file with no text (document_empty) */
@@ -111110,7 +111152,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The text is longer than a policy may be, or a part of the Word file unpacks past the request limit (document_too_large) */
+            /** @description The text is longer than a policy may be, or a part of the Word file unpacks past its limit (document_too_large) */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -115118,6 +115160,65 @@ export interface operations {
                 };
             };
             /** @description Leaver update could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readPolicyPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The SHA-256 a policy text names the picture by */
+                digest: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": number[];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role may not read the policy library; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No such picture in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The picture could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

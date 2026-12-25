@@ -71136,7 +71136,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                  "$ref": "#/components/schemas/ImportedPolicyResponse"
                 }
               }
             }
@@ -71146,7 +71146,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PolicyRevisionResponse"
+                  "$ref": "#/components/schemas/ImportedPolicyResponse"
                 }
               }
             }
@@ -71192,7 +71192,7 @@
             }
           },
           "413": {
-            "description": "The text is longer than a policy may be, or a part of the Word file unpacks past the request limit (document_too_large)",
+            "description": "The text is longer than a policy may be, or a part of the Word file unpacks past its limit (document_too_large)",
             "content": {
               "application/json": {
                 "schema": {
@@ -76374,6 +76374,83 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/policy-pictures/{digest}": {
+      "get": {
+        "tags": [
+          "control_register::policies::pictures"
+        ],
+        "operationId": "readPolicyPicture",
+        "parameters": [
+          {
+            "name": "digest",
+            "in": "path",
+            "description": "The SHA-256 a policy text names the picture by",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The picture",
+            "content": {
+              "image/*": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role may not read the policy library; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such picture in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The picture could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace"
       }
     },
     "/api/program/profile": {
@@ -116650,7 +116727,8 @@
           "effectiveFrom",
           "dueOn",
           "revisionDigest",
-          "agreementStatement"
+          "agreementStatement",
+          "pictures"
         ],
         "properties": {
           "agreementStatement": {
@@ -116669,6 +116747,13 @@
           "effectiveFrom": {
             "type": "string",
             "format": "date"
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyPicture"
+            },
+            "description": "The pictures the text names."
           },
           "policyId": {
             "type": "string"
@@ -161085,6 +161170,27 @@
           }
         }
       },
+      "ImportedPolicyResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "revision",
+          "picturesLeftOut"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "picturesLeftOut": {
+            "type": "integer",
+            "description": "How many pictures of a Word file its draft does not hold: one in a table, outside the file,\nof a kind that is not kept, too large, or cut out or turned in a way that is not drawn.",
+            "minimum": 0
+          },
+          "revision": {
+            "$ref": "#/components/schemas/PolicyRevision"
+          }
+        }
+      },
       "InScopeDates": {
         "type": "object",
         "description": "One stretch of days a scope entry is in scope, as the scope register states it.",
@@ -191754,6 +191860,29 @@
           }
         }
       },
+      "PolicyPicture": {
+        "type": "object",
+        "description": "A picture of a policy text, sent with the text.",
+        "required": [
+          "digest",
+          "mediaType",
+          "fileContent"
+        ],
+        "properties": {
+          "digest": {
+            "type": "string",
+            "description": "The SHA-256 the text names the picture by."
+          },
+          "fileContent": {
+            "type": "string",
+            "description": "The file, base64-encoded. An AI assistant is not given it."
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "`image/png` or `image/jpeg`."
+          }
+        }
+      },
       "PolicyPublication": {
         "type": "object",
         "required": [
@@ -197072,7 +197201,8 @@
           "revision",
           "dueOn",
           "title",
-          "content"
+          "content",
+          "pictures"
         ],
         "properties": {
           "content": {
@@ -197081,6 +197211,13 @@
           "dueOn": {
             "type": "string",
             "format": "date"
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyPicture"
+            },
+            "description": "The pictures the text names."
           },
           "revision": {
             "type": "integer",
@@ -213352,6 +213489,13 @@
           "frozen": {
             "type": "boolean"
           },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyPicture"
+            },
+            "description": "The pictures the text names, when one policy is read. A list and the audit package leave them out."
+          },
           "policyId": {
             "type": "string"
           },
@@ -215510,11 +215654,19 @@
           "title",
           "content",
           "revision",
-          "viewedAt"
+          "viewedAt",
+          "pictures"
         ],
         "properties": {
           "content": {
             "type": "string"
+          },
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PolicyPicture"
+            },
+            "description": "The pictures the text names."
           },
           "revision": {
             "type": "integer",

@@ -1,3 +1,5 @@
+use base64::Engine;
+
 use super::*;
 
 const POLICIES: &str = "/api/program/policies";
@@ -101,13 +103,50 @@ async fn assign(
     body["assignment"]["id"].as_str().unwrap().to_owned()
 }
 
+/// A PNG picture of 4 by 2 red pixels.
+const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVR4nGM8ISfHAANMDEgAABlYAQijcLdOAAAAAElFTkSuQmCC";
+
+/// A Word document with a heading, a picture it holds and a picture it only links to.
+fn word_with_pictures() -> Vec<u8> {
+    use std::io::Write;
+    const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let drawing = |blip: &str| {
+        format!(
+            r#"<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1905000" cy="952500"/><wp:docPr id="1" name="p" descr="Access flow"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:blipFill><a:blip {blip}/></pic:blipFill><pic:spPr><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"#
+        )
+    };
+    let document = format!(
+        r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="{OFFICE}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body><w:p><w:r><w:t>Access is reviewed.</w:t></w:r></w:p>{}{}</w:body></w:document>"#,
+        drawing(r#"r:embed="rId1""#),
+        drawing(r#"r:link="rId2""#),
+    );
+    let relationships = format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{OFFICE}/image" Target="media/image1.png"/><Relationship Id="rId2" Type="{OFFICE}/image" Target="https://pictures.example/2.png" TargetMode="External"/></Relationships>"#
+    );
+    let picture = base64::engine::general_purpose::STANDARD
+        .decode(PNG)
+        .unwrap();
+    let mut package = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, bytes) in [
+        ("word/document.xml", document.as_bytes()),
+        ("word/_rels/document.xml.rels", relationships.as_bytes()),
+        ("word/media/image1.png", &picture),
+    ] {
+        package
+            .start_file(name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        package.write_all(bytes).unwrap();
+    }
+    package.finish().unwrap().into_inner()
+}
+
 fn is_pdf(content_type: &str, bytes: &[u8]) -> bool {
     content_type == "application/pdf" && bytes.starts_with(b"%PDF-")
 }
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn policy_pdfs_print_approved_text_only_to_the_members_who_may_read_it() {
+async fn policy_pdfs_and_pictures_reach_only_the_members_who_may_read_the_text() {
     let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
     let workspace = access::random_token().unwrap();
     let beta = access::random_token().unwrap();
@@ -234,5 +273,71 @@ async fn policy_pdfs_print_approved_text_only_to_the_members_who_may_read_it() {
         download(&app, &assigned_pdf, &foreign).await,
         foreign_missing,
         "another workspace's assignment reads byte for byte like a missing one"
+    );
+
+    // A picture of an imported file reaches those who may read the text, and nobody else.
+    let mut import = binding(&workspace, "operator", "import-pictures");
+    import["fileName"] = json!("Access.docx");
+    import["fileContent"] =
+        json!(base64::engine::general_purpose::STANDARD.encode(word_with_pictures()));
+    let (status, imported) = call(
+        &app,
+        &format!("{POLICIES}/import"),
+        Some(&operator),
+        Some(import),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    assert_eq!(imported["picturesLeftOut"], 1, "the linked picture");
+    let content = imported["revision"]["content"].as_str().unwrap();
+    let (_, address) = content.split_once("![Access flow](picture:").unwrap();
+    let (digest, size) = address.split_once('/').unwrap();
+    assert!(size.starts_with("200x100)"), "{content}");
+    assert!(!content.contains("pictures.example"), "{content}");
+    let id = imported["revision"]["policyId"].as_str().unwrap();
+    let picture = format!("/api/program/policy-pictures/{digest}");
+    let (status, content_type, _, stored) = download(&app, &picture, &operator).await;
+    assert_eq!(
+        (status, content_type.as_str()),
+        (StatusCode::OK, "image/png")
+    );
+    assert_eq!(
+        call(&app, &picture, Some(&participant), None).await,
+        wrong_role
+    );
+    let missing = format!("/api/program/policy-pictures/{}", "0".repeat(64));
+    let missing = download(&app, &missing, &foreign).await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(download(&app, &picture, &foreign).await, missing);
+
+    approve(&app, &operator, &workspace, id).await;
+    publish(&app, &operator, &workspace, id).await;
+    let (_, _, _, pdf) =
+        download(&app, &format!("{POLICIES}/{id}/revisions/1/pdf"), &operator).await;
+    let pdf = lopdf::Document::load_mem(&pdf).unwrap();
+    assert!(pdf.objects.values().any(|object| {
+        object.as_stream().is_ok_and(|stream| {
+            stream
+                .dict
+                .get(b"Subtype")
+                .and_then(lopdf::Object::as_name)
+                .is_ok_and(|name| name == b"Image")
+        })
+    }));
+    let assignment = assign(&app, &operator, &workspace, id, "recipient").await;
+    let assigned = format!("{MINE}/{assignment}");
+    let (status, read) = call(&app, &assigned, Some(&participant), None).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(
+        read["policy"]["pictures"],
+        json!([{
+            "digest": digest,
+            "mediaType": "image/png",
+            "fileContent": base64::engine::general_purpose::STANDARD.encode(stored),
+        }])
+    );
+    assert_eq!(
+        call(&app, &assigned, Some(&second), None).await.0,
+        StatusCode::NOT_FOUND
     );
 }
