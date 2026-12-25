@@ -321,6 +321,7 @@ pub(crate) fn limit_fields(
                             | "audit_requests_added"
                             | "trust_center_proof_expiring"
                             | "trust_center_proof_expired"
+                            | "policy_exception_ending"
                             | "requested_task_finished"
                             | "returned_for_changes"
                             | "retest_ready",

@@ -138,7 +138,8 @@ export default function CheckPeek({
   // The result card already shows a one-sentence description word for word, so the description only follows when it says more.
   const repeatsResult = check?.status === "failed" && !check.finding && !!check.description
     && summarySentence(check)?.trim() === check.description.trim();
-  const canAssignNow = Boolean(mayAssignRemediation && !check?.outOfScope && tasks !== undefined && (activeTask === null || failedAgain));
+  const needsOwner = Boolean(mayAssignRemediation && !check?.outOfScope && tasks !== undefined && (activeTask === null || failedAgain));
+  const canAssignNow = needsOwner && Boolean(remediation.takesTask);
 
   async function handleAssign(choice: Assignment) {
     const failure = await remediation.assign(choice);
@@ -150,7 +151,7 @@ export default function CheckPeek({
   }
 
   const provider = omitRowFacts ? check?.source?.provider : undefined;
-  const Observations = omitRowFacts ? PeekBand : PeekBlock;
+  const Section = omitRowFacts ? PeekBand : PeekBlock;
   const footer = check ? (
     <OriginScope origin={originLabel}>
       <>
@@ -240,13 +241,19 @@ export default function CheckPeek({
             </PeekBlock>
           ))}
 
-          <Observations title={t("evidence.observations")}>
+          {needsOwner && check.status === "failed" && remediation.takesTask === false && (
+            <Section title={t("connectors.remediation")}>
+              <Text color="secondary">{t("connectors.takesNoTaskReason")}</Text>
+            </Section>
+          )}
+
+          <Section title={t("evidence.observations")}>
             {check.observations.length > 0 ? (
               <CompactObservations observations={check.observations} checkedAt={check.checkedAt} />
             ) : (
               <Text color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
             )}
-          </Observations>
+          </Section>
         </>
       )}
       </PeekPanel>

@@ -1135,6 +1135,71 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
             );
         }
 
+        // A destination that does not answer holds up its own workspace only: the address of the
+        // first one here is found once the second workspace's message is under way.
+        let other = unique("ws-other");
+        member(&pool, &other, "priya", Role::Operator, None).await;
+        let neighbour = sign_in(&pool, &app, &other, "priya", Role::Operator).await;
+        for (workspace, session, host) in [
+            (&workspace, &admin, "slow.northwind.example"),
+            (&other, &neighbour, "quick.northwind.example"),
+        ] {
+            let (status, created) = call_method(
+                &app,
+                Method::POST,
+                DESTINATIONS,
+                Some(session),
+                Some(json!({
+                    "name": host,
+                    "kind": "webhook",
+                    "url": format!("https://{host}/hook"),
+                    "events": ["connector_health"],
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{created}");
+            sqlx::query(
+                "INSERT INTO notification_deliveries
+                     (workspace_id, event, channel, destination_id, destination_name_snapshot,
+                      dedupe_key, message, status)
+                 VALUES ($1, 'test', 'webhook', $2::bigint, $3, $3, '{\"event\":\"test\"}'::jsonb, 'pending')",
+            )
+            .bind(workspace)
+            .bind(created["destination"]["id"].as_str().unwrap().parse::<i64>().unwrap())
+            .bind(host)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let (receiver, _) = destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+        let under_way = Arc::new(tokio::sync::Notify::new());
+        let hooks = DestinationTestHooks {
+            dns_lookup: Arc::new(move |host, port| {
+                let under_way = under_way.clone();
+                Box::pin(async move {
+                    if host.starts_with("slow") {
+                        under_way.notified().await;
+                    } else {
+                        under_way.notify_one();
+                    }
+                    Ok(vec![SocketAddr::new("93.184.216.34".parse().unwrap(), port)])
+                })
+            }),
+            forward_to: Some(receiver),
+        };
+        let attempted = tokio::time::timeout(
+            Duration::from_secs(20),
+            worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), None, Some(&hooks)),
+        )
+        .await
+        .expect("both workspaces are served at once")
+        .unwrap();
+        assert_eq!(attempted, 2);
+        for workspace in [&workspace, &other] {
+            let last = deliveries(&pool, workspace).await.pop().unwrap();
+            assert_eq!((last.2.as_str(), last.3), ("sent", 1), "{workspace}");
+        }
+
         // Pause installation -> worker halts and post_collecting routes return 409 collection_paused.
         let (_, created) = call_method(
             &app,

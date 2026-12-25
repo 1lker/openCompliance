@@ -425,6 +425,34 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/program/policies/{id}/exceptions",
+            route_guard::get(
+                Members(READ_POLICIES),
+                control_register::policies::exceptions::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::exceptions::propose,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policies/{id}/exceptions/{exception_id}/decision",
+            route_guard::post(
+                Members(APPROVE),
+                control_register::policies::exceptions::decide,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/program/policies/{id}/exceptions/{exception_id}/end",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                control_register::policies::exceptions::end,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/program/policies/{id}/timeline",
             route_guard::get(
                 Members(READ_POLICIES),

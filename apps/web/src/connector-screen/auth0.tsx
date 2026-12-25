@@ -92,7 +92,6 @@ export const auth0Screen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.auth0Access"); },
     get refusedAdvice() { return translate("connections.auth0Refused"); },
   },
-  get consequence() { return translate("connections.auth0Required"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

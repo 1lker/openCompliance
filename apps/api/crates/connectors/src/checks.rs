@@ -338,6 +338,8 @@ pub enum LaterResults {
     Any,
     /// Those that give an answer: an insufficient one gives none.
     Answers,
+    /// Those that passed.
+    Passes,
 }
 
 impl LaterResults {
@@ -346,6 +348,7 @@ impl LaterResults {
         match self {
             Self::Any => "TRUE".to_owned(),
             Self::Answers => format!("{status} <> 'insufficient_evidence'"),
+            Self::Passes => format!("{status} = 'passed'"),
         }
     }
 }
@@ -364,6 +367,18 @@ pub fn later_result(
 ) -> String {
     let newest_read = results.predicate("newest.status");
     let run_read = results.predicate("run.status");
+    // Today's heads leave out an account removed since; a past moment reads its runs themselves.
+    let (heads, newer_head) = before.map_or_else(
+        || ("JOIN", format!("head.checked_at > {checked_at}")),
+        |before| {
+            (
+                "LEFT JOIN",
+                format!(
+                    "CASE WHEN head.check_id IS NULL THEN {before} IS NOT NULL ELSE head.checked_at > {checked_at} END"
+                ),
+            )
+        },
+    );
     let (head_known, earlier, received) = before.map_or_else(
         || ("TRUE".to_owned(), "TRUE".to_owned(), "TRUE".to_owned()),
         |before| {
@@ -379,14 +394,13 @@ pub fn later_result(
          FROM (
              SELECT later.id AS check_id, later.status, later.checked_at, own.provider, own.rule_id, own.target_id
              FROM connector_check_records own
-             JOIN live_connector_heads head
+             {heads} live_connector_heads head
                ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
                 = (own.workspace_id, own.provider, own.rule_id, own.target_id, live_connector_scope(own))
               -- Follows from the same target; it lets `live_connector_heads_repository` find the row directly.
               AND split_part(head.target_id, '#', 1) = split_part(own.target_id, '#', 1)
-              AND head.checked_at > {checked_at}
-             JOIN checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
-             CROSS JOIN LATERAL (SELECT {head_known} AND {newest_read} AS value) answered
+             {heads} checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
+             CROSS JOIN LATERAL (SELECT COALESCE({head_known} AND {newest_read}, FALSE) AS value) answered
              CROSS JOIN LATERAL (
                  SELECT newest.id, newest.status, newest.checked_at WHERE answered.value
                  UNION ALL
@@ -397,11 +411,11 @@ pub fn later_result(
                  WHERE NOT answered.value
                    AND (other.workspace_id, other.provider, other.rule_id, other.target_id)
                      = (own.workspace_id, own.provider, own.rule_id, own.target_id)
-                   AND live_connector_scope(other) = head.scope
+                   AND live_connector_scope(other) = live_connector_scope(own)
                    AND run.tombstoned_at IS NULL AND {run_read} AND {earlier}
              ) later
              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
-               AND own.target_id NOT LIKE 'prowler:%'
+               AND own.target_id NOT LIKE 'prowler:%' AND {newer_head}
              UNION ALL
              SELECT run.id, run.status, run.checked_at, NULL, NULL, NULL
              FROM custom_rule_results own
@@ -427,20 +441,30 @@ pub fn later_result(
 /// `before` as there: not while its repository is out of scope, its account is no longer read or the
 /// workspace does not count its test (`test_rule_needed`), and a pass not once it is too old.
 pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -> String {
+    let provider = format!("{later}.provider");
+    let target = format!("{later}.target_id");
+    let checked_at = format!("{later}.checked_at");
+    let at = before.map_or_else(
+        || "statement_timestamp()".to_owned(),
+        |before| format!("COALESCE({before}, statement_timestamp())"),
+    );
     let counts = result_counts_at(
         workspace,
-        &format!("{later}.provider"),
-        &format!("{later}.target_id"),
+        &provider,
+        &target,
         &format!("{later}.status::text"),
-        &format!("{later}.checked_at"),
-        &before.map_or_else(
-            || "statement_timestamp()".to_owned(),
-            |before| format!("COALESCE({before}, statement_timestamp())"),
-        ),
+        &checked_at,
+        &at,
+    );
+    // Today's heads leave out a removed account already ([`later_result`]).
+    let account_left = before.map_or_else(
+        || "FALSE".to_owned(),
+        |_| left_by_aws_account_at(workspace, &provider, &target, &checked_at, &at),
     );
     format!(
         "({later}.provider IS NULL
-          OR ({counts} AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id)))"
+          OR ({counts} AND NOT {account_left}
+              AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id)))"
     )
 }
 
@@ -978,6 +1002,76 @@ pub fn left_by_aws_account(
             SELECT 1 FROM aws_accounts account
             WHERE (account.workspace_id, account.account_id) = ({workspace}, {target})
               AND (account.removed_at IS NOT NULL OR {checked_at} < account.added_at)))"
+    )
+}
+
+/// SQL condition: [`left_by_aws_account`] as of the moment `at`.
+fn left_by_aws_account_at(
+    workspace: &str,
+    provider: &str,
+    target: &str,
+    checked_at: &str,
+    at: &str,
+) -> String {
+    format!(
+        "({provider} = 'aws' AND EXISTS (
+            SELECT 1 FROM aws_accounts account
+            WHERE (account.workspace_id, account.account_id) = ({workspace}, {target})
+              AND (account.removed_at < {at}
+                   OR (account.added_at < {at} AND {checked_at} < account.added_at))))"
+    )
+}
+
+/// SQL condition: a failure deleted under the retention rules may have replaced the pass `check` of
+/// `workspace` recorded at `checked_at` by the moment `before` (a `timestamptz` expression; null is
+/// now), which [`standing_failure`] cannot see any more. A deleted result keeps its test and when a
+/// later run on its target replaced it, not its target, so any target it can have been counts,
+/// unless a run that is still there shows otherwise.
+pub fn failure_may_be_deleted(
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: &str,
+) -> String {
+    format!(
+        "EXISTS (
+            SELECT 1 FROM (
+                SELECT record.provider, record.rule_id, record.target_id AS target
+                FROM connector_check_records record
+                WHERE (record.workspace_id, record.check_id) = ({workspace}, {check})
+                  AND record.target_id NOT LIKE 'prowler:%'
+                UNION ALL
+                SELECT NULL, reported.rule_id, reported.subject FROM custom_rule_results reported
+                WHERE (reported.workspace_id, reported.check_id) = ({workspace}, {check})
+                  AND NOT EXISTS (SELECT 1 FROM connector_check_records record
+                                  WHERE (record.workspace_id, record.check_id) = ({workspace}, {check}))
+            ) own
+            JOIN deleted_connector_results gone
+              ON gone.workspace_id = {workspace}
+             AND (gone.rule_id IS NULL
+                  OR (gone.rule_id = own.rule_id AND gone.provider IS NOT DISTINCT FROM own.provider))
+            JOIN checks failure ON (failure.workspace_id, failure.id) = ({workspace}, gone.check_id)
+            WHERE failure.status = 'failed' AND failure.checked_at > {checked_at}
+              AND ({before} IS NULL OR failure.checked_at < {before})
+              AND NOT EXISTS (
+                  SELECT 1 FROM (
+                      SELECT later.check_id FROM connector_check_records later
+                      WHERE (later.workspace_id, later.provider, later.rule_id, later.target_id)
+                          = ({workspace}, own.provider, own.rule_id, own.target)
+                      UNION ALL
+                      SELECT later.check_id FROM custom_rule_results later
+                      WHERE own.provider IS NULL
+                        AND (later.workspace_id, later.rule_id, later.subject)
+                          = ({workspace}, own.rule_id, own.target)
+                  ) later
+                  JOIN checks run ON (run.workspace_id, run.id) = ({workspace}, later.check_id)
+                  WHERE run.checked_at > failure.checked_at AND run.tombstoned_at IS NULL
+                    AND ((run.status <> 'insufficient_evidence'
+                          AND ({before} IS NULL OR run.checked_at < {before}))
+                         -- This target ran before the deleted result was replaced: it was another's.
+                         OR (gone.rule_id IS NOT NULL
+                             AND run.checked_at < COALESCE(gone.replaced_at, failure.tombstoned_at)))
+              ))"
     )
 }
 

@@ -370,8 +370,10 @@ pub async fn run(
         {
             return Err(RunError::Disconnected);
         }
+        let started_at = hr_roster::run_start(&mut connection).await?;
         drop(connection);
-        let collected = observe(config, deadline).await;
+        let mut collected = observe(config, deadline).await;
+        collected.started_at = started_at;
         let mut tx = pool.begin().await?;
         if !hr_roster::lock_connected_since(
             &mut tx,

@@ -1,6 +1,8 @@
 //! OpenAPI paths for access reviews, audit engagements, vendors, incidents, governance, privacy, and retention.
 
-use open_compliance_audit::{cookies, soc2_documents, system_accounts, workspace_export_jobs};
+use open_compliance_audit::{
+    cookies, evidence_archive, soc2_documents, system_accounts, workspace_export_jobs,
+};
 
 use crate::{
     access_reviews, audit_engagement, data_subject_requests, evidence_retention, gdpr_profile,
@@ -15,6 +17,10 @@ define_openapi! {
         workspace_export_jobs::status,
         workspace_export_jobs::platform_start,
         workspace_export_jobs::platform_status,
+        evidence_archive::framework_summary,
+        evidence_archive::framework_download,
+        evidence_archive::control_summary,
+        evidence_archive::control_download,
         audit_engagement::list,
         audit_engagement::create,
         audit_engagement::period::preview,
@@ -258,10 +264,13 @@ define_openapi! {
         trust_center::access_requests::list,
         trust_center::access_requests::approve,
         trust_center::access_requests::decline,
+        trust_center::access_requests::decline_waiting,
         trust_center::access_requests::revoke,
         trust_center::access_requests::reissue_link,
         trust_center::access_requests::erase_requester,
         trust_center::access_requests::create,
+        trust_center::access_requests::unconfirmed,
+        trust_center::access_requests::confirm,
         trust_center::access_requests::public_grant,
         trust_center::access_requests::accept_terms,
         trust_center::access_requests::download,

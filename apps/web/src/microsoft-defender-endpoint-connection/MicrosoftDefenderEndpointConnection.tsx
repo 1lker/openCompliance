@@ -277,7 +277,6 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
         provider="microsoft_defender_endpoint"
         setup={{
           access,
-          consequence: t("providers.microsoftDefenderEndpoint.defenderChecksCannotRunUntilAnAdministratorConfigures"),
           permissions: (
             <MicrosoftDefenderEndpointAccessRegion
               permissions={connection.permissions}
@@ -378,7 +377,6 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.common.scheduledRunsReadTheTenantAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />

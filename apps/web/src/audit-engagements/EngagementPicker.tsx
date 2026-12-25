@@ -45,12 +45,11 @@ export function EngagementPicker({ access, selected, onChange }: {
       records={records}
       selectedKeys={new Set(selected ? [selected] : [])}
       count={selected ? 1 : 0}
-      limit={1}
+      isSingleChoice
       onToggle={(record, checked) => onChange(checked ? record.key : null)}
       onToggleAll={(rows, checked) => onChange(checked ? rows[0]?.key ?? null : null)}
       search={search}
       onSearch={(value) => { onChange(null); setSearch(value); }}
-      liveSearch
       searchLabel={t("programme.search")}
       loading={query.isPending}
       error={query.isError ? t("programme.choicesError") : undefined}
