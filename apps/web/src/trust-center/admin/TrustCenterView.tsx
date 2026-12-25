@@ -45,6 +45,7 @@ import {
   type TrustCenterOverview,
   type AccessLinkEmail,
   type UnprovenStatus,
+  TRUST_CENTER_TITLE_MAX_CHARS,
 } from "../types";
 import { WithdrawDocumentDialog } from "./WithdrawDocumentDialog";
 import AccessLinkDialog from "./AccessLinkDialog";
@@ -57,7 +58,7 @@ import { CommitmentsRegion } from "./CommitmentsRegion";
 import EditFaqDialog from "./EditFaqDialog";
 import EditFrameworksDialog from "./EditFrameworksDialog";
 import FrameworksSection from "./FrameworksSection";
-import ReadyToPublishSection, { type ReadyStep } from "./ReadyToPublishSection";
+import ReadyToPublishSection, { STARTING_HEADING, type ReadyStep } from "./ReadyToPublishSection";
 import type { AccessRequestAction } from "../transport";
 import { isDecisionFailure, useAccessRequests } from "./useAccessRequests";
 import EditPublishedDocumentDialog, {
@@ -249,6 +250,7 @@ export default function TrustCenterView({
   const [publishing, setPublishing] = useState(false);
   const [publishError, setPublishError] = useState("");
   const [editingSettings, setEditingSettings] = useState(false);
+  const [suggestedTitle, setSuggestedTitle] = useState<string>();
   const [settingsError, setSettingsError] = useState("");
   const [editDocTask, setEditDocTask] = useState<EditDocumentTask>();
   const [editDocError, setEditDocError] = useState("");
@@ -285,9 +287,10 @@ export default function TrustCenterView({
     setPublishing(true);
   }
 
-  function openSettings() {
+  function openSettings(title?: string) {
     toast.clearFailures();
     setSettingsError("");
+    setSuggestedTitle(title);
     editSettingsRef.current = document.getElementById(EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID);
     setEditingSettings(true);
   }
@@ -620,6 +623,9 @@ export default function TrustCenterView({
     toast.clearFailures();
     if (step === "document") {
       onNavigateSearch(trustCenterSearch({ section: "documents" }));
+    } else if (step === "heading") {
+      const suggested = access.workspaceName ? `${access.workspaceName} ${STARTING_HEADING}` : undefined;
+      openSettings(suggested && [...suggested].length <= TRUST_CENTER_TITLE_MAX_CHARS ? suggested : undefined);
     } else if (step === "summary") {
       openSettings();
     } else {
@@ -918,6 +924,7 @@ export default function TrustCenterView({
             {(opened) => (
               <EditTrustCenterSettingsDialog
                 overview={opened}
+                suggestedTitle={suggestedTitle}
                 busy={vm.isUpdatingSettings}
                 error={settingsError}
                 returnFocusFallbackRef={editSettingsRef}
@@ -1405,7 +1412,7 @@ export default function TrustCenterView({
                 label={tc("edit")}
                 variant="secondary"
                 isDisabled={vm.isUpdatingSettings}
-                onClick={openSettings}
+                onClick={() => openSettings()}
               />
             )}
           >

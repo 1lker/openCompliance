@@ -1401,7 +1401,7 @@
   "treatmentPlanItems": "Plan öğeleri",
   "riskAcceptance": "Risk kabulü",
   "withdrawnBy": "Geri çeken",
-  "riskOwnerAcceptance": "Risk sorumlusunun kabulü",
+  "riskOwnerAcceptance": "Risk sorumlusunun onayı",
   "iso27001RiskAssessmentSnapshot": "ISO 27001 Risk Değerlendirmesi Anlık Görüntüsü ({{value}})",
   "couldNotFreezeTheRiskAssessmentSnapshot": "Risk değerlendirmesi anlık görüntüsü sabitlenemedi. Tekrar deneyin.",
   "freezeRiskAssessmentSnapshot": "Risk değerlendirmesi anlık görüntüsünü sabitle",

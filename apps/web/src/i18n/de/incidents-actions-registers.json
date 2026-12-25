@@ -1401,7 +1401,7 @@
   "treatmentPlanItems": "Einträge im Behandlungsplan",
   "riskAcceptance": "Risikoakzeptanz",
   "withdrawnBy": "Zurückgezogen von",
-  "riskOwnerAcceptance": "Akzeptanz durch den Risikoeigentümer",
+  "riskOwnerAcceptance": "Abzeichnung durch den Risikoeigentümer",
   "iso27001RiskAssessmentSnapshot": "ISO 27001 – Momentaufnahme der Risikobeurteilung ({{value}})",
   "couldNotFreezeTheRiskAssessmentSnapshot": "Momentaufnahme der Risikobeurteilung konnte nicht fixiert werden. Versuchen Sie es erneut.",
   "freezeRiskAssessmentSnapshot": "Momentaufnahme der Risikobeurteilung fixieren",

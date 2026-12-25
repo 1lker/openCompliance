@@ -1401,7 +1401,7 @@
   "treatmentPlanItems": "対応計画の項目",
   "riskAcceptance": "リスク受容",
   "withdrawnBy": "撤回者",
-  "riskOwnerAcceptance": "リスク所有者による受容",
+  "riskOwnerAcceptance": "リスク所有者の最終承認",
   "iso27001RiskAssessmentSnapshot": "ISO 27001 リスクアセスメントのスナップショット（{{value}}）",
   "couldNotFreezeTheRiskAssessmentSnapshot": "リスクアセスメントのスナップショットを固定できませんでした。もう一度お試しください。",
   "freezeRiskAssessmentSnapshot": "リスクアセスメントのスナップショットを固定",
