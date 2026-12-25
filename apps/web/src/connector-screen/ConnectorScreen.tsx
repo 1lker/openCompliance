@@ -193,7 +193,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false, read
   pressing?: boolean;
   grants: readonly AccessGrant[];
   noun: ConnectorScreenDefinition<BaseConnection>["access"]["noun"];
-  description: string;
+  description?: string;
 }) {
   const { t } = useTranslation("workspace-admin");
   const narrow = useIsNarrow();
@@ -237,7 +237,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false, read
           )}
         >
           <ContentStack>
-            <Text as="p" color="secondary">{description}</Text>
+            {description && <Text as="p" color="secondary">{description}</Text>}
             {rows}
           </ContentStack>
         </Collapsible>

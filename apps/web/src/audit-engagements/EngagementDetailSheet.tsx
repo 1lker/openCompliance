@@ -2062,7 +2062,7 @@ export function EngagementDetailSheet({
                   hasGovernancePinned || hasGovernanceRecords
                     ? auditT("policiesRisksAndScopeRecordsForThisEngagementLive")
                     : canAddEvidence
-                      ? auditT("addChecksReportsDocumentsOrControlsForTheAudit")
+                      ? undefined
                       : auditT("noChecksReportsDocumentsOrControlsWereSelectedFor")
                 }
                 actions={
@@ -2430,7 +2430,6 @@ export function EngagementDetailSheet({
               <EmptyState
                 headingLevel={2}
                 title={auditT("noPoliciesOrScopePinned")}
-                description={auditT("policiesAcknowledgementRostersProgramScopeAndContinuityRecordsIncluded")}
                 actions={canAddEvidence ? (
                   <Button
                     label={auditT("addEvidence")}

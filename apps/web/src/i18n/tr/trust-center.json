@@ -75,7 +75,8 @@
     "columnDocuments": "Belgeler",
     "columnActions": "İşlemler",
     "columnAccess": "Erişim",
-    "unconfirmed": "Adres onaylanmadı"
+    "unconfirmed": "Adres onaylanmadı",
+    "declineNote": "Ekip notu: {{note}}"
   },
   "access": {
     "daysError": "Gün sayısı için 1 ile {{max}} arasında bir tam sayı girin.",

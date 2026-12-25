@@ -17,7 +17,8 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
 import { MemberPerson } from "../people/useMemberPeople";
@@ -248,10 +249,15 @@ export default function PolicyRecord({
   // Open exceptions come first, so the count is whole unless they fill the page and go on.
   const openExceptions = exceptions?.items.filter((exception) => isOpenException(exception, policy)).length ?? 0;
   const isCountWhole = !exceptions?.nextBefore || openExceptions < exceptions.items.length;
+  const queryClient = useQueryClient();
   const distributionRead = useLinkQuery(
     [...policyLinkKeys.all(access), "distribution", policy.id, distributionVersion],
     (signal) => getPolicyDistribution(access, policy.id, signal),
   );
+  const refreshDistribution = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: [...policyLinkKeys.all(access), "distribution", policy.id] });
+    void queryClient.invalidateQueries({ queryKey: [...policyLinkKeys.all(access), "awaiting", policy.id] });
+  }, [access, policy.id, queryClient]);
   const distribution = distributionRead.data;
   const acknowledgements = inForceAcknowledgements(policy.inForceRevision, distributionRead);
   const waitingPeople = acknowledgements.status === "ready" ? acknowledgements.counts.overdue + acknowledgements.counts.pending : 0;
@@ -797,6 +803,7 @@ export default function PolicyRecord({
           canManage={canManage}
           onAssign={showAssign && !isAssignMain && !disabled ? openAssign : undefined}
           refreshKey={distributionVersion}
+          onChanged={refreshDistribution}
           preferredRoundId={preferredRoundId}
           onPreferredRoundApplied={() => setPreferredRoundId(undefined)}
           onScopeError={vm.rejectScope}

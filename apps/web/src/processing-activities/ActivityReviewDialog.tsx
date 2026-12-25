@@ -343,7 +343,6 @@ export function ChangeOwnerDialog({
       <ActivityPersonPicker
         access={access}
         label={t("processing.owner")}
-        description={t("processing.ownerHint")}
         value={ownerMemberId}
         onChange={(memberId) => {
           setOwnerMemberId(memberId);
@@ -504,7 +503,6 @@ export function ChangeReviewIntervalDialog({
         value={days}
         isIntegerOnly
         isDisabled={busy}
-        labelTooltip={t("processing.reviewIntervalHint")}
         onChange={(value) => {
           committed.current.days = value ?? undefined;
           setDays(value ?? undefined);

@@ -35,6 +35,7 @@
     "trust_center_proof_expired": "{{title}} foi válido até {{date}}",
     "requested_task_finished": "A tarefa que você solicitou foi concluída: {{title}}",
     "returned_for_changes": "{{title}} foi devolvido a você para alterações",
+    "returned_unassigned": "{{title}} foi devolvido e precisa de outra pessoa designada",
     "retest_ready": "A correção foi verificada, você já pode testar de novo: {{title}}"
   },
   "consequence": {

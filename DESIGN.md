@@ -75,7 +75,7 @@ A page never stacks bare lines of text. What happened goes on a timeline; what t
 
 The owner's words on 25 Dec 2026: far too much description text everywhere. A screen explains itself through its layout and the names of its headings, fields and buttons.
 
-1. **A helper sentence stands only where a reader would otherwise decide wrongly**: a step that cannot be undone, something missing or not read, who will see it, a required format or limit.
+1. **A helper sentence stands only where a reader would otherwise decide wrongly**: a step that cannot be undone, something missing or not read, who will see it, a required format or limit. What a decision will do, said before it is taken, stays too, only shorter.
 2. **It never repeats** the heading, field, button or status beside it, never says what the page is, and never explains a control in view. That holds for the text behind an (i) too: an (i) that only says this goes.
 3. **At most 12 words, one sentence, one per section.** A field's help has at most 8 words; an example in the field is better. A confirmation is a question that names the act, and one line with the consequence.
 4. **In its place, in this order:** a better name for the heading, field or button; a labelled fact; an (i) beside the label for what is rarely needed.

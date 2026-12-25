@@ -156,11 +156,11 @@ export default function AnswerLibrary({
     <ContentStack>
       {records.page && answers.length === 0 ? (
         q ? (
-          <OcEmptyState variant="no-results" headingLevel={2} hint={t("questionnaires.tryOtherWords")}>
+          <OcEmptyState variant="no-results" headingLevel={2}>
             {t("questionnaires.noMatches")}
           </OcEmptyState>
         ) : (
-          <EmptyState headingLevel={2} title={t("questionnaires.emptyLibrary")} description={t("questionnaires.emptyLibraryHint")} />
+          <EmptyState headingLevel={2} title={t("questionnaires.emptyLibrary")} />
         )
       ) : answers.length > 0 ? (
         <RegisterTable
