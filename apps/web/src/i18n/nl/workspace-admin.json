@@ -2731,7 +2731,7 @@
       "applicability": "Toepasselijkheid",
       "review": "Volgende beoordeling",
       "search": "Maatregelen zoeken",
-      "searchHint": "Zoekt in de titel, het doel of het toepassingsgebied van de maatregel. Druk op Enter om te zoeken.",
+      "searchHint": "Zoekt in de titel, het doel of het toepassingsgebied van de maatregel.",
       "noMatch": "Geen maatregelen gevonden voor deze zoekopdracht."
     },
     "form": {

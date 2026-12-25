@@ -50,7 +50,6 @@ export function EngagementPicker({ access, selected, onChange }: {
       onToggleAll={(rows, checked) => onChange(checked ? rows[0]?.key ?? null : null)}
       search={search}
       onSearch={(value) => { onChange(null); setSearch(value); }}
-      liveSearch
       searchLabel={t("programme.search")}
       loading={query.isPending}
       error={query.isError ? t("programme.choicesError") : undefined}
