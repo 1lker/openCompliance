@@ -29,7 +29,7 @@ import { Person } from "../ui/Person";
 import { meets, sectionRequirements } from "../workspace-session/capabilities";
 import CountSettingField, { parseCountValue } from "./CountSettingField";
 import {
-  invalidSettingError, MAX_HOURS, MAX_WHOLE_NUMBER, originText, parseSupportDateOverride, settingErrorText, stateValueText,
+  invalidSettingError, labelInPhrase, MAX_HOURS, MAX_WHOLE_NUMBER, originText, parseSupportDateOverride, settingErrorText, stateValueText,
   type ParameterBounds, type ParameterValue, type SettingChange, type TestSetting,
 } from "./settings";
 import { saveSetting, settingOnceTold } from "./saveSetting";
@@ -48,14 +48,6 @@ function settingDescriptionId(setting: TestSetting): string {
 /** Whether the member may change a test's settings. Reviewers and other members read them only. */
 export function changesSettings(access: WorkspaceAccess): boolean {
   return meets(access, sectionRequirements.changeTestSettings.requires);
-}
-
-/**
- * Adapts a sentence-cased setting label for mid-sentence use ("Change …"), lowercasing a plain
- * capitalized first word while preserving acronyms (`OS`, `SSM`, `S3`, `KMS`) and product names.
- */
-function labelInPhrase(label: string): string {
-  return label.replace(/^([A-Z])([a-z-]+(?:\s|$))/, (_, first: string, rest: string) => `${first.toLowerCase()}${rest}`);
 }
 
 function daysBounds(bounds?: ParameterBounds | null): { min: number; max: number } {

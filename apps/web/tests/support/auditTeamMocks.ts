@@ -127,7 +127,7 @@ export async function mockOperatorWorld(page: Page, world: TeamWorld) {
     });
   });
   await page.route("**/api/audit-engagements/*/checks/*/revisions/*", (route) => route.fulfill({
-    json: { access: operator, evidenceRevisionDigest: digest, captureDigest: null, evidence: check, exception: null, coveredBy: null, basis: { ruleId: null, peopleList: null, applicability: null } },
+    json: { access: operator, evidenceRevisionDigest: digest, captureDigest: null, evidence: check, exception: null, coveredBy: null, basis: { ruleId: null, peopleList: null, applicability: null, leftOut: [] } },
   }));
   await page.route("**/api/audit-engagements/*/feedback*", (route) => route.fulfill({
     json: { access: operator, entries: [], nextBefore: null },
@@ -245,7 +245,7 @@ export async function mockReviewerWorld(page: Page, engagements: Array<Record<st
     });
   });
   await page.route("**/api/audit-engagements/*/checks/*/revisions/*", (route) => route.fulfill({
-    json: { access: priya, evidenceRevisionDigest: digest, captureDigest: null, evidence: check, exception: null, coveredBy: null, basis: { ruleId: null, peopleList: null, applicability: null } },
+    json: { access: priya, evidenceRevisionDigest: digest, captureDigest: null, evidence: check, exception: null, coveredBy: null, basis: { ruleId: null, peopleList: null, applicability: null, leftOut: [] } },
   }));
   await page.route("**/api/audit-engagements/*/feedback*", (route) => route.fulfill({
     json: { access: priya, entries: [], nextBefore: null },

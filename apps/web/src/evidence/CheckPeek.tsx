@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import AssignTaskDrawer from "../connector-remediation/AssignTaskDrawer";
 import type { RemediationTask } from "../connector-remediation/transport";
-import { changesOwnerOnly, useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
+import { ownTaskFirst, changesOwnerOnly, useConnectorRemediation, type Assignment } from "../connector-remediation/useConnectorRemediation";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { PeekBand, PeekDetails } from "../ui/overlay/ResultCard";
@@ -124,7 +124,7 @@ export default function CheckPeek({
   const isClosed = (status: RemediationTask["status"]) =>
     status === "verified" || status === "closed_without_proof";
   const tasks = remediation.state.phase === "ready" ? remediation.state.tasks : undefined;
-  const activeTask = tasks ? tasks.find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
+  const activeTask = tasks ? ownTaskFirst(tasks, check?.id).find((item) => !isClosed(item.status)) ?? tasks[0] ?? null : undefined;
   const failedAgain = Boolean(
     check
     && ((activeTask?.status === "verified" && activeTask.proofCheckedAt !== null

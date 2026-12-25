@@ -13,8 +13,9 @@ use super::{
     rds::counted,
     regional,
 };
-use crate::aws_connector::source::{
-    CallError, RedshiftCluster, SecurityGroupRule, Source, Workgroup,
+use crate::aws_connector::{
+    rules,
+    source::{CallError, RedshiftCluster, SecurityGroupRule, Source, Workgroup},
 };
 
 pub(super) const CLUSTERS_CALL: &str = "Redshift DescribeClusters";
@@ -42,7 +43,19 @@ pub(crate) async fn clusters<S: Source>(
             deadline,
             all_pages(|token| source.redshift_clusters(region, token)),
         )
-        .await;
+        .await
+        .map(|listed| {
+            source.left_out().keep(
+                &[
+                    rules::REDSHIFT_ENCRYPTED,
+                    rules::REDSHIFT_NOT_PUBLIC,
+                    rules::REDSHIFT_PORT_NOT_OPEN,
+                ],
+                ("Redshift", region),
+                listed,
+                |cluster| &cluster.id,
+            )
+        });
         read.push((region.clone(), clusters));
     }
     read

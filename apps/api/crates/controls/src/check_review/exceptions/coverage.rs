@@ -343,11 +343,7 @@ pub(crate) async fn partly_accepted(
            AND p.accepted_resources IS NOT NULL
            AND run.checked_at > d.decided_at AND run.checked_at < p.expires_at
            AND connector_check_failing_resources(run_record.record) && p.accepted_resources
-           AND NOT EXISTS (
-               SELECT 1 FROM checks proof
-               WHERE (proof.workspace_id, proof.id) = ($1, connector_check_fixed_by($1, p.check_id))
-                 AND proof.checked_at < run.checked_at
-           )
+           AND NOT connector_check_fixed_before($1, p.check_id, run.id)
            AND connector_check_covering_exception($1, $2) IS NULL
          ORDER BY d.decided_at DESC, p.id DESC
          LIMIT 1",

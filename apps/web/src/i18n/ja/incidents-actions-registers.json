@@ -2284,5 +2284,23 @@
   "scopeSetFor_one": "資産{{number}}件の適用範囲を設定しました。",
   "scopeSetFor_other": "資産{{number}}件の適用範囲を設定しました。",
   "assetsDownloaded_one": "資産{{number}}件をダウンロードしました。",
-  "assetsDownloaded_other": "資産{{number}}件をダウンロードしました。"
+  "assetsDownloaded_other": "資産{{number}}件をダウンロードしました。",
+  "assetTests": {
+    "leaveOut": "テストから除外",
+    "title": "テスト",
+    "leftOut": "テストから除外",
+    "leftOutFact": "除外",
+    "back": "テストの対象に戻しました",
+    "testAgain": "再びテストする",
+    "consequence": "次回の実行から、テストはこの資産を評価しません。合格として数えられることはなく、テストには理由と決定者の名前とともに表示されます。",
+    "consequenceBucket": "次回の実行から、テストはこの資産を評価しません。合格として数えられることはなく、テストには理由と決定者の名前とともに表示されます。設定でバックアップ用に指定したバケットの Object Lock と、CloudTrail ログを保存するバケットのログ保護は、引き続きテストされます。",
+    "reason": "理由",
+    "placeholder": "例：実データのない試用サーバーです。",
+    "reasonMissing": "除外する理由を入力してください。",
+    "saved": "次回の実行から{{name}}を除外します。",
+    "savedAgain": "次回の実行から{{name}}を再びテストします。",
+    "againTitle": "{{name}}を再びテストしますか？",
+    "againBody": "次回の実行で再び評価されます。決定は履歴に残ります。",
+    "alwaysTested": "ソースの一覧に表示されなくなったため、現在は除外できません。"
+  }
 }

@@ -4,12 +4,13 @@ import { useTranslation } from "react-i18next";
 import type { ApiError, Check, WorkspaceAccess } from "../api";
 import { ConfirmationEntry } from "../people-register/ConfirmationEntry";
 import { checkBasisKey, hasUnanswerableGap, readCheckBasis, type Applicability, type CheckBasis } from "../test-catalog/applicability";
+import { LeftOutResources } from "../test-catalog/LeftOutResources";
 import { MarkNotApplicable, TestApplicability } from "../test-catalog/TestApplicability";
 import { DividerRows, PageFailure, Region } from "../ui/layout";
 
 /**
- * The members' decisions a check's result stands on: whether its test applies, and who confirmed the people list it was
- * judged by, each with its reason and history. An auditor reads the same.
+ * The members' decisions a check's result stands on: whether its test applies, which resources were left out of it, and
+ * who confirmed the people list it was judged by, each with its reason and history. An auditor reads the same.
  */
 export function CheckBasisHistory({ basis, ...deciding }: {
   basis: CheckBasis;
@@ -19,10 +20,11 @@ export function CheckBasisHistory({ basis, ...deciding }: {
   onAccessChange?: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("security-operations");
-  const { applicability, peopleList } = basis;
+  const { applicability, peopleList, leftOut } = basis;
   return (
     <>
       {applicability && <TestApplicability {...deciding} applicability={applicability} />}
+      <LeftOutResources resources={leftOut} access={deciding.access} />
       {peopleList && (
         <Region title={t("applicability.peopleList")}>
           <DividerRows as="ol">

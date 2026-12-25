@@ -31,7 +31,7 @@ const ORGANIZATIONS_SERVICE: &str = "organizations";
 /// AWS Organizations JSON operation for the caller's organization.
 const DESCRIBE_ORGANIZATION_TARGET: &str = "AWSOrganizationsV20161128.DescribeOrganization";
 /// The only service error proving the caller belongs to no organization.
-const NOT_IN_USE: &str = "AWSOrganizationsNotInUseException";
+pub(super) const NOT_IN_USE: &str = "AWSOrganizationsNotInUseException";
 /// Global signing Regions per partition (https://docs.aws.amazon.com/general/latest/gr/ao.html).
 const ORGANIZATIONS_REGIONS: &[(&str, &str)] = &[
     ("aws", "us-east-1"),
@@ -329,27 +329,40 @@ fn classify_parameterized_probe(answer: Result<Value, AwsHttpError>) -> Result<(
 pub(super) async fn organization_status(
     session: &Session,
 ) -> Result<AccountOrganization, CallError> {
+    classify_organization(
+        &session.account,
+        post_organizations(session, DESCRIBE_ORGANIZATION_TARGET, &json!({})).await,
+    )
+}
+
+/// Calls one AWS Organizations operation at the service's one endpoint of the partition.
+pub(super) async fn post_organizations(
+    session: &Session,
+    target: &str,
+    payload: &Value,
+) -> Result<Value, AwsHttpError> {
+    let unreachable = || AwsHttpError {
+        status: 0,
+        code: None,
+    };
     let partition = aws_partition(session.home_region());
     let &(_, region) = ORGANIZATIONS_REGIONS
         .iter()
         .find(|(name, _)| *name == partition)
-        .ok_or(CallError::Unavailable)?;
+        .ok_or_else(unreachable)?;
     let url = Url::parse(&format!(
         "https://{ORGANIZATIONS_SERVICE}.{region}.{}/",
         sigv4::dns_suffix(region)
     ))
-    .map_err(|_| CallError::Unavailable)?;
+    .map_err(|_| unreachable())?;
     let request = JsonPost {
         url: &url,
         region,
         service: ORGANIZATIONS_SERVICE,
         content_type: AMZ_JSON_1_1,
-        amz_target: Some(DESCRIBE_ORGANIZATION_TARGET),
+        amz_target: Some(target),
     };
-    classify_organization(
-        &session.account,
-        sigv4::post_json_with_retry(session, &request, &json!({})).await,
-    )
+    sigv4::post_json_with_retry(session, &request, payload).await
 }
 
 fn classify_organization(
@@ -1305,6 +1318,7 @@ mod tests {
             }
         }
         assert!(super::classify_organization(MEMBER, Ok(serde_json::json!({}))).is_err());
+        super::super::organizations::check_accounts_page();
         assert_eq!(
             super::classify_organization(MEMBER, Err(standalone)).map(|answer| answer.status),
             Ok(OrganizationStatus::Standalone)
