@@ -388,7 +388,7 @@
     "updates": "New revisions",
     "automatic": "Automatic",
     "manual": "By hand",
-    "updatesAutomatic": "New revisions go public automatically",
+    "updatesAutomatic": "New revisions are published automatically",
     "updatesManual": "Leaves the page when a new revision takes effect",
     "publish": "Publish",
     "edit": "Edit publication",
@@ -418,7 +418,11 @@
     "scheduledHint": "Revision {{value}} is approved already and goes public on {{date}}.",
     "count_one": "{{value}} policy",
     "count_other": "{{value}} policies",
-    "status": "Status"
+    "status": "Status",
+    "publishHintHidden": "The Trust Center is hidden now. Once it is visible, anyone with its link can read and download revision {{value}}. The file leaves out who owns and approved the policy. Subscribers get no email about it.",
+    "scheduledHidden": "Revision {{value}} is approved already and takes effect on {{date}}.",
+    "withdrawHintHidden": "The policy stays off the page when the Trust Center is visible again. Nothing changes under Policies.",
+    "publishedHidden": "Policy published. Visitors see it once the Trust Center is visible."
   },
   "ready": {
     "publish": "Publish Trust Center",
@@ -651,7 +655,8 @@
       "not_public": "Not published",
       "public": "Published",
       "waiting_for_revision": "Update waiting",
-      "not_in_force": "No longer in force"
+      "not_in_force": "No longer in force",
+      "page_hidden": "Published, page hidden"
     },
     "trust_center_domain": {
       "unverified": "Not verified",

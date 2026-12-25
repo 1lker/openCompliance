@@ -419,6 +419,18 @@ async fn each_role_sees_its_own_kinds_of_work_only() {
         ]
     );
     assert_eq!(flat(&body).len(), asked.len());
+    // Each finding's own page says the same as the queue.
+    for (finding, waits) in [
+        (&retested, false),
+        (&unfixed, false),
+        (&fixed, true),
+        (&fixed_early, true),
+    ] {
+        let path = format!("/api/external-findings/{finding}");
+        let (status, body) = call(&app, &path, Some(&tomas), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["waitsForRetest"], waits, "{body}");
+    }
     // Everyone's work names each finding once.
     let everyone = format!("{MY_WORK}?scope=everyone");
     let (_, body) = call(&app, &everyone, Some(&priya), None).await;

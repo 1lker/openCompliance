@@ -44,8 +44,8 @@ verdict wording, a percentage only as an active framework's readiness and never 
 
 ### Timelines and time
 
-- History: `TimelineEntry` rows in `DividerRows`, one rail with a node per entry, no rules between them; meta = who ·
-  `DateText` with time; only the changed fields, label beside value, `old → new`; lifecycle events are entries too.
+- History: `TimelineEntry` in a `Timeline`, one rail with a round mark per entry, no rules between them; who ·
+  `DateText` with time end the name's line; only the changed fields, label beside value, `old → new`; lifecycle events are entries too.
 - `RelativeTime` only in lists read by recency (Inbox, a latest check, a latest run): `8 min ago`, `3 h ago`,
   `2 d ago`, then the date from seven days; the exact time as its title. Times show in the viewer's zone with the zone named (`12:00 GMT+3`), UTC in the tooltip. Governing dates use `DueText`, logs `DateText`.
 - Never raw ISO; a relative phrase never stands alone beside a governing date.

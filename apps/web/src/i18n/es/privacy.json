@@ -752,7 +752,6 @@
     "revisionTitle": "{{name}} · Revisión {{number}}",
     "revisionNumber": "Revisión {{number}}",
     "revisionEvent": "Revisión {{number}} · {{change}}",
-    "fullRevisionHint": "Mostrar revisión {{number}} completa",
     "versionNumber": "Versión {{number}}",
     "screeningEvent": "Análisis previo de la EIPD · {{outcome}}",
     "dpiaEvent": "EIPD versión {{number}} · {{decision}}",

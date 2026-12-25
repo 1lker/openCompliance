@@ -7,7 +7,7 @@ import { Fragment } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { DateText } from "../ui/DateText";
 import { MemberPerson } from "../people/useMemberPeople";
-import { ContentStack, DividerRows, Facts, InlineFacts, ProseMeasure, Region, TightStack, TimelineEntry, type FactItem } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ProseMeasure, Region, TightStack, Timeline, TimelineEntry, type FactItem } from "../ui/layout";
 import type { PersonRecord } from "../ui/Person";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { WrittenText } from "../ui/WrittenText";
@@ -147,10 +147,10 @@ export function PolicySignOff({
   const combined = !submission && review?.decision === "approved" && publication
     && sameStep(review.reviewedByMemberId, review.reviewedAt)
     && sameStep(publication.publishedByMemberId, publication.publishedAt);
-  const signed = (person: PersonRecord | null | undefined, at: string) => [
-    <MemberPerson key="who" person={person} inline />,
-    <DateText key="at" value={at} withTime />,
-  ];
+  const signed = (person: PersonRecord | null | undefined, at: string) => ({
+    at: <DateText value={at} withTime />,
+    by: [<MemberPerson key="who" person={person} inline />],
+  });
   const scheduleFacts: FactItem[] = publication ? [
     ...(!inForceHere ? [{
       label: t("policies.effectiveFrom"),
@@ -180,9 +180,9 @@ export function PolicySignOff({
   const schedule = scheduleFacts.length > 0 && <Facts placement="peek" aria-label={t("policies.scheduled")} items={scheduleFacts} />;
   return (
     <Region title={t("policies.signOff")}>
-      <DividerRows aria-label={t("policies.signOff")}>
-        <TimelineEntry title={combined ? t("policies.draftedApprovedScheduled") : t("policies.drafted")}
-          isMetaInline meta={signed(revision.createdBy, revision.createdAt)}>
+      <Timeline aria-label={t("policies.signOff")}>
+        <TimelineEntry icon="oc:draft" title={combined ? t("policies.draftedApprovedScheduled") : t("policies.drafted")}
+          {...signed(revision.createdBy, revision.createdAt)}>
           {change && (
             <TightStack>
               <Text as="p" color="secondary">{change.class === "material" ? t("policies.materialAcknowledgement") : t("policies.minorChange")}</Text>
@@ -193,20 +193,21 @@ export function PolicySignOff({
           {combined && schedule}
         </TimelineEntry>
         {!combined && submission && (
-          <TimelineEntry title={t("policies.submitted")} isMetaInline meta={signed(submission.submittedBy, submission.submittedAt)} />
+          <TimelineEntry icon="oc:remind" title={t("policies.submitted")} {...signed(submission.submittedBy, submission.submittedAt)} />
         )}
         {!combined && review && (
-          <TimelineEntry title={review.decision === "approved" ? t("policies.approved") : t("policies.changesRequested")}
-            isMetaInline meta={signed(review.reviewedBy, review.reviewedAt)}>
+          <TimelineEntry icon={review.decision === "approved" ? "oc:approved" : "oc:withdrawn"} tone={review.decision === "approved" ? "success" : "warning"}
+            title={review.decision === "approved" ? t("policies.approved") : t("policies.changesRequested")}
+            {...signed(review.reviewedBy, review.reviewedAt)}>
             {approval}
           </TimelineEntry>
         )}
         {!combined && publication && (
-          <TimelineEntry title={t("policies.scheduled")} isMetaInline meta={signed(publication.publishedBy, publication.publishedAt)}>
+          <TimelineEntry icon="oc:factDate" title={t("policies.scheduled")} {...signed(publication.publishedBy, publication.publishedAt)}>
             {schedule}
           </TimelineEntry>
         )}
-      </DividerRows>
+      </Timeline>
     </Region>
   );
 }

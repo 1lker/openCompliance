@@ -389,6 +389,7 @@ export async function readAssignedPolicy(
     effectiveFrom: effectiveFrom ?? fallbackEffective,
     dueOn: dueOn !== undefined ? dueOn : assignment.dueOn,
     agreementStatement: agreementStatement ?? DEFAULT_AGREEMENT_STATEMENT,
+    pictures: Array.isArray(rawPolicy.pictures) ? rawPolicy.pictures : [],
   };
   if (!(await matchesDigest(access.workspaceId, policy))) throw new ControlScopeError();
   signal.throwIfAborted();

@@ -706,18 +706,13 @@ async fn is_visible(connection: &mut PgConnection, slug: &str) -> Result<bool, A
     }
 }
 
-/// An SQL expression for whether the Trust Center of `workspace` is public: what its settings say,
-/// or, while they were never saved, how the workspace started. A new workspace starts closed.
-/// `workspace` is an SQL expression for the workspace ID, a literal in the code (`'static`), never
-/// request input. Every public read and write asks this, so none stays open while the page is closed.
+/// [`trust_center_is_public_sql!`](open_compliance_core::trust_center_is_public_sql) for a
+/// `workspace` that is an SQL expression in the code (`'static`), never request input. Every public
+/// read and write asks this, so none stays open while the page is closed.
 pub(crate) fn is_public_sql(workspace: &'static str) -> String {
     format!(
-        "COALESCE(
-             (SELECT saved.public_visible FROM trust_center_settings saved
-              WHERE saved.workspace_id = {workspace}),
-             (SELECT unsaved.trust_center_open_by_default FROM workspaces unsaved
-              WHERE unsaved.id = {workspace}),
-             false)"
+        open_compliance_core::trust_center_is_public_sql!("{workspace}"),
+        workspace = workspace
     )
 }
 

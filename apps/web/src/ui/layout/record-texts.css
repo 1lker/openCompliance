@@ -1,0 +1,41 @@
+.oc-record-texts {
+  container: record-texts / inline-size;
+}
+
+.oc-record-texts > dl {
+  display: grid;
+  row-gap: var(--spacing-5);
+  margin: 0;
+}
+
+.oc-record-text {
+  display: grid;
+  grid-template-columns: 10.5rem minmax(0, 1fr);
+  column-gap: var(--spacing-6);
+}
+
+.oc-record-text > dt {
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.oc-record-text > dd {
+  max-inline-size: 42rem;
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.oc-record-text > dd,
+.oc-record-text > dd > .astryx-text {
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+}
+
+@container record-texts (width < 32rem) {
+  .oc-record-text {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--spacing-1);
+  }
+}
