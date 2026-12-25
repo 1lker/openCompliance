@@ -377,7 +377,9 @@
     "lettersMayBeWrong": "Bazı harfler yanlış olabilir",
     "textMayBeStruck": "Bazı metinlerin üstü çizili olabilir",
     "orderMayBeWrong": "Bazı metinlerin sırası yanlış olabilir",
-    "picturesLeftOut": "Resimler veya gömülü dosyalar alınmadı",
+    "picturesLeftOut": "Bazı resimler veya gömülü dosyalar alınmadı",
+    "pictureWithoutDescription": "Açıklaması olmayan resim",
+    "pictureNotShown": "Resim gösterilemedi: {{description}}",
     "textBoxesLeftOut": "Metin kutuları alınmadı",
     "footnotesLeftOut": "Dipnotlar veya son notlar alınmadı",
     "headersLeftOut": "Üst bilgiler veya alt bilgiler alınmadı",
@@ -785,7 +787,7 @@
     "effectiveOn": "Yürürlük tarihi: <date/>",
     "supersededOn": "Yeni revizyona geçiş tarihi: <date/>",
     "approvalBy": "Onaylayan: <person/>",
-    "draftDetails": "Taslağı hazırlayan: <person/> · <date/>",
+    "draftedBy": "Taslağı hazırlayan: <person/>",
     "effectiveFromDate": "Yürürlük tarihi: <date/>",
     "nextReviewDate": "Sonraki inceleme: <date/>",
     "acknowledgedAt": "Okundu onayı tarihi: <date/>",
@@ -904,7 +906,10 @@
       "waiting": "Şu anda sayfada değil: revizyon {{value}} yayımlanmayı bekliyor",
       "approveWaiting": "Güven Merkezi şu anda bu politikayı göstermiyor. Bu revizyon da biri yayımlayana kadar bekler.",
       "batchWaiting": "Biri yürürlükteki revizyonu yayımlayana kadar Güven Merkezi’nde görünmez: {{titles}}.",
-      "name": "Güven Merkezi"
+      "name": "Güven Merkezi",
+      "hidden": "Yayımlandı, ama Güven Merkezi gizli",
+      "approveHidden": "Güven Merkezi şu anda gizli. Bu metin yürürlüğe girip Güven Merkezi görünür olunca ziyaretçiler onu görür.",
+      "batchHidden": "Güven Merkezi görünür olunca herkese açılır: {{titles}}."
     }
   },
   "ack": {
@@ -2263,7 +2268,8 @@
       "notNamed_other": "Başarısız olan {{value}} kaynak daha var ve istisnada adı geçmiyor, bu yüzden sonucun tamamı kabul edilmiyor.",
       "other": "Başka bir istisna başarısız sonucu {{date}} tarihine kadar kabul ediyor.",
       "onlyNamed": "Diğer başarısızlıklar yine sayılır.",
-      "passedEnds": "Test daha sonra başarılı oldu, bundan sonraki bir başarısızlık kapsam dışında."
+      "passedEnds": "Test daha sonra başarılı oldu, bundan sonraki bir başarısızlık kapsam dışında.",
+      "runIncomplete": "Çalıştırma her şeyi okuyamadı, bu yüzden istisna sonucun tamamını kabul etmiyor."
     }
   },
   "status": {

@@ -29,8 +29,8 @@ import { DateText } from "../ui/DateText";
 import { formatCount } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import {
-  DividerRows, Facts, InlineFacts, InlineRow, ListRow, MachineText, Page, PageFailure, Region, Rows,
-  TightStack, TimelineEntry,
+  Facts, InlineFacts, InlineRow, ListRow, MachineText, Page, PageFailure, Region, Rows,
+  TightStack, Timeline, TimelineEntry,
 } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { OutcomeBody, OutcomeDetails, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
@@ -309,20 +309,19 @@ export function SharedCheckRecord({
               meta={check.observations.length > 1 ? formatCount(check.observations.length) : undefined}
             >
               {check.observations.length > 0 ? (
-                <DividerRows as="ol" aria-labelledby="shared-check-observations-heading">
+                <Timeline aria-labelledby="shared-check-observations-heading">
                   {check.observations.map((observation, index) => (
                     <TimelineEntry
                       key={`${observation.id}-${index}`}
+                      icon="oc:evidence"
                       title={observation.label}
-                      meta={[
-                        <DateText key="recorded" value={observation.recordedAt} withTime />,
-                        <bdi key="source">{observation.source}</bdi>,
-                      ]}
+                      at={<DateText value={observation.recordedAt} withTime />}
+                      by={[<bdi key="source">{observation.source}</bdi>]}
                     >
                       <ObservationDetailText detail={observation.detail} />
                     </TimelineEntry>
                   ))}
-                </DividerRows>
+                </Timeline>
               ) : (
                 <Text as="p" color="secondary">{t("evidence.noObservationsWereRecordedForThisCheck")}</Text>
               )}

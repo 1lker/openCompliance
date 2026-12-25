@@ -34,7 +34,7 @@ use crate::{
     control_register::{PAGE_SIZE, policies::CONTENT_MAX},
     errors,
     evidence_documents::validate_file_name,
-    evidence_store::cleanup_unreferenced_blobs,
+    evidence_store::{cleanup_unreferenced_blobs, queue_removals},
     file_turns,
     limits::TITLE_MAX,
     pdf_process::Unstampable,
@@ -53,6 +53,7 @@ pub mod form;
 mod language;
 pub mod library;
 pub mod library_import;
+pub mod library_undo;
 pub mod original;
 pub mod parse;
 pub mod suggest;
@@ -740,11 +741,13 @@ pub async fn visitor_action(
             Some(read_questionnaire(&mut tx, &member, id).await?)
         }
     };
-    tx.commit().await.map_err(errors::database_unavailable)?;
     // Both actions end the reason to keep what the visitor sent, their file included.
-    if let Some(digest) = original {
-        cleanup_unreferenced_blobs(&state.pool, state.evidence_store.as_ref(), &[digest]).await;
-    }
+    let files: Vec<String> = original.into_iter().collect();
+    queue_removals(&mut tx, &files)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    cleanup_unreferenced_blobs(&state.pool, state.evidence_store.as_ref(), &files).await;
     Ok(Json(VisitorQuestionnaireResult {
         access: member,
         questionnaire,

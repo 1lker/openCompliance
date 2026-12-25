@@ -11,7 +11,7 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
-    control_register::policy_templates,
+    control_register::{policies::pictures::described, policy_templates},
     security_questionnaires::{
         library::{AnswerOrigin, origin_sql},
         topics,
@@ -211,7 +211,7 @@ pub(super) async fn answers(
                         row.id.clone(),
                         row.title.clone(),
                         Some(row.revision),
-                        row.content.clone(),
+                        described(&row.content),
                     );
                     record.source.origin.clone_from(&row.origin);
                     record.as_of = row.as_of;

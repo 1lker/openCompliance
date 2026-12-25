@@ -35,7 +35,8 @@ Rules: [feedback.md](../../../docs/design/reference/feedback.md) §4.5 and "Load
 
 ## Whole page, missing record, not set up
 
-- Nothing on the page can show: `FullPageState` (`not-found`, `load-failed`, `no-access`); the `404` numeral only for
+- A first load that failed: `PageFailure kind="load"` where the content would be; title and tabs stay.
+- Nothing on the page can show: `FullPageState` (`not-found`, `no-access`, rarely `load-failed`); the `404` numeral only for
   an address, other marks a 40 px icon tile; request ID as `Reference` with copy.
 - A record page whose record is missing: `RecordNotFound` (search tile, `<Kind> not found`, `Go back`,
   `Back to <list>`). A peek or drawer: `PeekNotFound` from `ui/states`, never a hand-built compact `EmptyState`.

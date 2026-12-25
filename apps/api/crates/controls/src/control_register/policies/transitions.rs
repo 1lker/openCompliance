@@ -501,13 +501,18 @@ pub async fn review(
         .map_err(errors::database_input)?;
         record_event(&mut tx, &member, id, number, "policy_revision_reviewed").await?;
         if let Some(submission) = &current.submission {
-            notices::decided(
-                &mut tx,
-                policy_change(&member, &current, &policy_link(&current)),
-                &number.to_string(),
-                &submission.submitted_by_member_id,
-            )
-            .await
+            let link = policy_link(&current);
+            let change = policy_change(&member, &current, &link);
+            let occurrence = number.to_string();
+            let submitter = &submission.submitted_by_member_id;
+            match input.decision {
+                PolicyReviewDecision::Approved => {
+                    notices::decided(&mut tx, change, &occurrence, submitter).await
+                }
+                PolicyReviewDecision::ChangesRequested => {
+                    notices::returned(&mut tx, change, &occurrence, submitter).await
+                }
+            }
             .map_err(errors::database_unavailable)?;
         }
         if input.decision == PolicyReviewDecision::Approved {

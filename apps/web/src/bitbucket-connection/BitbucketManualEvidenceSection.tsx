@@ -281,7 +281,13 @@ export function ManualEvidenceDrawer({
     ?? digestError
     ?? notesError;
 
+  // Only what the member changed since the form opened counts, also in a field that opens filled in.
+  const [opened] = useState({ repositoryUuid, trimmedBranch, dateString, sourceMode });
   const dirty = ruleId !== defaultRule
+    || repositoryUuid !== opened.repositoryUuid
+    || trimmedBranch !== opened.trimmedBranch
+    || dateString !== opened.dateString
+    || sourceMode !== opened.sourceMode
     || trimmedTitle.length > 0
     || trimmedCustodian.length > 0
     || trimmedDocId.length > 0

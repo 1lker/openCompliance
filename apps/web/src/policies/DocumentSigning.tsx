@@ -92,7 +92,7 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
           error={sign.isError ? missingCharactersRefusal(sign.error, name) ?? t("policies.signatureNotConfirmed") : undefined}
           onMissing={showMissing}>
           <FormSection title={t("document")}>
-            <MarkdownText text={doc.content} />
+            <MarkdownText text={doc.content} pictures={doc.pictures} />
           </FormSection>
           <FormSection title={t("signature")}>
           <TextInput label={t("policies.fullName")} status={missingStatus("name")} value={name} onChange={setName} isDisabled={sign.isPending} />
