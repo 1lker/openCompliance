@@ -101,4 +101,3 @@ export {
 } from "../PageHeader";
 export { RequirementOutline, type OutlineItem, type RequirementOutlineProps } from "./RequirementOutline";
 export { ReadinessRows, type ReadinessPart, type ReadinessRow } from "./ReadinessRows";
-export { PhasePlan, type PlanPhase, type PlanPhaseStatus } from "./PhasePlan";

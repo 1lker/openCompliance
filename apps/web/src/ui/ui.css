@@ -351,6 +351,18 @@ nav > ol > li:not(:first-child) > [aria-hidden="true"] {
   margin-inline: var(--spacing-1);
 }
 
+/* A word wider than its line, such as a German compound in a title on a phone, breaks at a syllable. Shorter words move
+ * to the next line whole, so a browser that cannot be told the length does not hyphenate at all. */
+@supports (hyphenate-limit-chars: 18 6 6) {
+  .oc-header-heading,
+  .oc-region-title h2,
+  .oc-region-title h3,
+  .oc-stat-tile {
+    hyphens: auto;
+    hyphenate-limit-chars: 18 6 6;
+  }
+}
+
 nav > ol > li > :is(a[href], button) {
   display: inline-flex;
   align-items: center;
