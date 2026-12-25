@@ -29,7 +29,8 @@ function isOpenChange(value: unknown): value is OpenEmergencyChange {
 
 function isApproval(value: unknown): value is RecordedApproval {
   return namesChange(value) && typeof value.approverLogin === "string" && typeof value.approvedAt === "string"
-    && typeof value.reason === "string" && isRecord(value.recordedBy) && typeof value.recordedBy.displayName === "string";
+    && typeof value.reason === "string" && (value.approvalUrl === null || typeof value.approvalUrl === "string")
+    && isRecord(value.recordedBy) && typeof value.recordedBy.displayName === "string";
 }
 
 /** The emergency changes that wait for an approval, and the approvals recorded after a merge. */
