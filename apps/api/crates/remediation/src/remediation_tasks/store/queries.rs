@@ -202,15 +202,15 @@ async fn check_eligibility(
     .await?)
 }
 
-/// SQL: whether a run in `passes` ended the failure `failure` before the run `run`, the rule of
-/// `connector_check_fixed_before`. Both name rows with `id` and `checked_at`.
+/// SQL: whether the run `pass` ended the failure `failure` before the run `run`, the rule of
+/// `connector_check_fixed_before` (migration 0684). Both name rows with `id` and `checked_at`.
 fn ended_before(failure: &str, run: &str) -> String {
     format!(
         "(pass.checked_at > {failure}.checked_at AND pass.checked_at < {run}.checked_at
-          AND CASE WHEN pass.leaves_out
-                        AND connector_check_leaves_out_more($1, pass.id, {failure}.id)
-                   THEN NOT connector_check_leaves_out_more($1, pass.id, {run}.id)
-                   ELSE pass.proves END)"
+          AND (pass.proves OR connector_check_ended_without_test($1, pass.id, {failure}.id))
+          AND NOT (pass.leaves_out
+                   AND connector_check_leaves_out_more($1, pass.id, {failure}.id)
+                   AND connector_check_leaves_out_more($1, pass.id, {run}.id)))"
     )
 }
 
@@ -218,8 +218,11 @@ fn ended_before(failure: &str, run: &str) -> String {
 /// before the check: no later run fixed it ([`ended_before`], `connector_check_fixed_by`) and no
 /// closed task settled it ([`settled_without_proof`]). None for a check without a connector record.
 ///
-/// It applies those three rules to all runs at once: the functions read every run of the test for
-/// one failure, so asking them for each of N failing runs costs N times N.
+/// The functions read every run of the test for one failure, so asking them for each of N failing
+/// runs costs N times N. This reads the runs once and applies the first and the last rule to them
+/// itself. Of the runs that left out the same resources it asks one: the last before the check, or
+/// the first after a closed task's failure. Only a run those two rules leave is asked
+/// `connector_check_fixed_by`.
 async fn first_failure(
     tx: &mut Transaction<'_, Postgres>,
     workspace: &str,
@@ -237,13 +240,23 @@ async fn first_failure(
              JOIN checks run ON (run.workspace_id, run.id) = (record.workspace_id, record.check_id)
              WHERE (named.workspace_id, named.check_id) = ($1, $2)
          ), passes AS MATERIALIZED (
-             SELECT run.id, run.checked_at,
-                    run.status = 'passed' AS proves,
-                    EXISTS (SELECT 1 FROM connector_check_left_out left_out
-                            WHERE (left_out.workspace_id, left_out.check_id) = ($1, run.id)
-                              AND NOT left_out.gone) AS leaves_out
+             SELECT run.id, run.checked_at, run.status = 'passed' AS proves, skipped.resources,
+                    COALESCE(skipped.leaves_out, FALSE) AS leaves_out
              FROM runs run
-             WHERE (run.status = 'passed' AND run.coverage = 'complete') OR run.status = 'not_applicable'
+             CROSS JOIN LATERAL (
+                 SELECT jsonb_agg(to_jsonb(left_out) - 'workspace_id' - 'check_id' - 'event_id'
+                                  ORDER BY left_out.asset_id) AS resources,
+                        bool_or(NOT left_out.gone) AS leaves_out
+                 FROM connector_check_left_out left_out
+                 WHERE (left_out.workspace_id, left_out.check_id) = ($1, run.id)
+             ) skipped
+             WHERE (run.status = 'passed' AND run.coverage = 'complete')
+                OR (run.status = 'not_applicable' AND skipped.resources IS NOT NULL)
+         ), last_passes AS MATERIALIZED (
+             SELECT DISTINCT ON (pass.proves, pass.resources) pass.*
+             FROM passes pass
+             JOIN runs named ON named.id = $2 AND pass.checked_at < named.checked_at
+             ORDER BY pass.proves DESC, pass.resources, pass.checked_at DESC
          ), closures AS MATERIALIZED (
              SELECT closed.failure_check_id, closed.source_kind, closed.proof_check_id,
                     {settled_until} AS settled_until, failure.id, failure.checked_at
@@ -256,27 +269,42 @@ async fn first_failure(
                     OR (closed.source_kind = 'connector_check'
                         AND closed.source_id = (SELECT connector_check_subject($1, $2))))
                AND {current_closed}
+         ), closure_passes AS MATERIALIZED (
+             SELECT closed.id AS failure, pass.*
+             FROM (SELECT DISTINCT id, checked_at FROM closures WHERE proof_check_id IS NULL) closed
+             CROSS JOIN LATERAL (
+                 SELECT DISTINCT ON (pass.proves, pass.resources) pass.*
+                 FROM passes pass
+                 WHERE pass.checked_at > closed.checked_at
+                 ORDER BY pass.proves DESC, pass.resources, pass.checked_at
+             ) pass
          )
          SELECT (earlier.checked_at AT TIME ZONE 'UTC')::date, earlier.id
-         FROM runs earlier
-         JOIN runs named ON named.id = $2
-         WHERE earlier.status = 'failed' AND earlier.tombstoned_at IS NULL
-           AND earlier.checked_at <= named.checked_at
-           AND {current_earlier}
-           AND NOT {left_earlier}
-           AND NOT EXISTS (
-               SELECT 1 FROM passes pass
-               WHERE {ended}
-                  OR (pass.proves AND pass.checked_at > earlier.checked_at
-                      AND NOT (pass.leaves_out
-                               AND connector_check_leaves_out_more($1, pass.id, earlier.id))))
-           AND NOT EXISTS (
-               SELECT 1 FROM closures closed
-               WHERE closed.failure_check_id = earlier.id
-                  OR (closed.source_kind = 'connector_check'
-                      AND earlier.checked_at <= closed.settled_until
-                      AND NOT (closed.proof_check_id IS NULL
-                               AND EXISTS (SELECT 1 FROM passes pass WHERE {closed_ended}))))
+         FROM (
+             SELECT earlier.id, earlier.checked_at, named.id AS named_id, named.checked_at AS named_at
+             FROM runs earlier
+             JOIN runs named ON named.id = $2
+             WHERE earlier.status = 'failed' AND earlier.tombstoned_at IS NULL
+               AND earlier.checked_at <= named.checked_at
+               AND {current_earlier}
+               AND NOT {left_earlier}
+             ORDER BY earlier.checked_at, earlier.id
+             -- The rules below then run oldest first and stop at the first run they leave.
+             OFFSET 0
+         ) earlier
+         CROSS JOIN LATERAL (SELECT earlier.named_id AS id, earlier.named_at AS checked_at) named
+         WHERE CASE
+             WHEN EXISTS (SELECT 1 FROM last_passes pass WHERE {ended}) THEN FALSE
+             WHEN EXISTS (
+                 SELECT 1 FROM closures closed
+                 WHERE closed.failure_check_id = earlier.id
+                    OR (closed.source_kind = 'connector_check'
+                        AND earlier.checked_at <= closed.settled_until
+                        AND NOT (closed.proof_check_id IS NULL
+                                 AND EXISTS (SELECT 1 FROM closure_passes pass
+                                             WHERE pass.failure = closed.id AND {closed_ended})))
+             ) THEN FALSE
+             ELSE connector_check_fixed_by($1, earlier.id) IS NULL END
          ORDER BY earlier.checked_at, earlier.id
          LIMIT 1",
         settled_until = settles_until("closed"),
