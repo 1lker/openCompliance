@@ -15,12 +15,10 @@ axum.workspace = true
 chrono.workspace = true
 csv.workspace = true
 base64.workspace = true
-image.workspace = true
 # Gives zip's deflate reader its Rust backend.
 flate2.workspace = true
 futures-util.workspace = true
 quick-xml.workspace = true
-yaml-rust2.workspace = true
 zip.workspace = true
 lopdf.workspace = true
 pdf-writer.workspace = true

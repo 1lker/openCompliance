@@ -496,7 +496,6 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
       {!details && (
         <Region
           title={t("providers.bitbucket.workspace")}
-          description={t("providers.bitbucket.connectABitbucketCloudWorkspaceToDiscoverRepositories")}
         >
           <EmptyState
             variant="first-use"

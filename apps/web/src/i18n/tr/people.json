@@ -857,7 +857,7 @@
     "notStarted": "Başlamadı",
     "peopleRoster": "Kişi listesi",
     "read": "Okundu",
-    "firstRead": "Henüz hiçbir çalıştırmada liste okunmadı. {{provider}} {{noun}} listesini okumak için “{{run}}” seçeneğini kullanın.",
+    "firstRead": "Henüz hiçbir çalıştırmada liste okunmadı",
     "failedRead": "Son çalıştırmada {{provider}} {{noun}} listesi okunamadığı için liste kaydedilmedi.",
     "emptyRead": "Son çalıştırmada {{provider}} hiçbir {{noun}} kaydı döndürmedi. Liste eksik olduğu için kimse gösterilmiyor.",
     "partialRead": "Son çalıştırmada {{provider}} {{noun}} listesi tam olarak okunamadığı için kimse gösterilmiyor.",

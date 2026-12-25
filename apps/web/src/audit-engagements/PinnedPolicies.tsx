@@ -43,10 +43,14 @@ export default function PinnedPolicies({
                 && activePolicy.revision === policy.revision,
               );
               const versionText = auditT("versionRevisionInForceFromEffectiveFromDate", { revision: inlineCount(policy.revision), effectiveFrom: formatDate(policy.effectiveFrom), date: policy.supersededOn ? ` – ${formatDate(policy.supersededOn)}` : "" });
+              const exceptions = policy.exceptionCount
+                ? auditT("policyExceptions.count", { count: policy.exceptionCount, value: inlineCount(policy.exceptionCount) })
+                : undefined;
               const metaTitle = [
                 versionText,
                 policy.approval ? auditT("approvedByDisplayName", { displayName: policy.approval.reviewedBy.displayName }) : null,
                 policy.frozen ? auditT("frozen") : (policy.supersededOn === null ? auditT("current") : null),
+                exceptions,
               ].filter(Boolean).join(" · ");
               return (
                 <ListRow
@@ -66,6 +70,7 @@ export default function PinnedPolicies({
                         </>,
                         policy.approval ? auditT("approvedByDisplayName", { displayName: policy.approval.reviewedBy.displayName }) : undefined,
                         policy.frozen ? auditT("frozen") : (policy.supersededOn === null ? auditT("current") : undefined),
+                        exceptions,
                       ]}
                     />
                   )}

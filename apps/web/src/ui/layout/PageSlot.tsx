@@ -1,6 +1,6 @@
-import { createContext, useContext, useLayoutEffect, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, type ContextType, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { RecordPropertiesContext } from "./Facts";
+import { LeadFactsContext, RecordPropertiesContext } from "./Facts";
 
 export type PageSlotName = "status" | "notice" | "facts";
 
@@ -13,6 +13,9 @@ export type PageSlotsValue = {
 };
 
 export const PageSlotsContext = createContext<PageSlotsValue | undefined>(undefined);
+
+/** Set by `Page` while it draws its facts as pills: slotted facts follow it, since a portal reads the contexts of its source. */
+export const SlottedLeadFactsContext = createContext<ContextType<typeof LeadFactsContext>>(undefined);
 
 /** While `isOffered`, the page's create action stands in the content (an empty register), so the header does not repeat it. */
 export function useOffersCreateAction(isOffered: boolean) {
@@ -30,12 +33,16 @@ export function useOffersCreateAction(isOffered: boolean) {
  */
 export function PageSlot({ name, children }: { name: PageSlotName; children: ReactNode }) {
   const slots = useContext(PageSlotsContext);
+  const lead = useContext(SlottedLeadFactsContext);
   const claim = slots?.claim;
   useLayoutEffect(() => claim?.(name), [claim, name]);
   const target = slots?.targets[name];
   if (!target) return null;
+  if (name !== "facts") return createPortal(children, target);
   return createPortal(
-    name === "facts" ? <RecordPropertiesContext.Provider value="peek">{children}</RecordPropertiesContext.Provider> : children,
+    lead
+      ? <LeadFactsContext.Provider value={lead}>{children}</LeadFactsContext.Provider>
+      : <RecordPropertiesContext.Provider value="peek">{children}</RecordPropertiesContext.Provider>,
     target,
   );
 }

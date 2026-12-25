@@ -13,7 +13,7 @@ import {
   decodeSelectedNonconformity,
 } from "../internal-audits/transport";
 import { decodeRiskSnapshotHeader, decodeSoaHeader } from "../iso27001-isms/transport";
-import { isPersonOf, optionalPersonOf, personOf } from "../people/personRecord";
+import { isPersonOf, isPersonRecord, optionalPersonOf, personOf } from "../people/personRecord";
 import { isOptionalSecondText } from "../policies/transport";
 import { isPolicyLanguage } from "../policies/secondText";
 import { sameAccess, sameMemberScope } from "../shared/access";
@@ -31,6 +31,7 @@ import { decodeSavedWindowSample } from "./githubWindowTransport";
 import { fetchJson, parseErrorResponse } from "./http";
 import { decodeSelectedRisks } from "./riskTransport";
 import type {
+  AuditedPolicyException,
   PolicyApprovalRecord,
   PolicyRosterCounts,
   PolicyRosterResponse,
@@ -251,7 +252,26 @@ function isSelectedPolicy(value: unknown): value is SelectedPolicy {
     && (value.revisionDigest === undefined || (typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)))
     && (value.approval === undefined || isPolicyApprovalRecord(value.approval))
     && (value.frozen === undefined || typeof value.frozen === "boolean")
+    && (value.exceptionCount === undefined || isNonNegativeSafeInteger(value.exceptionCount))
     && (value.content === undefined || isNullableString(value.content));
+}
+
+function isAuditedPolicyException(value: unknown): value is AuditedPolicyException {
+  return isRecord(value)
+    && isNonEmptyString(value.id)
+    && typeof value.exemptsPerson === "boolean"
+    && isNullableString(value.exempt)
+    && isNullableString(value.reason)
+    && isTimestamp(value.proposedAt)
+    && isPersonRecord(value.proposedBy)
+    && isTimestamp(value.approvedAt)
+    && isPersonRecord(value.approvedBy)
+    && isNullableString(value.approvalReason)
+    && typeof value.singleOperator === "boolean"
+    && isValidIsoDate(value.expiresOn)
+    && isValidIsoDate(value.inForceUntil)
+    && (value.end === null
+      || (isRecord(value.end) && isTimestamp(value.end.endedAt) && isPersonRecord(value.end.endedBy)));
 }
 
 function isSelectedPolicyDetail(value: unknown): value is SelectedPolicyDetail {
@@ -265,7 +285,8 @@ function isSelectedPolicyDetail(value: unknown): value is SelectedPolicyDetail {
     && (value.supersededOn === null || isValidIsoDate(value.supersededOn))
     && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest)
     && isPolicyApprovalRecord(value.approval)
-    && typeof value.frozen === "boolean";
+    && typeof value.frozen === "boolean"
+    && Array.isArray(value.exceptions) && value.exceptions.every(isAuditedPolicyException);
 }
 
 function isPolicyRosterCounts(value: unknown): value is PolicyRosterCounts {

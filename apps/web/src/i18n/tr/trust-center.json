@@ -75,6 +75,8 @@
     "columnDocuments": "Belgeler",
     "columnActions": "İşlemler",
     "columnAccess": "Erişim",
+    "kept_one": "Siz diğerlerine karar verene kadar {{number}} onaysız talep daha bekliyor.",
+    "kept_other": "Siz diğerlerine karar verene kadar {{number}} onaysız talep daha bekliyor.",
     "unconfirmed": "Adres onaylanmadı",
     "declineNote": "Ekip notu: {{note}}"
   },
@@ -96,14 +98,14 @@
     "before": "Ziyaretçilerin özel belgeleri indirmeden önce sözleşmeyi kabul etmesi gerekir.",
     "nda": "Gizlilik sözleşmesi",
     "exempt": "Sözleşmeden muaf tutulacaklar",
-    "exemptHint": "Denetçiniz gibi, sözleşmeyi kabul etmeden belgeleri açabilecek kişilerin adreslerini veya kurumsal alan adlarını her satıra bir tane gelecek şekilde girin.",
+    "exemptHint": "Belgeleri sözleşmeyi kabul etmeden açarlar. Her satıra bir adres veya alan adı.",
     "duration": "Bağlantının geçerlilik süresi (gün)",
     "default": "Talep onaylarken kullanılan varsayılan süre.",
     "auto": "Otomatik onay",
-    "domains": "Bu kurumsal alan adlarından gelen talepler hemen onaylanır ve bağlantı e-postayla gönderilir. Her satıra bir alan adı girin.",
-    "noMail": "Sunucu e-posta gönderebildiğinde bu kurumsal alan adlarından gelen talepler hemen onaylanır. O zamana kadar onayınızı bekler. Her satıra bir alan adı girin.",
+    "domains": "Bu alan adları bağlantıyı hemen e-postayla alır. Her satıra bir tane.",
+    "noMail": "Talepler, sunucu e-posta gönderene kadar onayınızı bekler. Her satıra bir alan adı.",
     "blocked": "Engellenen gönderenler",
-    "blockedHint": "Bu adreslerden veya alan adlarından (alt alan adları dahil) gelen erişim talepleri, soru formları ve abonelikler kaydedilmez, gönderene de bildirilmez. Gizlilik talepleri size ulaşmaya devam eder. Her satıra bir tane girin.",
+    "blockedHint": "Gizlilik talepleri dışında, gönderene bildirilmeden yok sayılır. Alt alan adları dahildir. Her satıra bir tane.",
     "noneBlocked": "Kimse",
     "title": "Özel belgelere erişim",
     "unset": "Ayarlanmadı",
@@ -114,8 +116,8 @@
     "exemptions_one": "{{number}} adres ve alan adı",
     "exemptions_other": "{{number}} adres ve alan adı",
     "everyone": "Herkes kabul eder",
-    "download": "Şu belgeleri özel bir bağlantı üzerinden indirebilirler: {{titles}}. Belgelerin güncel sürümleri paylaşılır.",
-    "downloadNda": "Gizlilik sözleşmenizi kabul ettikten sonra şu belgeleri özel bir bağlantı üzerinden indirebilirler: {{titles}}. Belgelerin güncel sürümleri paylaşılır.",
+    "download": "Şu belgelerin güncel sürümlerini indirebilirler: {{titles}}.",
+    "downloadNda": "Sözleşmenizi kabul ettikten sonra şu belgelerin güncel sürümlerini indirebilirler: {{titles}}.",
     "termsVersion": "Sürüm {{version}}, her ziyaretçi ilk indirmeden önce kabul eder",
     "defaultDays_one": "Varsayılan süre {{number}} gün",
     "defaultDays_other": "Varsayılan süre {{number}} gün"
@@ -157,7 +159,7 @@
     "edit": "Özel alan adını düzenle",
     "add": "Özel alan adı ekle",
     "clear": "Kaldırmak için boş bırakın.",
-    "hint": "Sunucunuz HTTPS sertifikasını kendisi almıyorsa adresi ve sertifikasını proxy'nizde ayarlayın.",
+    "hint": "HTTPS sertifikasını sunucu almıyorsa adresi ve sertifikayı proxy'nizde ayarlayın.",
     "save": "Alan adını kaydet",
     "name": "Alan adı",
     "title": "Özel alan adı",
@@ -198,7 +200,6 @@
     "up": "Yukarı taşı",
     "down": "Aşağı taşı",
     "empty": "Henüz soru yok",
-    "emptyHint": "Alıcıların en sık sorduğu soruları yanıtlayın, böylece size yazmadan önce yanıtları bulabilirler.",
     "full": "Sayfada en fazla {{max}} soru olabilir. Yenisini eklemek için birini kaldırın."
   },
   "framework": {
@@ -332,17 +333,17 @@
     "loadingDocument": "Belge sürümleri yükleniyor",
     "noOther": "Başka sürüm yüklenmemiş",
     "openEvidence": "Kanıtlar bölümünde aç",
-    "renamed": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge “{{publicTitle}}” adıyla yayımlanacak. Güven Merkezi bağlantısına sahip herkes belgeyi indirebilir. Belgeyi daha sonra yayından kaldırabilirsiniz.",
-    "disclosure": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Güven Merkezi bağlantısına sahip herkes belgeyi indirebilir. Belgeyi daha sonra yayından kaldırabilirsiniz.",
+    "renamed": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge “{{publicTitle}}” adıyla yayımlanacak. Güven Merkezi bağlantısına sahip herkes belgeyi indirebilir.",
+    "disclosure": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Güven Merkezi bağlantısına sahip herkes belgeyi indirebilir.",
     "onRequest": {
       "confirm": "{{classification}} olarak sınıflandırılan belge talep üzerine yayımlansın mı?",
       "action": "Talep üzerine yayımla",
-      "renamed": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge “{{publicTitle}}” adıyla yayımlanacak. Belge Güven Merkezi’nde listelenir, yalnızca talebi onaylanan kişiler indirebilir. Belgeyi daha sonra yayından kaldırabilirsiniz.",
-      "disclosure": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge Güven Merkezi’nde listelenir, yalnızca talebi onaylanan kişiler indirebilir. Belgeyi daha sonra yayından kaldırabilirsiniz."
+      "renamed": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge “{{publicTitle}}” adıyla yayımlanacak. Belge Güven Merkezi’nde listelenir, yalnızca talebi onaylanan kişiler indirebilir.",
+      "disclosure": "“{{documentTitle}}” (Sürüm {{version}}, {{fileName}}) belgesinin sınıflandırması: {{classificationLabel}}. Belge Güven Merkezi’nde listelenir, yalnızca talebi onaylanan kişiler indirebilir."
     },
     "unstamped": {
       "confirm": "Bu PDF, talep eden kişinin adı olmadan paylaşılsın mı?",
-      "description": "Bu PDF şifreli olduğu için indirilen kopyalara talep eden kişinin adını içeren satır eklenemiyor. Erişimi onaylanan kişiler dosyayı yüklediğiniz haliyle alır. İndirmeleri erişim talebinde görünmeye devam eder.",
+      "description": "Dosya şifreli olduğu için indirilen kopyalarda talep edenin adı yer almaz. Her indirme yine kaydedilir.",
       "action": "Olduğu gibi paylaş"
     }
   },
@@ -486,18 +487,18 @@
   "loadHint": "Güven Merkezi ayarları ve yayımlanan belgeler alınamadı. Tekrar deneyin.",
   "confirm": {
     "decline": "{{name}} adlı kişinin talebi reddedilsin mi?",
-    "declineHint": "Bağlantı oluşturulmaz. Talep listede reddedilmiş olarak kalır. Ziyaretçiye otomatik bildirim gönderilmez.",
+    "declineHint": "Ziyaretçiye bildirilmez. Talep listede reddedilmiş olarak kalır.",
     "note": "Ekibiniz için not",
     "declineAction": "Talebi reddet",
     "declineWaiting_one": "Bekleyen {{number}} talep reddedilsin mi?",
     "declineWaiting_other": "Bekleyen {{number}} talep reddedilsin mi?",
-    "declineWaitingHint": "Bağlantı oluşturulmaz. Talepler listede reddedilmiş olarak kalır. Ziyaretçilere otomatik bildirim gönderilmez.",
-    "declineMatchingHint": "Yalnızca aramanızla eşleşen bekleyen talepler reddedilir. Bağlantı oluşturulmaz. Talepler listede reddedilmiş olarak kalır. Ziyaretçilere otomatik bildirim gönderilmez.",
+    "declineWaitingHint": "Ziyaretçilere bildirilmez. Talepler listede reddedilmiş olarak kalır.",
+    "declineMatchingHint": "Yalnızca aramanızla eşleşen bekleyen talepler reddedilir. Ziyaretçilere bildirilmez.",
     "declineWaitingAction": "Talepleri reddet",
     "revoke": "{{name}} için erişim iptal edilsin mi?",
-    "revokeHint": "Bağlantı hemen geçersiz olur. Talep, kabul edilen sözleşme ve indirme kayıtları saklanır.",
+    "revokeHint": "Bağlantı hemen geçersiz olur. Sözleşme ve indirme kayıtları saklanır.",
     "erase": "{{name}} için iletişim bilgileri silinsin mi?",
-    "eraseHint": "Ad, e-posta, belirtilen amaç, ekibinizin ret notu ve imzalı sözleşme bu adresten gelen bütün taleplerden kalıcı olarak silinir. Açık erişim sona erer, bekleyen talepler reddedilir. Kurum, belgeler ve hangi sözleşmenin ne zaman kabul edildiği saklanır.",
+    "eraseHint": "Adı, e-postası, amacı, ret notunuz ve imzalı sözleşme bu adresin bütün taleplerinden kalıcı olarak silinir. Erişim sona erer, bekleyen talepler reddedilir. Kurum, belgeler, sözleşme sürümü ve kabul tarihi saklanır.",
     "remove": "Bu soru kaldırılsın mı?",
     "removeHint": "“{{question}}” sorusu herkese açık sayfadan kaldırılacak.",
     "removeAction": "Soruyu kaldır",
@@ -510,8 +511,8 @@
     "proof_keep": "Belge olmadan yine “Uyum beyan edildi”",
     "proofChoose": "Önce ziyaretçilerin ne göreceğini seçin.",
     "vendors": "Herkese açık alt işleyen listesi kapatılsın mı?",
-    "vendorsHint": "Anonim ziyaretçiler artık Güven Merkezi’nde alt işleyen listesini göremez. Tedarikçi kaydınız değişmez.",
-    "vendorsEmpty": "Şu anda herkese açık Güven Merkezi’nde alt işleyen gösterilmiyor. Listeyi kapatırsanız yeniden açana kadar yeni aktif alt işleyenler görünmez.",
+    "vendorsHint": "Ziyaretçiler alt işleyen listesini artık görmez. Tedarikçi kaydınız değişmez.",
+    "vendorsEmpty": "Şu anda gösterilen yok. Yeniler, siz açana kadar gizli kalır.",
     "disable": "Kapat"
   },
   "retry": "Tekrar dene",
@@ -522,15 +523,14 @@
     "public": "Herkese açık Güven Merkezi",
     "hidden": "Sayfa gizlendiğinde özel bağlantılar süreleri dolana veya iptal edilene kadar çalışır.",
     "index": "Arama motoru dizinleri",
-    "indexHint": "Sayfa görünür olduğunda ve herkese açık içerik barındırdığında arama motorlarının sayfayı listelemesine izin verin.",
-    "frameworks": "Çerçeveleri göster",
-    "frameworksHint": "Etkin çerçeveleri ve durumlarını herkese açık sayfada listeleyin.",
+    "indexHint": "Sayfa görünürken ve herkese açık içerik varken geçerlidir.",
+    "frameworks": "Çerçeveleri ve durumlarını göster",
     "sections": {
       "commitments": "Güvenlik taahhütlerini göster",
       "faqs": "Soruları ve yanıtları göster",
       "links": "Bağlantıları göster"
     },
-    "sectionHint": "Kapatınca bu bölüm herkese açık sayfada görünmez. Yazdıklarınız saklanır."
+    "sectionHint": "Kapattığınız bölümde yazdıklarınız saklanır."
   },
   "edit": "Düzenle",
   "icon": {

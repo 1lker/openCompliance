@@ -1,11 +1,14 @@
 name: Security (daily)
-# Daily checks for newly published vulnerabilities in what we already ship. Nothing here runs for
-# pull requests. Findings land in the Security tab under Code scanning; a failed run means
-# cargo-deny found a new advisory, license or source problem (see the job log).
+# Every night, in one run: newly published vulnerabilities in what we already ship, attacks on a
+# running instance (dast.yml) and the parser fuzz targets (fuzz.yml). Nothing here runs for pull
+# requests. Findings land in the Security tab under Code scanning, where only maintainers see them.
+# One red night is one failed run, so GitHub sends one e-mail for it, however many findings there are.
 # Scheduled scans run only on the public upstream repository, where standard runners are free.
 on:
   schedule:
-    - cron: "39 2 * * *"
+    # 20:41 in Türkiye. GitHub has been starting this repository's scheduled runs six to eight hours
+    # late, which makes it the middle of the night there; on time, it is still after the working day.
+    - cron: "41 17 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -48,12 +51,13 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$archive.tar.gz" -C "$RUNNER_TEMP"
           install -m 0755 "$RUNNER_TEMP/$archive/cargo-deny" "$bin/cargo-deny"
           echo "$bin" >> "$GITHUB_PATH"
-      - name: osv-scanner (Cargo.lock and pnpm-lock.yaml)
+      - name: osv-scanner (every lockfile)
         run: |
           set -uo pipefail
           status=0
           osv-scanner scan source --config osv-scanner.toml \
             -L Cargo.lock -L apps/web/pnpm-lock.yaml \
+            -L website/package-lock.json -L deploy/docker/corepack/package-lock.json \
             --format sarif --output-file osv.sarif || status=$?
           # 0 = clean, 1 = vulnerabilities found (reported in the Security tab); anything else is an error.
           if [ "$status" -gt 1 ]; then exit "$status"; fi
@@ -69,14 +73,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 scripts/security-summary.py sarif --title "Dependency advisories" \
-            --what "Known vulnerabilities in the Rust and web dependencies (Cargo.lock, pnpm-lock.yaml)." \
+            --what "Known vulnerabilities in the Rust, web app, website and image build dependencies (all four lockfiles)." \
             --sarif osv.sarif \
             --category osv-scanner
       - name: cargo-deny (advisories, licenses, bans, sources)
         run: cargo-deny --locked check --hide-inclusion-graph advisories licenses bans sources
 
   image:
-    name: Container image (${{ matrix.tag }})
+    name: Container image (${{ matrix.tag }}, ${{ matrix.arch }})
     if: github.repository == '1lker/openCompliance' && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -89,8 +93,12 @@ jobs:
       matrix:
         # main = what the next release will ship; latest = what self-hosters run today.
         tag: [main, latest]
+        arch: [amd64, arm64]
     env:
       IMAGE: ghcr.io/1lker/opencompliance:${{ matrix.tag }}
+      PLATFORM: linux/${{ matrix.arch }}
+      # amd64 keeps the name it had when it was the only one, and with it its dismissed alerts.
+      CATEGORY: trivy-image-${{ matrix.tag }}${{ matrix.arch == 'arm64' && '-arm64' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -108,55 +116,61 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/bin" trivy
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-      - name: Find the published image
-        id: image
+      - name: Sign in to the registry
+        # Both tags are published, so an image that cannot be read fails the scan below.
         env:
           GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
-        run: |
-          set -euo pipefail
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
-          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
-            echo "found=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::$IMAGE is not published yet; skipping the image scan."
-            echo "found=false" >> "$GITHUB_OUTPUT"
-          fi
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin >/dev/null
       - name: Scan OS packages, libraries and baked-in secrets
-        if: steps.image.outputs.found == 'true'
+        id: scan
         env:
           TRIVY_DISABLE_TELEMETRY: "true"
         run: |
           set -euo pipefail
-          trivy image --skip-version-check --image-src remote --platform linux/amd64 \
+          trivy image --skip-version-check --image-src remote --platform "$PLATFORM" \
             --scanners vuln,secret --ignorefile .trivyignore --ignore-unfixed \
             --severity MEDIUM,HIGH,CRITICAL --format sarif --output trivy-image.sarif "$IMAGE"
       - name: Write the SBOM (CycloneDX)
-        if: steps.image.outputs.found == 'true'
         env:
           TRIVY_DISABLE_TELEMETRY: "true"
         run: |
-          trivy image --skip-version-check --image-src remote --platform linux/amd64 \
+          trivy image --skip-version-check --image-src remote --platform "$PLATFORM" \
             --format cyclonedx --output sbom.cdx.json "$IMAGE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.image.outputs.found == 'true'
         with:
-          name: sbom-${{ matrix.tag }}
+          name: sbom-${{ matrix.tag }}-${{ matrix.arch }}
           path: sbom.cdx.json
           retention-days: 30
       - name: Upload Trivy results
-        if: steps.image.outputs.found == 'true' && !github.event.repository.private
+        if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-image.sarif
-          category: trivy-image-${{ matrix.tag }}
+          category: ${{ env.CATEGORY }}
       - name: Summary
-        if: ${{ !cancelled() && steps.image.outputs.found == 'true' }}
+        if: ${{ !cancelled() && steps.scan.outcome == 'success' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TAG: ${{ matrix.tag }}
+          ARCH: ${{ matrix.arch }}
         run: |
-          python3 scripts/security-summary.py sarif --title "Container image $TAG" \
+          python3 scripts/security-summary.py sarif --title "Container image $TAG ($ARCH)" \
             --what "Fixable vulnerabilities and secrets inside the published image ghcr.io/1lker/opencompliance." \
             --sarif trivy-image.sarif \
-            --category "trivy-image-$TAG"
+            --category "$CATEGORY"
+
+  running-app:
+    name: Running app
+    uses: ./.github/workflows/dast.yml # zizmor: ignore[self-repository] actionlint 1.7.12 refuses $/
+    permissions:
+      contents: read
+      security-events: write # upload findings to the Security tab
+
+  parsers:
+    name: Parsers
+    uses: ./.github/workflows/fuzz.yml # zizmor: ignore[self-repository] actionlint 1.7.12 refuses $/
+    permissions:
+      actions: read # read the corpus an earlier night saved
+      contents: read
+      security-events: write # upload findings to the Security tab

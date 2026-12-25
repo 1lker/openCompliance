@@ -67,11 +67,7 @@ function severitySummary(counts: DatadogSeverityCounts): string {
 
 function notEvaluatedReason(connection: DatadogConnection): string {
   const run = connection.latestRun;
-  if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.datadog.noRunYetReconnectDatadogToInspectLog")
-      : connectorText("providers.datadog.noRunYetChooseRunNowToRead2");
-  }
+  if (!run) return connectorText("providers.common.notRunYet");
   if (run.failure !== null) {
     return connectorText("providers.datadog.theLatestRunCouldNotReadDatadogConfiguration");
   }
@@ -366,7 +362,6 @@ export default function DatadogPostureRegion({ connection }: {
   return (
     <Region
       title={t("providers.datadog.observedLogPosture")}
-      description={t("providers.datadog.logIndexRetentionArchiveDestinationsAndActiveDetection")}
       actions={<ActionLink href={testHref(DATADOG_RULE_ID)} label={t("providers.common.testSettings")} />}
     >
       {showDetails && assessment && (
@@ -404,7 +399,6 @@ export default function DatadogPostureRegion({ connection }: {
             meta={assessment.archives.length > 0
               ? t("providers.datadog.archivesTotal", { count: assessment.archives.length, amount: connectorCount(assessment.archives.length) })
               : undefined}
-            description={t("providers.datadog.configuredExternalArchiveDestinationsAndTheirReportedDelivery")}
           >
             {assessment.archives.length > 0 ? (
               <LogArchivesTable archives={assessment.archives} />
@@ -421,7 +415,6 @@ export default function DatadogPostureRegion({ connection }: {
             meta={securityRulesDecided && monitorsReadable
               ? t("providers.datadog.enabledRules", { count: assessment.enabledDetectionRulesTotal, amount: connectorCount(assessment.enabledDetectionRulesTotal) })
               : undefined}
-            description={t("providers.datadog.enabledCloudSIEMSecurityDetectionRulesAndActive")}
           >
             {(securityRulesDecided || monitorsReadable || assessment.detectionRules.length > 0) && (
               <Facts placement="page" aria-label={t("providers.datadog.detectionRuleBreakdown")}>
