@@ -219,7 +219,7 @@ export function Why({ item, asOf, showOwner = false, memberId }: {
 }
 
 /** Whether a row needs attention for a reason other than its date (result, health, or owner when no Owner column is shown). */
-export function hasReason(item: WorkItem, showOwner = false, memberId?: string): boolean {
+export function hasReason(item: WorkItem, showOwner: boolean, memberId: string): boolean {
   if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
     return true;
   }
@@ -300,8 +300,8 @@ function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean, memberId: 
 }
 
 /** Home's phrase for how late or near a row is, for another short list of the same work. */
-export function WorkUrgency({ item, asOf }: { item: QueueRow; asOf: string }) {
-  return homeRowEnd(item, asOf, false).status;
+export function WorkUrgency({ item, asOf, memberId }: { item: QueueRow; asOf: string; memberId: string }) {
+  return homeRowEnd(item, asOf, false, memberId).status;
 }
 
 /** The date a row's group is sorted by, as the row's meta line shows it. */
