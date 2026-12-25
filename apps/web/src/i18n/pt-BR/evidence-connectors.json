@@ -3330,7 +3330,7 @@
       "unmatchedFalconHosts": "Hosts do Falcon sem correspondência",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
       "withoutSerialAllowed": "Permitidos sem número de série",
-      "crowdstrikeFalconHostsThatDidNotMatchAn": "Não encontrados entre os computadores gerenciados da última lista de dispositivos"
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Não corresponde a nenhum computador no escopo da última lista de dispositivos"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "Não foi possível ler um arquivo de chave do Datadog",
@@ -3807,7 +3807,7 @@
       "servicePrincipal": "Entidade de serviço",
       "someFactsWereNotObserved": "Alguns dados não foram observados",
       "thatAccountIsNoLongerInTheRoster": "Essa conta não está mais na lista.",
-      "theAppRegistrationReadsWithTheseApplicationPermissions": "Conceda estas permissões de aplicativo com consentimento do administrador",
+      "theAppRegistrationReadsWithTheseApplicationPermissions": "Conceda somente as que seus testes precisam, com consentimento do administrador",
       "theAppRegistrationReadsWithTheseApplicationPermissions2": "Uma leitura recusada não tem a permissão ou a licença. A Microsoft não informa qual.",
       "theCertificateSPrivateKeyIsNotAn": "A chave privada do certificado não é uma chave RSA",
       "theExclusionCouldNotBeSavedCheckThe": "Não foi possível salvar a exclusão. Confira o motivo e a data.",
@@ -4962,7 +4962,7 @@
       "users_other": "{{amount}} usuários",
       "users_many": "{{amount}} usuários",
       "withinOnboardingGrace": "Na tolerância de integração",
-      "activeNonExcludedHRRosterPeopleWhoDid": "Nenhum usuário ativo ou inscrição do KnowBe4 tem o e-mail de trabalho delas",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Nenhum usuário ativo ou inscrição do KnowBe4 tem o e-mail de trabalho delas, ou ele não consta na lista",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "Nenhuma pessoa ativa na lista de RH tem o e-mail ou os aliases deles"
     },
     "linear": {

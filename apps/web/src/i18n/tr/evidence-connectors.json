@@ -3261,7 +3261,7 @@
       "unmatchedFalconHosts": "Eşleşmeyen Falcon ana makineleri",
       "usClouds": "US-1, US-2, EU-1, US-GOV-1",
       "withoutSerialAllowed": "Seri numarasız izin verilenler",
-      "crowdstrikeFalconHostsThatDidNotMatchAn": "Son cihaz listesindeki yönetilen bilgisayarlar arasında bulunamadı"
+      "crowdstrikeFalconHostsThatDidNotMatchAn": "Son cihaz listesinde kapsamdaki hiçbir bilgisayarla eşleşmiyor"
     },
     "datadog": {
       "aDatadogKeyFileCouldNotBeRead": "Bir Datadog anahtar dosyası okunamadı",
@@ -3726,7 +3726,7 @@
       "servicePrincipal": "Hizmet sorumlusu",
       "someFactsWereNotObserved": "Bazı bilgiler gözlemlenmedi",
       "thatAccountIsNoLongerInTheRoster": "Bu hesap artık listede yok.",
-      "theAppRegistrationReadsWithTheseApplicationPermissions": "Bu uygulama izinlerini yönetici onayıyla verin",
+      "theAppRegistrationReadsWithTheseApplicationPermissions": "Yalnızca testlerinizin gerektirdiklerini, yönetici onayıyla verin",
       "theAppRegistrationReadsWithTheseApplicationPermissions2": "Reddedilen okumada izin veya lisans eksiktir. Microsoft hangisi olduğunu bildirmez.",
       "theCertificateSPrivateKeyIsNotAn": "Sertifikanın özel anahtarı RSA anahtarı değil",
       "theExclusionCouldNotBeSavedCheckThe": "Hariç tutma ayarı kaydedilemedi. Gerekçeyi ve tarihi kontrol edin.",
@@ -4866,7 +4866,7 @@
       "users_one": "{{amount}} kullanıcı",
       "users_other": "{{amount}} kullanıcı",
       "withinOnboardingGrace": "İşe uyum ek süresi içinde",
-      "activeNonExcludedHRRosterPeopleWhoDid": "Hiçbir aktif KnowBe4 kullanıcısı veya eğitim kaydı bu iş e-postalarını taşımıyor",
+      "activeNonExcludedHRRosterPeopleWhoDid": "İş e-postaları hiçbir aktif KnowBe4 kullanıcısında veya eğitim kaydında yok ya da listede iş e-postaları bulunmuyor",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "İK listesindeki hiçbir aktif kişi bu e-postayı veya takma adları taşımıyor"
     },
     "linear": {
