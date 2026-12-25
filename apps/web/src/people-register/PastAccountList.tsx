@@ -233,14 +233,16 @@ export default function PastAccountList({ access, route, month, onNavigate }: {
           isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
       ) : unknownTitle && (
         <Notice status="info" title={unknownTitle}>
-          <TightStack>
-            {unknownLines.map((line) => <Text key={line}>{line}</Text>)}
-            {unknown.since.length > 0 && (
-              <FoldedRows label={t("accountHistory.showDetails")}>
-                <TightStack>{unknown.since.map((line) => <Text key={line}>{line}</Text>)}</TightStack>
-              </FoldedRows>
-            )}
-          </TightStack>
+          {unknownLines.length + unknown.since.length > 0 && (
+            <TightStack>
+              {unknownLines.map((line) => <Text key={line}>{line}</Text>)}
+              {unknown.since.length > 0 && (
+                <FoldedRows label={t("accountHistory.showDetails")}>
+                  <TightStack>{unknown.since.map((line) => <Text key={line}>{line}</Text>)}</TightStack>
+                </FoldedRows>
+              )}
+            </TightStack>
+          )}
         </Notice>
       )}
       {query.isPending ? (
