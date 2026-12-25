@@ -1721,7 +1721,7 @@ ol.oc-rows {
   grid-template-columns: 9rem 6rem 16rem;
 }
 
-@container (width < 54rem) {
+@container (width < 48rem) {
   .oc-setting-control-pair[data-controls="3"] {
     grid-template-columns: 9rem minmax(0, 1fr);
     inline-size: 16rem;
