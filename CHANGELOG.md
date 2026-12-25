@@ -13,10 +13,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   answers behind them are. An uploaded questionnaire may also be a CSV file separated by semicolons. Migration
   `0900_questionnaire_answer_imports`
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
+- The buttons that save a CSV or JSON file are called **Download CSV** and **Download JSON** on every page. Some said
+  **Export CSV** before.
 - **Fixed: some backups could not be restored into Docker Compose.** The affected backups were taken with
   `scripts/workspace-recovery.sh backup --database-url-file … --evidence-dir …`, in every release up to 0.3.1. The restore
   stopped with "invalid evidence archive terminator" before it wrote anything. The backups are complete, and the new
   script restores them. The manifest of a backup now also names `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` when the server uses it.
+- **Trust Center** has a **Policies** tab: publish a policy in force and visitors read it there as a PDF. For each policy
+  you choose whether a new revision goes public when it takes effect, or the policy leaves the page until someone
+  publishes that revision. No policy is public until you publish it. Pages on other sites that already list your
+  published documents list these policies too. Migration `0674_trust_center_policies`
+  ([Trust Center](docs/trust-center.md#publish-policies)).
 - "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
 - **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**

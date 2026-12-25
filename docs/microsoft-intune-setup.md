@@ -32,7 +32,7 @@ If a required permission is missing or lacks admin consent, Microsoft Graph retu
 
 ## Connect the server
 
-Place the client secret or certificate PEM in a server-side file readable only by the application container user (UID `10001`), mounted read-only outside the repository. The server reads the file on each run start, so rotating a secret or certificate file requires no restart. Client secrets, certificate private keys, client assertions, OAuth bearer tokens, and BitLocker/FileVault recovery keys are never logged, returned in API responses, or written into receipts, and those read from server files are never stored in PostgreSQL. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
+Place the client secret or certificate PEM in a server-side file readable only by the application container user (UID `10001`), mounted read-only outside the repository. The server reads the file on each run start, so rotating a secret or certificate file requires no restart. Client secrets, certificate private keys, client assertions, and OAuth bearer tokens are never logged, returned in API responses, or written into receipts, and a secret or key read from a server file is never stored in PostgreSQL. BitLocker and FileVault recovery keys are never requested from Microsoft, so they are never stored either. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 | Setting | Value |
 | --- | --- |
