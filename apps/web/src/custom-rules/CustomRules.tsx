@@ -2,6 +2,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -259,7 +260,7 @@ export default function CustomRules({
           : <RegionSkeleton label={t("rules.loading")} rows={3} />
       ) : page.rules.length === 0 && catalog.page === 1 ? (
         catalog.searched
-          ? <EmptyState isCompact headingLevel={3} title={t("rules.noMatches")} description={t("rules.noMatchesHint")} />
+          ? <OcEmptyState variant="no-results" hint={t("rules.noMatchesHint")}>{t("rules.noMatches")}</OcEmptyState>
           : archived
             ? <EmptyState isCompact headingLevel={3} title={t("rules.noRetired")} description={t("rules.retiredHint")} />
             : (

@@ -683,13 +683,12 @@ export default function ChangeRegisterView({
             actions={<ActionLink href={changeRegisterHref(targetPageRoute(1))} label={t("changes.firstPage")} />}
           />
         ) : filtered ? (
-          <EmptyState
-            isCompact
+          <OcEmptyState variant="no-results"
             headingLevel={2}
-            title={t("changes.noMatches")}
-            description={t("changes.noMatchesHelp")}
-            actions={<Button label={t("changes.clearFilters")} variant="secondary" onClick={clearFilters} />}
-          />
+            hint={t("changes.noMatchesHelp")}
+            action={<Button label={t("changes.clearFilters")} variant="secondary" onClick={clearFilters} />}>
+            {t("changes.noMatches")}
+          </OcEmptyState>
         ) : (
           <OcEmptyState variant="first-use" keepsFilters headingLevel={2}
             hint={canCreate

@@ -26,7 +26,7 @@ import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
 import { DueText } from "../ui/status/DueText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { reviewerDisplayName } from "./helpers";
 import { listRiskAssessmentSnapshots } from "./iso27001Transport";
@@ -239,7 +239,7 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
         {entry.acceptance && (() => {
           const singleOperator = (entry.acceptance.state === "approved" || entry.acceptance.state === "review_due")
             && entry.acceptance.decision?.singleOperator === true;
-          const statusMark = <AuditLifecycleText kind="risk_acceptance" state={entry.acceptance.state} />;
+          const statusMark = <LifecycleText kind="risk_acceptance" state={entry.acceptance.state} />;
           return (
             <MetadataListItem label={auditT("acceptance")}>
               {singleOperator ? (
@@ -271,7 +271,7 @@ function FrozenRiskBlock({ entry }: { entry: FrozenRiskEntry }) {
                 <Text weight="semibold">{item.title}</Text>
                 <InlineFacts
                   items={[
-                    <AuditLifecycleText key="status" kind="treatment_item" state={item.status} size="supporting" />,
+                    <LifecycleText key="status" kind="treatment_item" state={item.status} size="supporting" />,
                     <Person key="owner" person={item.owner} inline size="supporting" />,
                     <DueText
                       key="due"

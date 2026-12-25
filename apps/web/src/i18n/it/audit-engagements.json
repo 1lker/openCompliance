@@ -1550,48 +1550,6 @@
   "noLikelihood": "Probabilità non valutata",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "Approvato",
-      "superseded": "Sostituita"
-    },
-    "policy_acknowledgement": {
-      "pending": "In sospeso",
-      "acknowledged": "Presa visione",
-      "excluded": "Escluso",
-      "not_required": "Non richiesto"
-    },
-    "follow_up": {
-      "open": "Aperto",
-      "responded": "Risposta fornita",
-      "resolved": "Risolto",
-      "superseded": "Sostituita"
-    },
-    "risk_acceptance": {
-      "pending": "In attesa di approvazione",
-      "approved": "Accettata",
-      "review_due": "Riesame in scadenza",
-      "rejected": "Non accettata",
-      "withdrawn": "Ritirata",
-      "lapsed": "Senza decisione nei tempi",
-      "superseded": "Revisione precedente"
-    },
-    "treatment_item": {
-      "open": "Aperta",
-      "in_progress": "In corso",
-      "completed": "Completato"
-    },
-    "retention": {
-      "withdrawn": "Ritirata",
-      "tombstoned": "Eliminato con conservazione dei metadati",
-      "redacted": "Copia oscurata"
-    },
-    "finding": {
-      "awaiting_report": "In attesa del rapporto originale",
-      "finding_confirmed": "Rilievo confermato",
-      "still_open": "Ancora aperto",
-      "inconclusive": "Non conclusivo",
-      "resolved": "Risolto"
-    },
     "request": {
       "open": "Aperta",
       "in_review": "Risposta pronta per l’invio",
@@ -1616,9 +1574,6 @@
     "sample": {
       "held": "Evidenze disponibili",
       "outstanding": "Evidenze in sospeso"
-    },
-    "prowler_verdict": {
-      "excepted": "Con eccezione"
     }
   },
   "notSpecified": "nessuno",

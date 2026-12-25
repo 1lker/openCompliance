@@ -777,6 +777,21 @@ async fn a_token_stops_working_like_an_unknown_token_when_its_creator_is_deactiv
     assert_eq!(status_ok.status, StatusCode::OK, "{}", status_ok.text);
 
     // Case 5: Deactivating Alice stops every token she created with the exact unknown-token refusal.
+    // She allowed an assistant a moment ago, and its sign-in code is not traded yet.
+    sqlx::query(
+        "WITH client AS (
+             INSERT INTO oauth_clients (id, name, redirect_uris)
+             VALUES ('occ_' || md5($1), 'Assistant', ARRAY['https://example.org/callback'])
+             RETURNING id)
+         INSERT INTO oauth_authorization_codes
+             (code_digest, workspace_id, member_id, client_id, redirect_uri, code_challenge, expires_at)
+         SELECT sha256($1::bytea), $1, 'alice', id, 'https://example.org/callback', repeat('a', 43),
+                statement_timestamp() + interval '5 minutes' FROM client",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
     let (status, deactivated) = call(
         &fixture.app,
         "/api/members/alice/deactivate",
@@ -804,6 +819,45 @@ async fn a_token_stops_working_like_an_unknown_token_when_its_creator_is_deactiv
     )
     .await;
     assert_same_as_unknown(&upload_deactivated, &unknown_upload, "deactivated (upload)");
+
+    // Each token's end is in Activity, under who removed her, and the unused code is gone.
+    let (ended, codes): (i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM access_events event JOIN api_tokens token
+                     ON (token.workspace_id, token.id) = (event.workspace_id, event.api_token_id)
+                 WHERE event.workspace_id = $1 AND event.kind = 'api_token_revoked'
+                   AND event.member_id = 'operator' AND token.created_by_member_id = 'alice'),
+                (SELECT count(*) FROM oauth_authorization_codes
+                 WHERE workspace_id = $1 AND member_id = 'alice')",
+    )
+    .bind(&fixture.workspace)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!((ended, codes), (2, 0));
+
+    // Adding Alice again does not bring her tokens back.
+    let (status, added) = call(
+        &fixture.app,
+        "/api/members",
+        Some(&fixture.operator),
+        Some(json!({
+            "workspaceId": fixture.workspace, "memberId": "operator", "requestId": "return-alice",
+            "newMemberId": "alice", "displayName": "Alice", "role": "operator",
+            "presets": ["administrator", "compliance_manager"]
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    let returned = send(
+        &fixture.app,
+        Method::GET,
+        "/api/v1/status",
+        Credentials::Token(&alice_status),
+        None,
+    )
+    .await;
+    assert_eq!(returned.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(returned.error(), "api_token_revoked");
 
     // Nothing was uploaded by any refused attempt.
     assert_eq!(fixture.count("evidence_documents").await, 0);

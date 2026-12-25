@@ -7,6 +7,7 @@ import { decodeDirectoryPerson } from "../policy-acknowledgements/transport";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
+import { isSystemAccount, isSystemSource } from "./accountsTransport";
 
 type Schemas = components["schemas"];
 export type RegisterPerson = Schemas["RegisterPerson"];
@@ -220,7 +221,7 @@ function isPersonTask(value: unknown): value is PersonTask {
 }
 
 function isPersonAccount(value: unknown): value is PersonAccount {
-  return isRecord(value) && isId(value.reviewId) && isOneOf(ACCOUNT_SOURCES, value.source) && isNonBlankString(value.systemName)
+  return isRecord(value) && isId(value.reviewId) && isNullable(value.systemAccountId, isId) && isOneOf(ACCOUNT_SOURCES, value.source) && isNonBlankString(value.systemName)
     && isNullable(value.provider, isNonBlankString) && isNonBlankString(value.account)
     && isNullable(value.role, isNonBlankString)
     && (value.groups === null || (Array.isArray(value.groups) && value.groups.every(isNonBlankString)))
@@ -228,18 +229,20 @@ function isPersonAccount(value: unknown): value is PersonAccount {
     && isNullable(value.removedOn, isControlDate) && isNullable(value.changedOn, isControlDate) && isTimestamp(value.asOf);
 }
 
-/** One person with each policy and training asked of them and their accounts in the newest access reviews. */
+/** One person with each policy and training asked of them and their accounts in the connected systems and the newest access reviews. */
 export async function readPersonRecord(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<PersonRecord> {
   operatorOnly(access);
-  const { person, directoryPerson, newHireId, policies, trainings, accounts, reviewedSystems, sharedEmail } =
+  const { person, directoryPerson, newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail } =
     await send(`/api/program/people/${encodeURIComponent(id)}`, access, { signal });
   if (!isRegisterPerson(person) || !(newHireId === null || isId(newHireId))
     || !Array.isArray(policies) || !policies.every(isPersonTask) || !Array.isArray(trainings) || !trainings.every(isPersonTask)
     || !Array.isArray(accounts) || !accounts.every(isPersonAccount)
+    || !Array.isArray(systemAccounts) || !systemAccounts.every(isSystemAccount)
+    || !Array.isArray(systemSources) || !systemSources.every(isSystemSource)
     || !isNonNegativeSafeInteger(reviewedSystems) || typeof sharedEmail !== "boolean") {
     throw new Error("Invalid person");
   }
-  return { person, directoryPerson: decodeDirectoryPerson(directoryPerson), newHireId, policies, trainings, accounts, reviewedSystems, sharedEmail };
+  return { person, directoryPerson: decodeDirectoryPerson(directoryPerson), newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail };
 }
 
 const trainingsPath = "/api/program/trainings";
