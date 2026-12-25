@@ -53,7 +53,6 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
   accountLabel: string;
   accessDescription: string;
   refusedAdvice: string;
-  consequence: string;
   tokenUnreadable: readonly [title: string, description: string];
   tokenRefused: readonly [title: string, description: string];
   /** What a refused token means when the latest run did not fail on it. */
@@ -86,7 +85,6 @@ export function tokenChecksScreen<C extends TokenChecksConnection>(options: {
       get connectedDescription() { return text(options.accessDescription); },
       get refusedAdvice() { return text(options.refusedAdvice); },
     },
-    get consequence() { return text(options.consequence); },
     runResult: (run, ruleId) => {
       const check = run.checks.find((item) => item.ruleId === ruleId);
       return check ? {

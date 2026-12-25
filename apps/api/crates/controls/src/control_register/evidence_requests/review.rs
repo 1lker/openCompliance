@@ -285,10 +285,12 @@ pub async fn record(
         // An API token's upload counts as its creator's, also for a request that is somebody else's by now:
         // what comes back is for the member the request asks.
         let told = match decision {
-            ReviewDecision::Returned => &request.assignee_member_id,
+            ReviewDecision::Returned => request
+                .assignee_active
+                .then_some(request.assignee_member_id.as_str()),
             ReviewDecision::Accepted
             | ReviewDecision::FollowUpRequested
-            | ReviewDecision::Rejected => &submission.submitted_by_member_id,
+            | ReviewDecision::Rejected => Some(submission.submitted_by_member_id.as_str()),
         };
         tell_reviewed(
             &mut tx, &member, control_id, request_id, attempt, decision, told,

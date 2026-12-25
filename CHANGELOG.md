@@ -67,7 +67,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
-  sent it in. Webhooks send these as `returned_for_changes` and `retest_ready`.
+  sent it in. When that member has left, those who manage the program are told to assign it again. Webhooks send
+  these as `returned_for_changes` and `retest_ready`.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
   So do the AI notes on new evidence.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
@@ -122,6 +123,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- Connector pages explain less: the pages of Linear, Jira Cloud and JumpCloud say what is missing in a few words and link
+  to the test it concerns. The setup page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
 - Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
   governance record, a management review, a personal data breach assessment and a change without an implementation record.

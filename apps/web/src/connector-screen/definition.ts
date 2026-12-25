@@ -83,7 +83,6 @@ export type ConnectorScreenDefinition<C extends BaseConnection> = {
     refusedAdvice: string;
   };
   /** One sentence on what cannot run until the connector is connected. */
-  consequence: string;
   runResult: (run: NonNullable<C["latestRun"]>, ruleId: string) => RunTestResult | null;
   failures: Record<string, RunFailureText>;
   /** The server setting that names the credential file, shown when a run could not read it. */

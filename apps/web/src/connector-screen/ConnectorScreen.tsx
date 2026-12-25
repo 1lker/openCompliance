@@ -512,7 +512,6 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
         provider={provider}
         setup={{
           access,
-          consequence: definition.consequence,
           permissions: grants.length > 0 && (
             <AccessRegion
               label={label}
@@ -613,7 +612,6 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError && t(scheduleError, { label })}
-          subtitle={t("connections.scheduleHint", { label })}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />

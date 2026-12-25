@@ -7,6 +7,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import { DifferenceGroups } from "../connectors/DifferenceGroups";
 import { connectorCount, connectorText, daysText } from "../connectors/connectorText";
+import { emergencyPolicyText, ticketsEmptyReason } from "../connectors/ticketTests";
 import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -22,7 +23,6 @@ import {
 } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "../vendors/catalog";
-import { overlappingLinearAccessStates, overlappingLinearStates } from "./LinearNotice";
 import {
   LINEAR_ACCESS_RULE_ID,
   LINEAR_RULE_ID,
@@ -42,20 +42,6 @@ function approvalSummary(
   const totalApproved = assessment.approved + retrospective;
   const base = connectorText("providers.common.ofApproved", { v0: connectorCount(totalApproved), v1: connectorCount(assessment.sampledTickets) });
   return retrospective > 0 ? connectorText("providers.common.retrospective", { v0: base, v1: retrospective }) : base;
-}
-
-function emergencyPolicyText(
-  emergencyLabel: string | null,
-  retrospectiveApprovalDays: number | null,
-): string | null {
-  if (emergencyLabel === null && retrospectiveApprovalDays === null) return null;
-  if (emergencyLabel !== null && retrospectiveApprovalDays !== null) {
-    return connectorText("providers.common.emergencyChangesLabeledMayBeApprovedWithinAfter", { v0: emergencyLabel, v1: daysText(retrospectiveApprovalDays) });
-  }
-  if (emergencyLabel !== null) {
-    return connectorText("providers.common.emergencyChangeLabelIsSetSetARetrospective", { v0: emergencyLabel });
-  }
-  return connectorText("providers.common.retrospectiveApprovalWindowIsSetAnEmergencyChange", { v0: daysText(retrospectiveApprovalDays) });
 }
 
 function listText(values: readonly string[] | null, pluralLabel: string): string {
@@ -107,127 +93,21 @@ function LinkedPullRequests({ links }: { links: readonly LinearLinkedPullRequest
   );
 }
 
-function changeEmptyReason(connection: LinearConnection): string {
-  const run = connection.latestRun;
-  if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.linear.noRunYetReconnectLinearToSampleChange")
-      : connectorText("providers.linear.noRunYetConfigureSettingsOnTestsThen3");
-  }
-  if (run.failure !== null) {
-    return connectorText("providers.linear.theLatestRunCouldNotReadChangeIssues");
-  }
-  const overlapping = overlappingLinearStates(connection.parameters);
-  const hasUnset = run.assessment.missingParameters.length > 0
-    || run.assessment.coverageReasons.includes("setting_not_set");
-  const hasOverlap = run.assessment.coverageReasons.includes("overlapping_settings");
-  const legacyOverlapOnly = !hasOverlap
-    && run.assessment.coverageReasons.includes("setting_not_set")
-    && run.assessment.missingParameters.length === 0
-    && overlapping.length > 0;
-  if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
-    return overlapping.length > 0
-      ? connectorText("providers.linear.approvedAndImplementedWorkflowStatesOverlapMakeThem", { v0: overlapping.join(", ") })
-      : connectorText("providers.linear.approvedAndImplementedWorkflowStatesOverlappedDuringThe2");
-  }
-  if (hasUnset && hasOverlap) {
-    return overlapping.length > 0
-      ? connectorText("providers.linear.setTheMissingLinearTestSettingsAndMake", { v0: overlapping.join(", ") })
-      : connectorText("providers.linear.setTheMissingLinearTestSettingsAndConfirm");
-  }
-  if (hasUnset) {
-    const missing = run.assessment.missingParameters;
-    const emergencyOnly = missing.length > 0
-      && missing.every((param) => param === "emergency_label" || param === "retrospective_approval_days");
-    if (emergencyOnly) {
-      return connectorText("providers.common.setBothTheEmergencyChangeLabelAndRetrospective2");
-    }
-    return connectorText("providers.linear.setLinearTeamKeysIssueLabelsApprovedWorkflow");
-  }
-  if (connection.scopes.some((scope) => scope.granted === false) || run.assessment.coverageReasons.includes("missing_permission")) {
-    return connection.authMode === "oauth_app"
-      ? connectorText("providers.linear.linearRefusedReadAccessOrHidAConfigured")
-      : connectorText("providers.linear.linearRefusedReadAccessOrHidAConfigured2");
-  }
-  if (run.assessment.coverageReasons.includes("rate_limit")) {
-    return connectorText("providers.linear.linearRateLimitedTheIssueListingBeforeIssues");
-  }
-  if (run.assessment.coverageReasons.includes("pagination_gap")) {
-    return connectorText("providers.linear.theLinearIssueListingEndedEarlyDueTo");
-  }
-  if (connection.health === "revoked") {
-    return connection.authMode === "oauth_app"
-      ? connectorText("providers.linear.linearRefusedTheOAuthAppCredentialsAskThe")
-      : connectorText("providers.linear.linearRefusedTheOAuthCredentialsAskTheServer");
-  }
-  if (run.assessment.coverage !== "complete") {
-    return connectorText("providers.linear.theLatestRunDidNotReadLinearIssues");
-  }
-  return connection.authMode === "oauth_app"
-    ? connectorText("providers.linear.noImplementedChangeIssuesMatchedTheConfiguredTeams")
-    : connectorText("providers.linear.noImplementedChangeIssuesMatchedTheConfiguredTeams2");
-}
-
-function accessEmptyReason(connection: LinearConnection): string {
-  const run = connection.latestRun;
-  if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.linear.noRunYetReconnectLinearToSampleAccess")
-      : connectorText("providers.linear.noRunYetConfigureSettingsOnTestsThen4");
-  }
-  if (!run.accessRequests) {
-    return connectorText("providers.common.theLatestRunPredatesSeparateAccessRequestChecks");
-  }
-  if (run.failure !== null) {
-    return connectorText("providers.linear.theLatestRunCouldNotReadAccessRequest2");
-  }
-  const { assessment } = run.accessRequests;
-  const overlapping = overlappingLinearAccessStates(connection.accessRequestParameters);
-  const hasUnset = assessment.missingParameters.length > 0
-    || assessment.coverageReasons.includes("setting_not_set");
-  const hasOverlap = assessment.coverageReasons.includes("overlapping_settings");
-  const legacyOverlapOnly = !hasOverlap
-    && assessment.coverageReasons.includes("setting_not_set")
-    && assessment.missingParameters.length === 0
-    && overlapping.length > 0;
-  if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
-    return overlapping.length > 0
-      ? connectorText("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlapMake", { v0: overlapping.join(", ") })
-      : connectorText("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlappedDuring2");
-  }
-  if (hasUnset && hasOverlap) {
-    return overlapping.length > 0
-      ? connectorText("providers.linear.setTheMissingLinearAccessRequestTestSettings", { v0: overlapping.join(", ") })
-      : connectorText("providers.linear.setTheMissingLinearAccessRequestTestSettings2");
-  }
-  if (hasUnset) {
-    return connectorText("providers.linear.setLinearAccessRequestTeamKeysIssueLabels");
-  }
-  if (connection.scopes.some((scope) => scope.granted === false) || assessment.coverageReasons.includes("missing_permission")) {
-    return connection.authMode === "oauth_app"
-      ? connectorText("providers.linear.linearRefusedReadAccessOrHidAConfigured3")
-      : connectorText("providers.linear.linearRefusedReadAccessOrHidAConfigured4");
-  }
-  if (assessment.coverageReasons.includes("rate_limit")) {
-    return connectorText("providers.linear.linearRateLimitedTheIssueListingBeforeAccess");
-  }
-  if (assessment.coverageReasons.includes("pagination_gap")) {
-    return connectorText("providers.linear.theLinearIssueListingEndedEarlyDueTo");
-  }
-  if (connection.health === "revoked") {
-    return connection.authMode === "oauth_app"
-      ? connectorText("providers.linear.linearRefusedTheOAuthAppCredentialsAskThe")
-      : connectorText("providers.linear.linearRefusedTheOAuthCredentialsAskTheServer");
-  }
-  if (assessment.coverage !== "complete") {
-    return connectorText("providers.linear.theLatestRunDidNotReadLinearAccess");
-  }
-  return connection.authMode === "oauth_app"
-    ? connectorText("providers.linear.noGrantedAccessRequestIssuesMatchedTheConfigured")
-    : connectorText("providers.linear.noGrantedAccessRequestIssuesMatchedTheConfigured2");
-}
-
 type TicketTableKind = "change" | "access";
+
+function emptyReason(connection: LinearConnection, kind: TicketTableKind): string {
+  const run = connection.latestRun;
+  return ticketsEmptyReason({
+    hasRun: run !== null,
+    disconnected: connection.disconnected,
+    failed: run?.failure != null,
+    assessment: (kind === "access" ? run?.accessRequests?.assessment : run?.assessment) ?? null,
+    refused: connection.health === "revoked" || connection.scopes.some((scope) => scope.granted === false),
+    noneMatched: kind === "access"
+      ? connectorText("providers.linear.noGrantedAccessRequestIssuesMatchedTheConfigured")
+      : connectorText("providers.linear.noImplementedChangeIssuesMatchedTheConfiguredTeams"),
+  });
+}
 
 const ticketOutcome = {
   approved: "passed",
@@ -597,7 +477,6 @@ export default function LinearTicketsRegion({
     <Region
       title={t("providers.common.changeTickets")}
       meta={meta}
-      description={t("providers.linear.implementedChangeIssuesFromConfiguredLinearTeams")}
       actions={<ActionLink href={testRecordHref(LINEAR_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
       <Facts placement="page" aria-label={t("providers.common.changeApprovalCheckParameters")}>
@@ -623,7 +502,7 @@ export default function LinearTicketsRegion({
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="change" checkId={run?.checkId} />
       ) : settingsNamed ? null : (
-        <Text color="secondary">{changeEmptyReason(connection)}</Text>
+        <Text color="secondary">{emptyReason(connection, "change")}</Text>
       )}
     </Region>
   );
@@ -660,7 +539,6 @@ export function LinearAccessRequestsRegion({
     <Region
       title={t("providers.common.accessRequests")}
       meta={meta}
-      description={t("providers.linear.grantedAccessRequestsFromConfiguredLinearTeams")}
       actions={<ActionLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
       <Facts placement="page" aria-label={t("providers.common.accessRequestApprovalCheckParameters")}>
@@ -682,7 +560,7 @@ export function LinearAccessRequestsRegion({
       {tickets.length > 0 ? (
         <TicketsTable tickets={tickets} kind="access" />
       ) : settingsNamed ? null : (
-        <Text color="secondary">{accessEmptyReason(connection)}</Text>
+        <Text color="secondary">{emptyReason(connection, "access")}</Text>
       )}
     </Region>
   );

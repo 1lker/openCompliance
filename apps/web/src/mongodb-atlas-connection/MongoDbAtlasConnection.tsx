@@ -3,7 +3,6 @@ import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
 import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
-import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -56,7 +55,6 @@ import {
   type MongodbAtlasConnectRequest,
 } from "./transport";
 
-const scheduleSubtitleText = () => connectorText("providers.common.scheduledRunsReadTheOrganizationAtThisInterval");
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
@@ -292,7 +290,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     return (
       <ConnectorScreen
         provider="mongodb_atlas"
-        setup={{ access, consequence: t("providers.mongodbAtlas.mongodbAtlasTestsCannotRunUntilAnAdministrator") }}
+        setup={{ access }}
       />
     );
   }
@@ -441,7 +439,6 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={scheduleSubtitleText()}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
