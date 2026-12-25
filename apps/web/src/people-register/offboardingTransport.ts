@@ -36,6 +36,7 @@ export type OffboardingState = Schemas["OffboardingState"];
 export type OffboardingSystem = Schemas["OffboardingSystem"] & Definition;
 export type OffboardingConnector = Schemas["OffboardingConnector"];
 export type OffboardingSettings = Schemas["OffboardingSettings"];
+export type OffboardingVendor = Schemas["OffboardingVendor"];
 export type OffboardingSummary = Schemas["OffboardingSummary"];
 export type NewSystem = { name: string } & (
   | { kind: "system" | "shared_account" }
@@ -59,6 +60,7 @@ const KINDS = ["connector", "system", "shared_account", "checklist"] as const sa
 const EVIDENCE = ["observed", "confirmed", "still_active", "recorded", "not_verified"] as const satisfies readonly Schemas["OffboardingEvidence"][];
 const MEMBERSHIPS = ["open", "last_administrator", "recovery_account", "closed_with_departure",
   "closed_since", "several_accounts"] as const satisfies readonly Schemas["AppMembership"][];
+const VENDOR_STATUSES = ["proposed", "approved", "in_use", "ended"] as const satisfies readonly OffboardingVendor["status"][];
 const ENDS = ["revoked", "expired", "handed_over"] as const satisfies readonly Schemas["OffboardingServiceAccountEnd"][];
 
 const path = "/api/program/offboarding";
@@ -122,7 +124,7 @@ function isItem(value: unknown): value is OffboardingItem {
     && (value.kind === "service_account" || isDefinition(value)) && isNonBlankString(value.name)
     && isControlDate(value.deadlineOn)
     && isNullable(value.targetName, isNonBlankString) && isNullable(value.systemId, isId)
-    && isOneOf(STATES, value.state) && isOneOf(EVIDENCE, value.evidence)
+    && isNullable(value.vendorId, isId) && isOneOf(STATES, value.state) && isOneOf(EVIDENCE, value.evidence)
     && (value.evidence !== "recorded" || value.kind === "service_account")
     && isNullable(value.removedOn, isControlDate) && isNullable(value.observedAt, isTimestamp)
     && isNullable(value.observedCheckId, isNonBlankString) && isNullable(value.lastActiveAt, isTimestamp)
@@ -265,6 +267,29 @@ export async function withdrawConfirmation(access: WorkspaceAccess, id: string, 
     `${path}/${encodeURIComponent(id)}/confirmations/${encodeURIComponent(confirmationId)}/withdraw`,
     access, body(access, "POST", {}, signal),
   ));
+}
+
+function isVendor(value: unknown): value is OffboardingVendor {
+  return isRecord(value) && isId(value.id) && isNonBlankString(value.name) && isOneOf(VENDOR_STATUSES, value.status);
+}
+
+/** The recorded vendors a leaver's list does not name yet, those in use first. */
+export async function listLeaverVendors(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<OffboardingVendor[]> {
+  const { vendors } = await send(`${path}/${encodeURIComponent(id)}/vendors`, access, { signal });
+  if (!Array.isArray(vendors) || !vendors.every(isVendor)) throw new Error("Invalid vendors");
+  return vendors;
+}
+
+export async function addLeaverVendors(access: WorkspaceAccess, id: string, vendorIds: string[],
+  signal: AbortSignal): Promise<OffboardingRecord> {
+  return decodeRecord(await send(`${path}/${encodeURIComponent(id)}/vendors`, access,
+    body(access, "POST", { vendorIds }, signal)));
+}
+
+export async function removeLeaverVendor(access: WorkspaceAccess, id: string, vendorId: string,
+  signal: AbortSignal): Promise<OffboardingRecord> {
+  return decodeRecord(await send(`${path}/${encodeURIComponent(id)}/vendors/${encodeURIComponent(vendorId)}/remove`, access,
+    body(access, "POST", {}, signal)));
 }
 
 export async function saveRemovalDays(access: WorkspaceAccess, removalDays: number,

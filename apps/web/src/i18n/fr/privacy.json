@@ -239,10 +239,6 @@
   "gdpr": {
     "overview": "Ces chiffres proviennent de vos propres fiches. Cette synthèse organise les preuves sans se prononcer sur le respect de la loi.",
     "empty": "Aucun enregistrement",
-    "requirements": "Exigences",
-    "requirementsMet": "Exigences satisfaites",
-    "requirementsLink": "Exigences, {{met}} sur {{total}} satisfaites",
-    "noRequirement": "Aucune exigence applicable",
     "records": "Registre des traitements",
     "article30": "Article 30 non traité",
     "noRecords": "Registre des traitements, aucune activité enregistrée",
@@ -254,6 +250,7 @@
     "recordsLink_one": "Registre des traitements, {{total}} activité",
     "recordsLink_other": "Registre des traitements, {{total}} activités",
     "retention": "Conservation",
+    "recordsAndRetention": "Registre des traitements et conservation",
     "noRetention": "Conservation, aucune durée enregistrée",
     "withoutPeriod": "{{total}} sans durée",
     "noRequestPeriod": "Demandes clôturées : aucune durée définie",
@@ -1512,6 +1509,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Limitez le résumé à {{value}} caractères.",
     "referenceLimit": "Limitez la référence pseudonymisée à {{value}} caractères.",
+    "referenceCharacters": "N’utilisez que les lettres A à Z sans accent, des chiffres, des traits d’union et des tirets bas dans la référence pseudonymisée.",
     "methodLimit": "Limitez la méthode de vérification à {{value}} caractères.",
     "nameLimit": "Limitez le nom complet à {{value}} caractères.",
     "emailLimit": "Limitez l’adresse e-mail de contact à {{value}} caractères.",
@@ -2241,7 +2239,24 @@
     "safeguards_many": "{{total}} garanties",
     "threats_many": "{{total}} menaces",
     "safeguardMatches_many": "{{done}} sur {{total}} garanties",
-    "threatMatches_many": "{{done}} sur {{total}} menaces"
+    "threatMatches_many": "{{done}} sur {{total}} menaces",
+    "opening": {
+      "safeguardsOpen_one": "{{value}} garantie sur {{total}} est sans réponse.",
+      "safeguardsOpen_other": "{{value}} garanties sur {{total}} sont sans réponse.",
+      "safeguardsOpen_many": "{{value}} garanties sur {{total}} sont sans réponse.",
+      "safeguardsDone": "Chaque garantie a une réponse.",
+      "gaps_one": "{{value}} garantie est partiellement ou non mise en œuvre.",
+      "gaps_other": "{{value}} garanties sont partiellement ou non mises en œuvre.",
+      "gaps_many": "{{value}} garanties sont partiellement ou non mises en œuvre.",
+      "threatsOpen_one": "{{value}} menace sur {{total}} n’est pas évaluée.",
+      "threatsOpen_other": "{{value}} menaces sur {{total}} ne sont pas évaluées.",
+      "threatsOpen_many": "{{value}} menaces sur {{total}} ne sont pas évaluées.",
+      "threatsDone": "Chaque menace est évaluée.",
+      "highRisks_one": "{{value}} menace est évaluée comme un risque élevé.",
+      "highRisks_other": "{{value}} menaces sont évaluées comme des risques élevés.",
+      "highRisks_many": "{{value}} menaces sont évaluées comme des risques élevés.",
+      "noHighRisks": "Aucune menace évaluée n’est un risque élevé."
+    }
   },
   "questionnaires": {
     "more": "Actions du questionnaire",
@@ -2647,6 +2662,18 @@
     },
     "updated": "Mise à jour",
     "answeredAt": "Répondu le <date/>",
-    "originName": "Donnée à <name>{{name}}</name>"
+    "originName": "Donnée à <name>{{name}}</name>",
+    "opening": {
+      "late": "Les réponses étaient attendues le {{date}}.",
+      "toReview_one": "{{value}} réponse est à examiner.",
+      "toReview_other": "{{value}} réponses sont à examiner.",
+      "toReview_many": "{{value}} réponses sont à examiner.",
+      "unanswered_one": "{{value}} question est sans réponse.",
+      "unanswered_other": "{{value}} questions sont sans réponse.",
+      "unanswered_many": "{{value}} questions sont sans réponse.",
+      "allApproved": "Chaque réponse est approuvée.",
+      "notComplete": "Le questionnaire n’est pas encore marqué comme terminé.",
+      "completedOn": "Le questionnaire a été terminé le {{date}}."
+    }
   }
 }

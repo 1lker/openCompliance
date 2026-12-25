@@ -64,6 +64,16 @@ impl Basis {
         }
         Some(self)
     }
+
+    /// The decisions beside a redacted copy of the check, where a name can repeat what the copy
+    /// masks: a resource left out goes by its ID.
+    #[must_use]
+    pub fn without_resource_names(mut self) -> Self {
+        for resource in &mut self.left_out {
+            resource.name.clone_from(&resource.asset_id);
+        }
+        self
+    }
 }
 
 impl NamesPeople for Basis {

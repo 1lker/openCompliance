@@ -340,8 +340,8 @@
   "waitingForRedactedCopiesFromTheOperator": "Warten auf geschwärzte Kopien vom Operator.",
   "reviewerQuestionsWaitingForYourResponse": "Fragen der Prüfer, die auf Ihre Antwort warten.",
   "questionsWaitingForAnOperatorResponse": "Fragen, die auf eine Antwort eines Operators warten.",
-  "respondedWaitingOnReviewerVerification": "Beantwortet – Bestätigung durch Prüfer ausstehend.",
-  "operatorRespondedReviewAndResolve": "Operator hat geantwortet – prüfen und klären.",
+  "respondedWaitingOnReviewerVerification": "Beantwortet, Bestätigung durch Prüfer ausstehend.",
+  "operatorRespondedReviewAndResolve": "Der Operator hat geantwortet. Prüfen und klären.",
   "itemsWithAnExceptionNotedOrFollowUpRequested": "Einträge mit vermerkter Ausnahme oder Rückfrage.",
   "itemsFlaggedDuringReview": "Bei der Überprüfung markierte Einträge.",
   "noReviewersAssigned": "Keine Prüfer zugewiesen",
@@ -369,7 +369,7 @@
   "needsAttention": "Handlungsbedarf",
   "inProgress": "In Bearbeitung",
   "reviewerNoLongerHasAccessToThisEngagement": "{{reviewer}} hat keinen Zugriff mehr auf diesen Auditauftrag.",
-  "selectedEvidenceSelectedEvidenceCount": "Ausgewählte Nachweise ({{selectedEvidenceCount}})",
+  "selectedEvidenceHeading": "Ausgewählte Nachweise",
   "noEvidenceItemsSelected": "Keine Nachweise ausgewählt",
   "noEvidenceSelectedYet": "Noch keine Nachweise ausgewählt",
   "policiesRisksAndScopeRecordsForThisEngagementLive": "Richtlinien, Risiken und Datensätze zum Geltungsbereich dieses Auditauftrags finden Sie unter „Richtlinien und Geltungsbereich“.",
@@ -715,6 +715,7 @@
   "toReview": "Zu überprüfen",
   "closedClosed": "Geschlossen {{closed}}",
   "allAll": "Alle {{all}}",
+  "requestColumn": "Anfrage",
   "requests": "Anfragen",
   "whatTheAuditTeamAskedForAssignEachRequest": "Anfragen des Auditteams. Weisen Sie jede Anfrage zu, bereiten Sie die Antwort vor und lassen Sie diese von jemand anderem senden.",
   "whatYouAskedTheOrganizationForAcceptAnAnswer": "Ihre Anfragen an die Organisation. Akzeptieren Sie eine Antwort oder geben Sie sie mit einem Hinweis auf fehlende Angaben zurück.",
@@ -965,12 +966,12 @@
   "reviewed": "Überprüft",
   "reviewerValue": "Prüfer: {{value}}",
   "revisionNonconformityRevision": "Version {{nonconformityRevision}}",
-  "internalAuditsManagementReviewsAndCorrectiveActionsTotal": "Interne Audits, Managementbewertungen und Korrekturmaßnahmen ({{total}})",
-  "internalAuditsValue": "Interne Audits ({{value}})",
+  "governanceRecordsHeading": "Interne Audits, Managementbewertungen und Korrekturmaßnahmen",
+  "internalAuditsHeading": "Interne Audits",
   "selectedInternalAudits": "Ausgewählte interne Audits",
-  "managementReviewsValue": "Managementbewertungen ({{value}})",
+  "managementReviewsHeading": "Managementbewertungen",
   "selectedManagementReviews": "Ausgewählte Managementbewertungen",
-  "correctiveActionsValue": "Korrekturmaßnahmen ({{value}})",
+  "correctiveActionsHeading": "Korrekturmaßnahmen",
   "selectedCorrectiveActions": "Ausgewählte Korrekturmaßnahmen",
   "theSelectedCustodyRecordDoesNotMatchThisFeedback": "Der ausgewählte Verwahrungsdatensatz passt nicht zu dieser Rückmeldung.",
   "thisPinnedManualEvidenceIsUnavailable": "Dieser festgeschriebene manuelle Nachweis ist nicht verfügbar.",
@@ -1007,7 +1008,7 @@
   "prowler": "Prowler",
   "ownerSignOff": "Freigabe durch die verantwortliche Person",
   "noAcceptanceRecorded": "Keine Akzeptanz erfasst",
-  "residualRiskAcceptance": "Akzeptanz des Restrisikos",
+  "residualRiskAcceptance": "Abzeichnung des Restrisikos",
   "riskOwner": "Risikoeigentümer",
   "decisionApproved": "Entscheidung: Genehmigt",
   "decisionRejected": "Entscheidung: Abgelehnt",
@@ -1146,6 +1147,8 @@
   "chooseADisposition": "Wählen Sie eine Bewertung aus.",
   "addARationaleBeforeRecordingADisposition": "Begründen Sie die Bewertung vor dem Erfassen.",
   "followUpRequested": "Rückfrage gestellt",
+  "followUpRequestedNext": "Danach senden Sie Ihre Frage als Rückfrage an das Team.",
+  "dispositionRecordedTeamNotTold": "Ihre Bewertung ist erfasst. Das Team wird benachrichtigt, wenn Sie diese Rückfrage öffnen.",
   "exceptionNoted": "Ausnahme vermerkt",
   "dispositionRationale": "Begründung der Bewertung",
   "upToLimitCharacters": "Höchstens {{limit}} Zeichen.",
@@ -1273,9 +1276,6 @@
   "recordsForSampledRows": "Datensätze für die ausgewählten Zeilen",
   "currentOfQuantityCurrent": "{{current}} von {{quantity}} aktuell",
   "dueSoon": "bald fällig",
-  "missingEvidence": "fehlende Nachweise",
-  "noControlCovers": "keine Maßnahme deckt dies ab",
-  "notApplicable2": "nicht anwendbar",
   "theRequestsCouldNotBeAddedNothingWasAdded": "Die Anfragen konnten nicht hinzugefügt werden. Es wurde nichts hinzugefügt. Versuchen Sie es erneut.",
   "theStarterListCouldNotBeLoaded": "Die Startliste konnte nicht geladen werden",
   "loadingTheStarterList": "Startliste wird geladen",
@@ -1368,7 +1368,6 @@
   "externalFindings": "Externe Feststellungen",
   "losesAccess_one": "verliert",
   "losesAccess_other": "verlieren",
-  "ready": "bereit",
   "stale": "veraltet",
   "select": "Auswählen",
   "onNoDay": "an keinem Tag",
@@ -1458,7 +1457,11 @@
     "followUp_one": "{{value}} Rückfrage",
     "followUp_other": "{{value}} Rückfragen",
     "redactedCopy_one": "{{value}} geschwärzte Kopie",
-    "redactedCopy_other": "{{value}} geschwärzte Kopien"
+    "redactedCopy_other": "{{value}} geschwärzte Kopien",
+    "scopeEntry_one": "{{value}} Eintrag im Geltungsbereich",
+    "scopeEntry_other": "{{value}} Einträge im Geltungsbereich",
+    "vendor_one": "{{value}} Anbieter",
+    "vendor_other": "{{value}} Anbieter"
   },
   "selectionCount": "{{chosen}} von {{total}} ausgewählt",
   "applicabilityCounts": "{{applicable}} anwendbar · {{excluded}} ausgeschlossen",
@@ -1506,48 +1509,6 @@
   "noLikelihood": "Eintrittswahrscheinlichkeit nicht beurteilt",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "Genehmigt",
-      "superseded": "Abgelöst"
-    },
-    "policy_acknowledgement": {
-      "pending": "Ausstehend",
-      "acknowledged": "Bestätigt",
-      "excluded": "Ausgeschlossen",
-      "not_required": "Nicht erforderlich"
-    },
-    "follow_up": {
-      "open": "Offen",
-      "responded": "Beantwortet",
-      "resolved": "Gelöst",
-      "superseded": "Abgelöst"
-    },
-    "risk_acceptance": {
-      "pending": "Genehmigung ausstehend",
-      "approved": "Angenommen",
-      "review_due": "Überprüfung fällig",
-      "rejected": "Nicht akzeptiert",
-      "withdrawn": "Zurückgezogen",
-      "lapsed": "Nicht rechtzeitig entschieden",
-      "superseded": "Frühere Version"
-    },
-    "treatment_item": {
-      "open": "Offen",
-      "in_progress": "In Bearbeitung",
-      "completed": "Abgeschlossen"
-    },
-    "retention": {
-      "withdrawn": "Zurückgezogen",
-      "tombstoned": "Als gelöscht markiert",
-      "redacted": "Geschwärzte Kopie"
-    },
-    "finding": {
-      "awaiting_report": "Warten auf Originalbericht",
-      "finding_confirmed": "Feststellung bestätigt",
-      "still_open": "Noch offen",
-      "inconclusive": "Nicht eindeutig",
-      "resolved": "Gelöst"
-    },
     "request": {
       "open": "Offen",
       "in_review": "Antwort versandbereit",
@@ -1572,9 +1533,6 @@
     "sample": {
       "held": "Nachweis vorhanden",
       "outstanding": "Nachweis ausstehend"
-    },
-    "prowler_verdict": {
-      "excepted": "Ausgenommen"
     }
   },
   "notSpecified": "keine",
@@ -1601,7 +1559,6 @@
   "searchPlaceholder": "Auditaufträge suchen",
   "compactVersion": "{{title}} · v{{version}}",
   "documentVersionShort": "{{title}} v{{version}}",
-  "countedState": "{{value}} {{label}}",
   "versionEffectiveFrom": "Version {{version}}, gültig ab",
   "basics": "Grundlagen",
   "ownershipAndSchedule": "Verantwortung und Zeitplan",
@@ -1754,5 +1711,34 @@
     "left": "Keine Onboarding-Checkliste: vor dem Anlegen ausgeschieden",
     "not_workforce": "Keine Onboarding-Checkliste: zählt nicht zur Belegschaft",
     "found_late": "Keine Onboarding-Checkliste: erst mehr als 90 Tage nach dem Eintritt geführt"
-  }
+  },
+  "startFromAnEarlierAudit": "Mit einem früheren Audit beginnen",
+  "fillsInItsScopeTeamAndRequests": "Übernimmt Umfang, Team und Anfragen dieses Audits, die Sie hier ändern können.",
+  "noEarlierAuditMatches": "Kein Audit entspricht dieser Suche",
+  "searchByTitleToSeeMoreAudits": "Suchen Sie nach dem Titel, um weitere Audits zu sehen.",
+  "earlierAuditsCouldNotBeLoaded": "Die Audits konnten nicht geladen werden",
+  "readingTheEarlierAudit": "Das frühere Audit wird gelesen",
+  "theEarlierAuditCouldNotBeRead": "Das frühere Audit konnte nicht gelesen werden, daher wurde nichts übernommen",
+  "takenOverItems": "Übernommen: {{items}}.",
+  "takenOverWithoutRecords": "Die Angaben des früheren Audits wurden übernommen.",
+  "evidenceAnswersAndApprovalsStayBehind": "Nachweise, Antworten, Genehmigungen und Freigaben bleiben beim früheren Audit.",
+  "notTakenOver": "Nicht übernommen",
+  "nameWasTakenOffTheEarlierAuditTeam": "{{name}} wurde aus dem Team des früheren Audits entfernt.",
+  "nameIsNoLongerAReviewer": "{{name}} ist in diesem Arbeitsbereich kein Prüfer mehr.",
+  "nameCanNoLongerAnswerRequests": "{{name}} kann keine Anfragen mehr beantworten, daher beginnen diese ohne Verantwortliche.",
+  "titleEndedWithTheEarlierPeriod": "{{title}} endete bis zum Ende des früheren Auditzeitraums.",
+  "otherReviewers": "Weitere Prüfer",
+  "ownerName": "Verantwortlich: {{name}}",
+  "chosenOfTotalAskedAgain": "{{chosen}} von {{total}} Anfragen werden offen und ohne die früheren Antworten erneut gestellt.",
+  "chooseRequests": "Anfragen auswählen",
+  "hideRequests": "Anfragen ausblenden",
+  "startNextAudit": "Nächstes Audit auf dieser Grundlage beginnen",
+  "noEarlierAudits": "Es gibt keine früheren Audits",
+  "keptAsYouEnteredFields": "Wie von Ihnen eingegeben beibehalten: {{fields}}.",
+  "theAuditTeamSeesTheseOnceYouRelease": "Sobald Sie das Audit freigeben, sieht das Auditteam diese Anfragen, und die Zuständigen erhalten sie unter „Meine Aufgaben“. Sie können sie schon zuweisen und die Antworten vorbereiten.",
+  "keptControls": "Maßnahmen",
+  "chooseWhoLeadsTheAuditTeam": "Wählen Sie, wer das Auditteam leitet.",
+  "theEarlierLeadIsNotTakenOver": "Der bisherige leitende Prüfer wird nicht übernommen. Wählen Sie, wer das Auditteam leitet.",
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "Das neue Auditteam liest die Texte unverändert. Lassen Sie weg, was es nicht sehen soll.",
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Ein Prüfer, ein ausgewählter Datensatz oder eine Anfrage des früheren Audits ist nicht mehr verfügbar. Wählen Sie das frühere Audit erneut aus."
 }

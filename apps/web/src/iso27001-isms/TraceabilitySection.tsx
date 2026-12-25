@@ -42,6 +42,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DueText } from "../ui/status/DueText";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { traceGapLabel } from "./labels";
@@ -213,12 +214,12 @@ export default function TraceabilitySection({
     {
       key: "policies",
       header: t("policies"),
-      width: pixel(88),
+      width: pixel(112),
       renderCell: (row) => {
         const count = totalInForcePolicies(row);
         return (
           <Text hasTabularNumbers color={count === 0 ? "secondary" : undefined}>
-            {count === 0 ? "—" : t("policy", { count: count, total: formatCount(count) })}
+            {t("policy", { count: count, total: formatCount(count) })}
           </Text>
         );
       },
@@ -258,7 +259,7 @@ export default function TraceabilitySection({
         ) : (
           <TightStack>
             {row.traceGaps.map((code) => (
-              <Text key={code}>{traceGapLabel(code)}</Text>
+              <StatusMark key={code} form="attention" label={traceGapLabel(code)} />
             ))}
           </TightStack>
         )
@@ -301,9 +302,7 @@ export default function TraceabilitySection({
             body={row.traceGaps.length > 0 ? (
               <TightStack>
                 {row.traceGaps.map((code) => (
-                  <Text key={code} type="supporting" color="secondary">
-                    {traceGapLabel(code)}
-                  </Text>
+                  <StatusMark key={code} form="attention" label={traceGapLabel(code)} size="supporting" />
                 ))}
               </TightStack>
             ) : undefined}
@@ -428,7 +427,7 @@ export default function TraceabilitySection({
                   ) : (
                     <TightStack>
                       {activeRow.traceGaps.map((code) => (
-                        <Text key={code}>{traceGapLabel(code)}</Text>
+                        <StatusMark key={code} form="attention" label={traceGapLabel(code)} />
                       ))}
                     </TightStack>
                   )}

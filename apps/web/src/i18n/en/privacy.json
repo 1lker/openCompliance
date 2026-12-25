@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "Counts from your own records. It organizes evidence and does not decide whether you comply with the law.",
     "empty": "Nothing recorded",
-    "requirements": "Requirements",
-    "requirementsMet": "Requirements met",
-    "requirementsLink": "Requirements, {{met}} of {{total}} met",
-    "noRequirement": "No requirement applies",
     "records": "Records of processing",
     "article30": "Article 30 not addressed",
     "noRecords": "Records of processing, nothing recorded",
@@ -252,6 +248,7 @@
     "recordsLink_one": "Records of processing, {{total}} activity",
     "recordsLink_other": "Records of processing, {{total}} activities",
     "retention": "Retention",
+    "recordsAndRetention": "Records of processing and retention",
     "noRetention": "Retention, nothing recorded",
     "withoutPeriod": "{{total}} without a period",
     "noRequestPeriod": "Closed requests: no period set",
@@ -1497,6 +1494,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Keep the summary to {{value}} characters or fewer.",
     "referenceLimit": "Keep the pseudonymous reference to {{value}} characters or fewer.",
+    "referenceCharacters": "Use only the letters A to Z, numbers, hyphens and underscores in the pseudonymous reference.",
     "methodLimit": "Keep the verification method to {{value}} characters or fewer.",
     "nameLimit": "Keep the full name to {{value}} characters or fewer.",
     "emailLimit": "Keep the contact email to {{value}} characters or fewer.",
@@ -2194,6 +2192,19 @@
           "description": "Malicious software installed from a download or attachment spies on or steals data."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{value}} of {{total}} safeguards has no answer.",
+      "safeguardsOpen_other": "{{value}} of {{total}} safeguards have no answer.",
+      "safeguardsDone": "Every safeguard is answered.",
+      "gaps_one": "{{value}} safeguard is partly or not implemented.",
+      "gaps_other": "{{value}} safeguards are partly or not implemented.",
+      "threatsOpen_one": "{{value}} of {{total}} threats is not rated.",
+      "threatsOpen_other": "{{value}} of {{total}} threats are not rated.",
+      "threatsDone": "Every threat is rated.",
+      "highRisks_one": "{{value}} threat is rated as a high risk.",
+      "highRisks_other": "{{value}} threats are rated as high risks.",
+      "noHighRisks": "No rated threat is a high risk."
     }
   },
   "questionnaires": {
@@ -2591,6 +2602,16 @@
     },
     "updated": "Updated",
     "answeredAt": "Answered <date/>",
-    "originName": "Given to <name>{{name}}</name>"
+    "originName": "Given to <name>{{name}}</name>",
+    "opening": {
+      "late": "The answers were due on {{date}}.",
+      "toReview_one": "{{value}} answer waits for review.",
+      "toReview_other": "{{value}} answers wait for review.",
+      "unanswered_one": "{{value}} question has no answer.",
+      "unanswered_other": "{{value}} questions have no answer.",
+      "allApproved": "Every answer is approved.",
+      "notComplete": "The questionnaire is not marked complete yet.",
+      "completedOn": "The questionnaire was completed on {{date}}."
+    }
   }
 }

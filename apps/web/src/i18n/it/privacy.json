@@ -239,10 +239,6 @@
   "gdpr": {
     "overview": "Conteggi basati sui record dell’organizzazione. Il riepilogo organizza le evidenze senza determinare la conformità alla legge.",
     "empty": "Nessun dato registrato",
-    "requirements": "Requisiti",
-    "requirementsMet": "Requisiti soddisfatti",
-    "requirementsLink": "Requisiti soddisfatti, {{met}} su {{total}}",
-    "noRequirement": "Nessun requisito applicabile",
     "records": "Registro delle attività di trattamento",
     "article30": "Articolo 30 non trattato",
     "noRecords": "Registro delle attività di trattamento, nessun dato registrato",
@@ -256,6 +252,7 @@
     "recordsLink_many": "Registro delle attività di trattamento, {{total}} attività",
     "recordsLink_other": "Registro delle attività di trattamento, {{total}} attività",
     "retention": "Conservazione",
+    "recordsAndRetention": "Registro delle attività di trattamento e conservazione",
     "noRetention": "Conservazione, nessun dato registrato",
     "withoutPeriod": "{{total}} senza periodo",
     "noRequestPeriod": "Richieste chiuse, periodo non impostato",
@@ -1531,6 +1528,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Usare al massimo {{value}} caratteri per la sintesi.",
     "referenceLimit": "Usare al massimo {{value}} caratteri per il riferimento pseudonimo.",
+    "referenceCharacters": "Usare solo le lettere dalla A alla Z senza accenti, numeri, trattini e trattini bassi nel riferimento pseudonimo.",
     "methodLimit": "Usare al massimo {{value}} caratteri per il metodo di verifica.",
     "nameLimit": "Usare al massimo {{value}} caratteri per il nome completo.",
     "emailLimit": "Usare al massimo {{value}} caratteri per l’email di contatto.",
@@ -2241,6 +2239,23 @@
           "description": "Un software dannoso installato tramite un download o un allegato sorveglia o sottrae dati."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{value}} misura di protezione su {{total}} è senza risposta.",
+      "safeguardsOpen_other": "{{value}} misure di protezione su {{total}} sono senza risposta.",
+      "safeguardsOpen_many": "{{value}} misure di protezione su {{total}} sono senza risposta.",
+      "safeguardsDone": "Ogni misura di protezione ha una risposta.",
+      "gaps_one": "{{value}} misura di protezione è attuata in parte o non attuata.",
+      "gaps_other": "{{value}} misure di protezione sono attuate in parte o non attuate.",
+      "gaps_many": "{{value}} misure di protezione sono attuate in parte o non attuate.",
+      "threatsOpen_one": "{{value}} minaccia su {{total}} non è valutata.",
+      "threatsOpen_other": "{{value}} minacce su {{total}} non sono valutate.",
+      "threatsOpen_many": "{{value}} minacce su {{total}} non sono valutate.",
+      "threatsDone": "Ogni minaccia è valutata.",
+      "highRisks_one": "{{value}} minaccia è valutata come rischio alto.",
+      "highRisks_other": "{{value}} minacce sono valutate come rischi alti.",
+      "highRisks_many": "{{value}} minacce sono valutate come rischi alti.",
+      "noHighRisks": "Nessuna minaccia valutata è un rischio alto."
     }
   },
   "questionnaires": {
@@ -2647,6 +2662,18 @@
     },
     "updated": "Aggiornata",
     "answeredAt": "Risposta del <date/>",
-    "originName": "Data a <name>{{name}}</name>"
+    "originName": "Data a <name>{{name}}</name>",
+    "opening": {
+      "late": "Le risposte erano attese per il {{date}}.",
+      "toReview_one": "{{value}} risposta è da riesaminare.",
+      "toReview_other": "{{value}} risposte sono da riesaminare.",
+      "toReview_many": "{{value}} risposte sono da riesaminare.",
+      "unanswered_one": "{{value}} domanda è senza risposta.",
+      "unanswered_other": "{{value}} domande sono senza risposta.",
+      "unanswered_many": "{{value}} domande sono senza risposta.",
+      "allApproved": "Ogni risposta è approvata.",
+      "notComplete": "Il questionario non è ancora segnato come completato.",
+      "completedOn": "Il questionario è stato completato il {{date}}."
+    }
   }
 }

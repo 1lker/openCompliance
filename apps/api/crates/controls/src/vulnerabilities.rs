@@ -29,6 +29,7 @@ use crate::{
 pub mod bulk;
 pub mod closure;
 pub mod constants;
+pub mod export;
 pub mod import;
 pub mod policy;
 pub mod store;
@@ -88,8 +89,22 @@ pub async fn list(
 ) -> Result<Json<VulnerabilityPage>, AppError> {
     let (mut tx, member, reader) = vulnerability_reader(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let filters = query.normalize()?;
     let due_soon = due_soon_days(window);
+    let page = read_page(&mut tx, member, reader, query, due_soon, PAGE_SIZE).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(page))
+}
+
+/// The list under `query`, `page_size` vulnerabilities at a time, as `reader` may see it.
+async fn read_page(
+    tx: &mut PgConnection,
+    member: Member,
+    reader: Reader,
+    query: VulnerabilityListQuery,
+    due_soon: Option<i32>,
+    page_size: usize,
+) -> Result<VulnerabilityPage, AppError> {
+    let filters = query.normalize()?;
     let fields = vulnerability_fields("$13", reader, "$2");
     let timeliness = timeliness_sql("$13");
     let visible = reader.visible_sql("$2");
@@ -132,19 +147,19 @@ pub async fn list(
     .bind(filters.found_from)
     .bind(filters.found_to)
     .bind(due_soon)
-    .bind((PAGE_SIZE + 1) as i64)
+    .bind((page_size + 1) as i64)
     .bind(filters.offset)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
 
-    let mut vulnerabilities = Vec::with_capacity(rows.len().min(PAGE_SIZE));
+    let mut vulnerabilities = Vec::with_capacity(rows.len());
     for row in rows {
         vulnerabilities.push(row.into_vulnerability(reader)?);
     }
-    let has_more = vulnerabilities.len() > PAGE_SIZE;
+    let has_more = vulnerabilities.len() > page_size;
     if has_more {
-        vulnerabilities.truncate(PAGE_SIZE);
+        vulnerabilities.truncate(page_size);
     }
     let next_before = (has_more && filters.sort == VulnerabilitySort::Newest)
         .then(|| vulnerabilities.last().map(|item| item.id.clone()))
@@ -177,17 +192,16 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
 
-    tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut vulnerabilities);
     names_as_seen_by(&member, &mut vulnerabilities);
 
-    Ok(Json(VulnerabilityPage {
+    Ok(VulnerabilityPage {
         access: member,
         vulnerabilities,
         next_before,
         has_more,
         summary,
-    }))
+    })
 }
 
 #[utoipa::path(
