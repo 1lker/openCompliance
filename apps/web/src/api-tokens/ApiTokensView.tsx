@@ -553,13 +553,12 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
                 />
               ) : (
                 <>
-                  <EmptyState
-                    isCompact
-                    title={isPaged ? t("noPageMatches") : t("noAPITokensMatch")}
-                    description={t("searchHint")}
+                  <OcEmptyState variant="no-results"
                     headingLevel={2}
-                    actions={<Button label={t("clearSearch")} variant="secondary" onClick={search.clear} />}
-                  />
+                    hint={t("searchHint")}
+                    action={<Button label={t("clearSearch")} variant="secondary" onClick={search.clear} />}>
+                    {isPaged ? t("noPageMatches") : t("noAPITokensMatch")}
+                  </OcEmptyState>
                   {pagination}
                 </>
               )}

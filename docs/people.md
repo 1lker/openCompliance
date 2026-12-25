@@ -41,10 +41,13 @@ A departure comes from your source of people, or from **Mark left** in the menu 
 
 - each connected system with a leaver check. A complete run that finds no active account proves the removal;
 - each system you track by hand, and each shared account whose password must change. A program manager other than the leaver confirms it, with the day and, where required, a reference;
+- each recorded vendor you put on this person's list;
 - the checklist items you added, such as a returned laptop;
 - the service accounts the person answered for, until each is revoked, expires or is handed to someone else.
 
 **Confirm removals** in the leaver's side panel confirms several systems at once, with one day and one reference. Choose the systems in the form; none is chosen for you. Each keeps its own confirmation, so a wrong one is withdrawn alone. To attach a file as proof, confirm that system from its own menu.
+
+**Add vendors** in the same panel offers the vendors from your register that the list does not name yet, so you need not type them again. Choose those where this person had an account. Each joins this person's list only and is confirmed like a system you track by hand. A vendor whose connector already checks leavers is not offered, nor one that ended before the person's last day. **Take off this list** in a vendor's menu removes one added by mistake; withdraw its confirmation first.
 
 **Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late. When a system's leaver test runs for the first time, after a new connection or an update that adds the test, the system appears on every departure recorded before, also one that read **Nothing to check**. It counts as late when that first run comes after the deadline, and as overdue until a complete run finds no active account or you confirm the removal. The one exception: a departure that was already finished stays as it was while that first run and every later one that names the person find the account closed. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing to check**, never as removed on time.
 

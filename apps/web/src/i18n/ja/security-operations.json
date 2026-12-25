@@ -1340,7 +1340,37 @@
       "closedLate": "期限後に終了しました。",
       "stepFixDue": "修正期限"
     },
-    "noReferences": "この脆弱性の参考資料は記録されていません。"
+    "noReferences": "この脆弱性の参考資料は記録されていません。",
+    "historyText": {
+      "recorded_one": "重大度：{{severity}}。検出日は{{found}}、期限は{{number}}日後の{{due}}です。",
+      "recorded_other": "重大度：{{severity}}。検出日は{{found}}、期限は{{number}}日後の{{due}}です。",
+      "imported_one": "「{{file}}」の{{row}}行目、インポート{{batch}}。期限は検出から{{number}}日後の{{due}}です。",
+      "imported_other": "「{{file}}」の{{row}}行目、インポート{{batch}}。期限は検出から{{number}}日後の{{due}}です。",
+      "importUpdated": "「{{file}}」、インポート{{batch}}。期限は変わっていません。",
+      "status": "ステータス：{{status}}。",
+      "owner": "責任者が変わりました。",
+      "fixedLate": "期限後に修正されました。期限は{{due}}でした。",
+      "fixedOnTime": "期限内に修正されました。期限は{{due}}でした。",
+      "reason": "理由：{{reason}}",
+      "acceptedThrough": "{{date}}まで受容します。",
+      "proposalRejected": "提案は却下されました。",
+      "acceptanceExpired": "受容の期限は{{date}}でした。脆弱性は再びオープンです。",
+      "waitsForSecond": "別の担当者による確認が必要です。",
+      "confirmedBySecond": "別の担当者が確認しました。",
+      "engagement": "監査：{{title}}",
+      "unnamedEngagement": "監査の名前は記録されていません。",
+      "closedByScan": "完全スキャン「{{scanner}}」（インポート{{batch}}）で報告されなくなりました。{{timeliness}}。",
+      "notReported": "完全スキャン「{{scanner}}」（インポート{{batch}}）では報告されませんでした。",
+      "scanImported_one": "「{{scanner}}」、インポート{{batch}}。期限は検出から{{number}}日後の{{due}}です。",
+      "scanImported_other": "「{{scanner}}」、インポート{{batch}}。期限は検出から{{number}}日後の{{due}}です。",
+      "ratedDifferently": "「{{scanner}}」による現在の重大度：{{rated}}。記録された重大度は{{recorded}}のままです。",
+      "foundAgain": "修正済みとした後、{{scanner}}のスキャンで再び検出されました（インポート{{batch}}）。期限は変わっていません。",
+      "proposedThrough": "{{date}}までの受容を提案しています。",
+      "ignoredStillOpen": "{{scanner}}では無視されています。ここでは、受容されるか誤検出とされるまでオープンのままです。",
+      "ignoredDecisionStays": "{{scanner}}では無視されています。ここに記録された判断はそのままです。",
+      "unignored": "{{scanner}}で無視されなくなりました。",
+      "ignoreId": "無視ID：{{id}}"
+    }
   },
   "changes": {
     "hoursRule": "時間は1以上の整数で入力してください。",

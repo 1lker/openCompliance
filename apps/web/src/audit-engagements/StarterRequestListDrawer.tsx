@@ -14,12 +14,13 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { ContentStack, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { AuditRequestReadinessText } from "./AuditStatus";
+import { AuditRequestReadinessText } from "../ui/status/AuditRequestReadinessText";
 import { auditEngagementKeys } from "./queries";
 import {
   importRequests,
   listStarterLists,
   readStarterList,
+  type AuditRequestListSummary,
   type ReadyRequest,
 } from "./requestsTransport";
 import type { AuditEngagement } from "./types";
@@ -60,6 +61,18 @@ function countsFacts(requests: readonly ReadyRequest[]) {
   });
 }
 
+/** The ISO/IEC 27001 pack's framework: the list for every audit of that type, whichever pack it is tied to. */
+const ISO_27001_FRAMEWORK = "iso-iec-27001";
+
+/** The list to open on: the one for the engagement's framework, else for its audit type, else the first. */
+function suggestedList(lists: readonly AuditRequestListSummary[] | undefined, engagement: AuditEngagement) {
+  const listFor = (framework: string | undefined) =>
+    lists?.find((list) => framework !== undefined && list.frameworks.includes(framework));
+  return listFor(engagement.frameworkPack?.framework)
+    ?? listFor(engagement.assuranceType?.startsWith("iso27001_") ? ISO_27001_FRAMEWORK : undefined)
+    ?? lists?.[0];
+}
+
 /**
  * Add requests an auditor commonly makes, from a list this build ships, to the engagement before the audit team
  * sends theirs. Each request shows how ready the workspace's evidence is to answer it.
@@ -80,7 +93,7 @@ export function StarterRequestListDrawer({ access, engagement, existingKeys, isO
     queryFn: ({ signal }) => listStarterLists(withRequestTimeout(signal)),
   });
   const [listId, setListId] = useState<string | null>(null);
-  const chosenId = listId ?? lists.data?.[0]?.id ?? null;
+  const chosenId = listId ?? suggestedList(lists.data, engagement)?.id ?? null;
   const list = useQuery({
     queryKey: auditEngagementKeys.starterList(access, chosenId ?? ""),
     queryFn: ({ signal }) => readStarterList(chosenId ?? "", withRequestTimeout(signal)),

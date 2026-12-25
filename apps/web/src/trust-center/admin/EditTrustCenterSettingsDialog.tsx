@@ -104,6 +104,7 @@ function validateSummary(value: string): string | undefined {
  */
 export default function EditTrustCenterSettingsDialog({
   overview,
+  suggestedTitle,
   busy,
   error,
   returnFocusFallbackRef,
@@ -112,6 +113,8 @@ export default function EditTrustCenterSettingsDialog({
 }: {
   /** The Trust Center as it was when the form opened. */
   overview: TrustCenterOverview;
+  /** A heading to offer in place of the saved one: nothing is saved until the person saves the form. */
+  suggestedTitle?: string;
   busy: boolean;
   error: string;
   returnFocusFallbackRef?: RefObject<HTMLElement | null>;
@@ -120,7 +123,7 @@ export default function EditTrustCenterSettingsDialog({
 }) {
   const { t } = useTranslation("trust-center");
   const { settings } = overview;
-  const [title, setTitle] = useState(settings.title);
+  const [title, setTitle] = useState(suggestedTitle ?? settings.title);
   const [summary, setSummary] = useState(settings.summary ?? "");
   const [accent, setAccent] = useState<string>(settings.brandAccent ?? NEUTRAL);
   const [design, setDesign] = useState<PageDesign>(settings.design);

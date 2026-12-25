@@ -10,6 +10,7 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use open_compliance_parsers::register_csv::{self, Column, FileProblem};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -42,6 +43,24 @@ const CSV_HEADER: [&str; 5] = [
     "review_interval",
     "requirements",
 ];
+
+/// [`CSV_HEADER`] for a file whose header puts the columns in another order. Only the requirement
+/// codes may be left out.
+const COLUMNS: [Column; 5] = [
+    column(CSV_HEADER[0], true),
+    column(CSV_HEADER[1], true),
+    column(CSV_HEADER[2], true),
+    column(CSV_HEADER[3], true),
+    column(CSV_HEADER[4], false),
+];
+
+const fn column(key: &'static str, required: bool) -> Column {
+    Column {
+        key,
+        aliases: &[],
+        required,
+    }
+}
 
 /// The largest control list import request this server accepts, in bytes.
 #[derive(Clone, Copy)]
@@ -92,6 +111,8 @@ pub(crate) enum ControlListSource {
     Json { content: String },
     /// Rows of title, objective, scope, review interval and requirement codes separated by
     /// semicolons, each trimmed, so a code may hold a space; an optional header row is skipped.
+    /// A header row may also name these columns in another order and among others, as a downloaded
+    /// control register does.
     Csv { content: String },
 }
 
@@ -131,6 +152,9 @@ pub(crate) struct InvalidControlList {
     problems: Vec<PackProblem>,
 }
 
+/// Rows with the line each came from.
+type NumberedRows = Vec<(usize, ControlRow)>;
+
 impl ControlListSource {
     fn digest_input(&self) -> (&'static str, &str) {
         match self {
@@ -139,8 +163,7 @@ impl ControlListSource {
         }
     }
 
-    /// Rows with the line each came from.
-    fn rows(&self) -> Result<Vec<(usize, ControlRow)>, Vec<PackProblem>> {
+    fn rows(&self) -> Result<NumberedRows, Vec<PackProblem>> {
         match self {
             Self::Json { content } => {
                 let file: ControlListFile = serde_json::from_str(content).map_err(|error| {
@@ -165,6 +188,9 @@ impl ControlListSource {
                     .collect())
             }
             Self::Csv { content } => {
+                if let Some(rows) = rows_by_header(content) {
+                    return rows;
+                }
                 let (rows, mut problems) = csv_rows(content, &CSV_HEADER);
                 let mut parsed = Vec::new();
                 for (line, fields) in rows {
@@ -192,12 +218,7 @@ impl ControlListSource {
                             objective,
                             scope,
                             review_interval: review_interval.trim().to_owned(),
-                            requirements: requirements
-                                .split(';')
-                                .map(str::trim)
-                                .filter(|code| !code.is_empty())
-                                .map(str::to_owned)
-                                .collect(),
+                            requirements: requirement_codes(&requirements),
                         },
                     ));
                 }
@@ -209,6 +230,60 @@ impl ControlListSource {
             }
         }
     }
+}
+
+fn requirement_codes(cell: &str) -> Vec<String> {
+    cell.split(';')
+        .map(str::trim)
+        .filter(|code| !code.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The rows of a file whose header names the columns in any order and among others, or between
+/// semicolons, such as a downloaded control register. `None` when the first row is no such
+/// header, or is [`CSV_HEADER`] itself: the cells then stand in its order.
+fn rows_by_header(content: &str) -> Option<Result<NumberedRows, Vec<PackProblem>>> {
+    let first_line = content.trim_start_matches('\u{feff}').lines().next()?;
+    if csv_rows(first_line, &CSV_HEADER).0.is_empty() {
+        return None;
+    }
+    let malformed =
+        |line: u32| PackProblem::new(ProblemCode::MalformedRow, usize::try_from(line).ok(), None);
+    let table = match register_csv::read_up_to(content, &COLUMNS, usize::MAX) {
+        Ok(table) => table,
+        Err(FileProblem::UnclosedQuote { line } | FileProblem::MalformedQuote { line })
+            if line > 1 =>
+        {
+            return Some(Err(vec![malformed(line)]));
+        }
+        Err(_) => return None,
+    };
+    let mut problems = Vec::new();
+    let mut rows = Vec::new();
+    for row in &table.rows {
+        if row.has_extra_cells {
+            problems.push(malformed(row.line));
+            continue;
+        }
+        let cell = |key| table.cell(row, key).unwrap_or_default().to_owned();
+        let [title, objective, scope, review_interval, requirements] = CSV_HEADER.map(cell);
+        rows.push((
+            row.line as usize,
+            ControlRow {
+                title,
+                objective,
+                scope,
+                review_interval,
+                requirements: requirement_codes(&requirements),
+            },
+        ));
+    }
+    Some(if problems.is_empty() {
+        Ok(rows)
+    } else {
+        Err(problems)
+    })
 }
 
 /// A row that passed validation, with its requirement codes grouped by active pack.

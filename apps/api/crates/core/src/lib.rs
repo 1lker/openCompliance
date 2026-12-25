@@ -34,6 +34,7 @@ pub mod page_cursor;
 pub mod people;
 pub mod platform;
 pub mod read_only_cache;
+pub mod register_csv_export;
 pub mod release;
 pub mod request_id;
 pub mod route_guard;
