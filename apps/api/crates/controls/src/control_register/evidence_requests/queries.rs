@@ -396,7 +396,11 @@ pub(super) async fn tell_reviewed(
         .await
         .map_err(errors::database_unavailable)?;
     let id = request.to_string();
-    let link = notice_link(control, request);
+    // Its full record is where the managers give it to somebody else.
+    let link = match told {
+        Some(_) => notice_link(control, request),
+        None => format!("/controls?control={control}&request={request}"),
+    };
     let change = Change {
         workspace: &member.workspace_id,
         actor: Some(&member.member_id),
