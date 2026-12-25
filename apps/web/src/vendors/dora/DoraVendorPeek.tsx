@@ -28,7 +28,7 @@ export function DoraVendorPeek({ vendor, previousId, nextId, onStep, onClose, on
   const names = useGapNames();
   const block = (title: string, gaps: readonly DoraGap[]) => (
     <PeekBlock title={title}>
-      {gaps.length > 0 ? <Text wordBreak="break-word">{names(gaps)}</Text> : <Text color="secondary">{t("nothingMissing")}</Text>}
+      {gaps.length > 0 ? <Text wordBreak="break-word">{t("missing", { facts: names(gaps) })}</Text> : <Text color="secondary">{t("nothingMissing")}</Text>}
     </PeekBlock>
   );
   const lacksContractFacts = vendor.contracts.some(({ missing }) => missing.length > 0);
