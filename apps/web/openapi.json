@@ -45271,7 +45271,7 @@
         "operationId": "listMyDevices",
         "responses": {
           "200": {
-            "description": "The managed devices assigned to the signed-in member's work email",
+            "description": "The managed devices assigned to the signed-in member's work email, and what they stated about their own computer",
             "content": {
               "application/json": {
                 "schema": {
@@ -45312,6 +45312,81 @@
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/devices/mine/statement": {
+      "put": {
+        "tags": [
+          "devices::statements"
+        ],
+        "description": "States the settings of the signed-in member's own work computer and replaces what they stated before. It is the person's own word: it changes no test result.",
+        "operationId": "stateOwnComputer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StateOwnComputer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Statement recorded; it stands for 90 days"
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A member of the staff or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace does not ask this member about their computer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Statement could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
       }
     },
     "/api/document-signatures": {
@@ -69224,6 +69299,162 @@
           },
           "500": {
             "description": "Statement or export activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/device-statements": {
+      "get": {
+        "tags": [
+          "devices::statements"
+        ],
+        "operationId": "listDeviceStatements",
+        "parameters": [
+          {
+            "name": "person",
+            "in": "query",
+            "description": "Only this directory person.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page of up to 50 people.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 people with what they stated about their own computer. Nothing has verified it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceStatementPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid person or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Statements could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/device-statements/asking": {
+      "put": {
+        "tags": [
+          "devices::statements"
+        ],
+        "description": "Starts or stops asking everyone with an account here, and no computer in a connected device manager, to state their own computer's settings.",
+        "operationId": "askForDeviceStatements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskForStatements"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Saved"
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The change could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -119305,6 +119536,27 @@
           "disproportionate_effort_public_notice"
         ]
       },
+      "AskForStatements": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "asking"
+        ],
+        "properties": {
+          "asking": {
+            "type": "boolean",
+            "description": "False stops asking; what people stated stays."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "Assessment": {
         "type": "object",
         "description": "One version of an assessment with its answers and ratings, and every version's summary.",
@@ -132692,6 +132944,51 @@
         },
         "additionalProperties": false
       },
+      "ComputerStatement": {
+        "type": "object",
+        "description": "What a person last stated about their own work computer. Nothing has verified it.",
+        "required": [
+          "platform",
+          "diskEncryption",
+          "screenLock",
+          "updates",
+          "malwareProtection",
+          "statedAt",
+          "renewOn",
+          "current"
+        ],
+        "properties": {
+          "current": {
+            "type": "boolean",
+            "description": "Whether it still stands today (UTC)."
+          },
+          "diskEncryption": {
+            "$ref": "#/components/schemas/StatedSetting"
+          },
+          "malwareProtection": {
+            "$ref": "#/components/schemas/StatedSetting"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/StatedPlatform"
+          },
+          "renewOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day the statement stands."
+          },
+          "screenLock": {
+            "$ref": "#/components/schemas/StatedSetting"
+          },
+          "statedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updates": {
+            "$ref": "#/components/schemas/StatedSetting",
+            "description": "Whether updates of the operating system are installed automatically."
+          }
+        }
+      },
       "ConditionOperator": {
         "type": "string",
         "enum": [
@@ -144329,6 +144626,51 @@
           "partly_reported",
           "not_reported"
         ]
+      },
+      "DeviceStatementPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "asking",
+          "people",
+          "withoutAccount",
+          "total",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "asking": {
+            "type": "boolean",
+            "description": "Whether the workspace asks its people now."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonStatement"
+            },
+            "description": "Those with something to follow up first."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "withoutAccount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Active people who cannot be asked, because they have no account here."
+          }
+        }
       },
       "DeviceSummary": {
         "type": "object",
@@ -183578,7 +183920,8 @@
         "type": "object",
         "required": [
           "access",
-          "devices"
+          "devices",
+          "ownComputer"
         ],
         "properties": {
           "access": {
@@ -183590,6 +183933,17 @@
               "$ref": "#/components/schemas/PostureDevice"
             },
             "description": "The devices assigned to the signed-in member's work email."
+          },
+          "ownComputer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OwnComputer",
+                "description": "Their own computer as they state it; null when they are not asked and stated nothing."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -190303,6 +190657,30 @@
           }
         }
       },
+      "OwnComputer": {
+        "type": "object",
+        "description": "The signed-in member's own computer: whether they are asked about it, and what they last stated.",
+        "required": [
+          "asked",
+          "statement"
+        ],
+        "properties": {
+          "asked": {
+            "type": "boolean",
+            "description": "False once the workspace stopped asking, or a device manager reports a computer of theirs."
+          },
+          "statement": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ComputerStatement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "OwnedKind": {
         "type": "string",
         "description": "A kind of work a member owns.",
@@ -194347,6 +194725,47 @@
           "entra",
           "manual"
         ]
+      },
+      "PersonStatement": {
+        "type": "object",
+        "description": "One person with what they stated about their computer, or that they have not yet.",
+        "required": [
+          "person",
+          "asked",
+          "dueOn",
+          "overdue",
+          "statement"
+        ],
+        "properties": {
+          "asked": {
+            "type": "boolean",
+            "description": "False for somebody who stated it earlier and is no longer asked."
+          },
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day the first or the next statement is due; null when they are not asked."
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "person": {
+            "$ref": "#/components/schemas/DeviceOwner"
+          },
+          "statement": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ComputerStatement"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "PersonTask": {
         "type": "object",
@@ -225722,6 +226141,62 @@
           }
         }
       },
+      "StateOwnComputer": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "platform",
+          "diskEncryption",
+          "screenLock",
+          "updates",
+          "malwareProtection"
+        ],
+        "properties": {
+          "diskEncryption": {
+            "$ref": "#/components/schemas/StatedSetting"
+          },
+          "malwareProtection": {
+            "$ref": "#/components/schemas/StatedSetting"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "platform": {
+            "$ref": "#/components/schemas/StatedPlatform"
+          },
+          "screenLock": {
+            "$ref": "#/components/schemas/StatedSetting"
+          },
+          "updates": {
+            "$ref": "#/components/schemas/StatedSetting"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StatedPlatform": {
+        "type": "string",
+        "description": "The operating system of a computer somebody states the settings of.",
+        "enum": [
+          "macos",
+          "windows",
+          "linux",
+          "chromeos",
+          "other"
+        ]
+      },
+      "StatedSetting": {
+        "type": "string",
+        "description": "A person's answer to one setting.",
+        "enum": [
+          "yes",
+          "no",
+          "unsure"
+        ]
+      },
       "StatementApplicabilityChange": {
         "type": "object",
         "required": [
@@ -241867,7 +242342,8 @@
           "review_governance_record",
           "review_privacy_assessment",
           "approve_privacy_assessment",
-          "complete_management_review_action"
+          "complete_management_review_action",
+          "state_own_computer"
         ]
       },
       "WorkCheckAccount": {
@@ -242200,7 +242676,8 @@
           "process_review",
           "dpia_review",
           "transfer_assessment_review",
-          "management_review_action"
+          "management_review_action",
+          "device_statement"
         ]
       },
       "WorkModel": {

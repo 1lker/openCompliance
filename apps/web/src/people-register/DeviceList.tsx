@@ -39,9 +39,10 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { deviceKey, type DeviceFilter, type DeviceSetting, type DeviceSource, type PostureDevice } from "./devicesTransport";
-import { hasFirewallAndAntivirus, DeviceSettingsMark } from "./deviceSettings";
+import { hasFirewallAndAntivirus, DeviceSettingsMark, platformLabels } from "./deviceSettings";
 import { DEVICE_FILTERS } from "./listFilters";
 import { devicesPageQuery } from "./queries";
+import { StatedComputers } from "./StatedComputers";
 import { peopleHref, type PeopleRoute } from "./route";
 import { TextLink } from "../ui/layout/TextLink";
 
@@ -57,17 +58,6 @@ const STANDING_OPTIONS: { value: DeviceFilter; label: string }[] = [
   { value: "not_reported", get label() { return translate("deviceList.nothingReported"); } },
   { value: "unassigned", get label() { return translate("deviceList.noPerson"); } },
 ];
-
-const platformLabels: Record<PostureDevice["platform"], string> = {
-  get macos() { return translate("deviceList.macOS"); },
-  get windows() { return translate("deviceList.windows"); },
-  get linux() { return translate("deviceList.linux"); },
-  get ios() { return translate("deviceList.iOS"); },
-  get ipados() { return translate("deviceList.iPadOS"); },
-  get android() { return translate("deviceList.android"); },
-  get chromeos() { return translate("deviceList.chromeOS"); },
-  get other() { return translate("deviceList.otherOS"); },
-};
 
 /** The device managers that keep their devices as of the last full read when a sync is incomplete; the others list none. */
 const KEEPS_LAST_FULL_READ: readonly PostureDevice["provider"][] = ["fleet", "kandji"];
@@ -187,110 +177,113 @@ export default function DeviceList({
   }];
 
   return (
-    <ContentStack>
-      {data && data.summary.total > 0 && (
-        <CountLinks
-          aria-label={t("deviceList.devicesSummary")}
-          items={[
-            { id: "attention", label: <Text color="secondary">{t("deviceList.needsAttention")}</Text>, count: data.summary.attention, ...showStanding("attention") },
-            { id: "partly_reported", label: <Text color="secondary">{t("deviceList.partlyReported")}</Text>, count: data.summary.partlyReported, ...showStanding("partly_reported") },
-            { id: "not_reported", label: <Text color="secondary">{t("deviceList.nothingReported")}</Text>, count: data.summary.notReported, ...showStanding("not_reported") },
-            { id: "unassigned", label: <Text color="secondary">{t("deviceList.noPerson")}</Text>, count: data.summary.unassigned, ...showStanding("unassigned") },
-          ]}
-        />
-      )}
-      <FilterBar
-        committedSearch={route.q}
-        label={t("deviceList.filterDevices")}
-        count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
-      >
-        <TextInput
-          label={t("deviceList.searchDevices")}
-          isLabelHidden
-          placeholder={t("deviceList.searchDevices")}
-          type="search"
-          startIcon="search"
-          enterKeyHint="search"
-          value={searchBox.draft}
-          onChange={searchBox.onChange}
-          onKeyDown={searchBox.onKeyDown}
-        />
-        <FilterSelector
-          label={t("deviceList.standing")}
-          isLabelHidden
-          options={STANDING_OPTIONS}
-          value={route.standing}
-          defaultValue="all"
-          onChange={(value) => onNavigate({
-            standing: DEVICE_FILTERS.includes(value as DeviceFilter) ? value as DeviceFilter : "all", ...FIRST_PAGE,
-          })}
-        />
-      </FilterBar>
-
-      {incomplete.length > 0 && (
-        <Banner status="warning"
-          title={t("deviceList.syncIncomplete", { sources: labels(incomplete) })}
-          description={incompleteText(incomplete)} />
-      )}
-      {query.isError && data && (
-        <PageFailure kind="refresh" title={t("deviceList.couldNotRefreshDevices")} loadedAt={query.dataUpdatedAt || undefined}
-          isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
-      )}
-      {query.isPending ? (
-        <RegionSkeleton label={t("deviceList.loadingDevices")} rows={6} />
-      ) : query.isError && !data ? (
-        <PageFailure kind="load" title={t("deviceList.couldNotLoadDevices")} isRetrying={query.isRefetching}
-          onRetry={() => void query.refetch()} />
-      ) : devices.length === 0 ? (
-        hasFilters ? (
-          <EmptyState
-            variant="no-results"
-            action={<Button label={t("deviceList.clearFilters")} variant="secondary"
-              onClick={() => onNavigate({ q: "", standing: "all", ...FIRST_PAGE })} />}
-          >
-            {t("deviceList.noDevicesMatchTheFilters")}
-          </EmptyState>
-        ) : (
-          <EmptyState variant="first-use" hint={(
-            <Trans ns="people" i18nKey="deviceList.connectDevices"
-              components={{ connection: <TextLink href={workspaceHref("connectors")}>{null}</TextLink> }} />
-          )}>
-            {t("deviceList.emptyTitle")}
-          </EmptyState>
-        )
-      ) : (
-        <RegisterTable
-          kind="records"
-          aria-label={t("deviceList.devices")}
-          data={rows}
-          idKey="deviceKey"
-          columns={columns}
-          isOneColumnList
-          pagination={(
-            <RecordPages label={t("deviceList.devicePages")} page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
-              pageSize={data?.pageSize} itemCount={devices.length}
-              onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
-          )}
-        />
-      )}
-
-      {hasFilters && data && !query.isPlaceholderData && (
-        <FilterFooter total={data.summary.total} matching={data.total}
-          onClear={devices.length ? () => onNavigate({ q: "", standing: "all", ...FIRST_PAGE }) : undefined} />
-      )}
-      <OverlayPresence value={route.peek}>
-        {() => (
-          <DevicePeek
-            device={peeked}
-            loading={query.isPending}
-            onClose={() => open(null)}
-            onPrevious={peekIndex > 0 ? () => open(deviceKeyAt(devices, peekIndex - 1)) : undefined}
-            onNext={peekIndex >= 0 && peekIndex < devices.length - 1 ? () => open(deviceKeyAt(devices, peekIndex + 1)) : undefined}
-            hasNavigation={peekIndex >= 0 && devices.length > 1}
+    <>
+      <ContentStack>
+        {data && data.summary.total > 0 && (
+          <CountLinks
+            aria-label={t("deviceList.devicesSummary")}
+            items={[
+              { id: "attention", label: <Text color="secondary">{t("deviceList.needsAttention")}</Text>, count: data.summary.attention, ...showStanding("attention") },
+              { id: "partly_reported", label: <Text color="secondary">{t("deviceList.partlyReported")}</Text>, count: data.summary.partlyReported, ...showStanding("partly_reported") },
+              { id: "not_reported", label: <Text color="secondary">{t("deviceList.nothingReported")}</Text>, count: data.summary.notReported, ...showStanding("not_reported") },
+              { id: "unassigned", label: <Text color="secondary">{t("deviceList.noPerson")}</Text>, count: data.summary.unassigned, ...showStanding("unassigned") },
+            ]}
           />
         )}
-      </OverlayPresence>
-    </ContentStack>
+        <FilterBar
+          committedSearch={route.q}
+          label={t("deviceList.filterDevices")}
+          count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
+        >
+          <TextInput
+            label={t("deviceList.searchDevices")}
+            isLabelHidden
+            placeholder={t("deviceList.searchDevices")}
+            type="search"
+            startIcon="search"
+            enterKeyHint="search"
+            value={searchBox.draft}
+            onChange={searchBox.onChange}
+            onKeyDown={searchBox.onKeyDown}
+          />
+          <FilterSelector
+            label={t("deviceList.standing")}
+            isLabelHidden
+            options={STANDING_OPTIONS}
+            value={route.standing}
+            defaultValue="all"
+            onChange={(value) => onNavigate({
+              standing: DEVICE_FILTERS.includes(value as DeviceFilter) ? value as DeviceFilter : "all", ...FIRST_PAGE,
+            })}
+          />
+        </FilterBar>
+
+        {incomplete.length > 0 && (
+          <Banner status="warning"
+            title={t("deviceList.syncIncomplete", { sources: labels(incomplete) })}
+            description={incompleteText(incomplete)} />
+        )}
+        {query.isError && data && (
+          <PageFailure kind="refresh" title={t("deviceList.couldNotRefreshDevices")} loadedAt={query.dataUpdatedAt || undefined}
+            isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />
+        )}
+        {query.isPending ? (
+          <RegionSkeleton label={t("deviceList.loadingDevices")} rows={6} />
+        ) : query.isError && !data ? (
+          <PageFailure kind="load" title={t("deviceList.couldNotLoadDevices")} isRetrying={query.isRefetching}
+            onRetry={() => void query.refetch()} />
+        ) : devices.length === 0 ? (
+          hasFilters ? (
+            <EmptyState
+              variant="no-results"
+              action={<Button label={t("deviceList.clearFilters")} variant="secondary"
+                onClick={() => onNavigate({ q: "", standing: "all", ...FIRST_PAGE })} />}
+            >
+              {t("deviceList.noDevicesMatchTheFilters")}
+            </EmptyState>
+          ) : (
+            <EmptyState variant="first-use" hint={(
+              <Trans ns="people" i18nKey="deviceList.connectDevices"
+                components={{ connection: <TextLink href={workspaceHref("connectors")}>{null}</TextLink> }} />
+            )}>
+              {t("deviceList.emptyTitle")}
+            </EmptyState>
+          )
+        ) : (
+          <RegisterTable
+            kind="records"
+            aria-label={t("deviceList.devices")}
+            data={rows}
+            idKey="deviceKey"
+            columns={columns}
+            isOneColumnList
+            pagination={(
+              <RecordPages label={t("deviceList.devicePages")} page={route.page} hasMore={hasMore} isDisabled={query.isFetching}
+                pageSize={data?.pageSize} itemCount={devices.length}
+                onChange={(page) => onNavigate({ page, peek: null }, { settled: true })} />
+            )}
+          />
+        )}
+
+        {hasFilters && data && !query.isPlaceholderData && (
+          <FilterFooter total={data.summary.total} matching={data.total}
+            onClear={devices.length ? () => onNavigate({ q: "", standing: "all", ...FIRST_PAGE }) : undefined} />
+        )}
+        <OverlayPresence value={route.peek}>
+          {() => (
+            <DevicePeek
+              device={peeked}
+              loading={query.isPending}
+              onClose={() => open(null)}
+              onPrevious={peekIndex > 0 ? () => open(deviceKeyAt(devices, peekIndex - 1)) : undefined}
+              onNext={peekIndex >= 0 && peekIndex < devices.length - 1 ? () => open(deviceKeyAt(devices, peekIndex + 1)) : undefined}
+              hasNavigation={peekIndex >= 0 && devices.length > 1}
+            />
+          )}
+        </OverlayPresence>
+      </ContentStack>
+      {!hasFilters && route.page === 1 && <StatedComputers access={access} />}
+    </>
   );
 }
 

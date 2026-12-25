@@ -13,6 +13,7 @@ import {
   type TrainingDetail,
 } from "./transport";
 import { listSystemAccounts, type SystemAccountsQuery } from "./accountsTransport";
+import { listStatements } from "./computerStatements";
 import { listDevices, listMyDevices, type DevicesQuery } from "./devicesTransport";
 import { listSourceAccounts, readPeopleSource, type SourceAccountsQuery } from "./sourceTransport";
 import { listLeaverVendors, listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
@@ -39,6 +40,8 @@ export const peopleKeys = {
   accountsPage: (access: WorkspaceAccess, query: SystemAccountsQuery) => [...peopleKeys.all(access), "accounts", query] as const,
   devices: (access: WorkspaceAccess) => [...peopleKeys.all(access), "devices"] as const,
   devicesPage: (access: WorkspaceAccess, query: DevicesQuery) => [...peopleKeys.devices(access), query] as const,
+  statements: (access: WorkspaceAccess) => [...peopleKeys.all(access), "computer-statements"] as const,
+  statementsPage: (access: WorkspaceAccess, query: { person: string | null; page: number }) => [...peopleKeys.statements(access), query] as const,
   source: (access: WorkspaceAccess) => [...peopleKeys.all(access), "source"] as const,
   sourceAccounts: (access: WorkspaceAccess, query: SourceAccountsQuery) => [...peopleKeys.all(access), "source-accounts", query] as const,
   myDevices: (access: WorkspaceAccess) => ["my-devices", ...sessionScopeKey(access)] as const,
@@ -56,6 +59,15 @@ export function devicesPageQuery(access: WorkspaceAccess, query: DevicesQuery) {
   return queryOptions({
     queryKey: peopleKeys.devicesPage(access, query),
     queryFn: ({ signal }) => listDevices(access, query, withRequestTimeout(signal)),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** What people stated about their own computers; `person` narrows it to one. */
+export function statementsPageQuery(access: WorkspaceAccess, query: { person: string | null; page: number }) {
+  return queryOptions({
+    queryKey: peopleKeys.statementsPage(access, query),
+    queryFn: ({ signal }) => listStatements(access, query, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
   });
 }

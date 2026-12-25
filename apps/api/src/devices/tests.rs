@@ -10,7 +10,7 @@ use open_compliance_connectors::{
     connector_contract::Provider,
     device_roster::{self, Device, DevicePosture, Platform, Roster, Setting},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -24,6 +24,9 @@ use crate::{
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 const DEVICES: &str = "/api/program/devices";
 const MINE: &str = "/api/devices/mine";
+const STATE: &str = "/api/devices/mine/statement";
+const STATEMENTS: &str = "/api/program/device-statements";
+const ASK: &str = "/api/program/device-statements/asking";
 
 struct Fixture {
     pool: PgPool,
@@ -168,6 +171,26 @@ impl Fixture {
         )
     }
 
+    async fn put(&self, path: &str, member: &str, cookie: &str, mut body: Value) -> StatusCode {
+        body["workspaceId"] = json!(self.workspace);
+        body["memberId"] = json!(member);
+        self.app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(Method::PUT)
+                    .uri(path)
+                    .header(header::COOKIE, cookie)
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+    }
+
     async fn record(
         &self,
         provider: Provider,
@@ -250,6 +273,105 @@ async fn a_participant_reads_only_their_own_devices() {
     let (status, refused) = fixture.get(DEVICES, &fixture.lee).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
     assert_eq!(refused, serde_json::json!({ "error": "role_not_allowed" }));
+
+    // What people state about their own computer: only once asked, never beside a managed computer,
+    // read by the person and program management alone, and never as a device or a met check.
+    let (summary, stated) = (
+        fixture.get(DEVICES, &fixture.priya).await.1["summary"].clone(),
+        json!({
+            "platform": "macos", "diskEncryption": "yes", "screenLock": "yes",
+            "updates": "unsure", "malwareProtection": "no",
+        }),
+    );
+    let state = |member: &'static str, cookie: String| {
+        let (fixture, stated) = (&fixture, stated.clone());
+        async move { fixture.put(STATE, member, &cookie, stated).await }
+    };
+    fixture
+        .record(
+            Provider::Kandji,
+            Utc::now(),
+            &[("sam-mac", Some("sam@example.com"), Some(true))],
+        )
+        .await;
+    assert_eq!(
+        state("lee", fixture.lee.clone()).await,
+        StatusCode::NOT_FOUND
+    );
+    let asking = json!({ "asking": true });
+    assert_eq!(
+        fixture.put(ASK, "lee", &fixture.lee, asking.clone()).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        fixture.put(ASK, "priya", &fixture.priya, asking).await,
+        StatusCode::NO_CONTENT
+    );
+    let work = |cookie: String| {
+        let fixture = &fixture;
+        async move {
+            let (status, work) = fixture.get("/api/my-work", &cookie).await;
+            assert_eq!(status, StatusCode::OK, "{work}");
+            work.to_string().contains("\"kind\":\"device_statement\"")
+        }
+    };
+    assert!(work(fixture.lee.clone()).await);
+    assert!(!work(fixture.sam.clone()).await);
+    assert_eq!(
+        state("lee", fixture.lee.clone()).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(!work(fixture.lee.clone()).await);
+    assert_eq!(
+        state("sam", fixture.sam.clone()).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        state("rita", fixture.rita.clone()).await,
+        StatusCode::FORBIDDEN
+    );
+    let (_, mine) = fixture.get(MINE, &fixture.lee).await;
+    assert_eq!(mine["devices"], json!([]));
+    assert_eq!(
+        mine["ownComputer"]["statement"]["malwareProtection"], "no",
+        "{mine}"
+    );
+    for cookie in [&fixture.lee, &fixture.rita] {
+        assert_eq!(
+            fixture.get(STATEMENTS, cookie).await.0,
+            StatusCode::FORBIDDEN
+        );
+    }
+    let (_, all) = fixture.get(STATEMENTS, &fixture.priya).await;
+    let listed: Vec<_> = all["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            (
+                entry["person"]["displayName"].as_str().unwrap(),
+                entry["statement"].is_null(),
+            )
+        })
+        .collect();
+    assert_eq!(listed, [("Lee Park", false), ("Priya Shah", true)], "{all}");
+    assert_eq!(
+        fixture.get(DEVICES, &fixture.priya).await.1["summary"]["meets"],
+        summary["meets"]
+    );
+    // A statement that is over is asked for again, and reads as late.
+    sqlx::query(
+        "UPDATE device_statements SET stated_at = now() - interval '91 days', renew_on = current_date - 1
+         WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    assert!(work(fixture.lee.clone()).await);
+    let (_, all) = fixture.get(STATEMENTS, &fixture.priya).await;
+    assert_eq!(all["people"][0]["overdue"], true, "{all}");
+    assert_eq!(all["people"][0]["statement"]["current"], false, "{all}");
 }
 
 #[tokio::test]
@@ -323,6 +445,16 @@ async fn another_workspaces_devices_and_a_disconnected_source_are_not_listed() {
     assert_eq!(status, StatusCode::OK, "{page}");
     assert_eq!(page["devices"], serde_json::json!([]));
     assert_eq!(page["sources"], serde_json::json!([]));
+    // Another workspace that asks its people asks nobody here.
+    let asked = other
+        .put(ASK, "priya", &other.priya, json!({ "asking": true }))
+        .await;
+    assert_eq!(asked, StatusCode::NO_CONTENT);
+    let (_, here) = fixture.get(STATEMENTS, &fixture.priya).await;
+    assert_eq!(
+        (&here["asking"], &here["people"]),
+        (&json!(false), &json!([]))
+    );
     let (_, mine) = fixture.get(MINE, &fixture.sam).await;
     assert_eq!(mine["devices"], serde_json::json!([]));
 }

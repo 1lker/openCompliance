@@ -13,7 +13,8 @@ import { deviceName, osText } from "./DeviceList";
 import { DeviceSettingsMark } from "./deviceSettings";
 import { deviceKey } from "./devicesTransport";
 import { PeopleStatus } from "./PeopleStatus";
-import { devicesPageQuery, personTrainingRecordsQuery } from "./queries";
+import { StatementDue, StatementFacts, StatementMark } from "./StatedComputers";
+import { devicesPageQuery, statementsPageQuery, personTrainingRecordsQuery } from "./queries";
 import { peopleHref } from "./route";
 import type { RegisterPerson } from "./transport";
 
@@ -94,6 +95,27 @@ export function PersonTrainingRecords({ isPage = false, access, personId, hasEma
       {unfinished.length > 0 && hasEmail && !data.sharedEmail && (
         <Text color="secondary">{t("peopleList.trainingRecordsIncomplete", { source: unfinished.join(", ") })}</Text>
       )}
+    </PersonBlock>
+  );
+}
+
+/** What the person states about their own computer, under their managed devices and never among them; nothing when they are not asked. */
+export function PersonComputerStatement({ isPage = false, access, personId }: { isPage?: boolean; access: WorkspaceAccess; personId: string }) {
+  const { t } = useTranslation("people");
+  const query = useQuery(statementsPageQuery(access, { person: personId, page: 1 }));
+  const entry = query.data?.people[0];
+  if (!entry && !(isPage && query.isError)) return null;
+  return (
+    <PersonBlock isPage={isPage} title={t("ownComputer.personTitle")}>
+      {entry ? (
+        <RowSummary
+          wrapFacts
+          title={t("ownComputer.computer")}
+          status={<StatementMark entry={entry} />}
+          meta={<StatementFacts entry={entry} />}
+          date={<StatementDue entry={entry} />}
+        />
+      ) : <PageFailure kind="load" title={t("ownComputer.couldNotLoad")} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
     </PersonBlock>
   );
 }

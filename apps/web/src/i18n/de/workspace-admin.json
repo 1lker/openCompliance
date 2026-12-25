@@ -1796,6 +1796,7 @@
       "policy_acknowledgements_overdue": "Überfällige Bestätigungen",
       "policy_acknowledgement_renewal": "Erneute Bestätigung",
       "training": "Schulung",
+      "device_statement": "Gerät",
       "mention": "Erwähnung",
       "ad_hoc_task": "Aufgabe",
       "offboarding_overdue": "Überfälliges Offboarding",
@@ -1841,6 +1842,7 @@
     "step": {
       "acknowledge_policy": "Lesen und bestätigen",
       "complete_training": "Schulung abschließen",
+      "state_own_computer": "Beantworten",
       "complete_task": "Aufgabe abschließen",
       "upload_evidence": "Nachweis hochladen",
       "record_report": "Originalbericht erfassen",
@@ -1859,6 +1861,7 @@
       "send_reminders": "Erinnerungen senden",
       "review_access": "Zugriff prüfen"
     },
+    "stateComputer": "Einstellungen Ihres Computers angeben",
     "scheduled": {
       "management_review": "Geplante Managementbewertung",
       "internal_audit": "Geplantes internes Audit"

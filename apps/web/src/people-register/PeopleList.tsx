@@ -40,7 +40,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
-import { contactLine, PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
+import { contactLine, PersonComputerStatement, PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
 import { peopleKeys, peoplePageQuery } from "./queries";
 import { isPeopleStatus, peopleHref, personRecordHref, type PeopleRoute } from "./route";
 import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
@@ -424,6 +424,7 @@ function PersonPeek({
             </PeekBlock>
           )}
           {person.active && <PersonDevices access={access} personId={person.id} />}
+          {person.active && <PersonComputerStatement access={access} personId={person.id} />}
           {person.groups.length > 0 && (
             <PeekBlock title={t("peopleList.groups")}>
               <Text>{person.groups.map((group) => group.name).join(", ")}</Text>

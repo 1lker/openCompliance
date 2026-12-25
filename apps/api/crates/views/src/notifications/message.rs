@@ -911,9 +911,8 @@ impl Message {
                     body.push_str(&format!("{}\n\n", words.work));
                     for line in lines {
                         // A failed check is listed under its test's title.
-                        let title = test_title_search::translated(&line.title, language);
-                        let title = title.as_deref().unwrap_or(&line.title);
-                        let mut text = words.due_line(title, line.due_on, line.overdue);
+                        let title = words.work_title(&line.title, language);
+                        let mut text = words.due_line(&title, line.due_on, line.overdue);
                         if line.source_gone {
                             text = format!("{} {}", words.sentence(&text), words.source_gone);
                         }
@@ -1042,8 +1041,7 @@ impl Message {
                     let detail = words.due_detail(line.due_on, line.overdue);
                     Row {
                         icon: line.icon,
-                        title: test_title_search::translated(&line.title, language)
-                            .unwrap_or_else(|| line.title.clone()),
+                        title: words.work_title(&line.title, language),
                         detail: Some(if line.source_gone {
                             format!("{} {}", words.sentence(&detail), words.source_gone)
                         } else {

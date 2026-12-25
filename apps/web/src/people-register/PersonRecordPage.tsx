@@ -37,7 +37,7 @@ import NewHireChecklist from "./NewHireChecklist";
 import { PeopleStatus } from "./PeopleStatus";
 import { PersonActionDialogs, personActionItems, type PersonAction } from "./PersonActions";
 import { roleLabels, sourceLabels } from "./personLabels";
-import { PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
+import { PersonComputerStatement, PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
 import { awaitsRemoval, isRemovedButListed, isOpenAccount, knownAccounts, personSentence, type KnownAccount } from "./personSentence";
 import { newHirePeekQuery, personRecordQuery } from "./queries";
 import { peopleHref } from "./route";
@@ -394,6 +394,7 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
             <Accounts record={record} />
           </OutcomeSection>
           <PersonDevices isPage access={access} personId={person.id} />
+          <PersonComputerStatement isPage access={access} personId={person.id} />
         </OutcomeBody>
       </ContentStack>
     </Page>
