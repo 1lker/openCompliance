@@ -1788,5 +1788,20 @@
   "chooseWhoLeadsTheAuditTeam": "Scegliere chi guida il gruppo di audit.",
   "theEarlierLeadIsNotTakenOver": "Il revisore principale precedente non viene ripreso. Scegliere chi guida il gruppo di audit.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "Il nuovo gruppo di audit legge i testi così come sono. Escludere ciò che non deve vedere.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un revisore, un record selezionato o una richiesta dell’audit precedente non è più disponibile. Scegliere di nuovo l’audit precedente."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un revisore, un record selezionato o una richiesta dell’audit precedente non è più disponibile. Scegliere di nuovo l’audit precedente.",
+  "policyExceptions": {
+    "title": "Eccezioni",
+    "none": "Nessuna eccezione a questa policy era in vigore durante il periodo di audit.",
+    "person": "Una persona",
+    "thing": "Un team, sistema o dispositivo",
+    "withheld": "Il nome e le motivazioni non sono mostrati perché questo incarico condivide solo copie oscurate.",
+    "until": "Fino al <date/>",
+    "policyRetired": "Politica ritirata",
+    "ended": "Terminata in anticipo",
+    "proposed": "Proposta",
+    "approved": "Approvata",
+    "count_one": "{{value}} eccezione",
+    "count_other": "{{value}} eccezioni",
+    "count_many": "{{value}} eccezioni"
+  }
 }

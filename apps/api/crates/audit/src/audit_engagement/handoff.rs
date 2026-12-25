@@ -41,6 +41,7 @@ use crate::{
         applicability_statements::export::ApplicabilityStatementExport,
         iso27001_soa::Iso27001SoaExport,
         policies::{
+            exceptions::audited::AuditedPolicyException,
             pictures::{self, Picture},
             roster::{RosterCounts, render_csv, render_json},
             second_text,
@@ -1736,6 +1737,68 @@ pub async fn export(
     ))
 }
 
+/// One exception as nested list lines. What the engagement withholds reads "withheld".
+fn render_policy_exception(out: &mut String, exception: &AuditedPolicyException) {
+    let words = |text: &Option<String>| {
+        text.as_deref()
+            .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "))
+            .unwrap_or_else(|| "withheld".to_owned())
+    };
+    let kind = if exception.exempts_person {
+        "person"
+    } else {
+        "team, system or device"
+    };
+    let _ = writeln!(
+        out,
+        "  - Exception {}: {} ({kind})",
+        exception.id,
+        words(&exception.exempt)
+    );
+    let _ = writeln!(out, "    - Reason: {}", words(&exception.reason));
+    let _ = writeln!(
+        out,
+        "    - Proposed by: {} at {}",
+        exception.proposed_by.name_or_id(),
+        exception.proposed_at.to_rfc3339()
+    );
+    let _ = writeln!(
+        out,
+        "    - Approved by: {} at {}{}",
+        exception.approved_by.name_or_id(),
+        exception.approved_at.to_rfc3339(),
+        if exception.single_operator {
+            ", without an independent approver"
+        } else {
+            ""
+        }
+    );
+    let _ = writeln!(
+        out,
+        "    - Approval rationale: {}",
+        words(&exception.approval_reason)
+    );
+    let _ = writeln!(out, "    - Last day: {}", exception.expires_on);
+    let _ = writeln!(
+        out,
+        "    - In force until: {}{}",
+        exception.in_force_until,
+        if exception.ended_by_retirement() {
+            ", when the policy was retired"
+        } else {
+            ""
+        }
+    );
+    if let Some(end) = &exception.end {
+        let _ = writeln!(
+            out,
+            "    - Ended early by: {} at {}",
+            end.ended_by.name_or_id(),
+            end.ended_at.to_rfc3339()
+        );
+    }
+}
+
 /// A policy as a package holds it.
 pub(crate) struct PolicyFiles {
     pub(crate) document: PackageArtifact,
@@ -1856,6 +1919,17 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> String {
             "- Published by: {publisher} ({publisher_id}) at {}",
             published_at.to_rfc3339()
         );
+    }
+    // An evidence archive belongs to no audit and does not read the exceptions, so it says nothing of them.
+    if let Some(exceptions) = &policy.exceptions {
+        let _ = writeln!(
+            out,
+            "- Exceptions in force during the audit: {}",
+            exceptions.len()
+        );
+        for exception in exceptions {
+            render_policy_exception(&mut out, exception);
+        }
     }
     let _ = writeln!(out);
     let _ = writeln!(out, "---");

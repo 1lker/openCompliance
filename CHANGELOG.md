@@ -19,6 +19,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
   day. The policy's owner is told before that, and can renew it. It changes no test or control result
   ([Policies](docs/policies.md#record-an-exception)). Migration `0687_policy_exceptions`.
+- The auditor sees a policy's approved exceptions that were in force during the audit's period, in the audit and in its
+  package. An audit that shares redacted copies only leaves out who is exempt and why.
 - The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
   the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
   tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
