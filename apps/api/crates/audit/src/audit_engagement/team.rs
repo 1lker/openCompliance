@@ -688,7 +688,7 @@ pub async fn list_reviewers(
     params(("id" = String, Path, description = "Audit engagement ID")),
     request_body = InviteReviewer,
     responses(
-        (status = 200, description = "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; the unused code of one who has never signed in is replaced by a new one.", body = InvitedReviewer),
+        (status = 200, description = "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; their unused code is replaced by a new one when the caller made it and they have never signed in.", body = InvitedReviewer),
         (status = 400, description = "Invalid input", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
@@ -777,23 +777,27 @@ pub async fn invite(
                 oidc_subject: oidc_subject.as_deref(),
             };
             let code = if replay::is_replay(&mut tx, &member, &request_id, &request).await? {
-                // The person may hold another role by now, or have signed in: this route only
-                // hands out the first invitation of a reviewer.
+                // The first invitation of a reviewer, as long as it is the latest link they have.
                 require_reviewer_member(&mut tx, &member.workspace_id, &person.member_id).await?;
-                match CodeLifetime::for_member(&mut tx, &member.workspace_id, &person.member_id)
+                let lifetime =
+                    CodeLifetime::for_member(&mut tx, &member.workspace_id, &person.member_id)
+                        .await
+                        .map_err(errors::database_unavailable)?;
+                let made_by = store::link_made_by(&mut tx, &member.workspace_id, &person.member_id)
                     .await
-                    .map_err(errors::database_unavailable)?
+                    .map_err(errors::database_unavailable)?;
+                if lifetime == CodeLifetime::Invitation
+                    && made_by == Some(Some(member.member_id.clone()))
                 {
-                    CodeLifetime::Invitation => {
-                        store::replace_unused_code(
-                            &mut tx,
-                            &member.workspace_id,
-                            &person.member_id,
-                            &member.member_id,
-                        )
-                        .await?
-                    }
-                    CodeLifetime::SignIn => None,
+                    store::replace_unused_code(
+                        &mut tx,
+                        &member.workspace_id,
+                        &person.member_id,
+                        &member.member_id,
+                    )
+                    .await?
+                } else {
+                    None
                 }
             } else {
                 let code = store::add(&mut tx, &person, &member.member_id, sign_in).await?;

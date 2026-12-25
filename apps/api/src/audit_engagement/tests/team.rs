@@ -673,7 +673,7 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
             &team.operator,
             "/api/members/eren/role",
             "operator",
-            json!({"requestId": "promote-eren", "role": "operator", "presets": ["administrator"]}),
+            json!({"requestId": "role-eren", "role": "operator", "presets": ["administrator"]}),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{promoted}");
@@ -691,9 +691,31 @@ async fn audit_team_boundaries_hold_across_engagements_workspaces_and_roles() {
     let (status, repeated) = team
         .post(&manager, &invite(&b), "manager", invitation)
         .await;
-    assert_eq!(status, StatusCode::NOT_FOUND);
-    assert_eq!(repeated, hidden.1);
+    assert_eq!((status, &repeated), (StatusCode::NOT_FOUND, &hidden.1));
     assert_eq!(team.events(&b).await, before);
+    assert_eq!(redeemed(&issued).await, StatusCode::NO_CONTENT);
+
+    // A repeated invitation leaves a newer link of an administrator alone.
+    let invitation = json!({"requestId": "invite-mert", "person": {
+        "kind": "new", "newMemberId": "mert", "displayName": "Mert Aksoy", "contactEmail": "mert@halden.example"}});
+    let (status, invited) = team
+        .post(&manager, &invite(&b), "manager", invitation.clone())
+        .await;
+    assert_eq!(status, StatusCode::OK, "{invited}");
+    let (status, issued) = team
+        .post(
+            &team.operator,
+            "/api/members/mert/access-code",
+            "operator",
+            json!({"requestId": "link-mert"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let (status, repeated) = team
+        .post(&manager, &invite(&b), "manager", invitation)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{repeated}");
+    assert!(repeated["accessCode"].is_null());
     assert_eq!(redeemed(&issued).await, StatusCode::NO_CONTENT);
 }
 

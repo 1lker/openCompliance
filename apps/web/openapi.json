@@ -11049,7 +11049,7 @@
         },
         "responses": {
           "200": {
-            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; the unused code of one who has never signed in is replaced by a new one.",
+            "description": "Reviewer on the audit team. A new reviewer in access-code mode receives a one-time code, included once. Repeating a request returns the reviewer; their unused code is replaced by a new one when the caller made it and they have never signed in.",
             "content": {
               "application/json": {
                 "schema": {
@@ -59748,7 +59748,7 @@
         },
         "responses": {
           "200": {
-            "description": "Role changed; the member's sessions ended and grants of the previous role ended. Repeating a request ID with the same request returns the member.",
+            "description": "Role changed; the member's sessions and grants of the previous role ended, and so did unused sign-in links whose maker may no longer make them. Repeating a request ID with the same request returns the member.",
             "content": {
               "application/json": {
                 "schema": {

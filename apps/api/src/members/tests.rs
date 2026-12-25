@@ -818,6 +818,31 @@ async fn repeated_reissue_role_change_and_deactivation_return_the_member() {
             kept
         );
     }
+    // So do the links a member made for others, once that member may no longer make them.
+    let (status, issued) = call(
+        &app,
+        "POST",
+        "/api/members/lee/access-code",
+        &desk,
+        Some(binding(&workspace, "desk")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{issued}");
+    let mut change = binding(&workspace, "owner");
+    change["role"] = json!("tester");
+    let (status, changed) = call(
+        &app,
+        "POST",
+        "/api/members/desk/role",
+        &operator,
+        Some(change),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(
+        redeem_status(&app, issued["accessCode"]["code"].as_str().unwrap()).await,
+        StatusCode::UNAUTHORIZED
+    );
     // Both addresses are told, once, in the member's language and without the other address.
     let outbox = std::sync::Arc::new(Outbox::default());
     let mailing = app.clone().layer(axum::Extension(

@@ -36,16 +36,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Slack, Teams and the webhook's summary, so one test with many failures no longer hides the others. The dates in policy
   emails and the opening day in an audit invitation read as in the app. The inbox shows overdue new hire steps in the
   reader's language too.
+- A change of a member's role, permissions or custom role ends their unused sign-in link, unless whoever made it may
+  still make one for the member. The unused links a member made for others end the same way when their role changes or
+  they leave. The update ends unused links of internal members that no administrator made; make new ones for people who
+  have not used theirs yet. Migration `0991_unused_sign_in_links`. See [Sign-in and access](docs/sign-in-and-access.md).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
   a passing result of a partial scan is marked as such. The file kept as evidence of an access review says where its
   list of accounts came from, and names a signer who has no display name as "Name not set"
   ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
-- A change of a member's role, permissions or custom role ends their unused sign-in link, unless the administrator who
-  made it may still manage the member as they are now. Make a new link when the person has not used it yet. Repeating a
-  reviewer's invitation makes a new link only for a reviewer who has never signed in
-  ([Sign-in and access](docs/sign-in-and-access.md)).
 - Ending a membership also ends the API tokens and AI assistant connections the member made; service accounts stay.
   The update does the same for memberships that ended before it, also of members who were added again since. An
   administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Upgrade
