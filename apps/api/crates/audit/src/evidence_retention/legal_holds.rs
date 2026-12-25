@@ -19,7 +19,7 @@ use super::{
         record_lifecycle_event,
     },
     engine::{lock_lifecycle_shared, lock_rule_shared},
-    holders::lookup_record_for_share,
+    holders::{document_titles, lookup_record_for_share},
     types::{
         EvidenceRetentionClass, LegalHold, LegalHoldPage, LegalHoldQuery, LegalHoldResponse,
         LegalHoldStatusFilter, MAX_RECORD_ID_LEN, PAGE_SIZE, PlaceLegalHoldRequest,
@@ -27,7 +27,8 @@ use super::{
     },
 };
 use crate::{
-    ApiError, AppError, AppState, ErrorCode, access,
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
     errors::{conflict, database_input, database_unavailable, invalid, not_found},
     limits::{TEXT_MAX, TITLE_MAX},
     people::{PersonRef, person_sql},
@@ -51,12 +52,50 @@ struct LegalHoldRow {
     release_reason: Option<String>,
 }
 
+/// Fills in what the held documents are called now, for a member who may open them.
+async fn name_documents(
+    connection: &mut PgConnection,
+    member: &Member,
+    holds: &mut [LegalHold],
+) -> Result<(), AppError> {
+    let titles = document_titles(
+        connection,
+        member,
+        holds
+            .iter()
+            .filter(|hold| hold.evidence_class == EvidenceRetentionClass::UploadedDocuments)
+            .filter_map(|hold| hold.record_id.as_deref()),
+    )
+    .await
+    .map_err(database_unavailable)?;
+    for hold in holds {
+        if hold.evidence_class == EvidenceRetentionClass::UploadedDocuments {
+            hold.document_title = hold
+                .record_id
+                .as_ref()
+                .and_then(|id| titles.get(id).cloned());
+        }
+    }
+    Ok(())
+}
+
+/// One hold with its document named ([`name_documents`]).
+async fn named(
+    connection: &mut PgConnection,
+    member: &Member,
+    mut hold: LegalHold,
+) -> Result<LegalHold, AppError> {
+    name_documents(connection, member, std::slice::from_mut(&mut hold)).await?;
+    Ok(hold)
+}
+
 impl From<LegalHoldRow> for LegalHold {
     fn from(row: LegalHoldRow) -> Self {
         Self {
             id: row.id,
             evidence_class: row.evidence_class,
             record_id: row.record_id,
+            document_title: None,
             title: row.title,
             reason: row.reason,
             placed_by: row.placed_by,
@@ -132,13 +171,15 @@ pub async fn list_holds(
         None
     };
 
+    let mut holds: Vec<LegalHold> = rows.into_iter().map(Into::into).collect();
+    name_documents(&mut tx, &member, &mut holds).await?;
     tx.commit().await.map_err(database_unavailable)?;
     let can_manage_legal_holds = member.has_legal_hold();
 
     Ok(Json(LegalHoldPage {
         access: member,
         can_manage_legal_holds,
-        holds: rows.into_iter().map(Into::into).collect(),
+        holds,
         next_before,
     }))
 }
@@ -226,12 +267,13 @@ pub async fn place_hold(
     .map_err(database_unavailable)?
     {
         if hold_matches_request(&existing, input.evidence_class, &record_id, &title, &reason) {
+            let hold = named(&mut tx, &member, existing.into()).await?;
             tx.commit().await.map_err(database_unavailable)?;
             return Ok((
                 StatusCode::OK,
                 Json(LegalHoldResponse {
                     access: member,
-                    hold: existing.into(),
+                    hold,
                 }),
             ));
         }
@@ -311,19 +353,20 @@ pub async fn place_hold(
         .map_err(database_unavailable)?
         .ok_or_else(|| conflict(ErrorCode::RequestIdReused))?;
         if hold_matches_request(&existing, input.evidence_class, &record_id, &title, &reason) {
+            let hold = named(&mut tx, &member, existing.into()).await?;
             tx.commit().await.map_err(database_unavailable)?;
             return Ok((
                 StatusCode::OK,
                 Json(LegalHoldResponse {
                     access: member,
-                    hold: existing.into(),
+                    hold,
                 }),
             ));
         }
         return Err(conflict(ErrorCode::RequestIdReused));
     };
 
-    let hold: LegalHold = inserted.into();
+    let hold = named(&mut tx, &member, inserted.into()).await?;
 
     record_lifecycle_event(
         &mut tx,
@@ -381,6 +424,7 @@ impl From<ReleaseReplayRow> for LegalHold {
             id: row.id,
             evidence_class: row.evidence_class,
             record_id: row.record_id,
+            document_title: None,
             title: row.title,
             reason: row.reason,
             placed_by: row.placed_by,
@@ -494,10 +538,11 @@ pub async fn release_hold(
     .map_err(database_unavailable)?
     {
         if existing.release_request_digest.as_deref() == Some(request_digest.as_slice()) {
+            let hold = named(&mut tx, &member, existing.into()).await?;
             tx.commit().await.map_err(database_unavailable)?;
             return Ok(Json(LegalHoldResponse {
                 access: member,
-                hold: existing.into(),
+                hold,
             }));
         }
         return Err(conflict(ErrorCode::RequestIdReused));
@@ -526,10 +571,11 @@ pub async fn release_hold(
                 let replayed = load_hold_by_id(&mut tx, &member.workspace_id, hold_id)
                     .await
                     .map_err(database_unavailable)?;
+                let hold = named(&mut tx, &member, replayed.into()).await?;
                 tx.commit().await.map_err(database_unavailable)?;
                 return Ok(Json(LegalHoldResponse {
                     access: member,
-                    hold: replayed.into(),
+                    hold,
                 }));
             }
             return Err(conflict(ErrorCode::RequestIdReused));
@@ -576,7 +622,7 @@ pub async fn release_hold(
         }
     })?;
 
-    let hold: LegalHold = updated.into();
+    let hold = named(&mut tx, &member, updated.into()).await?;
 
     record_lifecycle_event(
         &mut tx,

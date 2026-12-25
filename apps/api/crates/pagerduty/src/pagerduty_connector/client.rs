@@ -14,8 +14,8 @@ use url::Url;
 use super::{
     auth::{
         AuthHeader, CORE_OAUTH_SCOPES, OauthToken, Region, SCOPE_AUDIT_RECORDS,
-        SCOPE_INCIDENT_REVIEWS, SecretValue, TokenFailure, canonical_origin, request_oauth_token,
-        wait_for_retry,
+        SCOPE_INCIDENT_REVIEWS, SCOPE_PRIORITIES, SecretValue, TokenFailure, canonical_origin,
+        request_oauth_token, wait_for_retry,
     },
     rules::{
         ActionItem, AuditRecord, EscalationPolicy, EscalationRule, EscalationTarget, Incident,
@@ -44,6 +44,7 @@ const INCIDENTS_PATH: &str = "/incidents";
 const INCIDENT_REVIEWS_PATH: &str = "/incidents/reviews";
 const INCIDENT_REVIEW_ACTION_ITEMS_PATH: &str = "/incidents/reviews/action_items";
 const AUDIT_RECORDS_PATH: &str = "/audit/records";
+const PRIORITIES_PATH: &str = "/priorities";
 
 /// One paginated listing as far as it was read: the collected items and any error that stopped it.
 #[derive(Debug)]
@@ -221,6 +222,16 @@ struct RawPriority {
     name: Option<String>,
     #[serde(default)]
     summary: Option<String>,
+}
+
+/// Reference: <https://docs.pagerduty.com/developer/api/reference/rest/priorities/list-priorities>
+#[derive(Deserialize)]
+struct PrioritiesPage {
+    priorities: Vec<RawPriority>,
+    #[serde(default)]
+    more: bool,
+    #[serde(default)]
+    total: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -597,6 +608,28 @@ impl PagerdutyClient {
             client_id,
             secret,
             &[SCOPE_AUDIT_RECORDS],
+            deadline,
+        )
+        .await
+        .map(|token| token.header)
+    }
+
+    /// Obtains an isolated bearer token for the `priorities.read` scope, so an OAuth app without it
+    /// still completes every other read.
+    pub async fn priorities_oauth_token(
+        &self,
+        region: Region,
+        subdomain: &str,
+        client_id: &str,
+        secret: &SecretValue,
+        deadline: Instant,
+    ) -> Result<AuthHeader, TokenFailure> {
+        self.oauth_token(
+            region,
+            subdomain,
+            client_id,
+            secret,
+            &[SCOPE_PRIORITIES],
             deadline,
         )
         .await
@@ -1104,6 +1137,37 @@ impl PagerdutyClient {
                 })
             },
             |user| non_empty_id(&user.id),
+        )
+        .await
+    }
+
+    /// Lists the names of the account's incident priorities (`GET /priorities`, scope
+    /// `priorities.read`), each as an incident would state it: its name, or else its summary.
+    pub async fn priority_names(&self, auth: &AuthHeader, deadline: Instant) -> Listing<String> {
+        self.paginate_classic(
+            PRIORITIES_PATH,
+            &[],
+            auth,
+            deadline,
+            |bytes| {
+                let page: PrioritiesPage = serde_json::from_slice(bytes).ok()?;
+                Some(ClassicPage {
+                    items: page
+                        .priorities
+                        .into_iter()
+                        .map(|priority| {
+                            [priority.name, priority.summary]
+                                .into_iter()
+                                .flatten()
+                                .find(|text| !text.trim().is_empty())
+                                .unwrap_or_default()
+                        })
+                        .collect(),
+                    more: page.more,
+                    total: page.total,
+                })
+            },
+            |name| non_empty_id(name),
         )
         .await
     }

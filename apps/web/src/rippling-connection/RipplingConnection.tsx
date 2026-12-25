@@ -666,7 +666,7 @@ export default function RipplingConnection({ access }: {
     return (
       <ConnectorScreen
         provider="rippling"
-        setup={{ access, consequence: t("providers.rippling.thePeopleRosterAndTheDeviceDiskEncryption") }}
+        setup={{ access }}
       />
     );
   }
@@ -758,7 +758,6 @@ export default function RipplingConnection({ access }: {
       {removal.dialog}
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
-          subtitle={t("providers.rippling.scheduledRunsReadTheCompanyAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
       </OverlayPresence>

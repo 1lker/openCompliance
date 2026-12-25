@@ -381,6 +381,8 @@ if [ -n "$backup_folder" ]; then
             # Two servers in one folder would remove each other's backups. lost+found is on every new disk.
             [ -z "$(find "$backup_folder" -mindepth 1 -maxdepth 1 ! -name lost+found ! -name "${marker##*/}" | head -n 1)" ] \
                 || fail "$backup_folder is not empty. Choose an empty folder for the backups of this server alone."
+            [ ! -L "$marker" ] && { [ ! -e "$marker" ] || [ -f "$marker" ]; } \
+                || fail "$marker is not a regular file. Remove it, then run this again."
             all_files="$all_files:$backup_file"
             [ -n "$saved_backup_folder" ] || add OPEN_COMPLIANCE_BACKUP_DIRECTORY "$backup_folder"
             added_backup=true ;;
@@ -432,7 +434,13 @@ if [ "$uses_own_file" = true ] && [ ! -e "$secret_file" ]; then
 fi
 
 if [ "$added_backup" = true ]; then
-    printf 'Backups of the Open Compliance server in %s. It makes none here without this file.\n' "$here" >"$marker"
+    # Always a new file: somebody else may own the folder, and this must never write into another file through it.
+    rm -f "$marker"
+    (set -C; printf 'Backups of the Open Compliance server in %s. It makes none here without this file.\n' "$here" >"$marker") \
+        || fail "$marker could not be written."
+    # Run with sudo, the file is root's: it goes to the owner of the folder, who may move both. A network share may refuse.
+    [ "$(id -u)" -ne 0 ] || chown -h "$(stat -c %u:%g "$backup_folder" 2>/dev/null || stat -f %u:%g "$backup_folder")" "$marker" 2>/dev/null \
+        || say "Note: $marker belongs to root. Copy it with sudo if you move the backups to another folder."
 fi
 
 if [ -z "$additions" ]; then

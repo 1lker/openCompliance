@@ -229,11 +229,6 @@ export default function ProcessingActivityRevisions({
           isCompact
           headingLevel={3}
           title={page === 1 ? t("processing.noRevisions") : t("processing.noEarlierRevisions")}
-          description={
-            page === 1
-              ? t("processing.revisionsHint")
-              : t("processing.newerRevisions")
-          }
         />
       ) : revisions.length > 0 ? (
         <Timeline aria-label={t("processing.revisionHistory")}>

@@ -536,7 +536,7 @@
     "sheetPicker": "Sheet",
     "sheetOf": "Sheet {{name}}, 1 of {{total}}",
     "noText": "No text",
-    "textOnlyWord": "Text only. Headers, footers, footnotes, comments, layout and images are in the downloaded file.",
+    "textOnlyWord": "Text only. Headers, footers, notes, comments, layout and images: download.",
     "textOnlySlides": "Text only. Speaker notes, layout and images are in the downloaded file.",
     "startOnly": "Only the start of this file is shown. Download it to read the rest.",
     "tooLarge": "This file is too large to preview here. Download it to open it.",

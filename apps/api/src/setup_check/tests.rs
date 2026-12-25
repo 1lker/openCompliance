@@ -107,6 +107,7 @@ fn disabled_target() -> Target {
         kandji: ConnectorSetup::Disabled,
         fleet: ConnectorSetup::Disabled,
         personio: ConnectorSetup::Disabled,
+        hibob: ConnectorSetup::Disabled,
         auth0: ConnectorSetup::Disabled,
         tailscale: ConnectorSetup::Disabled,
         sentinelone: ConnectorSetup::Disabled,
@@ -142,6 +143,7 @@ fn disabled_target() -> Target {
         tenable_vm: ConnectorSetup::Disabled,
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
+        backup_status: None,
         thresholds: Thresholds::from_environment(),
     }
 }

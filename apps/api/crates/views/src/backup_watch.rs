@@ -31,11 +31,21 @@ pub const SETTING: &str = "OPEN_COMPLIANCE_BACKUP_STATUS_FILE";
 /// days makes the missed backup right after its start, and that is no news.
 const LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 
-/// A nightly backup is late this long after the last one: a day, and time for a few more tries.
+/// A nightly backup is late this long after the last one was started: a day, and time for a few more tries. The
+/// time the last one took comes on top.
 const LATE_AFTER: TimeDelta = TimeDelta::hours(28);
+
+/// After a failed try it is late sooner: a day, and the hour in which the first tries follow each other.
+const LATE_AFTER_FAILURE: TimeDelta = TimeDelta::hours(25);
+
+/// The longest that comes on top, so that a wrong number cannot hide missing backups.
+const LONGEST_BACKUP: TimeDelta = TimeDelta::hours(24);
 
 /// The very first backup starts as soon as nightly backups are turned on.
 const FIRST_LATE_AFTER: TimeDelta = TimeDelta::hours(4);
+
+/// The same for the very first backup, when its last try failed.
+const FIRST_LATE_AFTER_FAILURE: TimeDelta = TimeDelta::hours(1);
 
 /// A date this far ahead was written while the machine's clock was wrong. Believed, it would hide missing backups
 /// until that day.
@@ -50,11 +60,50 @@ const TELL_AGAIN_AFTER: TimeDelta = TimeDelta::days(7);
 struct Status {
     watched_since: DateTime<Utc>,
     last_success: Option<DateTime<Utc>>,
+    /// How many seconds that one took.
+    #[serde(default)]
+    last_took: u32,
+    /// Whether the newest try failed. The file has no word on it before the first try ends.
+    #[serde(default)]
+    failed: bool,
+    /// Whether a try is under way, which can take hours.
+    #[serde(default)]
+    running: bool,
+}
+
+/// How the nightly backup goes.
+pub struct State {
+    /// When the newest finished backup was started.
+    pub last_success: Option<DateTime<Utc>>,
+    /// Whether the next one should have finished by now.
+    pub is_late: bool,
+    /// Whether the newest try failed. It is tried again, so the next one may still be in time.
+    pub has_failed: bool,
+    /// Whether the backup's file is there and says nothing this server understands.
+    pub is_broken: bool,
+}
+
+/// Reads how the backup goes, by the rule the administrators are told by.
+///
+/// # Errors
+///
+/// When neither the file nor its folder can be read.
+pub fn state(file: &Path, now: DateTime<Utc>) -> io::Result<State> {
+    let waiting = Waiting::read(file, now)?;
+    Ok(State {
+        last_success: waiting.last_success,
+        is_late: now >= waiting.late_at,
+        has_failed: waiting.has_failed,
+        is_broken: waiting.is_broken,
+    })
 }
 
 /// Since when there is no newer backup, and when that became late.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Waiting {
+    last_success: Option<DateTime<Utc>>,
+    has_failed: bool,
+    is_broken: bool,
     since: DateTime<Utc>,
     late_at: DateTime<Utc>,
 }
@@ -66,14 +115,25 @@ impl Waiting {
         let status = fs::read(file)
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Status>(&bytes).ok());
+        // The try under way may still finish in time.
+        let is_failing = status
+            .as_ref()
+            .is_some_and(|status| status.failed && !status.running);
+        let is_broken = status.is_none() && file.exists();
         let known = |moment: &DateTime<Utc>| *moment <= now + CLOCK_SLACK;
         let last = status
             .as_ref()
             .and_then(|status| status.last_success)
             .filter(known);
+        let took = status.as_ref().map_or(TimeDelta::zero(), |status| {
+            TimeDelta::seconds(status.last_took.into()).min(LONGEST_BACKUP)
+        });
+        let has_failed = status.as_ref().is_some_and(|status| status.failed);
         let watched = status.map(|status| status.watched_since).filter(known);
         let (since, allowed) = match (last, watched) {
-            (Some(last), _) => (last, LATE_AFTER),
+            (Some(last), _) if is_failing => (last, LATE_AFTER_FAILURE + took),
+            (Some(last), _) => (last, LATE_AFTER + took),
+            (None, Some(watched)) if is_failing => (watched, FIRST_LATE_AFTER_FAILURE),
             (None, Some(watched)) => (watched, FIRST_LATE_AFTER),
             (None, None) => {
                 let folder = file.parent().unwrap_or(Path::new("/"));
@@ -81,6 +141,9 @@ impl Waiting {
             }
         };
         Ok(Self {
+            last_success: last,
+            has_failed,
+            is_broken,
             since,
             late_at: since + allowed,
         })

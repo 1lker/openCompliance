@@ -7,7 +7,7 @@
 use open_compliance_core::canonical_json::hex_lower;
 use open_compliance_core::{
     attachment::CSV_BOM,
-    csv_export::{CRLF, write_row},
+    csv_export::{CRLF, CsvSeparator, write_row},
 };
 use std::collections::{HashMap, HashSet};
 
@@ -177,6 +177,10 @@ pub struct PolicyRosterExportQuery {
     /// Output format (`csv` or `json`).
     #[param(inline)]
     pub format: PolicyExportFormat,
+    /// What stands between the cells of a CSV file: comma (default) or semicolon.
+    #[serde(default)]
+    #[param(inline, required = false)]
+    pub separator: CsvSeparator,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -373,7 +377,7 @@ pub fn compute_roster_digest(
 const LANGUAGE_NOT_RECORDED: &str = "not recorded";
 
 /// Renders a deterministic UTF-8 CSV (CRLF line endings, fixed header order).
-pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
+pub fn render_csv(snapshot: &RosterSnapshot, separator: CsvSeparator) -> Result<Vec<u8>, AppError> {
     let mut out = CSV_BOM.as_bytes().to_vec();
     // Only a roster with a language in it has the column: every other file stays as it was.
     let with_language = snapshot
@@ -406,6 +410,7 @@ pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
         ]
         .into_iter()
         .chain(language_header),
+        separator,
         CRLF,
     )
     .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
@@ -459,6 +464,7 @@ pub fn render_csv(snapshot: &RosterSnapshot) -> Result<Vec<u8>, AppError> {
             ]
             .into_iter()
             .chain(language),
+            separator,
             CRLF,
         )
         .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
@@ -1090,11 +1096,16 @@ pub type PolicyExportResponse = Response;
 
 pub(crate) fn export_response(
     format: PolicyExportFormat,
+    separator: CsvSeparator,
     filename_stem: &str,
     snapshot: &RosterSnapshot,
 ) -> Result<PolicyExportResponse, AppError> {
     let (content_type, ext, bytes) = match format {
-        PolicyExportFormat::Csv => ("text/csv; charset=utf-8", "csv", render_csv(snapshot)?),
+        PolicyExportFormat::Csv => (
+            "text/csv; charset=utf-8",
+            "csv",
+            render_csv(snapshot, separator)?,
+        ),
         PolicyExportFormat::Json => (
             "application/json; charset=utf-8",
             "json",
@@ -1206,7 +1217,7 @@ pub async fn export_roster(
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let stem = roster_export_filename_stem(&snapshot);
-    export_response(query.format, &stem, &snapshot)
+    export_response(query.format, query.separator, &stem, &snapshot)
 }
 
 #[cfg(test)]
@@ -1311,8 +1322,8 @@ mod tests {
         assert!(first.roster_digest.starts_with("sha256:"));
         assert_eq!(first.roster_digest.len(), 71);
 
-        let csv_a = render_csv(&first).unwrap();
-        let csv_b = render_csv(&second).unwrap();
+        let csv_a = render_csv(&first, CsvSeparator::Comma).unwrap();
+        let csv_b = render_csv(&second, CsvSeparator::Comma).unwrap();
         assert_eq!(csv_a, csv_b);
         let csv_text = String::from_utf8(csv_a).unwrap();
         assert!(csv_text.contains("\r\n"));

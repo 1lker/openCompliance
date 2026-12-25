@@ -117,14 +117,11 @@ function ExceptionRecord({ proposal, failing, placement }: {
  * The earlier exceptions of the check, newest first: what this one renews. `earlier` is the newest
  * page and `nextBefore` pages through the older ones. A rejected exception, and one that can no
  * longer be decided, has no expiry; the latter says so. A pending one shows the date it asks for.
- * `proposeTarget` (given when the viewer may propose) is the one a new proposal replaces, whose
- * note points to the check's own propose action.
  */
-function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessError }: {
+function RenewalChain({ checkId, earlier, nextBefore, onAccessError }: {
   checkId: string;
   earlier: CheckException[];
   nextBefore: string | null;
-  proposeTarget?: string;
   onAccessError: (failure: ApiError) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
@@ -168,7 +165,7 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
                   {item.decision?.singleOperator && <Text type="supporting" color="secondary">{t("exceptions.noIndependentApprover")}</Text>}
                   {item.state === "undecidable" && (
                     <Text color="secondary">
-                      {item.id === proposeTarget ? t("exceptions.proposeAgain") : t("exceptions.undecidable")}
+                      {t("exceptions.undecidable")}
                     </Text>
                   )}
                 </TightStack>
@@ -471,7 +468,7 @@ export default function ExceptionGovernance({
         <RenewalChain key={`${checkId}:${vm.data.earlierNextBefore}`} checkId={checkId} nextBefore={vm.data.earlierNextBefore}
           earlier={vm.data.earlier.filter((item) =>
             item.id !== vm.data?.coveredBy?.exceptionId && item.id !== vm.pendingElsewhere?.id)}
-          proposeTarget={vm.canPropose ? vm.replacedByProposal : undefined} onAccessError={vm.ownerAccessError} />
+          onAccessError={vm.ownerAccessError} />
       )}
       <ConfirmDialog
         isOpen={vm.withdrawOpen}

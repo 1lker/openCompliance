@@ -267,6 +267,8 @@ struct GitHub {
     outside_collaborators: Vec<(u64, &'static str, &'static str)>,
     /// Whether the listings return every account whatever the filter, as an ignored filter would.
     ignore_filters: bool,
+    /// The member who leaves once the first page of all members was read.
+    leaving_member: Option<u64>,
     /// How many accounts each page of a listing holds.
     accounts_per_page: usize,
     /// The permissions of the newest installation token, which the endpoints that need one
@@ -939,6 +941,13 @@ async fn organization_accounts(
             "outside_collaborators" => github.outside_collaborators.clone(),
             _ => Vec::new(),
         };
+        if listing == "members"
+            && filter == "all"
+            && page == 1
+            && let Some(leaving) = github.leaving_member.take()
+        {
+            github.members.retain(|member| member.0 != leaving);
+        }
         (accounts, github.ignore_filters, github.accounts_per_page)
     });
     let listed: Vec<Value> = accounts
@@ -1715,6 +1724,16 @@ async fn the_two_factor_listings_read_every_page_of_each_filter_with_a_members_t
         evaluate::two_factor_accounts(&read[0]).gaps,
         vec![Gap::because(CoverageReason::RateLimit)]
     );
+
+    // A member leaves after the first page was read: the third moves onto it, unread.
+    source.with(|github| {
+        github.refused.clear();
+        github.members[1].2 = "enabled";
+        github.leaving_member = Some(1);
+    });
+    let read = read_accounts(&source).await;
+    assert!(read[0].all.is_err());
+    assert_eq!(account_outcomes(&read)[0], InsufficientEvidence);
 }
 
 #[tokio::test]

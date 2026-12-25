@@ -52,7 +52,7 @@
   "render": {
     "createKey": "Render DashboardでAccount Settings > API Keys > Create API keyに進みます。キーに名前を付け、ワークスペースを選びます。",
     "openApiKeys": "API キーを開く",
-    "permissions": "Clear all を選び、これらの行だけに Read を付与します。Read only プリセットは選ばないでください。シークレットを読み取れます。",
+    "permissions": "Clear all を選び、これらの行だけに Read を付与します。Read only プリセットは選ばないでください。シークレットを読み取れます。Workspaces の行では Webhook の署名シークレットも読み取れますが、当社が読み取ることはありません。",
     "plan": "Audit logsを選ぶのは、Pro、Scale、EnterpriseのワークスペースのAdminだけです。Hobbyでは省略します。Generate API keyを選び、すぐにキーをコピーします。Renderがキー全体を表示するのは一度だけです。",
     "auditLog": "ScaleまたはEnterpriseでは任意で設定できます。Org Ownerはワークスペースメニューで組織を選び、Settings > Audit Logs > Audit Log API Keys > Create API keyを開きます。この別のキーをすぐにコピーします。",
     "connect": "「Renderに接続」を選び、API キー(監査ログキーを作成した場合は組織 ID も)を貼り付けて保存します。続けてこのページでもう一度「Renderに接続」を選び、ワークスペースを選びます。"

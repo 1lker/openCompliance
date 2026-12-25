@@ -128,7 +128,7 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
         async move {
             match self.token() {
                 TokenSource::File(_) => Ok(true),
-                TokenSource::Saved { .. } => Ok(own_account::<Self>(connection, self.workspace())
+                TokenSource::Saved { .. } => Ok(own_target::<Self>(connection, self.workspace())
                     .await?
                     .as_deref()
                     == Some(self.target())),
@@ -138,7 +138,7 @@ pub trait TokenAccount: Sized + Send + Sync + 'static {
 }
 
 /// The account `workspace` saved for itself, while its own settings are in use.
-async fn own_account<A: TokenAccount>(
+async fn own_target<A: TokenAccount>(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<String>, sqlx::Error> {
@@ -172,8 +172,8 @@ pub enum Connector<A: TokenAccount> {
 
 impl<A: TokenAccount> Connector<A> {
     /// The connector of a server in `single` mode.
-    pub fn of(account: Arc<A>) -> Arc<Self> {
-        Arc::new(Self::Workspace(account))
+    pub fn of(source: Arc<A>) -> Arc<Self> {
+        Arc::new(Self::Workspace(source))
     }
 
     /// The connector of a server in `multi` mode: each workspace's administrator saves that
@@ -193,7 +193,7 @@ impl<A: TokenAccount> Connector<A> {
     /// The one workspace a server in `single` mode collects for; none in `multi` mode.
     pub fn workspace(&self) -> Option<&str> {
         match self {
-            Self::Workspace(account) => Some(account.workspace()),
+            Self::Workspace(source) => Some(source.workspace()),
             Self::EachWorkspace { .. } => None,
         }
     }
@@ -206,21 +206,21 @@ impl<A: TokenAccount> Connector<A> {
         workspace: &str,
     ) -> Result<Option<Arc<A>>, sqlx::Error> {
         match self {
-            Self::Workspace(account) => {
-                Ok((account.workspace() == workspace).then(|| account.clone()))
+            Self::Workspace(source) => {
+                Ok((source.workspace() == workspace).then(|| source.clone()))
             }
             Self::EachWorkspace {
                 pool,
                 secrets,
                 client,
             } => {
-                let account = own_account::<A>(connection, workspace).await?;
-                Ok(account.map(|account| {
+                let target = own_target::<A>(connection, workspace).await?;
+                Ok(target.map(|target| {
                     let token = TokenSource::Saved {
                         pool: pool.clone(),
                         secrets: secrets.clone(),
                     };
-                    Arc::new(A::new(workspace.to_owned(), account, token, client.clone()))
+                    Arc::new(A::new(workspace.to_owned(), target, token, client.clone()))
                 }))
             }
         }
@@ -388,19 +388,19 @@ async fn run_due<A: TokenAccount>(
     let Some(claim) = claim_due::<A>(pool, connector.workspace()).await? else {
         return Ok(false);
     };
-    let account = {
+    let source = {
         let mut connection = pool.acquire().await?;
-        let account = connector
+        let source = connector
             .for_workspace(&mut connection, &claim.workspace)
             .await?;
-        if account.is_none() {
+        if source.is_none() {
             // Removed or turned off since the claim.
             release::<A>(&mut connection, &claim).await?;
         }
-        account
+        source
     };
-    let recorded = match account {
-        Some(account) => account.run_scheduled(pool, &claim, deadline).await,
+    let recorded = match source {
+        Some(source) => source.run_scheduled(pool, &claim, deadline).await,
         None => true,
     };
     Ok(recorded && connector.workspace().is_none())

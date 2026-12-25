@@ -59,6 +59,56 @@ async fn named_policy_votes_and_signatures_gate_publication() {
             );
         }
     }
+    // Two people who finish the first setup together do not each start the same policy.
+    let twice = json!({"workspaceId":ws,"memberId":"writer","requestId":"started-twice","title":"Access","content":"Check every request.","template":{"id":"access-control-policy","version":1},"onlyIfNew":true});
+    let refused = call(&app, POLICIES, Some(&writer), Some(twice)).await;
+    assert_eq!(refused.0, StatusCode::CONFLICT, "{refused:?}");
+    assert_eq!(refused.1["error"], "already_on_register");
+    // A policy sent back after its submitter left is its owner's to change, or without one every manager's.
+    let gone = sign_in(&pool, &app, &ws, "gone", Role::Operator).await;
+    let policies: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM program_policies WHERE workspace_id = $1 ORDER BY id OFFSET 1",
+    )
+    .bind(&ws)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for policy in &policies {
+        let submit =
+            json!({"workspaceId":ws,"memberId":"gone","requestId":format!("submit-{policy}")});
+        let path = format!("{POLICIES}/{policy}/revisions/1/submit");
+        let submitted = call(&app, &path, Some(&gone), Some(submit)).await;
+        assert_eq!(submitted.0, StatusCode::CREATED, "{submitted:?}");
+    }
+    sqlx::query("UPDATE program_policies SET owner_member_id = 'gone' WHERE id = $1")
+        .bind(policies[1])
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'gone'")
+        .bind(&ws)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (policy, expected) in policies.iter().zip([
+        json!({"kind": "members", "ids": ["writer"]}),
+        json!({"kind": "capability", "name": "program_management"}),
+    ]) {
+        let review = json!({"workspaceId":ws,"memberId":"a","requestId":format!("back-{policy}"),"reason":"Name the owner.","decision":"changes_requested"});
+        let path = format!("{POLICIES}/{policy}/revisions/1/review");
+        let returned = call(&app, &path, Some(&a), Some(review)).await;
+        assert_eq!(returned.0, StatusCode::CREATED, "{returned:?}");
+        let told: Value = sqlx::query_scalar(
+            "SELECT recipient_scope FROM notification_events
+             WHERE workspace_id = $1 AND target_id = $2 AND event_kind = 'returned_for_changes'",
+        )
+        .bind(&ws)
+        .bind(policy.to_string())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(told, expected);
+    }
     let id = created["revision"]["policyId"].as_str().unwrap();
     let base = format!("{POLICIES}/{id}/revisions/1");
     let participants = format!("{base}/participants");

@@ -103,7 +103,6 @@ export function EngagementAssuranceFields({
     <>
       <Selector
         label={auditT("auditType")} status={typeStatus}
-        labelTooltip={auditT("pointInTimeAuditsAreJudgedAtADate")}
         placeholder={auditT("chooseTheAuditType")}
         options={assuranceTypes().map(({ value: type, label, description }) => ({ value: type, label, description }))}
         value={value.type}
@@ -124,7 +123,7 @@ export function EngagementAssuranceFields({
       />
       <Selector
         label={auditT("frameworkPack")}
-        labelTooltip={registerDescription(packs, auditT("packsThisWorkspaceImportedOrActivated"))}
+        {...(packs.status === "error" && { labelTooltip: registerDescription(packs, "") })}
         placeholder={packs.status === "loading"
           ? auditT("audit-review:loadingFrameworks")
           : packs.status === "ready" && packs.items.length === 0
@@ -141,8 +140,9 @@ export function EngagementAssuranceFields({
           summary={(
             <TightStack>
               <Heading id="engagement-scope-heading" level={3} accessibilityLevel={2}>{auditT("programScope")}</Heading>
-              <Text color="secondary">{auditT("systemsEntitiesAndEnvironmentsThisAuditCovers")}{value.scopeEntries.length > 0 ? auditT("valueSelected", { value: inlineCount(value.scopeEntries.length) }) : ""}
-              </Text>
+              <Text color="secondary">{value.scopeEntries.length > 0
+                ? auditT("optionalValueSelected", { value: inlineCount(value.scopeEntries.length) })
+                : auditT("optionalSection")}</Text>
             </TightStack>
           )}
           action={(

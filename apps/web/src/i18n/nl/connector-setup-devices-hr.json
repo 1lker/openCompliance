@@ -18,6 +18,14 @@
     "scope": "Selecteer onder Access rights Read only voor Employees (personio:persons:read). Selecteer onder Readable employee attributes de velden voor persoons-ID, zakelijk e-mailadres, status van de persoon en van het dienstverband, begin- en einddatum van het dienstverband, beëindigingsdatum en ID van de leidinggevende.",
     "connect": "Kopieer de Client ID en het API secret. Kies „Verbinding maken met Personio”, plak ze in „Client-ID” en „Clientgeheim” en kies „Opslaan en verbinden”."
   },
+  "hibob": {
+    "admin": "Je hebt een beheerdersaccount van HiBob nodig.",
+    "serviceUser": "Ga naar Settings > Integrations > Service users en maak een servicegebruiker. Noem deze Open Compliance. Kopieer de ID en het token. HiBob toont het token maar één keer.",
+    "group": "Ga naar Settings > Account > Permission groups en maak een groep voor servicegebruikers. Voeg de nieuwe servicegebruiker toe.",
+    "leavers": "Selecteer onder Access data for mensen op voorwaarde en verwijder de voorwaarde Lifecycle status equals Employed. Anders verbergt HiBob mensen die uit dienst zijn.",
+    "fields": "Sta onder People’s data alleen View toe, en alleen voor Email, Start date, Lifecycle status en Termination date. Sta geen salaris-, gezondheids- of andere velden toe.",
+    "connect": "Kies „Verbinding maken met HiBob”, voer de waarden in bij „ID van servicegebruiker” en „Token van servicegebruiker” en kies „Opslaan en verbinden”."
+  },
   "rippling": {
     "owner": "Je bedrijf heeft de API-SKU van Rippling nodig, en voor de apparaatcontrole ook Rippling IT. Meld je aan met een account dat Create and manage API Tokens heeft en alle medewerkers, afdelingen en apparaten kan zien. Gebruik bij voorkeur een apart beheeraccount voor deze koppeling. Rippling trekt het token in wanneer de eigenaar vertrekt.",
     "token": "Ga naar Developer > API credentials > New API token. Vul Name, Unique identifier en API version in. Selecteer alleen deze leesscopes:",

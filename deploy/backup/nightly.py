@@ -90,10 +90,13 @@ def write_status(**changes):
         status = json.loads(STATUS.read_text())
     except (OSError, ValueError):
         status = {}
+    if not isinstance(status, dict):
+        status = {}
     now = datetime.now(timezone.utc)
     for name in ("watchedSince", "lastSuccess"):
-        if status.get(name, "") > iso(now + CLOCK_SLACK):
-            del status[name]
+        value = status.get(name)
+        if not isinstance(value, str) or value > iso(now + CLOCK_SLACK):
+            status.pop(name, None)
     status.setdefault("watchedSince", iso(now))
     status.update(changes)
     new = STATUS.with_suffix(".new")
@@ -208,7 +211,7 @@ def main():
         signal.signal(stop, lambda *_: sys.exit(0))
     os.umask(0o077)
     at, keep = settings()
-    write_status()
+    write_status(running=False)
     told = None
     say(f"Backing up every day at {at[0]:02}:{at[1]:02} UTC, keeping the newest {keep}.")
     # Counted on a clock nobody can set.
@@ -221,18 +224,27 @@ def main():
                 if not MARKER.is_file():
                     raise RuntimeError(f"the backup folder has no {MARKER.name} file; is its disk mounted?")
                 newest = newest_backup(now)
-                if newest and newest != told:
-                    # Also puts right what was written while the clock was wrong.
-                    write_status(lastSuccess=iso(started_at(newest)))
+                due = not newest or started_at(newest) < last_due(now, at)
+                if newest and (newest != told or (failures and not due)):
+                    # Also puts right what was written while the clock was wrong or the disk was away.
+                    write_status(lastSuccess=iso(started_at(newest)), **({} if due else {"failed": False}))
                     told = newest
-                if not newest or started_at(newest) < last_due(now, at):
+                if not due:
+                    failures = 0
+                else:
                     remove_leftovers()
                     say("Starting a backup.")
+                    with contextlib.suppress(OSError):
+                        write_status(running=True)
+                    began = time.monotonic()
                     made = back_up(now)
+                    took = round(time.monotonic() - began)
                     size = sum(path.stat().st_size for path in made.iterdir())
                     failures = 0
                     told = made
-                    write_status(lastSuccess=iso(now), lastTry=iso(now), failed=False)
+                    write_status(
+                        lastSuccess=iso(now), lastTook=took, lastTry=iso(now), failed=False, running=False,
+                    )
                     say(f"Finished backup {made.name}, {size / 1_000_000:.1f} MB.")
                     # Only a new backup makes an old one go, so failures never use up the good ones.
                     for old in finished_backups(now)[:-keep]:
@@ -245,7 +257,7 @@ def main():
             reason = "see the lines above" if isinstance(error, subprocess.CalledProcessError) else error
             say(f"The backup FAILED ({reason}). Next try in {wait // 60} min.")
             try:
-                write_status(lastTry=iso(now), failed=True)
+                write_status(lastTry=iso(now), failed=True, running=False)
             except OSError as unwritten:
                 say(f"The app could not be told: {unwritten}")
         time.sleep(LOOK_EVERY_SECONDS)
