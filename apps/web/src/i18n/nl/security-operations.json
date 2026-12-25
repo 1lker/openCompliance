@@ -94,6 +94,9 @@
     "openCheck": "Controle openen",
     "observations": "Waarnemingen",
     "externalFinding": "Externe bevinding",
+    "findingScope": "Toepassingsgebied",
+    "findingSeverity": "Ernst",
+    "latestReport": "Laatste rapport",
     "openFinding": "Bevinding openen",
     "vendorFinding": "Leveranciersbevinding",
     "openVendor": "Leverancier openen",
@@ -740,7 +743,8 @@
       "tls_certificate": "HTTPS-certificaat",
       "evidence_directory": "Documentopslag",
       "nightly_backup": "Nachtelijke back-up",
-      "clock_skew": "Databaseklok"
+      "clock_skew": "Databaseklok",
+      "database_role": "Databaserechten"
     },
     "connection": "Verbinding met {{provider}}",
     "connectorWorkspace": "Werkruimte voor connector {{provider}}",
@@ -2732,6 +2736,8 @@
     "database_unavailable": "Kan de database niet lezen. Herstel eerst de databaseverbinding.",
     "clock_skew_invalid_setting": "Stel OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS in op een geheel aantal seconden.",
     "clock_skew_exceeded": "Het verschil tussen de databaseklok en de klok van deze host overschrijdt de ingestelde limiet. Synchroniseer beide met een tijdserver.",
+    "database_role_bundled_superuser": "De app meldt zich als superuser aan bij de meegeleverde PostgreSQL; nieuwe installaties doen dat niet meer. Stop na een back-up de app, voer op de server scripts/restrict-database-role.sh uit en start de app weer. Gegevens en wachtwoord blijven gelijk. De stappen en de weg terug staan in de self-hostinghandleiding.",
+    "database_role_broad": "De databaserol van de app is superuser of mag andere rollen aanmaken, wat de app niet nodig heeft. Laat de app zich aanmelden met een rol die eigenaar is van de eigen database en verder hoogstens databases mag aanmaken, voor de kopie vóór een update.",
     "clock_in_sync": "Er is geen limiet ingesteld. Het gemeten verschil dient ter informatie.",
     "public_demo": "De openbare demo heeft geen aanmelding. Er zijn dus geen operators om te controleren.",
     "no_active_operator": "Er is geen operator. Niemand kan de werkruimte openen. Verleen toegang met: open-compliance-api issue-access <workspace> <member> operator",

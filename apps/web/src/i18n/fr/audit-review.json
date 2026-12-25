@@ -344,6 +344,7 @@
   "theArchivedEvidenceSnapshotCouldNotBeRetrieved": "L’instantané des preuves archivées n’a pas pu être récupéré ni vérifié.",
   "dueFromAssessment": "Définit la date d’échéance par défaut, calculée à partir de la date d’évaluation du rapport initial.",
   "dueFromRecord": "Définit l’échéance par défaut à compter de l’enregistrement du constat.",
+  "ownerSeesFinding": "Dans sa tâche, et jusqu’à sa clôture, le responsable lit le périmètre du constat, sa gravité et le résumé du dernier rapport.",
   "assignRemediation": "Attribuer la remédiation",
   "recordRegression": "Enregistrer une régression",
   "createFinding": "Créer un constat",

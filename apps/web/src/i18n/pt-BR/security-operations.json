@@ -94,6 +94,9 @@
     "openCheck": "Abrir verificação",
     "observations": "Observações",
     "externalFinding": "Constatação externa",
+    "findingScope": "Escopo",
+    "findingSeverity": "Gravidade",
+    "latestReport": "Último relatório",
     "openFinding": "Abrir constatação",
     "vendorFinding": "Constatação do fornecedor",
     "openVendor": "Abrir fornecedor",
@@ -750,7 +753,8 @@
       "tls_certificate": "Certificado HTTPS",
       "evidence_directory": "Armazenamento de documentos",
       "nightly_backup": "Backup noturno",
-      "clock_skew": "Relógio do banco de dados"
+      "clock_skew": "Relógio do banco de dados",
+      "database_role": "Permissões no banco de dados"
     },
     "connection": "Conexão de {{provider}}",
     "connectorWorkspace": "Espaço de trabalho do conector {{provider}}",
@@ -2791,6 +2795,8 @@
     "database_unavailable": "Não foi possível ler o banco de dados. Corrija primeiro a conexão com o banco de dados.",
     "clock_skew_invalid_setting": "Defina OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS como um número inteiro de segundos.",
     "clock_skew_exceeded": "A diferença entre o relógio do banco de dados e o deste host ultrapassa o limite configurado. Sincronize ambos com um servidor de horário.",
+    "database_role_bundled_superuser": "O aplicativo acessa o PostgreSQL incluído como superusuário, o que novas instalações não fazem mais. Depois de um backup, pare o aplicativo, execute scripts/restrict-database-role.sh no servidor e inicie o aplicativo novamente. Os dados e a senha continuam os mesmos. O guia de auto-hospedagem traz as etapas e como voltar atrás.",
+    "database_role_broad": "A função do aplicativo no banco de dados é superusuário ou pode criar outras funções, o que o aplicativo não precisa. Faça o aplicativo acessar com uma função proprietária do banco de dados dele e sem outras permissões, exceto criar bancos de dados para a cópia antes de uma atualização.",
     "clock_in_sync": "Não há limite definido. A diferença medida é apenas informativa.",
     "public_demo": "A demonstração pública não usa login, por isso não há operadores para verificar.",
     "no_active_operator": "Não há operadores e ninguém pode abrir o espaço de trabalho. Conceda acesso com: open-compliance-api issue-access <workspace> <member> operator",

@@ -94,6 +94,9 @@
     "openCheck": "チェックを開く",
     "observations": "観測事項",
     "externalFinding": "外部指摘事項",
+    "findingScope": "適用範囲",
+    "findingSeverity": "重大度",
+    "latestReport": "最新の報告書",
     "openFinding": "指摘事項を開く",
     "vendorFinding": "ベンダー指摘事項",
     "openVendor": "ベンダーを開く",
@@ -740,7 +743,8 @@
       "tls_certificate": "HTTPS 証明書",
       "evidence_directory": "文書ストレージ",
       "nightly_backup": "夜間バックアップ",
-      "clock_skew": "データベースの時計"
+      "clock_skew": "データベースの時計",
+      "database_role": "データベースの権限"
     },
     "connection": "{{provider}}接続",
     "connectorWorkspace": "{{provider}}コネクタのワークスペース",
@@ -2732,6 +2736,8 @@
     "database_unavailable": "データベースを読み取れませんでした。まずデータベース接続を修正してください。",
     "clock_skew_invalid_setting": "OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS に秒数を整数で設定してください。",
     "clock_skew_exceeded": "データベースとこのホストの時計の差が設定した上限を超えています。両方を時刻サーバーと同期してください。",
+    "database_role_bundled_superuser": "アプリは同梱の PostgreSQL にスーパーユーザーとして接続しています。新しいインストールではこの接続方法は使われません。バックアップの後にアプリを停止し、サーバーで scripts/restrict-database-role.sh を実行してから、アプリを再び起動してください。データとパスワードは変わりません。手順と元に戻す方法はセルフホスティングガイドにあります。",
+    "database_role_broad": "アプリのデータベースロールはスーパーユーザーであるか、ほかのロールを作成できます。アプリにこの権限は必要ありません。自分のデータベースを所有し、更新前のコピーのためにデータベースを作成できる以外の権限を持たないロールで、アプリを接続してください。",
     "clock_in_sync": "上限が未設定のため、参考情報として測定した時刻差を表示しています。",
     "public_demo": "公開デモにはサインインがないため、確認する運用担当者はいません。",
     "no_active_operator": "運用担当者がいないため、誰もワークスペースを開けません。次のコマンドでアクセス権を付与してください。open-compliance-api issue-access <workspace> <member> operator",

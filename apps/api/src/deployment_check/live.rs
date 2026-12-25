@@ -221,6 +221,7 @@ pub(crate) enum ProbeId {
     EvidenceDirectory,
     NightlyBackup,
     ClockSkew,
+    DatabaseRole,
     ActiveOperator,
 }
 
@@ -812,7 +813,7 @@ async fn host_and_database_probes(
     scope: Scope<'_>,
     issuer: Option<&str>,
 ) -> Vec<Probe> {
-    let (workspaces, evidence, backup, clock, operator) = tokio::join!(
+    let (workspaces, evidence, backup, clock, role, operator) = tokio::join!(
         database::connector_workspaces(pool, target, scope),
         evidence::directory(
             target.evidence_directory.as_deref(),
@@ -820,12 +821,14 @@ async fn host_and_database_probes(
         ),
         backup::nightly(target.backup_status.as_deref()),
         database::clock_skew(pool, target.thresholds.clock_skew_seconds),
+        database::role(pool),
         database::active_operator(pool, scope.workspace(), issuer, target.public_demo),
     );
     let mut probes = workspaces;
     probes.push(evidence);
     probes.extend(backup);
     probes.push(clock);
+    probes.extend(role);
     probes.push(operator);
     probes
 }

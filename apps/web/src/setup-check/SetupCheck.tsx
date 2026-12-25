@@ -182,7 +182,7 @@ const connectorMarkIds: Partial<Record<ProbeId, ConnectorProvider | "prowler">> 
 const groups: readonly { title: string; ids: readonly ProbeId[] }[] = [
   { title: "setup.signIn", ids: ["oidc_discovery", "oidc_acr", "active_operator"] },
   { title: "setup.connectors", ids: connectorIds },
-  { title: "setup.endpoint", ids: ["tls_certificate", "evidence_directory", "nightly_backup", "clock_skew"] },
+  { title: "setup.endpoint", ids: ["tls_certificate", "evidence_directory", "nightly_backup", "clock_skew", "database_role"] },
 ];
 
 // Deployment items are not compliance checks, so a broken one reads as needing work, never as a failed check.

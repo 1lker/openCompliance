@@ -471,7 +471,10 @@ async fn no_response_log_line_or_activity_event_contains_a_secret_value() {
     let origin = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
     let fake = tokio::spawn(async move { axum::serve(listener, server).await.unwrap() });
     let config = crate::openai::test_support::exercise(&test.workspace, origin, token_file).await;
-    let router = test.router.clone().layer(Extension(config));
+    let router = test
+        .router
+        .clone()
+        .layer(Extension(crate::openai::Connector::of(config)));
     let (status, body) = call(
         &router,
         &test.operator,
