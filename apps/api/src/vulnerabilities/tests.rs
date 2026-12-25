@@ -359,24 +359,37 @@ async fn known_exploitation_is_shown_and_moves_nothing(
     op: &str,
     before: &Value,
 ) {
-    let catalogue = |count: usize, released: chrono::DateTime<Utc>, cve: &str| {
-        let file = json!({ "dateReleased": released, "count": count,
-                           "vulnerabilities": [{ "cveID": cve, "dateAdded": "2026-03-12" }] });
+    let catalogue = |count: usize, released: chrono::DateTime<Utc>, cves: &[&str]| {
+        let entries: Vec<Value> = cves
+            .iter()
+            .map(|cve| json!({ "cveID": cve, "dateAdded": "2026-03-12" }))
+            .collect();
+        let file = json!({ "dateReleased": released, "count": count, "vulnerabilities": entries });
         exploited::Catalogue::parse(file.to_string().as_bytes())
     };
     let now = Utc::now();
-    assert!(catalogue(2, now, "CVE-2026-1001").is_none(), "cut short");
-    assert!(catalogue(1, now, "CVE-2026-1001 ").is_none(), "not a CVE");
+    assert!(catalogue(2, now, &["CVE-2026-1001"]).is_none(), "cut short");
+    assert!(
+        catalogue(1, now, &["CVE-2026-1001 "]).is_none(),
+        "not a CVE"
+    );
 
     assert_eq!(before["cveIds"], json!(["CVE-2026-1001"]));
     let mut connection = pool.acquire().await.unwrap();
-    for (released, cve) in [
-        (now, "CVE-2026-1001"),
-        (now - Days::new(1), "CVE-2026-1002"),
+    // Neither an older list nor a newer one that shrank to half takes the place of the first.
+    let newer = now + chrono::Duration::minutes(1);
+    for (released, cves, is_taken) in [
+        (now, &["CVE-2026-1001", "CVE-2026-1003"][..], true),
+        (
+            now - Days::new(1),
+            &["CVE-2026-1002", "CVE-2026-1003"],
+            true,
+        ),
+        (newer, &["CVE-2026-1003"], false),
     ] {
-        // The second list is the older one, so it does not take the place of the first.
-        let list = catalogue(1, released, cve).unwrap();
-        exploited::store(&mut connection, &list).await.unwrap();
+        let list = catalogue(cves.len(), released, cves).unwrap();
+        let stored = exploited::store(&mut connection, &list).await.unwrap();
+        assert_eq!(stored, is_taken);
     }
 
     let list = async |query: &str| {

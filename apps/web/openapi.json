@@ -107514,7 +107514,7 @@
           {
             "name": "exploited",
             "in": "query",
-            "description": "Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.\nA vulnerability without a CVE is in neither answer.",
+            "description": "Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.\nA vulnerability without a CVE is in neither answer, and without a list none is.",
             "required": false,
             "schema": {
               "type": "boolean"

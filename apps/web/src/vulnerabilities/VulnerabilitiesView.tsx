@@ -796,7 +796,12 @@ export default function VulnerabilitiesView({
     <FilterBar
       committedSearch={route.filters.q ?? ""}
       label={t("vulnerabilities.filter")}
-      count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
+      count={countText ? (
+        <>
+          <VisuallyHidden role="status">{countText}</VisuallyHidden>
+          {comparedList && <Text type="supporting" color="secondary"><ExploitedListText list={comparedList} /></Text>}
+        </>
+      ) : undefined}
       endContent={sortControl}
     >
       {searchInput}
@@ -918,6 +923,7 @@ export default function VulnerabilitiesView({
         access={access}
         vulnerabilityId={modalActive ? null : route.peekId}
         listed={peekListed}
+        listedAgainst={pageData?.exploitedList}
         fromSearch={fromSearch}
         previousId={previousId}
         nextId={nextId}

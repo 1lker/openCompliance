@@ -553,7 +553,7 @@ pub struct VulnerabilityListQuery {
     pub found_from: Option<NaiveDate>,
     pub found_to: Option<NaiveDate>,
     /// Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.
-    /// A vulnerability without a CVE is in neither answer.
+    /// A vulnerability without a CVE is in neither answer, and without a list none is.
     pub exploited: Option<bool>,
     /// Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency
     /// or exploited_first.

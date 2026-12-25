@@ -140871,7 +140871,7 @@ export interface operations {
                 foundTo?: string;
                 /**
                  * @description Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.
-                 *     A vulnerability without a CVE is in neither answer.
+                 *     A vulnerability without a CVE is in neither answer, and without a list none is.
                  */
                 exploited?: boolean;
                 /**

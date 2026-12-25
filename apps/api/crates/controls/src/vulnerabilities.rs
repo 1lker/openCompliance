@@ -58,7 +58,7 @@ pub use types::{
 
 use closure::require_version_read;
 use constants::PAGE_SIZE;
-use exploited::LISTED_ON_SQL;
+use exploited::{HAS_LIST_SQL, LISTED_ON_SQL};
 use policy::effective_policy;
 use store::{
     EFFECTIVE_STATUS_SQL, Reader, VulnerabilityRow, bind_session, check_history_replay,
@@ -133,7 +133,7 @@ async fn read_page(
            AND ($10::text IS NULL OR v.owner_member_id = $10)
            AND ($11::date IS NULL OR v.found_at >= $11)
            AND ($12::date IS NULL OR v.found_at <= $12)
-           AND ($16::boolean IS NULL OR (cardinality(v.cve_ids) > 0 AND ({LISTED_ON_SQL} IS NOT NULL) = $16))
+           AND ($16::boolean IS NULL OR ({HAS_LIST_SQL} AND cardinality(v.cve_ids) > 0 AND ({LISTED_ON_SQL} IS NOT NULL) = $16))
          ORDER BY {order}
          LIMIT $14 OFFSET $15",
         order = filters.sort.order_sql(),

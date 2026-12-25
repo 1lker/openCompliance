@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{ApiError, AppError, AppState, config::DueSoonWindow, errors, limits::EXPORT_ROWS_MAX};
 
-const HEADER: [&str; 19] = [
+const HEADER: [&str; 20] = [
     "Title",
     "Severity",
     "Status",
@@ -38,12 +38,27 @@ const HEADER: [&str; 19] = [
     "CVSS score",
     "CVSS vector",
     "References",
+    "Known exploited",
     "Known exploited, listed on",
     "Description",
     "Updated at (UTC)",
 ];
 
-fn cells(item: &Vulnerability, file: &RegisterCsv) -> [String; HEADER.len()] {
+/// What the comparison with the CISA list says, so that a row without a date says why.
+fn exploited_word(item: &Vulnerability, has_list: bool) -> String {
+    if !item.known_exploited.is_empty() {
+        "Listed"
+    } else if item.cve_ids.is_empty() {
+        "No CVE to compare"
+    } else if has_list {
+        "Not listed"
+    } else {
+        "Not compared"
+    }
+    .to_owned()
+}
+
+fn cells(item: &Vulnerability, has_list: bool, file: &RegisterCsv) -> [String; HEADER.len()] {
     let text = |value: &Option<String>| value.clone().unwrap_or_default();
     [
         item.title.clone(),
@@ -65,6 +80,7 @@ fn cells(item: &Vulnerability, file: &RegisterCsv) -> [String; HEADER.len()] {
         file.decimal(item.cvss_score),
         text(&item.cvss_vector),
         list(&item.references),
+        exploited_word(item, has_list),
         day(item.known_exploited.first().map(|listed| listed.added_on)),
         item.description.clone(),
         moment(Some(item.updated_at)),
@@ -111,8 +127,9 @@ pub async fn export(
     tx.commit().await.map_err(errors::database_unavailable)?;
     refuse_more(page.has_more)?;
     let mut file = RegisterCsv::new(separator, &HEADER);
+    let has_list = page.exploited_list.released_at.is_some();
     for item in &page.vulnerabilities {
-        file.row(&cells(item, &file));
+        file.row(&cells(item, has_list, &file));
     }
     Ok(file.download("vulnerabilities"))
 }
