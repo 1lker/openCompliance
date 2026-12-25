@@ -2679,8 +2679,8 @@
         "removed": "Respuestas que salen de la biblioteca",
         "restored": "Respuestas que recuperan su texto anterior",
         "kept": "Respuestas editadas después, que se quedan",
-        "inUse_one": "{{value}} pregunta de cuestionarios abiertos conserva una respuesta de esta importación. Revísela antes de enviarla.",
-        "inUse_other": "{{value}} preguntas de cuestionarios abiertos conservan respuestas de esta importación. Revíselas antes de enviarlas."
+        "inUse_one": "{{value}} pregunta de cuestionarios abiertos conserva una respuesta o un borrador de IA basado en esta importación. Revísela antes de enviarla.",
+        "inUse_other": "{{value}} preguntas de cuestionarios abiertos conservan respuestas o borradores de IA basados en esta importación. Revíselas antes de enviarlas."
       }
     },
     "updated": "Actualizada",

@@ -201647,7 +201647,7 @@
           "inUse": {
             "type": "integer",
             "format": "int64",
-            "description": "Questions of open questionnaires that hold an answer taken from this import. They keep it."
+            "description": "Questions of open questionnaires that hold an answer taken from this import, or a draft that\nused one. They keep it."
           },
           "kept": {
             "type": "integer",

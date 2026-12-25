@@ -2679,8 +2679,8 @@
         "removed": "Réponses retirées de la bibliothèque",
         "restored": "Réponses qui retrouvent leur texte précédent",
         "kept": "Réponses modifiées depuis, conservées",
-        "inUse_one": "{{value}} question de questionnaires ouverts conserve une réponse de cet import. Vérifiez-la avant l’envoi.",
-        "inUse_other": "{{value}} questions de questionnaires ouverts conservent des réponses de cet import. Vérifiez-les avant l’envoi."
+        "inUse_one": "{{value}} question de questionnaires ouverts conserve une réponse ou un brouillon de l’IA issu de cet import. Vérifiez-la avant l’envoi.",
+        "inUse_other": "{{value}} questions de questionnaires ouverts conservent des réponses ou des brouillons de l’IA issus de cet import. Vérifiez-les avant l’envoi."
       }
     },
     "updated": "Mise à jour",

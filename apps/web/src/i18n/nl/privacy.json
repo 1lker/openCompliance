@@ -2619,8 +2619,8 @@
         "removed": "Antwoorden die uit de bibliotheek verdwijnen",
         "restored": "Antwoorden die hun eerdere tekst terugkrijgen",
         "kept": "Sindsdien bewerkte antwoorden, die blijven",
-        "inUse_one": "{{value}} vraag in open vragenlijsten houdt een antwoord uit deze import. Controleer het vóór verzending.",
-        "inUse_other": "{{value}} vragen in open vragenlijsten houden antwoorden uit deze import. Controleer ze vóór verzending."
+        "inUse_one": "{{value}} vraag in open vragenlijsten houdt een antwoord of AI-concept op basis van deze import. Controleer het vóór verzending.",
+        "inUse_other": "{{value}} vragen in open vragenlijsten houden antwoorden of AI-concepten op basis van deze import. Controleer ze vóór verzending."
       }
     },
     "updated": "Bijgewerkt",

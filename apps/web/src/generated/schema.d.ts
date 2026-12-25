@@ -43337,7 +43337,8 @@ export interface components {
             id: string;
             /**
              * Format: int64
-             * @description Questions of open questionnaires that hold an answer taken from this import. They keep it.
+             * @description Questions of open questionnaires that hold an answer taken from this import, or a draft that
+             *     used one. They keep it.
              */
             inUse: number;
             /**

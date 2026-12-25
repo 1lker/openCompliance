@@ -2619,8 +2619,8 @@
         "removed": "Kitaplıktan çıkan yanıtlar",
         "restored": "Önceki metnine dönen yanıtlar",
         "kept": "Sonradan düzenlenen ve kalan yanıtlar",
-        "inUse_one": "Açık anketlerdeki {{value}} soru bu içe aktarmadan gelen yanıtı korur. Göndermeden önce kontrol edin.",
-        "inUse_other": "Açık anketlerdeki {{value}} soru bu içe aktarmadan gelen yanıtları korur. Göndermeden önce kontrol edin."
+        "inUse_one": "Açık anketlerdeki {{value}} soru bu içe aktarmaya dayanan yanıtı veya yapay zekâ taslağını korur. Göndermeden önce kontrol edin.",
+        "inUse_other": "Açık anketlerdeki {{value}} soru bu içe aktarmaya dayanan yanıtları veya yapay zekâ taslaklarını korur. Göndermeden önce kontrol edin."
       }
     },
     "updated": "Güncellendi",

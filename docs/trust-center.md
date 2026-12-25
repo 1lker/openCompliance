@@ -84,7 +84,7 @@ An Excel date is read as `2024-03-12`, a time as `4:00` and a percentage as `99.
 To put a wrong import right, open the menu of any answer it brought in:
 
 - **Edit import details** corrects who the answers were given to and when. The correction shows on every answer of the import and in open questionnaires that took one. A completed questionnaire stays as it was sent.
-- **Undo import** takes the answers it added out of the library and gives the ones it replaced their earlier text back. An answer you edited since stays. A questionnaire keeps every answer it took; before you confirm, the app says how many questions in open questionnaires that concerns, so that you can check them.
+- **Undo import** takes the answers it added out of the library and gives the ones it replaced their earlier text back. An answer you edited since stays. A questionnaire keeps every answer it took; before you confirm, the app says how many questions in open questionnaires hold such an answer or an AI draft that used one, so that you can check them.
 
 ### Give the customer's own Excel, Word or PDF file back
 

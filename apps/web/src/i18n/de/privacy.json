@@ -2619,8 +2619,8 @@
         "removed": "Entfernte Antworten",
         "restored": "Antworten mit wiederhergestelltem Text",
         "kept": "Seitdem bearbeitete Antworten, die bleiben",
-        "inUse_one": "{{value}} Frage in offenen Fragebögen behält eine Antwort aus diesem Import. Prüfen Sie sie vor dem Senden.",
-        "inUse_other": "{{value}} Fragen in offenen Fragebögen behalten Antworten aus diesem Import. Prüfen Sie sie vor dem Senden."
+        "inUse_one": "{{value}} Frage in offenen Fragebögen behält eine Antwort oder einen KI-Entwurf aus diesem Import. Prüfen Sie sie vor dem Senden.",
+        "inUse_other": "{{value}} Fragen in offenen Fragebögen behalten Antworten oder KI-Entwürfe aus diesem Import. Prüfen Sie sie vor dem Senden."
       }
     },
     "updated": "Aktualisiert",
