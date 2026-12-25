@@ -10,7 +10,7 @@ publish.workspace = true
 test = false
 
 [features]
-test-support = []
+test-support = ["open-compliance-connectors/test-support"]
 
 [dependencies]
 axum.workspace = true

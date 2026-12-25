@@ -11,6 +11,7 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { SEVERITY_LABEL } from "../connector-remediation/AssignTaskDrawer";
 import { isConnectorProvider, type SelfReportedSource, type WorkspaceAccess } from "../api";
 import { providerDisplay } from "../connectors/providerDisplay";
 import { useFileTitle } from "../controls/fileTitle";
@@ -282,12 +283,39 @@ function TaskCheck({
   );
 }
 
-/** Link to the external finding record for members who may open External findings. */
-function TaskFinding({ href }: { href: string }) {
+/**
+ * What the external finding is about, for the task's owner, with a link to its record for members who may open
+ * External findings.
+ */
+function TaskFinding({ finding, severity, href, inForm }: {
+  finding: RemediationTaskRecord["findingDetail"];
+  severity: RemediationTaskRecord["severity"];
+  href?: string;
+  inForm: boolean;
+}) {
   const { t } = useTranslation("security-operations");
   return (
-    <TaskBlock inForm title={t("remediation.externalFinding")} headingId="remediation-task-finding-heading"
-      action={<Button label={t("remediation.openFinding")} variant="secondary" href={href} />} />
+    <TaskBlock inForm={inForm} title={t("remediation.externalFinding")} headingId="remediation-task-finding-heading"
+      action={href && <Button label={t("remediation.openFinding")} variant="secondary" href={href} />}>
+      {finding && (
+        <Facts placement="stack">
+          <MetadataListItem label={t("remediation.findingScope")}><WrittenText>{finding.scope}</WrittenText></MetadataListItem>
+          {severity && (
+            <MetadataListItem label={t("remediation.findingSeverity")}><Text>{SEVERITY_LABEL[severity]}</Text></MetadataListItem>
+          )}
+          {finding.reportSummary && (
+            <MetadataListItem label={t("remediation.latestReport")}>
+              <TightStack>
+                <WrittenText>{finding.reportSummary}</WrittenText>
+                {finding.assessedOn && (
+                  <Text type="supporting" color="secondary"><DateText value={finding.assessedOn} /></Text>
+                )}
+              </TightStack>
+            </MetadataListItem>
+          )}
+        </Facts>
+      )}
+    </TaskBlock>
   );
 }
 
@@ -830,8 +858,13 @@ export default function RemediationTaskDrawer({
         {task.checkDetail && (
           <TaskCheck check={task.checkDetail} href={isInteractive ? checkLink : undefined} inForm={isInteractive} />
         )}
-        {!task.checkDetail && findingLink && isInteractive && (
-          <TaskFinding href={findingLink} />
+        {!task.checkDetail && (task.findingDetail || (findingLink && isInteractive)) && (
+          <TaskFinding
+            finding={task.findingDetail}
+            severity={task.severity}
+            href={isInteractive ? findingLink : undefined}
+            inForm={isInteractive}
+          />
         )}
         {!task.checkDetail && task.sourceKind === "vendor_finding" && task.vendor && (
           <TaskVendor vendor={task.vendor} href={isInteractive ? vendorLink : undefined} inForm={isInteractive} />

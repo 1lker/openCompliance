@@ -39,7 +39,7 @@
     "admin": "Sign in to Kandji (Iru) as a dedicated service admin: deleting an admin deletes their tokens.",
     "api": "API access must be on for your tenant. If the first read answers 404, ask Kandji (Iru) support to turn it on.",
     "token": "Open Settings > Access. Choose Add API Token for your first token or Add Token for another. Name it Open Compliance, enter a description and choose Create. Choose Copy Token now. You can only see it once.",
-    "permissions": "Choose Next, then Configure under Manage API Permissions. Under Prism, grant only read access to Device information and FileVault. Never grant recovery key, bypass code or write permissions. Choose Save, then copy your organization’s API URL.",
+    "permissions": "Choose Next, then Configure under Manage API Permissions. Under Prism, grant only read access to Device information, FileVault and, to show each Mac’s firewall, Application firewall. Never grant recovery key, bypass code or write permissions. Choose Save, then copy your organization’s API URL.",
     "connect": "Choose Connect Kandji (Iru), paste the API URL and the token and choose Save and connect."
   },
   "fleet": {

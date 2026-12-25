@@ -112,6 +112,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
               {obj.status === "met"
                 ? <ReadinessText state="met" size="supporting" />
                 : <RegisterLifecycle kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
+              <Person person={obj.owner} operator={obj.ownerActive} size="supporting" inline />
               {obj.overdue ? (
                 <DueText date={obj.targetOn} state="overdue" size="supporting" />
               ) : (
