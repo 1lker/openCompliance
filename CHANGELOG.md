@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
+  fewer words.
 - **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected

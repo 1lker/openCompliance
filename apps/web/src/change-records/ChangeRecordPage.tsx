@@ -902,11 +902,7 @@ export default function ChangeRecordPage({
                 )}
               </Facts>
             ) : (
-              <Text color="secondary">
-                {canImplement
-                  ? t("changes.implementationHelp")
-                  : t("changes.notImplemented")}
-              </Text>
+              <Text color="secondary">{t("changes.notImplemented")}</Text>
             )}
           </Region>
 
@@ -960,7 +956,6 @@ export default function ChangeRecordPage({
                 isCompact
                 headingLevel={3}
                 title={t("changes.noHistory")}
-                description={t("changes.noHistoryHelp")}
               />
             )}
           </Region>

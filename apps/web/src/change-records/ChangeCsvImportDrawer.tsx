@@ -579,7 +579,6 @@ function ChangeCsvImportDrawerContent({
             <Banner
               status="warning"
               title={t("changes.allImportedTitle")}
-              description={t("changes.allImportedHelp")}
             />
           )}
 
