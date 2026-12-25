@@ -144,6 +144,8 @@
     "title": "Configuração de {{name}} concluída",
     "lede": "Três passos até a primeira evidência.",
     "next": "Próximas etapas",
+    "leftovers": "Ainda no seu espaço de trabalho, embora não estejam mais selecionados",
+    "leftoversDetail": "Uma tentativa anterior já os havia adicionado. Remova do registro o que não for necessário.",
     "connect": "Conectar {{name}}",
     "connectDetail": "Importa registros e executa as primeiras verificações.",
     "connectors": "Conectar a primeira ferramenta",

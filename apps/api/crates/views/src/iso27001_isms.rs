@@ -22,7 +22,7 @@ use crate::{
     control_register::{
         TODAY_UTC, isms_objectives, iso27001_soa,
         program_risks::{
-            DRAFT_SQL, acceptances::ACCEPTANCE_SQL, method as risk_method,
+            SUGGESTED_SQL, acceptances::ACCEPTANCE_SQL, method as risk_method,
             snapshots as risk_snapshots, treatment_items::RiskTreatmentItemStatus,
         },
     },
@@ -167,17 +167,17 @@ pub async fn read(
     let counts = read_clause_register_counts(&mut tx, &member.workspace_id).await?;
 
     // Live risk status & acceptance checks (strictly using `acceptance_sql!()` for accepted risks).
-    // A draft from the starter library counts as untreated: its ratings and treatment are suggestions.
+    // A risk whose rating and treatment are only suggested counts as untreated.
     let live_risks: Vec<LiveRiskStatusRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT risk.id AS risk_id,
                 snapshot.revision AS risk_revision,
                 snapshot.title,
-                CASE WHEN NOT draft.held THEN snapshot.likelihood END AS likelihood,
-                CASE WHEN NOT draft.held THEN snapshot.impact END AS impact,
-                CASE WHEN NOT draft.held THEN snapshot.residual_likelihood END AS residual_likelihood,
-                CASE WHEN NOT draft.held THEN snapshot.residual_impact END AS residual_impact,
-                CASE WHEN NOT draft.held THEN snapshot.treatment_strategy::text END AS treatment_strategy,
-                CASE WHEN NOT draft.held THEN snapshot.treatment_rationale END AS treatment_rationale,
+                CASE WHEN NOT suggested.held THEN snapshot.likelihood END AS likelihood,
+                CASE WHEN NOT suggested.held THEN snapshot.impact END AS impact,
+                CASE WHEN NOT suggested.held THEN snapshot.residual_likelihood END AS residual_likelihood,
+                CASE WHEN NOT suggested.held THEN snapshot.residual_impact END AS residual_impact,
+                CASE WHEN NOT suggested.held THEN snapshot.treatment_strategy::text END AS treatment_strategy,
+                CASE WHEN NOT suggested.held THEN snapshot.treatment_rationale END AS treatment_rationale,
                 ({ACCEPTANCE_SQL})->>'state' AS acceptance_state
          FROM program_risks risk
          JOIN LATERAL (
@@ -185,7 +185,7 @@ pub async fn read(
              WHERE (workspace_id, risk_id) = (risk.workspace_id, risk.id)
              ORDER BY revision DESC LIMIT 1
          ) snapshot ON TRUE
-         CROSS JOIN LATERAL (SELECT {DRAFT_SQL} AS held) draft
+         CROSS JOIN LATERAL (SELECT {SUGGESTED_SQL} AS held) suggested
          WHERE risk.workspace_id = $1 AND risk.closed_at IS NULL
          ORDER BY risk.id ASC"
     )))

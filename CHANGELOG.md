@@ -15,10 +15,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   their country stay open until someone states them, which their tier and approval need
   ([Installation](docs/install.md)). In the API, `dataShared`, `processingRole` and `country` of a vendor can be null
   while it is proposed. Upgrade applies migration `0820_drafts_from_setup`.
-- A risk that is still a draft from the starter library reads as not assessed and without a treatment in new risk
-  snapshots, the risk assessment report, audit packages, past ratings and the ISO 27001 page. The risk register counts
-  it as not assessed in its rating bar, risk matrix, rating filter and order, and shows its rating as suggested. In the
-  downloaded CSV file the **Draft** column marks it.
+- A risk that the first setup added as a draft reads as not assessed and without a treatment until someone reassesses it:
+  in new risk snapshots, the risk assessment report, audit packages, past ratings, the ISO 27001 page and the filters,
+  rating bar and matrix of the risk register, which shows its rating and treatment as suggested. The API marks it with
+  `suggested`, and the downloaded CSV file marks it in the **Draft** column. Risks added before this update read as they did.
 - The summary of an audit package names each risk's treatment. The column was always empty.
 - In the API, creating a policy or vendor takes `onlyIfNew`, which answers `409 already_on_register` when the register
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers

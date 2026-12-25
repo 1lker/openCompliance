@@ -141,6 +141,8 @@
     "title": "{{name}} is ingesteld",
     "lede": "In drie stappen naar je eerste bewijs.",
     "next": "Volgende stappen",
+    "leftovers": "Nog in je werkruimte, hoewel niet meer gekozen",
+    "leftoversDetail": "Een eerdere poging had ze al toegevoegd. Verwijder in het register wat je niet nodig hebt.",
     "connect": "Verbinding maken met {{name}}",
     "connectDetail": "Haalt records op en voert de eerste controles uit.",
     "connectors": "Je eerste tool koppelen",

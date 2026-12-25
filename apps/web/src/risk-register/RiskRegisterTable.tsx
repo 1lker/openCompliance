@@ -33,16 +33,17 @@ function riskFacts(risk: Risk, grouped: boolean) {
   const rating = riskRatingLabel(risk);
   const inputs = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
+  const suggested = (value: string) => translate("risks.suggested", { value });
   const activity = risk.treatment ? null : treatmentActivitySummary(risk);
-  const label = risk.draft && inputs ? translate("risks.suggestedRating", { inputs }) : rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed"));
+  const label = risk.suggested && inputs ? suggested(inputs) : rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed"));
   return {
     owner: risk.owner
       ? <PersonCell person={risk.owner} label={personInSentence(risk.owner, risk.ownerActive)} />
       : ownerStatus ? translate("risks.ownerWithStatus", { name: unknownMemberLabel(), status: ownerStatus }) : unknownMemberLabel(),
-    rating: grouped && !risk.draft ? inputs : level && !showLifecycle(risk)
+    rating: grouped && !risk.suggested ? inputs : level && !showLifecycle(risk)
       ? <LevelMark level={level} label={label} />
       : label,
-    treatment: activity ? translate("risks.activityWithoutStrategy", { treatment }) : (treatment ?? translate("risks.noTreatment")),
+    treatment: activity ? translate("risks.activityWithoutStrategy", { treatment }) : (treatment ? (risk.suggested ? suggested(treatment) : treatment) : translate("risks.noTreatment")),
   };
 }
 
@@ -132,6 +133,8 @@ export default function RiskRegisterTable({
   const { t } = useTranslation("policies-risks-checks");
   const shown = visibleProperties(facets ?? {});
   const hasLifecycle = risks.some(showLifecycle);
+  // "Suggested" before the treatment needs the wider column.
+  const hasSuggested = risks.some((risk) => risk.suggested);
   const narrow = useIsNarrow();
   const titleLink = (risk: Risk) => (narrow ? (
     <Link id={`risk-row-${risk.id}`} href={riskRecordHref(risk.id, undefined, searchQuery, list)} aria-current={currentId === risk.id ? "true" : undefined}>
@@ -156,7 +159,7 @@ export default function RiskRegisterTable({
     const facts = riskFacts(risk, Boolean(facets?.grouped));
     return [
       { key: "rating", size: "rating", content: facts.rating },
-      { key: "treatment", size: "short", content: facts.treatment },
+      { key: "treatment", size: hasSuggested ? "rating" : "short", content: facts.treatment },
       { key: "owner", size: "person", content: facts.owner },
       ...(hasReviewDates ? [{ key: "review", size: "due" as const, content: <RiskReviewFact risk={risk} inColumn /> }] : []),
       // A place for comments only while a row of the list has one, so no register carries an empty column.

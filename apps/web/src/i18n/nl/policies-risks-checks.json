@@ -1510,7 +1510,7 @@
     "matrixHint": "Rijen tonen waarschijnlijkheid, kolommen impact, van 1 tot 5.",
     "unassessedButton": "Onbeoordeeld {{value}}",
     "withoutResidualCount": "{{value}} zonder restrisico",
-    "suggestedRating": "Voorstel: {{inputs}}",
+    "suggested": "Voorstel: {{value}}",
     "unassessedCount": "{{value}} onbeoordeeld",
     "matrix": "Risicomatrix",
     "matrixAssessment": "Beoordeling in de risicomatrix",

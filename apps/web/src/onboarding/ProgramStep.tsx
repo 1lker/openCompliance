@@ -1,7 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { PackSummary } from "../framework-packs/transport";
@@ -17,7 +17,7 @@ import { catalogMark } from "../vendors/catalog";
 import { catalogQuery } from "../vendors/queries";
 import { Mark } from "../ui/marks/Mark";
 import {
-  NO_PICKS, holdsPolicy, offeredVendors, policyTemplatesQuery, PROGRAM_GROUPS, programRecordsQuery, startingControls, suggestedPolicies,
+  NO_PICKS, holdsPolicy, ledgerPicks, newLedger, offeredVendors, policyTemplatesQuery, PROGRAM_GROUPS, programRecordsQuery, startingControls, suggestedPolicies,
   suggestedRisks, suggestedVendors, type ProgramGroup, type ProgramPicks,
 } from "./programStart";
 import type { MarkRef } from "../ui/marks/manifest";
@@ -48,6 +48,9 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
   const [changed, setChanged] = useState<Partial<ProgramPicks>>({});
   const [off, setOff] = useState<readonly ProgramGroup[]>([]);
   const [kept, setKept] = useState<ProgramPicks>();
+  // What a try that failed halfway added stays offered and picked like the rest, though the registers now hold it.
+  const ledger = useRef(newLedger());
+  const [made, setMade] = useState(NO_PICKS);
 
   const read = [controls, templates, risks, catalog, records];
   const isReady = read.every(({ data }) => data !== undefined);
@@ -61,15 +64,15 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
       [...list].sort((a, b) => Number(ids.includes(b.id)) - Number(ids.includes(a.id)));
     const within = (ids: readonly string[], list: readonly Choice[]) => ids.filter((id) => list.some((choice) => choice.id === id));
 
-    const controlIds = startingControls(controls.data, packs);
+    const controlIds = [...new Set([...made.controls, ...startingControls(controls.data, packs)])];
     const policyIds = suggestedPolicies(templates.data, packs);
-    const policies = first(policyIds, templates.data.filter((template) => !holdsPolicy(held, template))
+    const policies = first(policyIds, templates.data.filter((template) => made.policies.includes(template.id) || !holdsPolicy(held, template))
       .map((template) => ({ id: template.id, label: templateIn(template, language).template.title })));
     const riskIds = suggestedRisks(risks.data, answers);
-    const offeredRisks = first(riskIds, risks.data.entries.filter(({ riskId }) => riskId === null).map(({ id, title }) => ({ id, label: title })));
+    const offeredRisks = first(riskIds, risks.data.entries.filter(({ id, riskId }) => riskId === null || made.risks.includes(id)).map(({ id, title }) => ({ id, label: title })));
     const vendorIds = suggestedVendors(catalog.data.vendors, tools);
     const vendors = offeredVendors(catalog.data.vendors, vendorIds)
-      .filter(({ id, name }) => !held.catalogVendorIds.includes(id) && !held.vendorNames.includes(name.toLowerCase()))
+      .filter(({ id, name }) => made.vendors.includes(id) || (!held.catalogVendorIds.includes(id) && !held.vendorNames.includes(name.toLowerCase())))
       .map((vendor) => ({ id: vendor.id, label: vendor.name, mark: catalogMark(vendor) }));
     return {
       choices: { controls: controlIds.map((id) => ({ id, label: id })), policies, risks: offeredRisks, vendors },
@@ -77,7 +80,7 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
         controls: controlIds, policies: within(policyIds, policies), risks: within(riskIds, offeredRisks), vendors: within(vendorIds, vendors),
       },
     };
-  }, [controls.data, templates.data, risks.data, catalog.data, records.data, packs, answers, tools, language]);
+  }, [controls.data, templates.data, risks.data, catalog.data, records.data, packs, answers, tools, language, made]);
 
   const offered = (group: ProgramGroup, ids: readonly string[]) => ids.filter((id) => choices[group].some((choice) => choice.id === id));
   const picksOf = (group: ProgramGroup) => (off.includes(group) ? [] : offered(group, changed[group] ?? suggested[group]));
@@ -127,8 +130,11 @@ export function useProgramStart({ access, isEnabled, packs, answers, tools }: {
       setKept(undefined);
       setOff(PROGRAM_GROUPS);
     },
-    /** Keeps the picks as they are while they are created: the registers then hold them, so they are no longer offered. */
+    ledger: ledger.current,
+    /** Keeps the picks as they are while they are created. */
     keep: () => setKept(picks),
+    /** After a try to create the picks, also one that failed. */
+    settle: () => setMade(ledgerPicks(ledger.current)),
     /** An earlier answer changed: the rules pick again for the groups the person left alone. */
     release: () => setKept(undefined),
   };
@@ -152,7 +158,6 @@ export function ProgramStep({ start, onRetry }: { start: ProgramStart; onRetry: 
 
   return groups.map((group) => {
     const all = choices[group];
-    // Picks kept from a creation that failed halfway can name drafts the registers already hold.
     const picked = picks[group].filter((id) => all.some((choice) => choice.id === id));
     // The suggested ones come first and vendors are few: the rest of a long library waits behind "Show all".
     const isShort = group === "vendors" || suggested[group].length === 0 || showsAll.includes(group);

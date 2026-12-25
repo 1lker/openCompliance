@@ -77,9 +77,9 @@ impl MatrixCell {
         }
     }
 
-    /// Whether the register draws the risk in this cell. A draft's ratings are suggestions, so it is unassessed.
+    /// Whether the register draws the risk in this cell. Suggested ratings are unassessed.
     fn holds(self, risk: &ProgramRisk) -> bool {
-        if risk.draft {
+        if risk.suggested {
             return self == Self::Unassessed;
         }
         match self {

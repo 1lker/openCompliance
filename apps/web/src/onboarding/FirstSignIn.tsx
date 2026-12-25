@@ -51,7 +51,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Notice } from "../ui/states";
 import { sessionNamesKeys, useSessionNames, type SessionNames } from "../workspace-session/sessionNames";
 import { ProgramStep, useProgramStart } from "./ProgramStep";
-import { createProgram, NO_PICKS, PROGRAM_GROUPS, type ProgramPicks } from "./programStart";
+import { createProgram, ledgerPicks, NO_PICKS, PROGRAM_GROUPS, type ProgramPicks } from "./programStart";
 import { readWebsiteProfile, websiteAddress, websiteHost } from "./websiteProfile";
 
 const TOOLS_STEP = 3;
@@ -60,6 +60,8 @@ const TEAM_STEP = 5;
 const STEP_COUNT = 6;
 const DONE = STEP_COUNT;
 const SHOWN_FRAMEWORKS = 6;
+/** The last page names the leftovers of an earlier try up to this many in a group, and counts more. */
+const LEFTOVERS_NAMED = 3;
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const ADMIN_PRESETS: readonly MemberPreset[] = ["administrator"];
 const CONTRIBUTOR_PRESETS: readonly MemberPreset[] = ["contributor"];
@@ -185,6 +187,8 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
     .filter((pack): pack is PackSummary => pack?.origin === "shipped"), [pickedKeys, packs.data]);
   const start = useProgramStart({ access, isEnabled: step >= TOOLS_STEP, packs: pickedPacks, answers, tools });
   const [created, setCreated] = useState<ProgramPicks>(NO_PICKS);
+  // Added by a try that failed, then no longer picked: still in the registers, so the last page names them.
+  const [leftovers, setLeftovers] = useState<ProgramPicks>(NO_PICKS);
   const invitation = useMemo(() => readInvitationList(people), [people]);
 
   function takeLogo(file: File) {
@@ -305,12 +309,13 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           throw error;
         }
       });
-      if (PROGRAM_GROUPS.some((group) => start.picks[group].length > 0)) {
+      const added = ledgerPicks(start.ledger);
+      if (PROGRAM_GROUPS.some((group) => start.picks[group].length > 0 || added[group].length > 0)) {
         start.keep();
-        await once("program", JSON.stringify([start.picks, answers]), async () => {
+        await once("program", JSON.stringify([start.picks, answers, trimmed]), async () => {
           try {
-            await createProgram(access, queryClient, {
-              picks: start.picks, packs: pickedPacks, templates: start.templates, vendors: start.vendors, answers,
+            const left = await createProgram(access, queryClient, {
+              picks: start.picks, ledger: start.ledger, packs: pickedPacks, templates: start.templates, vendors: start.vendors, answers,
               workspaceName: trimmed, language: start.language,
               requestIdFor: (content) => {
                 const id = requestIds.current.get(content) ?? createRequestId();
@@ -318,7 +323,9 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
                 return id;
               },
             });
+            setLeftovers(left);
           } finally {
+            start.settle();
             void queryClient.invalidateQueries({ queryKey: setupChecklistKeys.read(access), exact: true });
           }
         });
@@ -557,9 +564,18 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   } else {
     const first = tools.find((provider) => providerDisplay[provider].setup.href && canOpenProviderSetup(access, provider));
     const firstHref = first ? providerDisplay[first].setup.href : null;
+    const left = PROGRAM_GROUPS.filter((group) => leftovers[group].length > 0).map((group) => {
+      const ids = leftovers[group];
+      // A vendor of a tool that is no longer picked is not among the step's choices.
+      const nameOf = (id: string) => start.choices[group].find((choice) => choice.id === id)?.label ?? start.vendors.find((vendor) => vendor.id === id)?.name ?? id;
+      const named = group === "controls" || ids.length > LEFTOVERS_NAMED ? String(ids.length)
+        : new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(ids.map(nameOf));
+      return `${t(`start.${group}`)}: ${named}`;
+    });
     content = (
       <>
         <OnboardingStep title={t("done.title", { name: shownName.trim() || t("company.namePlaceholder") })} titleRef={titleRef} lede={t("done.lede")}>
+          {left.length > 0 && <Notice status="info" title={t("done.leftovers")} description={`${left.join(" · ")}. ${t("done.leftoversDetail")}`} />}
           <NextSteps label={t("done.next")} items={[
             first && firstHref
               ? { key: "connect", lead: t("done.connect", { name: providerDisplay[first].label }), supporting: t("done.connectDetail"), action: <ActionLink href={firstHref} label={t("done.connectAction")} /> }

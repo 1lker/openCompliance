@@ -141,6 +141,8 @@
     "title": "{{name}} is set up",
     "lede": "Three things get you to your first evidence.",
     "next": "Next steps",
+    "leftovers": "Still in your workspace, though no longer picked",
+    "leftoversDetail": "An earlier try had already added them. Take out what you don't need in its register.",
     "connect": "Connect {{name}}",
     "connectDetail": "Brings in records and runs the first checks.",
     "connectors": "Connect your first tool",

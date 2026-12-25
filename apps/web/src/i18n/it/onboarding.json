@@ -144,6 +144,8 @@
     "title": "Configurazione di {{name}} completata",
     "lede": "Tre passaggi per ottenere la prima evidenza.",
     "next": "Passaggi successivi",
+    "leftovers": "Ancora nell’area di lavoro, anche se non più selezionati",
+    "leftoversDetail": "Un tentativo precedente li aveva già aggiunti. Rimuova dal relativo registro ciò che non serve.",
     "connect": "Connetti {{name}}",
     "connectDetail": "Importa i record ed esegue le prime verifiche.",
     "connectors": "Connetti il primo strumento",

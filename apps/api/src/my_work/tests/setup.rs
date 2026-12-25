@@ -387,16 +387,36 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
     let draft = adopted["adoption"]["created"][0]["riskId"]
         .as_str()
         .unwrap();
-    // The register's rating filter does not count it as high either.
-    for (rating, listed) in [("high", false), ("not_assessed", true)] {
-        let path = format!("/api/program/risks?rating={rating}&sort=rating_desc");
+    // The register's filters do not count it as rated or treated either. A draft of the first library version, from
+    // before the setup made any, reads as it always has: the update changes no record.
+    for (from_setup, filter, listed) in [
+        (false, "rating=high", true),
+        (false, "treatment=mitigate", true),
+        (true, "rating=high", false),
+        (true, "rating=not_assessed", true),
+        (true, "treatment=mitigate", false),
+        (true, "treatment=not_set", true),
+    ] {
+        sqlx::query(
+            "UPDATE starter_risk_adoptions SET as_drafts=$2, library_version=CASE WHEN $2 THEN 2 ELSE 1 END
+             WHERE workspace_id=$1",
+        )
+        .bind(&workspace)
+        .bind(from_setup)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let waits = step_ids(&setup_step_items(&app, &manager).await)
+            .contains(&"risks_assessed".to_owned());
+        assert_eq!(waits, from_setup);
+        let path = format!("/api/program/risks?{filter}&sort=rating_desc");
         let (status, page) = call(&app, &path, Some(&manager), None).await;
         assert_eq!(status, StatusCode::OK, "{page}");
         let risks = page["risks"].as_array().unwrap();
         assert_eq!(
             risks.iter().any(|risk| risk["id"] == draft),
             listed,
-            "{rating}: {page}"
+            "{filter}: {page}"
         );
     }
     // Nor does the downloaded file, whose matrix cells are the register's.

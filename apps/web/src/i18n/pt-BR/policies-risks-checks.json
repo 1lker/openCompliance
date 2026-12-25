@@ -1576,7 +1576,7 @@
     "matrixHint": "As linhas indicam a probabilidade e as colunas, o impacto, de 1 a 5.",
     "unassessedButton": "Sem avaliação: {{value}}",
     "withoutResidualCount": "{{value}} sem avaliação residual",
-    "suggestedRating": "Sugestão: {{inputs}}",
+    "suggested": "Sugestão: {{value}}",
     "unassessedCount": "{{value}} sem avaliação",
     "matrix": "Matriz de riscos",
     "matrixAssessment": "Avaliação exibida na matriz de riscos",

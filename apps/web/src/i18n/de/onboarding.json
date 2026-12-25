@@ -141,6 +141,8 @@
     "title": "{{name}} ist eingerichtet",
     "lede": "Drei Schritte führen Sie zu Ihrem ersten Nachweis.",
     "next": "Nächste Schritte",
+    "leftovers": "Noch in Ihrem Arbeitsbereich, obwohl nicht mehr ausgewählt",
+    "leftoversDetail": "Ein früherer Versuch hatte sie schon angelegt. Entfernen Sie im jeweiligen Register, was Sie nicht brauchen.",
     "connect": "{{name}} verbinden",
     "connectDetail": "Importiert Datensätze und führt erste Prüfungen aus.",
     "connectors": "Erstes Tool verbinden",

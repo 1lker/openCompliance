@@ -141,6 +141,8 @@
     "title": "{{name}} kuruldu",
     "lede": "Üç iş sizi ilk kanıtınıza götürür.",
     "next": "Sıradaki adımlar",
+    "leftovers": "Artık seçili değil ama çalışma alanınızda duruyor",
+    "leftoversDetail": "Önceki bir deneme bunları eklemişti. Gerekmeyenleri kendi listesinden kaldırın.",
     "connect": "{{name}} bağlantısını kur",
     "connectDetail": "Kayıtları getirir ve ilk doğrulamaları çalıştırır.",
     "connectors": "İlk aracınızı bağlayın",

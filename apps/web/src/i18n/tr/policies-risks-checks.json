@@ -1510,7 +1510,7 @@
     "matrixHint": "Satırlar olasılığı, sütunlar etkiyi 1 ile 5 arasında gösterir.",
     "unassessedButton": "Değerlendirilmedi ({{value}})",
     "withoutResidualCount": "Artık risk puanı yok ({{value}})",
-    "suggestedRating": "Öneri: {{inputs}}",
+    "suggested": "Öneri: {{value}}",
     "unassessedCount": "{{value}} risk değerlendirilmedi",
     "matrix": "Risk matrisi",
     "matrixAssessment": "Risk matrisinde gösterilen değerlendirme",

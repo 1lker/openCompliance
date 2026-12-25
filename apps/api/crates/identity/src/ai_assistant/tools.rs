@@ -1077,7 +1077,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_risks",
         title: "Risks",
-        description: "The risk register: each risk's rating, treatment, owner and status. Where draft is true, the rating and treatment are library suggestions nobody has confirmed: report the risk as not assessed.",
+        description: "The risk register: each risk's rating, treatment, owner and status. Where suggested is true, the rating and treatment are library suggestions nobody has confirmed: report the risk as not assessed.",
         path: "/program/risks",
         arguments: &[
             text("query", "q", "Text the risk's title or statement contains."),
@@ -1125,7 +1125,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "get_risk",
         title: "Risk",
-        description: "One risk with its assessment, treatment and acceptance. Where draft is true, the rating and treatment are library suggestions nobody has confirmed: report the risk as not assessed.",
+        description: "One risk with its assessment, treatment and acceptance. Where suggested is true, the rating and treatment are library suggestions nobody has confirmed: report the risk as not assessed.",
         path: "/program/risks/{id}",
         arguments: &[path("id", "The risk's ID from list_risks.")],
     },

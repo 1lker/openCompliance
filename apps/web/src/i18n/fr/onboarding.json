@@ -144,6 +144,8 @@
     "title": "Configuration de {{name}} terminée",
     "lede": "Trois étapes pour obtenir vos premières preuves.",
     "next": "Étapes suivantes",
+    "leftovers": "Toujours dans votre espace de travail, bien que désélectionnés",
+    "leftoversDetail": "Une tentative précédente les avait déjà ajoutés. Retirez ce dont vous n’avez pas besoin dans son registre.",
     "connect": "Connecter {{name}}",
     "connectDetail": "Importe les enregistrements et lance les premières vérifications.",
     "connectors": "Connecter un premier outil",

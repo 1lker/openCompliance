@@ -23,7 +23,7 @@ use crate::{
     connector_contract::Provider,
     control_register::{
         manual_evidence::ACCEPTING_DECISIONS,
-        program_risks::{DRAFT_SQL, RiskLevel, RiskTreatmentStrategy},
+        program_risks::{RiskLevel, RiskTreatmentStrategy, SUGGESTED_SQL},
         prowler::{
             FreshnessAtImport, ReportedCoverage, ReportedVerdict as LegacyProwlerReportedVerdict,
         },
@@ -1412,9 +1412,9 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                          ) AS detail
                   FROM (
                       SELECT risk.id, snapshot.revision, snapshot.title,
-                             CASE WHEN NOT draft.held THEN snapshot.likelihood END AS likelihood,
-                             CASE WHEN NOT draft.held THEN snapshot.impact END AS impact,
-                             CASE WHEN NOT draft.held THEN snapshot.treatment_strategy END AS treatment_strategy,
+                             CASE WHEN NOT suggested.held THEN snapshot.likelihood END AS likelihood,
+                             CASE WHEN NOT suggested.held THEN snapshot.impact END AS impact,
+                             CASE WHEN NOT suggested.held THEN snapshot.treatment_strategy END AS treatment_strategy,
                              snapshot.revised_at
                       FROM program_risks risk
                       JOIN LATERAL (
@@ -1425,7 +1425,7 @@ fn branch_sql(kind: EvidenceCandidateItemKind, layout: QueryBindLayout) -> Strin
                           ORDER BY s.revision DESC
                           LIMIT 1
                       ) snapshot ON TRUE
-                      CROSS JOIN LATERAL (SELECT {DRAFT_SQL} AS held) draft
+                      CROSS JOIN LATERAL (SELECT {SUGGESTED_SQL} AS held) suggested
                       WHERE risk.workspace_id = $1
                         {search_filter}
                         {cursor}

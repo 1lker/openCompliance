@@ -77564,7 +77564,7 @@
           {
             "name": "treatment",
             "in": "query",
-            "description": "Only risks with this treatment strategy; not_set for risks without a strategy",
+            "description": "Only risks with this treatment strategy; not_set for risks without a strategy or with one that is only suggested",
             "required": false,
             "schema": {
               "type": "string",
@@ -77600,7 +77600,7 @@
           {
             "name": "rating",
             "in": "query",
-            "description": "Only risks with this peak inherent rating. A draft counts as not_assessed: its rating is a suggestion",
+            "description": "Only risks with this peak inherent rating. A suggested rating counts as not_assessed",
             "required": false,
             "schema": {
               "type": "string",
@@ -197937,6 +197937,10 @@
             "items": {
               "$ref": "#/components/schemas/RiskScopeEntry"
             }
+          },
+          "suggested": {
+            "type": "boolean",
+            "description": "A draft the first setup added: its likelihood, impact and treatment count as not assessed and not set."
           },
           "title": {
             "type": "string"

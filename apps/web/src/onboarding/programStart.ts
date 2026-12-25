@@ -8,7 +8,7 @@ import { invalidatePolicyData, policyLinkKeys } from "../policies/queries";
 import { planTemplate } from "../policies/templatePlan";
 import { startingDraft } from "../policies/templateProfile";
 import { listPolicyTemplates, type PolicyTemplate } from "../policies/templatesTransport";
-import { listPolicies, writePolicy } from "../policies/transport";
+import { listPolicies, readPolicy, stateOfRevision, writePolicy, type PolicyDraft } from "../policies/transport";
 import type { ProgramAnswers } from "../program-profile/transport";
 import { riskRegisterKeys } from "../risk-register/queries";
 import { sessionScopeKey } from "../shared/access";
@@ -90,6 +90,19 @@ export type ProgramRecords = {
   vendorNames: string[];
 };
 
+/** What this setup has added so far, so that a corrected answer after a failed Finish finds its own records again. */
+export type ProgramLedger = {
+  controls: Set<string>;
+  /** By template, every text this setup has sent: a draft that still has one of them was changed by nobody. */
+  policies: Map<string, PolicyDraft[]>;
+  risks: Set<string>;
+  vendors: Set<string>;
+};
+export const newLedger = (): ProgramLedger => ({ controls: new Set(), policies: new Map(), risks: new Set(), vendors: new Set() });
+export const ledgerPicks = (ledger: ProgramLedger): ProgramPicks => ({
+  controls: [...ledger.controls], policies: [...ledger.policies.keys()], risks: [...ledger.risks], vendors: [...ledger.vendors],
+});
+
 /** Whether a policy made from the template, or one with its title in any language, is in the register. */
 export function holdsPolicy(records: ProgramRecords, template: PolicyTemplate): boolean {
   return records.policies.some(({ templateId }) => templateId === template.id)
@@ -163,6 +176,20 @@ function vendorFields(access: WorkspaceAccess, vendor: CatalogVendor): VendorFie
   };
 }
 
+type PolicyText = Pick<PolicyDraft, "title" | "content">;
+const sameText = (a: PolicyText, b: PolicyText) => a.title === b.title && a.content === b.content;
+
+/** Writes the corrected text into a draft of an earlier try, unless somebody has worked on it since. */
+async function rewriteDraft(
+  access: WorkspaceAccess, policyId: string, draft: PolicyDraft, sent: PolicyDraft[], requestIdFor: (content: string) => string,
+): Promise<void> {
+  const { currentRevision: base } = await readPolicy(access, policyId, withRequestTimeout());
+  if (base.revision !== 1 || stateOfRevision(base) !== "draft" || sameText(base, draft) || !sent.some((text) => sameText(base, text))) return;
+  sent.push(draft);
+  const write = { kind: "edit_draft", base, draft } as const;
+  await writePolicy(access, write, requestIdFor(JSON.stringify([policyId, base.draftEdits, draft])), withRequestTimeout());
+}
+
 /** Creates one record, or answers nothing when another administrator who finishes the setup at the same time was first. */
 async function unlessHeld<T>(create: () => Promise<T>): Promise<T | undefined> {
   try {
@@ -189,15 +216,36 @@ async function linkMissingControls(
   }
 }
 
+/** What this setup added that is no longer picked, as far as the registers hold it: a try can fail before it adds anything. */
+async function leftovers(
+  access: WorkspaceAccess, picks: ProgramPicks, ledger: ProgramLedger, held: ProgramRecords | undefined,
+): Promise<ProgramPicks> {
+  const added = ledgerPicks(ledger);
+  const unpicked = (group: ProgramGroup) => added[group].filter((id) => !picks[group].includes(id));
+  const [controls, risks] = [unpicked("controls"), unpicked("risks")];
+  const heldControls = controls.length
+    ? new Set((await readLibrary(access, withRequestTimeout())).entries.flatMap(({ id, status }) => (status === "adopted" ? [id] : []))) : undefined;
+  const heldRisks = risks.length
+    ? new Set((await readStarterRisks(access, "en", withRequestTimeout())).entries.flatMap(({ id, riskId }) => (riskId ? [id] : []))) : undefined;
+  return {
+    controls: controls.filter((id) => heldControls?.has(id)),
+    policies: unpicked("policies").filter((id) => held?.policies.some(({ templateId }) => templateId === id)),
+    risks: risks.filter((id) => heldRisks?.has(id)),
+    vendors: unpicked("vendors").filter((id) => held?.catalogVendorIds.includes(id)),
+  };
+}
+
 /**
  * Creates the picked records through the routes each register already has. The registers are read again first, so a
  * retry after a failure, also one whose answer was lost, creates only what is missing. `requestIdFor` answers the same
- * ID for the same content.
+ * ID for the same content. Answers what an earlier try added that is no longer picked: a register keeps its records,
+ * so the setup names them instead of taking them out.
  */
 export async function createProgram(access: WorkspaceAccess, queryClient: QueryClient, {
-  picks, packs, templates, vendors, answers, workspaceName, language, requestIdFor,
+  picks, ledger, packs, templates, vendors, answers, workspaceName, language, requestIdFor,
 }: {
   picks: ProgramPicks;
+  ledger: ProgramLedger;
   packs: readonly PackSummary[];
   templates: readonly PolicyTemplate[];
   vendors: readonly CatalogVendor[];
@@ -206,7 +254,7 @@ export async function createProgram(access: WorkspaceAccess, queryClient: QueryC
   /** The language the drafts are written in, where the texts have it. */
   language: Language;
   requestIdFor: (content: string) => string;
-}): Promise<void> {
+}): Promise<ProgramPicks> {
   const signal = () => withRequestTimeout();
   try {
     let library = picks.controls.length || picks.policies.length ? await readLibrary(access, signal()) : undefined;
@@ -214,6 +262,7 @@ export async function createProgram(access: WorkspaceAccess, queryClient: QueryC
       const entryIds = startingControls(library, packs).filter((id) => picks.controls.includes(id));
       if (entryIds.length) {
         const input = { libraryVersion: library.version, packs: packs.map(libraryPackKey), entryIds, shownEntryIds: entryIds, ownerMemberId: access.memberId };
+        for (const id of entryIds) ledger.controls.add(id);
         await adopt(access, { ...input, requestId: requestIdFor(JSON.stringify(input)) }, signal());
         library = await readLibrary(access, signal());
       }
@@ -224,27 +273,44 @@ export async function createProgram(access: WorkspaceAccess, queryClient: QueryC
       const entryIds = risks.entries.filter(({ id, riskId }) => riskId === null && picks.risks.includes(id)).map(({ id }) => id);
       if (entryIds.length) {
         const input = { language: riskLanguage, libraryVersion: risks.version, entryIds, ownerMemberId: access.memberId, asDrafts: true };
+        for (const id of entryIds) ledger.risks.add(id);
         await adoptStarterRisks(access, { ...input, requestId: requestIdFor(JSON.stringify(input)) }, signal());
       }
     }
-    // Only what was not in the registers is offered, so a picked record that is there now came from an earlier try.
-    const held = picks.policies.length || picks.vendors.length ? await readRecords(access, signal()) : undefined;
-    for (const template of templates.filter(({ id }) => picks.policies.includes(id))) {
+    // Only what others have not added is offered, so a picked record that is there now came from this setup.
+    const held = picks.policies.length || picks.vendors.length || ledger.policies.size || ledger.vendors.size
+      ? await readRecords(access, signal()) : undefined;
+    for (const template of templates.filter(({ id }) => picks.policies.includes(id) || ledger.policies.has(id))) {
+      const isPicked = picks.policies.includes(template.id);
       const start = startingDraft({ shipped: template, language, answers, workspaceName });
-      if (!start || !library) continue;
+      if (!start) continue;
       const heldId = (records: ProgramRecords | undefined) => records?.policies.find(({ templateId }) => templateId === template.id)?.policyId;
-      const policyId = heldId(held)
-        ?? await unlessHeld(async () => (await writePolicy(access, { kind: "create", ...start, onlyIfNew: true }, requestIdFor(JSON.stringify(start)), signal())).policyId)
-        ?? heldId(await readRecords(access, signal()));
-      if (!policyId) continue;
+      let policyId = heldId(held);
+      const sent = ledger.policies.get(template.id);
+      if (policyId && sent) await rewriteDraft(access, policyId, start.draft, sent, requestIdFor);
+      if (!isPicked) continue;
+      if (!policyId) {
+        // Noted before the answer is in: a lost answer can still have added it.
+        ledger.policies.set(template.id, [...(sent ?? []), start.draft]);
+        policyId = await unlessHeld(async () => (await writePolicy(access, { kind: "create", ...start, onlyIfNew: true }, requestIdFor(JSON.stringify(start)), signal())).policyId);
+      }
+      if (!policyId) {
+        ledger.policies.delete(template.id);
+        policyId = heldId(await readRecords(access, signal()));
+      }
+      if (!policyId || !library) continue;
       const controlIds = planTemplate(template, library).links.map(({ controlId }) => controlId);
       if (controlIds.length) await linkMissingControls(access, policyId, controlIds, requestIdFor);
     }
     for (const vendor of vendors.filter(({ id }) => picks.vendors.includes(id) && !held?.catalogVendorIds.includes(id))) {
       const fields = vendorFields(access, vendor);
-      await unlessHeld(() => createVendor(access, requestIdFor(JSON.stringify(fields)), { ...fields, onlyIfNew: true }, signal()));
+      ledger.vendors.add(vendor.id);
+      const added = await unlessHeld(() => createVendor(access, requestIdFor(JSON.stringify(fields)), { ...fields, onlyIfNew: true }, signal()));
+      if (!added) ledger.vendors.delete(vendor.id);
     }
+    return await leftovers(access, picks, ledger, held);
   } finally {
+    void queryClient.invalidateQueries({ queryKey: programStartKeys.records(access), exact: true });
     invalidateControlData(queryClient, access);
     invalidatePolicyData(queryClient, access);
     void queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true });

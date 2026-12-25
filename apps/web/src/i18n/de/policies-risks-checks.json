@@ -1510,7 +1510,7 @@
     "matrixHint": "Zeilen zeigen die Eintrittswahrscheinlichkeit, Spalten die Auswirkung, jeweils von 1 bis 5.",
     "unassessedButton": "Nicht bewertet: {{value}}",
     "withoutResidualCount": "{{value}} ohne Restrisikoangabe",
-    "suggestedRating": "Vorschlag: {{inputs}}",
+    "suggested": "Vorschlag: {{value}}",
     "unassessedCount": "{{value}} nicht bewertet",
     "matrix": "Risikomatrix",
     "matrixAssessment": "In der Risikomatrix angezeigte Bewertung",

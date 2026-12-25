@@ -42288,6 +42288,8 @@ export interface components {
             riskStatement: string;
             scenarios: components["schemas"]["RiskScenario"][];
             scopeEntries: components["schemas"]["RiskScopeEntry"][];
+            /** @description A draft the first setup added: its likelihood, impact and treatment count as not assessed and not set. */
+            suggested?: boolean;
             title: string;
             treatment: components["schemas"]["RiskTreatment"] | null;
             /**
@@ -116591,11 +116593,11 @@ export interface operations {
                 q?: string;
                 /** @description Only risks whose current revision names this owner */
                 owner?: string;
-                /** @description Only risks with this treatment strategy; not_set for risks without a strategy */
+                /** @description Only risks with this treatment strategy; not_set for risks without a strategy or with one that is only suggested */
                 treatment?: "mitigate" | "accept" | "avoid" | "transfer" | "not_set";
                 /** @description Only risks in this lifecycle or acceptance status */
                 status?: "open" | "closed" | "accepted" | "pending_acceptance" | "review_due" | "needs_acceptance" | "draft";
-                /** @description Only risks with this peak inherent rating. A draft counts as not_assessed: its rating is a suggestion */
+                /** @description Only risks with this peak inherent rating. A suggested rating counts as not_assessed */
                 rating?: "high" | "medium" | "low" | "not_assessed";
                 /** @description Order of the page: newest (default), title_asc, title_desc, rating_desc or rating_asc */
                 sort?: "newest" | "title_asc" | "title_desc" | "rating_desc" | "rating_asc";

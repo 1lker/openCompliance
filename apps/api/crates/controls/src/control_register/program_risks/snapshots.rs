@@ -18,7 +18,7 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    DRAFT_SQL, RiskLevel, RiskTreatment, SCOPE_JOIN, acceptances,
+    RiskLevel, RiskTreatment, SCOPE_JOIN, SUGGESTED_SQL, acceptances,
     method::{self, RiskAssessmentMethod},
     reviews, snapshot_report,
     treatment_items::RiskTreatmentItemStatus,
@@ -335,7 +335,7 @@ struct LiveRiskRow {
     impact_score: Option<i16>,
     residual_likelihood_score: Option<i16>,
     residual_impact_score: Option<i16>,
-    draft: bool,
+    suggested: bool,
     next_review_on: Option<NaiveDate>,
     #[sqlx(json)]
     treatment: Option<RiskTreatment>,
@@ -347,9 +347,9 @@ struct LiveRiskRow {
 }
 
 impl LiveRiskRow {
-    /// A draft freezes without the library's suggested ratings and treatment, so it reads as not assessed.
+    /// A risk freezes without ratings and treatment that are only suggested, so it reads as not assessed.
     fn assessed(self) -> Self {
-        if !self.draft {
+        if !self.suggested {
             return self;
         }
         Self {
@@ -601,7 +601,7 @@ async fn freeze_workspace_risks(
                     snapshot.impact_score,
                     snapshot.residual_likelihood_score,
                     snapshot.residual_impact_score,
-                    {draft} AS draft,
+                    {suggested} AS suggested,
                     COALESCE(",
             reviews::accepted_review_on_sql!(),
             ", ",
@@ -627,7 +627,7 @@ async fn freeze_workspace_risks(
              ORDER BY risk.id ASC"
         ),
         scope_join = SCOPE_JOIN,
-        draft = DRAFT_SQL
+        suggested = SUGGESTED_SQL
     )))
     .bind(workspace_id)
     .fetch_all(&mut *connection)
