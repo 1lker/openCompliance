@@ -375,7 +375,6 @@
   "timelinePages": "Pagine della cronologia",
   "breachAssessment": "Valutazione della violazione",
   "noBreachAssessmentRecordedYet": "Ancora nessuna valutazione della violazione registrata",
-  "recordAwarenessTimeAffectedDataAndNotification": "Registrare quando si è venuti a conoscenza della violazione, i dati coinvolti e le decisioni sulla notifica (artt. 33–34 GDPR).",
   "updateAssessment": "Aggiorna valutazione",
   "approx": "circa {{approximateDataSubjects}}",
   "approxRecords": "circa {{approximateRecords}}",
@@ -387,7 +386,6 @@
   "controllerInformed": "Titolare del trattamento informato",
   "notNotifiedYet": "Non ancora notificato",
   "decision": "Decisione",
-  "decider": "Autore della decisione",
   "notifiedAt": "Data e ora di notifica",
   "notificationReference": "Riferimento della notifica",
   "phasedUpdateReferences": "Riferimenti degli aggiornamenti per fasi",
@@ -407,7 +405,6 @@
   "gdprArt34": "Art. 34 GDPR",
   "restrictedDecisionReasoningIsRedactedForAudit": "Le motivazioni riservate della decisione sono oscurate per il riesame di audit.",
   "affectedPeopleAndData": "Persone e dati coinvolti",
-  "noAffectedPeopleDataCategoriesConsequencesOr": "Nessuna persona coinvolta, categoria di dati, conseguenza o misura registrata.",
   "likelyConsequences": "Probabili conseguenze",
   "measuresTaken": "Misure adottate",
   "authorityNotificationChecklist": "Lista di verifica per la notifica all’autorità",
@@ -2397,5 +2394,7 @@
     "stepReport": "Ultimo rapporto",
     "stepFix": "Correzione registrata",
     "stepVerified": "Correzione verificata"
-  }
+  },
+  "notifications": "Notifiche",
+  "notRecorded": "Non registrata"
 }

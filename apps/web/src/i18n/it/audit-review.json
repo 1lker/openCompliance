@@ -24,7 +24,6 @@
   "pinnedReadOnly": "Revisione fissata {{revision}} in sola lettura.",
   "clauseNumber": "Punto {{ref}}",
   "correctiveActionId": "Azione correttiva NC-{{id}}",
-  "signedOff": "Approvazione di {{name}}",
   "topicRatio": "{{covered}} su {{total}}",
   "ownerNote": "responsabile",
   "youNote": "Lei",
@@ -141,7 +140,7 @@
   "theFindingsCouldNotBeRetrievedTryAgain": "Impossibile recuperare i rilievi. Riprovare.",
   "findingsCouldNotBeRefreshed": "Impossibile aggiornare i rilievi",
   "newFinding": "Nuovo rilievo",
-  "assignAScopedFindingToAnExternalTester": "Un addetto ai test esterno vi aggiunge rapporti e nuovi test datati.",
+  "assignAScopedFindingToAnExternalTester": "Un addetto ai test esterno aggiunge a ogni rilievo rapporti e nuovi test datati.",
   "noExternalFindingsYet": "Nessun rilievo esterno",
   "externalFindingsAssignedToYouByAWorkspace": "Qui compaiono i rilievi esterni assegnati all’utente da un operatore dell’area di lavoro.",
   "noAssignedFindings": "Nessun rilievo assegnato",
@@ -713,13 +712,9 @@
   "editDraft": "Modifica bozza",
   "managementReviewInputs": "Elementi in ingresso al riesame di direzione",
   "attendeesAndSignOff": "Partecipanti e approvazione",
-  "noAttendeesRecordedYet": "Nessun partecipante registrato.",
-  "meetingAttendees": "Partecipanti alla riunione",
   "operator": "Operatore",
   "linkedInternalAudits": "Audit interni collegati",
-  "noInternalAuditsLinkedToThisReview": "Nessun audit interno collegato al riesame.",
   "linkedCorrectiveActions": "Azioni correttive collegate",
-  "noCorrectiveActionsLinkedToThisReview": "Nessuna azione correttiva collegata al riesame.",
   "recordedDecisions": "Decisioni registrate",
   "noDecisionsRecorded": "Nessuna decisione registrata",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "Registrare le decisioni della direzione sul miglioramento continuo, sulle modifiche al programma o sull’assegnazione delle risorse.",
@@ -855,5 +850,6 @@
     "pinnedActions_many": "In questa revisione del record, {{total}} azioni sono aperte.",
     "auditToday": "Questo audit è previsto per oggi.",
     "meetingToday": "La riunione è oggi."
-  }
+  },
+  "linkedRecords": "Record collegati"
 }

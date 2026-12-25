@@ -24,7 +24,6 @@
   "pinnedReadOnly": "Revisão fixada {{revision}} no modo somente leitura.",
   "clauseNumber": "Cláusula {{ref}}",
   "correctiveActionId": "Ação corretiva NC-{{id}}",
-  "signedOff": "Assinado por {{name}}",
   "topicRatio": "{{covered}} de {{total}}",
   "ownerNote": "responsável",
   "youNote": "você",
@@ -141,7 +140,7 @@
   "theFindingsCouldNotBeRetrievedTryAgain": "Não foi possível obter as constatações. Tente novamente.",
   "findingsCouldNotBeRefreshed": "Não foi possível atualizar as constatações",
   "newFinding": "Nova constatação",
-  "assignAScopedFindingToAnExternalTester": "Um testador externo adiciona a ela relatórios e retestes datados.",
+  "assignAScopedFindingToAnExternalTester": "Um testador externo adiciona a cada constatação relatórios e retestes datados.",
   "noExternalFindingsYet": "Ainda não há constatações externas",
   "externalFindingsAssignedToYouByAWorkspace": "Aqui aparecem as constatações externas que um operador do espaço de trabalho atribuir a você.",
   "noAssignedFindings": "Nenhuma constatação atribuída",
@@ -713,13 +712,9 @@
   "editDraft": "Editar rascunho",
   "managementReviewInputs": "Entradas da análise crítica pela direção",
   "attendeesAndSignOff": "Participantes e assinatura",
-  "noAttendeesRecordedYet": "Nenhum participante registrado ainda.",
-  "meetingAttendees": "Participantes da reunião",
   "operator": "Operador",
   "linkedInternalAudits": "Auditorias internas vinculadas",
-  "noInternalAuditsLinkedToThisReview": "Nenhuma auditoria interna vinculada a esta análise.",
   "linkedCorrectiveActions": "Ações corretivas vinculadas",
-  "noCorrectiveActionsLinkedToThisReview": "Nenhuma ação corretiva vinculada a esta análise.",
   "recordedDecisions": "Decisões registradas",
   "noDecisionsRecorded": "Nenhuma decisão registrada",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "Registre decisões da direção sobre melhoria contínua, mudanças no programa ou alocação de recursos.",
@@ -855,5 +850,6 @@
     "pinnedActions_many": "Nesta revisão do registro, {{total}} ações estão abertas.",
     "auditToday": "Esta auditoria está planejada para hoje.",
     "meetingToday": "A reunião é hoje."
-  }
+  },
+  "linkedRecords": "Registros vinculados"
 }

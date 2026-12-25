@@ -18,7 +18,6 @@
   "pinnedReadOnly": "Je bekijkt vastgezette versie {{revision}} in de alleen-lezenmodus.",
   "clauseNumber": "Paragraaf {{ref}}",
   "correctiveActionId": "Corrigerende maatregel NC-{{id}}",
-  "signedOff": "Akkoord van {{name}}",
   "topicRatio": "{{covered}} van {{total}}",
   "ownerNote": "eigenaar",
   "youNote": "jij",
@@ -125,7 +124,7 @@
   "theFindingsCouldNotBeRetrievedTryAgain": "Kan bevindingen niet ophalen. Probeer het opnieuw.",
   "findingsCouldNotBeRefreshed": "Kan bevindingen niet vernieuwen",
   "newFinding": "Nieuwe bevinding",
-  "assignAScopedFindingToAnExternalTester": "Een externe tester voegt er gedateerde rapporten en hertests aan toe.",
+  "assignAScopedFindingToAnExternalTester": "Een externe tester voegt aan elke bevinding gedateerde rapporten en hertests toe.",
   "noExternalFindingsYet": "Nog geen externe bevindingen",
   "externalFindingsAssignedToYouByAWorkspace": "Hier zie je externe bevindingen die een operator van de werkruimte aan je toewijst.",
   "noAssignedFindings": "Geen toegewezen bevindingen",
@@ -695,13 +694,9 @@
   "editDraft": "Concept bewerken",
   "managementReviewInputs": "Invoer voor directiebeoordeling",
   "attendeesAndSignOff": "Deelnemers en akkoord",
-  "noAttendeesRecordedYet": "Nog geen deelnemers vastgelegd.",
-  "meetingAttendees": "Deelnemers aan vergadering",
   "operator": "Operator",
   "linkedInternalAudits": "Gekoppelde interne audits",
-  "noInternalAuditsLinkedToThisReview": "Geen interne audits gekoppeld aan deze beoordeling.",
   "linkedCorrectiveActions": "Gekoppelde corrigerende maatregelen",
-  "noCorrectiveActionsLinkedToThisReview": "Geen corrigerende maatregelen gekoppeld aan deze beoordeling.",
   "recordedDecisions": "Vastgelegde besluiten",
   "noDecisionsRecorded": "Geen besluiten vastgelegd",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "Leg directiebesluiten vast over continue verbetering, programmawijzigingen of de toewijzing van middelen.",
@@ -829,5 +824,6 @@
     "pinnedActions_other": "In deze revisie staan {{total}} acties open.",
     "auditToday": "Deze audit is gepland voor vandaag.",
     "meetingToday": "De vergadering is vandaag."
-  }
+  },
+  "linkedRecords": "Gekoppelde records"
 }

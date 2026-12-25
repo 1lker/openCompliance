@@ -371,7 +371,6 @@
   "timelinePages": "時系列のページ",
   "breachAssessment": "個人データ侵害の評価",
   "noBreachAssessmentRecordedYet": "侵害の評価はまだ記録されていません",
-  "recordAwarenessTimeAffectedDataAndNotification": "認知日時、影響を受けたデータ、通知の判断を記録してください（GDPR 第33～34条）。",
   "updateAssessment": "評価を更新",
   "approx": "約{{approximateDataSubjects}}人",
   "approxRecords": "約{{approximateRecords}}件",
@@ -383,7 +382,6 @@
   "controllerInformed": "管理者に通知済み",
   "notNotifiedYet": "未通知",
   "decision": "判定",
-  "decider": "判断者",
   "notifiedAt": "通知日時",
   "notificationReference": "通知の参照先",
   "phasedUpdateReferences": "段階的な追加通知の参照先",
@@ -403,7 +401,6 @@
   "gdprArt34": "GDPR 第34条",
   "restrictedDecisionReasoningIsRedactedForAudit": "閲覧制限のある判断の根拠は監査レビュー用にマスキングされています。",
   "affectedPeopleAndData": "影響を受けた個人とデータ",
-  "noAffectedPeopleDataCategoriesConsequencesOr": "影響を受けた個人、データの種類、結果、措置の記録はありません。",
   "likelyConsequences": "想定される結果",
   "measuresTaken": "講じた措置",
   "authorityNotificationChecklist": "監督機関への通知チェックリスト",
@@ -2349,5 +2346,7 @@
     "stepReport": "最新のレポート",
     "stepFix": "修正の記録",
     "stepVerified": "修正の検証"
-  }
+  },
+  "notifications": "通知",
+  "notRecorded": "未記録"
 }

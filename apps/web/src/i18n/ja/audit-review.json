@@ -18,7 +18,6 @@
   "pinnedReadOnly": "固定した第{{revision}}版を読み取り専用で表示しています。",
   "clauseNumber": "箇条{{ref}}",
   "correctiveActionId": "是正処置 NC-{{id}}",
-  "signedOff": "最終承認者：{{name}}",
   "topicRatio": "{{covered}} / {{total}}",
   "ownerNote": "責任者",
   "youNote": "自分",
@@ -125,7 +124,7 @@
   "theFindingsCouldNotBeRetrievedTryAgain": "指摘事項を取得できませんでした。再試行してください。",
   "findingsCouldNotBeRefreshed": "指摘事項を更新できませんでした",
   "newFinding": "新しい指摘事項",
-  "assignAScopedFindingToAnExternalTester": "外部テスト担当者が日付付きの報告書と再テスト結果を追加します。",
+  "assignAScopedFindingToAnExternalTester": "外部テスト担当者が各指摘事項に日付付きの報告書と再テスト結果を追加します。",
   "noExternalFindingsYet": "外部指摘事項はまだありません",
   "externalFindingsAssignedToYouByAWorkspace": "ワークスペースの運用担当者があなたに割り当てた外部指摘事項がここに表示されます。",
   "noAssignedFindings": "割り当てられた指摘事項なし",
@@ -695,13 +694,9 @@
   "editDraft": "下書きを編集",
   "managementReviewInputs": "マネジメントレビューのインプット",
   "attendeesAndSignOff": "出席者と最終承認",
-  "noAttendeesRecordedYet": "出席者はまだ記録されていません。",
-  "meetingAttendees": "会議の出席者",
   "operator": "運用担当者",
   "linkedInternalAudits": "関連する内部監査",
-  "noInternalAuditsLinkedToThisReview": "このレビューに関連する内部監査はありません。",
   "linkedCorrectiveActions": "関連する是正処置",
-  "noCorrectiveActionsLinkedToThisReview": "このレビューに関連する是正処置はありません。",
   "recordedDecisions": "記録した決定事項",
   "noDecisionsRecorded": "決定事項の記録なし",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "継続的改善、プログラムの変更、資源配分に関する経営層の決定を記録してください。",
@@ -829,5 +824,6 @@
     "pinnedActions_other": "このリビジョンでは、{{total}}件の処置が未完了です。",
     "auditToday": "この監査は本日の予定です。",
     "meetingToday": "会議は本日です。"
-  }
+  },
+  "linkedRecords": "関連記録"
 }

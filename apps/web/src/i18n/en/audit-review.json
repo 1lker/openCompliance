@@ -18,7 +18,6 @@
   "pinnedReadOnly": "Viewing pinned revision {{revision}} in read-only mode.",
   "clauseNumber": "Clause {{ref}}",
   "correctiveActionId": "Corrective action NC-{{id}}",
-  "signedOff": "Signed off by {{name}}",
   "topicRatio": "{{covered}} of {{total}}",
   "ownerNote": "owner",
   "youNote": "you",
@@ -125,7 +124,7 @@
   "theFindingsCouldNotBeRetrievedTryAgain": "The findings could not be retrieved. Try again.",
   "findingsCouldNotBeRefreshed": "Findings could not be refreshed",
   "newFinding": "New finding",
-  "assignAScopedFindingToAnExternalTester": "An external tester adds dated reports and retests to it.",
+  "assignAScopedFindingToAnExternalTester": "An external tester adds dated reports and retests to each finding.",
   "noExternalFindingsYet": "No external findings yet",
   "externalFindingsAssignedToYouByAWorkspace": "External findings assigned to you by a workspace operator will appear here.",
   "noAssignedFindings": "No assigned findings",
@@ -695,13 +694,9 @@
   "editDraft": "Edit draft",
   "managementReviewInputs": "Management review inputs",
   "attendeesAndSignOff": "Attendees and sign-off",
-  "noAttendeesRecordedYet": "No attendees recorded yet.",
-  "meetingAttendees": "Meeting attendees",
   "operator": "Operator",
   "linkedInternalAudits": "Linked internal audits",
-  "noInternalAuditsLinkedToThisReview": "No internal audits linked to this review.",
   "linkedCorrectiveActions": "Linked corrective actions",
-  "noCorrectiveActionsLinkedToThisReview": "No corrective actions linked to this review.",
   "recordedDecisions": "Recorded decisions",
   "noDecisionsRecorded": "No decisions recorded",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "Record leadership decisions on continual improvement, program changes, or resource allocations.",
@@ -829,5 +824,6 @@
     "pinnedActions_other": "In this revision, {{total}} actions are open.",
     "auditToday": "This audit is planned for today.",
     "meetingToday": "The meeting is today."
-  }
+  },
+  "linkedRecords": "Linked records"
 }

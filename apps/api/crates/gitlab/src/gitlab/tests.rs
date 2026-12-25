@@ -910,9 +910,17 @@ async fn db_target_switch_refused_while_connected_and_purges_stale_state_after_d
     .await
     .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    store::record_retrospective_approval(&mut tx, &member, 101, 17, "carol", "Emergency fix")
-        .await
-        .unwrap();
+    store::record_retrospective_approval(
+        &mut tx,
+        &member,
+        101,
+        17,
+        "carol",
+        "Emergency fix",
+        Some("https://tracker.example/CHG-17#note_4"),
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 
     // 325-5: Switching base_url while connected MUST be refused naming both targets.

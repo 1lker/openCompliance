@@ -10,7 +10,7 @@ export default guide({
   eyebrow: "NIS2",
   h1: "NIS2 compliance, explained plainly",
   lead: "The NIS2 Directive raised the cybersecurity bar for thousands of European organizations and made management personally accountable. Here is who is in scope and what they must do.",
-  updated: "2026-12-14",
+  updated: "2026-12-25",
   facts: [
     ["Law", "Directive (EU) 2022/2555, transposed into national law by each member state"],
     ["Transposition deadline", "17 October 2024"],
@@ -65,7 +65,7 @@ export default guide({
     intro: `<p>Open Compliance ships NIS2 as a framework pack: the Directive's obligations on entities and the Implementing Regulation's articles and Annex sections 1 to 13 with their sub-points.</p>`,
     points: [
       "Map the Article 21 measures to controls you already run for ISO 27001, and see what is still missing.",
-      "Record incidents with their timeline so the 24-hour, 72-hour and one-month reports are on record.",
+      "Say when you became aware of an incident and see the 24-hour, 72-hour and one-month deadlines counted, with each report recorded as sent.",
       "Track supplier security in the vendor register.",
       "Keep management approvals, reviews and training records next to the controls they cover.",
       "Collect evidence for MFA, encryption, backups and vulnerability handling from connected systems.",

@@ -371,7 +371,6 @@
   "timelinePages": "Tijdlijnpagina’s",
   "breachAssessment": "Datalekbeoordeling",
   "noBreachAssessmentRecordedYet": "Nog geen datalekbeoordeling vastgelegd",
-  "recordAwarenessTimeAffectedDataAndNotification": "Leg vast wanneer je kennis kreeg van het datalek, om welke gegevens het gaat en welke meldingsbesluiten zijn genomen (art. 33–34 AVG).",
   "updateAssessment": "Beoordeling bijwerken",
   "approx": "ca. {{approximateDataSubjects}}",
   "approxRecords": "ca. {{approximateRecords}}",
@@ -383,7 +382,6 @@
   "controllerInformed": "Verwerkingsverantwoordelijke geïnformeerd",
   "notNotifiedYet": "Nog niet gemeld",
   "decision": "Beslissing",
-  "decider": "Besluitnemer",
   "notifiedAt": "Gemeld op",
   "notificationReference": "Meldingsreferentie",
   "phasedUpdateReferences": "Referenties van gefaseerde updates",
@@ -403,7 +401,6 @@
   "gdprArt34": "Art. 34 AVG",
   "restrictedDecisionReasoningIsRedactedForAudit": "Afgeschermde onderbouwing van het besluit is verborgen voor auditbeoordeling.",
   "affectedPeopleAndData": "Getroffen personen en gegevens",
-  "noAffectedPeopleDataCategoriesConsequencesOr": "Geen getroffen personen, gegevenscategorieën, gevolgen of maatregelen vastgelegd.",
   "likelyConsequences": "Waarschijnlijke gevolgen",
   "measuresTaken": "Getroffen maatregelen",
   "authorityNotificationChecklist": "Checklist voor melding aan toezichthouder",
@@ -2349,5 +2346,7 @@
     "stepReport": "Laatste rapport",
     "stepFix": "Oplossing vastgelegd",
     "stepVerified": "Oplossing geverifieerd"
-  }
+  },
+  "notifications": "Meldingen",
+  "notRecorded": "Niet vastgelegd"
 }

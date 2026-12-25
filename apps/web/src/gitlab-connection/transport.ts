@@ -196,6 +196,8 @@ export function decodeRetrospectiveApprovalReceipt(payload: unknown): GitlabRetr
     || !isNullableString(payload.approverGitlabUsername)
     || typeof payload.approverMemberId !== "string"
     || typeof payload.reason !== "string"
+    || (payload.recordedByName !== undefined && typeof payload.recordedByName !== "string")
+    || (payload.approvalUrl !== undefined && typeof payload.approvalUrl !== "string")
   ) {
     throw new Error("Invalid GitLab retrospective approval");
   }
@@ -490,6 +492,7 @@ export async function recordGitlabRetrospectiveApproval(
     mergeRequestIid: request.mergeRequestIid,
     approverGitlabUsername: request.approverGitlabUsername,
     reason: request.reason,
+    approvalUrl: request.approvalUrl,
   };
   const payload = await requestGitlab(`${GITLAB_PATH}/retrospective-approvals`, access, {
     method: "POST",
