@@ -57,6 +57,8 @@ scripts/workspace-recovery.sh backup /secure/backups/open-compliance/2026-12-07 
 
 For separated private evidence storage in direct mode, add `--evidence-dir /var/lib/open-compliance/evidence`.
 
+The scripts of 0.1.0 to 0.3.1 cannot restore such a backup into a Docker Compose install: they stop with "invalid evidence archive terminator" and write nothing. The backup is complete. Restore it with a newer `scripts/workspace-recovery.sh`, or with the same two options into a database you reach directly.
+
 ### Backup manifest and secret references
 
 The helper creates a new directory containing `database.dump`, optional `evidence.tar`, and a JSON file named `manifest` (`open-compliance-postgres-v3`) containing:

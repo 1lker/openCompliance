@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -287,7 +288,7 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
       )}
       <OutcomeBody>
         {shown.length === 0 && inTab.length > 0 ? (
-          <EmptyState isCompact headingLevel={2} title={t("noAccountsMatch")} description={t("noAccountsMatchHint")} />
+          <OcEmptyState variant="no-results" headingLevel={2} hint={t("noAccountsMatchHint")}>{t("noAccountsMatch")}</OcEmptyState>
         ) : shown.length === 0 && tab === "to_decide" ? emptyState
         : shown.length === 0 ? (
           <EmptyState isCompact headingLevel={2} title={tab === "to_carry_out" ? t("nothingToCarryOut") : t("nothingDone")} />

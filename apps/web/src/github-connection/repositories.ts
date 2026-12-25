@@ -226,6 +226,8 @@ export function decisionFailure(failure: unknown): DecisionFailure {
       return { field: "scopeEntry", message: connectorText("providers.github.chooseAnEntryThatIsInScopeToday") };
     case "repository_not_accessible":
       return { message: connectorText("providers.github.githubNoLongerListsThisRepositorySoIt") };
+    case "github_repository_on_another_server":
+      return { message: connectorText("providers.github.repositoryNumberUsedOnAnotherGitHub") };
     case "not_found":
       return { message: connectorText("providers.github.thisRepositoryIsNoLongerListedVerifyRepositories") };
     case "invalid_request":

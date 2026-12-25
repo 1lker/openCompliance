@@ -666,8 +666,131 @@ async fn participants_and_auditors_cannot_read_leavers_and_other_workspaces_read
     assert_eq!(status, StatusCode::OK);
     assert_eq!(page["summary"]["leavers"], 2001);
 
+    a_recorded_vendor_joins_only_the_list_it_is_put_on(&fixture, &other, departure).await;
     new_hires_start_after_the_first_read_and_only_proof_completes_a_step(&fixture, &other).await;
     a_departure_closes_a_membership_only_for_who_manages_members(&fixture, &other).await;
+}
+
+/// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:
+/// a vendor is offered until it is on the list, joins no other leaver's, and stays inside its
+/// workspace.
+async fn a_recorded_vendor_joins_only_the_list_it_is_put_on(
+    fixture: &Fixture,
+    other: &Fixture,
+    departure: i64,
+) {
+    let mut ids = Vec::new();
+    for (workspace, name, status, catalog) in [
+        (&fixture.workspace, "Figma", "in_use", None),
+        (&fixture.workspace, "Trial tool", "proposed", None),
+        (&fixture.workspace, "Gone before", "ended", None),
+        (
+            &fixture.workspace,
+            "Google for our team",
+            "in_use",
+            Some("google-workspace"),
+        ),
+        (&other.workspace, "Foreign", "in_use", None),
+    ] {
+        let id: String = sqlx::query_scalar(
+            "WITH created AS (
+                 INSERT INTO vendors (workspace_id, created_by_member_id, request_id, catalog_vendor_id)
+                 VALUES ($1, 'priya', $2, $4) RETURNING id
+             )
+             INSERT INTO vendor_revisions
+                 (workspace_id, vendor_id, revision, change, name, service, owner_member_id,
+                  data_shared, processing_role, country, status, approved_by_member_id, approved_on,
+                  ended_on, data_disposition, disposition_confirmation,
+                  revised_by_member_id, request_id, request_digest)
+             SELECT $1, id, 1, 'created', $2, 'Tool', 'priya', 'none', 'none', 'Ireland',
+                    $3::vendor_status,
+                    CASE WHEN $3 = 'in_use' THEN 'priya' END,
+                    CASE WHEN $3 = 'in_use' THEN DATE '2026-01-01' END,
+                    CASE WHEN $3 = 'ended' THEN DATE '2026-01-02' END,
+                    CASE WHEN $3 = 'ended' THEN 'deleted'::vendor_data_disposition END,
+                    CASE WHEN $3 = 'ended' THEN 'Letter' END,
+                    'priya', $2, decode(repeat('00', 32), 'hex')
+             FROM created RETURNING vendor_id::text",
+        )
+        .bind(workspace)
+        .bind(name)
+        .bind(status)
+        .bind(catalog)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        ids.push(id);
+    }
+    fixture.run(at(today(), 1), false, &[]).await;
+    let second = fixture
+        .leaver("Eli Second", "3002", "eli@example.com", today())
+        .await;
+    let path = format!("{OFFBOARDING}/{departure}/vendors");
+    let offered = async || {
+        let (status, body) = fixture.get(&path, &fixture.priya).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let vendors = body["vendors"].as_array().unwrap().clone();
+        vendors
+            .iter()
+            .map(|vendor| vendor["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    // Neither one that ended before the last day nor the one its connector follows.
+    assert_eq!(offered().await, ["Figma", "Trial tool"]);
+    let (status, _) = other.get(&path, &other.priya).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let add = async |vendor: &str| {
+        let body = json!({ "vendorIds": [vendor] });
+        fixture.post(&path, &fixture.priya, "priya", body).await
+    };
+    for refused in [&ids[2], &ids[4]] {
+        assert_eq!(add(refused).await.0, StatusCode::NOT_FOUND);
+    }
+    let vendor_item = |record: &Value| {
+        let items = record["items"].as_array().unwrap().clone();
+        items.into_iter().find(|item| item["vendorId"] == *ids[0])
+    };
+    // Added twice, it stands there once.
+    for _ in 0..2 {
+        let (status, body) = add(&ids[0]).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        assert_eq!(body["record"]["counts"]["systems"], 2, "{body}");
+    }
+    assert_eq!(offered().await, ["Trial tool"]);
+    assert!(vendor_item(&fixture.record(second).await).is_none());
+    let (_, page) = fixture.get(OFFBOARDING, &fixture.priya).await;
+    assert_eq!(page["systems"], json!([]));
+
+    let key = vendor_item(&fixture.record(departure).await).unwrap()["key"].clone();
+    let confirm = json!({ "itemKey": key, "removedOn": today().to_string(), "reference": "IT-7" });
+    let (status, _) = fixture
+        .post(
+            &format!("{OFFBOARDING}/{second}/confirmations"),
+            &fixture.priya,
+            "priya",
+            confirm.clone(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let confirmations = format!("{OFFBOARDING}/{departure}/confirmations");
+    let (status, body) = fixture
+        .post(&confirmations, &fixture.priya, "priya", confirm)
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let confirmation = vendor_item(&body["record"]).unwrap()["confirmation"]["id"].clone();
+    // A confirmed removal is evidence: it is withdrawn before the vendor leaves the list.
+    let take_off = format!("{path}/{}/remove", ids[0]);
+    let post = async |path: &str| fixture.post(path, &fixture.priya, "priya", json!({})).await;
+    assert_eq!(post(&take_off).await.0, StatusCode::CONFLICT);
+    let withdraw = format!(
+        "{confirmations}/{}/withdraw",
+        confirmation.as_str().unwrap()
+    );
+    assert_eq!(post(&withdraw).await.0, StatusCode::OK);
+    let (status, body) = post(&take_off).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(vendor_item(&body["record"]).is_none());
+    assert_eq!(offered().await, ["Figma", "Trial tool"]);
 }
 
 /// Part of `participants_and_auditors_cannot_read_leavers_and_other_workspaces_read_as_missing`:

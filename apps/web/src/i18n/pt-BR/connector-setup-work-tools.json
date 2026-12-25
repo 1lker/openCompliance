@@ -10,10 +10,11 @@
   },
   "github": {
     "owner": "Você precisa ser proprietário da organização no GitHub, ou usar sua conta pessoal.",
-    "create": "Escolha “Criar GitHub App” no topo desta página. Informe o login da organização (deixe em branco para uma conta pessoal) e um nome de aplicativo único com até 34 caracteres. Escolha “Continuar no GitHub”.",
+    "create": "Para o github.com, escolha “Criar GitHub App” no topo desta página. Informe o login da organização (deixe em branco para uma conta pessoal) e um nome de aplicativo único com até 34 caracteres. Escolha “Continuar no GitHub”.",
     "save": "No GitHub, confira as permissões somente leitura e escolha Create GitHub App. De volta aqui, escolha “Salvar na conexão”.",
     "install": "Escolha “Instalar o aplicativo”. No GitHub, selecione sua organização ou conta pessoal, escolha Only select repositories, selecione os repositórios no escopo em Select repositories e escolha Install.",
-    "connect": "O GitHub traz você de volta para cá. Uma única instalação se conecta automaticamente. Se for solicitado, escolha “Já instalei, conectar”. Se houver várias instalações, escolha “{{button}}” e informe o ID da instalação deste espaço de trabalho."
+    "connect": "O GitHub traz você de volta para cá. Uma única instalação se conecta automaticamente. Se for solicitado, escolha “Já instalei, conectar”. Se houver várias instalações, escolha “{{button}}” e informe o ID da instalação deste espaço de trabalho.",
+    "enterprise": "GitHub Enterprise com endereço próprio: crie o App lá manualmente, como o guia descreve. Depois escolha “{{button}}” e informe o ID do App, o ID da instalação, a chave privada e o endereço do GitHub."
   },
   "gitlab": {
     "plan": "No GitLab.com, tokens de grupo e de projeto exigem Premium ou Ultimate. As avaliações gratuitas permitem um token de projeto e nenhum token de grupo. No GitLab.com Free, use um usuário dedicado: avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. O Free não inclui regras nem configurações de aprovação de projetos.",
