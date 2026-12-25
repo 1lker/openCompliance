@@ -65,13 +65,6 @@ CREATE TABLE hibob_erased_people (
     PRIMARY KEY (workspace_id, person_id)
 );
 
--- How many erasures there were. A run that began before the last one records nothing: it may hold
--- somebody who was erased since.
-CREATE TABLE hibob_erasures (
-    workspace_id text PRIMARY KEY REFERENCES workspaces (id) CHECK (workspace_id <> 'demo'),
-    erasures bigint NOT NULL CHECK (erasures > 0)
-);
-
 -- The HiBob run and schedule events join the Activity kinds already allowed.
 DO $$
 DECLARE

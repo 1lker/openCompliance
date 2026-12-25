@@ -242,9 +242,9 @@ pub async fn observe(
     config: &Config,
     settings: &Settings,
     expected: &[rules::Person],
+    started_at: DateTime<Utc>,
     deadline: tokio::time::Instant,
 ) -> Collected {
-    let started_at = Utc::now();
     let mut inputs = Inputs {
         scope_id: config.scope_id.clone(),
         observed_at: started_at,

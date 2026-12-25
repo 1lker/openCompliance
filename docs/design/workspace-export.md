@@ -125,10 +125,9 @@ Center decisions as history without reinstating access or publication.
 | Never · sign-in material | `oidc_login_attempts`, `passkey_registrations`, `passkey_sign_ins`, `password_resets`, `platform_invitation_deliveries`, `policy_acknowledgement_grants`, `provider_sign_ins`, `review_grants` |
 | Never · sign-in material | `saml_assertions`, `saml_requests`, `sessions`, `sign_in_challenges`, `slack_install_states` |
 | Never · operational | `ai_assistant_write_receipts`, `api_token_record_writes`, `audit_phase_heads`, `azure_devops_pr_checkpoints`, `bitbucket_pr_checkpoints`, `change_record_api_submissions`, `check_result_heads`, `collection_alerts` |
-| Never · operational | `connector_account_identities`, `control_evidence_request_batches`, `framework_editor_requests`, `github_collection_checkpoints`, `gitlab_collection_checkpoints`, `hibob_erasures`, `incident_mutation_requests`, `live_connector_heads` |
-| Never · operational | `migration_upload_sessions`, `my_work_batches`, `notification_deliveries`, `notification_digest_items`, `notification_digests`, `notification_events`, `policy_distribution_requests`, `program_owner_batches` |
-| Never · operational | `remediation_task_requests`, `review_mutation_requests`, `task_sync_receipts`, `trust_center_intake_limits`, `trust_center_mail`, `workspace_daily_usage`, `workspace_export_jobs`, `workspace_member_requests` |
-| Never · operational | `workspace_request_windows` |
+| Never · operational | `connector_account_identities`, `control_evidence_request_batches`, `framework_editor_requests`, `github_collection_checkpoints`, `gitlab_collection_checkpoints`, `incident_mutation_requests`, `live_connector_heads`, `migration_upload_sessions` |
+| Never · operational | `my_work_batches`, `notification_deliveries`, `notification_digest_items`, `notification_digests`, `notification_events`, `policy_distribution_requests`, `program_owner_batches`, `remediation_task_requests` |
+| Never · operational | `review_mutation_requests`, `task_sync_receipts`, `trust_center_intake_limits`, `trust_center_mail`, `workspace_daily_usage`, `workspace_export_jobs`, `workspace_member_requests`, `workspace_request_windows` |
 | Export · id | `workspaces` |
 | Export · cookie_sites via site_key | `cookie_notices` |
 | Export · cookie_notices via site_key and version | `cookie_decisions`, `cookie_observations` |

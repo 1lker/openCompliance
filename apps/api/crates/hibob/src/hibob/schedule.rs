@@ -9,7 +9,7 @@ use super::{
     Config, Trigger, observe,
     rules::ROSTER_PARAMETERS,
     store::{
-        Claim, RunError, claim_due, erasures, expected_people, lock_claim, read_again, release,
+        Claim, RunError, claim_due, expected_people, lock_claim, read_again, release,
         write_run,
     },
 };
@@ -51,11 +51,13 @@ pub async fn run(
         }
         let settings =
             test_settings::resolve(&mut connection, config.workspace(), &ROSTER_PARAMETERS).await?;
-        // Before the people: an erasure between the two then ends the run.
-        let erasures_before = erasures(&mut connection, config.workspace()).await?;
-        let expected = expected_people(&mut connection, config.workspace()).await?;
         drop(connection);
-        let collected = observe(config, &settings, &expected, deadline).await;
+        // Before the people: an erasure between the two then ends the run.
+        let started_at = Utc::now();
+        let mut tx = pool.begin().await?;
+        let expected = expected_people(&mut tx, config.workspace()).await?;
+        tx.commit().await?;
+        let collected = observe(config, &settings, &expected, started_at, deadline).await;
         let mut tx = pool.begin().await?;
         if !hr_roster::lock_connected_since(
             &mut tx,
@@ -70,7 +72,7 @@ pub async fn run(
         if !lock_claim(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
-        let id = write_run(&mut tx, config, trigger, member, collected, erasures_before).await?;
+        let id = write_run(&mut tx, config, trigger, member, collected).await?;
         release(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)

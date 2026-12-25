@@ -90,42 +90,35 @@ pub async fn lock_erasures(
     Ok(())
 }
 
-/// [`lock_erasures`], and ends every run that has begun: it may hold what is erased now.
-async fn begin_erasure(connection: &mut PgConnection, workspace: &str) -> Result<(), sqlx::Error> {
-    lock_erasures(connection, workspace).await?;
-    // Before the first run there is no schedule row and nothing to end.
-    sqlx::query(
-        "INSERT INTO hibob_erasures AS known (workspace_id, erasures)
-         SELECT workspace_id, 1 FROM hibob_check_schedules WHERE workspace_id = $1
-         ON CONFLICT (workspace_id) DO UPDATE SET erasures = known.erasures + 1",
-    )
-    .bind(workspace)
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
-/// How many erasures took people off HiBob's here. A run reads it before anything else and again
-/// before it records: another number means that it may hold somebody erased since.
-pub(crate) async fn erasures(
+/// Whether somebody's details, or a former member's, were erased here since `started_at`. A run that
+/// began before that may hold them. The caller holds [`lock_erasures`].
+async fn erased_since(
     connection: &mut PgConnection,
     workspace: &str,
-) -> Result<i64, sqlx::Error> {
-    Ok(
-        sqlx::query_scalar("SELECT erasures FROM hibob_erasures WHERE workspace_id = $1")
-            .bind(workspace)
-            .fetch_optional(connection)
-            .await?
-            .unwrap_or(0),
+    started_at: DateTime<Utc>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM hibob_erased_people
+                        WHERE workspace_id = $1 AND erased_at >= $2)
+             OR EXISTS (SELECT 1 FROM evidence_retention_tombstones
+                        WHERE workspace_id = $1 AND evidence_class = 'people_records'
+                          AND (record_id LIKE 'person:%' OR record_id LIKE 'member:%')
+                          AND deleted_at >= $2)",
     )
+    .bind(workspace)
+    .bind(started_at)
+    .fetch_one(connection)
+    .await
 }
 
 /// The people the next run should still see, as they were last read, without those whose details
-/// were erased here.
+/// were erased here. The transaction waits for an erasure that has begun, so that a run that began
+/// after its time does not miss it.
 pub(crate) async fn expected_people(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<Vec<Person>, sqlx::Error> {
+    lock_erasures(connection, workspace).await?;
     let expected = sqlx::query_scalar::<_, Json<Person>>(sqlx::AssertSqlSafe(format!(
         "WITH {LISTED}
          SELECT person FROM listed
@@ -147,7 +140,7 @@ pub async fn erase_person(
     workspace: &str,
     entry: i64,
 ) -> Result<(), sqlx::Error> {
-    begin_erasure(connection, workspace).await?;
+    lock_erasures(connection, workspace).await?;
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "WITH {LISTED},
          entry AS (
@@ -186,7 +179,7 @@ pub async fn erase_roster(
     connection: &mut PgConnection,
     workspace: &str,
 ) -> Result<(), sqlx::Error> {
-    begin_erasure(connection, workspace).await?;
+    lock_erasures(connection, workspace).await?;
     let latest: Vec<(Json<Person>, bool)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH {LISTED} SELECT person, shown FROM listed"
     )))
@@ -212,14 +205,13 @@ pub async fn erase_roster(
 
 /// Persists a run's check, health, receipt, and optional manual Activity event in
 /// the caller's transaction after the caller has verified connection state and claim ownership.
-/// `erasures_before` is how many [`erasures`] there were when the run began; one since then ends it.
+/// An erasure since the run began ends it.
 pub(crate) async fn write_run(
     connection: &mut PgConnection,
     config: &Config,
     trigger: Trigger,
     member: Option<&str>,
     collected: Collected,
-    erasures_before: i64,
 ) -> Result<i64, RunError> {
     let receipt = &collected.receipt;
     let check = rules::roster_result(
@@ -271,16 +263,18 @@ pub(crate) async fn write_run(
     .execute(&mut *connection)
     .await?;
     lock_erasures(connection, config.workspace()).await?;
-    if erasures(connection, config.workspace()).await? != erasures_before {
+    if erased_since(connection, config.workspace(), collected.started_at).await?
+        || !hr_roster::record_unless_erased(
+            connection,
+            config.workspace(),
+            Provider::Hibob,
+            &rules::roster(&receipt.inputs),
+            collected.started_at,
+        )
+        .await?
+    {
         return Err(RunError::Erased);
     }
-    hr_roster::record(
-        connection,
-        config.workspace(),
-        Provider::Hibob,
-        &rules::roster(&receipt.inputs),
-    )
-    .await?;
     // Whoever HiBob shows after an erasure without having left works here again, and counts as anybody
     // else. One it still lists as having left stays erased, also once it lists them no more.
     let returned: Vec<&str> = receipt
