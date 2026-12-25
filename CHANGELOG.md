@@ -31,6 +31,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- Controls and control reviews explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
 - Privacy screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
   shorter. The form of a data subject request said that the requester's details are left out of exports. That was wrong:
   the workspace export contains them. The text now says that only members with privacy access see them, never auditors.
