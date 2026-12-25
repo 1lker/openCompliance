@@ -38,7 +38,7 @@ import { PeopleStatus } from "./PeopleStatus";
 import { PersonActionDialogs, personActionItems, type PersonAction } from "./PersonActions";
 import { roleLabels, sourceLabels } from "./personLabels";
 import { PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
-import { accountsToCheck, awaitsRemoval, isRemovedButListed, knownAccounts, personSentence, type KnownAccount } from "./personSentence";
+import { accountsToCheck, isRemovedButListed, knownAccounts, personSentence, removalsToRecord, type KnownAccount } from "./personSentence";
 import { newHirePeekQuery, personRecordQuery } from "./queries";
 import { peopleHref } from "./route";
 import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
@@ -329,8 +329,7 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
       ? { label: policyText("ack.markLeft"), variant: "destructive" as const, onClick: () => setDeparture("mark") }
       : undoDepartureItem(access, directoryPerson.appMembership, () => setDeparture("undo")),
   ];
-  const known = knownAccounts(record);
-  const removals = known.filter(awaitsRemoval).length;
+  const removals = removalsToRecord(record);
   const toCheck = accountsToCheck(record);
   const open = [
     // Someone who left has nothing to finish: what is open is the access they may still have.

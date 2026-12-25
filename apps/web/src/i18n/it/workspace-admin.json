@@ -2293,7 +2293,7 @@
     "oidcSubjectHint": "Solo se noto. In caso contrario, l’account sarà collegato al primo accesso.",
     "operatorPermissions": "Autorizzazioni dell’operatore",
     "choosePermissions": "Scegliere una o più opzioni.",
-    "administratorAlone": "Amministratore da solo non apre controlli, rischi, politiche o audit.",
+    "administratorAlone": "Amministratore da solo non apre controlli, politiche o audit.",
     "copyFailure": "Impossibile copiare il link. Selezionarlo e copiarlo manualmente.",
     "bulk": {
       "added_one": "{{value}} membro aggiunto",

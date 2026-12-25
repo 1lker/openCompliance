@@ -2247,7 +2247,7 @@
     "oidcSubjectHint": "Alleen als je dit weet. Anders wordt het account bij de eerste aanmelding gekoppeld.",
     "operatorPermissions": "Machtigingen voor operators",
     "choosePermissions": "Kies één of meer opties.",
-    "administratorAlone": "Beheerder alleen opent geen maatregelen, risico’s, beleid of audits.",
+    "administratorAlone": "Beheerder alleen opent geen maatregelen, beleid of audits.",
     "copyFailure": "Kan de link niet kopiëren. Selecteer de link en kopieer deze handmatig.",
     "bulk": {
       "added_one": "{{value}} lid toegevoegd",

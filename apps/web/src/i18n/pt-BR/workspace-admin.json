@@ -2293,7 +2293,7 @@
     "oidcSubjectHint": "Preencha apenas se souber. Sem ele, o primeiro login vincula a conta.",
     "operatorPermissions": "Permissões de operador",
     "choosePermissions": "Escolha uma ou mais opções.",
-    "administratorAlone": "Administrador sozinho não abre controles, riscos, políticas nem auditorias.",
+    "administratorAlone": "Administrador sozinho não abre controles, políticas nem auditorias.",
     "copyFailure": "Não foi possível copiar o link. Selecione-o e copie manualmente.",
     "bulk": {
       "added_one": "{{value}} membro adicionado",

@@ -44,6 +44,11 @@ export function accountsToCheck(record: PersonRecord): number {
   return record.person.active ? 0 : knownAccounts(record).filter((account) => isOpenAccount(account) && !awaitsRemoval(account)).length;
 }
 
+/** How many accounts an access review decided to remove, with nobody having recorded the removal. */
+export function removalsToRecord(record: PersonRecord): number {
+  return knownAccounts(record).filter(awaitsRemoval).length;
+}
+
 /**
  * What the connected systems and the access reviews say about the person's accounts, or why they say nothing. Only what a
  * system lists as open counts as open; what only an access review knows is said to come from there.

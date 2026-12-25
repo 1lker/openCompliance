@@ -2293,7 +2293,7 @@
     "oidcSubjectHint": "Solo si lo conoce. Si lo omite, la cuenta se vinculará en el primer inicio de sesión.",
     "operatorPermissions": "Permisos de operador",
     "choosePermissions": "Seleccione uno o varios.",
-    "administratorAlone": "Administrador por sí solo no abre controles, riesgos, políticas ni auditorías.",
+    "administratorAlone": "Administrador por sí solo no abre controles, políticas ni auditorías.",
     "copyFailure": "No se pudo copiar el enlace. Selecciónelo y cópielo manualmente.",
     "bulk": {
       "added_one": "{{value}} miembro añadido",

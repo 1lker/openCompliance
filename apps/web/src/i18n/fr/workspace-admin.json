@@ -2293,7 +2293,7 @@
     "oidcSubjectHint": "À renseigner uniquement si vous le connaissez. Sinon, le compte sera associé lors de la première connexion.",
     "operatorPermissions": "Autorisations de l’opérateur",
     "choosePermissions": "Choisissez une ou plusieurs autorisations.",
-    "administratorAlone": "Administrateur seul n’ouvre ni mesures, ni risques, ni politiques, ni audits.",
+    "administratorAlone": "Administrateur seul n’ouvre ni mesures, ni politiques, ni audits.",
     "copyFailure": "Impossible de copier le lien. Sélectionnez-le et copiez-le manuellement.",
     "bulk": {
       "added_one": "{{value}} membre ajouté",

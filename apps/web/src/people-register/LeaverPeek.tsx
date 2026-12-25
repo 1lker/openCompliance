@@ -23,7 +23,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, RowGroup, RowGroups, Rows } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, RowGroup, RowGroups, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -48,7 +48,7 @@ import {
   type OffboardingItem,
   type OffboardingRecord,
 } from "./offboardingTransport";
-import { accountsToCheck } from "./personSentence";
+import { accountsToCheck, removalsToRecord } from "./personSentence";
 import { leaverVendorsQuery, peopleKeys, personRecordQuery, rememberLeaver } from "./queries";
 import { REFERENCE_MAX } from "./constants";
 import { personRecordHref } from "./route";
@@ -191,6 +191,11 @@ export default function LeaverPeek({
   // The same accounts, counted the same way, as on the person's own page.
   const person = useQuery({ ...personRecordQuery(access, record?.person.id ?? ""), enabled: !readOnly && record !== undefined });
   const toCheck = person.data ? accountsToCheck(person.data) : 0;
+  const removals = person.data ? removalsToRecord(person.data) : 0;
+  const accountLines = person.isError ? [t("accountList.couldNotLoad")] : [
+    ...(toCheck > 0 ? [t("personRecord.checkAccounts", { count: toCheck, value: inlineCount(toCheck) })] : []),
+    ...(removals > 0 ? [t("personRecord.removalsOpen", { count: removals, value: inlineCount(removals) })] : []),
+  ];
   const offered = readOnly ? 0 : vendors.data?.length ?? 0;
   const proofFile = useProofDocument(access, { isAsking: opened?.kind === "confirm", isAllowed: !readOnly });
   const { file, limits } = proofFile;
@@ -324,10 +329,10 @@ export default function LeaverPeek({
                 <MetadataListItem label={hasChecklist ? t("leaverPeek.offboarding") : t("leaverPeek.accessRemoval")}>
                   <OffboardingStatus entry={record} detail={removalText(record)} />
                 </MetadataListItem>
-                {(toCheck > 0 || person.isError) && record && <MetadataListItem label={t("personRecord.accounts")}>
-                  <Link href={personRecordHref(record.person.id)} color="inherit">
-                    {toCheck > 0 ? t("personRecord.checkAccounts", { count: toCheck, value: inlineCount(toCheck) }) : t("accountList.couldNotLoad")}
-                  </Link>
+                {accountLines.length > 0 && record && <MetadataListItem label={t("personRecord.accounts")}>
+                  <TightStack>
+                    {accountLines.map((line) => <Link key={line} href={personRecordHref(record.person.id)} color="inherit">{line}</Link>)}
+                  </TightStack>
                 </MetadataListItem>}
                 <MetadataListItem label={t("leaverPeek.left")}>
                   <DateText value={record.leftOn} />

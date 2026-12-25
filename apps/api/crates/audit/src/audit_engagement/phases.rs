@@ -185,7 +185,8 @@ fn days_between(earlier: NaiveDate, later: NaiveDate) -> u64 {
 /// `period_until` is the first excluded day, as stored. Fieldwork starts with the access window
 /// where that lies after the as-of date or the period. Where the access has an end, follow-ups
 /// close on its last day, since the audit team resolves them; a window too short for the
-/// template's lengths is shared between the phases. The report follows.
+/// template's lengths is shared between the phases. An access that ends with the period or before
+/// it leaves no day for either, so they keep the template's lengths after it. The report follows.
 fn planned(
     assurance: AssuranceType,
     as_of_on: Option<NaiveDate>,
@@ -285,8 +286,8 @@ fn planned_for(engagement: &AuditEngagement) -> Vec<(PhaseKind, NaiveDate, Naive
 /// Moves the phases of a new plan that would already be over to `today`, so a plan laid over a
 /// running or past period starts no work late. The observation period keeps its dates, which are
 /// the engagement's own. A moved phase keeps its length, cut at the day before fieldwork where
-/// that is still ahead, and never starts after a later phase. Fieldwork is also cut at the last
-/// day of the audit team's access.
+/// that is still ahead, and never starts after a later phase. Otherwise the phases up to fieldwork
+/// are cut at the last day of the audit team's access.
 fn moved_to_come(
     phases: &mut [(PhaseKind, NaiveDate, NaiveDate)],
     today: NaiveDate,
@@ -306,13 +307,12 @@ fn moved_to_come(
         if *ends_on < today {
             let last = (today + (*ends_on - *starts_on)).min(LATEST);
             *starts_on = today.min(next_starts_on);
-            *ends_on = match kind {
-                PhaseKind::Planning | PhaseKind::Evidence => {
-                    before_fieldwork.map_or(last, |day| last.min(day))
-                }
-                PhaseKind::Fieldwork => access_until.map_or(last, |day| last.min(day)),
-                _ => last,
+            let cut = match kind {
+                PhaseKind::Planning | PhaseKind::Evidence => before_fieldwork.or(access_until),
+                PhaseKind::Fieldwork => access_until,
+                _ => None,
             };
+            *ends_on = cut.map_or(last, |day| last.min(day));
         }
         next_starts_on = *starts_on;
     }
