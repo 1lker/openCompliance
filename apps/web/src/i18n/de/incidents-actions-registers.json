@@ -375,7 +375,6 @@
   "timelinePages": "Seiten des Zeitverlaufs",
   "breachAssessment": "Bewertung der Datenschutzverletzung",
   "noBreachAssessmentRecordedYet": "Noch keine Bewertung der Datenschutzverletzung erfasst",
-  "recordAwarenessTimeAffectedDataAndNotification": "Erfassen Sie den Zeitpunkt der Kenntnisnahme, betroffene Daten und Meldeentscheidungen (Art. 33–34 GDPR).",
   "updateAssessment": "Bewertung aktualisieren",
   "approx": "ca. {{approximateDataSubjects}}",
   "approxRecords": "ca. {{approximateRecords}}",
@@ -387,7 +386,6 @@
   "controllerInformed": "Verantwortlicher informiert",
   "notNotifiedYet": "Noch nicht gemeldet",
   "decision": "Entscheidung",
-  "decider": "Entscheidung durch",
   "notifiedAt": "Gemeldet am",
   "notificationReference": "Meldereferenz",
   "phasedUpdateReferences": "Verweise auf schrittweise Meldungen",
@@ -407,7 +405,6 @@
   "gdprArt34": "Art. 34 GDPR",
   "restrictedDecisionReasoningIsRedactedForAudit": "Vertrauliche Entscheidungsgründe werden für die Auditprüfung geschwärzt.",
   "affectedPeopleAndData": "Betroffene Personen und Daten",
-  "noAffectedPeopleDataCategoriesConsequencesOr": "Keine betroffenen Personen, Datenkategorien, Folgen oder Maßnahmen erfasst.",
   "likelyConsequences": "Wahrscheinliche Folgen",
   "measuresTaken": "Ergriffene Maßnahmen",
   "authorityNotificationChecklist": "Checkliste zur Behördenmeldung",
@@ -2352,5 +2349,7 @@
     "stepReport": "Letzter Bericht",
     "stepFix": "Behebung erfasst",
     "stepVerified": "Behebung verifiziert"
-  }
+  },
+  "notifications": "Benachrichtigungen",
+  "notRecorded": "Nicht erfasst"
 }

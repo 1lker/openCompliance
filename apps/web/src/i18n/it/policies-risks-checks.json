@@ -80,7 +80,7 @@
     "oversight": "Misure di sorveglianza umana",
     "riskReason": "Motivo della classificazione",
     "riskCategory": "Livello di rischio nell’area di lavoro",
-    "riskHelp": "Il team imposta questo livello per il riesame interno. Non ha effetti giuridici.",
+    "riskHelp": "Livello interno, senza effetti giuridici.",
     "unacceptable": "Inaccettabile",
     "high": "Alto",
     "limited": "Limitato",
@@ -177,7 +177,8 @@
       "notMeasured": "Nessuna misurazione",
       "pick": "Cerca processi",
       "pickEmpty": "Nessun processo da scegliere."
-    }
+    },
+    "linkedRecords": "Record collegati"
   },
   "aiDraft": {
     "action": "Crea bozza con IA",

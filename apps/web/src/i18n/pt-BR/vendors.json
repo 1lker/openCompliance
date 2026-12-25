@@ -332,12 +332,9 @@
   "signalsLoadFailed": "Não foi possível carregar os sinais públicos.",
   "addDomain": "Adicionar domínio",
   "readAgain": "Consultar novamente",
-  "signalsHint": "Informações que qualquer pessoa pode consultar sem contatar o fornecedor. Os dados mostram o horário da consulta e não representam uma classificação de segurança.",
+  "signalsHint": "Fatos públicos, não uma classificação de segurança",
   "noDomainsListed": "Nenhum domínio listado",
   "endedWithoutDomain": "Nenhum domínio foi listado antes do encerramento da relação com este fornecedor.",
-  "addDomainHint": "Adicione o domínio do fornecedor para consultar a proteção de e-mail, o TLS do site e o arquivo security.txt.",
-  "openTheVendorSTrustPage": "Abrir página de confiança do fornecedor",
-  "trustPageHint": "Nenhuma página registrada. Edite os dados do fornecedor para adicionar a página de confiança ou segurança.",
   "addDomainFailed": "Não foi possível adicionar o domínio. Tente novamente.",
   "addAndRead": "Adicionar e consultar",
   "enterADomain": "Informe um domínio.",
@@ -482,7 +479,6 @@
   "unknown": "Desconhecido",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} — Questionário de análise do fornecedor",
   "printAnswer": "Tipo de resposta: {{type}}",
   "printChoices": "Tipo de resposta: {{type}} · Opções: {{choices}}",
@@ -705,10 +701,9 @@
     "showAll": "Mostrar todos ({{value}})",
     "noneSince": "Nenhuma mudança confirmada desde",
     "lastRead": "Última consulta:",
-    "someUnread": "Alguns sinais não foram consultados.",
     "securityTxtNotCompared": "O security.txt de {{domain}} não foi comparado.",
     "pageUnread": "Página de segurança não consultada:",
-    "notCompared": "Nem todos os sinais têm ainda uma consulta anterior para comparar.",
+    "notCompared": "Alguns sinais não têm consulta anterior para comparar.",
     "breachOn": "Vazamento em",
     "expiredOn": "Expirou em",
     "found": "Encontrado em",
@@ -762,5 +757,9 @@
       "failed": "Não foi possível ler os aplicativos do {{provider}} na última execução. A próxima tentará novamente.",
       "not_read_yet": "A próxima execução do {{provider}} lerá a lista de aplicativos."
     }
-  }
+  },
+  "signalsMetLead": "Sinais atendidos: {{met}} de {{total}}.",
+  "signalsNotMet": "Não atendidos: {{names}}.",
+  "signalsPartlyUnread": "Alguns sinais não consultados",
+  "signalNotRead": "Não consultado"
 }

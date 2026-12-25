@@ -14,6 +14,7 @@ import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
@@ -39,16 +40,17 @@ import {
   Page,
   PageFailure,
   PageHeaderMenu,
-  ProseMeasure,
   Region,
   RegisterTable,
-  ListRow,
   Rows,
   TabPanel,
   TightStack,
   Timeline,
   TimelineEntry,
 } from "../ui/layout";
+import type { GroupTone } from "../ui/layout/GroupMark";
+import { ProofList, ProofRow } from "../ui/layout/ProofRows";
+import { RecordText, RecordTexts } from "../ui/layout/RecordTexts";
 import { OutcomeBody, OutcomeSection } from "../ui/layout/OutcomePanel";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -56,7 +58,6 @@ import { Pager } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
-import { SetupStepMark } from "../ui/status/SetupStageText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -73,7 +74,7 @@ import {
   INCIDENT_STATE_LABELS,
   IncidentSeverityMark,
   IncidentStateText,
-  NotificationDecisionText,
+  NOTIFICATION_DECISION_LABELS,
   PROCESSING_ROLE_LABELS,
   TIMELINE_KIND_ICONS,
   TIMELINE_KIND_LABELS,
@@ -120,6 +121,7 @@ import {
   type IncidentSettings,
   type IncidentTimelineEntry,
   type ChecklistItemDefinition,
+  type NotificationDecision,
 } from "./types";
 import { timelineText } from "./timelineText";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -133,11 +135,12 @@ function cleanChecklistLabel(label: string): string {
 
 /** One step of a notification checklist: its mark stands level with the first line of its text. */
 function BreachChecklistItem({ item, isDone }: { item: ChecklistItemDefinition; isDone: boolean }) {
+  const { t } = useTranslation("shell-home");
   return (
-    <ListRow
-      leading={<SetupStepMark state={isDone ? "done" : "not_started"} />}
-      title={cleanChecklistLabel(item.label)}
-      meta={item.citation || undefined}
+    <ProofRow
+      tone={isDone ? "good" : "idle"}
+      title={<>{cleanChecklistLabel(item.label)}<VisuallyHidden>{` · ${t(isDone ? "home.done" : "home.notStarted")}`}</VisuallyHidden></>}
+      state={item.citation || undefined}
     />
   );
 }
@@ -241,6 +244,20 @@ function TimelineTab({
   );
 }
 
+/** How a notification decision stands in the list: only a decision to notify asks for care until it is sent. */
+const DECISION_TONES: Record<NotificationDecision, GroupTone> = { pending: "neutral", notify: "attention", not_required: "idle" };
+
+function AssessmentTexts({ items, redacted }: { items: readonly FactItem[]; redacted?: string }) {
+  return (
+    <TightStack>
+      {items.length > 0 && (
+        <RecordTexts>{items.map((item) => <RecordText key={item.label} label={item.label}>{item.value}</RecordText>)}</RecordTexts>
+      )}
+      {redacted && <Text color="secondary">{redacted}</Text>}
+    </TightStack>
+  );
+}
+
 function BreachAssessmentTab({
   assessment,
   settings,
@@ -263,7 +280,6 @@ function BreachAssessmentTab({
           isCompact
           headingLevel={3}
           title={t("noBreachAssessmentRecordedYet")}
-          description={t("recordAwarenessTimeAffectedDataAndNotification")}
           actions={canManage ? <Button label={t("updateAssessment")} variant="secondary" onClick={onUpdate} /> : undefined}
         />
       </Region>
@@ -317,25 +333,15 @@ function BreachAssessmentTab({
   ];
 
   const authoritySummaryItems: FactItem[] = [
-    {
-      label: t("decision"),
+    ...(assessment.authorityDecidedBy || assessment.authorityDecidedAt ? [{
+      label: t("lastDecidedBy"),
       value: (
-        <ItemLines>
-          <NotificationDecisionText decision={assessment.authorityNotificationDecision} />
-          {(assessment.authorityDecidedBy || assessment.authorityDecidedAt) && (
-            <InlineRow>
-              {assessment.authorityDecidedBy && <Person person={assessment.authorityDecidedBy} secondary={t("decider")} inline />}
-              {assessment.authorityDecidedAt && (
-                <Text type="supporting" color="secondary">
-                  {assessment.authorityDecidedBy ? "· " : ""}
-                  <DateText value={assessment.authorityDecidedAt} withTime />
-                </Text>
-              )}
-            </InlineRow>
-          )}
-        </ItemLines>
+        <InlineFacts tone="body" items={[
+          assessment.authorityDecidedBy && <Person key="by" person={assessment.authorityDecidedBy} inline />,
+          assessment.authorityDecidedAt && <DateText key="at" value={assessment.authorityDecidedAt} withTime />,
+        ]} />
       ),
-    },
+    }] : []),
     ...(assessment.authorityNotifiedAt || assessment.authorityNotificationDecision === "notify" ? [{
       label: t("notifiedAt"),
       value: assessment.authorityNotifiedAt
@@ -368,25 +374,15 @@ function BreachAssessmentTab({
   ];
 
   const dataSubjectSummaryItems: FactItem[] = [
-    {
-      label: t("decision"),
+    ...(assessment.dataSubjectsDecidedBy || assessment.dataSubjectsDecidedAt ? [{
+      label: t("lastDecidedBy"),
       value: (
-        <ItemLines>
-          <NotificationDecisionText decision={assessment.dataSubjectsNotificationDecision} />
-          {(assessment.dataSubjectsDecidedBy || assessment.dataSubjectsDecidedAt) && (
-            <InlineRow>
-              {assessment.dataSubjectsDecidedBy && <Person person={assessment.dataSubjectsDecidedBy} secondary={t("decider")} inline />}
-              {assessment.dataSubjectsDecidedAt && (
-                <Text type="supporting" color="secondary">
-                  {assessment.dataSubjectsDecidedBy ? "· " : ""}
-                  <DateText value={assessment.dataSubjectsDecidedAt} withTime />
-                </Text>
-              )}
-            </InlineRow>
-          )}
-        </ItemLines>
+        <InlineFacts tone="body" items={[
+          assessment.dataSubjectsDecidedBy && <Person key="by" person={assessment.dataSubjectsDecidedBy} inline />,
+          assessment.dataSubjectsDecidedAt && <DateText key="at" value={assessment.dataSubjectsDecidedAt} withTime />,
+        ]} />
       ),
-    },
+    }] : []),
     ...(assessment.dataSubjectsNotifiedAt || assessment.dataSubjectsNotificationDecision === "notify" ? [{
       label: t("notifiedAt"),
       value: assessment.dataSubjectsNotifiedAt
@@ -429,66 +425,65 @@ function BreachAssessmentTab({
     ]
     : [];
 
+  const authorityItems = [...authoritySummaryItems, ...authorityProseItems];
+  const dataSubjectItems = [...dataSubjectSummaryItems, ...dataSubjectProseItems];
+  const assessmentItems: FactItem[] = [
+    ...scopeFactItems,
+    ...(hasImpactDetails ? impactShortItems : [{
+      label: t("affectedPeopleAndData"),
+      value: <Text color="secondary">{redacted ? t("redactedForAuditReview") : t("notRecorded")}</Text>,
+    }]),
+    ...(!redacted && assessment.likelyConsequences
+      ? [{ label: t("likelyConsequences"), value: <WrittenText>{assessment.likelyConsequences}</WrittenText> }] : []),
+    ...(!redacted && assessment.measuresTaken
+      ? [{ label: t("measuresTaken"), value: <WrittenText>{assessment.measuresTaken}</WrittenText> }] : []),
+  ];
+
   return (
     <>
       <Region
-        title={t("notificationClockAndScope")}
+        title={t("notifications")}
         actions={canManage ? <Button label={t("updateAssessment")} variant="secondary" onClick={onUpdate} /> : undefined}
       >
-        <Facts placement="page" items={scopeFactItems} />
+        <ProofList label={t("notifications")}>
+          <ProofRow
+            tone={DECISION_TONES[assessment.authorityNotificationDecision]}
+            title={t("supervisoryAuthorityNotification")}
+            state={NOTIFICATION_DECISION_LABELS[assessment.authorityNotificationDecision]}
+            detail={t("gdprArt331And335")}
+            body={authorityItems.length > 0 || redacted ? (
+              <AssessmentTexts items={authorityItems} redacted={redacted ? t("restrictedReasoningAndNotificationReferencesAreRedacted") : undefined} />
+            ) : undefined}
+          />
+          <ProofRow
+            tone={DECISION_TONES[assessment.dataSubjectsNotificationDecision]}
+            title={t("dataSubjectNotification")}
+            state={NOTIFICATION_DECISION_LABELS[assessment.dataSubjectsNotificationDecision]}
+            detail={t("gdprArt34")}
+            body={dataSubjectItems.length > 0 || redacted ? (
+              <AssessmentTexts items={dataSubjectItems} redacted={redacted ? t("restrictedDecisionReasoningIsRedactedForAudit") : undefined} />
+            ) : undefined}
+          />
+        </ProofList>
       </Region>
 
-      <Region title={t("supervisoryAuthorityNotification")} meta={t("gdprArt331And335")}>
-        <ContentStack>
-          <Facts placement="page" items={authoritySummaryItems} />
-          {authorityProseItems.length > 0 && <ProseMeasure><Facts placement="stack" items={authorityProseItems} /></ProseMeasure>}
-          {redacted && <Text color="secondary">{t("restrictedReasoningAndNotificationReferencesAreRedacted")}</Text>}
-        </ContentStack>
+      <Region title={t("notificationClockAndScope")}>
+        <AssessmentTexts items={assessmentItems} />
       </Region>
-
-      <Region title={t("dataSubjectNotification")} meta={t("gdprArt34")}>
-        <ContentStack>
-          <Facts placement="page" items={dataSubjectSummaryItems} />
-          {dataSubjectProseItems.length > 0 && <ProseMeasure><Facts placement="stack" items={dataSubjectProseItems} /></ProseMeasure>}
-          {redacted && <Text color="secondary">{t("restrictedDecisionReasoningIsRedactedForAudit")}</Text>}
-        </ContentStack>
-      </Region>
-
-      <Region title={t("affectedPeopleAndData")}>
-        {redacted ? (
-          <Text color="secondary">{t("redactedForAuditReview")}</Text>
-        ) : !hasImpactDetails ? (
-          <Text color="secondary">{t("noAffectedPeopleDataCategoriesConsequencesOr")}</Text>
-        ) : (
-          <Facts placement="page" items={impactShortItems} />
-        )}
-      </Region>
-
-      {!redacted && assessment.likelyConsequences && (
-        <DetailRegion title={t("likelyConsequences")}>
-          <WrittenText>{assessment.likelyConsequences}</WrittenText>
-        </DetailRegion>
-      )}
-
-      {!redacted && assessment.measuresTaken && (
-        <DetailRegion title={t("measuresTaken")}>
-          <WrittenText>{assessment.measuresTaken}</WrittenText>
-        </DetailRegion>
-      )}
 
       <Region
         title={t("authorityNotificationChecklist")}
         meta={t("gdprArt33OfComplete", { size: formatCount(art33Checked.size), length: formatCount(art33Items.length) })}
       >
-        <Rows kind="steps" aria-label={t("gdprArticle33Checklist")}>
+        <ProofList label={t("gdprArticle33Checklist")}>
           {art33Items.map((item) => <BreachChecklistItem key={item.id} item={item} isDone={art33Checked.has(item.id)} />)}
-        </Rows>
+        </ProofList>
       </Region>
 
       <Region title={t("dataSubjectNoticeChecklist")} meta={t("gdprArt34OfComplete", { size: formatCount(art34Checked.size), length: formatCount(art34Items.length) })}>
-        <Rows kind="steps" aria-label={t("gdprArticle34Checklist")}>
+        <ProofList label={t("gdprArticle34Checklist")}>
           {art34Items.map((item) => <BreachChecklistItem key={item.id} item={item} isDone={art34Checked.has(item.id)} />)}
-        </Rows>
+        </ProofList>
       </Region>
     </>
   );

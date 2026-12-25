@@ -18,7 +18,6 @@
   "pinnedReadOnly": "Affichage de la révision {{revision}} en mode lecture seule.",
   "clauseNumber": "Article {{ref}}",
   "correctiveActionId": "Action corrective NC-{{id}}",
-  "signedOff": "Signé par {{name}}",
   "topicRatio": "{{covered}} sur {{total}}",
   "ownerNote": "Responsable",
   "youNote": "vous",
@@ -701,13 +700,9 @@
   "editDraft": "Modifier le brouillon",
   "managementReviewInputs": "Contributions à la revue de direction",
   "attendeesAndSignOff": "Participants et validation",
-  "noAttendeesRecordedYet": "Aucun participant n’a encore été enregistré.",
-  "meetingAttendees": "Participants à la réunion",
   "operator": "Opérateur",
   "linkedInternalAudits": "Audits internes liés",
-  "noInternalAuditsLinkedToThisReview": "Aucun audit interne lié à cette revue.",
   "linkedCorrectiveActions": "Actions correctives liées",
-  "noCorrectiveActionsLinkedToThisReview": "Aucune action corrective liée à cette revue.",
   "recordedDecisions": "Décisions enregistrées",
   "noDecisionsRecorded": "Aucune décision n’a été enregistrée",
   "recordLeadershipDecisionsOnContinualImprovementProgramChanges": "Consignez les décisions de la direction sur l’amélioration continue, les changements du programme ou l’affectation des ressources.",
@@ -859,5 +854,6 @@
     "pinnedActions_many": "Dans cette révision, {{total}} actions sont ouvertes.",
     "auditToday": "Cet audit est prévu aujourd’hui.",
     "meetingToday": "La réunion a lieu aujourd’hui."
-  }
+  },
+  "linkedRecords": "Fiches liées"
 }

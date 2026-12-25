@@ -1616,7 +1616,6 @@
     "implementedBy": "Implemented by",
     "actualTime": "Actual time",
     "recordedAt": "Recorded at",
-    "implementationHelp": "Not implemented yet. Record who carried out the change, when it ran, its outcome and any supporting evidence.",
     "notImplemented": "Not implemented yet.",
     "linkedEvidence": "Linked evidence",
     "auditTimeline": "Audit timeline",

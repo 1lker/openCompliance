@@ -332,12 +332,9 @@
   "signalsLoadFailed": "Impossible de charger les signaux publics.",
   "addDomain": "Ajouter un domaine",
   "readAgain": "Relancer la collecte",
-  "signalsHint": "Informations accessibles à tous sans solliciter le fournisseur. Ces observations datées ne constituent pas une note de sécurité.",
+  "signalsHint": "Faits publics, pas une note de sécurité",
   "noDomainsListed": "Aucun domaine répertorié",
   "endedWithoutDomain": "Aucun domaine répertorié avant la fin de la relation avec ce fournisseur.",
-  "addDomainHint": "Ajoutez le domaine du fournisseur pour consulter sa protection de messagerie, la configuration TLS de son site et son fichier security.txt.",
-  "openTheVendorSTrustPage": "Ouvrir la page de confiance du fournisseur",
-  "trustPageHint": "Aucune page enregistrée. Modifiez la fiche du fournisseur pour ajouter sa page de confiance ou de sécurité.",
   "addDomainFailed": "Impossible d’ajouter le domaine. Réessayez.",
   "addAndRead": "Ajouter et relever les signaux",
   "enterADomain": "Saisissez un domaine.",
@@ -482,7 +479,6 @@
   "unknown": "Inconnu",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}} : {{summary}}",
   "printTitle": "{{name}} — Questionnaire d’examen du fournisseur",
   "printAnswer": "Type de réponse : {{type}}",
   "printChoices": "Type de réponse : {{type}} · Options : {{choices}}",
@@ -705,10 +701,9 @@
     "showAll": "Tout afficher ({{value}})",
     "noneSince": "Aucun changement confirmé depuis le",
     "lastRead": "Dernier relevé le",
-    "someUnread": "Certains signaux n’ont pas été relevés.",
     "securityTxtNotCompared": "Le fichier security.txt de {{domain}} n’a pas été comparé.",
     "pageUnread": "Page de sécurité non relevée :",
-    "notCompared": "Tous les signaux n’ont pas encore de relevé antérieur auquel être comparés.",
+    "notCompared": "Certains signaux n'ont pas de relevé antérieur à comparer.",
     "breachOn": "Violation du",
     "expiredOn": "Expiré le",
     "found": "Constaté le",
@@ -762,5 +757,9 @@
       "failed": "Les applications de {{provider}} n’ont pas pu être lues lors de la dernière exécution. La prochaine réessaiera.",
       "not_read_yet": "La prochaine exécution de {{provider}} lira sa liste d’applications."
     }
-  }
+  },
+  "signalsMetLead": "Signaux satisfaits : {{met}} sur {{total}}.",
+  "signalsNotMet": "Non satisfaits : {{names}}.",
+  "signalsPartlyUnread": "Certains signaux non relevés",
+  "signalNotRead": "Non relevé"
 }

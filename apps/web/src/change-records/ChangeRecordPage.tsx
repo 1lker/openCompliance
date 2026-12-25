@@ -3,6 +3,7 @@ import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as FirstUse } from "../ui/states/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
@@ -898,11 +899,11 @@ export default function ChangeRecordPage({
                 )}
               </Facts>
             ) : (
-              <Text color="secondary">
-                {canImplement
-                  ? t("changes.implementationHelp")
-                  : t("changes.notImplemented")}
-              </Text>
+              <FirstUse variant="first-use" action={canImplement
+                ? <Button label={t("changes.recordImplementation")} variant="secondary" onClick={() => setActiveAction("implement")} />
+                : undefined}>
+                {t("changes.notImplemented")}
+              </FirstUse>
             )}
           </Region>
 

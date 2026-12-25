@@ -80,7 +80,7 @@
     "oversight": "Maßnahmen der menschlichen Aufsicht",
     "riskReason": "Begründung der Einstufung",
     "riskCategory": "Risikostufe im Arbeitsbereich",
-    "riskHelp": "Ihr Team legt diese Stufe für die interne Überprüfung fest. Sie hat keine rechtliche Wirkung.",
+    "riskHelp": "Interne Stufe ohne rechtliche Wirkung.",
     "unacceptable": "Unannehmbar",
     "high": "Hoch",
     "limited": "Begrenzt",
@@ -177,7 +177,8 @@
       "notMeasured": "Nichts gemessen",
       "pick": "Prozesse suchen",
       "pickEmpty": "Noch keine Prozesse zur Auswahl."
-    }
+    },
+    "linkedRecords": "Verknüpfte Datensätze"
   },
   "aiDraft": {
     "action": "Mit KI entwerfen",

@@ -332,12 +332,9 @@
   "signalsLoadFailed": "No se pudieron cargar las señales públicas.",
   "addDomain": "Añadir dominio",
   "readAgain": "Volver a consultar",
-  "signalsHint": "Información que cualquiera puede consultar desde fuera sin preguntar al proveedor. Son datos con la hora de consulta, sin calificación de seguridad.",
+  "signalsHint": "Datos públicos, no una calificación de seguridad",
   "noDomainsListed": "Sin dominios registrados",
   "endedWithoutDomain": "No se registró ningún dominio antes de dar de baja al proveedor.",
-  "addDomainHint": "Añada el dominio del proveedor para consultar la protección del correo, el TLS de su sitio web y su archivo security.txt.",
-  "openTheVendorSTrustPage": "Abrir la página de confianza del proveedor",
-  "trustPageHint": "No hay ninguna registrada. Edite los detalles del proveedor para añadir su página de confianza o seguridad.",
   "addDomainFailed": "No se pudo añadir el dominio. Inténtelo de nuevo.",
   "addAndRead": "Añadir y consultar",
   "enterADomain": "Introduzca un dominio.",
@@ -482,7 +479,6 @@
   "unknown": "Se desconoce",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} — Cuestionario de revisión del proveedor",
   "printAnswer": "Tipo de respuesta: {{type}}",
   "printChoices": "Tipo de respuesta: {{type}} · Opciones: {{choices}}",
@@ -705,10 +701,9 @@
     "showAll": "Mostrar los {{value}}",
     "noneSince": "Sin cambios confirmados desde",
     "lastRead": "Última consulta:",
-    "someUnread": "Algunas señales no se consultaron.",
     "securityTxtNotCompared": "El archivo security.txt de {{domain}} no se comparó.",
     "pageUnread": "Página de seguridad no consultada:",
-    "notCompared": "Aún no todas las señales tienen una consulta anterior con la que compararse.",
+    "notCompared": "Algunas señales no tienen una lectura anterior para comparar.",
     "breachOn": "Brecha del",
     "expiredOn": "Caducó el",
     "found": "Detectado",
@@ -762,5 +757,9 @@
       "failed": "No se pudieron leer las aplicaciones de {{provider}} en la última ejecución. La próxima lo intentará de nuevo.",
       "not_read_yet": "La próxima ejecución de {{provider}} leerá su lista de aplicaciones."
     }
-  }
+  },
+  "signalsMetLead": "Señales satisfechas: {{met}} de {{total}}.",
+  "signalsNotMet": "No satisfechas: {{names}}.",
+  "signalsPartlyUnread": "Algunas señales sin consultar",
+  "signalNotRead": "Sin consultar"
 }

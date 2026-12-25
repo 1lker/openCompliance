@@ -332,12 +332,9 @@
   "signalsLoadFailed": "Öffentliche Signale konnten nicht geladen werden.",
   "addDomain": "Domain hinzufügen",
   "readAgain": "Erneut abrufen",
-  "signalsHint": "Diese Informationen sind ohne Rückfrage beim Anbieter öffentlich zugänglich. Sie zeigen Fakten mit dem Zeitpunkt des Abrufs und stellen keine Sicherheitsbewertung dar.",
+  "signalsHint": "Öffentliche Fakten, keine Sicherheitsbewertung",
   "noDomainsListed": "Keine Domains aufgeführt",
   "endedWithoutDomain": "Vor Ende der Zusammenarbeit war keine Domain aufgeführt.",
-  "addDomainHint": "Fügen Sie die Domain des Anbieters hinzu, um E-Mail-Schutz, TLS der Website und security.txt abzurufen.",
-  "openTheVendorSTrustPage": "Vertrauensseite des Anbieters öffnen",
-  "trustPageHint": "Keine erfasst. Bearbeiten Sie die Anbieterdetails, um eine Vertrauens- oder Sicherheitsseite hinzuzufügen.",
   "addDomainFailed": "Domain konnte nicht hinzugefügt werden. Versuchen Sie es erneut.",
   "addAndRead": "Hinzufügen und abrufen",
   "enterADomain": "Geben Sie eine Domain ein.",
@@ -482,7 +479,6 @@
   "unknown": "Unbekannt",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} – Prüffragebogen für Anbieter",
   "printAnswer": "Antworttyp: {{type}}",
   "printChoices": "Antworttyp: {{type}} · Optionen: {{choices}}",
@@ -692,10 +688,9 @@
     "showAll": "Alle {{value}} anzeigen",
     "noneSince": "Keine bestätigte Änderung seit",
     "lastRead": "Letzter Abruf am",
-    "someUnread": "Einige Signale wurden nicht abgerufen.",
     "securityTxtNotCompared": "Die security.txt von {{domain}} wurde nicht verglichen.",
     "pageUnread": "Nicht abgerufene Sicherheitsseite:",
-    "notCompared": "Noch liegt nicht für jedes Signal ein früherer Abruf zum Vergleich vor.",
+    "notCompared": "Für einige Signale fehlt ein früherer Abruf zum Vergleich.",
     "breachOn": "Datenleck am",
     "expiredOn": "Abgelaufen am",
     "found": "Gefunden",
@@ -747,5 +742,9 @@
       "failed": "Die Apps in {{provider}} konnten beim letzten Lauf nicht gelesen werden. Der nächste Lauf versucht es erneut.",
       "not_read_yet": "Der nächste Lauf von {{provider}} liest die App-Liste."
     }
-  }
+  },
+  "signalsMetLead": "{{met}} von {{total}} Signalen sind erfüllt.",
+  "signalsNotMet": "Nicht erfüllt: {{names}}.",
+  "signalsPartlyUnread": "Einige Signale nicht abgerufen",
+  "signalNotRead": "Nicht abgerufen"
 }

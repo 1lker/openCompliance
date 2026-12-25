@@ -80,7 +80,7 @@
     "oversight": "Human oversight measures",
     "riskReason": "Reason for the classification",
     "riskCategory": "Workspace risk level",
-    "riskHelp": "Your team sets this level for internal review. It has no legal effect.",
+    "riskHelp": "Internal level, no legal effect.",
     "unacceptable": "Unacceptable",
     "high": "High",
     "limited": "Limited",
@@ -177,7 +177,8 @@
       "notMeasured": "Nothing measured",
       "pick": "Search processes",
       "pickEmpty": "No processes to choose yet."
-    }
+    },
+    "linkedRecords": "Linked records"
   },
   "aiDraft": {
     "action": "Draft with AI",

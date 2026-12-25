@@ -1646,7 +1646,6 @@
     "implementedBy": "Mis en œuvre par",
     "actualTime": "Heure réelle",
     "recordedAt": "Enregistré le",
-    "implementationHelp": "Mise en œuvre en attente. Consignez l’auteur, la date et l’heure du changement, son résultat et les éléments de preuve.",
     "notImplemented": "Non encore mis en œuvre.",
     "linkedEvidence": "Preuves liées",
     "auditTimeline": "Chronologie d’audit",

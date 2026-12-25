@@ -80,7 +80,7 @@
     "oversight": "Medidas de supervisão humana",
     "riskReason": "Motivo da classificação",
     "riskCategory": "Nível de risco no espaço de trabalho",
-    "riskHelp": "Sua equipe define este nível para análise interna. Ele não tem efeito jurídico.",
+    "riskHelp": "Nível interno, sem efeito jurídico.",
     "unacceptable": "Inaceitável",
     "high": "Alto",
     "limited": "Limitado",
@@ -177,7 +177,8 @@
       "notMeasured": "Nada medido",
       "pick": "Buscar processos",
       "pickEmpty": "Ainda não há processos para escolher."
-    }
+    },
+    "linkedRecords": "Registros vinculados"
   },
   "aiDraft": {
     "action": "Redigir com IA",

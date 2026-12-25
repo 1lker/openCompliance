@@ -29,8 +29,6 @@
     "pci_dss": "PCI DSS"
   },
   "breaches": "Avisos públicos de vazamento de dados",
-  "breachesNone": "Nenhum vazamento listado para este domínio.",
-  "breachesUnread": "O catálogo de vazamentos de dados não foi consultado.",
   "breachesUnreadable_one": "Não foi possível ler {{number}} vazamento listado.",
   "breachesUnreadable_other": "Não foi possível ler {{number}} vazamentos listados.",
   "breachesUnreadable_many": "Não foi possível ler {{number}} vazamentos listados.",

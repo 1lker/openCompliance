@@ -44,7 +44,7 @@ export function RequestOutcome({ request }: { request: DataSubjectRequestDetail 
         : { state: isIdentityDone ? "now" as const : "todo" as const, note: isIdentityDone ? t("dsr.opening.stepNotAccepted") : undefined }),
     }] : []),
     {
-      key: "response", label: t("dsr.opening.responseStep"), target: { sectionId: DSR_SECTION_IDS.outcome },
+      key: "response", label: t("dsr.opening.responseStep"), target: request.outcome ? { sectionId: DSR_SECTION_IDS.outcome } : undefined,
       ...(isClosed
         ? { state: "done" as const, date: request.respondedOn, note: request.respondedOn ? by(request.closedBy) : t("dsr.notRecorded") }
         : {

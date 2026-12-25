@@ -1616,7 +1616,6 @@
     "implementedBy": "実施者",
     "actualTime": "実施時刻",
     "recordedAt": "記録日時",
-    "implementationHelp": "未実施です。変更の実施者、日時、結果、裏付けとなる証拠を記録してください。",
     "notImplemented": "未実施です。",
     "linkedEvidence": "リンク済みの証拠",
     "auditTimeline": "監査の時系列",

@@ -80,7 +80,7 @@
     "oversight": "人による監督の措置",
     "riskReason": "分類の理由",
     "riskCategory": "ワークスペースでのリスクレベル",
-    "riskHelp": "このレベルは、社内レビューのためにチームが設定するものです。法的な効力はありません。",
+    "riskHelp": "社内用のレベルです。法的な効力はありません。",
     "unacceptable": "許容不可",
     "high": "高",
     "limited": "限定的",
@@ -177,7 +177,8 @@
       "notMeasured": "測定なし",
       "pick": "プロセスを検索",
       "pickEmpty": "選択できるプロセスはまだありません。"
-    }
+    },
+    "linkedRecords": "関連記録"
   },
   "aiDraft": {
     "action": "AI で下書きを作成",

@@ -2,8 +2,8 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { ListItem } from "@astryxdesign/core/List";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Selector } from "@astryxdesign/core/Selector";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -596,7 +596,6 @@ export function DsrDetailRetentionSection({
           </Facts>
 
           <TightStack>
-            <Heading level={3}>{t("dsr.timeline")}</Heading>
             {pageFailed && (
               <PageFailure
                 kind="load"
