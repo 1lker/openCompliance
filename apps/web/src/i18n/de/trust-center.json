@@ -96,14 +96,14 @@
     "before": "Besucher müssen vor dem Herunterladen privater Dokumente die Vereinbarung akzeptieren.",
     "nda": "Vertraulichkeitsvereinbarung",
     "exempt": "Ausnahmen von der Vereinbarung",
-    "exemptHint": "Adressen oder Unternehmensdomains, die Dokumente ohne Zustimmung öffnen dürfen, etwa die Ihres Auditors. Ein Eintrag pro Zeile.",
+    "exemptHint": "Sie öffnen Dokumente ohne Zustimmung. Eine Adresse oder Domain pro Zeile.",
     "duration": "Gültigkeit eines Links in Tagen",
     "default": "Standardwert beim Genehmigen einer Anfrage.",
     "auto": "Bei Eingang genehmigen",
-    "domains": "Anfragen von Adressen dieser Unternehmensdomains werden sofort genehmigt. Der Link wird per E-Mail versendet. Eine Domain pro Zeile.",
-    "noMail": "Sobald dieser Server E-Mails senden kann, werden Anfragen dieser Unternehmensdomains sofort genehmigt. Bis dahin entscheiden Sie. Eine Domain pro Zeile.",
+    "domains": "Diese Domains erhalten den Link sofort per E-Mail. Eine pro Zeile.",
+    "noMail": "Anfragen warten auf Sie, bis dieser Server E-Mails sendet. Eine Domain pro Zeile.",
     "blocked": "Blockierte Absender",
-    "blockedHint": "Zugriffsanfragen, Fragebögen und Abonnements von diesen Adressen oder Domains (samt Subdomains) werden verworfen, ohne dass der Absender es erfährt. Datenschutzanfragen erreichen Sie weiterhin. Eine pro Zeile.",
+    "blockedHint": "Außer Datenschutzanfragen wird alles verworfen, ohne den Absender zu informieren. Samt Subdomains. Eine pro Zeile.",
     "noneBlocked": "Niemand",
     "title": "Zugriff auf private Dokumente",
     "unset": "Nicht festgelegt",
@@ -114,8 +114,8 @@
     "exemptions_one": "{{number}} Adresse oder Domain",
     "exemptions_other": "{{number}} Adressen und Domains",
     "everyone": "Alle müssen zustimmen",
-    "download": "Über einen privaten Link ist der Download möglich ({{titles}}). Die jeweils aktuellen Versionen werden freigegeben.",
-    "downloadNda": "Nach Zustimmung zu Ihrer Vertraulichkeitsvereinbarung ist der Download über einen privaten Link möglich ({{titles}}). Die jeweils aktuellen Versionen werden freigegeben.",
+    "download": "Die aktuellen Versionen stehen zum Download bereit: {{titles}}.",
+    "downloadNda": "Nach Zustimmung zu Ihrer Vereinbarung stehen die aktuellen Versionen zum Download bereit: {{titles}}.",
     "termsVersion": "Version {{version}}, vor jedem ersten Download akzeptiert",
     "defaultDays_one": "Standardmäßig {{number}} Tag",
     "defaultDays_other": "Standardmäßig {{number}} Tage"
@@ -157,7 +157,7 @@
     "edit": "Eigene Domain bearbeiten",
     "add": "Eigene Domain hinzufügen",
     "clear": "Zum Entfernen leer lassen.",
-    "hint": "Verwaltet Ihr Server seine HTTPS-Zertifikate nicht selbst, richten Sie die Adresse und ihr Zertifikat auf Ihrem Proxy ein.",
+    "hint": "Ohne verwaltete HTTPS-Zertifikate richten Sie Adresse und Zertifikat auf Ihrem Proxy ein.",
     "save": "Domain speichern",
     "name": "Domain",
     "title": "Eigene Domain",
@@ -198,7 +198,6 @@
     "up": "Nach oben",
     "down": "Nach unten",
     "empty": "Noch keine Fragen",
-    "emptyHint": "Beantworten Sie häufige Kundenfragen, damit Interessenten die Antworten finden, bevor sie Ihnen schreiben.",
     "full": "Die Seite fasst bis zu {{max}} Fragen. Entfernen Sie eine, um eine weitere hinzuzufügen."
   },
   "framework": {
@@ -332,17 +331,17 @@
     "loadingDocument": "Dokumentversionen werden geladen",
     "noOther": "Keine weitere Version hochgeladen",
     "openEvidence": "Unter „Nachweise“ öffnen",
-    "renamed": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft und wird als „{{publicTitle}}“ veröffentlicht. Alle mit dem Link zum Trust Center können das Dokument herunterladen. Sie können es später zurückziehen.",
-    "disclosure": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft. Alle mit dem Link zum Trust Center können das Dokument herunterladen. Sie können es später zurückziehen.",
+    "renamed": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft und wird als „{{publicTitle}}“ veröffentlicht. Alle mit dem Link zum Trust Center können das Dokument herunterladen.",
+    "disclosure": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft. Alle mit dem Link zum Trust Center können das Dokument herunterladen.",
     "onRequest": {
       "confirm": "Dokument ({{classification}}) auf Anfrage veröffentlichen?",
       "action": "Auf Anfrage veröffentlichen",
-      "renamed": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft und wird als „{{publicTitle}}“ veröffentlicht. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen. Sie können es später zurückziehen.",
-      "disclosure": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen. Sie können es später zurückziehen."
+      "renamed": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft und wird als „{{publicTitle}}“ veröffentlicht. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen.",
+      "disclosure": "„{{documentTitle}}“ (Version {{version}}, {{fileName}}) ist als „{{classificationLabel}}“ eingestuft. Das Trust Center führt es auf, und nur Personen mit genehmigter Anfrage können es herunterladen."
     },
     "unstamped": {
       "confirm": "Diese PDF-Datei ohne Namen der anfragenden Person freigeben?",
-      "description": "Diese PDF-Datei ist verschlüsselt. Downloads können daher die Zeile mit dem Namen der anfragenden Person nicht enthalten. Personen mit genehmigtem Zugriff erhalten die Datei genau so, wie Sie sie hochgeladen haben. Ihre Downloads werden weiterhin in der Zugriffsanfrage angezeigt.",
+      "description": "Die Datei ist verschlüsselt, daher nennen Downloads die anfragende Person nicht. Jeder Download wird trotzdem erfasst.",
       "action": "Unverändert freigeben"
     }
   },
@@ -486,18 +485,18 @@
   "loadHint": "Einstellungen und veröffentlichte Dokumente des Trust Centers konnten nicht abgerufen werden. Versuchen Sie es erneut.",
   "confirm": {
     "decline": "Anfrage von {{name}} ablehnen?",
-    "declineHint": "Es wird kein Link erstellt. Die Anfrage bleibt als abgelehnt in der Liste. Der Besucher wird nicht automatisch benachrichtigt.",
+    "declineHint": "Der Besucher wird nicht benachrichtigt. Die Anfrage bleibt als abgelehnt in der Liste.",
     "note": "Notiz für Ihr Team",
     "declineAction": "Anfrage ablehnen",
     "declineWaiting_one": "{{number}} wartende Anfrage ablehnen?",
     "declineWaiting_other": "{{number}} wartende Anfragen ablehnen?",
-    "declineWaitingHint": "Es werden keine Links erstellt. Die Anfragen bleiben als abgelehnt in der Liste; die Besucher werden nicht automatisch informiert.",
-    "declineMatchingHint": "Nur die wartenden Anfragen, die Ihrer Suche entsprechen, werden abgelehnt. Es werden keine Links erstellt. Die Anfragen bleiben als abgelehnt in der Liste; die Besucher werden nicht automatisch informiert.",
+    "declineWaitingHint": "Die Besucher werden nicht benachrichtigt. Die Anfragen bleiben als abgelehnt in der Liste.",
+    "declineMatchingHint": "Nur wartende Anfragen, die Ihrer Suche entsprechen, werden abgelehnt. Die Besucher werden nicht benachrichtigt.",
     "declineWaitingAction": "Anfragen ablehnen",
     "revoke": "Zugriff für {{name}} entziehen?",
-    "revokeHint": "Der Link wird sofort ungültig. Die Anfrage, die akzeptierte Vereinbarung und die Downloads bleiben dokumentiert.",
+    "revokeHint": "Der Link wird sofort ungültig. Vereinbarung und Downloads bleiben dokumentiert.",
     "erase": "Kontaktdaten von {{name}} löschen?",
-    "eraseHint": "Name, E-Mail-Adresse, angegebener Zweck, Ihre Notiz zu einer Ablehnung und die unterzeichnete Vereinbarung werden dauerhaft aus allen Anfragen dieser Adresse entfernt. Offener Zugriff endet und wartende Anfragen werden abgelehnt. Die Organisation, die Dokumente und welche Vereinbarung wann akzeptiert wurde, bleiben erhalten.",
+    "eraseHint": "Name, E-Mail-Adresse, Zweck, Ihre Ablehnungsnotiz und die unterzeichnete Vereinbarung werden dauerhaft aus allen Anfragen dieser Adresse entfernt. Der Zugriff endet, wartende Anfragen werden abgelehnt. Organisation, Dokumente, Vereinbarungsversion und Zustimmungsdatum bleiben erhalten.",
     "remove": "Diese Frage entfernen?",
     "removeHint": "„{{question}}“ wird von der öffentlichen Seite entfernt.",
     "removeAction": "Frage entfernen",
@@ -510,8 +509,8 @@
     "proof_keep": "Weiterhin „Konform“, ohne Dokument",
     "proofChoose": "Wählen Sie zuerst, was Besucher lesen.",
     "vendors": "Öffentliche Liste weiterer Auftragsverarbeiter deaktivieren?",
-    "vendorsHint": "Anonyme Besucher sehen die Liste weiterer Auftragsverarbeiter im öffentlichen Trust Center nicht mehr. Ihr Anbieterverzeichnis bleibt unverändert.",
-    "vendorsEmpty": "Im öffentlichen Trust Center werden derzeit keine weiteren Auftragsverarbeiter angezeigt. Wenn Sie diese Option deaktivieren, bleiben auch künftig eingesetzte weitere Auftragsverarbeiter bis zur erneuten Aktivierung ausgeblendet.",
+    "vendorsHint": "Besucher sehen die Liste weiterer Auftragsverarbeiter nicht mehr. Ihr Anbieterverzeichnis bleibt unverändert.",
+    "vendorsEmpty": "Derzeit wird keiner angezeigt. Neue bleiben bis zur erneuten Aktivierung ausgeblendet.",
     "disable": "Deaktivieren"
   },
   "retry": "Erneut versuchen",
@@ -522,15 +521,14 @@
     "public": "Öffentliches Trust Center",
     "hidden": "Bei ausgeblendetem Trust Center bleiben private Links bis zum Ablauf oder Widerruf gültig.",
     "index": "Indexierung durch Suchmaschinen",
-    "indexHint": "Suchmaschinen dürfen die sichtbare Seite auflisten, wenn sie öffentliche Inhalte enthält.",
-    "frameworks": "Regelwerke anzeigen",
-    "frameworksHint": "Aktive Regelwerke mit ihrem Status auf der öffentlichen Seite auflisten.",
+    "indexHint": "Gilt, solange die Seite sichtbar ist und öffentliche Inhalte hat.",
+    "frameworks": "Regelwerke und ihren Status anzeigen",
     "sections": {
       "commitments": "Sicherheitszusagen anzeigen",
       "faqs": "Fragen und Antworten anzeigen",
       "links": "Links anzeigen"
     },
-    "sectionHint": "Deaktivieren Sie die Option, um diesen Abschnitt nicht auf der öffentlichen Seite zu zeigen. Ihre Inhalte bleiben erhalten."
+    "sectionHint": "Ein deaktivierter Abschnitt behält Ihre Inhalte."
   },
   "edit": "Bearbeiten",
   "icon": {

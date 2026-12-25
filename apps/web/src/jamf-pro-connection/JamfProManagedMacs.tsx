@@ -197,14 +197,12 @@ export default function JamfProManagedMacs({
   filevault,
   antimalware,
   hasRun,
-  disconnected,
 }: {
   filevaultParameters: JamfProFileVaultParameters;
   antimalwareParameters: JamfProAntimalwareParameters;
   filevault: JamfProFileVaultAssessment | null;
   antimalware: JamfProAntimalwareAssessment | null;
   hasRun: boolean;
-  disconnected: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const filevaultInScope = filevault?.computers.filter((computer) => computer.standing !== "out_of_scope") ?? [];
@@ -217,16 +215,13 @@ export default function JamfProManagedMacs({
     >
       {!hasRun && (
         <Text as="p" color="secondary">
-          {disconnected
-            ? t("providers.jamfPro.noRunYetReconnectJamfProToRead")
-            : t("providers.jamfPro.noRunYetChooseRunNowToRead")}
+          {t("providers.common.notRunYet")}
         </Text>
       )}
 
       <Region
         level={3}
         title={t("providers.common.filevault")}
-        description={t("providers.jamfPro.bootVolumeFileVaultStateOnManagedMacsReport")}
         actions={<ActionLink href={testHref(FILEVAULT_RULE_ID)} label={t("providers.common.filevaultSettings")} />}
       >
         <Facts placement="page" aria-label={t("providers.common.filevaultParameters")}>
@@ -254,7 +249,6 @@ export default function JamfProManagedMacs({
       <Region
         level={3}
         title={t("providers.jamfPro.antiMalware")}
-        description={t("providers.jamfPro.installedApprovedAntiMalwareOrEDRApplicationsOn")}
         actions={<ActionLink href={testHref(ANTIMALWARE_RULE_ID)} label={t("providers.jamfPro.antiMalwareSettings")} />}
       >
         <Facts placement="page" aria-label={t("providers.jamfPro.antiMalwareParameters")}>

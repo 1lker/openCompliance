@@ -54,9 +54,7 @@ function rosterFactText(run: CrowdstrikeFalconRun | null): string {
 function notEvaluatedReason(connection: CrowdstrikeFalconConnection): string {
   const run = connection.latestRun;
   if (!run) {
-    return connection.disconnected
-      ? connectorText("providers.crowdstrikeFalcon.noRunYetReconnectCrowdStrikeFalconToCompare")
-      : connectorText("providers.crowdstrikeFalcon.noRunYetChooseRunNowToRead");
+    return connectorText("providers.common.notRunYet");
   }
   if (run.failure !== null) {
     return connectorText("providers.crowdstrikeFalcon.theLatestRunCouldNotReadHostsFrom");

@@ -296,7 +296,6 @@ export default function PolicyHistory({
                 <EmptyState
                   variant="first-use"
                   placement="region"
-                  hint={t("policies.revisionsHint")}
                 >
                   {t("policies.noSavedRevisions")}
                 </EmptyState>

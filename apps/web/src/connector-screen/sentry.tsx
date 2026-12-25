@@ -72,7 +72,6 @@ export const sentryScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.sentrySetup"); },
-    get connectedDescription() { return translate("connections.tokenAccess"); },
     get refusedAdvice() { return translate("connections.sentryRefused"); },
   },
   runResult: (run, ruleId) => {

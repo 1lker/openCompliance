@@ -265,10 +265,8 @@ function UnmatchedKnowBe4UsersTable({ users }: { users: readonly Knowbe4Unmatche
  */
 export default function KnowBe4PeopleRegion({
   connection,
-  runLabel,
 }: {
   connection: Knowbe4Connection;
-  runLabel: string;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const { parameters, latestRun: run } = connection;
@@ -306,7 +304,7 @@ export default function KnowBe4PeopleRegion({
       </Facts>
 
       {!completedAssessment ? (
-        <Text color="secondary">{notEvaluatedReason(connection, runLabel)}</Text>
+        <Text color="secondary">{notEvaluatedReason(connection)}</Text>
       ) : people.length > 0 ? (
         <PeopleTable people={people} />
       ) : (

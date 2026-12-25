@@ -137,7 +137,7 @@ export function RepositoriesSection({
   const selectedCount = repositories.filter((repo) => repo.decision === "selected").length;
 
   const description = repositories.length === 0
-    ? t("providers.azureDevops.projectsAndRepositoriesAppearHereAfterConnectingOr")
+    ? undefined
     : t("providers.azureDevops.repositoriesSummary", {
       projects: t("providers.azureDevops.projectCount", { count: projectCount, amount: connectorCount(projectCount) }),
       repositories: t("providers.common.repositoryCount", { count: repositories.length, amount: connectorCount(repositories.length) }),
@@ -530,7 +530,6 @@ export function EmergencyChangesSection({
         ) : (
           <Text color="secondary">
             {t("providers.azureDevops.noLabelledEmergencyPullRequestsAppearedInThe")}
-            {canRecordApproval && hasRepositories ? t("providers.azureDevops.useRecordRetrospectiveApprovalToStampAnIndependent") : ""}
           </Text>
         )}
       </ContentStack>

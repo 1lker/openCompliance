@@ -806,6 +806,19 @@
     "more": "Digite mais do nome para filtrar os resultados."
   },
   "vulnerabilities": {
+    "exploited": {
+      "label": "Exploração conhecida",
+      "row": "Exploração conhecida, na lista desde <date/>",
+      "listed": "Na lista da CISA",
+      "listedOn": "Na lista da CISA desde <date/>",
+      "notListed": "Fora da lista",
+      "noCve": "Sem CVE para comparar",
+      "notCompared": "Não comparada",
+      "list": "Lista da CISA de <date/>",
+      "oldList": "Lista da CISA de <date/>, pode estar desatualizada",
+      "count": "{{number}} abertas com exploração conhecida",
+      "sort": "Exploração conhecida primeiro"
+    },
     "selectionUnavailable": "Uma das vulnerabilidades selecionadas não está mais disponível. Recarregue e tente novamente.",
     "statusRequestReused": "Este ID de solicitação já foi usado em outra alteração de status. Feche e tente novamente.",
     "statusChangeFailed": "Não foi possível alterar o status das vulnerabilidades selecionadas. Nada mudou. Tente novamente.",

@@ -15,7 +15,7 @@ export type AccountFilter = "open" | "left" | "high_access" | "no_mfa" | "mfa_un
 export type SystemAccountsQuery = { q: string; show: AccountFilter; system: string | null; page: number };
 export type SystemAccountsPage = Omit<Schemas["SystemAccountPage"], "access">;
 
-const STATES = ["open", "blocked", "unlisted", "closed"] as const satisfies readonly SystemAccount["state"][];
+export const SYSTEM_ACCOUNT_STATES = ["open", "blocked", "unlisted", "closed"] as const satisfies readonly SystemAccount["state"][];
 const REACHES = ["high", "usual", "unknown"] as const satisfies readonly SystemAccount["reach"][];
 
 function isNullableText(value: unknown): boolean {
@@ -37,7 +37,7 @@ export function isSystemAccount(value: unknown): value is SystemAccount {
     && isPerson(value.person) && typeof value.severalPeople === "boolean"
     && Array.isArray(value.roles) && value.roles.every((role) => typeof role === "string")
     && isOneOf(REACHES, value.reach) && (value.mfa === null || typeof value.mfa === "boolean")
-    && isNullableTime(value.lastActivity) && isOneOf(STATES, value.state)
+    && isNullableTime(value.lastActivity) && isOneOf(SYSTEM_ACCOUNT_STATES, value.state)
     && isTimestamp(value.firstListedAt) && isTimestamp(value.lastListedAt) && isNullableTime(value.endedAt);
 }
 

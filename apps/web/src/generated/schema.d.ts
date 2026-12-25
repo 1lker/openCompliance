@@ -25867,6 +25867,13 @@ export interface components {
             deadlineRuleSummary: string;
             /** Format: date */
             effectiveDueOnAtClose: string | null;
+            /**
+             * @description Accounts an erasure under this request kept, because they may be somebody else's who has the
+             *     same email address. Empty for a member who may not read people records, and once anonymised.
+             */
+            erasureKeptAccounts: components["schemas"]["DsrKeptAccount"][];
+            /** @description How many accounts were kept, also for a member who may not see which. */
+            erasureKeptCount: number;
             /** @description Targeted records retained during erasure execution together with their legal basis. */
             erasureRetainedItems: components["schemas"]["DsrErasureRetainedItem"][];
             /** @description Immutable digest tombstones created by executing erasure under this DSR. */
@@ -28021,6 +28028,14 @@ export interface components {
         };
         /** @enum {string} */
         DsrIntakeChannel: "email" | "web_form" | "support_ticket" | "postal" | "verbal" | "other";
+        /** @description An account of a connected system or of the people source that an erasure kept. */
+        DsrKeptAccount: {
+            account: string;
+            id: string;
+            provider: string;
+            /** @description What the last read of the system or the people source said. */
+            state: components["schemas"]["SystemAccountState"];
+        };
         /** @enum {string} */
         DsrOutcome: "fulfilled" | "partially_fulfilled" | "refused" | "withdrawn";
         /** @enum {string} */
@@ -30010,6 +30025,16 @@ export interface components {
             scope: string;
             testerMemberId: string;
             title: string;
+        };
+        /** @description Which list of known exploited vulnerabilities the register is compared with. */
+        ExploitedList: {
+            /** @description CISA was not asked for two weeks, so later additions can be missing. */
+            isOld: boolean;
+            /**
+             * Format: date-time
+             * @description When CISA released it; null when this server has no list, and nothing was compared.
+             */
+            releasedAt: string | null;
         };
         ExportAccessReview: {
             memberId: string;
@@ -35372,6 +35397,15 @@ export interface components {
             status: string | null;
             /** Format: int64 */
             userId: number;
+        };
+        /** @description A CVE that the CISA catalogue lists as exploited in attacks. */
+        KnownExploited: {
+            /**
+             * Format: date
+             * @description The day CISA added it to the catalogue.
+             */
+            addedOn: string;
+            cveId: string;
         };
         KubernetesAssessment: {
             coverage: components["schemas"]["ConnectorCoverage"];
@@ -54464,6 +54498,8 @@ export interface components {
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
             createdByMemberId: string;
+            /** @description The CVEs that the title, the external key and the references name. */
+            cveIds: string[];
             /** Format: double */
             cvssScore: number | null;
             cvssVector: string | null;
@@ -54477,6 +54513,8 @@ export interface components {
             foundAt: string;
             id: string;
             importBatchId: string | null;
+            /** @description Those of them that the CISA catalogue lists as exploited in attacks, the earliest first. */
+            knownExploited: components["schemas"]["KnownExploited"][];
             owner: components["schemas"]["PersonRef"];
             /** @description Whether the owner is still an active operator in this workspace. Sent to operators only. */
             ownerActive?: boolean;
@@ -54519,6 +54557,7 @@ export interface components {
         VulnerabilityDetail: {
             acceptances: components["schemas"]["VulnerabilityAcceptance"][];
             access: components["schemas"]["Member"];
+            exploitedList: components["schemas"]["ExploitedList"];
             falsePositiveProposals: components["schemas"]["FalsePositiveProposal"][];
             /** @description Up to 30 history entries, newest first. */
             history: components["schemas"]["VulnerabilityHistoryEntry"][];
@@ -54636,6 +54675,7 @@ export interface components {
         VulnerabilityImportSource: "scanner_import" | "penetration_test";
         VulnerabilityPage: {
             access: components["schemas"]["Member"];
+            exploitedList: components["schemas"]["ExploitedList"];
             /** @description Whether another page follows under the active search, filters and sort. */
             hasMore: boolean;
             nextBefore: string | null;
@@ -54718,6 +54758,11 @@ export interface components {
             inProgress: number;
             /** Format: int64 */
             open: number;
+            /**
+             * Format: int64
+             * @description Open or in progress, and known to be exploited in attacks.
+             */
+            openExploited: number;
             /** Format: int64 */
             openPastDue: number;
             /** Format: int64 */
@@ -69885,7 +69930,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Azure DevOps disconnected; sealed credential wiped, inventory disconnected, and schedule stopped */
+            /** @description Azure DevOps disconnected; sealed credential and the settings saved in the app wiped, inventory disconnected, and schedule stopped */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -70920,7 +70965,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Disconnected Bitbucket Cloud, wiped sealed token, updated connector inventory, and stopped scheduled collection */
+            /** @description Disconnected Bitbucket Cloud, wiped sealed token and the settings saved in the app, updated connector inventory, and stopped scheduled collection */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -72677,7 +72722,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Token file unreadable, DigitalOcean refused the token, or lacks account:read; or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description Token file unreadable, DigitalOcean refused the token, or lacks account:read, or the connector was disconnected while DigitalOcean was being read (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -72715,7 +72760,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description DigitalOcean connection deleted and marked disconnected in inventory */
+            /** @description DigitalOcean connection and the settings saved in the app deleted, and marked disconnected in inventory */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -75001,7 +75046,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description GitLab disconnected, sealed token wiped, and collection stopped */
+            /** @description GitLab disconnected, sealed token and the settings saved in the app wiped, and collection stopped */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -76972,7 +77017,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable */
+            /** @description Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential and the settings saved in the app are deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -77789,7 +77834,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable */
+            /** @description JumpCloud disconnected in the connector inventory, sealed API key and the settings saved in the app deleted and collection stopped; earlier runs and receipts remain readable */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -79191,7 +79236,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Atlas was being read; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -79229,7 +79274,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description MongoDB Atlas connection removed and inventory marked disconnected */
+            /** @description MongoDB Atlas connection and the settings saved in the app deleted, and inventory marked disconnected */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -81718,7 +81763,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused) */
+            /** @description Render refused the API key or required scope, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Render was being read; or collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -81765,7 +81810,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Render connection removed and marked disconnected */
+            /** @description Render connection and the settings saved in the app deleted, and marked disconnected */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -140850,8 +140895,16 @@ export interface operations {
                 ownerMemberId?: string;
                 foundFrom?: string;
                 foundTo?: string;
-                /** @description Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc or urgency. */
-                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency";
+                /**
+                 * @description Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.
+                 *     A vulnerability without a CVE is in neither answer, and without a list none is.
+                 */
+                exploited?: boolean;
+                /**
+                 * @description Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency
+                 *     or exploited_first.
+                 */
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency" | "exploited_first";
                 /** @description 1-based page number; cannot be combined with before. */
                 page?: string;
             };
@@ -141103,8 +141156,10 @@ export interface operations {
                 foundFrom?: string;
                 /** @description As on the list */
                 foundTo?: string;
+                /** @description As on the list */
+                exploited?: boolean;
                 /** @description Order of the rows, as on the list */
-                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency";
+                sort?: "newest" | "severity_desc" | "severity_asc" | "due_asc" | "due_desc" | "urgency" | "exploited_first";
                 /** @description What stands between the cells: comma (default) or semicolon */
                 separator?: "comma" | "semicolon";
             };

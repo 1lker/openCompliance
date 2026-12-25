@@ -229,7 +229,7 @@ export function SharedCheckRecord({
         </>
       ) : undefined}
       plainFacts
-      leadFacts={[prowler ? auditT("resource") : subjectLabel, auditT("disposition"), ...checkSourceLeadFacts()]}
+      leadFacts={[t("evidence.sharedChecks"), prowler ? auditT("resource") : subjectLabel, auditT("disposition"), ...checkSourceLeadFacts()]}
       facts={facts}
     >
       {check && (

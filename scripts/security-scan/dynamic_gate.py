@@ -1,128 +1,311 @@
 #!/usr/bin/env python3
-"""Turn Area 5 results into a pass/fail verdict and a Markdown summary.
+"""Turns the results of the running-app scans into findings, a verdict and a Markdown summary.
 
-Reads dynamic_check.py's JSON report and, when given, zap_scan.py's zap-summary.json. Prints a
-Markdown summary (for $GITHUB_STEP_SUMMARY) and exits 1 when any security property regressed:
+Reads the reports of dynamic_check.py, zap_scan.py, attack_check.py and Schemathesis and the app's
+log (each when given), and exits 1 when there is a finding:
 
-- an unauthenticated, cross-role or token-only request was let through,
+- a request without a session, with the wrong role or with only a token was let through,
 - session cookies lost a flag, or role switch / sign-out stopped revoking the old session,
 - a one-time access code could be replayed,
 - an upload that must be refused was stored, or a download lost its hardening headers,
 - a cross-origin write was accepted (CSRF) or a foreign origin got CORS headers,
-- ZAP raised a High-risk alert, or a signed-in ZAP pass lost its session.
+- one workspace reached another's records, or a role opened a record its own list leaves out,
+- the API answered malformed input with a server error, or any request made the app panic,
+- ZAP raised a High-risk alert.
 
-Missing HSTS and similar headers are reported but do not fail: the scan target is plain-HTTP
-loopback, where the app correctly leaves them out.
+A scan that left no report, lost its session, got no answers or reached far less than usual also
+fails: it proves nothing.
+Missing HSTS and similar headers are not findings: the target is plain-HTTP loopback, where the app
+correctly leaves them out.
 
-Usage: dynamic_gate.py DYNAMIC_JSON [ZAP_SUMMARY_JSON]
-Stdlib only.
+With --sarif, the findings go to that file for code scanning and the printed summary only counts
+them, because job summaries are public. Without it, the summary lists them. An alert closes by itself
+only when the script that raised it ran to its end again without it; panics and faults found by
+random input are closed by a person.
 """
 
+import argparse
 import json
+import os
+import re
 import sys
 
+from findings import HIGH, MEDIUM, REPO_ROOT, at_operation, public_summary, write_sarif
 
-def main(argv):
-    if len(argv) not in (2, 3):
-        raise SystemExit(__doc__)
-    with open(argv[1], encoding="utf-8") as fh:
-        dyn = json.load(fh)
-    zap = None
-    if len(argv) == 3:
-        with open(argv[2], encoding="utf-8") as fh:
-            zap = json.load(fh)
+TOOL = "Running app scan"
+# An alert closes when its scan finished without it, so each floor is about five percent below what
+# the healthy example of December 2026 reaches, which stands beside it. When a change to the app or the
+# example lowers the usual count, lower the floor in the same pull request.
+LEAST_ATTACKS = {
+    "own_reads_before": 200,  # 212 lists and settings the attacker reads in its own workspace
+    "own_reads_after": 200,  # 212, the same again after the attacks
+    "marked_answers": 36,  # 38 answers that show the first workspace its own marker
+    "cross_workspace_reached_lookup": 242,  # 256
+    "bodies_naming_records": 565,  # 595
+    "beyond_own_list": 217,  # 229
+}
+LEAST_TABLES, LEAST_TABLES_WITH_ROWS = 560, 160  # 591 and 170
+# Parameterless reads that the administrator, who may read everything, gets with HTTP 200: 206.
+LEAST_ADMINISTRATOR_READS = 195
+# The app logs one line per request; the attacks before Schemathesis alone make about 20,000.
+LEAST_LOGGED_REQUESTS = 10_000
+# "Not set up" is a rare answer in the example (2 of 25,000); a database or app in trouble gives it always.
+MOST_UNAVAILABLE = 0.05
+# API paths that ZAP reads with HTTP 200, signed out and as each example role: 12, 153, 30, 23 and 23.
+LEAST_ZAP_READS = {"unauth": 11, "operator": 145, "reviewer": 28, "tester": 21, "participant": 21}
+LEAST_ZAP_MESSAGES = 1_600  # 1,700 in each of these passes
+# Share of ZAP's own reads that the app has to answer: all of them on the healthy example.
+LEAST_ZAP_ANSWERED = 0.95
+# Share of the API's operations that malformed input has to reach.
+LEAST_OPERATIONS_TESTED = 0.9
+LOGGED_REQUEST = re.compile(r"HTTP request completed.* status=(\d{3})\b")
+# What Rust writes when code panics; the request gets no answer.
+PANIC = re.compile(r"panicked at (\S+?):(\d+):\d+:\s*(.*)")
 
-    problems = []
-    rows = []
+RULES = {
+    "session-required": ("A route answered without a valid session", HIGH),
+    "session-handling": ("A session or access code outlived its end, or its cookie lost a flag", HIGH),
+    "role-required": ("A route let the wrong role through", HIGH),
+    "cross-origin": ("A request from another site was accepted", HIGH),
+    "file-handling": ("An upload or download check failed", MEDIUM),
+    "other-workspace-record": ("Another workspace can tell that a record exists, or open it", HIGH),
+    "other-workspace-claim": ("A request that names another workspace was accepted", HIGH),
+    "other-workspace-text": ("Text of one workspace's record reached another workspace", HIGH),
+    "other-workspace-write": ("One workspace's member changed another workspace's rows", HIGH),
+    "record-beyond-role": ("A role opened a record its own list leaves out", HIGH),
+    "server-error": ("Malformed input caused a server error", MEDIUM),
+    "panic": ("A request made the app panic", MEDIUM),
+    "zap-high": ("OWASP ZAP raised a High-risk alert", HIGH),
+}
 
-    def check(label, ok, detail=""):
-        rows.append((label, ok, detail))
-        if not ok:
-            problems.append(f"{label}: {detail}" if detail else label)
 
-    auth = dyn.get("5.1_auth_and_session", {})
-    check(
-        "Unauthenticated requests refused",
-        not auth.get("unauth_failures"),
-        f"{len(auth.get('unauth_failures') or [])} of {auth.get('unauth_probes', 0)} probes let through",
-    )
-    check("Duplicate session cookies refused", not auth.get("duplicate_cookie_failures"),
-          f"{len(auth.get('duplicate_cookie_failures') or [])} failures")
-    check("Token-only routes refuse browser sessions", not auth.get("token_route_session_failures"),
-          f"{len(auth.get('token_route_session_failures') or [])} failures")
-    for key, label in (
-        ("cookie_flags_ok", "Session cookie flags (HttpOnly, SameSite=Strict, Path, Max-Age)"),
-        ("role_switch_revokes_old_token", "Role switch revokes the old session"),
-        ("signout_revokes_token", "Sign-out revokes the session"),
-        ("metrics_disabled_404", "Metrics endpoint off by default"),
+def answered(items):
+    """Without the requests that got no answer: the gaps count those."""
+    return [item for item in items if item["status"]]
+
+
+def dynamic_findings(dyn):
+    found = []
+
+    def add(rule, detail, method="GET", path="/api/session"):
+        found.append({"rule": rule, "detail": detail, **at_operation(method, path)})
+
+    auth = dyn["5.1_auth_and_session"]
+    for item in answered(auth["unauth_failures"]):
+        add("session-required", f"HTTP {item['status']} with {item['mode']}", item["method"], item["path"])
+    for item in answered(auth["duplicate_cookie_failures"]):
+        add("session-required", f"HTTP {item['status']} with two session cookies", "GET", item["path"])
+    for item in answered(auth["token_route_session_failures"]):
+        add("session-required", f"HTTP {item['status']} for a browser session on a token route", item["method"], item["path"])
+    for key, method, path, detail in (
+        ("cookie_flags_ok", "POST", "/api/session", "the session cookie lost a flag or lives too long"),
+        ("role_switch_revokes_old_token", "POST", "/api/example/session", "a role switch left the old session valid"),
+        ("signout_revokes_token", "DELETE", "/api/session", "sign-out left the session valid"),
+        ("metrics_disabled_404", "GET", "/metrics", "metrics answered although they are off"),
     ):
-        check(label, auth.get(key) is True, "expected true")
+        if auth[key] is not True:
+            add("session-handling", detail, method, path)
 
-    rbac = dyn.get("5.2_rbac_and_presets", {})
-    role_results = dict(rbac.get("example_roles", {}))
-    role_results.update({f"preset {k}": v for k, v in rbac.get("narrow_presets", {}).items()})
-    for name, res in sorted(role_results.items()):
-        if res.get("skipped"):
-            check(f"Role matrix: {name}", False, f"could not create the member (HTTP {res.get('create_status')})")
+    rbac = dyn["5.2_rbac_and_presets"]
+    for name, result in {**rbac["example_roles"], **rbac["narrow_presets"]}.items():
+        for item in answered(result.get("disallowed_failures") or []):
+            add("role-required", f"HTTP {item['status']} for {name}, where {item['cap']} is required", item["method"], item["path"])
+    if not all(replay.get("ok") for replay in rbac["one_time_code_replay"]):
+        add("session-handling", "a one-time access code worked twice", "PUT")
+
+    files = dyn["5.4_uploads_and_downloads"]
+    for name, status in files["upload_cases"].items():
+        if not int(status):
             continue
-        failures = res.get("disallowed_failures") or []
-        check(
-            f"Role matrix: {name}",
-            not failures and res.get("disallowed_checked", 0) > 0,
-            f"{len(failures)} of {res.get('disallowed_checked', 0)} forbidden calls allowed",
+        if (name.startswith("neg_") and not 400 <= int(status) < 500) or (name.startswith("valid_") and int(status) != 201):
+            add("file-handling", f"upload case {name} answered HTTP {status}", name, "/api/documents")
+    for name, result in files["download_header_checks"].items():
+        if not (result["status"] and result["unauth_status"]):
+            continue
+        if result.get("unauth_status") != 401 or not all((result.get("headers") or {}).values()):
+            add("file-handling", f"{name} lost a header or answered without a session: {json.dumps(result)}", name, "/api/documents")
+
+    for item in answered(dyn["5.6_csrf_origin_protection"]["failures"]):
+        add("cross-origin", f"HTTP {item['status']} with {item['case']}", item["method"], item["path"])
+    for item in dyn["5.7_cors_policy"]["failures"]:
+        add("cross-origin", f"CORS headers for {item['origin']}", item["method"], item["path"])
+    return found
+
+
+def dynamic_lines(dyn):
+    return [f"- {dyn['openapi_operations_total']} API operations, each without a session and with every role that may not call it"]
+
+
+def dynamic_gaps(dyn):
+    """Checks that did not run, so their silence proves nothing."""
+    rbac = dyn["5.2_rbac_and_presets"]
+    gaps = [
+        f"role matrix for {name}"
+        for name, result in {**rbac["example_roles"], **rbac["narrow_presets"]}.items()
+        if result.get("skipped") or not result.get("disallowed_checked")
+    ]
+    if rbac["example_roles"]["example-operator"].get("allowed_parameterless_get_200", 0) < LEAST_ADMINISTRATOR_READS:
+        gaps.append("the administrator's own reads")
+    if not rbac["one_time_code_replay"]:
+        gaps.append("one-time code replay")
+    for key, label in (("5.6_csrf_origin_protection", "cross-origin writes"), ("5.7_cors_policy", "CORS")):
+        if not dyn[key]["probes"]:
+            gaps.append(label)
+    return gaps
+
+
+def zap_findings(zap):
+    return [
+        {"rule": "zap-high", "detail": f"{count} High alerts; run scripts/security-scan.sh --area 5 to see them", **at_operation("ZAP", label)}
+        for label, result in zap["passes"].items()
+        if (count := int(result["risk_counts"].get("High", 0)))
+    ]
+
+
+def zap_lines(zap):
+    return [f"- {sum(p['total_messages'] for p in zap['passes'].values())} answers read by OWASP ZAP"]
+
+
+def zap_gaps(zap):
+    def looked(label, least):
+        result = zap["passes"].get(label)
+        return (
+            result is not None
+            and result["api_200_count"] >= least
+            and result["total_messages"] >= LEAST_ZAP_MESSAGES
+            and result["reads_answered"] >= LEAST_ZAP_ANSWERED * result["reads_tried"]
+            and result["unread_answers"] == 0
+            and (label == "unauth" or (result["session_alive_before"] and result["session_alive_after"]))
         )
-    replays = rbac.get("one_time_code_replay") or []
-    check("One-time access codes cannot be replayed", bool(replays) and all(r.get("ok") for r in replays),
-          f"{sum(1 for r in replays if not r.get('ok'))} replayable")
 
-    up = dyn.get("5.4_uploads_and_downloads", {})
-    bad_uploads = [
-        k for k, v in (up.get("upload_cases") or {}).items()
-        if (k.startswith("neg_") and not 400 <= int(v) < 500) or (k.startswith("valid_") and int(v) != 201)
+    return [f"ZAP as {label}" for label, least in LEAST_ZAP_READS.items() if not looked(label, least)]
+
+
+def attack_findings(attack):
+    return [
+        {"rule": item["rule"], "detail": item["detail"], **at_operation(item["method"], item["path"])}
+        for item in attack["findings"]
     ]
-    check("Upload type and name checks", not bad_uploads, ", ".join(bad_uploads))
-    bad_downloads = [
-        k for k, v in (up.get("download_header_checks") or {}).items()
-        if v.get("unauth_status") != 401 or not all((v.get("headers") or {}).values())
+
+
+def api_findings(api):
+    """Schemathesis's JSON report, which names the operations of each kind of failure."""
+    return [
+        {
+            "rule": "server-error",
+            "detail": f"{failure['title']}. Reproduce with Schemathesis seed {api['seed']}, see docs/security-scans.md",
+            **at_operation(*operation.split(" ", 1)),
+        }
+        for failure in api["failures"]
+        for operation in failure["operations"]
     ]
-    check("Download auth and hardening headers", not bad_downloads, ", ".join(bad_downloads))
 
-    csrf = dyn.get("5.6_csrf_origin_protection", {})
-    check("Cross-origin writes refused (CSRF)", not csrf.get("failures") and csrf.get("probes", 0) > 0,
-          f"{len(csrf.get('failures') or [])} of {csrf.get('probes', 0)} accepted")
-    cors = dyn.get("5.7_cors_policy", {})
-    check("No CORS headers for foreign origins", not cors.get("failures") and cors.get("probes", 0) > 0,
-          f"{len(cors.get('failures') or [])} of {cors.get('probes', 0)} leaked")
 
-    if zap is not None:
-        for label, p in sorted((zap.get("passes") or {}).items()):
-            high = int((p.get("risk_counts") or {}).get("High", 0))
-            check(f"ZAP {label}: no High alerts", high == 0, f"{high} High")
-            if label != "unauth":
-                alive = p.get("session_alive_before") and p.get("session_alive_after") and p.get("authenticated_200_ok")
-                check(f"ZAP {label}: scanned while signed in", bool(alive), "session lost or no authenticated 200s")
+def attack_lines(attack):
+    counts = attack["counts"]
+    return [
+        f"- {counts.get('cross_workspace', 0)} routes with a record of another workspace, "
+        f"{counts.get('bodies_naming_records', 0)} request bodies naming one, {attack['tables_compared']} tables compared",
+        f"- {counts.get('beyond_own_list', 0)} tries to open a record that the role's own list leaves out",
+        f"- not reached for lack of an example record: {len(attack['uncovered'])} routes",
+    ]
 
-    out = ["## Dynamic security checks", "", "| Check | Result |", "|---|---|"]
-    for label, ok, detail in rows:
-        out.append(f"| {label} | {'pass' if ok else 'FAIL: ' + detail} |")
-    headers = dyn.get("5.5_security_headers", {})
-    if headers:
-        out += ["", "Security headers missing on plain-HTTP loopback (report only):", ""]
-        for label, h in sorted(headers.items()):
-            out.append(f"- `{label}`: {', '.join(h.get('missing') or []) or 'none'}")
-    if zap is not None:
-        out += ["", "| ZAP pass | Messages | Alerts by risk |", "|---|---|---|"]
-        for label, p in sorted((zap.get("passes") or {}).items()):
-            risks = ", ".join(f"{k} {v}" for k, v in sorted((p.get("risk_counts") or {}).items())) or "none"
-            out.append(f"| {label} | {p.get('total_messages', 0)} | {risks} |")
-    print("\n".join(out))
 
-    if problems:
-        for p in problems:
-            print(f"::error::{p}", file=sys.stderr)
-        return 1
-    return 0
+def attack_gaps(attack):
+    counts = attack["counts"]
+    gaps = [f"access attacks ({name})" for name, least in LEAST_ATTACKS.items() if counts.get(name, 0) < least]
+    if attack["tables_compared"] < LEAST_TABLES or attack["tables_with_rows"] < LEAST_TABLES_WITH_ROWS:
+        gaps.append("access attacks (tables)")
+    return gaps
+
+
+def api_lines(api):
+    return [f"- {api['test_cases']['generated']} malformed or random requests to {api['operations']['tested']} operations"]
+
+
+def api_gaps(api, panics):
+    tested, selected = api["operations"]["tested"], api["operations"]["selected"]
+    is_short = not selected or tested < LEAST_OPERATIONS_TESTED * selected
+    return ["malformed input"] if is_short or (api["errors"] and not panics) else []
+
+
+def log_gaps(log):
+    """An app that logged little, or mostly said 503, was not really attacked."""
+    statuses = LOGGED_REQUEST.findall(log)
+    if len(statuses) < LEAST_LOGGED_REQUESTS:
+        return ["the app's log"]
+    return ["an app that was mostly unavailable"] if statuses.count("503") > MOST_UNAVAILABLE * len(statuses) else []
+
+
+def panic_findings(log):
+    """Each place in the code that panicked while the scans ran."""
+    found = []
+    for file, line, message in PANIC.findall(log):
+        ours = os.path.exists(os.path.join(REPO_ROOT, file))
+        place = {"file": file, "line": int(line)} if ours else {"file": "Cargo.lock", "line": 1}
+        found.append({"rule": "panic", "subject": f"{file}:{line}", "detail": message or "no message", **place})
+    return found
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("dynamic")
+    parser.add_argument("--zap")
+    parser.add_argument("--attack")
+    parser.add_argument("--api")
+    parser.add_argument("--app-log")
+    parser.add_argument("--sarif", help="write the findings here and only count them in the summary")
+    args = parser.parse_args()
+    found, gaps, did, finished = [], [], [], []
+
+    log = ""
+    if args.app_log and os.path.exists(args.app_log):
+        with open(args.app_log, encoding="utf-8", errors="replace") as handle:
+            log = handle.read()
+    panics = panic_findings(log)
+    found += panics
+    app_gaps = log_gaps(log) if args.app_log else []
+    gaps += app_gaps
+
+    def take(scan, path, name, findings_of, gaps_of, lines_of):
+        """Reads one script's report. Only a script without a gap is `finished`: its findings of
+        earlier nights that it no longer has are fixed."""
+        try:
+            with open(path, encoding="utf-8") as handle:
+                report = json.load(handle)
+            found.extend({**item, "scan": scan} for item in findings_of(report))
+            missing, lines = gaps_of(report), lines_of(report)
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):
+            gaps.append(f"{name} (no usable report)")
+            return
+        gaps.extend(missing)
+        did.extend(lines)
+        if not missing and not app_gaps and not report.get("unanswered"):
+            finished.append(scan)
+        # A panic leaves its request unanswered and is a finding already.
+        if report.get("unanswered") and not panics:
+            gaps.append(f"{name} (requests that got no answer)")
+
+    take("checks", args.dynamic, "session and role checks", dynamic_findings, dynamic_gaps, dynamic_lines)
+    if args.attack:
+        take("access", args.attack, "access attacks", attack_findings, attack_gaps, attack_lines)
+    if args.api:
+        # Random input: a night that misses a fault does not show that it is gone.
+        take("input", args.api, "malformed input", api_findings, lambda api: api_gaps(api, panics), api_lines)
+        finished = [scan for scan in finished if scan != "input"]
+    if args.zap:
+        take("zap", args.zap, "OWASP ZAP", zap_findings, zap_gaps, zap_lines)
+
+    if args.sarif:
+        count = write_sarif(args.sarif, TOOL, "running-app", RULES, found, finished)
+    else:
+        count = len(found)
+        did += ["", *(f"- FINDING {item['rule']}: {item['subject']}: {item['detail']}" for item in found)]
+    if gaps:
+        did += ["", f"**Did not run as intended:** {', '.join(gaps)}."]
+    print(public_summary("Running app: sessions, roles, workspaces, malformed input", count, TOOL, did, complete=not gaps))
+    return 1 if found or gaps else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main())

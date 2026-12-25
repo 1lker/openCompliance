@@ -231,7 +231,6 @@ export default function IntuneConnection({ access }: {
           permissions: (
             <IntuneAccessRegion
               permissions={connection.permissions}
-              description={t("providers.intune.theAppRegistrationReadsMicrosoftGraphWithThese")}
             />
           ),
         }}
@@ -355,13 +354,11 @@ export default function IntuneConnection({ access }: {
       <IntuneDevicesRegion
         parameters={connection.parameters}
         run={connection.latestRun}
-        runLabel={runLabel}
-        disconnected={disconnected}
       />
 
       <IntuneAccessRegion
         permissions={connection.permissions}
-        description={t("providers.intune.theAppRegistrationReadsMicrosoftGraphWithThese2")}
+        description={t("providers.entra.theAppRegistrationReadsWithTheseApplicationPermissions2")}
         clientId={connection.clientId}
         credentialSource={connection.credentialSource}
       />

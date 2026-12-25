@@ -317,7 +317,11 @@ export function resolveInternalNavigationTarget(
     return null;
   }
   const destination = new URL(link.href);
-  if (destination.origin !== origin || canonicalOrLegacyViewForPath(destination.pathname) === undefined || destination.hash) {
+  if (destination.origin !== origin || canonicalOrLegacyViewForPath(destination.pathname) === undefined) {
+    return null;
+  }
+  // The browser itself follows a link to a part of this page, and one to "/#…", which can carry a sign-in code.
+  if (destination.hash && (destination.pathname === "/" || isCurrentPage(destination))) {
     return null;
   }
   const search = viewSearchForLocation(destination.pathname, destination.search);
@@ -331,7 +335,11 @@ export function resolveInternalNavigationTarget(
     : legacyActivityId !== undefined
       ? processingActivityRecordHref(legacyActivityId, new URLSearchParams(destination.search))
       : hrefForViewSearch(search);
-  return { href, search, link };
+  return { href: `${href}${destination.hash}`, search, link };
+}
+
+function isCurrentPage(destination: URL): boolean {
+  return destination.pathname === window.location.pathname && destination.search === window.location.search;
 }
 
 function summarize(check: Check, previous?: CheckSummary): CheckSummary {

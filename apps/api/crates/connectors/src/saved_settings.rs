@@ -113,8 +113,8 @@ pub struct Applied {
 
 /// Deletes the installation's row that names the workspace a connection serves once nothing else of
 /// that connection is saved. Otherwise a removed connection would keep reading as one that still
-/// needs its settings. The row stays when the environment sets a field of the connection, and for a
-/// connection whose every field may be empty: that one can work with the server's own identity.
+/// needs its settings. The row stays when the environment sets a field of the connection or gives
+/// it a credential the form does not show.
 async fn remove_leftovers<'e>(
     executor: impl PgExecutor<'e>,
     connections: &[&'static Connection],
@@ -123,9 +123,7 @@ async fn remove_leftovers<'e>(
         .iter()
         .filter(|connection| {
             let mut fields = connection.fields.iter();
-            fields
-                .clone()
-                .any(|field| !field.optional && !field.alternative)
+            !environment_credential(connection.provider, &config::environment)
                 && !fields.any(|field| config::set_in_environment(field.key))
         })
         .map(|connection| (connection.provider.as_str(), connection.workspace))
@@ -371,6 +369,43 @@ struct ActiveCredentials {
 
 static ACTIVE: RwLock<Option<std::sync::Arc<ActiveCredentials>>> = RwLock::new(None);
 
+impl ActiveCredentials {
+    /// Those in force, when `path` is the file the app keeps `name` in.
+    fn keeping(name: &str, path: &Path) -> Option<std::sync::Arc<Self>> {
+        let active = ACTIVE
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()?;
+        (path == active.directory.join(name) && !config::set_in_environment(name)).then_some(active)
+    }
+
+    /// The installation's saved `name`, or `None` when it is gone or does not open.
+    async fn read<'e, T>(
+        &self,
+        executor: impl PgExecutor<'e>,
+        provider: Provider,
+        name: &str,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<T>, sqlx::Error> {
+        let sealed: Option<Option<Vec<u8>>> = sqlx::query_scalar(
+            "SELECT sealed_value FROM connector_settings
+             WHERE workspace_id IS NULL AND provider=$1 AND setting=$2",
+        )
+        .bind(provider.as_str())
+        .bind(name)
+        .fetch_optional(executor)
+        .await?;
+        Ok(sealed.flatten().and_then(|sealed| {
+            open_compliance_core::server_secret::open(
+                &self.key,
+                &aad(Scope::Installation, provider, name),
+                &sealed,
+                |plain| parse(std::str::from_utf8(plain).ok()?),
+            )
+        }))
+    }
+}
+
 /// Read a run's app-managed credential at one database snapshot, or use the
 /// deployment's file for an environment-managed connection. Never fall back to a
 /// stale file when a saved credential is gone or cannot be decrypted.
@@ -380,32 +415,30 @@ pub async fn credential<T>(
     path: &Path,
     parse: impl FnOnce(&str) -> Option<T>,
 ) -> Option<T> {
-    let active = ACTIVE
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    if let Some(active) = active
-        && path == active.directory.join(name)
-        && !config::set_in_environment(name)
-    {
-        let sealed: Vec<u8> = sqlx::query_scalar(
-            "SELECT sealed_value FROM connector_settings
-             WHERE workspace_id IS NULL AND provider=$1 AND setting=$2",
-        )
-        .bind(provider.as_str())
-        .bind(name)
-        .fetch_optional(&active.pool)
-        .await
-        .ok()??;
-        return open_compliance_core::server_secret::open(
-            &active.key,
-            &aad(Scope::Installation, provider, name),
-            &sealed,
-            |plain| parse(std::str::from_utf8(plain).ok()?),
-        );
+    if let Some(active) = ActiveCredentials::keeping(name, path) {
+        return active
+            .read(&active.pool, provider, name, parse)
+            .await
+            .ok()?;
     }
     let file = crate::secret_file::read(path).await.ok()?;
     parse(file.as_str())
+}
+
+/// [`credential`] read through `executor`, for a caller that holds a connection and has its own way
+/// to read the `file` of the server's environment.
+pub async fn credential_or<'e, T>(
+    executor: impl PgExecutor<'e>,
+    provider: Provider,
+    name: &str,
+    path: &Path,
+    parse: impl FnOnce(&str) -> Option<T>,
+    file: impl std::future::Future<Output = Option<T>>,
+) -> Result<Option<T>, sqlx::Error> {
+    match ActiveCredentials::keeping(name, path) {
+        Some(active) => active.read(executor, provider, name, parse).await,
+        None => Ok(file.await),
+    }
 }
 
 // A provider's normal authentication code may read the file more than once
@@ -1127,6 +1160,98 @@ pub async fn record_removal(
         .await?;
     }
     Ok(before.configured && !after.configured)
+}
+
+/// Deletes every value the app keeps for `connection` in `scope`, also one the environment hides
+/// from the form. True when there was one.
+pub async fn delete_saved(
+    tx: &mut sqlx::PgConnection,
+    scope: Scope<'_>,
+    connection: &'static Connection,
+) -> Result<bool, sqlx::Error> {
+    let keys: Vec<&str> = connection.fields.iter().map(|field| field.key).collect();
+    let deleted = sqlx::query(
+        "DELETE FROM connector_settings
+          WHERE provider = $1 AND setting = ANY($2) AND workspace_id IS NOT DISTINCT FROM $3",
+    )
+    .bind(connection.provider.as_str())
+    .bind(keys)
+    .bind(scope.workspace_id())
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        > 0;
+    if scope == Scope::Installation {
+        remove_leftovers(tx, &[connection]).await?;
+    }
+    Ok(deleted)
+}
+
+/// Whether the installation's settings of `connection` are those of `workspace`.
+async fn serves<'e>(
+    executor: impl PgExecutor<'e>,
+    connection: &'static Connection,
+    workspace: &str,
+) -> Result<bool, sqlx::Error> {
+    let named = match config::environment(connection.workspace) {
+        Some(named) => Some(named),
+        None => sqlx::query_scalar::<_, Option<String>>(
+            "SELECT value FROM connector_settings
+                  WHERE workspace_id IS NULL AND provider = $1 AND setting = $2",
+        )
+        .bind(connection.provider.as_str())
+        .bind(connection.workspace)
+        .fetch_optional(executor)
+        .await?
+        .flatten(),
+    };
+    Ok(named.is_some_and(|named| named.trim() == workspace))
+}
+
+/// What [`forget`] deleted.
+#[must_use = "the server still runs the connector with a deleted key until it reloads"]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Forgotten {
+    /// The connector has no longer everything it needs to connect.
+    pub unconfigured: bool,
+    installation: bool,
+}
+
+impl Forgotten {
+    /// Loads the server's connectors again without the installation's deleted settings. Call it
+    /// once the deletion is committed. A workspace's own settings are read when they are used.
+    pub fn reload(self) {
+        if self.installation {
+            request_reload();
+        }
+    }
+}
+
+/// Deletes what the app keeps to connect `provider` for `workspace`. Disconnect calls it for a
+/// connector that seals a copy of its key with the connection: it says that the key is deleted, so
+/// the one the form saved goes too. Take [`lock_own`] before the connector's other locks.
+pub async fn forget(
+    tx: &mut sqlx::PgConnection,
+    provider: Provider,
+    workspace: &str,
+    member_id: &str,
+) -> Result<Forgotten, sqlx::Error> {
+    let mut forgotten = Forgotten::default();
+    let Some(connection) = connection(provider) else {
+        return Ok(forgotten);
+    };
+    for scope in [Scope::Workspace(workspace), Scope::Installation] {
+        if scope == Scope::Installation && !serves(&mut *tx, connection, workspace).await? {
+            continue;
+        }
+        let before = setup(&mut *tx, scope, connection).await?;
+        if delete_saved(tx, scope, connection).await? {
+            forgotten.unconfigured |=
+                record_removal(tx, scope, connection, workspace, member_id, &before, true).await?;
+            forgotten.installation |= scope == Scope::Installation;
+        }
+    }
+    Ok(forgotten)
 }
 
 /// Ends the removals of connectors that have their settings again without a save in the app: the
