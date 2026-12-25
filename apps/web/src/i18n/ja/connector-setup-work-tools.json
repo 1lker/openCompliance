@@ -10,10 +10,11 @@
   },
   "github": {
     "owner": "GitHub 組織のオーナーであるか、個人アカウントを使う必要があります。",
-    "create": "このページの上部にある「GitHub Appを作成」を選びます。組織のログイン名（個人アカウントの場合は空のまま）と、34文字以内の重複しないアプリ名を入力します。「GitHubに進む」を選びます。",
+    "create": "github.comの場合は、このページの上部にある「GitHub Appを作成」を選びます。組織のログイン名（個人アカウントの場合は空のまま）と、34文字以内の重複しないアプリ名を入力します。「GitHubに進む」を選びます。",
     "save": "GitHub で読み取り専用の権限を確認し、Create GitHub App を選びます。ここに戻ったら「接続に保存」を選びます。",
     "install": "「アプリをインストール」を選びます。GitHubで組織または個人アカウントを選び、Only select repositoriesを選んで、Select repositoriesで対象のリポジトリを選択し、Installを選びます。",
-    "connect": "GitHubからこのページに戻ります。インストールが1つなら自動的に接続されます。求められた場合は「インストール済み、接続する」を選びます。インストールが複数ある場合は「{{button}}」を選び、このワークスペースのインストールIDを入力します。"
+    "connect": "GitHubからこのページに戻ります。インストールが1つなら自動的に接続されます。求められた場合は「インストール済み、接続する」を選びます。インストールが複数ある場合は「{{button}}」を選び、このワークスペースのインストールIDを入力します。",
+    "enterprise": "独自のアドレスを持つGitHub Enterpriseの場合は、ガイドに従ってそこでAppを手動で作成します。その後「{{button}}」を選び、App ID、インストールID、秘密鍵、GitHubのアドレスを入力します。"
   },
   "gitlab": {
     "plan": "GitLab.comのグループトークンとプロジェクトトークンには、PremiumまたはUltimateが必要です。トライアルではプロジェクトトークンを1つ作成でき、グループトークンは作成できません。GitLab.com Freeでは専用ユーザーを使います。アバター > Edit profile > Access > Personal access tokens > Generate token > Legacy tokenを選びます。Freeにはプロジェクトの承認ルールと承認設定がありません。",
@@ -115,7 +116,7 @@
     "create": "名前空間、Pod、NetworkPolicy、ClusterRoleBindingに対する list のみを許可するClusterRoleを作成します。",
     "permissions": "ClusterRoleBindingを使って、すべての名前空間に付与します。コネクタはほかに何も読み取らないため、Secret、ConfigMap、ログへのアクセスは不要です。",
     "slug": "信頼できるkubeconfigのクラスターエントリから、HTTPSのサーバーアドレスとPEM形式のCA証明書を取得します。certificate-authority-data が埋め込まれている場合はbase64からデコードしてください。",
-    "connect": "アカウントに対して kubectl -n NAMESPACE create token NAME を実行します。「Kubernetesに接続」を選択し、サーバー、CA、トークンを入力します。トークンは期限が切れる前に置き換えてください。"
+    "connect": "アカウントに対して kubectl -n NAMESPACE create token NAME --duration=720h を実行します。「Kubernetesに接続」を選択し、サーバー、CA、トークンを入力します。クラスターによっては、トークンの有効期間がこれより短くなります。トークンは期限が切れる前に置き換えてください。"
   },
   "sentry": {
     "role": "内部インテグレーションを作成するには、Sentry 組織の Manager または Owner ロールが必要です。",

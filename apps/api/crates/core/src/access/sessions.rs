@@ -794,6 +794,7 @@ pub async fn grant(
     .execute(&mut *connection)
     .await?;
     if let Some(check_id) = check {
+        super::ended::end_sessions(&mut *connection, workspace, member).await?;
         sqlx::query(
             "INSERT INTO review_grants (workspace_id, member_id, check_id)
              VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",

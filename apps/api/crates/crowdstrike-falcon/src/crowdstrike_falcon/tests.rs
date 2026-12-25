@@ -18,7 +18,8 @@ use super::{
     },
     test_support::{
         ACCESS_TOKEN, CLIENT_ID, CLIENT_SECRET, CapturedLogs, FakeFalcon, HOSTS_FIRST_PAGE, Page,
-        northwind_roster, secret_file, secret_file_with, settings_with,
+        host, hosts_page, northwind_roster, offset_page, secret_file, secret_file_with,
+        sensor_update_policies_path, settings_with,
     },
 };
 use crate::{
@@ -153,6 +154,58 @@ async fn expired_client_and_unreadable_secret_revoke_health_with_reason_none() {
     assert_eq!(collected.health.reason, None);
     assert_eq!(missing_file_fake.token_hits(), 0);
     verify_portable(&config, &collected);
+
+    // 5. A policy deleted while the pages are read lowers the total and moves another one, never
+    //    read, onto the first page.
+    let shrinking = FakeFalcon::start().await;
+    shrinking.serve_extra_endpoints_empty();
+    let policy = json!({ "id": "policy-1", "name": "Default", "platform_name": "Mac" });
+    for (path, policies, offset, total) in [
+        (sensor_update_policies_path(None), vec![policy], 0, 2),
+        (sensor_update_policies_path(Some("1")), vec![], 1, 1),
+    ] {
+        shrinking.set(
+            &path,
+            vec![Page::ok(offset_page(
+                policies,
+                Some(offset),
+                None,
+                Some(total),
+                vec![],
+            ))],
+        );
+    }
+    shrinking.set(
+        HOSTS_FIRST_PAGE,
+        vec![Page::ok(hosts_page(
+            vec![host("aid-1", None, None, Some(now))],
+            None,
+            None,
+            Some(1),
+            vec![],
+        ))],
+    );
+    let collected = run_fixture(&shrinking, Some(northwind_roster(now)), &settings).await;
+    let mut inputs = collected.receipt.inputs;
+    assert_eq!(
+        inputs.sensor_update_policies_error,
+        Some(SourceError::PaginationGap)
+    );
+    // The host that was read has no policy at all, which no unread policy changes. Assigned to a
+    // policy that was not read, it is undecided.
+    let read = super::sensor_uninstall_protection::assess(&inputs);
+    assert_eq!(read.outcome, Outcome::Failed);
+    assert_eq!(read.coverage_reasons, vec![CoverageReason::PaginationGap]);
+    inputs.hosts[0].sensor_update_policy = Some(super::rules::HostSensorUpdatePolicy {
+        policy_id: Some("policy-2".to_owned()),
+        applied: Some(true),
+        exempt: None,
+        uninstall_protection: None,
+    });
+    assert_eq!(
+        super::sensor_uninstall_protection::assess(&inputs).outcome,
+        Outcome::InsufficientEvidence
+    );
 }
 
 #[tokio::test]

@@ -375,9 +375,12 @@ pub async fn selected_repositories(
     // 1. GitHub: selected, non-archived, accessible repositories on the workspace's active
     //    GitHub App installation when GitHub is configured and not disconnected.
     if let Some(installation_id) = active_scm.github_installation_id {
-        let github_rows = sqlx::query_scalar::<_, String>(
-            "SELECT DISTINCT r.full_name
+        let github_rows = sqlx::query_as::<_, (String, String)>(
+            "SELECT DISTINCT r.full_name, COALESCE(server.host, 'github.com')
              FROM github_repositories r
+             LEFT JOIN github_installation_servers server
+               ON (server.workspace_id, server.installation_id)
+                  = (r.workspace_id, r.installation_id)
              WHERE r.workspace_id = $1
                AND r.installation_id = $2::text::numeric
                AND r.decision = 'selected'
@@ -396,9 +399,9 @@ pub async fn selected_repositories(
         .fetch_all(&mut *connection)
         .await?;
 
-        for full_name in github_rows {
+        for (full_name, server) in github_rows {
             if let Some(canonical_slug) = normalize_repo_key(&full_name) {
-                let host = Some("github.com".to_owned());
+                let host = Some(server.clone());
                 by_key
                     .entry((
                         Provider::Github.as_str(),
@@ -408,7 +411,7 @@ pub async fn selected_repositories(
                     .or_insert_with(|| ScopedRepository {
                         provider: Provider::Github,
                         canonical_slug,
-                        web_url: Some(format!("https://github.com/{full_name}")),
+                        web_url: Some(format!("https://{server}/{full_name}")),
                         display_name: full_name,
                         host,
                         base_path: None,

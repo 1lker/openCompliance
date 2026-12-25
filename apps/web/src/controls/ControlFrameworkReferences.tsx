@@ -16,6 +16,7 @@ import { ApiError, apiErrorCode, isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
@@ -87,6 +88,9 @@ function groupRequirements(requirements: readonly ControlRequirement[]): Require
       });
     }
   }
+  for (const group of groups.values()) {
+    group.items.sort((left, right) => left.requirementIdentifier.localeCompare(right.requirementIdentifier, "en", { numeric: true }));
+  }
   return [...groups.values()];
 }
 
@@ -105,7 +109,17 @@ function RequirementRow({
 }) {
   const { t } = useTranslation("controls-frameworks");
   const { origin, framework, edition, packActive, requirementIdentifier, requirementTitle } = requirement;
+  const isNarrow = useIsNarrow();
   const href = packHref({ origin, framework, edition }, requirementIdentifier);
+  const unmap = canUnmap && packActive && !requirement.superseded ? (
+    <Button
+      label={t("unmap")}
+      variant="ghost"
+      aria-label={t("unmap1", { value: requirementIdentifier })}
+      isDisabled={busy}
+      onClick={() => onUnmap(requirement)}
+    />
+  ) : undefined;
   const metaText = [
     ...(origin === "custom" ? [t("customPack")] : []),
     ...(!packActive ? [t("packNotActive")] : []),
@@ -131,15 +145,9 @@ function RequirementRow({
       metaTitle={metaText}
       href={packActive ? href : undefined}
       onActivate={packActive ? () => onInspect(requirement) : undefined}
-      menu={canUnmap && packActive && !requirement.superseded ? (
-        <Button
-          label={t("unmap")}
-          variant="ghost"
-          aria-label={t("unmap1", { value: requirementIdentifier })}
-          isDisabled={busy}
-          onClick={() => onUnmap(requirement)}
-        />
-      ) : undefined}
+      // A phone row keeps the button beside its title; the action slot would put it on a line of its own.
+      action={isNarrow ? undefined : unmap}
+      menu={isNarrow ? unmap : undefined}
     />
   );
 }
@@ -156,6 +164,16 @@ function CitationRow({
   onRemove: (reference: FrameworkReference) => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
+  const isNarrow = useIsNarrow();
+  const remove = canRemove ? (
+    <Button
+      label={t("remove")}
+      variant="ghost"
+      aria-label={t("remove1", { value: reference.referenceCode })}
+      isDisabled={busy}
+      onClick={() => onRemove(reference)}
+    />
+  ) : undefined;
   const metaText = t("edition1Recorded2", { value: reference.edition, second: formatDate(reference.mappedAt) });
   return (
     <ListRow
@@ -176,15 +194,8 @@ function CitationRow({
         />
       )}
       metaTitle={metaText}
-      menu={canRemove ? (
-        <Button
-          label={t("remove")}
-          variant="ghost"
-          aria-label={t("remove1", { value: reference.referenceCode })}
-          isDisabled={busy}
-          onClick={() => onRemove(reference)}
-        />
-      ) : undefined}
+      action={isNarrow ? undefined : remove}
+      menu={isNarrow ? remove : undefined}
     />
   );
 }

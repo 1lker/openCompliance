@@ -131,6 +131,7 @@ OPEN_COMPLIANCE_FLEET_API_TOKEN_FILE
 OPEN_COMPLIANCE_GCP_CREDENTIALS_FILE
 OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY
 OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY_FILE
+OPEN_COMPLIANCE_GITHUB_CA_FILE
 OPEN_COMPLIANCE_GITLAB_TOKEN_FILE
 OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE
 OPEN_COMPLIANCE_GOOGLE_CLIENT_SECRET_FILE
@@ -1774,6 +1775,9 @@ for ref in manifest.get("secretReferences") or []:
     kind = ref.get("kind")
     name = ref.get("name", "")
     if kind == "env":
+        # The bundled database has an address and a password of its own; the backup's old one is not needed.
+        if db_mode == "bundled" and name in ("DATABASE_URL", "DATABASE_URL_FILE"):
+            continue
         if not target_env.get(name, False):
             missing.append(f"env:{name}")
     elif kind == "compose_secret":

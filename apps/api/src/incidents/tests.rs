@@ -14,7 +14,7 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     capabilities::Preset,
-    control_register::tests::{ORIGIN, call, sign_in},
+    control_register::tests::{ORIGIN, call, export_csv, sign_in},
     github_routes::tests::harness::skewed_pool,
 };
 
@@ -1145,6 +1145,11 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
     let (st, rev_list) = send_json(&f.app, Method::GET, INCIDENTS, Some(&reviewer), None).await;
     assert_eq!(st, StatusCode::OK, "{rev_list}");
     assert_eq!(rev_list["total"], 0);
+    let exported = format!("{INCIDENTS}/export");
+    let file = export_csv(&f.app, &exported, &reviewer).await;
+    assert_eq!(file.lines().count(), 1, "{file}");
+    let file = export_csv(&f.app, &exported, &f.operator).await;
+    assert_eq!(file.lines().count(), 2, "{file}");
 
     let (st_unpinned, bytes_unpinned) = send(
         &f.app,
@@ -1197,6 +1202,9 @@ async fn authorization_reviewer_engagement_redaction_and_cross_workspace_404() {
     )
     .await;
     assert_eq!(st, StatusCode::OK, "{rev_detail}");
+    let file = export_csv(&f.app, &exported, &reviewer).await;
+    assert!(file.contains("HR payroll export exposure"), "{file}");
+    assert_eq!(file.lines().count(), 2, "{file}");
     let rev_inc = &rev_detail["incident"];
     assert_eq!(
         rev_inc["breachAssessment"]["restrictedFieldsRedacted"],
@@ -2023,6 +2031,46 @@ async fn reviewer_sees_only_pinned_non_withdrawn_documents_and_pinned_risks() {
     for (link, full) in links.iter().zip(named) {
         assert_eq!(link["id"], full["id"]);
         assert!(full["title"].is_string() && link.get("title").is_none());
+    }
+
+    // They keep the links when they edit the incident, and cannot add a document they cannot open.
+    let doc_other_id = f
+        .seed_restricted_evidence_document("Restricted other report")
+        .await;
+    let linked = [&doc_unpinned_id, &doc_pinned_id, &doc_withdrawn_id];
+    for (request, documents, expected) in [
+        (
+            "edit-308-add",
+            [&linked[..], &[&doc_other_id]].concat(),
+            StatusCode::NOT_FOUND,
+        ),
+        ("edit-308-keep", linked.to_vec(), StatusCode::OK),
+    ] {
+        let (st, edited) = send_json(
+            &f.app,
+            Method::PUT,
+            &format!("{INCIDENTS}/{inc_id}"),
+            Some(&nora),
+            Some(json!({
+                "workspaceId": f.workspace,
+                "memberId": "nora",
+                "requestId": request,
+                "expectedUpdatedAt": unnamed["incident"]["updatedAt"],
+                "title": "Linked evidence and risk scoping incident",
+                "description": "Incident linking restricted documents and risks.",
+                "kind": "security",
+                "isExercise": false,
+                "severity": "high",
+                "detectedAt": "2026-12-01T08:00:00Z",
+                "reportedAt": unnamed["incident"]["reportedAt"],
+                "ownerMemberId": "priya",
+                "reporterMemberId": unnamed["incident"]["reporterMemberId"],
+                "linkedDocumentIds": documents,
+                "linkedRiskIds": [risk_unpinned_id, risk_pinned_id]
+            })),
+        )
+        .await;
+        assert_eq!(st, expected, "{edited}");
     }
 
     // Reviewer sees ONLY the 1 non-withdrawn pinned document and ONLY the 1 pinned risk.

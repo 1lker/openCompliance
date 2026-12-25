@@ -67,7 +67,11 @@
     "erase": "İletişim bilgilerini sil",
     "erased": "İletişim bilgileri silindi",
     "refreshFailed": "Erişim talepleri yenilenemedi",
-    "titleWithdrawn": "{{title}} (yayından kaldırıldı)"
+    "titleWithdrawn": "{{title}} (yayından kaldırıldı)",
+    "columnRequester": "Talep eden",
+    "columnDocuments": "Belgeler",
+    "columnActions": "İşlemler",
+    "columnAccess": "Erişim"
   },
   "access": {
     "daysError": "Gün sayısı için 1 ile {{max}} arasında bir tam sayı girin.",
@@ -371,8 +375,55 @@
     "show": "Tümünü göster",
     "list": "Güven Merkezi belgeleri"
   },
+  "policies": {
+    "search": "Politikalarda ara",
+    "loading": "Politikalar yükleniyor",
+    "loadFailed": "Politikalar yüklenemedi",
+    "refreshFailed": "Politikalar yenilenemedi",
+    "empty": "Henüz yürürlükte politika yok",
+    "emptyHint": "Bir politika onaylanıp yürürlüğe girince buradan yayımlayabilirsiniz.",
+    "open": "Politikaları aç",
+    "revision": "Revizyon",
+    "effective": "Yürürlük tarihi",
+    "updates": "Yeni revizyonlar",
+    "automatic": "Otomatik",
+    "manual": "Elle",
+    "updatesAutomatic": "Yeni revizyonlar otomatik yayımlanır",
+    "updatesManual": "Yeni revizyon yürürlüğe girince sayfadan kalkar",
+    "publish": "Yayımla",
+    "edit": "Yayını düzenle",
+    "view": "Politikayı görüntüle",
+    "withdraw": "Politikayı yayından kaldır",
+    "publishTitle": "{{title}} politikasını yayımla",
+    "editTitle": "{{title}} yayınını düzenle",
+    "publishHint": "Güven Merkezi bağlantısına sahip herkes revizyon {{value}} metnini okuyabilir ve indirebilir. Dosyada politikanın sorumlusu ve onaylayanları yer almaz. Abonelere bununla ilgili e-posta gitmez.",
+    "question": "Yeni bir revizyon yürürlüğe girince",
+    "questionAutomatic": "Otomatik yayımla",
+    "automaticHint": "Ziyaretçiler yeni metni aynı gün görür. Kimseye yeniden sorulmaz.",
+    "questionManual": "Politikayı sayfadan kaldır",
+    "manualHint": "Biri yeni revizyonu yayımlayınca geri gelir.",
+    "choose": "Yeni bir revizyon yürürlüğe girince ne olacağını seçin.",
+    "publishAction": "Politikayı yayımla",
+    "withdrawHint": "Ziyaretçilerin bu politikaya erişimi hemen sona erer. Politikalar bölümünde hiçbir şey değişmez.",
+    "published": "Politika yayımlandı",
+    "saved": "Yayın ayarı kaydedildi",
+    "withdrawn": "Politika yayından kaldırıldı",
+    "changed": "Bu politika siz açtıktan sonra değişti. Hiçbir şey kaydedilmedi. Kontrol edip yeniden deneyin.",
+    "gone": "Bu politikanın artık yürürlükte bir revizyonu yok. Hiçbir şey yayımlanmadı.",
+    "publishFailed": "Politika yayımlanamadı. Tekrar deneyin.",
+    "withdrawFailed": "Politika yayından kaldırılamadı. Tekrar deneyin.",
+    "hiddenHint": "Güven Merkezi görünür olunca ziyaretçiler yayımladığınız politikaları görür.",
+    "policy": "Politika",
+    "updatesWaiting": "Revizyon {{value}} yayımlanmayı bekliyor",
+    "scheduledHint": "Revizyon {{value}} zaten onaylandı ve {{date}} tarihinde herkese açık olur.",
+    "count_one": "{{value}} politika",
+    "count_other": "{{value}} politika",
+    "status": "Durum"
+  },
   "ready": {
     "publish": "Güven Merkezi’ni yayımla",
+    "heading": "Şirketinizin adını taşıyan bir başlık",
+    "editHeading": "Başlığı düzenle",
     "summary": "Başlığın altında bir özet",
     "addSummary": "Özet ekle",
     "document": "Yayımlanmış bir belge",
@@ -488,6 +539,7 @@
   "tabs": {
     "overview": "Genel bakış",
     "documents": "Belgeler",
+    "policies": "Politikalar",
     "branding": "Marka ve alan adı",
     "updates": "Güncellemeler"
   },
@@ -571,6 +623,9 @@
     "onRequest": "<title/>, talep üzerine paylaşılır",
     "vendors": "Bu kuruluş adına veri işleyen tedarikçiler.",
     "updated": "Son güncelleme",
+    "policies": "Politikalar",
+    "revision": "Revizyon {{value}}",
+    "effective": "Yürürlük tarihi",
     "name": "Adınızı girin.",
     "emailHint": "ad@sirket.com gibi bir iş e-postası adresi girin.",
     "companyHint": "Şirketinizin veya kuruluşunuzun adını girin.",
@@ -584,12 +639,19 @@
     "email": "İş e-postası",
     "company": "Şirket",
     "purpose": "Belgelere neden ihtiyacınız var?",
-    "nda": "İndirmeden önce bir gizlilik sözleşmesini kabul etmeniz istenecek."
+    "nda": "İndirmeden önce bir gizlilik sözleşmesini kabul etmeniz istenecek.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {
       "published": "Yayımlandı",
       "withdrawn": "Yayından kaldırıldı"
+    },
+    "trust_center_policy": {
+      "not_public": "Yayımlanmadı",
+      "public": "Yayımlandı",
+      "waiting_for_revision": "Güncelleme bekliyor",
+      "not_in_force": "Artık yürürlükte değil"
     },
     "trust_center_domain": {
       "unverified": "Doğrulanmadı",

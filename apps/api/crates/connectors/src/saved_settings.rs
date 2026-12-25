@@ -66,11 +66,15 @@ impl<'a> Scope<'a> {
 /// form answers 404 there for every other one: no part of the server reads its settings by
 /// workspace yet.
 pub const WORKSPACE_PROVIDERS: &[Provider] = &[
+    Provider::Anthropic,
+    Provider::Clerk,
     Provider::Cloudflare,
     Provider::Digitalocean,
+    Provider::Doppler,
     Provider::Jumpcloud,
     Provider::MongodbAtlas,
     Provider::Netlify,
+    Provider::Openai,
     Provider::Render,
     Provider::Supabase,
     Provider::Vercel,
@@ -196,6 +200,20 @@ impl WorkspaceSecrets {
         key: &str,
         parse: impl FnOnce(&str) -> Option<T>,
     ) -> Result<Option<T>, sqlx::Error> {
+        let saved = self.read_optional(executor, workspace, provider, key, parse);
+        Ok(saved.await?.flatten())
+    }
+
+    /// The same for a secret the workspace may leave out: `None` when it saved none, and
+    /// `Some(None)` when the saved one does not open.
+    pub async fn read_optional<'e, T>(
+        &self,
+        executor: impl PgExecutor<'e>,
+        workspace: &str,
+        provider: Provider,
+        key: &str,
+        parse: impl FnOnce(&str) -> Option<T>,
+    ) -> Result<Option<Option<T>>, sqlx::Error> {
         let sealed: Option<Option<Vec<u8>>> = sqlx::query_scalar(
             "SELECT sealed_value FROM connector_settings
               WHERE workspace_id = $1 AND provider = $2 AND setting = $3 FOR SHARE",
@@ -205,11 +223,11 @@ impl WorkspaceSecrets {
         .bind(key)
         .fetch_optional(executor)
         .await?;
-        Ok(sealed.flatten().and_then(|sealed| {
+        Ok(sealed.map(|sealed| {
             open_compliance_core::server_secret::open(
                 &self.0,
                 &aad(Scope::Workspace(workspace), provider, key),
-                &sealed,
+                &sealed?,
                 |plain| parse(std::str::from_utf8(plain).ok()?),
             )
         }))
@@ -288,10 +306,20 @@ pub async fn in_use<'e>(
 /// saved settings every time; none for one that seals a copy of the secret with its connection.
 fn read_every_time(provider: Provider) -> Option<&'static str> {
     match provider {
-        // Their one secret field in the registry, so the key is written in one place.
-        Provider::Cloudflare | Provider::Netlify | Provider::Supabase | Provider::Vercel => {
+        // Their one secret field that is not optional in the registry, so the key is written in
+        // one place.
+        Provider::Anthropic
+        | Provider::Clerk
+        | Provider::Cloudflare
+        | Provider::Doppler
+        | Provider::Netlify
+        | Provider::Openai
+        | Provider::Supabase
+        | Provider::Vercel => {
             let mut fields = connection(provider)?.fields.iter();
-            fields.find(|field| field.secret).map(|field| field.key)
+            fields
+                .find(|field| field.secret && !field.optional)
+                .map(|field| field.key)
         }
         _ => None,
     }
@@ -1279,6 +1307,7 @@ const ADDRESSES: &[&str] = &[
     "OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_BASE_URL",
     "OPEN_COMPLIANCE_DATADOG_SITE",
     "OPEN_COMPLIANCE_FLEET_URL",
+    "OPEN_COMPLIANCE_GITHUB_URL",
     "OPEN_COMPLIANCE_JAMF_PRO_URL",
     "OPEN_COMPLIANCE_KANDJI_URL",
     "OPEN_COMPLIANCE_KNOWBE4_BASE_URL",
@@ -1301,6 +1330,7 @@ const ADDRESSES: &[&str] = &[
 /// it says which server is trusted with the secret, so replacing it moves the secret like an
 /// address.
 pub const PUBLIC_CERTIFICATES: &[&str] = &[
+    "OPEN_COMPLIANCE_GITHUB_CA_FILE",
     "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
     "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
 ];
@@ -1313,6 +1343,10 @@ pub fn moves_secrets(key: &str) -> bool {
         // The sealed connection checks its key in the region it is saved with.
         || key == "OPEN_COMPLIANCE_JUMPCLOUD_REGION"
 }
+
+/// Secrets a connector also reads from the environment under a name the form has no field for.
+const ENVIRONMENT_SECRETS: &[(Provider, &str)] =
+    &[(Provider::Github, "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY")];
 
 /// Whether `connection` has a setting that decides where its secret goes.
 pub fn has_address(connection: &Connection) -> bool {
@@ -1334,7 +1368,8 @@ pub fn sends_kept_secret_elsewhere(fields: &[Current], changes: &[(String, Chang
                     && match change {
                         Change::Set(_) if certificate => current.source != Source::Unset,
                         Change::Set(value) => current.value.as_deref() != Some(value.trim()),
-                        Change::Clear => current.source != Source::Unset,
+                        // Without it only public authorities vouch for the same address.
+                        Change::Clear => !certificate && current.source != Source::Unset,
                     }
             })
     });
@@ -1375,7 +1410,14 @@ pub fn validate(
         let field = connection
             .field(key)
             .ok_or_else(|| SaveError::UnknownSetting(key.clone()))?;
-        if scope.set_in_environment(field.key) {
+        // A key only the environment can hold belongs to the address the environment gives it.
+        if scope.set_in_environment(field.key)
+            || (matches!(change, Change::Set(_))
+                && moves_secrets(field.key)
+                && ENVIRONMENT_SECRETS.iter().any(|(provider, secret)| {
+                    *provider == connection.provider && scope.set_in_environment(secret)
+                }))
+        {
             return Err(SaveError::SetByEnvironment(key.clone()));
         }
         match change {

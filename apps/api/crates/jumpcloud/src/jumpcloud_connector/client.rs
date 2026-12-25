@@ -25,7 +25,7 @@ use zeroize::Zeroize;
 use super::rules::{
     Administrator, BitlockerVolume, DirectoryInsightsPremium, DirectoryInsightsStatus,
     DiskEncryptionVolume, ManagedSystem, MfaEnrollment, Organization, SourceError, SystemFde,
-    SystemUser, UserMfa,
+    SystemProtection, SystemUser, UserMfa,
 };
 use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
 
@@ -81,6 +81,15 @@ pub(crate) const DISK_ENCRYPTION_SORT: &str = "system_id,name,uuid";
 /// `style: form, explode: false`), matching the composite volume identity
 /// `(system_id, device_id, drive_letter, persistent_volume_id)`.
 pub(crate) const BITLOCKER_SORT: &str = "system_id,device_id,drive_letter,persistent_volume_id";
+
+/// System Insights table of the macOS application firewall, one row per Mac.
+pub(crate) const ALF_PATH: &str = "api/v2/systeminsights/alf";
+
+/// System Insights table of Windows Security Center, one row per Windows computer.
+pub(crate) const SECURITY_CENTER_PATH: &str = "api/v2/systeminsights/windows_security_center";
+
+/// Deterministic sort for the System Insights tables that hold one row per computer.
+pub(crate) const SYSTEM_SORT: &str = "system_id";
 
 /// Retention window documented by JumpCloud's Directory Insights 1.0 OpenAPI spec
 /// (`https://docs.jumpcloud.com/api/insights/directory/1.0/index.yaml`, Data Retention:
@@ -289,6 +298,8 @@ struct RawDirectoryInsightsPremium {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawAdministratorsPage {
+    #[serde(default)]
+    total_count: Option<usize>,
     results: Vec<RawAdministrator>,
 }
 
@@ -312,7 +323,10 @@ struct RawAdministrator {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawSystemUsersPage {
+    #[serde(default)]
+    total_count: Option<usize>,
     results: Vec<RawSystemUser>,
 }
 
@@ -447,6 +461,50 @@ struct RawDiskEncryptionRow {
     uuid: Option<String>,
     #[serde(default)]
     collection_time: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawAlfRow {
+    #[serde(default)]
+    system_id: Option<String>,
+    #[serde(default)]
+    global_state: Option<i64>,
+    #[serde(default)]
+    collection_time: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct RawSecurityCenterRow {
+    #[serde(default)]
+    system_id: Option<String>,
+    #[serde(default)]
+    firewall: Option<String>,
+    #[serde(default)]
+    antivirus: Option<String>,
+    #[serde(default)]
+    collection_time: Option<String>,
+}
+
+/// Whether osquery's `alf.global_state` says the macOS application firewall is on: 0 is off, 1 on
+/// with exceptions, 2 on for all incoming connections. Any other value says nothing.
+/// Source: <https://osquery.io/schema/current/#alf>
+fn alf_firewall_on(global_state: i64) -> Option<bool> {
+    match global_state {
+        0 => Some(false),
+        1 | 2 => Some(true),
+        _ => None,
+    }
+}
+
+/// Whether osquery's `windows_security_center` says a kind of protection is healthy. `Good` is on;
+/// `Poor` and `Snoozed` leave the computer unprotected; `Not Monitored` and `Error` say nothing.
+/// Source: <https://osquery.io/schema/current/#windows_security_center>
+fn security_center_on(health: &str) -> Option<bool> {
+    match health.trim().to_ascii_lowercase().as_str() {
+        "good" => Some(true),
+        "poor" | "snoozed" => Some(false),
+        _ => None,
+    }
 }
 
 #[derive(Deserialize)]
@@ -848,6 +906,7 @@ impl JumpCloud {
         }
         let mut items = Vec::new();
         let mut seen = BTreeSet::new();
+        let mut expected_total: Option<usize> = None;
         let mut skip: usize = 0;
         loop {
             if Instant::now() >= deadline {
@@ -895,6 +954,9 @@ impl JumpCloud {
                         };
                     }
                 };
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(page.total_count);
             let count = page.results.len();
             let mut added = 0_usize;
             for raw in page.results {
@@ -933,6 +995,12 @@ impl JumpCloud {
                 }
             }
             if count < MAX_PAGE_LIMIT {
+                if expected_total.is_some_and(|total| seen.len() < total) {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
                 return Listing { items, error: None };
             }
             if added == 0 {
@@ -962,6 +1030,7 @@ impl JumpCloud {
     ) -> Listing<SystemUser> {
         let mut items = Vec::new();
         let mut seen = BTreeSet::new();
+        let mut expected_total: Option<usize> = None;
         let mut skip: usize = 0;
         loop {
             if Instant::now() >= deadline {
@@ -1008,6 +1077,9 @@ impl JumpCloud {
                     };
                 }
             };
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(page.total_count);
             let count = page.results.len();
             let mut added = 0_usize;
             for raw in page.results {
@@ -1055,6 +1127,12 @@ impl JumpCloud {
                 }
             }
             if count < MAX_PAGE_LIMIT {
+                if expected_total.is_some_and(|total| seen.len() < total) {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
                 return Listing { items, error: None };
             }
             if added == 0 {
@@ -1482,5 +1560,105 @@ impl JumpCloud {
             };
             skip = next_skip;
         }
+    }
+
+    /// Reads the firewall state of Macs (`GET /api/v2/systeminsights/alf`) and the firewall and
+    /// antivirus health of Windows computers (`GET /api/v2/systeminsights/windows_security_center`,
+    /// both scope `systeminsights.readonly`). What a read that stopped early did not return stays
+    /// unstated.
+    pub(crate) async fn list_system_protections(
+        &self,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        deadline: Instant,
+    ) -> Vec<SystemProtection> {
+        let firewalls: Vec<RawAlfRow> = self
+            .list_system_insights(
+                ALF_PATH,
+                api_key,
+                org_header,
+                deadline,
+                |row: &RawAlfRow| row.system_id.clone(),
+            )
+            .await;
+        let security_centers: Vec<RawSecurityCenterRow> = self
+            .list_system_insights(
+                SECURITY_CENTER_PATH,
+                api_key,
+                org_header,
+                deadline,
+                |row: &RawSecurityCenterRow| row.system_id.clone(),
+            )
+            .await;
+        firewalls
+            .into_iter()
+            .map(|row| {
+                (
+                    row.system_id,
+                    row.global_state.and_then(alf_firewall_on),
+                    None,
+                    row.collection_time,
+                )
+            })
+            .chain(security_centers.into_iter().map(|row| {
+                (
+                    row.system_id,
+                    row.firewall.as_deref().and_then(security_center_on),
+                    row.antivirus.as_deref().and_then(security_center_on),
+                    row.collection_time,
+                )
+            }))
+            .filter_map(|(system_id, firewall, antivirus, collection_time)| {
+                Some(SystemProtection {
+                    system_id: system_id.filter(|id| valid_jumpcloud_id(id))?,
+                    firewall,
+                    antivirus,
+                    collection_time: trimmed(collection_time),
+                })
+            })
+            .collect()
+    }
+
+    /// Every row of a System Insights table, until a page fails or brings no computer that an
+    /// earlier one did not. A computer may have several rows: its strictest one decides.
+    async fn list_system_insights<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        api_key: &ApiKey,
+        org_header: Option<&str>,
+        deadline: Instant,
+        system_id: impl Fn(&T) -> Option<String>,
+    ) -> Vec<T> {
+        let mut rows = Vec::new();
+        let mut seen = BTreeSet::new();
+        let mut skip = 0_usize;
+        while Instant::now() < deadline {
+            let Ok(mut url) = self.api_origin.join(path) else {
+                break;
+            };
+            url.set_query(Some(&format!(
+                "limit={}&skip={skip}&sort={SYSTEM_SORT}",
+                self.system_insights_page_limit
+            )));
+            let Ok(page) = self
+                .get_with_retry::<Vec<T>>(url, api_key, org_header, deadline)
+                .await
+            else {
+                break;
+            };
+            let count = page.len();
+            let known = seen.len();
+            for row in page {
+                if let Some(id) = system_id(&row) {
+                    seen.insert(id);
+                    rows.push(row);
+                }
+            }
+            if count < self.system_insights_page_limit || seen.len() == known {
+                break;
+            }
+            skip += count;
+        }
+        rows
     }
 }

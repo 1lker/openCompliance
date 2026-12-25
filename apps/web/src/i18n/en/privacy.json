@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "Counts from your own records. It organizes evidence and does not decide whether you comply with the law.",
     "empty": "Nothing recorded",
-    "requirements": "Requirements",
-    "requirementsMet": "Requirements met",
-    "requirementsLink": "Requirements, {{met}} of {{total}} met",
-    "noRequirement": "No requirement applies",
     "records": "Records of processing",
     "article30": "Article 30 not addressed",
     "noRecords": "Records of processing, nothing recorded",
@@ -252,6 +248,7 @@
     "recordsLink_one": "Records of processing, {{total}} activity",
     "recordsLink_other": "Records of processing, {{total}} activities",
     "retention": "Retention",
+    "recordsAndRetention": "Records of processing and retention",
     "noRetention": "Retention, nothing recorded",
     "withoutPeriod": "{{total}} without a period",
     "noRequestPeriod": "Closed requests: no period set",
@@ -1497,6 +1494,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Keep the summary to {{value}} characters or fewer.",
     "referenceLimit": "Keep the pseudonymous reference to {{value}} characters or fewer.",
+    "referenceCharacters": "Use only the letters A to Z, numbers, hyphens and underscores in the pseudonymous reference.",
     "methodLimit": "Keep the verification method to {{value}} characters or fewer.",
     "nameLimit": "Keep the full name to {{value}} characters or fewer.",
     "emailLimit": "Keep the contact email to {{value}} characters or fewer.",
@@ -1632,7 +1630,7 @@
     "answer": "Answer",
     "filterThreats": "Filter threats",
     "rating": "Rating",
-    "export": "Export CSV",
+    "export": "Download CSV",
     "clear": "Clear filter",
     "noSafeguards": "No safeguards match.",
     "noThreats": "No threats match.",
@@ -2194,6 +2192,19 @@
           "description": "Malicious software installed from a download or attachment spies on or steals data."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{value}} of {{total}} safeguards has no answer.",
+      "safeguardsOpen_other": "{{value}} of {{total}} safeguards have no answer.",
+      "safeguardsDone": "Every safeguard is answered.",
+      "gaps_one": "{{value}} safeguard is partly or not implemented.",
+      "gaps_other": "{{value}} safeguards are partly or not implemented.",
+      "threatsOpen_one": "{{value}} of {{total}} threats is not rated.",
+      "threatsOpen_other": "{{value}} of {{total}} threats are not rated.",
+      "threatsDone": "Every threat is rated.",
+      "highRisks_one": "{{value}} threat is rated as a high risk.",
+      "highRisks_other": "{{value}} threats are rated as high risks.",
+      "noHighRisks": "No rated threat is a high risk."
     }
   },
   "questionnaires": {
@@ -2263,15 +2274,15 @@
     "suggestions_one": "{{value}} answer suggested. Review it before approving.",
     "suggestions_other": "{{value}} answers suggested. Review them before approving.",
     "suggestFailed": "Could not suggest answers. Try again.",
-    "exported": "Approved answers exported as CSV.",
-    "exportFailed": "Could not export the answers.",
+    "exported": "Approved answers downloaded as CSV.",
+    "exportFailed": "Could not download the answers.",
     "completed": "Questionnaire completed. Its answers can no longer change.",
     "completeFailed": "Could not complete the questionnaire. Try again.",
     "question": "Question",
     "complete": "Complete",
     "approveAll": "Approve every answer first.",
     "suggest": "Suggest answers",
-    "export": "Export CSV",
+    "export": "Download CSV",
     "approveOne": "Approve an answer first.",
     "refreshFailed": "Could not refresh this questionnaire.",
     "sender": "Sent by",
@@ -2281,7 +2292,7 @@
     "savedAndAdded": "Answer saved and added to the library.",
     "saved": "Answer saved.",
     "confirm": "Complete this questionnaire?",
-    "confirmHint": "Its answers are fixed as sent and can no longer change. You can still export them.",
+    "confirmHint": "Its answers are fixed as sent and can no longer change. You can still download them.",
     "questions": "Questions",
     "toReview": "To review",
     "unanswered": "Unanswered",
@@ -2322,7 +2333,7 @@
     "findHint": "Words from the question or the answer",
     "libraryAnswers": "Library answers",
     "noResults": "No library answer has these words.",
-    "approvedHint": "Reviewed and ready to send. Only approved answers are exported.",
+    "approvedHint": "Reviewed and ready to send. Only approved answers are downloaded.",
     "addToLibrary": "Add to the answer library",
     "addHint": "Later questionnaires that ask the same get this answer suggested.",
     "writeQuestion": "Write the question.",
@@ -2483,7 +2494,7 @@
     "commentColumn": "Comment column",
     "commentColumnHint": "If the answer column is a dropdown, the choice goes there and your text goes here.",
     "noCommentColumn": "No comment column",
-    "answersAsCsv": "Answers will export as CSV",
+    "answersAsCsv": "Answers will download as CSV",
     "choice": "Choice for the file",
     "choiceHint": "The customer's file gives choices for this question. Yours goes into it when the answer is approved.",
     "chooseChoice": "Choose an option",
@@ -2525,9 +2536,19 @@
     "downloadFile": "Download answered file",
     "fileFilled": "Every answer is in the file.",
     "filePartlyFilled": "{{written}} of {{total}} answers are complete in the file. The CSV has every approved answer.",
-    "fillFailed": "Could not fill in the customer's file. Export the answers as CSV instead.",
+    "fillFailed": "Could not fill in the customer's file. Download the answers as CSV instead.",
     "originalFile": "Customer's file",
     "messageFile": "Please find our answers in the attached copy of your file.",
-    "messageBoth": "Please find our answers in the attached copy of your file. The CSV file has every answer in full, including those your file has no place for."
+    "messageBoth": "Please find our answers in the attached copy of your file. The CSV file has every answer in full, including those your file has no place for.",
+    "opening": {
+      "late": "The answers were due on {{date}}.",
+      "toReview_one": "{{value}} answer waits for review.",
+      "toReview_other": "{{value}} answers wait for review.",
+      "unanswered_one": "{{value}} question has no answer.",
+      "unanswered_other": "{{value}} questions have no answer.",
+      "allApproved": "Every answer is approved.",
+      "notComplete": "The questionnaire is not marked complete yet.",
+      "completedOn": "The questionnaire was completed on {{date}}."
+    }
   }
 }

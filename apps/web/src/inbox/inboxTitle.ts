@@ -60,6 +60,9 @@ export function runCheckName(item: InboxItem): string {
   return name ? testTitle(name) : inboxTitle(item);
 }
 
+/** The ISO date of a day the server wrote in English, such as 5 Jan 2027. */
+const isoDay = (day: string) => new Date(`${day} UTC`).toISOString().slice(0, "2027-01-05".length);
+
 export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): string {
   if (accessEnded) return t("inbox.accessEnded");
   if (event === "assignment" && linkPath.startsWith("/audits/questionnaires?questionnaire=")) {
@@ -71,8 +74,9 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     if (revoked) return revoked;
   }
   if (event === "engagement_access") {
-    const opens = /^You were invited to an audit that opens on (\d{4}-\d{2}-\d{2})$/.exec(title);
-    if (opens) return notice("headline.engagement_invited", { date: formatDate(opens[1]!) });
+    // Older stored lines carry the day as 2027-01-05, newer ones as 5 Jan 2027.
+    const opens = /^You were invited to an audit that opens on (?:(\d{4}-\d{2}-\d{2})|(\d+ \w+ \d{4}))$/.exec(title);
+    if (opens) return notice("headline.engagement_invited", { date: formatDate(opens[1] ?? isoDay(opens[2]!)) });
   }
   if (event === "check_failed") {
     const match = PROVIDER_FAILED.exec(title);
@@ -116,7 +120,11 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
   }
   if (event === "trust_center_proof_expiring" || event === "trust_center_proof_expired") {
     const match = /^Trust Center proof (?:was )?valid until (\d+ \w+ \d{4}): (.+)\. (?:After that day|Your Trust Center now) /.exec(title);
-    if (match) return notice(`headline.${event}`, { title: match[2], date: formatDate(new Date(`${match[1]} UTC`).toISOString()) });
+    if (match) return notice(`headline.${event}`, { title: match[2], date: formatDate(isoDay(match[1]!)) });
+  }
+  if (event === "backup_overdue") {
+    const match = /^No nightly backup has finished since (\d+ \w+ \d{4})$/.exec(title);
+    if (match) return notice("headline.backup_overdue", { date: formatDate(isoDay(match[1]!)) });
   }
   if (event === "work_digest") {
     const match = /^(\d+) items? due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);
