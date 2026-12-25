@@ -37,7 +37,7 @@ Never grant `vso.tokenadministration`, write scopes, `Project Collection Adminis
 
 | Permission or scope | Access | Used by |
 | --- | --- | --- |
-| `vso.code` | Read-only | Repositories, completed pull requests and labels, and branch policy configurations (`ado-merged-pr-approved`, `ado-min-reviewers-policy`, `ado-creator-vote-not-counted`, `ado-in-scope-repositories-covered`) |
+| `vso.code` | Read-only | Repositories, whether the production branch exists, completed pull requests and labels, and branch policy configurations (`ado-merged-pr-approved`, `ado-min-reviewers-policy`, `ado-creator-vote-not-counted`, `ado-in-scope-repositories-covered`) |
 | `vso.project` | Read-only | Well-formed organisation projects and project visibility (`ado-public-projects-approved`, `ado-in-scope-repositories-covered`) |
 | `vso.graph` | Read-only | Groups, nested Project Collection Administrators membership expansion (including `aadsp.` service principals via `/_apis/graph/serviceprincipals/{descriptor}`), and user descriptors (`ado-collection-admins-approved`, `ado-users-linked-to-current-people`) |
 | `vso.memberentitlementmanagement` | Read-only | User entitlements from `/_apis/userentitlements`, access levels, and account identifiers for HR roster linking (`ado-users-linked-to-current-people`; excludes Microsoft Entra service principal entitlements under `/_apis/serviceprincipalentitlements`, while PCA service principals are checked by `ado-collection-admins-approved`) |

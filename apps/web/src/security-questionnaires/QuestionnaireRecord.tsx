@@ -55,20 +55,10 @@ function inTab(question: SecurityQuestion, tab: QuestionTab): boolean {
   return question.state === "suggested" || question.state === "drafted";
 }
 
-function emptyTab(tab: QuestionTab, open: boolean): { title: string; description: string } {
-  if (tab === "to_review") {
-    return {
-      title: translate("questionnaires.nothingToReview"),
-      description: translate("questionnaires.reviewHint"),
-    };
-  }
-  if (tab === "unanswered") {
-    return {
-      title: translate("questionnaires.allAnswered"),
-      description: open ? translate("questionnaires.allAnsweredHint") : translate("questionnaires.allApproved"),
-    };
-  }
-  return { title: translate("questionnaires.noApproved"), description: translate("questionnaires.noApprovedHint") };
+function emptyTab(tab: QuestionTab): string {
+  if (tab === "to_review") return translate("questionnaires.nothingToReview");
+  if (tab === "unanswered") return translate("questionnaires.allAnswered");
+  return translate("questionnaires.noApproved");
 }
 
 /** Whether the customer's file takes only the choice of an answer, as it has no place for the text beside it. */
@@ -564,7 +554,7 @@ export default function QuestionnaireRecord({
           </Actions>
         )}
         {shown.length === 0 ? (
-          <EmptyState isCompact headingLevel={2} title={emptyTab(tab, open).title} description={emptyTab(tab, open).description} />
+          <EmptyState isCompact headingLevel={2} title={emptyTab(tab)} />
         ) : (
           <RegisterTable
             kind="records"

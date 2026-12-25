@@ -228,7 +228,6 @@ export default function IntuneConnection({ access }: {
         provider="intune"
         setup={{
           access,
-          consequence: t("providers.intune.diskEncryptionAntiMalwareCompliancePolicyAndMicrosoft"),
           permissions: (
             <IntuneAccessRegion
               permissions={connection.permissions}
@@ -322,7 +321,6 @@ export default function IntuneConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.common.scheduledRunsReadTheTenantAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />

@@ -288,7 +288,6 @@ function ReassignSystemTaskOwnerDialogBody({
         access={access}
         role="operator" {...TASK_OWNER}
         label={t("dsr.assignee")}
-        labelTooltip={t("dsr.chooseOperator")}
         value={ownerMemberId}
         onChange={(value) => {
           setOwnerMemberId(value);

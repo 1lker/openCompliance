@@ -36,7 +36,7 @@ pub(crate) use close::close;
 pub(crate) use fix::{fix, fix_document_owner, send_back, verify};
 pub(crate) use open::open;
 pub(crate) use open::tell_owner;
-pub(crate) use queries::{due_date_defaults, list, read};
+pub(crate) use queries::{due_date_defaults, list, read, takes_task};
 pub(crate) use types::{Error, Filter, Opening};
 
 #[derive(Deserialize, Serialize, ToSchema)]

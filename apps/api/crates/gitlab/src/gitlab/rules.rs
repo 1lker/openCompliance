@@ -114,7 +114,7 @@ pub const CATALOG: [CatalogRule; 4] = [
             checks: "Every merge request merged to the production branch during the window: author, approvers, server-side diff version push times and head commit SHAs, system activity notes, merged head SHA, merge user, labels, approval rule overrides, and recorded retrospective approvals for emergency changes.",
             passes_when: "Every merged merge request has at least one active independent pre-merge approval on the merged head commit with no bypassed or overwritten required approvals, or is an emergency change with an independent retrospective approval recorded within the configured window. A workspace member records that approval and names the approver, whose GitLab account must have access to the project and must not be the author.",
             fails_when: "A merged merge request has only self-approval, stale approval from before a later push or older commit, post-merge approval, dismissed or reset approvals, bypassed or overwritten required approvals, or an emergency change past its retrospective-approval deadline without a recorded independent retrospective approval.",
-            insufficient_when: "The project is unreachable, the production or default branch is unset, any merge request listing or sub-endpoint read failed, head commit timing or retrospective approver independence cannot be verified, an emergency change is still inside its retrospective-approval window without independent retrospective approval, or a needed emergency setting is unset.",
+            insufficient_when: "The project is unreachable, the production or default branch is unset, the production branch does not exist, any merge request listing or sub-endpoint read failed, head commit timing or retrospective approver independence cannot be verified, an emergency change is still inside its retrospective-approval window without independent retrospective approval, or a needed emergency setting is unset.",
             ..RuleVersion::BASE
         }],
     },
@@ -258,6 +258,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::Authentication
         | SourceError::ScopeDenied
         | SourceError::ProjectUnreachable => CoverageReason::MissingPermission,
+        SourceError::BranchNotFound => CoverageReason::NotStated,
         SourceError::PlanUnavailable => CoverageReason::OutOfLicence,
         SourceError::RateLimited => CoverageReason::RateLimit,
         SourceError::PaginationGap => CoverageReason::PaginationGap,
@@ -271,7 +272,8 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
 /// Separate from every check outcome.
 /// - Refused or unreadable credentials record `HealthState::Revoked` with `reason: None` per
 ///   `connector_inventory.rs:243-244`.
-/// - Free-tier `PlanUnavailable` does not degrade connection health.
+/// - Free-tier `PlanUnavailable` and a production branch that does not exist do not degrade
+///   connection health.
 /// - An active token expiry warning records `HealthState::Degraded` with `reason: None` so
 ///   Connector Inventory and My work surface it without changing check outcomes.
 pub(crate) fn health_change(error: Option<SourceError>, has_expiry_warning: bool) -> HealthChange {
@@ -280,7 +282,7 @@ pub(crate) fn health_change(error: Option<SourceError>, has_expiry_warning: bool
             state: HealthState::Revoked,
             reason: None,
         },
-        Some(SourceError::PlanUnavailable) | None => {
+        Some(SourceError::PlanUnavailable | SourceError::BranchNotFound) | None => {
             if has_expiry_warning {
                 HealthChange {
                     state: HealthState::Degraded,

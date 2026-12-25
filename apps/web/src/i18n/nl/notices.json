@@ -35,11 +35,12 @@
     "trust_center_proof_expired": "{{title}} was geldig tot en met {{date}}",
     "requested_task_finished": "De taak waar je om vroeg is afgerond: {{title}}",
     "returned_for_changes": "{{title}} is naar je teruggestuurd voor wijzigingen",
+    "returned_unassigned": "{{title}} is teruggestuurd en moet opnieuw worden toegewezen",
     "retest_ready": "De oplossing is geverifieerd, je kunt opnieuw testen: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Daarna toont je Trust Center alleen de naam van het normenkader.",
-    "trust_center_proof_expired": "Je Trust Center toont nu alleen de naam van het normenkader.",
+    "trust_center_proof_expiring": "Daarna toont je Trust Center dit normenkader alleen met de naam, zonder status.",
+    "trust_center_proof_expired": "Je Trust Center toont dit normenkader nu alleen met de naam, zonder status.",
     "backup_overdue": "Op de server laat ‘docker compose logs backup’ zien waarom."
   },
   "mention": {

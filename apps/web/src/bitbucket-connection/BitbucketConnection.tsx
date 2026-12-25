@@ -322,7 +322,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
     return (
       <ConnectorScreen
         provider="bitbucket"
-        setup={{ access, consequence: t("providers.bitbucket.bitbucketCloudChecksCannotRunUntilAnAdministrator") }}
+        setup={{ access }}
       />
     );
   }
@@ -416,7 +416,6 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
           intervalHours={intervalHours}
           busy={scheduleMutation.isPending}
           error={scheduleError}
-          subtitle={t("providers.bitbucket.scheduledRunsCollectBitbucketCloudWorkspaceAndRepository")}
           onSave={handleSaveSchedule}
           onClose={() => setEditingSchedule(false)}
         />
@@ -426,7 +425,7 @@ export default function BitbucketConnection({ access }: { access: WorkspaceAcces
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.bitbucket.disconnectBitbucketCloud")}
-          description={t("providers.bitbucket.theStoredAPITokenIsWipedAndScheduled")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnectMutation.isPending}

@@ -274,7 +274,6 @@ export default function CrowdStrikeFalconConnection({ access }: {
       connected: t("providers.crowdstrikeFalcon.crowdstrikeFalconIsConnectedAgain"),
       reconnectFailed: t("providers.crowdstrikeFalcon.crowdstrikeFalconCouldNotBeReconnectedTryAgain"),
       menu: t("providers.crowdstrikeFalcon.crowdstrikeFalconConnectionActions"),
-      subtitle: t("providers.crowdstrikeFalcon.scheduledRunsReadCrowdStrikeFalconAtThisInterval"),
       confirm: t("providers.crowdstrikeFalcon.disconnectCrowdStrikeFalcon"),
       hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery2"),
       runAgain: t("providers.common.runAgain"),
@@ -316,7 +315,6 @@ export default function CrowdStrikeFalconConnection({ access }: {
         provider="crowdstrike_falcon"
         setup={{
           access,
-          consequence: t("providers.crowdstrikeFalcon.crowdstrikeFalconChecksCannotRunUntilAnAdministrator"),
           permissions: (
             <CrowdStrikeFalconAccessRegion
               scopes={connection.scopes}

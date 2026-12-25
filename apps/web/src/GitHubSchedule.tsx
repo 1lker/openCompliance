@@ -551,7 +551,6 @@ export function githubScheduleActions({ summary, enabled, changesSchedule, busy,
 
 /** The schedule's interval form on the GitHub page: the shared connector `ScheduleDialog`. */
 export function GitHubScheduleDialog({ state }: { state: GitHubScheduleState }) {
-  const { t } = useTranslation("evidence-connectors");
   const { summary, editing, busy, error, run, closeEditor } = state;
   return (
     <OverlayPresence value={summary?.configured && editing ? summary : null}>
@@ -561,7 +560,6 @@ export function GitHubScheduleDialog({ state }: { state: GitHubScheduleState }) 
           intervalHours={activeSummary.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
           busy={busy === "save"}
           error={error}
-          subtitle={t("connectors.githubSchedule.scheduleHint")}
           onSave={(hours) => void run("save", hours)}
           onClose={closeEditor}
         />

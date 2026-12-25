@@ -396,7 +396,7 @@ export function NonconformityFormDrawer({
       error={error || undefined}
     >
       {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
-      <FormSection title={t("basics")} description={existing || seed?.sourceLabel ? undefined : t("recordTheIssueContainmentRootCauseAnd")}>
+      <FormSection title={t("basics")}>
         {!existing && (
           <Selector
             label={t("source")}
@@ -470,7 +470,7 @@ export function NonconformityFormDrawer({
               access={access}
               role="operator" {...TASK_OWNER}
               label={t("owner")} status={missingStatus("owner")}
-              labelTooltip={t("carriesOutTheCorrectiveActionAnotherMember")}
+              labelTooltip={t("anotherMemberMustReviewEffectiveness")}
               value={ownerMemberId}
               onChange={setOwnerMemberId}
               knownPeople={knownPeople}
@@ -536,7 +536,6 @@ export function NonconformityFormDrawer({
         />
         <TextArea
           label={t("rootCauseAnalysis")}
-          labelTooltip={t("whyTheIssueHappenedNotJustThe")}
           value={rootCause}
           onChange={setRootCause}
           rows={3}
@@ -704,7 +703,6 @@ export function EffectivenessReviewDrawer({
       </RadioList>
       <TextArea
         label={t("effectivenessReviewNotes")} status={missingStatus("notes")}
-        labelTooltip={t("stateTheObjectiveEvidenceExaminedToVerify")}
         value={notes}
         onChange={setNotes}
         rows={4}

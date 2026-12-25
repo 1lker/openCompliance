@@ -127,6 +127,8 @@ pub enum SourceError {
     WorkspaceAdminRequired,
     /// HTTP 404: workspace, repository, or pull request was not found.
     NotFound,
+    /// The repository has no branch of the name set as its production branch.
+    BranchNotFound,
     /// HTTP 429: Bitbucket Cloud one-hour rolling rate limit reached.
     RateLimited,
     /// A later page of a paginated listing failed after earlier pages were read.
@@ -147,6 +149,7 @@ impl SourceError {
             }
             Self::RateLimited => CoverageReason::RateLimit,
             Self::PaginationGap => CoverageReason::PaginationGap,
+            Self::BranchNotFound => CoverageReason::NotStated,
             Self::NotFound | Self::Unavailable | Self::InvalidResponse | Self::ResponseTooLarge => {
                 CoverageReason::SourceUnavailable
             }
@@ -1238,6 +1241,24 @@ impl BitbucketClient {
                 deadline,
             )
             .await;
+        // Bitbucket answers a misspelled branch with an empty list too.
+        let mut failure = listing.failure;
+        if listing.items.is_empty()
+            && failure.is_none()
+            && let Some(branch) = destination_branch
+        {
+            failure = self
+                .require_branch(
+                    token,
+                    account_email,
+                    bb_workspace,
+                    repo_slug,
+                    branch.trim(),
+                    deadline,
+                )
+                .await
+                .err();
+        }
         let items = listing
             .items
             .into_iter()
@@ -1263,10 +1284,53 @@ impl BitbucketClient {
                 updated_on: pr.updated_on,
             })
             .collect();
-        Listing {
-            items,
-            failure: listing.failure,
+        Listing { items, failure }
+    }
+
+    /// Fails unless the repository has the branch
+    /// (`GET /2.0/repositories/{workspace}/{repo_slug}/refs/branches`).
+    /// Scope: `read:repository:bitbucket`.
+    /// Source: <https://dac-static.atlassian.com/cloud/bitbucket/swagger.v3.json>
+    async fn require_branch(
+        &self,
+        token: &ApiToken,
+        account_email: Option<&str>,
+        bb_workspace: &str,
+        repo_slug: &str,
+        branch: &str,
+        deadline: Instant,
+    ) -> Result<(), CallFailure> {
+        if branch.contains(['"', '\\']) || !valid_branch_name(branch) {
+            return Err(CallFailure::of(SourceError::BranchNotFound));
         }
+        let url = self.endpoint(
+            &["repositories", bb_workspace, repo_slug, "refs", "branches"],
+            &[
+                ("pagelen", PAGELEN_MAX),
+                ("q", &format!("name=\"{branch}\"")),
+            ],
+        )?;
+        let listing = self
+            .list_paginated::<RawBranchRef>(
+                url,
+                token,
+                account_email,
+                SCOPE_REPOSITORY_READ,
+                false,
+                false,
+                deadline,
+            )
+            .await;
+        if listing
+            .items
+            .iter()
+            .any(|found| found.name.as_deref() == Some(branch))
+        {
+            return Ok(());
+        }
+        Err(listing
+            .failure
+            .unwrap_or_else(|| CallFailure::of(SourceError::BranchNotFound)))
     }
 
     /// Reads pull request detail including participants

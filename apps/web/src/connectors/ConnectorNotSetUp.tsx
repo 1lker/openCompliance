@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { setupGuide } from "../connector-coverage/display";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { ContentStack, FoldedRows } from "../ui/layout";
 import { PendingBox, SetupSkeletonBody } from "../ui/states/PageSkeleton";
@@ -19,13 +18,11 @@ export function ConnectorNotSetUp({
   provider,
   labelledBy,
   access,
-  consequence,
   permissions,
 }: {
   provider: ConnectorProvider;
   labelledBy?: string;
   access: WorkspaceAccess | undefined;
-  consequence: string;
   permissions?: ReactNode;
 }) {
   const { t } = useTranslation("evidence-connectors");
@@ -43,7 +40,7 @@ export function ConnectorNotSetUp({
     <>
       {isOperator ? (
         <ContentStack role="group" aria-label={providerDisplay[provider].label}>
-          <ConnectorSetupSteps provider={provider} consequence={consequence} />
+          <ConnectorSetupSteps provider={provider} />
           <ConnectorConnect provider={provider} access={access} />
           <FoldedRows label={t("connectors.setItUpOnTheServerInstead")}>
             <ConnectorTurnOnSteps provider={provider} access={access} />
@@ -54,9 +51,7 @@ export function ConnectorNotSetUp({
           capability={providerDisplay[provider].label}
           labelledBy={labelledBy}
           access={access}
-          consequence={consequence}
-          setupGuide={setupGuide(provider)}
-          guideAdvice={t("connectors.adminConnect")}
+          consequence={t("connectors.nothingIsReadUntilConnected", { name: providerDisplay[provider].label })}
         />
       )}
       {permissions && (
