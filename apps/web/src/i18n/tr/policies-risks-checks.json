@@ -2263,7 +2263,8 @@
       "notNamed_other": "Başarısız olan {{value}} kaynak daha var ve istisnada adı geçmiyor, bu yüzden sonucun tamamı kabul edilmiyor.",
       "other": "Başka bir istisna başarısız sonucu {{date}} tarihine kadar kabul ediyor.",
       "onlyNamed": "Diğer başarısızlıklar yine sayılır.",
-      "passedEnds": "Test daha sonra başarılı oldu, bundan sonraki bir başarısızlık kapsam dışında."
+      "passedEnds": "Test daha sonra başarılı oldu, bundan sonraki bir başarısızlık kapsam dışında.",
+      "runIncomplete": "Çalıştırma her şeyi okuyamadı, bu yüzden istisna sonucun tamamını kabul etmiyor."
     }
   },
   "status": {

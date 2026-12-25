@@ -153463,6 +153463,7 @@
           "earlierNextBefore",
           "coveredBy",
           "failingResources",
+          "namesEveryFailure",
           "partlyAccepted",
           "laterPass",
           "retestAvailable"
@@ -153549,6 +153550,13 @@
             ],
             "format": "int32",
             "description": "The maximum exception length in calendar months that `latestExpiresAt` comes from; set\nwith it."
+          },
+          "namesEveryFailure": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether what `exception` names covers everything this run failed on. False when a failing\nresource is not named, and also when the run did not read everything, because named\nresources never accept incomplete evidence. Null without an exception."
           },
           "partlyAccepted": {
             "oneOf": [

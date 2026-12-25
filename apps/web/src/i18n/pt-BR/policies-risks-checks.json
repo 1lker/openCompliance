@@ -2363,7 +2363,8 @@
       "notNamed_other": "{{value}} outros recursos que falharam não foram indicados, então ela não aceita o resultado inteiro.",
       "other": "Outra exceção aceita o resultado reprovado até {{date}}.",
       "onlyNamed": "Qualquer outra falha ainda conta.",
-      "passedEnds": "O teste passou depois, e uma falha posterior não está coberta."
+      "passedEnds": "O teste passou depois, e uma falha posterior não está coberta.",
+      "runIncomplete": "A execução não leu tudo, então a exceção não aceita o resultado inteiro."
     }
   },
   "status": {
