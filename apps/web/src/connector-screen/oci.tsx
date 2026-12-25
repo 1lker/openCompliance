@@ -30,7 +30,6 @@ export const ociScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.ociReads"); },
     get refusedAdvice() { return translate("connections.ociRefused"); },
   },
-  get consequence() { return translate("connections.ociRequired"); },
   runResult: (run, ruleId) => {
     const assessment = run.assessments.find((item) => item.ruleId === ruleId);
     return assessment ? { ...assessment, summary: null } : null;

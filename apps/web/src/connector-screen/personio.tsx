@@ -118,7 +118,6 @@ export const personioScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.personioAccess"); },
     get refusedAdvice() { return translate("connections.personioRefused"); },
   },
-  get consequence() { return translate("connections.personioRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

@@ -130,7 +130,6 @@ export const hibobScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.hibobAccess"); },
     get refusedAdvice() { return translate("connections.hibobRefused"); },
   },
-  get consequence() { return translate("connections.hibobRequired"); },
   runResult: (run, ruleId) => {
     if (ruleId !== RULE_ID) return null;
     const { assessment } = run;

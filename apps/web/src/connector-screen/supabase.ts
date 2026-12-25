@@ -26,7 +26,6 @@ export const supabaseScreen = tokenChecksScreen<components["schemas"]["SupabaseC
   accountLabel: "common.organization",
   accessDescription: "supabase.theReadOnlyScopedPersonalAccessTokenPermissions",
   refusedAdvice: "supabase.checksThatNeedItRecordInsufficientEvidenceUntil",
-  consequence: "supabase.supabaseSecurityChecksCannotRunUntilAnAdministrator",
   tokenUnreadable: ["supabase.theScopedPersonalAccessTokenCouldNotBe", "supabase.nothingWasReadCheckThatOPENCOMPLIANCESUPABASE"],
   tokenRefused: ["supabase.supabaseRefusedTheScopedPersonalAccessToken", "supabase.nothingWasReadTheTokenMayHaveExpired2"],
   secretSetting: "OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE",

@@ -20,7 +20,6 @@ export const cloudflareScreen = tokenChecksScreen<components["schemas"]["Cloudfl
   accountLabel: "common.account",
   accessDescription: "cloudflare.theReadOnlyPermissionsTheAccountAPIToken",
   refusedAdvice: "cloudflare.checksThatNeedItRecordInsufficientEvidenceUntil",
-  consequence: "cloudflare.cloudflareSecurityChecksCannotRunUntilAnAdministrator",
   tokenUnreadable: ["cloudflare.theAccountAPITokenCouldNotBeRead", "cloudflare.nothingWasReadCheckThatOPENCOMPLIANCECLOUDFLARE"],
   tokenRefused: ["cloudflare.cloudflareRefusedTheAccountAPIToken", "cloudflare.nothingWasReadTheTokenMayHaveExpired2"],
   secretSetting: "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE",
