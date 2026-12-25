@@ -14,7 +14,7 @@ on:
   push:
     branches: [main]
     tags: ["v*.*.*"]
-    # Nothing here goes into the image. GitHub does not apply path filters to tags, so a release
+    # Nothing here goes into the image but the changelog, which a release copies in again. GitHub does not apply path filters to tags, so a release
     # always builds.
     paths-ignore:
       - "website/**"
@@ -190,6 +190,7 @@ jobs:
         if: github.ref_type == 'tag'
         with:
           persist-credentials: false
+          # The files at the root come too, the changelog among them.
           sparse-checkout: |
             scripts
             deploy/docker/release
@@ -224,7 +225,8 @@ jobs:
       - name: Give the image of main the name of the release
         if: needs.build.result == 'skipped'
         run: |
-          mkdir -p "$RUNNER_TEMP/digests" "$RUNNER_TEMP/empty"
+          mkdir -p "$RUNNER_TEMP/digests" "$RUNNER_TEMP/context"
+          cp CHANGELOG.md "$RUNNER_TEMP/context/"
           docker buildx build --file deploy/docker/release/Dockerfile \
             --platform linux/amd64,linux/arm64 --provenance=false \
             --build-arg "MAIN_IMAGE=$IMAGE" \
@@ -235,7 +237,7 @@ jobs:
             --label "org.opencontainers.image.base.name=$IMAGE" \
             --label "org.opencontainers.image.base.digest=$MAIN_DIGEST" \
             --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
-            --metadata-file "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/empty"
+            --metadata-file "$RUNNER_TEMP/release.json" "$RUNNER_TEMP/context"
           digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/release.json")
           touch "$RUNNER_TEMP/digests/${digest#sha256:}"
         env:

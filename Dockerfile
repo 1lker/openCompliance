@@ -73,6 +73,8 @@ RUN apt-get update \
 WORKDIR /opt/open-compliance
 COPY --from=api /workspace/target/release/open-compliance-api /usr/local/bin/
 COPY --from=web /workspace/apps/web/dist ./web
+# Full changelog in the Help menu.
+COPY CHANGELOG.md ./web/changelog.md
 COPY --from=api /workspace/licenses ./licenses
 ENV APP_BIND=0.0.0.0:3000 WEB_DIST=/opt/open-compliance/web
 # The release the server reports on /api/health, in check-deployment and in About. The image

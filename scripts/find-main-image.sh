@@ -4,8 +4,8 @@
 #
 #   GH_TOKEN=... scripts/find-main-image.sh IMAGE OWNER/REPOSITORY COMMIT
 #
-# Starts at the commit and goes back only over commits that changed nothing but the files below, none
-# of which the Dockerfile copies. An image counts only when its provenance says that the image
+# Starts at the commit and goes back only over commits that changed nothing but the files below. The
+# Dockerfile copies none of them but the changelog, which the release copies in again. An image counts only when its provenance says that the image
 # workflow built it on main, on a GitHub runner, from exactly that commit. Prints digest=sha256:... as
 # a GitHub step output, or digest= when there is no such image: the release then builds its own.
 set -euo pipefail

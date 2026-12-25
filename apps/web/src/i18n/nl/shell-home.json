@@ -2112,5 +2112,24 @@
     "miB": "{{value}} MiB"
   },
   "languageFailed": "Kan {{language}} niet laden. Laad de pagina opnieuw om het nog eens te proberen. Niet-opgeslagen wijzigingen gaan verloren.",
-  "stepDue": "Uiterlijk <date/>"
+  "stepDue": "Uiterlijk <date/>",
+  "help": {
+    "title": "Hulp",
+    "whatsNew": "Nieuw",
+    "fullChangelog": "Alle release-opmerkingen",
+    "documentation": "Documentatie",
+    "changelog": "Release-opmerkingen",
+    "running": "Actieve versie: {{version}}",
+    "unreleased": "Nog niet uitgebracht",
+    "loading": "Release-opmerkingen laden",
+    "failed": "De release-opmerkingen konden niet worden geladen",
+    "onGitHub": "Releases op GitHub",
+    "news": {
+      "policyPdf": "Beleid importeren uit pdf",
+      "allAccounts": "Alle accounts in één lijst",
+      "auditFromEarlier": "Starten vanuit eerdere audit",
+      "questionnaireFiles": "Antwoorden in het klantbestand",
+      "testTickets": "Tickets van mislukte tests"
+    }
+  }
 }

@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
+  and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
+  it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
   fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
@@ -125,8 +128,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
-- Connector pages explain less: the pages of Linear, Jira Cloud and JumpCloud say what is missing in a few words and link
-  to the test it concerns. The setup page of every connector starts with its steps, and the schedule form is one field.
+- Connector pages explain less: the pages of Linear, Jira Cloud, JumpCloud and the cloud services say what is missing
+  in a few words and link to the test it concerns. The setup page of every connector starts with its steps, and the
+  schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
 - Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
   governance record, a management review, a personal data breach assessment and a change without an implementation record.
