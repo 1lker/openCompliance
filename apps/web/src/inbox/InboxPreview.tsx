@@ -1,4 +1,5 @@
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
+import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
@@ -14,7 +15,7 @@ import { Facts, PageFailure, PaneProperties } from "../ui/layout";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { lacksViewCapability } from "../workspace-session/capabilities";
-import { inboxConnector } from "./inboxTitle";
+import { inboxConnector, inboxConsequence } from "./inboxTitle";
 import type { InboxItem } from "./transport";
 
 /** The events whose notification is about one follow-up of an audit. */
@@ -110,6 +111,8 @@ function BackupPreview() {
 export function InboxPreview({ access, item }: { access: WorkspaceAccess; item: InboxItem }) {
   if (item.accessEnded) return null;
   if (item.event === "backup_overdue") return <BackupPreview />;
+  const consequence = inboxConsequence(item);
+  if (consequence) return <Text>{consequence}</Text>;
   const provider = INVENTORY_PROVIDERS.find((known) => known === inboxConnector(item));
   if (provider && !lacksViewCapability(access, "connectors")) return <ConnectorPreview access={access} provider={provider} />;
   const thread = followUpOf(item);

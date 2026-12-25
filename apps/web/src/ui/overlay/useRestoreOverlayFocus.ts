@@ -114,9 +114,12 @@ export function focusFallbackTarget(target: HTMLElement): void {
  */
 let pageOpener: HTMLElement | null = null;
 
-/** Hands the page's control that opened a preview on to the form that took the preview's place. */
+/**
+ * Hands the page's control that opened a preview on to the form that took the preview's place. A preview that has
+ * already handed its control on calls this once more without one, which changes nothing.
+ */
 export function keepPageOpener(opener: HTMLElement | null): void {
-  if (opener?.isConnected && !opener.closest("dialog")) pageOpener = opener;
+  if (opener) pageOpener = opener.isConnected && !opener.closest("dialog") ? opener : null;
 }
 
 /**
@@ -229,6 +232,9 @@ export function useRestoreOverlayFocus(
       return;
     }
 
+    // The last overlay is closed: a later one must not find the way back to this one's control.
+    const lastPageOpener = pageOpener;
+    pageOpener = null;
     if (isOpenerReachable(opener) && active === opener) {
       if (!isElementVisible(opener)) {
         opener.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -251,7 +257,7 @@ export function useRestoreOverlayFocus(
       focusRestoredTarget(opener);
       return;
     }
-    const fallback = [fallbackRefLatest.current?.current, pageOpener].find(isOpenerReachable);
+    const fallback = [fallbackRefLatest.current?.current, lastPageOpener].find(isOpenerReachable);
     if (fallback) {
       focusRestoredTarget(fallback);
       return;
