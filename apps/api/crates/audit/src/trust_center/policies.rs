@@ -605,6 +605,10 @@ pub async fn public_download(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
+    // Counted before the logo and the pictures are read, which may take several MB.
+    if let (Some(throttle), Some(source)) = (&visitor.throttle, visitor.source) {
+        throttle.admit_public_form(source, EVERY_WORKSPACE, DOWNLOAD, DOWNLOAD_SHARE)?;
+    }
     let logo = workspace_logo::load(&mut connection, &slug)
         .await
         .map_err(errors::database_unavailable)?;
@@ -613,9 +617,6 @@ pub async fn public_download(
     // Neither waiting for a turn nor writing the file holds a database connection.
     drop(connection);
 
-    if let (Some(throttle), Some(source)) = (&visitor.throttle, visitor.source) {
-        throttle.admit_public_form(source, EVERY_WORKSPACE, DOWNLOAD, DOWNLOAD_SHARE)?;
-    }
     let turn = tokio::time::timeout(PDF_TURN_WAIT, PDF_TURNS.acquire())
         .await
         .ok()
