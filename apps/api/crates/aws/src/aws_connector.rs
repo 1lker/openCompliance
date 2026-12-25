@@ -33,7 +33,7 @@ use utoipa::ToSchema;
 use crate::{
     config::setting,
     connector_contract::{
-        CoverageReason, CoverageState, Provider, RuleIdentity,
+        CoverageReason, CoverageState, Outcome, Provider, RuleIdentity,
         health::{self, HealthChange, HealthState},
         portable::Judge,
         schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
@@ -1151,12 +1151,17 @@ async fn record_account(
             started_at,
             finished_at,
         );
+        let failed = if result.outcome() == Outcome::NotApplicable && reading.left_out.any() {
+            left_out::failed_before(connection, &config.workspace, result.collection()).await?
+        } else {
+            Vec::new()
+        };
         let check_id = store::record_leaving_out(
             connection,
             &config.workspace,
             &result,
-            &reading.left_out.recorded(rule.id),
-            &reading.left_out.held(),
+            &reading.left_out.recorded(rule.id, &failed),
+            &reading.left_out.held(&failed),
         )
         .await?;
         left_out::follow(connection, &config.workspace, &check_id).await?;

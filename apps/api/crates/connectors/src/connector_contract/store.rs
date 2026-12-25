@@ -85,6 +85,9 @@ pub struct LeftOutAsset {
     /// Whether the test judged no single resource in this run while this one was in use, so that what
     /// it found is about the service this one uses.
     pub alone: bool,
+    /// For a run that had nothing to test: what earlier runs of the test failed on that is this
+    /// resource or belongs to it, as those runs name it.
+    pub failed: Vec<String>,
 }
 
 /// Like [`record`], for a run that can leave resources out of its test. They are written before the
@@ -117,9 +120,10 @@ async fn note_unmet(
     held: &[LeftOutAsset],
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id, gone)
+        "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id, gone, failed)
          SELECT DISTINCT ON (skipped.asset_id) $1, $2, skipped.asset_id,
-                COALESCE(held.event_id, skipped.event_id), held.event_id IS NULL
+                COALESCE(held.event_id, skipped.event_id), held.event_id IS NULL,
+                COALESCE(held.failed, '[]')
          FROM connector_check_records run
          JOIN connector_check_records earlier
            ON (earlier.workspace_id, earlier.provider, earlier.rule_id, earlier.target_id)
@@ -128,7 +132,7 @@ async fn note_unmet(
            ON (skipped.workspace_id, skipped.check_id) = (earlier.workspace_id, earlier.check_id)
          JOIN assets asset
            ON (asset.workspace_id, asset.id) = (skipped.workspace_id, skipped.asset_id)
-         LEFT JOIN unnest($4::bigint[], $5::bigint[]) AS held (asset_id, event_id)
+         LEFT JOIN unnest($4::bigint[], $5::bigint[], $6::jsonb[]) AS held (asset_id, event_id, failed)
            ON held.asset_id = skipped.asset_id
          CROSS JOIN LATERAL (
              SELECT COALESCE(bool_or(NOT listing.complete), false) AS failed,
@@ -152,6 +156,7 @@ async fn note_unmet(
     .bind(started_at)
     .bind(held.iter().map(|asset| asset.asset_id).collect::<Vec<_>>())
     .bind(held.iter().map(|asset| asset.event_id).collect::<Vec<_>>())
+    .bind(held.iter().map(|asset| Json(&asset.failed)).collect::<Vec<_>>())
     .execute(connection)
     .await?;
     Ok(())
@@ -203,8 +208,8 @@ async fn write(
         insert(&mut write, workspace, &check_id, collection, &document).await?;
         if let Some((left_out, held)) = left_out {
             sqlx::query(
-                "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id, parts, alone)
-                 SELECT $1, $2, * FROM unnest($3::bigint[], $4::bigint[], $5::jsonb[], $6::bool[])",
+                "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id, parts, alone, failed)
+                 SELECT $1, $2, * FROM unnest($3::bigint[], $4::bigint[], $5::jsonb[], $6::bool[], $7::jsonb[])",
             )
             .bind(workspace)
             .bind(&check_id)
@@ -212,6 +217,7 @@ async fn write(
             .bind(left_out.iter().map(|asset| asset.event_id).collect::<Vec<_>>())
             .bind(left_out.iter().map(|asset| Json(&asset.parts)).collect::<Vec<_>>())
             .bind(left_out.iter().map(|asset| asset.alone).collect::<Vec<_>>())
+            .bind(left_out.iter().map(|asset| Json(&asset.failed)).collect::<Vec<_>>())
             .execute(&mut *write)
             .await?;
             note_unmet(

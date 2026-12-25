@@ -592,7 +592,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(connector_check_left_out, Export(Workspace),
         Export(Portable) => [workspace_id, check_id, asset_id, event_id, gone, alone],
-        Export(Project) => [parts],
+        Export(Project) => [parts, failed],
     ),
     table!(connector_check_records, Export(Workspace),
         Export(Portable) => [workspace_id, check_id, provider, rule_id, rule_version, target_id,

@@ -128,10 +128,20 @@ pub(crate) async fn read<S: Source>(source: &S, regions: &[String], deadline: In
             .collect();
         let tested_instances = instances.clone().map(|mut listed| {
             listed.retain(|instance| {
-                !instance
+                let Some(cluster) = instance
                     .cluster
                     .as_ref()
-                    .is_some_and(|cluster| skipped.contains(cluster))
+                    .filter(|cluster| skipped.contains(cluster))
+                else {
+                    return true;
+                };
+                left_out.belongs(
+                    &[rules::RDS_ENCRYPTED, rules::RDS_BACKUPS],
+                    (CLUSTERS, region),
+                    cluster,
+                    &format!("rds/{region}/{}", instance_name(instance)),
+                );
+                false
             });
             listed
         });
@@ -295,6 +305,10 @@ fn named(kind: &str, id: &str, engine: Option<&str>) -> String {
     format!("{kind} {id} ({engine})")
 }
 
+fn instance_name(instance: &DbInstance) -> String {
+    named("DB instance", &instance.id, instance.engine.as_deref())
+}
+
 /// Whether RDS says a resource is encrypted at rest. `StorageEncryptionType` is read first:
 /// a resource encrypted with an AWS owned key reports `StorageEncrypted` false and
 /// `StorageEncryptionType` sse-rds, and its data at rest is still encrypted. Without the type,
@@ -376,7 +390,7 @@ enum Judged<'a> {
 /// and its own field is never read in its place. Any other instance, or one with no cluster
 /// identifier, an empty one included, is judged by its own.
 fn judged<'a>(instance: &'a DbInstance, clusters: &'a Read<Vec<DbResource>>) -> Judged<'a> {
-    let name = named("DB instance", &instance.id, instance.engine.as_deref());
+    let name = instance_name(instance);
     let Some(cluster) = cluster_of(instance) else {
         return Judged::Own(name, &instance.at_rest);
     };
@@ -490,8 +504,7 @@ pub(crate) fn instances_not_public(reads: &Reads) -> Evaluation {
     for region in &reads.0 {
         let mut findings = Findings::in_region(&region.region);
         let instances = findings.listed(INSTANCES_CALL, &region.instances);
-        let describe =
-            |instance: &DbInstance| named("DB instance", &instance.id, instance.engine.as_deref());
+        let describe = instance_name;
         let public: Vec<String> = instances
             .iter()
             .filter(|instance| instance.publicly_accessible == Some(true))
@@ -597,7 +610,7 @@ pub(crate) fn backups_enabled(reads: &Reads, settings: &Settings) -> Evaluation 
         let mut unplaced = Vec::new();
         let mut databases = Vec::new();
         for instance in &instances {
-            let name = named("DB instance", &instance.id, instance.engine.as_deref());
+            let name = instance_name(instance);
             if let Some(cluster) = instance.cluster.as_deref() {
                 // A cluster listing that failed is already a gap.
                 if region.clusters.is_ok() && !clusters.iter().any(|found| found.id == cluster) {

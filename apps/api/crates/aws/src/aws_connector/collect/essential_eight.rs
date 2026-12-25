@@ -398,6 +398,14 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
             Ok(items) => {
                 let left_out = source.left_out();
                 // A server's ID is unique across accounts and Regions.
+                for finding in &items {
+                    left_out.belongs(
+                        &[rules::INSPECTOR_VULNERABILITY_SLA],
+                        (left_out::SERVERS, region),
+                        finding.resource_id.as_deref().unwrap_or_default(),
+                        &format!("inspector-finding/{region}/{}", finding.id),
+                    );
+                }
                 let items = left_out.keep(
                     &[rules::INSPECTOR_VULNERABILITY_SLA],
                     (left_out::SERVERS, region),

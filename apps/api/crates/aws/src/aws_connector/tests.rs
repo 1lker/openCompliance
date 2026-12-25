@@ -2363,7 +2363,7 @@ async fn a_server_a_function_and_a_cluster_left_out() {
     }
     // The volume is noted too: it may have failed on another server before.
     assert_eq!(
-        fake.left_out.recorded(rules::VOLUMES_ENCRYPTED.id)[0].parts,
+        fake.left_out.recorded(rules::VOLUMES_ENCRYPTED.id, &[])[0].parts,
         [format!("ebs-volume/{EU}/vol-0trial")]
     );
 
@@ -2510,7 +2510,7 @@ async fn a_server_a_function_and_a_cluster_left_out() {
             }
             let service = evaluated_in(&fake, rule, &here).await;
             assert_eq!(service.outcome, outcome, "{}", rule.id);
-            let recorded = fake.left_out.recorded(rule.id);
+            let recorded = fake.left_out.recorded(rule.id, &[]);
             assert!(!recorded.is_empty(), "{}", rule.id);
             assert!(
                 recorded.iter().all(|asset| asset.alone == alone),
@@ -2542,7 +2542,7 @@ async fn a_server_a_function_and_a_cluster_left_out() {
     let rule = rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE;
     let idle = evaluated_in(&fake, rule, &here).await;
     assert_eq!(idle.outcome, Outcome::NotApplicable, "{}", details(&idle));
-    assert!(!fake.left_out.recorded(rule.id)[0].alone);
+    assert!(!fake.left_out.recorded(rule.id, &[])[0].alone);
     let trial = fake.left_out.of(rules::SSM_OS_VERSION_AND_EOL.id)[0].clone();
     fake.managed_instances.clear();
     fake.managed_instances.insert(key(), page(Vec::new()));
@@ -4276,27 +4276,30 @@ mod lease {
             if status == "not_applicable" {
                 // One that left out no more than the failed run ends a failure of the service only,
                 // where that run judged no single resource and this one judged the service again.
-                for (alone, judged, over) in [
-                    (false, true, false),
-                    (true, false, false),
-                    (true, true, true),
+                // One that left out more, but not what failed, doesn't end the failure either.
+                for (known, alone, judged, over) in [
+                    (false, false, true, false),
+                    (true, false, true, false),
+                    (true, true, false, false),
+                    (true, true, true, true),
                 ] {
                     let mut same = pool.begin().await.unwrap();
                     sqlx::query(
                         "INSERT INTO connector_check_left_out
                              (workspace_id, check_id, asset_id, event_id, alone)
                          SELECT $1, $2, asset_id, event_id, $4 FROM connector_check_left_out
-                         WHERE (workspace_id, check_id) = ($1, $3)",
+                         WHERE (workspace_id, check_id) = ($1, $3) AND $5",
                     )
                     .bind(workspace)
                     .bind(&failure.0)
                     .bind(&run.0)
                     .bind(alone)
+                    .bind(known)
                     .execute(&mut *same)
                     .await
                     .unwrap();
                     sqlx::query(
-                        "UPDATE connector_check_left_out SET alone = $3
+                        "UPDATE connector_check_left_out SET alone = $3, failed = '[]'
                          WHERE (workspace_id, check_id) = ($1, $2)",
                     )
                     .bind(workspace)

@@ -9,6 +9,11 @@ ALTER TABLE connector_check_left_out ADD COLUMN parts jsonb NOT NULL DEFAULT '[]
 -- such as monitoring that is off while only left-out servers run. A stopped server is not in use.
 ALTER TABLE connector_check_left_out ADD COLUMN alone boolean NOT NULL DEFAULT false;
 
+-- For a run that had nothing to test: what earlier runs of the test failed on, as their records name
+-- it, that is this resource or belongs to it, such as its volume. It left those out.
+ALTER TABLE connector_check_left_out ADD COLUMN failed jsonb NOT NULL DEFAULT '[]'
+    CHECK (jsonb_typeof(failed) = 'array');
+
 -- As in 0669, and a run that left out a part which the run `earlier` did not leave out left out more.
 CREATE OR REPLACE FUNCTION connector_check_leaves_out_more(p_workspace text, p_later text, p_earlier text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
@@ -23,13 +28,21 @@ RETURNS boolean LANGUAGE sql STABLE AS $$
                 AND earlier.parts @> later.parts))
 $$;
 
--- Whether a run that is not applicable ends an earlier failure: it left out more than the failed run
--- did, or the failure was about a service that only left-out resources used, and the run judged the
--- service again for each of them that AWS still lists. A failure of a single resource stays open,
--- since the run may only have missed that resource, and so does one of a service not judged again.
+-- Whether a run that is not applicable ends an earlier failure: it left out everything the failure
+-- names, or the failure was about a service that only left-out resources used, and the run judged the
+-- service again for each of them that AWS still lists. Any other failure stays open, since the run
+-- may only have missed what failed. So does one whose record doesn't name everything that failed.
 CREATE FUNCTION connector_check_ended_without_test(p_workspace text, p_run text, p_failure text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
-    SELECT connector_check_leaves_out_more(p_workspace, p_run, p_failure)
+    SELECT COALESCE((
+            SELECT cardinality(connector_check_failing_resources(record)) > 0
+                   AND to_jsonb(connector_check_failing_resources(record)) <@ (
+                       SELECT COALESCE(jsonb_agg(item), '[]')
+                       FROM connector_check_left_out skipped, jsonb_array_elements(skipped.failed) item
+                       WHERE (skipped.workspace_id, skipped.check_id) = (p_workspace, p_run)
+                         AND NOT skipped.gone)
+            FROM connector_check_records
+            WHERE (workspace_id, check_id) = (p_workspace, p_failure)), false)
         OR (SELECT COALESCE(bool_and(COALESCE(later.alone OR later.gone, false))
                             AND bool_or(later.alone), false)
             FROM connector_check_left_out failed

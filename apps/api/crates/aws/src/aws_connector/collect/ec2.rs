@@ -248,6 +248,12 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
                                     server,
                                     part.clone(),
                                 );
+                                left_out.belongs(
+                                    &[rules::VOLUMES_ENCRYPTED],
+                                    (left_out::SERVERS, region),
+                                    server,
+                                    &format!("ebs-volume/{region}/{}", volume.id),
+                                );
                             }
                             false
                         }
