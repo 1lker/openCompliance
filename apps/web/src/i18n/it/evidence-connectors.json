@@ -3992,6 +3992,7 @@
       "emergencyChanges": "Modifiche di emergenza",
       "approvalWindowNotSet": "Intervallo per l’approvazione a posteriori non ancora impostato",
       "emergencyChangesHint": "Unite senza un’approvazione indipendente e contrassegnate con l’etichetta di emergenza. Il test di approvazione delle modifiche attende che qualcuno diverso dall’autore approvi la modifica.",
+      "latestApprovalsShown": "Sono mostrate le {{v0}} approvazioni più recenti.",
       "approveBy": "Da approvare entro",
       "githubUsername": "Nome utente GitHub",
       "enterTheApproverSGitHubUsername": "Inserire il nome utente GitHub di chi approva.",

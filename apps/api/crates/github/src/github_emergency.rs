@@ -219,7 +219,8 @@ pub(crate) async fn open_changes(
     .collect()
 }
 
-/// Records an approval at the server's time, in place of an earlier one.
+/// Records an approval at the server's time. False when one is recorded already: it stands, since
+/// only an approval that settled its change is ever kept.
 pub(crate) async fn record_approval(
     connection: &mut PgConnection,
     member: &Member,
@@ -227,17 +228,13 @@ pub(crate) async fn record_approval(
     number: NonZeroU64,
     approver: &GitHubAccount,
     reason: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query(
+) -> Result<bool, sqlx::Error> {
+    let recorded = sqlx::query(
         "INSERT INTO github_retrospective_approvals
              (workspace_id, repository_id, pull_request, approver_member_id, approver_github_id,
               approver_github_login, reason)
          VALUES ($1, $2::text::numeric, $3::text::numeric, $4, $5::text::numeric, $6, $7)
-         ON CONFLICT (workspace_id, repository_id, pull_request) DO UPDATE
-         SET approver_member_id = EXCLUDED.approver_member_id,
-             approver_github_id = EXCLUDED.approver_github_id,
-             approver_github_login = EXCLUDED.approver_github_login,
-             reason = EXCLUDED.reason, approved_at = statement_timestamp()",
+         ON CONFLICT (workspace_id, repository_id, pull_request) DO NOTHING",
     )
     .bind(&member.workspace_id)
     .bind(repository_id.to_string())
@@ -248,7 +245,7 @@ pub(crate) async fn record_approval(
     .bind(reason)
     .execute(connection)
     .await?;
-    Ok(())
+    Ok(recorded.rows_affected() == 1)
 }
 
 /// An emergency change whose result still waits.

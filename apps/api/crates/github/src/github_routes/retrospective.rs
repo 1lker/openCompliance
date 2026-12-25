@@ -144,9 +144,19 @@ pub async fn record(
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     require_collecting(&mut tx, connection, &target).await?;
-    github_emergency::record_approval(&mut tx, &member, selected.id, number, &approver, &reason)
-        .await
-        .map_err(errors::database_input)?;
+    let recorded = github_emergency::record_approval(
+        &mut tx,
+        &member,
+        selected.id,
+        number,
+        &approver,
+        &reason,
+    )
+    .await
+    .map_err(errors::database_input)?;
+    if !recorded {
+        return Err(errors::conflict(ErrorCode::InvalidRetrospectiveApproval));
+    }
     // Judged before anything is stored: an approval that settles nothing leaves no trace.
     let rule = EmergencyRule::load(&mut tx, &member.workspace_id)
         .await

@@ -495,10 +495,30 @@ mod tests {
                 .unwrap()
                 .outcome
         };
+        let latest = async |tx: &mut Transaction<'_, Postgres>, number| -> String {
+            sqlx::query_scalar(
+                "SELECT checks.status::text FROM connector_check_records record
+                 JOIN checks ON (checks.workspace_id, checks.id)
+                                = (record.workspace_id, record.check_id)
+                 WHERE record.workspace_id = $1 AND record.target_id = $2
+                 ORDER BY checks.checked_at DESC, record.check_id DESC LIMIT 1",
+            )
+            .bind(workspace)
+            .bind(connector_contract::github::target_id(
+                Some(id(REPOSITORY)),
+                "",
+                id(number),
+            ))
+            .fetch_one(&mut **tx)
+            .await
+            .unwrap()
+        };
         let marked = Some(["Emergency"].as_slice());
 
         // With neither setting an unapproved merge fails, whatever its labels say.
-        assert_eq!(judged(tx, 1, merged(1, marked)).await, Outcome::Failed);
+        for number in [1, 5] {
+            assert_eq!(judged(tx, number, merged(1, marked)).await, Outcome::Failed);
+        }
         set(
             tx,
             "emergency_label",
@@ -520,13 +540,14 @@ mod tests {
             (2, merged(1, Some(&["feature"])), Outcome::Failed),
             (3, merged(1, None), Outcome::InsufficientEvidence),
             (4, merged(10, marked), Outcome::Failed),
+            (5, merged(1, marked), Outcome::InsufficientEvidence),
         ] {
             assert_eq!(judged(tx, number, capture).await, expected, "{number}");
         }
         let open = github_emergency::open_changes(tx, workspace, id(REPOSITORY))
             .await
             .unwrap();
-        assert_eq!(open, [id(1), id(3)]);
+        assert_eq!(open, [id(1), id(3), id(5)]);
 
         let member = Member::new(workspace, "operator", Role::Operator, &[]);
         // The author's own approval does not count, and one after the deadline comes too late.
@@ -539,16 +560,34 @@ mod tests {
                 id: id(approver),
                 login: "reviewer".to_owned(),
             };
-            github_emergency::record_approval(
-                tx,
-                &member,
-                id(REPOSITORY),
-                id(number),
-                &approver,
-                "Emergency production fix",
-            )
-            .await
-            .unwrap();
+            sqlx::query("DELETE FROM github_retrospective_approvals WHERE workspace_id = $1")
+                .bind(workspace)
+                .execute(&mut **tx)
+                .await
+                .unwrap();
+            // The first approval of a change stands; another one is refused.
+            for (approver, expected) in [
+                (&approver, true),
+                (
+                    &GitHubAccount {
+                        id: id(8),
+                        login: "second".to_owned(),
+                    },
+                    false,
+                ),
+            ] {
+                let recorded = github_emergency::record_approval(
+                    tx,
+                    &member,
+                    id(REPOSITORY),
+                    id(number),
+                    approver,
+                    "Emergency production fix",
+                )
+                .await
+                .unwrap();
+                assert_eq!(recorded, expected);
+            }
             assert_eq!(
                 judged(tx, number, merged(days_ago, marked)).await,
                 expected,
@@ -577,23 +616,19 @@ mod tests {
             (marked, Outcome::Passed),
         ] {
             assert_eq!(judged(tx, 1, merged(1, labels)).await, expected);
-            let latest: String = sqlx::query_scalar(
-                "SELECT checks.status::text FROM connector_check_records record
-                 JOIN checks ON (checks.workspace_id, checks.id)
-                                = (record.workspace_id, record.check_id)
-                 WHERE record.workspace_id = $1 AND record.target_id = $2
-                 ORDER BY checks.checked_at DESC, record.check_id DESC LIMIT 1",
-            )
+            let latest = latest(tx, 1).await;
+            assert_eq!(latest == "passed", expected == Outcome::Passed, "{latest}");
+        }
+        // With both settings cleared the first failure is the latest result again, after a pass and
+        // after a wait, and nothing waits any longer.
+        sqlx::query("DELETE FROM test_settings WHERE workspace_id = $1")
             .bind(workspace)
-            .bind(connector_contract::github::target_id(
-                Some(id(REPOSITORY)),
-                "",
-                id(1),
-            ))
-            .fetch_one(&mut **tx)
+            .execute(&mut **tx)
             .await
             .unwrap();
-            assert_eq!(latest == "passed", expected == Outcome::Passed, "{latest}");
+        for number in [1, 5] {
+            assert_eq!(judged(tx, number, merged(1, marked)).await, Outcome::Failed);
+            assert_eq!(latest(tx, number).await, "failed", "{number}");
         }
         let open = github_emergency::open_changes(tx, workspace, id(REPOSITORY))
             .await

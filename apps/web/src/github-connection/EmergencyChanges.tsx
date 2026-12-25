@@ -30,6 +30,8 @@ import { repositoryTarget, RepositorySelect, type SelectedRepository } from "./R
 import { githubConnectionKeys } from "./queries";
 
 const maxPullRequestNumber = 4_294_967_295;
+/** Approvals the server lists at most, newest first. */
+const listedApprovals = 50;
 
 /** The change an approval is recorded for, when the drawer opens from its row. */
 export type ApprovalTarget = { repositoryId: string; pullRequest: string };
@@ -129,6 +131,9 @@ export function EmergencyChangesRegion({ access, canRecord, onRecord }: {
           columns={columns}
           narrowColumns={narrowColumns}
         />
+      )}
+      {(changes.data?.approvals.length ?? 0) >= listedApprovals && (
+        <Text type="supporting" color="secondary">{t("providers.github.latestApprovalsShown", { v0: formatNumber(listedApprovals) })}</Text>
       )}
     </Region>
   );

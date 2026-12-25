@@ -3911,6 +3911,7 @@
       "emergencyChanges": "Emergency changes",
       "approvalWindowNotSet": "Retrospective approval window is not set yet",
       "emergencyChangesHint": "Merged without an independent approval and marked with the emergency label. The change approval test waits until someone other than the author approves the change.",
+      "latestApprovalsShown": "The {{v0}} most recent approvals are shown.",
       "approveBy": "Approve by",
       "githubUsername": "GitHub username",
       "enterTheApproverSGitHubUsername": "Enter the approver's GitHub username.",

@@ -3911,6 +3911,7 @@
       "emergencyChanges": "Spoedwijzigingen",
       "approvalWindowNotSet": "Termijn voor goedkeuring achteraf nog niet ingesteld",
       "emergencyChangesHint": "Samengevoegd zonder onafhankelijke goedkeuring en gemarkeerd met het spoedlabel. De test voor wijzigingsgoedkeuring wacht tot iemand anders dan de auteur de wijziging goedkeurt.",
+      "latestApprovalsShown": "De {{v0}} meest recente goedkeuringen worden getoond.",
       "approveBy": "Goedkeuren vóór",
       "githubUsername": "GitHub-gebruikersnaam",
       "enterTheApproverSGitHubUsername": "Voer de GitHub-gebruikersnaam van de goedkeurder in.",

@@ -3992,6 +3992,7 @@
       "emergencyChanges": "Mudanças emergenciais",
       "approvalWindowNotSet": "Prazo de aprovação retroativa ainda não definido",
       "emergencyChangesHint": "Mescladas sem aprovação independente e marcadas com o rótulo de emergência. O teste de aprovação de mudanças aguarda até que alguém que não seja o autor aprove a mudança.",
+      "latestApprovalsShown": "São mostradas as {{v0}} aprovações mais recentes.",
       "approveBy": "Aprovar até",
       "githubUsername": "Nome de usuário do GitHub",
       "enterTheApproverSGitHubUsername": "Informe o nome de usuário do aprovador no GitHub.",

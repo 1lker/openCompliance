@@ -3911,6 +3911,7 @@
       "emergencyChanges": "緊急変更",
       "approvalWindowNotSet": "事後承認期間が未設定です",
       "emergencyChangesHint": "独立した承認なしでマージされ、緊急ラベルが付いた変更です。作成者以外の人が承認するまで、変更承認テストの結果は保留されます。",
+      "latestApprovalsShown": "最新の承認 {{v0}} 件を表示しています。",
       "approveBy": "承認期限",
       "githubUsername": "GitHubユーザー名",
       "enterTheApproverSGitHubUsername": "承認者のGitHubユーザー名を入力してください。",

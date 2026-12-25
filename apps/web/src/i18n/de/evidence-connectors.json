@@ -3911,6 +3911,7 @@
       "emergencyChanges": "Notfalländerungen",
       "approvalWindowNotSet": "Frist für nachträgliche Genehmigung noch nicht festgelegt",
       "emergencyChangesHint": "Ohne unabhängige Genehmigung zusammengeführt und mit dem Notfall-Label markiert. Der Test zur Änderungsgenehmigung wartet, bis eine andere Person als die Autorin oder der Autor die Änderung genehmigt.",
+      "latestApprovalsShown": "Es werden die {{v0}} neuesten Genehmigungen angezeigt.",
       "approveBy": "Genehmigen bis",
       "githubUsername": "Benutzername in GitHub",
       "enterTheApproverSGitHubUsername": "Geben Sie den Benutzernamen der genehmigenden Person in GitHub ein.",

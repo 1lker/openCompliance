@@ -3911,6 +3911,7 @@
       "emergencyChanges": "Acil değişiklikler",
       "approvalWindowNotSet": "Sonradan onay süresi henüz ayarlanmadı",
       "emergencyChangesHint": "Bağımsız onay olmadan birleştirilmiş ve acil etiketiyle işaretlenmiş değişiklikler. Değişiklik onayı testi, yazarı dışında biri değişikliği onaylayana kadar bekler.",
+      "latestApprovalsShown": "En son {{v0}} onay gösteriliyor.",
       "approveBy": "Son onay tarihi",
       "githubUsername": "GitHub kullanıcı adı",
       "enterTheApproverSGitHubUsername": "Onaylayanın GitHub kullanıcı adını girin.",

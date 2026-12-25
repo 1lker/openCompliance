@@ -421,10 +421,9 @@ pub(crate) fn prepare_capture(
 }
 
 /// [`prepare_capture`] for a pull request that may have been captured before. A label or a setting
-/// can go back to what it was: the content then equals an older record, which would leave the one
-/// in between as the latest, so the capture counts as a return and gets a record of its own. While
-/// no emergency label is set, only a pass that no longer holds needs that: every other older record
-/// is reused, for example after a read that failed in between.
+/// can go back to what it was: the content then equals an older record, which keeps its time and
+/// would leave the one in between as the latest. So the capture counts as a return and gets a
+/// record of its own, unless nothing but incomplete reads came after the older record.
 pub(crate) async fn prepare_latest(
     connection: &mut PgConnection,
     workspace: &str,
@@ -433,45 +432,26 @@ pub(crate) async fn prepare_latest(
     mut capture: Capture,
 ) -> Result<PreparedCapture, StoreError> {
     let name = format!("{}/{}", repository.owner, repository.name).to_ascii_lowercase();
-    let latest: Option<(String, bool)> = sqlx::query_as(
-        "SELECT record.check_id, checks.status = 'passed' FROM connector_check_records record
-         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
-         WHERE record.workspace_id = $1 AND record.provider = 'github' AND record.rule_id = $2
-           AND record.target_id = $3
-         ORDER BY checks.checked_at DESC, record.check_id DESC LIMIT 1",
-    )
-    .bind(workspace)
-    .bind(connector_contract::github::RULE.id)
-    .bind(connector_contract::github::target_id(
-        capture.repository_id,
-        &name,
-        number,
-    ))
-    .fetch_optional(&mut *connection)
-    .await?;
-    let Some((latest, latest_passed)) = latest else {
-        return prepare_capture(workspace, repository, number, capture, None);
-    };
-    let may_return = latest_passed
-        || capture
-            .snapshot
-            .emergency
-            .as_ref()
-            .is_some_and(|emergency| emergency.label.is_some());
+    let target = connector_contract::github::target_id(capture.repository_id, &name, number);
     loop {
         let prepared = prepare_capture(workspace, repository, number, capture.clone(), None)?;
-        if !may_return || latest == prepared.check_id {
-            return Ok(prepared);
-        }
-        let recorded: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM checks WHERE workspace_id = $1 AND id = $2)",
+        let outdated: bool = sqlx::query_scalar(
+            "SELECT EXISTS (
+                 SELECT 1 FROM checks older
+                 JOIN connector_check_records later ON later.workspace_id = older.workspace_id
+                      AND later.provider = 'github' AND later.rule_id = $3 AND later.target_id = $4
+                 JOIN checks run ON (run.workspace_id, run.id) = (later.workspace_id, later.check_id)
+                 WHERE older.workspace_id = $1 AND older.id = $2 AND later.coverage = 'complete'
+                   AND (run.checked_at, run.id) > (older.checked_at, older.id))",
         )
         .bind(workspace)
         .bind(&prepared.check_id)
+        .bind(connector_contract::github::RULE.id)
+        .bind(&target)
         .fetch_one(&mut *connection)
         .await?;
         match &mut capture.snapshot.emergency {
-            Some(emergency) if recorded => emergency.returned += 1,
+            Some(emergency) if outdated => emergency.returned += 1,
             _ => return Ok(prepared),
         }
     }

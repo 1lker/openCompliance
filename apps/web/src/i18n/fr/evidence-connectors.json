@@ -3992,6 +3992,7 @@
       "emergencyChanges": "Changements urgents",
       "approvalWindowNotSet": "Délai d’approbation a posteriori non défini",
       "emergencyChangesHint": "Fusionnés sans approbation indépendante et marqués avec le label d’urgence. Le test d’approbation des changements attend qu’une autre personne que l’auteur approuve le changement.",
+      "latestApprovalsShown": "Les {{v0}} approbations les plus récentes sont affichées.",
       "approveBy": "À approuver avant le",
       "githubUsername": "Nom d’utilisateur GitHub",
       "enterTheApproverSGitHubUsername": "Saisissez le nom d’utilisateur GitHub de l’approbateur.",
