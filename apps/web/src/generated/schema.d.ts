@@ -44101,6 +44101,8 @@ export interface components {
             questionColumn: number | null;
             /** @description How many questions the found columns read. */
             questionCount: number;
+            /** @description Those questions, for the text of a PDF only: a person compares them with its pages. */
+            questions: string[];
             /** @description Whether an upload with no sheets chosen reads this sheet. */
             readByDefault: boolean;
             /** Format: int32 */

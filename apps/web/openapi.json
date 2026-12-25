@@ -204604,6 +204604,7 @@
           "hidden",
           "columns",
           "questionCount",
+          "questions",
           "withoutCell",
           "answerCount",
           "problem",
@@ -204680,6 +204681,13 @@
             "type": "integer",
             "description": "How many questions the found columns read.",
             "minimum": 0
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Those questions, for the text of a PDF only: a person compares them with its pages."
           },
           "readByDefault": {
             "type": "boolean",
