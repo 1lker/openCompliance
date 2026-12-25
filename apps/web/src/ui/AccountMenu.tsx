@@ -13,10 +13,13 @@ import {
 } from "@astryxdesign/core/DropdownMenu";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Bell, ChevronsUpDown, Contrast, LogOut, MessageSquare } from "lucide-react";
+import { Bell, BookOpen, ChevronsUpDown, Contrast, ExternalLink, Keyboard, LifeBuoy, LogOut, MessageSquare } from "lucide-react";
 import { use, useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
 import { APPEARANCE_MENU_MAX_HEIGHT } from "./AppearanceAccentGrid";
+import { formatDayMonth } from "./format";
+import { DOCS_SITE_URL } from "./GuideLinks";
 import { SubMenu } from "./overlay/SubMenu";
+import { shortcuts } from "./shortcuts";
 import { DockModeContext } from "./layout/AppSidebar";
 import { Person, type PersonRecord } from "./Person";
 import "./account-menu.css";
@@ -53,6 +56,13 @@ export type AccountMenuProps = {
   };
   /** Theme and accent radio items shown inside the Appearance submenu. */
   appearanceContent: ReactNode;
+  /** `What's new` at the top of Help: the newest features and the changelog; leave out for members of other organisations. */
+  news?: {
+    items: readonly { id: string; label: string; day: string; onOpen: () => void }[];
+    onChangelog: () => void;
+  };
+  /** Opens the list of keyboard shortcuts; leave out where there is none, or no keyboard. */
+  onShortcuts?: () => void;
   /** Opens the About dialog. */
   onAbout: () => void;
   /** `Send feedback`: opens the dialog, or the address this server's operator named; leave out where it is off. */
@@ -76,6 +86,21 @@ function NotificationsIcon(props: SVGProps<SVGSVGElement>) {
 function FeedbackIcon(props: SVGProps<SVGSVGElement>) {
   return <MessageSquare size="1em" aria-hidden="true" {...props} />;
 }
+
+function HelpIcon(props: SVGProps<SVGSVGElement>) {
+  return <LifeBuoy size="1em" aria-hidden="true" {...props} />;
+}
+
+function DocumentationIcon(props: SVGProps<SVGSVGElement>) {
+  return <BookOpen size="1em" aria-hidden="true" {...props} />;
+}
+
+function ShortcutsIcon(props: SVGProps<SVGSVGElement>) {
+  return <Keyboard size="1em" aria-hidden="true" {...props} />;
+}
+
+/** One stop on the line that joins the newest features to the changelog. */
+const newsMark = <span className="oc-news-mark" aria-hidden="true" />;
 
 function SignOutIcon(props: SVGProps<SVGSVGElement>) {
   return <LogOut size="1em" aria-hidden="true" {...props} />;
@@ -116,7 +141,8 @@ const menuPlacements = {
 /**
  * One account menu for the rail dock, collapsed rail and top bar (DESIGN.md 5.1).
  * Opens from the signed-in person row and holds Switch role (example workspace only),
- * Notifications, Appearance, Send feedback, About and Sign out.
+ * Notifications, Appearance, Help (what is new, the changelog, the documentation, the shortcuts, Send feedback and
+ * About) and Sign out.
  */
 export function AccountMenu({
   person,
@@ -128,6 +154,8 @@ export function AccountMenu({
   submenuPresentation = "adaptive",
   switchRole,
   appearanceContent,
+  news,
+  onShortcuts,
   onAbout,
   feedback,
   onSignOut,
@@ -254,20 +282,52 @@ export function AccountMenu({
       >
         {appearanceContent}
       </SubMenu>
-      {feedback && (
+      <SubMenu icon={HelpIcon} label={t("help.title")} presentation={submenuPresentation}>
+        {news && (
+          <DropdownMenuGroup title={t("help.whatsNew")}>
+            {news.items.map((item) => (
+              <DropdownMenuItem
+                key={item.id}
+                icon={newsMark}
+                label={item.label}
+                endContent={<span className="oc-news-day">{formatDayMonth(item.day)}</span>}
+                onClick={item.onOpen}
+              />
+            ))}
+            <DropdownMenuItem icon={newsMark} label={t("help.fullChangelog")} onClick={news.onChangelog} />
+          </DropdownMenuGroup>
+        )}
+        {news && <DropdownMenuDivider />}
         <DropdownMenuItem
-          icon={FeedbackIcon}
-          label={t("feedback.title")}
-          {...("address" in feedback
-            ? { href: feedback.address, target: feedback.address.startsWith("mailto:") ? undefined : "_blank" as const }
-            : { onClick: feedback.onOpen })}
+          icon={DocumentationIcon}
+          label={t("help.documentation")}
+          href={DOCS_SITE_URL}
+          target="_blank"
+          endContent={<ExternalLink size={14} strokeWidth={1.75} aria-hidden="true" />}
         />
-      )}
-      <DropdownMenuItem
-        icon="info"
-        label={t("shell.about")}
-        onClick={onAbout}
-      />
+        {onShortcuts && (
+          <DropdownMenuItem
+            icon={ShortcutsIcon}
+            label={t("shell.keyboardShortcuts")}
+            endContent={<kbd className="oc-sb-kbd">{shortcuts["shell:shortcuts"].text}</kbd>}
+            onClick={onShortcuts}
+          />
+        )}
+        {feedback && (
+          <DropdownMenuItem
+            icon={FeedbackIcon}
+            label={t("feedback.title")}
+            {...("address" in feedback
+              ? { href: feedback.address, target: feedback.address.startsWith("mailto:") ? undefined : "_blank" as const }
+              : { onClick: feedback.onOpen })}
+          />
+        )}
+        <DropdownMenuItem
+          icon="info"
+          label={t("shell.about")}
+          onClick={onAbout}
+        />
+      </SubMenu>
       <DropdownMenuDivider />
       <DropdownMenuItem
         icon={SignOutIcon}
