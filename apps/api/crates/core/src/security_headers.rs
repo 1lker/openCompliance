@@ -112,6 +112,7 @@ impl FrameOrigins {
                     | "clerk"
                     | "doppler"
                     | "hetzner"
+                    | "terraform"
                     | "kubernetes"
                     | "sentry"
                     | "posthog"

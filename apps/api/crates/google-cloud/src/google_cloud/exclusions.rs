@@ -352,17 +352,20 @@ pub(crate) async fn views(
     }
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "SELECT resource, name, reason, added_at, projects,
-             (SELECT COALESCE(jsonb_agg(entry.item ORDER BY entry.id DESC), '[]')
-              FROM (SELECT run.id, item,
-                           count(*) FILTER (WHERE item->>'cutShort' = 'false')
-                               OVER (ORDER BY run.id DESC ROWS BETWEEN UNBOUNDED PRECEDING
-                                                                   AND 1 PRECEDING) AS whole_since
-                    FROM google_cloud_runs run
-                    CROSS JOIN LATERAL jsonb_array_elements(run.left_out) item
-                    WHERE run.workspace_id = excluded.workspace_id
-                      AND run.started_at >= excluded.added_at
-                      AND item->>'resource' = excluded.resource) entry
-              WHERE entry.whole_since = 0) AS recorded, ",
+             (SELECT COALESCE(jsonb_agg(item ORDER BY run.id DESC), '[]')
+              FROM google_cloud_runs run
+              CROSS JOIN LATERAL jsonb_array_elements(run.left_out) item
+              WHERE run.workspace_id = excluded.workspace_id
+                AND run.started_at >= excluded.added_at
+                AND item->>'resource' = excluded.resource
+                -- Reads back to the last run that listed it whole, not the whole history.
+                AND run.id >= COALESCE((
+                    SELECT whole.id FROM google_cloud_runs whole
+                    WHERE whole.workspace_id = excluded.workspace_id
+                      AND whole.started_at >= excluded.added_at
+                      AND whole.left_out @> jsonb_build_array(jsonb_build_object(
+                          'resource', excluded.resource, 'cutShort', false))
+                    ORDER BY whole.id DESC LIMIT 1), 0)) AS recorded, ",
         person_sql!("excluded.workspace_id", "excluded.added_by_member_id"),
         " AS added_by FROM google_cloud_exclusions excluded
          WHERE workspace_id = $1 AND organization_id = $2 AND removed_at IS NULL

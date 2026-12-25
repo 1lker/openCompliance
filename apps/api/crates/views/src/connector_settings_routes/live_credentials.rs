@@ -8,6 +8,7 @@ use crate::hetzner::EditRefusal;
 use crate::{
     AppError, ErrorCode, access::AccessPolicy, connector_contract::Provider,
     connector_inventory as inventory, errors, test_catalog_routes::PlatformConfigs,
+    token_account::configured_for,
 };
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
@@ -105,7 +106,7 @@ fn replaces_saved_secrets(
     changes: &[(String, Change)],
 ) -> bool {
     let secret = |key: &str| {
-        key != saved_settings::PUBLIC_CERTIFICATE
+        !saved_settings::PUBLIC_CERTIFICATES.contains(&key)
             && fields.iter().any(|current| {
                 current.field.key == key && current.field.secret && current.source == Source::App
             })
@@ -207,6 +208,7 @@ pub(super) async fn verify(
         Provider::Clerk => configs.clerk.is_some(),
         Provider::Doppler => configs.doppler.is_some(),
         Provider::Hetzner => configs.hetzner.is_some(),
+        Provider::Terraform => configs.terraform.is_some(),
         Provider::Posthog => configs.posthog.is_some(),
         Provider::Aws => configs.aws.is_some(),
         Provider::Oci => configs.oci.is_some(),
@@ -384,6 +386,19 @@ pub(super) async fn verify(
                 Box::pin(config.accepts_replacement(value.trim())).await
             }};
         }
+        // The same for a connector without a connection of its own.
+        macro_rules! verify_account {
+            ($name:ident) => {{
+                let config = {
+                    let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+                    configured_for(&configs.$name, &mut conn, workspace)
+                        .await
+                        .map_err(errors::database_unavailable)?
+                        .ok_or_else(changed)?
+                };
+                Box::pin(config.accepts_replacement(value.trim())).await
+            }};
+        }
         macro_rules! verify_file {
             ($config:expr) => {{
                 let config = $config.ok_or_else(changed)?;
@@ -441,6 +456,7 @@ pub(super) async fn verify(
             }
 
             Provider::Posthog => verify!(posthog),
+            Provider::Terraform => verify!(terraform),
             Provider::Snyk => {
                 let config = crate::snyk::routes::configured_for(&configs.snyk, workspace)
                     .ok_or_else(changed)?;
@@ -453,23 +469,10 @@ pub(super) async fn verify(
                 .await
             }
             Provider::Kubernetes => verify!(kubernetes),
-            Provider::Cloudflare => {
-                let config = {
-                    let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
-                    crate::cloudflare::routes::configured_for(
-                        &configs.cloudflare,
-                        &mut conn,
-                        workspace,
-                    )
-                    .await
-                    .map_err(errors::database_unavailable)?
-                    .ok_or_else(changed)?
-                };
-                Box::pin(config.accepts_replacement(value.trim())).await
-            }
-            Provider::Vercel => verify!(vercel),
-            Provider::Supabase => verify!(supabase),
-            Provider::Netlify => verify!(netlify),
+            Provider::Cloudflare => verify_account!(cloudflare),
+            Provider::Vercel => verify_account!(vercel),
+            Provider::Supabase => verify_account!(supabase),
+            Provider::Netlify => verify_account!(netlify),
             Provider::Sentry => verify!(sentry),
             Provider::Auth0 => verify!(auth0),
             Provider::Confluence => verify!(confluence),

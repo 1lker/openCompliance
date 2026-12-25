@@ -587,6 +587,22 @@ fn compose_overlays_mount_all_connector_secret_files_and_docs_match() {
             )],
         ),
         (
+            "deploy/compose/terraform.yaml",
+            &[(
+                "OPEN_COMPLIANCE_TERRAFORM_TOKEN_FILE",
+                "terraform_token",
+                "/run/secrets/terraform_token",
+            )],
+        ),
+        (
+            "deploy/compose/terraform-ca.yaml",
+            &[(
+                "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
+                "terraform_ca",
+                "/run/secrets/terraform_ca",
+            )],
+        ),
+        (
             "deploy/compose/posthog.yaml",
             &[(
                 "OPEN_COMPLIANCE_POSTHOG_AUTH_TOKEN_FILE",

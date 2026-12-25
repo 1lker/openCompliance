@@ -1939,6 +1939,7 @@ pub(crate) async fn run_all<S: Source>(
     let rds = rds::read(source, regions, deadline).await;
     let rds_public = rds::instances_not_public(&rds);
     let rds_encrypted = rds::instances_and_clusters_encrypted(&rds);
+    let rds_backups = rds::backups_enabled(&rds, &essential_eight.rds_backups);
     let rds_snapshots_public = rds::snapshots_not_public(&rds);
     let rds_snapshots_encrypted = rds::snapshots_encrypted(&rds);
     let documentdb_encrypted = rds::clusters_encrypted(&rds, rds::DOCUMENTDB, "DocumentDB");
@@ -2156,6 +2157,7 @@ pub(crate) async fn run_all<S: Source>(
         authorization,
     };
     let finished_at = source.utc_now().max(started_at);
+    let access_keys = iam::access_keys_rotated(&iam, &essential_eight.access_key_age, finished_at);
     let cw_log_group_protection_eval =
         cloudwatch_log_group_protection::cloudwatch_log_group_protection(
             source.account_id(),
@@ -2375,6 +2377,8 @@ pub(crate) async fn run_all<S: Source>(
             rules::SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET,
             sagemaker_direct_internet,
         ),
+        (rules::RDS_BACKUPS, rds_backups),
+        (rules::ACCESS_KEYS_ROTATED, access_keys),
     ];
     source.left_out().describe(&mut evaluations);
     (evaluations, finished_at)
