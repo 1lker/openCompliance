@@ -2393,7 +2393,7 @@
     "withdrawInstead": "Non può respingerla senza un altro approvatore. Chi l’ha proposta o un amministratore può ritirare la proposta.",
     "end": "Termina eccezione",
     "endTitle": "Terminare l’eccezione per {{name}}?",
-    "endHint": "La politica torna ad applicarsi da ora. L’eccezione resta registrata e l’azione non si può annullare.",
+    "endHint": "Questa eccezione termina ora. La politica torna ad applicarsi, a meno che un’altra eccezione per {{name}} sia in vigore. L’eccezione resta registrata e l’azione non si può annullare.",
     "endedToast": "Eccezione terminata",
     "endFailed": "Impossibile terminare l’eccezione. Riprovi.",
     "changed": "Nel frattempo l’eccezione o la sua politica è cambiata. Controlli l’elenco e riprovi.",

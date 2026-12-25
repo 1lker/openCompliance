@@ -2393,7 +2393,7 @@
     "withdrawInstead": "Você não pode rejeitá-la sem outro aprovador. Quem a propôs ou um administrador pode retirar a proposta.",
     "end": "Encerrar exceção",
     "endTitle": "Encerrar a exceção para {{name}}?",
-    "endHint": "A política volta a valer a partir de agora. A exceção continua registrada e esta ação não pode ser desfeita.",
+    "endHint": "Esta exceção termina agora. A política volta a valer, a menos que outra exceção para {{name}} esteja em vigor. A exceção continua registrada e esta ação não pode ser desfeita.",
     "endedToast": "Exceção encerrada",
     "endFailed": "Não foi possível encerrar a exceção. Tente novamente.",
     "changed": "A exceção ou a política mudou nesse meio-tempo. Confira a lista e tente novamente.",

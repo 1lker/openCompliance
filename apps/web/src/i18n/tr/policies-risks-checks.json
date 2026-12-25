@@ -2293,7 +2293,7 @@
     "withdrawInstead": "Tek başınıza reddedemezsiniz. Öneren kişi veya bir yönetici öneriyi geri çekebilir.",
     "end": "İstisnayı sonlandır",
     "endTitle": "{{name}} için istisna sonlandırılsın mı?",
-    "endHint": "Politika bundan sonra yeniden geçerli olur. İstisna kayıtta kalır ve bu işlem geri alınamaz.",
+    "endHint": "Bu istisna şimdi sona erer. {{name}} için yürürlükte başka bir istisna yoksa politika yeniden geçerli olur. İstisna kayıtta kalır ve bu işlem geri alınamaz.",
     "endedToast": "İstisna sonlandırıldı",
     "endFailed": "İstisna sonlandırılamadı. Yeniden deneyin.",
     "changed": "İstisna veya politikası bu arada değişti. Listeye bakıp yeniden deneyin.",

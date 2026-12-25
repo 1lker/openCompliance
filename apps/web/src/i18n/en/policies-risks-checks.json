@@ -2293,7 +2293,7 @@
     "withdrawInstead": "You cannot reject it alone. Whoever proposed it, or an administrator, can withdraw the proposal.",
     "end": "End exception",
     "endTitle": "End the exception for {{name}}?",
-    "endHint": "The policy applies again from now on. The exception stays on record, and you cannot undo this.",
+    "endHint": "This exception stops now, and the policy applies again unless another exception for {{name}} is in force. It stays on record, and you cannot undo this.",
     "endedToast": "Exception ended",
     "endFailed": "Could not end the exception. Try again.",
     "changed": "The exception or its policy changed in the meantime. Check the list and try again.",

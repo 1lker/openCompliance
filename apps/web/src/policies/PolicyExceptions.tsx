@@ -61,9 +61,9 @@ export function usePolicyExceptions(
   );
 }
 
-/** Whether the exception waits for a decision or is in force. */
-export function isOpenException({ state }: PolicyException) {
-  return state === "pending" || state === "approved";
+/** Whether the exception waits for a decision or is in force. A retired policy leaves nothing to be exempt from. */
+export function isOpenException({ state }: PolicyException, { retiredAt }: Pick<Policy, "retiredAt">) {
+  return retiredAt === null && (state === "pending" || state === "approved");
 }
 
 function PersonOn({ i18nKey, person, date }: { i18nKey: string; person: PersonRecord; date: string }) {
@@ -75,10 +75,15 @@ function PersonOn({ i18nKey, person, date }: { i18nKey: string; person: PersonRe
 
 /** Where an exception stands for its reader: it waits, it is in force, or it is over. */
 const GROUPS = [
-  { key: "waiting", title: "policyExceptions.waitingGroup", holds: ({ state }: PolicyException) => state === "pending" },
-  { key: "inForce", title: "policyExceptions.inForceGroup", holds: ({ state }: PolicyException) => state === "approved" },
-  { key: "ended", title: "policyExceptions.endedGroup", holds: (exception: PolicyException) => !isOpenException(exception) },
+  { key: "waiting", title: "policyExceptions.waitingGroup" },
+  { key: "inForce", title: "policyExceptions.inForceGroup" },
+  { key: "ended", title: "policyExceptions.endedGroup" },
 ] as const;
+
+function groupOf(exception: PolicyException, policy: Policy): (typeof GROUPS)[number]["key"] {
+  if (!isOpenException(exception, policy)) return "ended";
+  return exception.state === "pending" ? "waiting" : "inForce";
+}
 
 /** The last thing somebody did about the exception, and when. */
 function LastStep({ exception }: { exception: PolicyException }) {
@@ -260,7 +265,8 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
   /** One exception. Where a row of its group has a decision to record, each keeps the room for the button. */
   function row(exception: PolicyException, hasDecision: boolean) {
     const { state, subject } = exception;
-    const dateLabel = state === "expired" ? null : expiryLabel(state);
+    const overByRetirement = retired && (state === "pending" || state === "approved");
+    const dateLabel = state === "expired" || overByRetirement ? null : expiryLabel(state);
     return (
       <DecisionRow
         key={exception.id}
@@ -274,6 +280,7 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
             {(state === "expired" || state === "lapsed") && (
               <ExceptionStateText state={state} expiresAt={exception.expiresOn} />
             )}
+            {overByRetirement && <DecisionValue>{t("policies.thisPolicyIsRetired")}</DecisionValue>}
             <DecisionValue><LastStep exception={exception} /></DecisionValue>
             <DecisionFlags reasons={warnings(exception)} />
           </>
@@ -308,8 +315,8 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
             {t("policyExceptions.none")}
           </EmptyState>
         )}
-        {exceptions && GROUPS.map(({ key, title, holds }) => {
-          const rows = exceptions.filter(holds);
+        {exceptions && GROUPS.map(({ key, title }) => {
+          const rows = exceptions.filter((exception) => groupOf(exception, policy) === key);
           return rows.length > 0 && (
             <DecisionGroup key={key} title={t(title)} count={records.pageNumber > 1 || records.hasNext ? undefined : rows.length}>
               {rows.map((exception) => row(exception, rows.some(mayDecide)))}
@@ -342,7 +349,7 @@ export default function PolicyExceptions({ access, policy, canWrite, onAccessErr
           return (
             <ConfirmDialog isOpen
               title={pending ? t("exceptions.withdrawTitle") : t("policyExceptions.endTitle", { name: exception.subject.name })}
-              description={pending ? t("exceptions.withdrawHint") : t("policyExceptions.endHint")}
+              description={pending ? t("exceptions.withdrawHint") : t("policyExceptions.endHint", { name: exception.subject.name })}
               actionLabel={pending ? t("exceptions.withdraw") : t("policyExceptions.end")}
               actionVariant="destructive" isBusy={busy} error={error || undefined}
               onClose={() => { if (!busy) show(null); }} onConfirm={() => void submit({ kind: "end", exception })} />

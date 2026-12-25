@@ -26,12 +26,16 @@ const ENDING_WITHIN_DAYS: i32 = 30;
 const SWEEP_INTERVAL: Duration = Duration::from_secs(600);
 
 /// SQL: whether the exception `{exception}` with its decision `{decision}` is in force, soon ends and has no
-/// renewal. A short exception counts as ending in the second half of its time, not from its first day.
+/// renewal. A short exception counts as ending in the second half of its time, not from its first day. One whose
+/// person has left never does: it cannot be renewed, and nobody is left who has to follow the policy again.
 pub fn ending_sql(exception: &str, decision: &str) -> String {
     format!(
         "({state} = 'approved' AND NOT {renewed}
           AND {exception}.expires_on - {TODAY_UTC} <= LEAST({ENDING_WITHIN_DAYS},
-              ({exception}.expires_on - ({exception}.proposed_at AT TIME ZONE 'UTC')::date) / 2))",
+              ({exception}.expires_on - ({exception}.proposed_at AT TIME ZONE 'UTC')::date) / 2)
+          AND NOT EXISTS (SELECT 1 FROM policy_directory_people gone
+              WHERE (gone.workspace_id, gone.id) = ({exception}.workspace_id, {exception}.person_id)
+                AND NOT gone.active))",
         state = state_sql(exception, decision),
         renewed = renewed_sql(exception),
     )

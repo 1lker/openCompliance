@@ -2393,7 +2393,7 @@
     "withdrawInstead": "Vous ne pouvez pas la rejeter sans autre approbateur. La personne qui l’a proposée ou un administrateur peut retirer la proposition.",
     "end": "Mettre fin à la dérogation",
     "endTitle": "Mettre fin à la dérogation pour {{name}} ?",
-    "endHint": "La politique s’applique de nouveau dès maintenant. La dérogation reste enregistrée et cette action est irréversible.",
+    "endHint": "Cette dérogation prend fin maintenant. La politique s’applique de nouveau, sauf si une autre dérogation pour {{name}} est en vigueur. La dérogation reste enregistrée et cette action est irréversible.",
     "endedToast": "Dérogation interrompue",
     "endFailed": "Impossible de mettre fin à la dérogation. Réessayez.",
     "changed": "La dérogation ou sa politique a changé entre-temps. Vérifiez la liste et réessayez.",

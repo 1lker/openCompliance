@@ -248,7 +248,7 @@ export default function PolicyRecord({
   const canSeeExceptions = reachesSection(access, "policyExceptions");
   const exceptions = usePolicyExceptions(access, policy.id, undefined, canSeeExceptions).page;
   // Open exceptions come first, so the count is whole unless they fill the page and go on.
-  const openExceptions = exceptions?.items.filter(isOpenException).length ?? 0;
+  const openExceptions = exceptions?.items.filter((exception) => isOpenException(exception, policy)).length ?? 0;
   const isCountWhole = !exceptions?.nextBefore || openExceptions < exceptions.items.length;
   const distributionRead = useLinkQuery(
     [...policyLinkKeys.all(access), "distribution", policy.id, distributionVersion],

@@ -2293,7 +2293,7 @@
     "withdrawInstead": "Sie können sie nicht allein ablehnen. Wer sie vorgeschlagen hat oder eine Administratorin oder ein Administrator kann den Vorschlag zurückziehen.",
     "end": "Ausnahme beenden",
     "endTitle": "Ausnahme für {{name}} beenden?",
-    "endHint": "Die Richtlinie gilt ab jetzt wieder. Die Ausnahme bleibt erfasst, und Sie können dies nicht rückgängig machen.",
+    "endHint": "Diese Ausnahme endet jetzt. Die Richtlinie gilt wieder, sofern keine andere Ausnahme für {{name}} in Kraft ist. Die Ausnahme bleibt erfasst, und Sie können dies nicht rückgängig machen.",
     "endedToast": "Ausnahme beendet",
     "endFailed": "Die Ausnahme konnte nicht beendet werden. Versuchen Sie es erneut.",
     "changed": "Die Ausnahme oder ihre Richtlinie hat sich inzwischen geändert. Prüfen Sie die Liste und versuchen Sie es erneut.",
