@@ -43,7 +43,7 @@ Open Compliance supports two mutually exclusive server-side credential modes (se
 
 1. As a Manager, Global Admin or Account Owner, go to **Integrations** > **Developer Tools** > **App Registration**. On **My Apps**, choose **New App** and [register the app](https://docs.pagerduty.com/developer/register-an-app) with a name and description. Keep **App Type** set to **Private**. Under **Functionality**, select **Add** on the **OAuth** card and choose **Scoped OAuth** for the app token flow (`client_credentials`) ([PagerDuty Private Apps](https://docs.pagerduty.com/developer/private-apps)).
 2. Grant only the read-only scopes listed in the table below (never grant `.write` scopes).
-3. Each run requests a short-lived bearer token from `POST https://identity.pagerduty.com/oauth/token` (shared by both US and EU regions) using `scope=as_account-<region>.<subdomain>` plus the six core read-only scopes (`services.read`, `escalation_policies.read`, `schedules.read`, `oncalls.read`, `users.read`, `incidents.read`), and makes **separate, isolated** token requests for the optional plan-gated `incident_reviews.read` and `audit_records.read` scopes so a plan or app lacking either scope never blocks other PagerDuty checks. Returned OAuth token `scope` fields are verified before calling PagerDuty endpoints.
+3. Each run requests a short-lived bearer token from `POST https://identity.pagerduty.com/oauth/token` (shared by both US and EU regions) using `scope=as_account-<region>.<subdomain>` plus the six core read-only scopes (`services.read`, `escalation_policies.read`, `schedules.read`, `oncalls.read`, `users.read`, `incidents.read`), and makes **separate, isolated** token requests for the optional `incident_reviews.read`, `audit_records.read` and, when needed, `priorities.read` scopes so a plan or app lacking either scope never blocks other PagerDuty checks. Returned OAuth token `scope` fields are verified before calling PagerDuty endpoints.
 4. Store the client secret in a server secret file readable only by UID 10001 and set `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE`, `OPEN_COMPLIANCE_PAGERDUTY_REGION`, `OPEN_COMPLIANCE_PAGERDUTY_SUBDOMAIN`, `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_ID`, and `OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE`.
 
 ## Read-only scopes and why each is needed
@@ -57,6 +57,7 @@ Open Compliance supports two mutually exclusive server-side credential modes (se
 | `users.read` | Core | `GET /users` | Resolve responder names for active on-call assignments. |
 | `incidents.read` | Core | `GET /incidents`, `GET /incidents/{id}/log_entries?is_overview=true` | List incidents in the configured lookback window and read overview log entries (`acknowledge_log_entry` and `resolve_log_entry`) to verify acknowledgement and resolution timestamps. |
 | `incident_reviews.read` | Optional (plan-gated) | `GET /incidents/reviews`, `GET /incidents/reviews/action_items` | Verify every resolved major incident has a completed Post-Incident Review and all follow-up action items closed. |
+| `priorities.read` | Optional | `GET /priorities` | Check that a name in `major_incident_priorities` exists in the account. Read only when that setting names a priority that no incident of the run has. |
 | `audit_records.read` | Optional (plan-gated) | `GET /audit/records` | Verify whether PagerDuty's Admin Audit Records API is included on the account's plan and readable. |
 
 ## Plan availability and Post-Incident Reviews EOL notice
@@ -76,7 +77,7 @@ Configure PagerDuty rule parameters on each test's **Settings** page under **Tes
 
 PagerDuty resolves an incident that was merged into another one without an acknowledgement of its own. When the incident it went into is judged by the same test, only that one counts. Otherwise the merged incident is judged like any other.
 
-The run does not read the priorities of your account, so it cannot tell a mistyped name in `major_incident_priorities` from one that no incident had. With "0 resolved major incidents" in the result, compare the names with those in PagerDuty.
+When `major_incident_priorities` names a priority that no incident of the run has, the run reads the priorities of your account (`GET /priorities`). A name PagerDuty does not have leaves the test at insufficient evidence and is named in the result, unless a major incident already fails it. A priority that exists and that no incident had passes with "0 resolved major incidents". Where the priorities cannot be read, for example because an OAuth app lacks `priorities.read`, and no major incident was found, the test also stays at insufficient evidence. A read-only API key needs nothing more.
 
 ## Scheduling, pagination, rate limits, and offline replay
 

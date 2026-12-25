@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use axum::http::StatusCode;
 use chrono::Utc;
+use serde_json::json;
 use url::Url;
 
 use super::{
@@ -13,21 +14,23 @@ use super::{
     },
     observe,
     rules::{
-        Outcome, RuleSettings, audit_trail_result, incident_timings_result,
-        post_incident_reviews_result, service_coverage_result,
+        MAJOR_INCIDENT_PRIORITIES, Outcome, POST_INCIDENT_REVIEWS_PARAMETERS, RuleSettings,
+        audit_trail_result, incident_timings_result, post_incident_reviews_result,
+        service_coverage_result,
     },
     run_complete,
     test_support::{
         ACCESS_TOKEN, ACTION_ITEMS_FIRST_PAGE, API_KEY, AUDIT_ACCESS_TOKEN,
         AUDIT_RECORDS_FIRST_PAGE, CLIENT_ID, CLIENT_SECRET, FakePagerduty, INCIDENTS_FIRST_PAGE,
-        ONCALLS_FIRST_PAGE, POLICIES_FIRST_PAGE, Page, REVIEWS_ACCESS_TOKEN, REVIEWS_FIRST_PAGE,
-        SCHEDULES_FIRST_PAGE, SERVICES_FIRST_PAGE, USERS_FIRST_PAGE, api_key_file,
-        client_secret_file, secret_file_with,
+        ONCALLS_FIRST_PAGE, POLICIES_FIRST_PAGE, PRIORITIES_FIRST_PAGE, Page, REVIEWS_ACCESS_TOKEN,
+        REVIEWS_FIRST_PAGE, SCHEDULES_FIRST_PAGE, SERVICES_FIRST_PAGE, USERS_FIRST_PAGE,
+        api_key_file, client_secret_file, secret_file_with,
     },
 };
 use crate::{
     access::AccessPolicy,
     connector_contract::{CoverageReason, health::HealthState, portable},
+    test_settings::Value as SettingValue,
 };
 
 fn policy(public_demo: bool) -> AccessPolicy {
@@ -327,6 +330,46 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     let assessed = super::rules::assess_all(&merged, &settings);
     assert_eq!(assessed.incident_timings.outcome, Outcome::Failed);
     assert_eq!(assessed.post_incident_reviews.outcome, Outcome::Failed);
+
+    // A priority PagerDuty does not have marks no incident as major, so nothing is judged. One it
+    // has and nobody used is a real zero.
+    let named = |name: &str| {
+        let mut settings = settings.clone();
+        settings.post_incident_reviews = settings.post_incident_reviews.with_for(
+            POST_INCIDENT_REVIEWS_PARAMETERS.parameters,
+            MAJOR_INCIDENT_PRIORITIES.key,
+            SettingValue::Names {
+                names: vec![name.to_owned()],
+            },
+        );
+        settings
+    };
+    fake.set(
+        PRIORITIES_FIRST_PAGE,
+        vec![Page::ok(
+            json!({"priorities": [{"name": "SEV1"}], "more": false, "total": 1}),
+        )],
+    );
+    for (name, outcome) in [
+        ("SEV-1", Outcome::InsufficientEvidence),
+        ("sev1", Outcome::Passed),
+    ] {
+        let run = observe(&key_config, &named(name), deadline_in(10)).await;
+        let reviews = &run.receipt.assessments.post_incident_reviews;
+        assert_eq!((reviews.major_incidents, reviews.outcome), (0, outcome));
+        assert_eq!(run.health.state, HealthState::Verified);
+    }
+    fake.set(
+        PRIORITIES_FIRST_PAGE,
+        vec![Page::pd_error(StatusCode::FORBIDDEN, 2010, "Access denied")],
+    );
+    let run = observe(&key_config, &named("sev1"), deadline_in(10)).await;
+    let reviews = &run.receipt.assessments.post_incident_reviews;
+    assert_eq!(reviews.outcome, Outcome::InsufficientEvidence);
+    assert_eq!(
+        reviews.coverage_reasons,
+        [CoverageReason::MissingPermission]
+    );
 
     let mut inputs = collected_key.receipt.inputs.clone();
     inputs.services[0].escalation_policy_id = None;

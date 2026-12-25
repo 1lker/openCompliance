@@ -25,9 +25,9 @@ use self::{
         API_KEY_FILE, AuthHeader, AuthMode, CLIENT_ID, CLIENT_SECRET_FILE, CORE_OAUTH_SCOPES,
         Credentials, EU_API_ORIGIN, OAUTH_TOKEN_ORIGIN, REGION, Region, SCOPE_AUDIT_RECORDS,
         SCOPE_ESCALATION_POLICIES, SCOPE_INCIDENT_REVIEWS, SCOPE_INCIDENTS, SCOPE_ONCALLS,
-        SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS, SUBDOMAIN, SecretValue, TokenFailure,
-        US_API_ORIGIN, WORKSPACE, is_official_origin, oauth_token_origin, valid_client_id,
-        valid_subdomain,
+        SCOPE_PRIORITIES, SCOPE_SCHEDULES, SCOPE_SERVICES, SCOPE_USERS, SUBDOMAIN, SecretValue,
+        TokenFailure, US_API_ORIGIN, WORKSPACE, is_official_origin, oauth_token_origin,
+        valid_client_id, valid_subdomain,
     },
     client::PagerdutyClient,
     rules::{Inputs, Outcome, Receipt, RuleSettings, SourceError},
@@ -672,6 +672,59 @@ async fn fetch_oauth_incident_reviews(
     }
 }
 
+/// Whether a run needs the account's priorities: a configured name is on none of its incidents, so
+/// only PagerDuty can say whether the name exists.
+fn needs_priorities(inputs: &Inputs, settings: &RuleSettings) -> bool {
+    inputs.incidents_error.is_none()
+        && inputs.reviews_error.is_none()
+        && inputs.action_items_error.is_none()
+        && !rules::priorities_no_incident_has(inputs, &settings.post_incident_reviews).is_empty()
+}
+
+async fn fetch_priorities(
+    client: &PagerdutyClient,
+    auth_header: &AuthHeader,
+    deadline: tokio::time::Instant,
+    inputs: &mut Inputs,
+) {
+    let priorities = client.priority_names(auth_header, deadline).await;
+    match priorities.error {
+        None => inputs.priority_names = Some(priorities.items),
+        Some(error) => {
+            if error == SourceError::ScopeDenied {
+                record_missing_scope(inputs, SCOPE_PRIORITIES);
+            }
+            inputs.priorities_error = Some(error);
+        }
+    }
+}
+
+async fn fetch_oauth_priorities(
+    config: &Config,
+    subdomain: &str,
+    client_id: &str,
+    secret: &auth::SecretValue,
+    deadline: tokio::time::Instant,
+    inputs: &mut Inputs,
+) {
+    let error = match config
+        .client
+        .priorities_oauth_token(config.region, subdomain, client_id, secret, deadline)
+        .await
+    {
+        Ok(header) => return fetch_priorities(&config.client, &header, deadline, inputs).await,
+        Err(TokenFailure::ScopeDenied) => {
+            record_missing_scope(inputs, SCOPE_PRIORITIES);
+            SourceError::ScopeDenied
+        }
+        Err(TokenFailure::Refused) => SourceError::Authentication,
+        Err(TokenFailure::RateLimited) => SourceError::RateLimited,
+        Err(TokenFailure::Unavailable) => SourceError::Unavailable,
+        Err(TokenFailure::ResponseTooLarge) => SourceError::ResponseTooLarge,
+    };
+    inputs.priorities_error = Some(error);
+}
+
 async fn fetch_oauth_audit_records(
     config: &Config,
     subdomain: &str,
@@ -757,6 +810,10 @@ pub async fn observe(
                         }
                         inputs.audit_records = audit.items;
                         inputs.audit_records_error = audit.error;
+                        if needs_priorities(&inputs, settings) {
+                            fetch_priorities(&config.client, &auth_header, deadline, &mut inputs)
+                                .await;
+                        }
                     } else {
                         inputs
                             .reviews_error
@@ -828,6 +885,17 @@ pub async fn observe(
                             &mut inputs,
                         )
                         .await;
+                        if needs_priorities(&inputs, settings) {
+                            fetch_oauth_priorities(
+                                config,
+                                subdomain,
+                                client_id,
+                                &secret,
+                                deadline,
+                                &mut inputs,
+                            )
+                            .await;
+                        }
                     } else {
                         inputs
                             .reviews_error
