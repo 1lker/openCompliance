@@ -44,6 +44,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   that redacts a shared incident now says that they see the description.
 - **Create redacted copy** on a test result says that the reasons and notes your team wrote about it, and the names of
   those who decided, stay visible to auditors.
+- Sign-in limits count failed attempts more exactly: valid codes apart from wrong ones, wrong passwords for an email
+  per address, and an IPv6 /64 as one address ([Sign-in throttling](docs/operations.md#sign-in-throttling)).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
