@@ -2266,7 +2266,8 @@
       "notNamed_other": "{{value}} other failed resources are not named, so the exception does not accept the whole result.",
       "other": "Another exception accepts the failed result until {{date}}.",
       "onlyNamed": "Any other failure still counts.",
-      "passedEnds": "The test passed later, and a failure after that is not covered."
+      "passedEnds": "The test passed later, and a failure after that is not covered.",
+      "runIncomplete": "The run did not read everything, so the exception does not accept the whole result."
     }
   },
   "status": {

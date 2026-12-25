@@ -2366,7 +2366,8 @@
       "notNamed_other": "{{value}} altre risorse con errore non sono indicate, quindi non accetta l’intero esito.",
       "other": "Un’altra eccezione accetta l’esito non superato fino al {{date}}.",
       "onlyNamed": "Ogni altro errore conta ancora.",
-      "passedEnds": "Il test è stato superato in seguito e un errore successivo non è coperto."
+      "passedEnds": "Il test è stato superato in seguito e un errore successivo non è coperto.",
+      "runIncomplete": "L’esecuzione non ha letto tutto, quindi l’eccezione non accetta l’intero esito."
     }
   },
   "status": {
