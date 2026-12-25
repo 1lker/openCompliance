@@ -47,6 +47,7 @@ import { useNonconformityOwnerSave } from "./ownerSave";
 import { governanceKeys, nonconformityDetailQuery, useGovernanceRevisionHistory } from "./queries";
 import { engagementBackLink } from "./EngagementBackLink";
 import { ACTION_DETAILS_ID, LatestEffectivenessReview, NonconformityOutcome } from "./NonconformityOutcome";
+import { ProseBlock } from "./ProseBlock";
 import { NonconformityRevisionItem } from "./RevisionHistoryEntries";
 import {
   internalAuditHref,
@@ -64,15 +65,6 @@ const TABS: readonly NonconformityRecordTab[] = ["details", "effectiveness", "hi
 
 function resolveTab(raw: string | null): NonconformityRecordTab {
   return TABS.includes(raw as NonconformityRecordTab) ? (raw as NonconformityRecordTab) : "details";
-}
-
-function ProseBlock({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <TightStack>
-      <Text type="label" color="secondary">{label}</Text>
-      {children}
-    </TightStack>
-  );
 }
 
 function NonconformityHistory({

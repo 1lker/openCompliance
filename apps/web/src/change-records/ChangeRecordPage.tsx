@@ -300,17 +300,17 @@ function renderImplementationApproval(record: ChangeRecord) {
 
 function HistoryEntry({ event }: { event: ChangeHistoryEvent }) {
   const { t } = useTranslation("security-operations");
-  const transition = event.fromState && event.toState && event.fromState !== event.toState
-    ? t("changes.transition", { from: t(CHANGE_STATE_LABEL_KEYS[event.fromState]), to: t(CHANGE_STATE_LABEL_KEYS[event.toState]) })
-    : null;
+  const changes = event.fromState && event.toState && event.fromState !== event.toState
+    ? [{ key: "state", label: t("changes.state"), before: t(CHANGE_STATE_LABEL_KEYS[event.fromState]), after: t(CHANGE_STATE_LABEL_KEYS[event.toState]) }]
+    : undefined;
   return (
     <TimelineEntry
       title={t(CHANGE_HISTORY_ACTION_LABEL_KEYS[event.action])}
       meta={[
         event.actor ? <Person key="by" person={event.actor} inline /> : t("changes.unknownMember"),
         <DateText key="at" value={event.occurredAt} withTime />,
-        transition,
       ]}
+      changes={changes}
     >
       {event.note && <WrittenText as="p">{event.note}</WrittenText>}
     </TimelineEntry>

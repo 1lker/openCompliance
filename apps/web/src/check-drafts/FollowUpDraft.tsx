@@ -1,9 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { formatInlineDate } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, DividerRows, InlineRow, PageFailure, Region, TimelineEntry } from "../ui/layout";
 import { NotSetUp } from "../ui/NotSetUp";
@@ -57,7 +57,7 @@ function DraftHistory({ draft }: { draft: CheckDraft }) {
           <TimelineEntry
             key={event.version}
             title={t(ACTION[event.action])}
-            meta={[<Person key="by" person={event.actor} inline />, formatInlineDate(event.recordedAt, true)]}
+            meta={[<Person key="by" person={event.actor} inline />, <DateText key="at" value={event.recordedAt} withTime />]}
           >
             {replaced && <WrittenText as="p" color="secondary">{event.text}</WrittenText>}
           </TimelineEntry>

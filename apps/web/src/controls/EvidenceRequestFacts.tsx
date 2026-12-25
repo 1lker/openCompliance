@@ -31,13 +31,22 @@ export function SubmittedBy({ submission }: { submission: Submission }) {
   return <RecordedBy label={t("submitted")} person={submission.submittedBy} member={submission.submittedByMemberId} timestamp={submission.submittedAt} />;
 }
 
-/** The request's due, submitted or covered state, plus any returned or inactive-assignee notice. */
+/**
+ * The request's due, submitted, decided or covered state, plus any returned or inactive-assignee notice. A decided
+ * submission waits for nobody, so its due date stands beside the decision without a late mark; who decided stands with
+ * the review.
+ */
 export function EvidenceRequestStatus({ request }: { request: EvidenceRequest }) {
   const { t } = useTranslation("controls-frameworks");
   const waiting = awaitsSubmission(request);
   return (
     <InlineRow>
-      {request.status === "submitted"
+      {request.status === "submitted" && request.review
+        ? <>
+          <ReviewDecision decision={request.review.decision} />
+          <DueText date={request.dueOn} state="none" prefix={t("due")} />
+        </>
+        : request.status === "submitted"
         ? <LifecycleText kind="evidence_request" state="submitted" detail={<>{t("dueText")} <DateText value={request.dueOn} /></>} />
         : coveredBeforeAnswer(request)
           ? <LifecycleText kind="evidence_request" state="covered" />
@@ -49,11 +58,10 @@ export function EvidenceRequestStatus({ request }: { request: EvidenceRequest })
 }
 
 /** A review decision in the status kit: an acceptance or follow-up is a disposition; a return or rejection ends that submission. */
-function ReviewDecision({ review }: { review: Review }) {
-  const reviewer = review.reviewedBy?.displayName;
-  if (review.decision === "returned") return <LifecycleText kind="evidence_request" state="returned" detail={reviewer} />;
-  if (review.decision === "rejected") return <LifecycleText kind="evidence_request" state="rejected" detail={reviewer} />;
-  return <DispositionText disposition={review.decision} reviewer={reviewer} />;
+function ReviewDecision({ decision, reviewer }: { decision: Review["decision"]; reviewer?: string }) {
+  if (decision === "returned") return <LifecycleText kind="evidence_request" state="returned" detail={reviewer} />;
+  if (decision === "rejected") return <LifecycleText kind="evidence_request" state="rejected" detail={reviewer} />;
+  return <DispositionText disposition={decision} reviewer={reviewer} />;
 }
 
 export function ReviewFacts({ review }: { review: Review }) {
@@ -61,7 +69,7 @@ export function ReviewFacts({ review }: { review: Review }) {
   return (
     <TightStack>
       <InlineRow>
-        <ReviewDecision review={review} />
+        <ReviewDecision decision={review.decision} reviewer={review.reviewedBy?.displayName} />
         {review.independent === false && <LifecycleText kind="evidence_review" state="not_independent" />}
       </InlineRow>
       <RecordedBy label={t("reviewed")} person={review.reviewedBy} member={review.reviewedByMemberId} timestamp={review.reviewedAt} />
@@ -108,7 +116,9 @@ export function RequestHistory({ request, canDownload, level, bare = false }: {
     <DividerRows aria-label={t("requestHistory")}>
       {history.map(({ submission, review }) => (
         <TimelineEntry key={`attempt-${submission.attempt}`} title={<bdi>{submission.evidence.title}</bdi>}
-          meta={[<SubmittedBy key="by" submission={submission} />]}>
+          meta={submission.submittedBy
+            ? [<Person key="by" person={submission.submittedBy} inline />, <DateText key="at" value={submission.submittedAt} withTime />, t("submitted")]
+            : [<SubmittedBy key="by" submission={submission} />]}>
           <ManualEvidenceDetails evidence={submission.evidence} file={submission.document} canDownload={canDownload} hideControlRevision />
           <ReviewFacts review={review} />
         </TimelineEntry>
@@ -116,13 +126,13 @@ export function RequestHistory({ request, canDownload, level, bare = false }: {
       {changes.map((entry, index) => entry.kind === "reassigned" ? (
         <TimelineEntry key={`reassigned-${index}`}
           title={<bdi>{t("reassignedFrom1To2", { value: entry.change.from.displayName, second: entry.change.to.displayName })}</bdi>}
-          meta={[<Person key="by" person={entry.change.reassignedBy} inline />, t("reassigned1", { value: formatDateTime(entry.change.reassignedAt) })]}>
+          meta={[<Person key="by" person={entry.change.reassignedBy} inline />, <DateText key="at" value={entry.change.reassignedAt} withTime />]}>
           <WrittenText as="p">{entry.change.reason}</WrittenText>
         </TimelineEntry>
       ) : (
         <TimelineEntry key={`due-${index}`}
           title={<>{t("dueDateChangedFrom")} <DateText value={entry.change.fromDueOn} /> {t("to")} <DateText value={entry.change.toDueOn} /></>}
-          meta={[<Person key="by" person={entry.change.changedBy} inline />, t("changed1", { value: formatDateTime(entry.change.changedAt) })]}>
+          meta={[<Person key="by" person={entry.change.changedBy} inline />, <DateText key="at" value={entry.change.changedAt} withTime />]}>
           <WrittenText as="p">{entry.change.reason}</WrittenText>
         </TimelineEntry>
       ))}

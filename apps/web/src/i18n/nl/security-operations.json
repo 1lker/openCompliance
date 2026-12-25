@@ -1756,7 +1756,6 @@
     "peekSummary": "Wijziging #{{id}} · {{type}}",
     "recordSummary": "Wijziging #{{id}} · Type {{type}} · {{category}}",
     "moreActions": "Meer acties voor {{title}}",
-    "transition": "{{from}} → {{to}}",
     "sourceWithName": "{{source}} · {{name}}",
     "checklistCompleted": "{{done}} van {{total}} voltooid",
     "checklistProgress_one": "{{done}} van {{total}} stap",
