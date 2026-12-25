@@ -225,14 +225,35 @@ const blockMark = /^(?:#{1,6}\s|[-*+]\s|\d+(?:\.\d+)*[.)]\s|\d+\.\d+\s|>|\||```|
 /** The end of a sentence, with any closing quote, bracket or Markdown mark after it. */
 const sentenceEnd = /[.!?。！？…]["'”’»)\]*_`]*$/;
 
+/** A line at least this long, without a sentence's end, was broken by its editor and goes on in the next line; a shorter one is a title or a field. */
+const WRAPPED_LINE_MIN = 40;
+
 /**
  * The first line of running text in `text` without its Markdown marks, for a one-line preview; empty when there is none.
- * A line without a sentence's end, such as an unmarked title or "Document Control", is taken only when no line has one.
+ * Lines an editor broke at a fixed width are read as one. A line without a sentence's end, such as an unmarked title or
+ * "Document Control", is taken only when no line has one.
  */
 export function firstSentenceLine(text: string): string {
-  const lines = text.split(/\r?\n/).map((entry) => entry.trim()).filter((entry) => entry !== "" && !blockMark.test(entry));
+  const lines: string[] = [];
+  let isOpen = false;
+  let inBlock = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const entry = raw.trim();
+    const isBlock = blockMark.test(entry);
+    // The indented rest of a list item belongs to the item.
+    if (entry === "" || isBlock || (inBlock && /^\s/.test(raw))) {
+      inBlock = entry !== "" && (isBlock || inBlock);
+      isOpen = false;
+      continue;
+    }
+    inBlock = false;
+    if (isOpen) lines[lines.length - 1] += ` ${entry}`;
+    else lines.push(entry);
+    isOpen = entry.length >= WRAPPED_LINE_MIN && !sentenceEnd.test(entry);
+  }
   const line = lines.find((entry) => sentenceEnd.test(entry)) ?? lines[0] ?? "";
   return line
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|`)(.+?)\1/g, "$2");
+    .replace(/(\*\*|__|`)(.+?)\1/g, "$2")
+    .replace(/\\([\\`*[<])/g, "$1");
 }

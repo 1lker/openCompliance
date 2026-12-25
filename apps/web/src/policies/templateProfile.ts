@@ -1,7 +1,7 @@
 import { i18n, type Language } from "../i18n";
 import { ANSWER_LISTS } from "../program-profile/options";
 import { EMPTY_ANSWERS, type ProgramAnswers } from "../program-profile/transport";
-import { renderTemplateText } from "./templatePlaceholders";
+import { renderTemplateText, valuesInMarkdown } from "./templatePlaceholders";
 import { templateIn, type PolicyTemplate } from "./templatesTransport";
 import { normalizePolicyDraft, type PolicyDraft, type TemplateStart } from "./transport";
 
@@ -80,8 +80,8 @@ export function startingDraft({ shipped, language, answers, workspaceName }: {
 }): { draft: PolicyDraft; template: TemplateStart } | undefined {
   const { template, language: written } = templateIn(shipped, language);
   const fill = profileFill({ template, shipped, language: written, answers, workspaceName });
-  const render = (text: string) => renderTemplateText(text, template.placeholders, fill.values).text;
-  const draft = normalizePolicyDraft(render(template.title), render(fill.content));
+  const render = (text: string, values: Record<string, string>) => renderTemplateText(text, template.placeholders, values).text;
+  const draft = normalizePolicyDraft(render(template.title, fill.values), render(fill.content, valuesInMarkdown(fill.values)));
   return draft && { draft, template: { id: shipped.id, version: shipped.version, language: written } };
 }
 

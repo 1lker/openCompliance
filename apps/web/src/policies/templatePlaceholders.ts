@@ -99,6 +99,14 @@ export function parsePlaceholderFields(tokens: readonly string[]): PlaceholderFi
 }
 
 /**
+ * `values` as they go into a policy's text, which is Markdown: `*Star* Ltd` keeps its stars. An underscore shows as
+ * typed anyway, and a mark before it would break a web address.
+ */
+export function valuesInMarkdown(values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([token, value]) => [token, value.replace(/[\\`*[<]/g, "\\$&")]));
+}
+
+/**
  * Single-pass substitution of exact `[Placeholder]` tokens in `base` using `values`.
  * Never runs substring replacement over arbitrary prose, never double-substitutes inserted
  * values, and returns the exact output spans of every substituted token so manual edits
