@@ -8,6 +8,7 @@ import { readCatalog } from "../test-catalog/transport";
 export const githubConnectionKeys = {
   all: (access: WorkspaceAccess) => ["github-connection", ...sessionScopeKey(access)] as const,
   catalog: (access: WorkspaceAccess) => [...githubConnectionKeys.all(access), "test-catalog"] as const,
+  emergencyChanges: (access: WorkspaceAccess) => [...githubConnectionKeys.all(access), "emergency-changes"] as const,
   settingsTests: (access: WorkspaceAccess) => [...githubConnectionKeys.all(access), "settings-tests"] as const,
   /** Whether the run started at `startedAt` is still under way. */
   running: (access: WorkspaceAccess, startedAt: number) => [...githubConnectionKeys.all(access), "running", startedAt] as const,

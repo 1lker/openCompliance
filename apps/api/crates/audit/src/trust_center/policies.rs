@@ -54,6 +54,40 @@ pub(crate) const PUBLIC_POLICY: &str = "trust_center_policies p
       AND p.withdrawn_at IS NULL
       AND (p.automatic_updates OR p.revision = schedule.in_force_revision)";
 
+/// The SQL value for when the policies of a workspace's public page last changed: one published,
+/// edited, withdrawn or retired, or a later revision that took effect. That revision either became
+/// public or, where revisions wait for a member, took the policy off the page; the ones after it
+/// then change nothing there. `workspace` is an SQL expression, as in [`super::last_changed_sql`].
+pub(super) fn last_changed_sql(workspace: &'static str) -> String {
+    format!(
+        "(SELECT max(GREATEST(p.updated_at, later.changed_at))
+          FROM trust_center_policies p
+          LEFT JOIN LATERAL (
+              SELECT GREATEST(
+                  policy.retired_at,
+                  CASE WHEN p.automatic_updates THEN max(taken.effect_at) ELSE min(taken.effect_at) END
+              ) AS changed_at
+              FROM program_policies policy
+              LEFT JOIN LATERAL (
+                  SELECT GREATEST(
+                      publication.published_at,
+                      publication.effective_from::timestamp AT TIME ZONE 'UTC',
+                      (SELECT max(moved.rescheduled_at)
+                       FROM program_policy_publication_reschedules moved
+                       WHERE (moved.workspace_id, moved.policy_id, moved.revision)
+                           = (publication.workspace_id, publication.policy_id, publication.revision))
+                  ) AS effect_at
+                  FROM program_policy_publications publication
+                  WHERE (publication.workspace_id, publication.policy_id) = (p.workspace_id, p.policy_id)
+                    AND publication.revision > p.revision
+              ) taken ON taken.effect_at > p.updated_at AND taken.effect_at <= statement_timestamp()
+              WHERE (policy.workspace_id, policy.id) = (p.workspace_id, p.policy_id)
+              GROUP BY policy.retired_at
+          ) later ON p.withdrawn_at IS NULL
+          WHERE p.workspace_id = {workspace})"
+    )
+}
+
 /// What visitors see of a policy.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]

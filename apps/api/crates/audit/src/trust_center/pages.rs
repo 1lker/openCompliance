@@ -22,7 +22,8 @@ use serde_json::{Value, json};
 
 use super::{
     PublicPage, PublicTrustCenter, branding, extras::FrameworkStatus, has_public_content,
-    is_public_sql, listed_subprocessor_condition, load_public, policies::PUBLIC_POLICY, public_url,
+    is_public_sql, last_changed_sql, listed_subprocessor_condition, load_public,
+    policies::PUBLIC_POLICY, public_url,
 };
 use crate::{
     AppState, access,
@@ -805,18 +806,16 @@ async fn sitemap_entries(
                     OR EXISTS (SELECT 1 FROM {PUBLIC_POLICY} WHERE p.workspace_id = w.id),
                 COALESCE(s.subprocessors_enabled, false)
                     AND EXISTS (SELECT 1 FROM vendor_current v WHERE {listed}),
-                GREATEST(s.updated_at, d.published_at, u.published_at)
+                {changed}
          FROM workspaces w
          LEFT JOIN trust_center_settings s ON s.workspace_id = w.id
          LEFT JOIN (
-             SELECT workspace_id, max(published_at) AS published_at
+             SELECT DISTINCT workspace_id
              FROM trust_center_documents
              WHERE withdrawn_at IS NULL
-             GROUP BY workspace_id
          ) d ON d.workspace_id = w.id
          LEFT JOIN (
-             SELECT workspace_id, max(published_at) AS published_at
-             FROM trust_center_updates GROUP BY workspace_id
+             SELECT DISTINCT workspace_id FROM trust_center_updates
          ) u ON u.workspace_id = w.id
          WHERE w.id <> $1
            AND {public} AND COALESCE(s.indexing_enabled, true)
@@ -827,6 +826,7 @@ async fn sitemap_entries(
          ORDER BY w.id",
         listed = listed_subprocessor_condition("w.id"),
         public = is_public_sql("w.id"),
+        changed = last_changed_sql("w.id"),
     );
     let mut candidates = sqlx::query_as::<_, (String, bool, bool, Option<DateTime<Utc>>)>(
         sqlx::AssertSqlSafe(&statement[..]),

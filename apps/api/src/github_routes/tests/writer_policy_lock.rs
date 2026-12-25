@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use super::harness::{
-    backend, github_connection, github_source, router, scratch_pool, signed_in_operator,
-    waiting_for,
+    FIXTURE_PULL_REQUEST, FIXTURE_REPOSITORY_ID, backend, github_connection, github_source, router,
+    scratch_pool, signed_in_operator, waiting_for,
 };
 use super::*;
 use crate::jumpcloud_connector::{
@@ -24,6 +24,7 @@ const SLACK_TOKEN: &str = "xoxp-1111-2222-3333-northwind";
 /// Every JumpCloud writer sits under this path and needs JumpCloud set up (see [`jumpcloud_router`]).
 const JUMPCLOUD_ROUTES: &str = "/api/connectors/jumpcloud/";
 const JUMPCLOUD_CONNECT: &str = "/api/connectors/jumpcloud/connect";
+const GITHUB_RETROSPECTIVE_APPROVALS: &str = "/api/connectors/github/retrospective-approvals";
 const RUN_GITHUB_SETTINGS_TESTS: &str = "/api/connectors/github/tests/run";
 const CUSTOM_DOMAIN_CHECK: &str = "/api/trust-center/custom-domain/check";
 const TRUST_CENTER_SETTINGS_UPDATED: &str = "trust_center_settings_updated";
@@ -72,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 302] {
+fn writers() -> [Writer; 303] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -602,6 +603,21 @@ fn writers() -> [Writer; 302] {
             path: "/api/connectors/github/capture",
             body: |workspace, _| json!({"workspaceId": workspace, "pullRequest": 10}),
             event: Some("github_evidence_captured"),
+        },
+        Writer {
+            name: "record a GitHub retrospective approval",
+            method: Method::POST,
+            path: GITHUB_RETROSPECTIVE_APPROVALS,
+            body: |workspace, _| {
+                json!({
+                    "workspaceId": workspace,
+                    "repositoryId": FIXTURE_REPOSITORY_ID.to_string(),
+                    "pullRequest": 11,
+                    "approverLogin": "reviewer",
+                    "reason": "Emergency production fix"
+                })
+            },
+            event: Some("github_retrospective_approved"),
         },
         Writer {
             name: "capture a window",
@@ -3402,6 +3418,46 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 router(&pool, Some(github_connection(&workspace, &api))),
             )
         };
+        if writer.path == GITHUB_RETROSPECTIVE_APPROVALS {
+            waiting_emergency_change(&pool, &workspace, &member).await;
+            // The change's own author cannot approve it, and an unmarked change needs no approval.
+            for (field, value, status, error) in [
+                (
+                    "approverLogin",
+                    json!("author"),
+                    StatusCode::BAD_REQUEST,
+                    "self_approval_not_allowed",
+                ),
+                (
+                    "pullRequest",
+                    json!(FIXTURE_PULL_REQUEST),
+                    StatusCode::CONFLICT,
+                    "invalid_retrospective_approval",
+                ),
+                (
+                    "repositoryId",
+                    json!("988"),
+                    StatusCode::CONFLICT,
+                    "connector_repository_not_selected",
+                ),
+            ] {
+                let mut refused = (writer.body)(&workspace, &member);
+                refused[field] = value;
+                let answer = post_fixture(&app, &cookie, writer.path, refused).await;
+                assert_eq!(
+                    (answer.0, answer.1["error"].as_str()),
+                    (status, Some(error))
+                );
+            }
+            let stored: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM github_retrospective_approvals WHERE workspace_id = $1",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(stored, 0);
+        }
 
         let scope = match writer.path {
             "/api/v1/embed-links" | "/api/v1/embed-links/redeem" | "/api/embed/finish" => {
@@ -4573,6 +4629,34 @@ impl DnsResolver for HeldDns {
     fn describe(&self) -> &str {
         "held"
     }
+}
+
+/// Selects the fixture repository and sets both emergency change settings.
+async fn waiting_emergency_change(pool: &sqlx::PgPool, workspace: &str, member: &str) {
+    sqlx::query(
+        "INSERT INTO github_repositories
+             (workspace_id, installation_id, repository_id, full_name, accessible, decision,
+              decided_name, decided_at)
+         VALUES ($1, 2, $2::text::numeric, 'example/app', true, 'selected', 'example/app', now())",
+    )
+    .bind(workspace)
+    .bind(FIXTURE_REPOSITORY_ID.to_string())
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO test_settings (workspace_id, rule_id, parameter, value, set_by_member_id)
+         VALUES ($1, $2, 'emergency_label', $4, $3),
+                ($1, $2, 'retrospective_approval_days', $5, $3)",
+    )
+    .bind(workspace)
+    .bind(crate::connector_contract::github::RULE.id)
+    .bind(member)
+    .bind(json!({"kind": "label", "label": "emergency"}))
+    .bind(json!({"kind": "days", "days": 5}))
+    .execute(pool)
+    .await
+    .unwrap();
 }
 
 async fn settings_events(pool: &sqlx::PgPool, workspace: &str) -> i64 {

@@ -969,6 +969,11 @@ async fn public_policies_follow_the_revision_in_force(
             .map(|policy| policy["revision"].as_i64().unwrap())
             .collect::<Vec<_>>()
     };
+    let changed = async || {
+        let (_, body) = call_json(&fx.app, Method::GET, &page, None, None).await;
+        let at = body["updatedAt"].as_str().unwrap();
+        chrono::DateTime::parse_from_rfc3339(at).unwrap()
+    };
     let state = async || {
         let uri = "/api/trust-center/policies";
         let (status, body) = call_json(&fx.app, Method::GET, uri, Some(operator), None).await;
@@ -1037,8 +1042,10 @@ async fn public_policies_follow_the_revision_in_force(
     gone(&elsewhere).await;
     let second = policy_revision(&fx.pool, workspace, policy, None).await;
     assert_eq!(shown().await, [i64::from(first)]);
+    let published_at = changed().await;
     approve_policy_revision(&fx.pool, workspace, policy, second, 1).await;
     assert_eq!(shown().await, [i64::from(first)]);
+    assert_eq!(changed().await, published_at);
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE program_policy_publications SET effective_from = {TODAY_UTC}
          WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3"
@@ -1051,6 +1058,8 @@ async fn public_policies_follow_the_revision_in_force(
     .unwrap();
     assert!(shown().await.is_empty());
     assert_eq!(state().await, "waiting_for_revision");
+    let taken_off_at = changed().await;
+    assert!(taken_off_at > published_at);
     gone(file).await;
 
     // A change based on what somebody else changed since is refused.
@@ -1061,8 +1070,11 @@ async fn public_policies_follow_the_revision_in_force(
     // Published with the word that later revisions follow, the next one is public on its own.
     let (status, followed) = publish(second, true, &published["policy"]["updatedAt"]).await;
     assert_eq!(status, StatusCode::OK, "{followed}");
+    let followed_at = changed().await;
+    assert!(followed_at > taken_off_at);
     let third = policy_revision(&fx.pool, workspace, policy, Some(0)).await;
     assert_eq!(shown().await, [i64::from(third)]);
+    assert!(changed().await > followed_at);
     let (status, _, _) = send_raw(&fx.app, Method::GET, file, None, None).await;
     assert_eq!(status, StatusCode::OK);
 
@@ -1078,8 +1090,10 @@ async fn public_policies_follow_the_revision_in_force(
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{withdrawn}");
+    let withdrawn_at = changed().await;
     let fourth = policy_revision(&fx.pool, workspace, policy, Some(0)).await;
     assert!(shown().await.is_empty());
+    assert_eq!(changed().await, withdrawn_at);
     gone(file).await;
     let (status, again) = publish(fourth, true, &withdrawn["policy"]["updatedAt"]).await;
     assert_eq!(status, StatusCode::OK, "{again}");
@@ -1909,6 +1923,10 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         let path = format!("/api/public/trust-center/{}", fx.workspace);
         let (_, page) = call_json(&fx.app, Method::GET, &path, None, None).await;
         assert_eq!(page["frameworks"][0]["name"], "Proven framework", "{page}");
+        assert_eq!(
+            page["updatedAt"], updated["document"]["updatedAt"],
+            "{page}"
+        );
         assert_eq!(page["frameworks"][0]["status"], status, "{page}");
         assert_eq!(page["frameworks"][0]["certificate"].is_null(), expired);
         told.push(kind.to_owned());
