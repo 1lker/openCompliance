@@ -2308,6 +2308,28 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     .await
     .unwrap();
 
+    // A resource named after a person was left out of the redacted check.
+    sqlx::query(
+        "WITH listed AS (
+             INSERT INTO assets (workspace_id, kind, provider, source, provider_id, name, state,
+                                 details, first_seen_at, last_seen_at, changed_at)
+             VALUES ($1, 'system', 'aws', 'example', 'trial', 'secret-left-out-db', 'active', '{}',
+                     now(), now(), now())
+             RETURNING id
+         ), decided AS (
+             INSERT INTO asset_events (workspace_id, asset_id, at, event, after, member_id)
+             SELECT $1, id, now(), 'left_out_of_tests', '{\"reason\": \"A trial.\"}', 'operator'
+             FROM listed
+             RETURNING asset_id, id
+         )
+         INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id)
+         SELECT $1, 'chk-redacted', asset_id, id FROM decided",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+
     // The check was judged by a people list a member confirmed by hand.
     sqlx::query(
         "INSERT INTO people_list_confirmations
@@ -2438,6 +2460,23 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         engagement: eng_id,
     };
 
+    // The auditor's screen names the resource left out of the redacted check by its ID alone.
+    let (status, redacted_check) = call(
+        &f.app,
+        &format!(
+            "{ENGAGEMENTS}/{}/checks/chk-redacted/revisions/{}",
+            f.engagement,
+            chk_redacted_sel["evidenceRevisionDigest"].as_str().unwrap()
+        ),
+        &f.auditor,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{redacted_check}");
+    let left_out = &redacted_check["basis"]["leftOut"][0];
+    assert!(left_out["assetId"].is_string(), "{redacted_check}");
+    assert_eq!(left_out["name"], left_out["assetId"]);
+
     // 11. Preview as operator and reviewer BEFORE any export; confirm read-only (zero writes).
     let (status, op_preview) = f.preview(&f.operator).await;
     assert_eq!(status, StatusCode::OK, "{op_preview}");
@@ -2495,6 +2534,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         let packaged = String::from_utf8_lossy(&handoff_bytes);
         assert!(packaged.contains("okta-user/00u1"));
         assert!(!packaged.contains("secret.active@example.com"));
+        assert!(!packaged.contains("secret-left-out-db"));
         // The package names who decided, without whether they still belong to the workspace.
         let decided = handoff["checks"]
             .as_array()
@@ -2503,6 +2543,11 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
             .filter_map(|check| check.get("basis"))
             .collect::<Vec<_>>();
         assert_eq!(decided.len(), 1);
+        assert_eq!(
+            decided[0]["leftOut"][0]["name"], decided[0]["leftOut"][0]["assetId"],
+            "{}",
+            decided[0]
+        );
         let confirmation = &decided[0]["peopleList"]["confirmation"];
         assert_eq!(confirmation["reason"], "Checked with payroll.");
         assert_eq!(confirmation["confirmedBy"]["id"], "operator");

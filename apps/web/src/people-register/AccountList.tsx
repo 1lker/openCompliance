@@ -6,13 +6,15 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
-import { systemName } from "../access-reviews/accountText";
+import { systemName, unnamedMembers } from "../access-reviews/accountText";
 import { inlineCount, translate } from "../i18n/people";
 import { workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
+import { Identifier } from "../ui/Identifier";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
@@ -71,13 +73,15 @@ const COUNTS: readonly { show: AccountFilter; count: keyof SystemAccountSummary 
   { show: "ended", count: "ended" },
 ];
 
-/** Whose account it is, else the name the system gives it, else its login. */
+/** Whose account it is, else what the system calls it: a group, its name, or its login. */
 function accountTitle(account: SystemAccount): string {
-  return account.person?.displayName ?? account.displayName ?? account.account;
+  return account.person?.displayName ?? unnamedMembers(account)?.kind ?? account.displayName ?? account.account;
 }
 
 /** The account's login where the row's name does not tell it: it is neither the title nor the person's own email. */
-function otherLogin(account: SystemAccount): string | null {
+function otherLogin(account: SystemAccount): ReactNode {
+  const group = unnamedMembers(account);
+  if (group) return group.isId ? <Identifier value={group.name} label={translate("accountList.groupId")} /> : group.name;
   return account.account === accountTitle(account) || account.account.toLowerCase() === account.person?.email?.toLowerCase()
     ? null : account.account;
 }
@@ -141,7 +145,7 @@ export default function AccountList({
       ? t("accountList.shown", { total: inlineCount(data.total), shown: inlineCount(accounts.length) })
       : t("accountList.total", { count: data.total, value: inlineCount(data.total) })
     : undefined;
-  const showLogin = accounts.some(otherLogin);
+  const showLogin = accounts.some((account) => otherLogin(account) !== null);
   const isUnread = sources.length > 0 && sources.every(({ readAt, failed }) => !readAt && !failed);
 
   const columns: TableColumn<SystemAccount>[] = [{
@@ -162,7 +166,7 @@ export default function AccountList({
                 open(account.id);
               }}
             >
-              {account.person ? <PersonTitle name={accountTitle(account)} /> : <bdi>{accountTitle(account)}</bdi>}
+              <PersonTitle name={accountTitle(account)} isNobody={!account.person} />
             </Link>
           )}
           status={<AccountMark account={account} />}
@@ -327,7 +331,7 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
   const { t } = useTranslation("people");
   return (
     <PeekPanel
-      title={account ? account.account : t("accountList.account")}
+      title={account ? unnamedMembers(account)?.kind ?? account.account : t("accountList.account")}
       subtitle={account && systemName(account.provider)}
       isOpen
       wholeTimes
@@ -380,6 +384,7 @@ function AccountPeek({ account, loading, onClose, onPrevious, onNext, hasNavigat
           <MetadataListItem label={t(account.provider === CONSOLE_SIGN_IN_ONLY ? "accountList.lastConsoleSignIn" : "accountList.lastActivity")}>
             {account.lastActivity ? <DateText value={account.lastActivity} withTime /> : <Text>{t("accountList.notReported")}</Text>}
           </MetadataListItem>
+          {unnamedMembers(account) && <MetadataListItem label={t("accountList.account")}>{otherLogin(account)}</MetadataListItem>}
           {account.email && account.email !== account.account && (
             <MetadataListItem label={t("accountList.email")}><Text wordBreak="break-word">{account.email}</Text></MetadataListItem>
           )}

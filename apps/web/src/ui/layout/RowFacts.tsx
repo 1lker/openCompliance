@@ -49,11 +49,11 @@ export function FactLines({ lines }: { lines: readonly ReactNode[] }) {
   return <span className="oc-fact-lines">{lines.map((line, index) => line && <span key={index}>{line}</span>)}</span>;
 }
 
-/** A person as a list row's title: initials, then the name. */
-export function PersonTitle({ name }: { name: string }) {
+/** A person as a list row's title: initials, then the name. What is nobody's, such as a group, has the plain figure in their place. */
+export function PersonTitle({ name, isNobody = false }: { name: string; isNobody?: boolean }) {
   return (
     <span className="oc-person-cell">
-      <PersonAvatar name={name} />
+      <PersonAvatar name={isNobody ? undefined : name} />
       <bdi>{name}</bdi>
     </span>
   );
