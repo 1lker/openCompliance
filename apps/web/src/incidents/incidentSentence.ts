@@ -1,5 +1,6 @@
 import { formatCount, formatDate, formatDateTime, translate } from "../i18n/incidents-actions-registers";
 import { formatDuration } from "../ui/format";
+import { exerciseResult } from "./exercise";
 import { reportIsDueFirst, reportSentence } from "./reporting/words";
 import type { IncidentDetail } from "./types";
 
@@ -33,7 +34,7 @@ function progress(incident: IncidentDetail, asOf: string): string {
 
 /**
  * What an incident came to or still needs, in one or two sentences. The notification or report to an authority that is due
- * first speaks first while its deadline runs or has passed, then the incident's own state. `closeBlocker` is what still keeps a resolved one from closing.
+ * first speaks first while its deadline runs or has passed, then an exercise's result, then the incident's own state. `closeBlocker` is what still keeps a resolved one from closing.
  */
 export function incidentSentence(incident: IncidentDetail, asOf: string, closeBlocker?: string): { lead: string; rest?: string } {
   const breach = incident.breachAssessment ?? incident.breach;
@@ -67,6 +68,8 @@ export function incidentSentence(incident: IncidentDetail, asOf: string, closeBl
     return { lead: translate("incidentOutcome.deadline", { date: formatDateTime(breach.notificationDeadlineAt) }), rest: now };
   }
   if (breach?.clockState === "unstarted") return { lead: translate("incidentOutcome.clockNotStarted"), rest: translate("incidentOutcome.noAwareness") };
+  const result = incident.isExercise ? exerciseResult(incident.exercise) : undefined;
+  if (result) return { lead: result, rest: closeBlocker ?? [now, openFollowUps].filter(Boolean).join(" ") };
   return {
     lead: now,
     rest: closeBlocker ?? openFollowUps
