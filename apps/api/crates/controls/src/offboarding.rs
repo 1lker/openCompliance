@@ -720,7 +720,7 @@ async fn connectors(
              SELECT gone.rule_id, min(run.checked_at) AS first_run_at
              FROM deleted_connector_results gone
              JOIN checks run ON (run.workspace_id, run.id) = (gone.workspace_id, gone.check_id)
-             WHERE gone.workspace_id = $1
+             WHERE gone.workspace_id = $1 AND (gone.rule_id = ANY($2) OR gone.rule_id IS NULL)
              GROUP BY gone.rule_id
          )
          SELECT record.provider, record.rule_id, record.target_id,
@@ -1107,6 +1107,66 @@ async fn hits(
         .map_err(errors::database_unavailable)
 }
 
+/// A person whose HR records contradict each other in a run, so the run could not judge them.
+#[derive(FromRow)]
+struct ConflictRow {
+    departure_id: i64,
+    rule_id: String,
+    target_id: String,
+}
+
+/// The runs on or after each end date that name the person only as an HR conflict. Such a fact holds
+/// no person ID and starts with the work email address; a person whose address is no longer known
+/// could be any of them.
+async fn conflicts(
+    connection: &mut PgConnection,
+    workspace: &str,
+    rules: &[String],
+    departures: &[DepartureRow],
+) -> Result<Vec<ConflictRow>, AppError> {
+    let since: Vec<DateTime<Utc>> = departures
+        .iter()
+        .map(|departure| day_start(departure.left_on))
+        .collect();
+    let Some(earliest) = since.iter().min().copied() else {
+        return Ok(Vec::new());
+    };
+    let ids: Vec<i64> = departures.iter().map(|departure| departure.id).collect();
+    let emails: Vec<Option<&str>> = departures
+        .iter()
+        .map(|departure| departure.email.as_deref())
+        .collect();
+    sqlx::query_as::<_, ConflictRow>(
+        "WITH named AS MATERIALIZED (
+             SELECT record.rule_id, record.target_id,
+                    lower(split_part(fact.detail, ' ', 1)) AS email,
+                    max(run.checked_at) AS last_at
+             FROM connector_check_records record
+             JOIN checks run ON (run.workspace_id, run.id) = (record.workspace_id, record.check_id)
+             JOIN observations fact
+               ON (fact.workspace_id, fact.check_id) = (record.workspace_id, record.check_id)
+             WHERE record.workspace_id = $1 AND record.rule_id = ANY($2)
+               AND run.checked_at >= $3
+               AND starts_with(fact.id, record.check_id || ':hr-roster-conflict-')
+             GROUP BY 1, 2, 3
+         )
+         SELECT DISTINCT departure.id AS departure_id, named.rule_id, named.target_id
+         FROM unnest($4::bigint[], $5::text[], $6::timestamptz[]) AS departure(id, email, since)
+         JOIN named
+           ON named.last_at >= departure.since
+          AND (departure.email IS NULL OR lower(trim(departure.email)) = named.email)",
+    )
+    .bind(workspace)
+    .bind(rules)
+    .bind(earliest)
+    .bind(&ids)
+    .bind(&emails)
+    .bind(&since)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 #[derive(FromRow)]
 struct ConfirmationRow {
     id: i64,
@@ -1247,6 +1307,7 @@ async fn evidence(
     let rules = leaver_rules();
     let connectors = connectors(&mut *connection, workspace, &rules).await?;
     let hits = hits(&mut *connection, workspace, &rules, departures).await?;
+    let conflicts = conflicts(&mut *connection, workspace, &rules, departures).await?;
     let ids: Vec<i64> = departures.iter().map(|departure| departure.id).collect();
     let confirmations = confirmations(&mut *connection, workspace, &ids).await?;
     let samples = samples(&mut *connection, workspace, &ids).await?;
@@ -1299,6 +1360,14 @@ async fn evidence(
                 }
                 _ => {}
             }
+        }
+    }
+    for row in &conflicts {
+        if let Some(connector) = connector_of.get(&(row.rule_id.as_str(), row.target_id.as_str())) {
+            found
+                .entry((row.departure_id, (*connector).to_owned()))
+                .or_default()
+                .unsettled = true;
         }
     }
     Ok(Evidence {
@@ -1424,11 +1493,14 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         };
         let timing = Timing {
             since: Some(connector.first_run_at),
-            settled_at: match evidence_kind {
-                OffboardingEvidence::Observed => observed.as_ref().map(|(at, _)| *at),
-                OffboardingEvidence::Confirmed => confirmation.map(|row| row.confirmed_at),
-                _ => None,
-            },
+            // The first of the two that settled it: a later confirmation moves nothing.
+            settled_at: [
+                observed.as_ref().map(|(at, _)| *at),
+                confirmed_on.and(confirmation).map(|row| row.confirmed_at),
+            ]
+            .into_iter()
+            .flatten()
+            .min(),
             unsettled: found.is_some_and(|found| found.unsettled),
         };
         let item = OffboardingItem {

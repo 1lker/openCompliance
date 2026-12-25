@@ -519,16 +519,25 @@ async fn an_incomplete_run_proves_nothing() {
     let fixture = self::fixture().await;
     let left_on = today() - Days::new(60);
     let mut departures = Vec::new();
-    for id in ["2001", "2002", "2003", "2004"] {
+    for id in ["2001", "2002", "2003", "2004", "2005"] {
         let email = format!("leaver-{id}@example.com");
         departures.push(fixture.leaver(id, id, &email, left_on).await);
     }
-    let closed = [(3, "2001"), (3, "2002"), (3, "2003"), (3, "2004")];
+    let closed = ["2001", "2002", "2003", "2004", "2005"].map(|id| (3, id));
     fixture.run(at(left_on, 1), true, &closed).await;
     let arrived = at(today() - Days::new(1), 1);
     for (hours, orders) in [
-        (0, vec![(3, "2001"), (0, "2002"), (1, "2003")]),
-        (1, vec![(3, "2001"), (0, "2002"), (1, "2003"), (3, "2004")]),
+        (0, vec![(3, "2001"), (0, "2002"), (1, "2003"), (3, "2005")]),
+        (
+            1,
+            vec![
+                (3, "2001"),
+                (0, "2002"),
+                (1, "2003"),
+                (3, "2004"),
+                (3, "2005"),
+            ],
+        ),
     ] {
         let facts: Vec<_> = orders
             .iter()
@@ -541,7 +550,7 @@ async fn an_incomplete_run_proves_nothing() {
         let unnamed = if hours == 0 { "overdue" } else { "late" };
         for (departure, expected) in departures
             .iter()
-            .zip(["on_time", "overdue", "overdue", unnamed])
+            .zip(["on_time", "overdue", "overdue", unnamed, "on_time"])
         {
             let record = fixture.record(*departure).await;
             assert_eq!(record["state"], expected, "{record}");
@@ -549,14 +558,50 @@ async fn an_incomplete_run_proves_nothing() {
             assert_eq!(systems, if expected == "on_time" { 1 } else { 2 });
         }
     }
-    // Once a later run cannot judge the account, also one that read only a part, it is back.
-    let facts = [("who-left-1-2001".to_owned(), "Undecided", "Leaver")];
-    let finished = arrived + Duration::hours(2);
-    fixture
-        .connector_run("northwind", finished, false, "okta", OKTA_RULE, &facts)
-        .await;
-    let record = fixture.record(departures[0]).await;
-    assert_eq!(record["state"], "late", "{record}");
+    // Once a later run cannot judge the account, also one that read only a part or that names the
+    // person as an HR conflict, it is back. Snowflake once wrote an undecided person as closed.
+    for (departure, provider, rule, key, label, detail, state) in [
+        (
+            0,
+            "okta",
+            OKTA_RULE,
+            "who-left-1-2001",
+            "Undecided",
+            "Leaver",
+            "late",
+        ),
+        (
+            4,
+            "okta",
+            OKTA_RULE,
+            "hr-roster-conflict-0",
+            "Conflicting HR record",
+            "Leaver-2005@example.com has conflicting end dates.",
+            "late",
+        ),
+        (
+            0,
+            "snowflake",
+            "snowflake.leavers-disabled",
+            "who-left-3-2001",
+            "Undecided leaver",
+            "Leaver",
+            "overdue",
+        ),
+    ] {
+        fixture
+            .connector_run(
+                "northwind",
+                arrived + Duration::hours(2 + departure),
+                false,
+                provider,
+                rule,
+                &[(key.to_owned(), label, detail)],
+            )
+            .await;
+        let record = fixture.record(departures[departure as usize]).await;
+        assert_eq!(record["state"], state, "{record}");
+    }
 }
 
 #[tokio::test]

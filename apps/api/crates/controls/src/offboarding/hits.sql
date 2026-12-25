@@ -48,7 +48,10 @@ normalized AS (
                     WHEN 'Leaver standing: NotDue' THEN 'who-left-2-'
                     WHEN 'Leaver standing: ActiveAfterGrace' THEN 'who-left-0-'
                     ELSE 'who-left-1-'
-                END || substring(detail FROM '^HR leaver ([^()]+) \([^()]+, end_date=')
+                END || COALESCE(
+                    substring(detail FROM '^HR leaver ([^()]+) \([^()]+, end_date='),
+                    -- A leaver without a work email address.
+                    substring(detail FROM '^HR person ([^()]+) \('))
             WHEN rule_id = 'onepassword-enrolment-and-leavers' AND starts_with(key, 'person-')
                 AND starts_with(detail, 'HR status Leaver; matched ') THEN
                 CASE
@@ -66,7 +69,13 @@ normalized AS (
 ),
 matched AS (
     -- Keep the primary-key lookup for shared observations.
-    SELECT runs.*, wanted.key, wanted.since
+    SELECT runs.*,
+           CASE WHEN runs.rule_id = 'snowflake.leavers-disabled'
+                    AND fact.label = 'Undecided leaver' AND starts_with(wanted.key, 'who-left-3-')
+                -- Snowflake once wrote a person it could not judge under the key of a closed account.
+                THEN 'who-left-1-' || substr(wanted.key, 12)
+                ELSE wanted.key END AS key,
+           wanted.since
     FROM wanted
     JOIN runs ON runs.checked_at >= wanted.since
     JOIN observations fact

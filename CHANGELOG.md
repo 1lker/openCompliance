@@ -544,7 +544,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Notifications](docs/notifications.md#what-an-email-looks-like)).
 - An offboarding that was finished stays finished when a leaver test runs for the first time later and finds the account
   closed. Until now the new system made it read as removed late. The system still appears when that run or a later one
-  finds the account open or cannot judge it, or when the run does not name the person ([People](docs/people.md)).
+  finds the account open or cannot judge it, or when the run does not name the person ([People](docs/people.md)). A
+  person Snowflake could not judge, because an active user there has no email address, no longer reads as removed: such an
+  offboarding can turn late or overdue until a run proves the removal or you confirm it.
 - Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
   permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
   account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
