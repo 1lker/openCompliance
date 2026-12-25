@@ -2024,12 +2024,14 @@
       "failed_other": "{{total}} hedeften {{value}} tanesi başarısız.",
       "insufficient_one": "{{total}} hedeften {{value}} tanesinde kanıt yetersiz.",
       "insufficient_other": "{{total}} hedeften {{value}} tanesinde kanıt yetersiz.",
-      "passed_one": "{{total}} hedeften {{value}} tanesi geçti.",
-      "passed_other": "{{total}} hedeften {{value}} tanesi geçti.",
+      "passed_one": "{{total}} hedeften {{value}} tanesi başarılı.",
+      "passed_other": "{{total}} hedeften {{value}} tanesi başarılı.",
       "noneApplied": "Kural hiçbir hedefe uygulanmadı.",
       "retired": "{{date}} tarihinde kaldırıldı, yeni sonuç beklenmiyor.",
       "late": "Beklenen sürede sonuç gelmedi.",
-      "waits": "Kural ilk sonucunu bekliyor."
+      "waits": "Kural ilk sonucunu bekliyor.",
+      "noLongerCount": "Son sonuçlar artık sayılmıyor.",
+      "shared": "Sizinle paylaşılan en yeni sonuç {{date}} tarihli."
     }
   },
   "exceptions": {
@@ -2400,7 +2402,9 @@
       "noLongerCounts": "Son sonuç artık sayılmıyor.",
       "late": "Test beklenen zamanda çalışmadı.",
       "undecidedPart": "Belirsiz",
-      "waits": "Test ilk çalışmasını bekliyor."
+      "waits": "Test ilk çalışmasını bekliyor.",
+      "unread": "Verilerin tamamı okunamadı, bu yüzden test karar veremiyor.",
+      "outdated": "Veriler testin karar vermesi için çok eski."
     }
   }
 }

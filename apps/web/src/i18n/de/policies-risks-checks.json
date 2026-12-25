@@ -2029,7 +2029,9 @@
       "noneApplied": "Die Regel galt für keines der Prüfobjekte.",
       "retired": "Am {{date}} stillgelegt, daher wird kein neues Ergebnis erwartet.",
       "late": "In der erwarteten Zeit kam kein Ergebnis an.",
-      "waits": "Die Regel wartet auf ihr erstes Ergebnis."
+      "waits": "Die Regel wartet auf ihr erstes Ergebnis.",
+      "noLongerCount": "Die letzten Ergebnisse zählen nicht mehr.",
+      "shared": "Das neueste mit Ihnen geteilte Ergebnis ist vom {{date}}."
     }
   },
   "exceptions": {
@@ -2400,7 +2402,9 @@
       "noLongerCounts": "Das letzte Ergebnis zählt nicht mehr.",
       "late": "Der Test lief nicht zur erwarteten Zeit.",
       "undecidedPart": "Offen",
-      "waits": "Der Test wartet auf seinen ersten Lauf."
+      "waits": "Der Test wartet auf seinen ersten Lauf.",
+      "unread": "Nicht alle Daten wurden gelesen, daher kann der Test nicht entscheiden.",
+      "outdated": "Die Daten sind zu alt, der Test kann nicht entscheiden."
     }
   }
 }

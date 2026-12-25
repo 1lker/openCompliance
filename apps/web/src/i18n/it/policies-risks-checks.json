@@ -2104,15 +2104,20 @@
     "retireFailed": "Impossibile ritirare la regola. Riprovare.",
     "say": {
       "failed_one": "Esito non superato per {{value}} soggetto su {{total}}.",
+      "failed_many": "Esito non superato per {{value}} dei {{total}} soggetti.",
       "failed_other": "Esito non superato per {{value}} dei {{total}} soggetti.",
       "insufficient_one": "Evidenze insufficienti per {{value}} soggetto su {{total}}.",
+      "insufficient_many": "Evidenze insufficienti per {{value}} dei {{total}} soggetti.",
       "insufficient_other": "Evidenze insufficienti per {{value}} dei {{total}} soggetti.",
       "passed_one": "Esito superato per {{value}} soggetto su {{total}}.",
+      "passed_many": "Esito superato per {{value}} dei {{total}} soggetti.",
       "passed_other": "Esito superato per {{value}} dei {{total}} soggetti.",
       "noneApplied": "La regola non si applicava a nessun soggetto.",
       "retired": "Ritiro il {{date}}: non è atteso alcun nuovo esito.",
       "late": "Nessun esito è arrivato nel tempo previsto.",
-      "waits": "La regola attende il primo esito."
+      "waits": "La regola attende il primo esito.",
+      "noLongerCount": "Gli ultimi esiti non contano più.",
+      "shared": "L’esito più recente condiviso con Lei è del {{date}}."
     }
   },
   "exceptions": {
@@ -2481,19 +2486,25 @@
     "ticket": "Ticket",
     "say": {
       "failed_one": "Le condizioni non sono soddisfatte per {{value}} risorsa su {{total}}.",
+      "failed_many": "Le condizioni non sono soddisfatte per {{value}} delle {{total}} risorse.",
       "failed_other": "Le condizioni non sono soddisfatte per {{value}} delle {{total}} risorse.",
       "alsoUndecided_one": "{{value}} altra è indeterminata.",
+      "alsoUndecided_many": "{{value}} altre sono indeterminate.",
       "alsoUndecided_other": "{{value}} altre sono indeterminate.",
       "undecided_one": "L’esito è indeterminato per {{value}} risorsa su {{total}}.",
+      "undecided_many": "L’esito è indeterminato per {{value}} delle {{total}} risorse.",
       "undecided_other": "L’esito è indeterminato per {{value}} delle {{total}} risorse.",
       "passed_one": "Le condizioni sono soddisfatte per l’unica risorsa a cui si applica il test.",
+      "passed_many": "Le condizioni sono soddisfatte per tutte le {{value}} risorse a cui si applica il test.",
       "passed_other": "Le condizioni sono soddisfatte per tutte le {{value}} risorse a cui si applica il test.",
       "notDecided": "L’ultimo esito non decide nulla.",
       "earlierPage": "Di seguito gli esiti precedenti.",
       "noLongerCounts": "L’ultimo esito non conta più.",
       "late": "Il test non è stato eseguito quando previsto.",
       "undecidedPart": "Indeterminato",
-      "waits": "Il test attende la prima esecuzione."
+      "waits": "Il test attende la prima esecuzione.",
+      "unread": "Non tutti i dati sono stati letti, quindi il test non può decidere.",
+      "outdated": "I dati sono troppo vecchi perché il test possa decidere."
     }
   }
 }

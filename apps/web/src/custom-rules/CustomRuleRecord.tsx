@@ -334,7 +334,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         </Facts>
       )}
     >
-      <CustomRuleOutcome entry={entry} latest={detail.page === 1 ? results[0] : undefined} />
+      <CustomRuleOutcome entry={entry} latest={detail.page === 1 ? results[0] : undefined} isReviewer={access.role === "reviewer"} />
       {latest && (
         <Region title={t("customTests.resources")} level={2}>
           <EvaluationCaution evaluation={latest} />

@@ -2029,7 +2029,9 @@
       "noneApplied": "The rule applied to none of its subjects.",
       "retired": "Retired on {{date}}, so no new result is expected.",
       "late": "No result arrived in the expected time.",
-      "waits": "The rule is waiting for its first result."
+      "waits": "The rule is waiting for its first result.",
+      "noLongerCount": "The last results no longer count.",
+      "shared": "The newest result shared with you is from {{date}}."
     }
   },
   "exceptions": {
@@ -2400,7 +2402,9 @@
       "noLongerCounts": "The last result no longer counts.",
       "late": "The test did not run when expected.",
       "undecidedPart": "Undecided",
-      "waits": "The test is waiting for its first run."
+      "waits": "The test is waiting for its first run.",
+      "unread": "Not all data was read, so the test cannot decide.",
+      "outdated": "The data is too old for the test to decide."
     }
   }
 }

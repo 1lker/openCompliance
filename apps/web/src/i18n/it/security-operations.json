@@ -2339,17 +2339,22 @@
     "active": "Attiva",
     "say": {
       "failed_one": "Esito non superato per {{value}} rilievo su {{total}}.",
+      "failed_many": "Esito non superato per {{value}} dei {{total}} rilievi.",
       "failed_other": "Esito non superato per {{value}} dei {{total}} rilievi.",
       "insufficient_one": "Evidenze insufficienti per {{value}} rilievo su {{total}}.",
+      "insufficient_many": "Evidenze insufficienti per {{value}} dei {{total}} rilievi.",
       "insufficient_other": "Evidenze insufficienti per {{value}} dei {{total}} rilievi.",
       "passed_one": "Esito superato per {{value}} rilievo su {{total}}.",
+      "passed_many": "Esito superato per {{value}} dei {{total}} rilievi.",
       "passed_other": "Esito superato per {{value}} dei {{total}} rilievi.",
       "suppressed_one": "Il report sopprime {{value}} rilievo.",
+      "suppressed_many": "Il report sopprime {{value}} rilievi.",
       "suppressed_other": "Il report sopprime {{value}} rilievi.",
       "noFindings": "La scansione non contiene rilievi.",
       "noScope": "Non è definito che cosa doveva coprire.",
       "scopeAssessed": "Ha coperto tutto l’ambito atteso.",
       "scopeMissing_one": "Non valutato: {{value}} elemento atteso su {{total}}.",
+      "scopeMissing_many": "Non valutati: {{value}} dei {{total}} elementi attesi.",
       "scopeMissing_other": "Non valutati: {{value}} dei {{total}} elementi attesi."
     }
   },

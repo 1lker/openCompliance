@@ -2029,7 +2029,9 @@
       "noneApplied": "De regel gold voor geen enkel onderwerp.",
       "retired": "Buiten gebruik sinds {{date}}, dus er wordt geen nieuw resultaat verwacht.",
       "late": "Er kwam geen resultaat binnen de verwachte tijd.",
-      "waits": "De regel wacht op het eerste resultaat."
+      "waits": "De regel wacht op het eerste resultaat.",
+      "noLongerCount": "De laatste resultaten tellen niet meer.",
+      "shared": "Het nieuwste resultaat dat met u is gedeeld, is van {{date}}."
     }
   },
   "exceptions": {
@@ -2400,7 +2402,9 @@
       "noLongerCounts": "Het laatste resultaat telt niet meer.",
       "late": "De test is niet op het verwachte moment uitgevoerd.",
       "undecidedPart": "Onbeslist",
-      "waits": "De test wacht op de eerste uitvoering."
+      "waits": "De test wacht op de eerste uitvoering.",
+      "unread": "Niet alle gegevens zijn gelezen, dus de test kan niet beslissen.",
+      "outdated": "De gegevens zijn te oud, dus de test kan niet beslissen."
     }
   }
 }

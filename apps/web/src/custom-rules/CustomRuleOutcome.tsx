@@ -9,65 +9,76 @@ import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
 import { conditionText } from "./conditions";
-import { hidesOldPass } from "./CustomRules";
 import { isConnectedTest, type CustomCatalogEntry, type CustomRuleResult, type CustomTestEvaluation } from "./transport";
 
 type Say = TFunction<"policies-risks-checks">;
 
-/** What the latest run of a test on connected data found in its source. */
-function testResult(t: Say, result: CustomRuleResult, evaluation: CustomTestEvaluation): string {
-  const { applies, failed, undecided, passed } = evaluation;
+const isInsufficient = (result: CustomRuleResult | undefined) => result?.result === "insufficient_evidence";
+
+/**
+ * Whether a pass still stands: not while the source is disconnected, the results are late, or the latest one decided
+ * nothing. Failures and missing evidence are said and drawn all the same.
+ */
+function passStands({ state }: CustomCatalogEntry, latest: CustomRuleResult | undefined): boolean {
+  return (state === "reported" || state === "retired") && !isInsufficient(latest);
+}
+
+/** What the latest run of a test on connected data found in its source: what failed first, then what it could not read. */
+function testResult(t: Say, result: CustomRuleResult, evaluation: CustomTestEvaluation, isPassShown: boolean): string {
+  const { applies, failed, undecided, passed, complete, outdated } = evaluation;
   const of = (count: number) => ({ count: applies, value: formatCount(count), total: formatCount(applies) });
-  if (result.result === "failed" && failed > 0) {
-    return [
-      t("customTests.say.failed", of(failed)),
-      undecided > 0 && t("customTests.say.alsoUndecided", { count: undecided, value: formatCount(undecided) }),
-    ].filter(Boolean).join(" ");
-  }
+  const found = [
+    failed > 0 && t("customTests.say.failed", of(failed)),
+    undecided > 0 && (failed > 0
+      ? t("customTests.say.alsoUndecided", { count: undecided, value: formatCount(undecided) })
+      : t("customTests.say.undecided", of(undecided))),
+    !complete ? t("customTests.say.unread") : outdated && t("customTests.say.outdated"),
+  ].filter(Boolean);
+  if (found.length > 0) return found.join(" ");
   if (applies === 0) return t("customTests.noneApply");
-  if (undecided > 0) return t("customTests.say.undecided", of(undecided));
-  // The notice over the resources says why data that was judged decides nothing.
   if (result.result !== "passed") return t("customTests.say.notDecided");
-  return t("customTests.say.passed", { count: passed, value: formatCount(passed) });
+  return isPassShown ? t("customTests.say.passed", { count: passed, value: formatCount(passed) }) : t("customTests.say.noLongerCounts");
 }
 
 /** What the subjects' latest results say, the worst first. */
-function countedResult(t: Say, { results }: CustomCatalogEntry): string | undefined {
+function countedResult(t: Say, { results }: CustomCatalogEntry, isPassShown: boolean): string | undefined {
   const { subjects, failed, insufficientEvidence, passed } = results;
   const of = (count: number) => ({ count: subjects, value: formatCount(count), total: formatCount(subjects) });
   if (subjects === 0) return undefined;
   if (failed > 0) return t("rules.say.failed", of(failed));
   if (insufficientEvidence > 0) return t("rules.say.insufficient", of(insufficientEvidence));
+  if (!isPassShown) return t("rules.say.noLongerCount");
   return passed > 0 ? t("rules.say.passed", of(passed)) : t("rules.say.noneApplied");
 }
 
-function opening(t: Say, entry: CustomCatalogEntry, latest: CustomRuleResult | undefined): { lead: string; rest?: string } {
+function opening(t: Say, entry: CustomCatalogEntry, latest: CustomRuleResult | undefined, isReviewer: boolean): { lead: string; rest?: string } {
   const { rule, state } = entry;
   const isTest = isConnectedTest(rule);
+  // A reviewer reads the results shared with them, so an old one may stand behind newer runs: its day is said instead.
+  const isShared = isReviewer && state === "not_reported" && entry.latestReportedAt !== null;
+  const isPassShown = isShared || passStands(entry, latest);
   // On an older page of the results only the counts are known, and a test has one result for its whole source.
   const found = isTest
-    ? latest?.evaluation ? testResult(t, latest, latest.evaluation)
+    ? latest?.evaluation ? testResult(t, latest, latest.evaluation, isPassShown)
       : entry.results.subjects > 0 ? t("customTests.say.earlierPage") : undefined
-    : countedResult(t, entry);
+    : countedResult(t, entry, isPassShown);
   if (rule.retirement) {
     return { lead: t("rules.say.retired", { date: formatDate(rule.retirement.retiredAt) }), rest: found };
   }
-  if (state === "source_disconnected") {
-    return {
-      lead: asSentence(t("customTests.sourceDisconnected")),
-      rest: hidesOldPass(entry) ? t("customTests.say.noLongerCounts") : found,
-    };
-  }
+  if (state === "source_disconnected") return { lead: asSentence(t("customTests.sourceDisconnected")), rest: found };
   if (!found) return { lead: t(isTest ? "customTests.say.waits" : "rules.say.waits") };
+  if (isShared) return { lead: t("rules.say.shared", { date: formatDate(entry.latestReportedAt!) }), rest: found };
   if (state === "not_reported") return { lead: t(isTest ? "customTests.say.late" : "rules.say.late"), rest: found };
   return { lead: found };
 }
 
 /** The first thing on a custom rule's page: what its latest results found, and the share of each result. */
-export function CustomRuleOutcome({ entry, latest }: {
+export function CustomRuleOutcome({ entry, latest, isReviewer }: {
   entry: CustomCatalogEntry;
   /** The newest result, while the first page of results is open. */
   latest?: CustomRuleResult;
+  /** Reads only the results shared with them. */
+  isReviewer: boolean;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const evaluation = latest?.evaluation;
@@ -82,13 +93,13 @@ export function CustomRuleOutcome({ entry, latest }: {
     { label: CHECK_RESULT_FORMS.passed.label, count: results.passed, variant: "success" },
     { label: CHECK_RESULT_FORMS.not_applicable.label, count: results.notApplicable, variant: "neutral" },
   ];
-  const segments = parts.filter(({ count }) => count > 0);
-  // Resources that met the conditions in data that decides nothing are no share of a result, and an old pass is none either.
-  const isDecided = !hidesOldPass(entry) && (!evaluation || (evaluation.complete && !evaluation.outdated) || evaluation.failed > 0);
+  // Without the share that passed, the rest of the bar stays an empty track.
+  const isPassDrawn = passStands(entry, latest);
+  const segments = parts.filter(({ count, variant }) => count > 0 && (isPassDrawn || variant === "error" || variant === "info"));
   return (
-    <OutcomePanel isSlim {...opening(t, entry, latest)}>
-      {isDecided && segments.length > 0 && (
-        <SegmentedBar isLead tone="solid" total={segments.reduce((sum, { count }) => sum + count, 0)} segments={segments} />
+    <OutcomePanel isSlim {...opening(t, entry, latest, isReviewer)}>
+      {segments.length > 0 && (
+        <SegmentedBar isLead tone="solid" total={parts.reduce((sum, { count }) => sum + count, 0)} segments={segments} />
       )}
     </OutcomePanel>
   );
