@@ -4,7 +4,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useInfinitePageNumber } from "../data/useInfinitePageNumber";
 import { PlaceLegalHoldDrawer } from "../evidence-retention/PlaceLegalHoldDrawer";
@@ -19,7 +19,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, TightStack, ListRow, PageFailure, RecordPages, Rows, TruncatedMachineValue } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, TightStack, ListRow, PageFailure, RecordPages, Rows, Timeline, TimelineEntry, TruncatedMachineValue } from "../ui/layout";
 import { PeekFile } from "../ui/overlay/PeekFile";
 import { previewKind, previewTypeLabel } from "../ui/preview/FilePreview";
 import { focusAfterClosingModals } from "../ui/overlay/OverlayPresence";
@@ -114,18 +114,7 @@ function DocumentVersionRow({
     && previewKind(version.contentType, version.fileName) !== null;
 
   const versionLabel = t("evidence.version", { version: version.version });
-  const facts: DocumentFact[] = [
-    {
-      label: t("evidence.uploadedBy"),
-      value: (
-        <>
-          <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
-          <ThroughApiToken name={version.uploadedThrough} />
-        </>
-      ),
-    },
-    { label: t("evidence.versionUploadedAt"), value: <DateText value={version.uploadedAt} withTime /> },
-  ];
+  const facts: DocumentFact[] = [];
   if (showRetentionLine) {
     facts.push(retentionDueAt
       ? { label: t("evidence.retentionDue"), value: <DateText value={retentionDueAt} withTime /> }
@@ -134,32 +123,38 @@ function DocumentVersionRow({
   }
 
   return (
-    <ListRow
-      title={(
-        <PeekFile
-          name={isTombstoned ? versionLabel : version.fileName}
-          facts={isTombstoned
-            ? [t("evidence.file"), t("evidence.deletedUnderRetention")]
-            : [previewTypeLabel(version.contentType, version.fileName) ?? t("evidence.file"), versionLabel, formatBytes(version.sizeBytes)]}
-          label={t("evidence.download")}
-          href={canDownload ? downloadHref(documentId, version.version) : undefined}
-          downloadLabel={t("evidence.downloadVersion", { version: version.version })}
-          onPreview={canPreview ? () => onPreview(version) : undefined}
-          previewLabel={t("evidence.preview.open")}
-          previewAccessibleLabel={t("evidence.preview.openVersion", { version: version.version })} />
-      )}
+    <TimelineEntry
+      icon={isTombstoned ? "oc:retired" : version.version === 1 ? "oc:add" : "oc:draft"}
+      title={versionLabel}
       status={isTombstoned
         ? <LifecycleText kind="retention" state="tombstoned" />
         : hasLegalHold
           ? <LifecycleText kind="retention" state="active_hold" />
           : undefined}
-      body={(
-        <>
-          <DocumentFacts isPage={isPage} rows={facts} />
-          {!isTombstoned && !isStorageSetUp && <Text color="secondary">{t("evidence.downloadNotAvailable")}</Text>}
-        </>
-      )}
-    />
+      at={<DateText value={version.uploadedAt} withTime />}
+      by={[
+        <Fragment key="by">
+          <bdi>{personInSentence(version.uploadedBy ?? version.uploadedByMemberId)}</bdi>
+          <ThroughApiToken name={version.uploadedThrough} />
+        </Fragment>,
+      ]}
+    >
+      {isTombstoned
+        ? <Text as="p" color="secondary">{t("evidence.deletedUnderRetention")}</Text>
+        : (
+          <PeekFile
+            name={version.fileName}
+            facts={[previewTypeLabel(version.contentType, version.fileName) ?? t("evidence.file"), formatBytes(version.sizeBytes)]}
+            label={t("evidence.download")}
+            href={canDownload ? downloadHref(documentId, version.version) : undefined}
+            downloadLabel={t("evidence.downloadVersion", { version: version.version })}
+            onPreview={canPreview ? () => onPreview(version) : undefined}
+            previewLabel={t("evidence.preview.open")}
+            previewAccessibleLabel={t("evidence.preview.openVersion", { version: version.version })} />
+        )}
+      {facts.length > 0 && <DocumentFacts isPage={isPage} rows={facts} />}
+      {!isTombstoned && !isStorageSetUp && <Text as="p" color="secondary">{t("evidence.downloadNotAvailable")}</Text>}
+    </TimelineEntry>
   );
 }
 
@@ -320,7 +315,7 @@ export function DocumentParts({
         </DocumentBand>
       )}
       <DocumentBand isPage={isPage} title={t("evidence.versions")}>
-        <Rows aria-label={t("evidence.versions")}>
+        <Timeline aria-label={t("evidence.versions")}>
           {detail.versions.map((version) => (
             <DocumentVersionRow
               isPage={isPage}
@@ -334,7 +329,7 @@ export function DocumentParts({
               onPreview={onPreview}
             />
           ))}
-        </Rows>
+        </Timeline>
         {hasVersionsFailed && (
           <PageFailure kind="load" headingLevel={3} title={t("evidence.record.couldNotLoadVersions")}
             isRetrying={isLoadingMoreVersions} onRetry={onLoadMoreVersions} />

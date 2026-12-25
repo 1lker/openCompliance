@@ -18,7 +18,7 @@ use tracing_subscriber::fmt::MakeWriter;
 use super::{
     Config, Failure, FixtureCredentials,
     auth::{AccessToken, CredentialSource, Credentials, DEFENDER_SCOPE},
-    client::DefenderClient,
+    client::{DefenderClient, PAGE_SIZE},
     deadline, observe,
     rules::{self, JUDGE, MACHINE_READ_ALL_PERMISSION, Outcome, RULE, SourceError},
     test_support::{
@@ -421,6 +421,41 @@ async fn page_two_http_404_and_invalid_or_cross_origin_or_looping_next_link_are_
     )
     .await;
     assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+
+    // The `$skip` listing states no total. A machine that left it while the pages were read moved
+    // one never read onto the first page: a second look finds it, and the list has a gap.
+    let numbered = |n: usize| {
+        machine(
+            &format!("{n:040x}"),
+            Some("win.corp.example"),
+            None,
+            "Windows11",
+            "Onboarded",
+            "Active",
+            Some(1),
+        )
+    };
+    let page = |from: usize| {
+        let machines = (from..from + PAGE_SIZE).map(numbered).collect();
+        Page::ok(machines_page(machines, None))
+    };
+    let fake = FakeDefender::start().await;
+    fake.set("/api/machines?$top=10000", vec![page(0), page(1)]);
+    fake.set(
+        "/api/machines?$top=10000&$skip=10000",
+        vec![Page::ok(machines_page(Vec::new(), None))],
+    );
+    let (_dir, secret) = secret_file();
+    let collected = observe(
+        &secret_config(&fake, secret),
+        Some(healthy_roster()),
+        &confirmed_no_exclusions_settings(),
+        deadline(),
+    )
+    .await;
+    let inputs = &collected.receipt.inputs;
+    assert_eq!(inputs.machines.len(), PAGE_SIZE + 1);
+    assert_eq!(inputs.machines_error, Some(SourceError::PaginationGap));
 }
 
 #[tokio::test]

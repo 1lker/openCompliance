@@ -19,7 +19,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 import { WorkspacePending } from "../WorkspaceFeedback";
 import AddMemberDialog, { type BulkInvitation } from "./AddMemberDialog";
 import BulkInviteResultsDialog, { type BulkInviteOutcome } from "./BulkInviteResultsDialog";
-import { invitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "./invitationEmail";
+import { bulkInvitationEmailFailureKey, sendInvitationEmail, useInvitationEmailAvailable } from "./invitationEmail";
 import ChangeEmailDialog from "./ChangeEmailDialog";
 import ChangePresetsDialog from "./ChangePresetsDialog";
 import ChangeRoleDialog from "./ChangeRoleDialog";
@@ -530,7 +530,7 @@ export default function MembersView({
         await sendInvitationEmail(result.accessCode.code);
         outcomes.push({ person, kind: "emailed" });
       } catch (error) {
-        outcomes.push({ person, kind: "link", code: result.accessCode, emailFailureKey: invitationEmailFailureKey(error) });
+        outcomes.push({ person, kind: "link", code: result.accessCode, emailFailureKey: bulkInvitationEmailFailureKey(error) });
       }
     }
     setBulkProgress(null);

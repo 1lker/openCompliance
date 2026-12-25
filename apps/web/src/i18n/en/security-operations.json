@@ -1760,7 +1760,6 @@
     "peekSummary": "Change #{{id}} · {{type}}",
     "recordSummary": "Change #{{id}} · {{type}} change · {{category}}",
     "moreActions": "More actions for {{title}}",
-    "transition": "{{from}} → {{to}}",
     "sourceWithName": "{{source}} · {{name}}",
     "checklistCompleted": "{{done}} of {{total}} completed",
     "checklistProgress_one": "{{done}} of {{total}} step",

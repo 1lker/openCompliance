@@ -23,7 +23,7 @@ import { codePointLength } from "../shared/decoders";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, DividerRow, DividerRows, EmptyState, FoldedRows, IndentedRow, InlineFacts, InlineRow, PageFailure, Region, TightStack } from "../ui/layout";
+import { Actions, DividerRow, DividerRows, EmptyState, FoldedRows, InlineFacts, InlineRow, MessageEntry, PageFailure, Region, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { useUnsavedText } from "../ui/overlay/useUnsavedText";
@@ -112,6 +112,7 @@ function CommentEntry({
   busy,
   editor,
   own,
+  replies,
   onDone,
 }: {
   access: WorkspaceAccess;
@@ -123,20 +124,27 @@ function CommentEntry({
   editor: ReactNode;
   /** Edit and delete, for a member who takes part and wrote the comment. */
   own: OwnCommentActions | null;
+  /** What follows the comment in its thread: the replies, who resolved it, and the thread's buttons. */
+  replies?: ReactNode;
   onDone: (comment: RecordComment) => void;
 }) {
   const { t } = useTranslation("people");
   const isOwn = comment.author.id === access.memberId;
   if (comment.deleted) {
-    return <Text as="p" color="secondary">{t("recordComments.thisCommentWasDeleted")}</Text>;
+    return (
+      <MessageEntry head={<Text color="secondary">{t("recordComments.thisCommentWasDeleted")}</Text>} replies={replies}>
+        {null}
+      </MessageEntry>
+    );
   }
   const menu = own && !editor && [
     ...(own.onEdit ? [{ label: t("recordComments.edit"), onClick: () => own.onEdit?.(comment) }, { type: "divider" as const }] : []),
     { label: t("recordComments.delete"), variant: "destructive" as const, onClick: () => own.onDelete(comment) },
   ];
   return (
-    <TightStack>
-      <InlineRow justify="between">
+    <MessageEntry
+      writer={comment.author.displayName || undefined}
+      head={(
         <MemberPerson
           person={comment.author}
           markers={isOwn ? signedInPersonLabel() : undefined}
@@ -144,8 +152,11 @@ function CommentEntry({
             ? <InlineFacts items={[<DateText key="at" value={comment.createdAt} withTime />, t("recordComments.edited")]} />
             : <DateText value={comment.createdAt} withTime />}
           inline
+          hideAvatar
         />
-        <InlineRow>
+      )}
+      end={(comment.mentionOpen || menu) && (
+        <>
           {comment.mentionOpen && (
             <>
               <Text type="supporting" color="secondary">{t("recordComments.mentionsYou")}</Text>
@@ -153,8 +164,10 @@ function CommentEntry({
             </>
           )}
           {menu && <MoreMenu alignment="end" label={t("recordComments.actionsForYourComment")} isDisabled={busy} items={menu} />}
-        </InlineRow>
-      </InlineRow>
+        </>
+      )}
+      replies={replies}
+    >
       {editor ?? <CommentText comment={comment} isMuted={isMuted} />}
       {comment.files.map((file) => (
         <Text key={file.id} type="supporting" color="secondary">
@@ -162,12 +175,12 @@ function CommentEntry({
           {` ${formatBytes(file.sizeBytes)}`}
         </Text>
       ))}
-    </TightStack>
+    </MessageEntry>
   );
 }
 
 /**
- * One thread: the comment that opened it, its replies indented under it, who resolved it, and for a member who takes
+ * One thread: the comment that opened it, its replies under its text, who resolved it, and for a member who takes
  * part, Reply and Resolve while it is open or Reopen once it is resolved. A resolved thread reads quieter, its text in
  * secondary ink; the list keeps resolved threads folded away, so here its replies show in full.
  */
@@ -203,35 +216,24 @@ function ThreadEntry({
     ? { ...own, onEdit: resolved ? null : own.onEdit }
     : null);
   const replies = thread.replies.length > 0 && (
-    <IndentedRow>
-      <DividerRows as="ol" aria-label={t("recordComments.replies", { person: personName(thread.comment.author) })}>
-        {thread.replies.map((reply) => (
-          <DividerRow key={reply.id} aria-label={t("recordComments.replyBy", { person: personName(reply.author) })}>
-            <CommentEntry
-              access={access}
-              comment={reply}
-              isMuted={resolved}
-              busy={busy}
-              editor={editorFor(reply)}
-              own={ownActions(reply)}
-              onDone={onDone}
-            />
-          </DividerRow>
-        ))}
-      </DividerRows>
-    </IndentedRow>
+    <DividerRows as="ol" aria-label={t("recordComments.replies", { person: personName(thread.comment.author) })}>
+      {thread.replies.map((reply) => (
+        <DividerRow key={reply.id} aria-label={t("recordComments.replyBy", { person: personName(reply.author) })}>
+          <CommentEntry
+            access={access}
+            comment={reply}
+            isMuted={resolved}
+            busy={busy}
+            editor={editorFor(reply)}
+            own={ownActions(reply)}
+            onDone={onDone}
+          />
+        </DividerRow>
+      ))}
+    </DividerRows>
   );
-  return (
-    <TightStack>
-      <CommentEntry
-        access={access}
-        comment={thread.comment}
-        isMuted={resolved}
-        busy={busy}
-        editor={editorFor(thread.comment)}
-        own={ownActions(thread.comment)}
-        onDone={onDone}
-      />
+  const rest = (
+    <>
       {replies}
       {resolution && (
         <InlineRow>
@@ -253,8 +255,20 @@ function ThreadEntry({
             : <Button label={t("recordComments.reopen")} variant="ghost" isDisabled={busy} onClick={() => onResolution("reopen")} />}
         </Actions>
       )}
-      {replyComposer && <IndentedRow>{replyComposer}</IndentedRow>}
-    </TightStack>
+      {replyComposer}
+    </>
+  );
+  return (
+    <CommentEntry
+      access={access}
+      comment={thread.comment}
+      isMuted={resolved}
+      busy={busy}
+      editor={editorFor(thread.comment)}
+      own={ownActions(thread.comment)}
+      replies={rest}
+      onDone={onDone}
+    />
   );
 }
 

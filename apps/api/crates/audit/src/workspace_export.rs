@@ -182,7 +182,7 @@ pub async fn assert_inventory(pool: &sqlx::PgPool) {
 
 /// Columns with a digest that keep no stored file of their own: a digest of a record, a request or a
 /// file that was only read, or one of a document that its own record keeps.
-const DIGESTS_WITHOUT_A_FILE: [&str; 68] = [
+const DIGESTS_WITHOUT_A_FILE: [&str; 69] = [
     "ai_assistant_write_receipts.key_digest",
     "ai_assistant_write_receipts.request_digest",
     "applicability_statement_receipt_links.evidence_revision_digest",
@@ -235,6 +235,7 @@ const DIGESTS_WITHOUT_A_FILE: [&str; 68] = [
     "policy_acknowledgements.acknowledged_revision_digest",
     "policy_distribution_recipients.acknowledged_revision_digest",
     "policy_distribution_rounds.revision_digest",
+    "policy_pictures.digest",
     "processing_activity_exports.content_digest",
     "program_risk_assessment_snapshots.content_digest",
     "questionnaire_answer_imports.content_digest",
