@@ -2316,8 +2316,6 @@
   "assetsNoun": "actifs",
   "bulkAssetActions": "Actions groupées sur les actifs",
   "setScope": "Définir le périmètre",
-  "tooManyAssetsToDownload": "Trop d’actifs pour un seul fichier. Filtrez la liste et relancez le téléchargement.",
-  "assetsNotDownloaded": "Impossible de télécharger les actifs. Réessayez.",
   "chooseAScopeEntry": "Choisissez un élément du périmètre.",
   "scopeEntryPlaceholder": "Choisissez un élément du périmètre",
   "assetsOrScopeUnavailable": "L’élément du périmètre ou l’un des actifs n’est plus disponible. Rechargez la page et réessayez.",
@@ -2331,9 +2329,6 @@
   "scopeSetFor_one": "Périmètre défini pour {{number}} actif.",
   "scopeSetFor_many": "Périmètre défini pour {{number}} actifs.",
   "scopeSetFor_other": "Périmètre défini pour {{number}} actifs.",
-  "assetsDownloaded_one": "{{number}} actif téléchargé.",
-  "assetsDownloaded_many": "{{number}} actifs téléchargés.",
-  "assetsDownloaded_other": "{{number}} actifs téléchargés.",
   "assetTests": {
     "leaveOut": "Exclure des tests",
     "title": "Tests",

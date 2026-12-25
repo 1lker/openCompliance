@@ -2316,8 +2316,6 @@
   "assetsNoun": "risorse",
   "bulkAssetActions": "Azioni collettive sulle risorse",
   "setScope": "Imposta ambito",
-  "tooManyAssetsToDownload": "Troppe risorse per un solo file. Filtrare l’elenco e scaricarlo di nuovo.",
-  "assetsNotDownloaded": "Impossibile scaricare le risorse. Riprovare.",
   "chooseAScopeEntry": "Scegliere una voce dell’ambito.",
   "scopeEntryPlaceholder": "Scegliere una voce dell’ambito",
   "assetsOrScopeUnavailable": "La voce dell’ambito o una delle risorse non è più disponibile. Ricaricare e riprovare.",
@@ -2331,9 +2329,6 @@
   "scopeSetFor_one": "Ambito impostato per {{number}} risorsa.",
   "scopeSetFor_many": "Ambito impostato per {{number}} risorse.",
   "scopeSetFor_other": "Ambito impostato per {{number}} risorse.",
-  "assetsDownloaded_one": "{{number}} risorsa scaricata.",
-  "assetsDownloaded_many": "{{number}} risorse scaricate.",
-  "assetsDownloaded_other": "{{number}} risorse scaricate.",
   "assetTests": {
     "leaveOut": "Escludi dai test",
     "title": "Test",

@@ -128,5 +128,11 @@
   "step": {
     "file": "Step 1 of 2 · File",
     "review": "Step 2 of 2 · Review {{name}}"
+  },
+  "export": {
+    "download": "Download CSV",
+    "done": "List downloaded.",
+    "tooLarge": "This list is too long for one file. Filter it and download again.",
+    "failed": "The list could not be downloaded. Try again."
   }
 }

@@ -30,6 +30,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { ApiError, WorkspaceAccess } from "../api";
 import { setupChecklistKeys } from "../home/setupChecklist";
 import { myWorkKeys } from "../my-work/queries";
+import { useRegisterCsv } from "../register-export/useRegisterCsv";
 import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
@@ -109,7 +110,7 @@ import {
   wholeRegister,
   type ControlSectionKey,
 } from "./controlSections";
-import { isFreshnessState, type BulkControlOwnerOutcome, type Control, type ControlSort } from "./transport";
+import { controlListParams, isFreshnessState, type BulkControlOwnerOutcome, type Control, type ControlSort } from "./transport";
 import { useControlRegister, usePeekedControl } from "./useControlRegister";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { NEW_CONTROL_BUTTON_ID } from "../routes/createButtons";
@@ -355,6 +356,12 @@ export default function ControlRegister({
   // The bar over the list narrows it to one group, also one the search or a filter has emptied. Folding that group is
   // for this look at it only, so the whole list keeps the groups as the member left them.
   const chosenGroup = (sections && route.health) ?? null;
+  // The register groups the controls by health here, so the file takes the chosen group beside the server's filters.
+  const csvParams = controlListParams(listFilters ?? {});
+  if (chosenGroup) csvParams.set("health", chosenGroup);
+  const csvHasRows = listFilters !== null
+    && (chosenGroup ? sections!.some(({ key, rows }) => key === chosenGroup && rows.length > 0) : state.kind === "ready" && state.totalCount > 0);
+  const csv = useRegisterCsv("controls", csvHasRows ? csvParams : null, onAccessChange);
   // Releasing the group can take the bar away with the pressed button; the filters under it take the focus then.
   const groupReleased = useRef(false);
   const hasBar = sections !== null;
@@ -1156,13 +1163,16 @@ export default function ControlRegister({
   return (
     <>
       <Page type="register" toolbar={toolbar} notice={notice} overlays={overlays}>
-        {canAdoptStarter && (
+        {(canAdoptStarter || csv.length > 0) && (
           <PageHeaderActions>
             <PageHeaderMenu
               label={t("moreControlRegisterActions")}
               items={[
-                { label: t("addStarterControls"), onClick: () => onAddStarter("frameworks") },
-                { label: t("importControls"), onClick: () => onAddStarter("import") },
+                ...(canAdoptStarter ? [
+                  { label: t("addStarterControls"), onClick: () => onAddStarter("frameworks") },
+                  { label: t("importControls"), onClick: () => onAddStarter("import") },
+                ] : []),
+                ...csv,
               ]}
             />
           </PageHeaderActions>

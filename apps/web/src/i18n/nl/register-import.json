@@ -128,5 +128,11 @@
   "step": {
     "file": "Stap 1 van 2 · Bestand",
     "review": "Stap 2 van 2 · {{name}} controleren"
+  },
+  "export": {
+    "download": "CSV downloaden",
+    "done": "Lijst gedownload.",
+    "tooLarge": "Deze lijst is te lang voor één bestand. Filter de lijst en download opnieuw.",
+    "failed": "De lijst kon niet worden gedownload. Probeer het opnieuw."
   }
 }

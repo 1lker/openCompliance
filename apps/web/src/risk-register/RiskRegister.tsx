@@ -55,6 +55,7 @@ import RiskClosureDialog, { type RiskClosureMode } from "./RiskClosureDialog";
 import RiskControlPeek from "./RiskControlPeek";
 import StarterRisksDrawer from "../starter-risks/StarterRisksDrawer";
 import { PageHeaderActions, PageHeaderMenu } from "../ui/PageHeader";
+import { useRegisterCsv } from "../register-export/useRegisterCsv";
 import { RegisterImportDrawer } from "../register-import/RegisterImportDrawer";
 import RiskForm from "./RiskForm";
 import RiskMatrix, { riskRating, readMatrixCell, riskCells, withMatrix, type MatrixCell } from "./RiskMatrix";
@@ -85,6 +86,7 @@ import {
   type BulkRiskOwnerOutcome,
   type Risk,
   type RiskLevel,
+  riskListParams,
   type RiskListFilters,
   type RiskListPage,
   type RiskRatingFilter,
@@ -257,6 +259,10 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
   const items = useMemo(() => matches
     ? matches.slice(offset, offset + REGISTER_PAGE_SIZE)
     : records.page?.items ?? EMPTY_RISKS, [matches, offset, records.page]);
+  // The matrix cell narrows the list here, so the file takes it beside the filters the server applied.
+  const csvParams = riskListParams(listFilters);
+  if (matrix) csvParams.set("matrix", matrix);
+  const csv = useRegisterCsv("risks", items.length > 0 ? csvParams : null, onAccessChange);
   const groups = usePageGroups(access, "risks", {
     rows: items, keyOf: facets.grouped ? ratingGroup : undefined, peekId: route.peekId,
   });
@@ -1026,14 +1032,17 @@ function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessC
       ) : undefined}
       overlays={overlays}
     >
-      {canManage && hasLoadedOnce && (
+      {hasLoadedOnce && (canManage || csv.length > 0) && (
         <PageHeaderActions>
-          {hasHistory && <Button label={t("translation:riskHistory.past")} variant="secondary" onClick={() => setChoosingDate(true)} />}
+          {canManage && hasHistory && <Button label={t("translation:riskHistory.past")} variant="secondary" onClick={() => setChoosingDate(true)} />}
           <PageHeaderMenu
             label={t("risks.registerActions")}
             items={[
-              { label: t("risks.addCommon"), onClick: () => setStarterOpen(true) },
-              { label: t("register-import:open"), onClick: () => setImportOpen(true) },
+              ...(canManage ? [
+                { label: t("risks.addCommon"), onClick: () => setStarterOpen(true) },
+                { label: t("register-import:open"), onClick: () => setImportOpen(true) },
+              ] : []),
+              ...csv,
             ]}
           />
         </PageHeaderActions>

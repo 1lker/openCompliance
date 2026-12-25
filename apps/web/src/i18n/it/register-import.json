@@ -138,5 +138,11 @@
   "step": {
     "file": "Passaggio 1 di 2 · File",
     "review": "Passaggio 2 di 2 · Riesamina {{name}}"
+  },
+  "export": {
+    "download": "Scarica CSV",
+    "done": "Elenco scaricato.",
+    "tooLarge": "Questo elenco è troppo lungo per un solo file. Filtrarlo e scaricarlo di nuovo.",
+    "failed": "Impossibile scaricare l’elenco. Riprovare."
   }
 }

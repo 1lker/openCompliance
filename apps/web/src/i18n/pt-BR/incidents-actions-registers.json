@@ -2316,8 +2316,6 @@
   "assetsNoun": "ativos",
   "bulkAssetActions": "Ações em massa para ativos",
   "setScope": "Definir escopo",
-  "tooManyAssetsToDownload": "Há ativos demais para um só arquivo. Filtre a lista e baixe novamente.",
-  "assetsNotDownloaded": "Não foi possível baixar os ativos. Tente novamente.",
   "chooseAScopeEntry": "Escolha um item de escopo.",
   "scopeEntryPlaceholder": "Escolha um item de escopo",
   "assetsOrScopeUnavailable": "O item de escopo ou um dos ativos não está mais disponível. Recarregue e tente novamente.",
@@ -2331,9 +2329,6 @@
   "scopeSetFor_one": "Escopo definido para {{number}} ativo.",
   "scopeSetFor_many": "Escopo definido para {{number}} ativos.",
   "scopeSetFor_other": "Escopo definido para {{number}} ativos.",
-  "assetsDownloaded_one": "{{number}} ativo baixado.",
-  "assetsDownloaded_many": "{{number}} ativos baixados.",
-  "assetsDownloaded_other": "{{number}} ativos baixados.",
   "assetTests": {
     "leaveOut": "Deixar fora dos testes",
     "title": "Testes",

@@ -27,6 +27,7 @@ import {
   type SkippedOwnerNotice,
 } from "../controls/ownerBatch";
 import { workspaceHref } from "../routes/paths";
+import { useRegisterCsv } from "../register-export/useRegisterCsv";
 import { BULK_SELECTION_MAX } from "../shared/limits";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateRangeFilter } from "../ui/layout/DateRangeFilter";
@@ -95,7 +96,7 @@ import {
   VulnerabilityStatusText,
 } from "./status";
 import { useVulnerabilityStatusToggle } from "./statusToggle";
-import { VULNERABILITY_PAGE_SIZE } from "./transport";
+import { buildVulnerabilityListQuery, VULNERABILITY_PAGE_SIZE } from "./transport";
 import type {
   BulkVulnerabilityResult,
   Vulnerability,
@@ -510,6 +511,7 @@ export default function VulnerabilitiesView({
   const listedCount = sectioned
     ? drawnSections.reduce((sum, section) => sum + (section.count ?? section.rows.length), 0)
     : rows.length;
+  const csv = useRegisterCsv("vulnerabilities", pageData && listedCount > 0 ? buildVulnerabilityListQuery(route.filters) : null, onAccessChange);
   const countText = pageData && (currentData || rows.length > 0)
     ? (listedCount === pageData.summary.total
       ? t("vulnerabilities.listed", { count: listedCount, number: formatInlineCount(listedCount) })
@@ -826,8 +828,11 @@ export default function VulnerabilitiesView({
     <PageHeaderMenu
       label={t("vulnerabilities.moreActions")}
       items={[
-        { label: t("vulnerabilities.importCsv"), onClick: () => setImportOpen(true) },
-        { label: t("vulnerabilities.deadlinePolicy"), onClick: () => setPolicyOpen(true) },
+        ...(operator ? [
+          { label: t("vulnerabilities.importCsv"), onClick: () => setImportOpen(true) },
+          { label: t("vulnerabilities.deadlinePolicy"), onClick: () => setPolicyOpen(true) },
+        ] : []),
+        ...csv,
       ]}
     />
   );
@@ -964,7 +969,7 @@ export default function VulnerabilitiesView({
     <Page
       type="register"
       primaryAction={operator ? addButton : undefined}
-      secondaryActions={operator ? registerMenu : undefined}
+      secondaryActions={operator || csv.length > 0 ? registerMenu : undefined}
       toolbar={showListChrome ? toolbar : undefined}
       notice={isEmptyRegister ? staleBanner : skippedBanner}
       overlays={overlays}

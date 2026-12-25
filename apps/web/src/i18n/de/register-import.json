@@ -128,5 +128,11 @@
   "step": {
     "file": "Schritt 1 von 2 · Datei",
     "review": "Schritt 2 von 2 · {{name}} prüfen"
+  },
+  "export": {
+    "download": "CSV herunterladen",
+    "done": "Liste heruntergeladen.",
+    "tooLarge": "Diese Liste ist zu lang für eine Datei. Filtern Sie sie und laden Sie sie erneut herunter.",
+    "failed": "Die Liste konnte nicht heruntergeladen werden. Versuchen Sie es erneut."
   }
 }

@@ -28,7 +28,7 @@ export function saveCsv(csv: string, filename: string): void {
 }
 
 /** A spreadsheet expects a semicolon between cells where the comma is the decimal mark. The server's imports read both. */
-function spreadsheetDelimiter(): string {
+export function spreadsheetDelimiter(): "," | ";" {
   const decimal = new Intl.NumberFormat(navigator.language).formatToParts(0.5).find((part) => part.type === "decimal");
   return decimal?.value === "," ? ";" : ",";
 }

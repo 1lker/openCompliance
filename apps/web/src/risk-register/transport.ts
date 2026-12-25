@@ -638,6 +638,19 @@ function decodeRisk(value: unknown): Risk {
   };
 }
 
+/** The list's filters and order, as its address and the CSV download name them. */
+export function riskListParams(filters: RiskListFilters): URLSearchParams {
+  const params = new URLSearchParams();
+  const trimmed = filters.q?.trim() ?? "";
+  if (trimmed) params.set("q", trimmed);
+  if (filters.owner) params.set("owner", filters.owner);
+  if (filters.treatment) params.set("treatment", filters.treatment);
+  if (filters.status) params.set("status", filters.status);
+  if (filters.rating) params.set("rating", filters.rating);
+  if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
+  return params;
+}
+
 export async function listRisks(
   access: WorkspaceAccess,
   pageParam: string | number | null,
@@ -648,15 +661,8 @@ export async function listRisks(
   const filters: RiskListFilters = typeof filtersOrQuery === "string"
     ? { q: filtersOrQuery }
     : filtersOrQuery;
-  const params = new URLSearchParams();
-  const trimmed = filters.q?.trim() ?? "";
-  if (trimmed) params.set("q", trimmed);
-  if (filters.owner) params.set("owner", filters.owner);
-  if (filters.treatment) params.set("treatment", filters.treatment);
-  if (filters.status) params.set("status", filters.status);
-  if (filters.rating) params.set("rating", filters.rating);
-  const sort = filters.sort && filters.sort !== "newest" ? filters.sort : undefined;
-  if (sort) params.set("sort", sort);
+  const params = riskListParams(filters);
+  const sort = params.get("sort");
   if (typeof pageParam === "string") {
     params.set("before", pageParam);
   } else if (typeof pageParam === "number" && pageParam > 1) {

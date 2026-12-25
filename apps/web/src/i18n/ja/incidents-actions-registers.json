@@ -2271,8 +2271,6 @@
   "assetsNoun": "資産",
   "bulkAssetActions": "資産の一括操作",
   "setScope": "適用範囲を設定",
-  "tooManyAssetsToDownload": "資産が多すぎて1つのファイルに収まりません。一覧を絞り込んでから、もう一度ダウンロードしてください。",
-  "assetsNotDownloaded": "資産をダウンロードできませんでした。もう一度お試しください。",
   "chooseAScopeEntry": "適用範囲の項目を選択してください。",
   "scopeEntryPlaceholder": "適用範囲の項目を選択してください",
   "assetsOrScopeUnavailable": "適用範囲の項目または資産の一部が利用できなくなりました。再読み込みしてお試しください。",
@@ -2283,8 +2281,6 @@
   "setScopeOf_other": "資産{{number}}件の適用範囲を設定",
   "scopeSetFor_one": "資産{{number}}件の適用範囲を設定しました。",
   "scopeSetFor_other": "資産{{number}}件の適用範囲を設定しました。",
-  "assetsDownloaded_one": "資産{{number}}件をダウンロードしました。",
-  "assetsDownloaded_other": "資産{{number}}件をダウンロードしました。",
   "assetTests": {
     "leaveOut": "テストから除外",
     "title": "テスト",

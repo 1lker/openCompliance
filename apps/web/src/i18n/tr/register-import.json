@@ -128,5 +128,11 @@
   "step": {
     "file": "1. adım / 2 · Dosya",
     "review": "2. adım / 2 · {{name}} dosyasını inceleyin"
+  },
+  "export": {
+    "download": "CSV indir",
+    "done": "Liste indirildi.",
+    "tooLarge": "Bu liste tek dosya için çok uzun. Listeyi filtreleyip yeniden indirin.",
+    "failed": "Liste indirilemedi. Yeniden deneyin."
   }
 }
