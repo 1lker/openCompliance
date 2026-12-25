@@ -288,7 +288,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         />
       ) : undefined}
       plainFacts
-      leadFacts={[t("rules.latest"), test ? t("customTests.owner") : t("rules.state")]}
+      leadFacts={[t("rules.latest"), t("customTests.connection"), test ? t("customTests.owner") : t("rules.state")]}
       facts={(
         <Facts placement="page">
           {loaded.sourceDisconnectedAt && !rule.retirement && (

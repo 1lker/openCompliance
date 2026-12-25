@@ -48,9 +48,12 @@ function AskedDocuments({ request, isLabelled }: {
   );
 }
 
-/** What became of an approved request: how it was approved, the agreement and the downloads. */
+/** What became of a request: the team's note on a decline, or how it was approved, the agreement and the downloads. */
 function GrantFacts({ request }: { request: TrustCenterAccessRequest }) {
   const { t } = useTranslation("trust-center");
+  if (request.status === "declined" && request.declineReason) {
+    return <WrittenText color="secondary">{t("requests.declineNote", { note: request.declineReason })}</WrittenText>;
+  }
   if (request.status !== "approved" && request.status !== "expired" && request.status !== "revoked") return null;
   return (
     <InlineFacts>
