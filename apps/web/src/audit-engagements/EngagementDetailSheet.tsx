@@ -77,7 +77,6 @@ import { assuranceLabel, isAuditTypeStated, isPointInTime, type EngagementScopeE
 import ControlInspectDrawer from "./ControlInspectDrawer";
 import { EngagementCommandDialogs, reasonDescription, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
-import EngagementPlan from "./EngagementPlan";
 import type { PhaseKind } from "./phasesTransport";
 import EngagementPopulations from "./EngagementPopulations";
 import EngagementRequests from "./EngagementRequests";
@@ -2519,10 +2518,6 @@ export function EngagementDetailSheet({
               setRaisingException(entry);
             } : undefined}
           />
-        )}
-
-        {showDetails && (
-          <EngagementPlan key={`plan:${engagement.id}`} access={access} engagement={engagement} onAuthFailure={onAuthFailure} />
         )}
 
         {showDetails && (
