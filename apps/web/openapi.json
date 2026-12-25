@@ -105591,7 +105591,8 @@
                             "type": [
                               "string",
                               "null"
-                            ]
+                            ],
+                            "description": "Never a passport or national number: revisions are kept, so nobody could erase it."
                           },
                           "codeType": {
                             "oneOf": [
@@ -105633,7 +105634,8 @@
                           "parentCodeType": {
                             "oneOf": [
                               {
-                                "$ref": "#/components/schemas/ProviderCodeType"
+                                "$ref": "#/components/schemas/ProviderCodeType",
+                                "description": "An LEI or a EUID, as the parent is a company."
                               },
                               {
                                 "type": "null"
@@ -105760,7 +105762,8 @@
                               "type": [
                                 "string",
                                 "null"
-                              ]
+                              ],
+                              "description": "Never a passport or national number: revisions are kept, so nobody could erase it."
                             },
                             "codeType": {
                               "oneOf": [
@@ -105802,7 +105805,8 @@
                             "parentCodeType": {
                               "oneOf": [
                                 {
-                                  "$ref": "#/components/schemas/ProviderCodeType"
+                                  "$ref": "#/components/schemas/ProviderCodeType",
+                                  "description": "An LEI or a EUID, as the parent is a company."
                                 },
                                 {
                                   "type": "null"
@@ -105860,7 +105864,8 @@
                             "type": [
                               "string",
                               "null"
-                            ]
+                            ],
+                            "description": "Never a passport or national number: revisions are kept, so nobody could erase it."
                           },
                           "codeType": {
                             "oneOf": [
@@ -105902,7 +105907,8 @@
                           "parentCodeType": {
                             "oneOf": [
                               {
-                                "$ref": "#/components/schemas/ProviderCodeType"
+                                "$ref": "#/components/schemas/ProviderCodeType",
+                                "description": "An LEI or a EUID, as the parent is a company."
                               },
                               {
                                 "type": "null"
@@ -105937,7 +105943,7 @@
             }
           },
           "400": {
-            "description": "Invalid input, a wrong LEI, or more than one item",
+            "description": "Invalid input, a wrong LEI, a passport or national number, or more than one item",
             "content": {
               "application/json": {
                 "schema": {
@@ -149476,6 +149482,8 @@
           "latin_name",
           "provider_person",
           "provider_code",
+          "provider_lei",
+          "provider_personal_number",
           "provider_country",
           "provider_parent",
           "unique_reference",

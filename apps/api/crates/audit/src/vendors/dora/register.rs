@@ -12,7 +12,7 @@ use super::{
     super::{VendorStatus, sections::Section, today},
     entity::{self, DoraEntity},
     facts::{IctArrangement, VendorIctContract, VendorIctProvider, countries},
-    gaps::{self, DoraGap},
+    gaps::{self, DoraGap, Links},
 };
 use crate::{
     ApiError, AppError, AppState,
@@ -131,11 +131,17 @@ impl Register {
         gaps::of_contract(
             contract,
             self.today,
-            self.shared.contains(&contract.reference),
-            contract
-                .overarching_reference
-                .as_ref()
-                .is_some_and(|reference| self.overarching.contains(reference)),
+            &Links {
+                is_shared: self.shared.contains(&contract.reference),
+                has_overarching: contract
+                    .overarching_reference
+                    .as_ref()
+                    .is_some_and(|reference| self.overarching.contains(reference)),
+                is_priced_elsewhere: gaps::is_priced_elsewhere(
+                    contract,
+                    self.vendors.iter().flat_map(|vendor| &vendor.contracts),
+                ),
+            },
         )
     }
 }

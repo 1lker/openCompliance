@@ -15,6 +15,8 @@ export const people = every<NonNullable<IctProvider["person"]>>({ legal: true, i
 /** A company has an LEI or an EUID; the others identify an individual. */
 export const codeTypes = every<NonNullable<IctProvider["codeType"]>>({ lei: true, euid: true, crn: true, vat: true, pnr: true, nin: true });
 export const companyCodeTypes = codeTypes.slice(0, 2);
+/** A passport or national number: the register keeps its type and never the number. */
+export const isPersonalNumber = (kind: IctProvider["codeType"]) => kind === "pnr" || kind === "nin";
 export const entityKinds = every<NonNullable<DoraEntity["kind"]>>({
   credit_institution: true, payment_institution: true, account_information_service_provider: true,
   electronic_money_institution: true, investment_firm: true, crypto_asset_service_provider: true,
@@ -83,7 +85,8 @@ export function providerToSave(provider: IctProvider): IctProvider {
   const hasParent = provider.hasParent === true;
   return {
     ...provider,
-    codeType: provider.code?.trim() ? provider.codeType : null,
+    code: isPersonalNumber(provider.codeType) ? null : provider.code,
+    codeType: provider.code?.trim() || isPersonalNumber(provider.codeType) ? provider.codeType : null,
     parentCode: hasParent ? provider.parentCode : null,
     parentCodeType: hasParent && provider.parentCode?.trim() ? provider.parentCodeType : null,
   };

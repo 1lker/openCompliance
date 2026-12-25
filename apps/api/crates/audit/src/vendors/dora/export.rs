@@ -27,10 +27,17 @@ them against those rules.
 
 - They describe one financial entity that signs and uses every contract itself.
 - missing-facts.csv names what is still missing. Those cells are empty.
+- B_01.01.0050 (competent authority) is empty where none was recorded, and that is not counted as
+  missing: only a report needs it.
 - B_01.01.0060 (date of the reporting) and B_02.02.0050 (function identifier) are always empty.
 - B_02.02.0160 (processing) is empty where no country was recorded, and that is not counted as
   missing.
-- B_05.01.0100 adds up the provider's contracts, where all state a cost in one currency.
+- B_02.01.0050 is empty where the cost stands on the other level of an overarching arrangement, and
+  that is not counted as missing.
+- B_05.01.0010 holds no passport or national number. Add it here yourself, in every table that
+  names the provider.
+- B_05.01.0100 adds up the provider's contracts, where their costs are in one currency.
+- The register does not know where a parent company is. One outside the Union needs an LEI.
 - B_05.02 holds direct providers only, no subcontractors.
 - Where a contract has several countries, each takes a row. The countries in one row do not
   belong together.

@@ -17,7 +17,7 @@ import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { characterCount } from "../catalog";
 import { formatInlineCount } from "../labels";
 import { countryChoices, countryName } from "./choices";
-import { OptionalChoice } from "./Choice";
+import { OpenChoice } from "./Choice";
 import { entityKinds, isLei } from "./facts";
 import { doraRegisterKey } from "./queries";
 import { readDoraRegister, saveDoraEntity, type DoraEntity, type DoraRegister } from "./transport";
@@ -87,8 +87,8 @@ export function EntityDrawer({ access, register, onAccessChange, onClose }: {
   );
   const countries = useMemo(() => countryChoices(register.countries), [register.countries]);
   const isDirty = !sameEntity(draft, read.entity);
-  const text = (field: "name" | "lei" | "authority", label: string) => (
-    <TextInput label={label} value={draft[field] ?? ""} isOptional isDisabled={save.isPending} status={missingStatus(field)}
+  const text = (field: "name" | "lei" | "authority", label: string, help?: { description?: string; isOptional?: boolean }) => (
+    <TextInput label={label} {...help} value={draft[field] ?? ""} isDisabled={save.isPending} status={missingStatus(field)}
       onChange={(value) => change({ [field]: value || null })} />
   );
   return (
@@ -98,12 +98,12 @@ export function EntityDrawer({ access, register, onAccessChange, onClose }: {
       {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
       <FormSection>
         {text("name", t("fact.entity_name"))}
-        {text("lei", t("fact.entity_lei"))}
-        <OptionalChoice label={t("fact.entity_country")} value={draft.country} options={countries} hasSearch isDisabled={save.isPending}
+        {text("lei", t("fact.entity_lei"), { description: t("leiHint") })}
+        <OpenChoice label={t("fact.entity_country")} value={draft.country} options={countries} hasSearch isDisabled={save.isPending}
           onChange={(country) => change({ country })} />
-        <OptionalChoice label={t("fact.entity_kind")} value={draft.kind} hasSearch isDisabled={save.isPending}
+        <OpenChoice label={t("fact.entity_kind")} value={draft.kind} hasSearch isDisabled={save.isPending}
           options={entityKinds.map((value) => ({ value, label: t(`entityKinds.${value}`) }))} onChange={(kind) => change({ kind })} />
-        {text("authority", t("authority"))}
+        {text("authority", t("authority"), { isOptional: true })}
       </FormSection>
     </FormDrawer>
   );

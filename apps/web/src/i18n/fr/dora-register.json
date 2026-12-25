@@ -125,6 +125,12 @@
     "securitisation_repository": "Référentiel des titrisations",
     "other": "Autre entité financière"
   },
+  "leiHint": "Identifiant mondial d’entreprise à 20 caractères.",
+  "codeHint": "LEI : toute entreprise. EUID : entreprises de l’UE seulement.",
+  "personalHint": "Non conservé ici. Ajoutez-le au téléchargement.",
+  "costHint": "Sans les coûts indiqués dans les contrats subséquents.",
+  "criticalHint": "Sa défaillance perturberait gravement vos services financiers.",
+  "relianceHint": "À quel point une interruption toucherait la fonction.",
   "fact": {
     "entity_name": "Nom",
     "entity_lei": "LEI",
@@ -134,6 +140,8 @@
     "latin_name": "Nom en caractères latins",
     "provider_person": "Entreprise ou personne physique",
     "provider_code": "Code d’identification",
+    "provider_lei": "LEI (obligatoire hors de l’UE)",
+    "provider_personal_number": "Numéro de passeport ou d’identité (non conservé ici)",
     "provider_country": "Pays du siège",
     "provider_parent": "Société mère ultime",
     "unique_reference": "une référence qu’aucun autre contrat ne porte",

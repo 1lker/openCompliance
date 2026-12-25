@@ -139,6 +139,10 @@ Other workspaces see none of this. Turning DORA off hides the facts and keeps th
 
 A fact counts as missing when the official instructions make it mandatory for what is recorded. Notice periods, governing law, countries, data storage and reliance are asked for only when the contract supports a critical or important function. The register says what is missing, not whether an authority would accept it.
 
+- An overarching contract and the contracts that belong to it state their cost once: on either level, or on both with the parts that differ.
+- A company outside the EU needs an LEI. A EUID or another code is named as missing.
+- The app keeps no passport or national identity number, because every saved version of a vendor's facts stays. Choose the type of number, and add the number to the downloaded files yourself.
+
 **Download register** gives a ZIP with one CSV file for each official table, `missing-facts.csv` and a `README.txt`. The columns carry their official codes, as corrected on 19 September 2025.
 
 | Tables | In the download |

@@ -24,6 +24,10 @@ pub enum DoraGap {
     LatinName,
     ProviderPerson,
     ProviderCode,
+    /// Its code is no LEI, and a company outside the Union has to have one.
+    ProviderLei,
+    /// A passport or national number, which the register does not keep.
+    ProviderPersonalNumber,
     ProviderCountry,
     ProviderParent,
     /// Another vendor's contract has the same reference.
@@ -59,6 +63,14 @@ impl DoraGap {
             Self::ProviderCode => (
                 "B_05.01.0010",
                 "Identification code (LEI or EUID for a company)",
+            ),
+            Self::ProviderLei => (
+                "B_05.01.0010",
+                "LEI: a company outside the Union has no other code here",
+            ),
+            Self::ProviderPersonalNumber => (
+                "B_05.01.0010",
+                "Passport or national number, which the application does not keep",
             ),
             Self::ProviderCountry => ("B_05.01.0080", "Country of the head office"),
             Self::ProviderParent => ("B_05.01.0110", "Ultimate parent"),
@@ -114,11 +126,17 @@ pub(super) fn of_provider(
 ) -> Vec<DoraGap> {
     let unknown = VendorIctProvider::default();
     let provider = provider.unwrap_or(&unknown);
-    // A company is named by its LEI or EUID; the other codes are for individuals.
-    let is_company_code = matches!(
-        provider.code_type,
-        Some(ProviderCodeType::Lei | ProviderCodeType::Euid)
-    );
+    let is_company = provider.person == Some(ProviderPerson::Legal);
+    let is_personal = !is_company
+        && provider
+            .code_type
+            .is_some_and(ProviderCodeType::is_personal);
+    let lacks_code = !is_personal
+        && (provider.code.is_none()
+            || (is_company
+                && !provider
+                    .code_type
+                    .is_some_and(ProviderCodeType::is_for_companies)));
     let lacks_parent = match provider.has_parent {
         None => true,
         Some(true) => provider.parent_code.is_none(),
@@ -131,30 +149,61 @@ pub(super) fn of_provider(
             DoraGap::LatinName,
         ),
         (provider.person.is_none(), DoraGap::ProviderPerson),
+        (lacks_code, DoraGap::ProviderCode),
         (
-            provider.code.is_none()
-                || (provider.person == Some(ProviderPerson::Legal) && !is_company_code),
-            DoraGap::ProviderCode,
+            !lacks_code
+                && provider.needs_lei()
+                && provider.code_type != Some(ProviderCodeType::Lei),
+            DoraGap::ProviderLei,
         ),
+        (is_personal, DoraGap::ProviderPersonalNumber),
         (provider.country.is_none(), DoraGap::ProviderCountry),
         (lacks_parent, DoraGap::ProviderParent),
     ])
 }
 
-/// `is_shared` says another contract has this one's reference, `has_overarching` that the contract
-/// it belongs to is in the register as an overarching one.
+/// What the other contracts say about one.
+pub(super) struct Links {
+    /// Another contract has the same reference.
+    pub(super) is_shared: bool,
+    /// The contract it belongs to is in the register as an overarching one.
+    pub(super) has_overarching: bool,
+    /// Its cost stands on the other level of the overarching arrangement.
+    pub(super) is_priced_elsewhere: bool,
+}
+
+/// Whether the cost of a contract that states none stands on the other level of its overarching
+/// arrangement: on the contracts that belong to it, or on the one it belongs to. The instructions
+/// for column 0050 of B_02.01 allow either, and count no amount twice.
+pub(super) fn is_priced_elsewhere<'a>(
+    contract: &VendorIctContract,
+    mut others: impl Iterator<Item = &'a VendorIctContract>,
+) -> bool {
+    match contract.arrangement {
+        IctArrangement::Standalone => false,
+        // Where one of them states no cost either, that one is named as missing it.
+        IctArrangement::Overarching => {
+            others.any(|other| other.overarching_reference.as_ref() == Some(&contract.reference))
+        }
+        IctArrangement::Subsequent => others.any(|other| {
+            other.arrangement == IctArrangement::Overarching
+                && Some(&other.reference) == contract.overarching_reference.as_ref()
+                && other.annual_cost.is_some()
+        }),
+    }
+}
+
 pub(super) fn of_contract(
     contract: &VendorIctContract,
     today: NaiveDate,
-    is_shared: bool,
-    has_overarching: bool,
+    links: &Links,
 ) -> Vec<DoraGap> {
     let is_critical = contract.supports_critical == Some(true);
     let stores = contract.stores_data == Some(true);
     missing(&[
-        (is_shared, DoraGap::UniqueReference),
+        (links.is_shared, DoraGap::UniqueReference),
         (
-            contract.arrangement == IctArrangement::Subsequent && !has_overarching,
+            contract.arrangement == IctArrangement::Subsequent && !links.has_overarching,
             DoraGap::OverarchingContract,
         ),
         (contract.services.is_empty(), DoraGap::Services),
@@ -167,7 +216,10 @@ pub(super) fn of_contract(
             contract.ends_on.is_some_and(|end| end < today) && contract.end_reason.is_none(),
             DoraGap::EndReason,
         ),
-        (contract.annual_cost.is_none(), DoraGap::AnnualCost),
+        (
+            contract.annual_cost.is_none() && !links.is_priced_elsewhere,
+            DoraGap::AnnualCost,
+        ),
         (contract.supports_critical.is_none(), DoraGap::Criticality),
         (
             is_critical && contract.notice_days.is_none(),

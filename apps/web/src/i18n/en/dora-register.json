@@ -122,6 +122,12 @@
     "securitisation_repository": "Securitisation repository",
     "other": "Other financial entity"
   },
+  "leiHint": "Global company ID of 20 characters.",
+  "codeHint": "LEI: any company. EUID: EU companies only.",
+  "personalHint": "Not kept here. Add it to the download.",
+  "costHint": "Leave out costs that subsequent contracts state.",
+  "criticalHint": "Its failure would seriously disrupt your financial services.",
+  "relianceHint": "How hard a disruption would hit the function.",
   "fact": {
     "entity_name": "Name",
     "entity_lei": "LEI",
@@ -131,6 +137,8 @@
     "latin_name": "Name in Latin letters",
     "provider_person": "Company or individual",
     "provider_code": "Identification code",
+    "provider_lei": "LEI (required outside the EU)",
+    "provider_personal_number": "Passport or national number (not kept here)",
     "provider_country": "Country of head office",
     "provider_parent": "Ultimate parent",
     "unique_reference": "a reference no other contract has",
