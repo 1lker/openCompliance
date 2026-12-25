@@ -171,6 +171,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   remove it on the test's Settings page. A ticket that fails still fails the test, without a complete list. Names now
   match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings spell them. GitHub's test for security issues does the same for its label. The AWS test
   for security log groups names prefixes that match no log group in an account; its result stays the same.
+- A new **password** is refused when it is easy to guess: one of the passwords most often used, also with other digits
+  or signs at its end, one short piece typed over and over, or little more than the member's own email, the
+  workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
+  Passwords members already have keep working.
 
 ## 0.4.0 (2026-12-25)
 
