@@ -474,7 +474,7 @@
       "late": "Terminé en retard",
       "open": "Ouvert",
       "overdue": "En retard",
-      "nothing_to_check": "Rien à vérifier"
+      "nothing_to_check": "Rien de suivi"
     },
     "new_hire": {
       "in_progress": "En cours",
@@ -497,7 +497,7 @@
       "late": "Retrait tardif",
       "open": "Ouvert",
       "overdue": "En retard",
-      "nothing_to_check": "Rien à vérifier"
+      "nothing_to_check": "Rien de suivi"
     },
     "training": {
       "complete": "Terminé",

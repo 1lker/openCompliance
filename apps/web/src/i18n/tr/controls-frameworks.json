@@ -1996,6 +1996,7 @@
   "latestEvidence": "Son kanıt",
   "evidenceDue": "Kanıt son tarihi",
   "suggestedEvidence": "Önerilen kanıtlar",
+  "suggestedNotAdded": "Eklenmedi",
   "evidenceListedBelow": "Karşılanan bir kanıt öğesi veya başarılı test yok. Bu kontrol için kaydedilen kanıtlar aşağıda.",
   "testsWithoutResult_one": "{{formattedCount}} testin güncel sonucu yok.",
   "testsWithoutResult_other": "{{formattedCount}} testin güncel sonucu yok.",

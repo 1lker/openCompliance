@@ -1996,6 +1996,7 @@
   "latestEvidence": "Nieuwste bewijs",
   "evidenceDue": "Bewijs vereist op",
   "suggestedEvidence": "Voorgesteld bewijs",
+  "suggestedNotAdded": "Niet toegevoegd",
   "evidenceListedBelow": "Geen bewijsitem is gedekt en geen test is geslaagd. Het bewijs dat voor deze maatregel is vastgelegd, staat hieronder.",
   "testsWithoutResult_one": "{{formattedCount}} test heeft geen actueel resultaat.",
   "testsWithoutResult_other": "{{formattedCount}} tests hebben geen actueel resultaat.",

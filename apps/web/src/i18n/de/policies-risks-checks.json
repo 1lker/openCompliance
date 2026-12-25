@@ -1097,6 +1097,7 @@
     "noMatchingGroups": "Keine passenden Gruppen",
     "loadMoreGroups": "Weitere Gruppen laden",
     "selectAllActive": "Alle aktiven Personen auswählen",
+    "selectAllLeavesOut": "Externe Auditoren und Tester bleiben ausgenommen.",
     "selectedAudience": "Ausgewählter Empfängerkreis",
     "initialDistribution": "Erstverteilung",
     "materialRevision": "Wesentliche Änderung",

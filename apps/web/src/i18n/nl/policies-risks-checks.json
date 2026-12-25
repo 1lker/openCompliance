@@ -1097,6 +1097,7 @@
     "noMatchingGroups": "Geen overeenkomende groepen",
     "loadMoreGroups": "Meer groepen laden",
     "selectAllActive": "Alle actieve personen selecteren",
+    "selectAllLeavesOut": "Zonder externe auditors en testers.",
     "selectedAudience": "Geselecteerde doelgroep",
     "initialDistribution": "Eerste verspreiding",
     "materialRevision": "Inhoudelijke herziening",

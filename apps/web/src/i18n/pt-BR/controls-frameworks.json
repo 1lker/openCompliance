@@ -2045,6 +2045,7 @@
   "latestEvidence": "Última evidência",
   "evidenceDue": "Prazo da evidência",
   "suggestedEvidence": "Evidências sugeridas",
+  "suggestedNotAdded": "Não adicionado",
   "evidenceListedBelow": "Nenhum item de evidência está coberto e nenhum teste foi aprovado. As evidências registradas para este controle estão listadas abaixo.",
   "testsWithoutResult_one": "{{formattedCount}} teste não tem resultado atual.",
   "testsWithoutResult_other": "{{formattedCount}} testes não têm resultado atual.",

@@ -1996,6 +1996,7 @@
   "latestEvidence": "Neuester Nachweis",
   "evidenceDue": "Nachweis fällig",
   "suggestedEvidence": "Empfohlene Nachweise",
+  "suggestedNotAdded": "Nicht hinzugefügt",
   "evidenceListedBelow": "Kein Nachweiselement ist abgedeckt und kein Test ist bestanden. Die für diese Maßnahme erfassten Nachweise stehen weiter unten.",
   "testsWithoutResult_one": "{{formattedCount}} Test hat kein aktuelles Ergebnis.",
   "testsWithoutResult_other": "{{formattedCount}} Tests haben kein aktuelles Ergebnis.",

@@ -549,6 +549,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
             options={[{ key: "contributor", label: t("team.contributor") }, { key: "administrator", label: t("team.administrator") }]}
             value={[asAdministrator ? "administrator" : "contributor"]}
             onToggle={(key) => setAsAdministrator(key === "administrator")} />
+          {asAdministrator && <OnboardingNote>{t("team.administratorAlone")}</OnboardingNote>}
           <OnboardingNote>{t(emailAvailable ? "team.emailed" : isLocalAddress() ? "team.localLinks" : "team.links")}</OnboardingNote>
           {failed && (
             <Notice status="error" title={t("saving.failed")}

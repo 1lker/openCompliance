@@ -48,8 +48,10 @@ import {
   type OffboardingItem,
   type OffboardingRecord,
 } from "./offboardingTransport";
-import { leaverVendorsQuery, peopleKeys, rememberLeaver } from "./queries";
+import { accountsToCheck } from "./personSentence";
+import { leaverVendorsQuery, peopleKeys, personRecordQuery, rememberLeaver } from "./queries";
 import { REFERENCE_MAX } from "./constants";
+import { personRecordHref } from "./route";
 import { todayUtc } from "./today";
 import { useProofDocument } from "./useProofDocument";
 import { useMissingInput } from "../ui/forms/useMissingInput";
@@ -186,6 +188,9 @@ export default function LeaverPeek({
   const [confirmsSeveral, setConfirmsSeveral] = useState(false);
   const [addsVendors, setAddsVendors] = useState(false);
   const vendors = useQuery({ ...leaverVendorsQuery(access, record?.id ?? ""), enabled: !readOnly && record !== undefined });
+  // The same accounts, counted the same way, as on the person's own page.
+  const person = useQuery({ ...personRecordQuery(access, record?.person.id ?? ""), enabled: !readOnly && record !== undefined });
+  const toCheck = person.data ? accountsToCheck(person.data) : 0;
   const offered = readOnly ? 0 : vendors.data?.length ?? 0;
   const proofFile = useProofDocument(access, { isAsking: opened?.kind === "confirm", isAllowed: !readOnly });
   const { file, limits } = proofFile;
@@ -319,6 +324,11 @@ export default function LeaverPeek({
                 <MetadataListItem label={hasChecklist ? t("leaverPeek.offboarding") : t("leaverPeek.accessRemoval")}>
                   <OffboardingStatus entry={record} detail={removalText(record)} />
                 </MetadataListItem>
+                {(toCheck > 0 || person.isError) && record && <MetadataListItem label={t("personRecord.accounts")}>
+                  <Link href={personRecordHref(record.person.id)} color="inherit">
+                    {toCheck > 0 ? t("personRecord.checkAccounts", { count: toCheck, value: inlineCount(toCheck) }) : t("accountList.couldNotLoad")}
+                  </Link>
+                </MetadataListItem>}
                 <MetadataListItem label={t("leaverPeek.left")}>
                   <DateText value={record.leftOn} />
                 </MetadataListItem>

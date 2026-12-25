@@ -1097,6 +1097,7 @@
     "noMatchingGroups": "該当するグループはありません",
     "loadMoreGroups": "さらにグループを読み込む",
     "selectAllActive": "有効なユーザー全員を選択",
+    "selectAllLeavesOut": "社外の監査人とテスト担当者は含まれません。",
     "selectedAudience": "選択した配布先",
     "initialDistribution": "初回配布",
     "materialRevision": "重要な改訂",
