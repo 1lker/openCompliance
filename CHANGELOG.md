@@ -38,6 +38,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
+- The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
+  that no finding to triage carries is looked up in Security Hub: one that Security Hub does not know, or that could not be
+  looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
+  which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
+  in every Region ([AWS](docs/connectors/aws-account-setup.md)).
 
 ## 0.4.0 (2026-12-25)
 
