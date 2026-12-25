@@ -583,6 +583,7 @@ define_error_codes! {
     PasskeyAlreadyAdded => "passkey_already_added",
     PasskeyLimitReached => "passkey_limit_reached",
     PasswordAlreadySet => "password_already_set",
+    PasswordGuessable => "password_guessable",
     PasswordTooShort => "password_too_short",
     PauseIntervalOverlaps => "pause_interval_overlaps",
     PayloadTooLarge => "payload_too_large",

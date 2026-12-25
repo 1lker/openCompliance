@@ -621,7 +621,15 @@ async fn azure_devops_unified_disconnect_inventory_leases_and_different_org_purg
     .await
     .unwrap();
 
-    let (status, _) = post_json(
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, contact_email)
+         VALUES ($1, 'op-ado', 'op-ado@example.test')",
+    )
+    .bind(&ws)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, recorded) = post_json(
         &app,
         "/api/connectors/azure-devops/retrospective-approvals",
         &op,
@@ -634,6 +642,9 @@ async fn azure_devops_unified_disconnect_inventory_leases_and_different_org_purg
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
+    // The email address never stands in for a missing name.
+    assert_eq!(recorded["approverMemberId"], "op-ado");
+    assert_eq!(recorded.get("recordedByName"), None, "{recorded}");
 
     // Disconnect via per-provider endpoint -> BOTH provider & inventory disconnected (325-2)!
     let (status, disc) = post_empty(&app, "/api/connectors/azure-devops/disconnect", &op).await;
