@@ -1,7 +1,7 @@
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesRef, BytesStart};
 
-pub(crate) fn attribute(element: &BytesStart, local: &str) -> Option<String> {
+pub fn attribute(element: &BytesStart, local: &str) -> Option<String> {
     element
         .attributes()
         .flatten()
@@ -10,7 +10,7 @@ pub(crate) fn attribute(element: &BytesStart, local: &str) -> Option<String> {
         .map(|value| value.into_owned())
 }
 
-pub(crate) fn reference(reference: &BytesRef) -> Option<char> {
+pub fn reference(reference: &BytesRef) -> Option<char> {
     if let Ok(Some(character)) = reference.resolve_char_ref() {
         return Some(character);
     }

@@ -13,7 +13,7 @@ use utoipa::ToSchema;
 
 use super::{
     Config,
-    collect::{Held, PrincipalKind, Read, Scope, Snapshot},
+    collect::{Held, Holding, PrincipalKind, Read, Scope, Snapshot},
     roster::{self, RosterExclusion},
     source::SourceError,
 };
@@ -346,6 +346,22 @@ pub struct RoleHolding {
     pub held: Held,
     /// A role scoped to part of the directory still makes the account an administrator there.
     pub scope: Scope,
+    /// Whether the role takes effect only once it is activated through Privileged Identity
+    /// Management; left out when it is active, and on a run made before Open Compliance kept it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub on_demand: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
+/// Merges holdings that differ only in `on_demand`: a role held both ways is active now.
+fn merged(mut roles: Vec<RoleHolding>) -> Vec<RoleHolding> {
+    let key = |role: &RoleHolding| (role.role.clone(), role.held, role.scope);
+    roles.sort_by_key(|role| (key(role), role.on_demand));
+    roles.dedup_by_key(|role| key(role));
+    roles
 }
 
 /// One selected account and its facts, each with the time it was read.
@@ -407,6 +423,11 @@ pub struct HolderEvidence {
     #[serde(default)]
     #[schema(required = true)]
     pub user_principal_name: Option<String>,
+    /// Null for an application, for an account that could not be read, and on a run made before
+    /// Open Compliance kept it.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub enabled: Option<bool>,
     pub kind: HolderKind,
     pub roles: Vec<RoleHolding>,
     #[serde(default)]
@@ -468,9 +489,20 @@ pub struct Evidence {
     #[serde(default)]
     #[schema(required = true, value_type = Vec<EntraRosterDifferenceSchema>)]
     pub differences: Vec<Difference>,
+    /// When every holder of a directory role had been read to the end of every list; `None` when
+    /// a part was missing. The run keeps it in its own column, so the stored evidence and the API
+    /// leave it out.
+    #[serde(skip)]
+    pub administrators_read_at: Option<DateTime<Utc>>,
 }
 
 impl Evidence {
+    /// Whether a run that read every administrator did so in a tenant without the licence for
+    /// Privileged Identity Management: only then does such a run lack the eligible assignments.
+    pub fn privileged_identity_management_missing(&self) -> bool {
+        self.eligible_assignments != ReadState::Read
+    }
+
     /// Derives open roster differences from stored evidence that predates the persisted
     /// `differences` field.
     pub fn derived_differences(&self) -> Vec<Difference> {
@@ -500,7 +532,9 @@ impl Evidence {
 fn read_state<T>(read: &Read<T>) -> ReadState {
     match &read.value {
         Ok(_) => ReadState::Read,
-        Err(SourceError::Refused) => ReadState::Refused,
+        Err(SourceError::Refused | SourceError::NoPrivilegedIdentityManagement) => {
+            ReadState::Refused
+        }
         Err(_) => ReadState::Unread,
     }
 }
@@ -783,6 +817,50 @@ fn snapshot_observed(snapshot: &Snapshot) -> bool {
             .any(|read| read.value.is_ok())
 }
 
+/// When the run had read every holder of a directory role, or `None` when any of them may be
+/// missing: a role listing, a group, the role names or a holder's account was not read in full, or
+/// Microsoft Graph left out what a holder is, which may be a group whose members were not read.
+/// A tenant without the licence for Privileged Identity Management has no eligible holder, so its
+/// active assignments are the whole list ([`Evidence::privileged_identity_management_missing`]).
+fn administrators_read_at(snapshot: &Snapshot, holdings: &[&Holding]) -> Option<DateTime<Utc>> {
+    let lists = [
+        &snapshot.active,
+        &snapshot.eligible,
+        &snapshot.via_groups,
+        &snapshot.eligible_via_groups,
+    ];
+    let unlicensed =
+        |read: &Read<Vec<Holding>>| read.value == Err(SourceError::NoPrivilegedIdentityManagement);
+    // The licence covers both lists, so a holder who can activate a role contradicts the answer.
+    let none_eligible = unlicensed(&snapshot.eligible);
+    if snapshot.active.value.is_err()
+        || snapshot.via_groups.value.is_err()
+        || (snapshot.eligible.value.is_err() && !none_eligible)
+        || (snapshot.eligible_via_groups.value.is_err()
+            && !(none_eligible && unlicensed(&snapshot.eligible_via_groups)))
+        || (none_eligible && holdings.iter().any(|holding| !holding.active))
+        || snapshot.roles.value.is_err()
+        || holdings
+            .iter()
+            .any(|holding| holding.kind == PrincipalKind::Other)
+    {
+        return None;
+    }
+    let mut read_at = lists
+        .iter()
+        .map(|read| read.observed_at)
+        .fold(snapshot.roles.observed_at, DateTime::max);
+    for holding in holdings
+        .iter()
+        .filter(|holding| holding.kind == PrincipalKind::User)
+    {
+        let account = snapshot.users.get(&holding.principal_id)?;
+        account.value.as_ref().ok()?;
+        read_at = read_at.max(account.observed_at);
+    }
+    Some(read_at)
+}
+
 /// The rule over the snapshot: the evidence and the coverage of the run.
 #[cfg(any(test, feature = "test-support"))]
 pub fn evaluate(snapshot: &Snapshot, config: &Config) -> (Evidence, Coverage, Outcome) {
@@ -804,18 +882,17 @@ pub fn evaluate_with_roster(
     let active_exclusions = decisions.active_exclusions(as_of);
     let holdings: Vec<_> = snapshot.holdings().collect();
     let roles_of = |id: &str| -> Vec<RoleHolding> {
-        let mut roles: Vec<RoleHolding> = holdings
+        let roles = holdings
             .iter()
             .filter(|holding| holding.principal_id == id && holding.kind == PrincipalKind::User)
             .map(|holding| RoleHolding {
                 role: role_name(snapshot, &holding.role_id),
                 held: holding.held,
                 scope: holding.scope,
+                on_demand: !holding.active,
             })
             .collect();
-        roles.sort_by(|a, b| (&a.role, a.held, a.scope).cmp(&(&b.role, b.held, b.scope)));
-        roles.dedup();
-        roles
+        merged(roles)
     };
     let roles_read = snapshot.active.value.is_ok()
         && snapshot.eligible.value.is_ok()
@@ -980,6 +1057,7 @@ pub fn evaluate_with_roster(
                     .and_then(|user| user.display_name.clone())
                     .or_else(|| holding.display_name.clone()),
                 user_principal_name: user.and_then(|user| user.user_principal_name.clone()),
+                enabled: user.and_then(|user| user.enabled),
                 kind,
                 roles: Vec::new(),
                 exclusion: exclusion.cloned(),
@@ -988,9 +1066,16 @@ pub fn evaluate_with_roster(
             role: role_name(snapshot, &holding.role_id),
             held: holding.held,
             scope: holding.scope,
+            on_demand: !holding.active,
         };
-        if !holder.roles.contains(&role) {
-            holder.roles.push(role);
+        // A role held both ways is active now, so the two are one entry.
+        match holder
+            .roles
+            .iter_mut()
+            .find(|held| (&held.role, held.held, held.scope) == (&role.role, role.held, role.scope))
+        {
+            Some(held) => held.on_demand &= role.on_demand,
+            None => holder.roles.push(role),
         }
     }
     // Every exclusion in force is listed, even when discovery was partial or it holds no role;
@@ -1006,6 +1091,7 @@ pub fn evaluate_with_roster(
                 object_id: exclusion.object_id.clone(),
                 display_name: user.and_then(|user| user.display_name.clone()),
                 user_principal_name: user.and_then(|user| user.user_principal_name.clone()),
+                enabled: user.and_then(|user| user.enabled),
                 kind: HolderKind::Excluded,
                 roles: Vec::new(),
                 exclusion: Some((*exclusion).clone()),
@@ -1019,6 +1105,7 @@ pub fn evaluate_with_roster(
                 object_id: id.clone(),
                 display_name: user.display_name.clone(),
                 user_principal_name: user.user_principal_name.clone(),
+                enabled: user.enabled,
                 kind: HolderKind::Guest,
                 roles: Vec::new(),
                 exclusion: None,
@@ -1070,7 +1157,9 @@ pub fn evaluate_with_roster(
         }
     };
     let gap = |coverage: Coverage, error: SourceError, licensed: bool| match error {
-        SourceError::Refused => refused(coverage, licensed),
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => {
+            refused(coverage, licensed)
+        }
         error => coverage.and(observed, error.reason()),
     };
     for (read, licensed) in [
@@ -1142,6 +1231,7 @@ pub fn evaluate_with_roster(
         accounts,
         other_holders: others.into_values().collect(),
         differences,
+        administrators_read_at: administrators_read_at(snapshot, &holdings),
     };
     (evidence, coverage, outcome)
 }
@@ -1184,7 +1274,7 @@ fn first_error<'a, T: 'a>(reads: impl IntoIterator<Item = &'a Read<T>>) -> Optio
 fn refusal(error: Option<SourceError>, permission: &str, licence: Option<&str>) -> String {
     match error {
         None => "Read".to_owned(),
-        Some(SourceError::Refused) => match licence {
+        Some(SourceError::Refused | SourceError::NoPrivilegedIdentityManagement) => match licence {
             Some(licence) => format!(
                 "Not observed: Microsoft Graph refused it. It needs {permission} and {licence}."
             ),

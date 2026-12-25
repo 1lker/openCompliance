@@ -20,29 +20,50 @@ export function changesTestOwner(access: WorkspaceAccess): boolean {
   return reachesSection(access, "changeTestOwner");
 }
 
+type TestOwnerProps = {
+  access: WorkspaceAccess;
+  ruleId: string;
+  owner: TestOwner | null;
+  onChanged: (owner: TestOwner | null) => void;
+  onAccessChange: (error?: ApiError) => void;
+};
+
 /**
  * A test's owner on its page: the member who answers for its failures. The owner of the test's main control owns it
- * until an operator chooses someone else; the line under the owner says which, and a chosen owner can be handed back
- * to the control's owner.
+ * until an operator chooses someone else; `TestOwnership` says which.
  */
 export function TestOwnerFact({
   access,
   ruleId,
   owner,
-  hasControls = false,
   onChanged,
   onReload,
   onAccessChange,
-}: {
-  access: WorkspaceAccess;
-  ruleId: string;
-  owner: TestOwner | null;
-  /** The page lists controls the test checks, though none of them gives it an owner. */
-  hasControls?: boolean;
-  onChanged: (owner: TestOwner | null) => void;
-  onReload: () => void;
-  onAccessChange: (error?: ApiError) => void;
-}) {
+}: TestOwnerProps & { onReload: () => void }) {
+  return (
+    <OwnerField
+      access={access}
+      owner={owner?.person ?? null}
+      eligible={TASK_OWNER}
+      canChange={changesTestOwner(access)}
+      onSave={async (memberId) => {
+        onChanged(await changeTestOwner(access, ruleId, memberId));
+      }}
+      onReload={onReload}
+      onAuthFailure={onAccessChange}
+    />
+  );
+}
+
+/** Whether `TestOwnership` has something to say. `hasControls`: the page lists controls, though none gives an owner. */
+export function hasTestOwnership(access: WorkspaceAccess, owner: TestOwner | null, hasControls = false): boolean {
+  if (!owner) return !hasControls;
+  if (owner.source === "control") return Boolean(owner.control);
+  return Boolean(owner.chosenBy) || (Boolean(owner.control) && changesTestOwner(access));
+}
+
+/** Where a test's owner comes from: its control or a choice, which can be handed back to the control's owner. */
+export function TestOwnership({ access, ruleId, owner, onChanged, onAccessChange }: TestOwnerProps) {
   const { t } = useTranslation("security-operations");
   const toast = useActionToast();
   const [resetting, setResetting] = useState(false);
@@ -63,30 +84,19 @@ export function TestOwnerFact({
 
   const control = owner?.control ?? null;
   const origin = owner?.source === "control" && control ? (
-    <Text type="supporting" color="secondary">
+    <Text>
       <Trans ns="security-operations" i18nKey="tests.controlOwner" components={{
         control: <TextLink href={controlHref(control.controlId)}>{control.title}</TextLink>,
       }} />
     </Text>
   ) : owner?.source === "chosen" && owner.chosenBy ? (
-    <Text type="supporting" color="secondary">{t("tests.chosenBy", { name: personName(owner.chosenBy) })}</Text>
-  ) : !owner && !hasControls ? (
-    <Text type="supporting" color="secondary">{t("tests.noControls")}</Text>
+    <Text>{t("tests.chosenBy", { name: personName(owner.chosenBy) })}</Text>
+  ) : !owner ? (
+    <Text>{t("tests.noControls")}</Text>
   ) : null;
 
   return (
     <TightStack>
-      <OwnerField
-        access={access}
-        owner={owner?.person ?? null}
-        eligible={TASK_OWNER}
-        canChange={canChange}
-        onSave={async (memberId) => {
-          onChanged(await changeTestOwner(access, ruleId, memberId));
-        }}
-        onReload={onReload}
-        onAuthFailure={onAccessChange}
-      />
       {origin}
       {canChange && owner?.source === "chosen" && control && (
         <FactAction

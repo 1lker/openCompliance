@@ -144,7 +144,7 @@ export function ExampleConnectorSummary({ provider, access }: {
             <MetadataListItem label={t("connectors.schedule")}>
               {connector?.nextRunAt ? intervalText(24) : t("connectors.onRequest")}
             </MetadataListItem>
-            <MetadataListItem label={t("connectors.latestRun")}>
+            <MetadataListItem label={t("providers.common.latestRun")}>
               {latestRun ? <DateText value={latestRun} withTime /> : noRunYet}
             </MetadataListItem>
             {connector?.nextRunAt && (

@@ -858,7 +858,7 @@
     "notStarted": "未開始",
     "peopleRoster": "従業員名簿",
     "read": "読み取り",
-    "firstRead": "名簿は未取得です。{{run}}を選択して{{provider}} {{noun}}を読み取ってください。",
+    "firstRead": "名簿は未取得です",
     "failedRead": "直近の実行で{{noun}}を{{provider}}から読み取れなかったため名簿は記録されていません。",
     "emptyRead": "直近の実行で{{provider}}が返した{{noun}}は0件のため、名簿が不完全で誰も表示されません。",
     "partialRead": "直近の実行で{{provider}} {{noun}}の一覧をすべて読み取れなかったため名簿は空です。",

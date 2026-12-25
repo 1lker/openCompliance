@@ -79,6 +79,7 @@
   border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
   background: color-mix(in srgb, var(--color-accent) 5%, var(--color-background-surface));
 }
+.oc-ob-option[aria-pressed="true"]:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 9%, var(--color-background-surface)); }
 .oc-ob-option-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-inline-size: 0; }
 .oc-ob-option-lead { font-size: 0.9375rem; line-height: 1.375rem; font-weight: var(--font-weight-semibold); }
 .oc-ob-option .oc-mark { align-items: center; flex-wrap: nowrap; min-inline-size: 0; }

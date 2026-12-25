@@ -2,7 +2,8 @@
 """Short, plain run summaries for the security workflows ($GITHUB_STEP_SUMMARY).
 
   security-summary.py sarif --title T --what W --sarif FILE [--category C]
-      One scanner: a verdict, what is still open in the Security tab, and what to do.
+      One scanner: a verdict, how much is still open in the Security tab, and what to do. Job
+      summaries are public here and a finding may be an unfixed hole, so none is named.
   security-summary.py scorecard [--sarif FILE]
       OpenSSF Scorecard: the overall score and one row per check, worst first.
 
@@ -27,8 +28,6 @@ REPO = os.environ.get("GITHUB_REPOSITORY", "1lker/openCompliance")
 SERVER = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
 API = os.environ.get("GITHUB_API_URL", "https://api.github.com")
 TOKEN = os.environ.get("GITHUB_TOKEN", "")
-MAX_ROWS = 10
-SEVERITY_ORDER = ["critical", "high", "error", "medium", "warning", "low", "note", "none"]
 
 
 def write(markdown: str) -> None:
@@ -57,11 +56,11 @@ def cell(text: object, limit: int = 120) -> str:
 # One scanner (SARIF)
 
 
-def read_sarif(path: str) -> tuple[str, list[dict]]:
-    """Returns the tool name and one {severity, rule, where, message} per result."""
+def read_sarif(path: str) -> tuple[str, list[str]]:
+    """Returns the tool name and the severity of each result."""
     with open(path, encoding="utf-8") as handle:
         sarif = json.load(handle)
-    tool, findings = "", []
+    tool, severities = "", []
     for run in sarif.get("runs", []):
         driver = run.get("tool", {}).get("driver", {})
         tool = tool or driver.get("name", "")
@@ -73,21 +72,25 @@ def read_sarif(path: str) -> tuple[str, list[dict]]:
             if score is not None:
                 value = float(score)
                 severity = "critical" if value >= 9 else "high" if value >= 7 else "medium" if value >= 4 else "low"
-            location = (result.get("locations") or [{}])[0].get("physicalLocation", {})
-            path_ = location.get("artifactLocation", {}).get("uri", "")
-            line = location.get("region", {}).get("startLine")
-            findings.append({
-                "severity": severity,
-                "rule": result.get("ruleId", ""),
-                "where": f"{path_}:{line}" if path_ and line else path_ or "repository",
-                "message": result.get("message", {}).get("text", ""),
-                "url": "",
-            })
-    return tool, findings
+            severities.append(severity)
+    return tool, severities
 
 
-def open_alerts(tool: str, category: str | None) -> list[dict] | None:
-    """Open code scanning alerts of this tool on this ref, or None when the API is unavailable."""
+def is_open_in(alert: dict, category: str, ref: str) -> bool:
+    """Whether the alert is open in this category. One alert can stand in several, such as a flaw in
+    the images of both architectures, and the list names only the one reported last."""
+    def matches(instance: dict) -> bool:
+        return (instance.get("category") or "").strip("/") == category and instance.get("state") == "open"
+
+    if matches(alert.get("most_recent_instance") or {}):
+        return True
+    query = urllib.parse.urlencode({"ref": ref, "per_page": 100})
+    instances = get_json(f"{API}/repos/{REPO}/code-scanning/alerts/{alert['number']}/instances?{query}", TOKEN)
+    return any(matches(instance) for instance in instances)
+
+
+def open_alerts(tool: str, category: str | None) -> list[str] | None:
+    """The severity of each of this tool's open alerts on this ref, or None when the API is unavailable."""
     if not TOKEN or not tool:
         return None
     ref = os.environ.get("GITHUB_REF", "refs/heads/main")
@@ -99,30 +102,17 @@ def open_alerts(tool: str, category: str | None) -> list[dict] | None:
             if not batch:
                 break
             alerts.extend(batch)
+        wanted = (category or "").strip("/")
+        if wanted:
+            alerts = [alert for alert in alerts if is_open_in(alert, wanted, ref)]
     except (urllib.error.URLError, OSError, ValueError) as error:
         print(f"::warning::Could not list open {tool} alerts: {error}")
         return None
-    wanted = (category or "").strip("/")
     result = []
     for alert in alerts:
-        instance = alert.get("most_recent_instance") or {}
-        if wanted and (instance.get("category") or "").strip("/") != wanted:
-            continue
         rule = alert.get("rule") or {}
-        location = instance.get("location") or {}
-        result.append({
-            "severity": rule.get("security_severity_level") or rule.get("severity") or "warning",
-            "rule": rule.get("id", ""),
-            "where": f"{location.get('path')}:{location.get('start_line')}" if location.get("path") else "repository",
-            "message": (instance.get("message") or {}).get("text", ""),
-            "url": alert.get("html_url", ""),
-        })
+        result.append(rule.get("security_severity_level") or rule.get("severity") or "warning")
     return result
-
-
-def by_severity(findings: list[dict]) -> list[dict]:
-    rank = {name: index for index, name in enumerate(SEVERITY_ORDER)}
-    return sorted(findings, key=lambda item: rank.get(item["severity"], len(rank)))
 
 
 def summarise_sarif(args: argparse.Namespace) -> None:
@@ -130,7 +120,7 @@ def summarise_sarif(args: argparse.Namespace) -> None:
     tool = args.tool or tool
     alerts = open_alerts(tool, args.category)
     todo = alerts if alerts is not None else scanned
-    serious = [item for item in todo if item["severity"] in ("critical", "high", "error")]
+    serious = [severity for severity in todo if severity in ("critical", "high", "error")]
     if not todo:
         verdict = f"🟢 **{args.title}: nothing to review**"
     elif serious:
@@ -151,13 +141,6 @@ def summarise_sarif(args: argparse.Namespace) -> None:
         lines += [f"Results in this scan: **{len(scanned)}** (the Security tab was not reachable, so reviewed ones are counted too).", ""]
 
     if todo:
-        lines += ["| Severity | Rule | Where | What it says |", "|---|---|---|---|"]
-        for item in by_severity(todo)[:MAX_ROWS]:
-            name = cell(item["rule"].rsplit(".", 1)[-1], 60)  # Semgrep ids carry the whole rule path
-            rule = f"[{name}]({item['url']})" if item["url"] else name
-            lines.append(f"| {item['severity']} | {rule} | `{cell(item['where'], 70)}` | {cell(item['message'])} |")
-        if len(todo) > MAX_ROWS:
-            lines.append(f"\n…and {len(todo) - MAX_ROWS} more.")
         link = f"{SERVER}/{REPO}/security/code-scanning?query=" + urllib.parse.quote(f'is:open tool:"{tool}"')
         lines += ["", f"**What to do:** open each one in the [Security tab]({link}). Fix it, or dismiss it there with a reason so it stays quiet."]
     write("\n".join(lines))
@@ -176,12 +159,12 @@ CHECKS = {
     "Contributors": ("Contributors come from several organisations.", "Grows with outside contributors."),
     "Dangerous-Workflow": ("No workflow runs untrusted pull request code with secrets.", "Keep pull_request_target and script injection out of workflows."),
     "Dependency-Update-Tool": ("A bot proposes dependency updates.", "Dependabot is configured."),
-    "Fuzzing": ("Parsers are fuzzed.", "Run the fuzz targets in CI (blocked today by the AWS SDK build size)."),
+    "Fuzzing": ("Parsers are fuzzed.", "The fuzz targets run every night (fuzz.yml)."),
     "License": ("The repository declares an open-source license.", "Keep LICENSE at the root."),
     "Maintained": ("The project is active (and older than 90 days).", "Clears by itself once the repository is 90 days old."),
     "Packaging": ("Releases are published as packages by CI.", "Publish the image and releases from workflows."),
     "Pinned-Dependencies": ("Actions, images and tools are pinned by hash.", "Pin anything flagged by its SHA or digest."),
-    "SAST": ("Every change is checked by a static analyser.", "CodeQL runs on every pull request; rises as new commits are analysed."),
+    "SAST": ("Every change is checked by a static analyser.", "CodeQL scans main, and outside pull requests before they merge; rises as new commits are analysed."),
     "Security-Policy": ("SECURITY.md tells people how to report a vulnerability.", "Keep SECURITY.md current."),
     "Signed-Releases": ("Release assets are signed or carry provenance.", "Attach signatures or provenance to release assets."),
     "Token-Permissions": ("Workflow tokens are read-only unless a job needs more.", "Move write permissions to the single job that needs them."),

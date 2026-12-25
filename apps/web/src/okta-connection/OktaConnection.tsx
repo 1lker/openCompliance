@@ -690,7 +690,6 @@ export default function OktaConnection({ access }: {
       {assessment && (
         <Region title={t("providers.common.administrators")}
           meta={differences > 0 ? t("providers.okta.administratorFromTheRoster", { count: differences, amount: connectorCount(differences) }) : undefined}
-          description={t("providers.okta.enrollmentAndEnforcementAreDecidedSeparatelyForEvery")}
           notice={differences > 0 ? t("providers.okta.aRunNeverPassesWhileADifferenceIs") : undefined}>
           <Facts placement="page">
             <MetadataListItem label={t("providers.okta.enrollment")}>{t("providers.okta.scopeEnrolled", partCounts(assessment.enrollment))}</MetadataListItem>
@@ -705,7 +704,7 @@ export default function OktaConnection({ access }: {
         </Region>
       )}
 
-      <Region title={t("providers.common.access")} description={t("providers.okta.theReadOnlyScopesTheServiceAppNeeds")}>
+      <Region title={t("providers.common.access")}>
         <Rows aria-label={t("providers.okta.oktaAccess")}>
           {connection.scopes.map((scope) => (
             <ListItem

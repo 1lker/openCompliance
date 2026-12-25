@@ -319,7 +319,11 @@ fn pnpm_setup_problems(content: &str) -> Vec<String> {
         if trimmed.contains("pnpm@") {
             problems.push(format!("names a pnpm version itself: `{trimmed}`"));
         }
-        if trimmed.contains("corepack") {
+        // The lockfile of corepack itself may be named, for example to scan it.
+        if trimmed
+            .replace("deploy/docker/corepack/package-lock.json", "")
+            .contains("corepack")
+        {
             problems.push(format!("installs pnpm through corepack: `{trimmed}`"));
         }
         let words: Vec<&str> = trimmed.split_whitespace().collect();

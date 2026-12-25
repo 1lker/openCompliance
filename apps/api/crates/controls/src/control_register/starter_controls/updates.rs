@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 use super::{
     ActivePack, active_packs,
     library::{self, Library, LibraryEntry},
-    map_requirements, request_digest, require_owner,
+    map_and_cite_requirements, request_digest, require_owner,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -86,6 +86,12 @@ pub(crate) struct RequirementRef {
     framework: String,
     edition: String,
     identifier: String,
+}
+
+impl RequirementRef {
+    pub(crate) fn names(&self, framework: &str, edition: &str, identifier: &str) -> bool {
+        self.framework == framework && self.edition == edition && self.identifier == identifier
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -214,8 +220,8 @@ async fn mapped(
     Ok(by_control)
 }
 
-/// Requirement mappings the operator declined in earlier updates of each control.
-async fn declined(
+/// Requirement mappings the operator declined in earlier updates of each control, or dismissed as suggestions.
+pub(crate) async fn declined(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
@@ -226,12 +232,35 @@ async fn declined(
     )
     .bind(&member.workspace_id)
     .bind(controls)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
     let mut by_control: HashMap<i64, HashSet<RequirementRef>> = HashMap::new();
     for (control, DbJson(requirements)) in rows {
         by_control.entry(control).or_default().extend(requirements);
+    }
+    let dismissed = sqlx::query_as::<_, (i64, String, String, String)>(
+        "SELECT d.control_id, p.framework, p.edition, r.identifier
+         FROM control_suggestion_decisions d
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (d.workspace_id, d.requirement_id)
+         JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
+         WHERE d.workspace_id = $1 AND d.control_id = ANY($2)
+           AND NOT d.accepted AND p.origin = 'shipped'",
+    )
+    .bind(&member.workspace_id)
+    .bind(controls)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for (control, framework, edition, identifier) in dismissed {
+        by_control
+            .entry(control)
+            .or_default()
+            .insert(RequirementRef {
+                framework,
+                edition,
+                identifier,
+            });
     }
     Ok(by_control)
 }
@@ -588,7 +617,7 @@ pub async fn apply(
             .filter(|chosen| chosen.framework == pack.framework && chosen.edition == pack.edition)
             .map(|chosen| chosen.identifier.clone())
             .collect();
-        map_requirements(
+        map_and_cite_requirements(
             connection, &member, control_id, revision, pack, &codes, &prefix,
         )
         .await?;

@@ -56,9 +56,12 @@ Follow [DESIGN §4.1](pages.md#result-cards-and-actions). Use `OutcomePanel` on 
 
 ### Facts
 
-- A record's facts are `Facts`: the Properties panel on a record or connection page (label beside value, on the soft surface,
-  no hairline between facts, 340 px sticky beside the content from a 50rem column), `placement="peek"` in a peek. Blank facts are
-  not drawn. Never Astryx `MetadataList` in a screen (lint); `MetadataListItem` children are fine.
+- A record's facts are `Facts`, passed to `Page` as `facts`. With `plainFacts` they stand in the column beside the content without a box,
+  label beside value on one edge (304 px, from a 50rem column); without it, in the Properties panel on the soft surface, sticky, no hairline
+  between facts. `placement="peek"` in a peek. Blank facts are not drawn. Never Astryx `MetadataList` in a screen (lint);
+  `MetadataListItem` children are fine.
+- With `leadFacts` (every connection page has them: its account and latest run), a page too narrow for the column shows the same facts as `FactPills` under the title. `leadFacts` names, in order, the
+  labels that stay visible: who owns it, then when it is due. A page that can have a late or missing fact names that fact too.
 - Meta lines: `InlineFacts` / `InlineFact`, at most three facts (who, when, one more), joined by `·`; a person in a meta
   line is `PersonFact`. No zero counts, no IDs, no fact the column or section already shows.
 

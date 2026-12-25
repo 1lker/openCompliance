@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
 import { changeSetting, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import type { TestRuleDetail } from "../test-catalog/transport";
 import { meets, reachesSection, viewRequirements } from "../workspace-session/capabilities";
@@ -155,6 +156,7 @@ export function useGitlabConnection(access: WorkspaceAccess) {
       setStatus(next);
       setRecordedApprovals([]);
       invalidateCatalog();
+      readAgainAfterKeyDeleted(queryClient, access, "gitlab");
     },
   });
 

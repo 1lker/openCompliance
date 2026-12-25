@@ -158,7 +158,8 @@ export function Detail({ id, access, kind, onClose, onPrevious, onNext, hasNavig
   const { t: g } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   const query = useQuery(records(access, kind, 1, "", id, { engagement }));
   const record = query.isError ? undefined : query.data?.items[0];
-  const title = record?.title ?? t("name_" + kind);
+  // Until the record is read its page is named after what it is, never after the form's "System name" field.
+  const title = record?.title ?? t(kind === "ai_system" ? "record_ai_system" : "name_" + kind);
   const status = record && <Status record={record} />;
   const edit = record && onEdit && <Button variant="primary" label={t("edit")} onClick={() => onEdit(record)} />;
   const facts = record && <Properties record={record} full={full} shared={!onEdit} />;
@@ -166,7 +167,7 @@ export function Detail({ id, access, kind, onClose, onPrevious, onNext, hasNavig
   const body = query.isError ? <PageFailure kind="load" title={code === 403 ? g("denied") : t(code === 404 ? "missing" : "load")}
     onRetry={() => void query.refetch()} /> : !record ? <PeekSkeleton label={t("loading")} />
     : <Contents access={access} record={record} full={full} shared={!onEdit} />;
-  const leadFacts = [t("owner"), kind === "obligation" ? t("source") : g(kind === "process" ? "process.impactLevel" : "riskCategory")];
+  const leadFacts = [t("owner"), g("nextReview"), kind === "obligation" ? t("source") : g(kind === "process" ? "process.impactLevel" : "riskCategory")];
   if (full) return <Page type="record" title={title} status={status} facts={facts} plainFacts leadFacts={leadFacts} primaryAction={edit}
     breadcrumbs={<Breadcrumbs label={t("title")}><BreadcrumbItem href={back}>{t(kind)}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem></Breadcrumbs>}>

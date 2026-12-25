@@ -882,7 +882,7 @@
     "notStarted": "Pas commencé",
     "peopleRoster": "Liste du personnel",
     "read": "Lecture le",
-    "firstRead": "Aucune exécution n’a encore lu la liste du personnel. Choisissez {{run}} pour lire {{noun}} depuis {{provider}}.",
+    "firstRead": "Aucune exécution n’a encore lu la liste du personnel",
     "failedRead": "La dernière exécution n’a pas pu lire {{noun}} depuis {{provider}}. Aucune liste du personnel enregistrée.",
     "emptyRead": "{{provider}} n’a renvoyé aucun résultat pour {{noun}} lors de la dernière exécution. La liste du personnel est incomplète et n’affiche personne.",
     "partialRead": "La dernière exécution n’a pas lu entièrement la liste {{noun}} de {{provider}}. La liste du personnel n’affiche personne.",

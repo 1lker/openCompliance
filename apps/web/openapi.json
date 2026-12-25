@@ -1604,7 +1604,7 @@
             }
           },
           "422": {
-            "description": "`credentials_invalid`: the current password is wrong. `password_too_short`",
+            "description": "`credentials_invalid`: the current password is wrong. `password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's",
             "content": {
               "application/json": {
                 "schema": {
@@ -1704,7 +1704,7 @@
             }
           },
           "422": {
-            "description": "`password_too_short`",
+            "description": "`password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's",
             "content": {
               "application/json": {
                 "schema": {
@@ -8447,7 +8447,7 @@
             }
           },
           "409": {
-            "description": "The engagement is completed or revoked, its period has not started, the control is not in the engagement, or the population is too large",
+            "description": "The engagement is completed or revoked, its period has not started, the control is not in the engagement, the population is too large, or no complete list of administrators was read since the period started",
             "content": {
               "application/json": {
                 "schema": {
@@ -18594,7 +18594,7 @@
         "operationId": "disconnectAzureDevops",
         "responses": {
           "200": {
-            "description": "Azure DevOps disconnected; sealed credential wiped, inventory disconnected, and schedule stopped",
+            "description": "Azure DevOps disconnected; sealed credential and the settings saved in the app wiped, inventory disconnected, and schedule stopped",
             "content": {
               "application/json": {
                 "schema": {
@@ -19793,7 +19793,7 @@
         "operationId": "disconnectBitbucket",
         "responses": {
           "200": {
-            "description": "Disconnected Bitbucket Cloud, wiped sealed token, updated connector inventory, and stopped scheduled collection",
+            "description": "Disconnected Bitbucket Cloud, wiped sealed token and the settings saved in the app, updated connector inventory, and stopped scheduled collection",
             "content": {
               "application/json": {
                 "schema": {
@@ -21832,7 +21832,7 @@
             }
           },
           "409": {
-            "description": "Token file unreadable, DigitalOcean refused the token, or lacks account:read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Token file unreadable, DigitalOcean refused the token, or lacks account:read, or the connector was disconnected while DigitalOcean was being read (connector_disconnected); or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -21873,7 +21873,7 @@
         "operationId": "disconnectDigitalocean",
         "responses": {
           "200": {
-            "description": "DigitalOcean connection deleted and marked disconnected in inventory",
+            "description": "DigitalOcean connection and the settings saved in the app deleted, and marked disconnected in inventory",
             "content": {
               "application/json": {
                 "schema": {
@@ -24484,7 +24484,7 @@
         "operationId": "disconnectGitlab",
         "responses": {
           "200": {
-            "description": "GitLab disconnected, sealed token wiped, and collection stopped",
+            "description": "GitLab disconnected, sealed token and the settings saved in the app wiped, and collection stopped",
             "content": {
               "application/json": {
                 "schema": {
@@ -26694,7 +26694,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable",
+            "description": "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential and the settings saved in the app are deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable",
             "content": {
               "application/json": {
                 "schema": {
@@ -27649,7 +27649,7 @@
         "operationId": "disconnectJumpcloud",
         "responses": {
           "200": {
-            "description": "JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable",
+            "description": "JumpCloud disconnected in the connector inventory, sealed API key and the settings saved in the app deleted and collection stopped; earlier runs and receipts remain readable",
             "content": {
               "application/json": {
                 "schema": {
@@ -29249,7 +29249,7 @@
             }
           },
           "409": {
-            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed while Atlas was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "MongoDB Atlas refused the Service Account credentials or permissions, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Atlas was being read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -29290,7 +29290,7 @@
         "operationId": "disconnectMongodbAtlas",
         "responses": {
           "200": {
-            "description": "MongoDB Atlas connection removed and inventory marked disconnected",
+            "description": "MongoDB Atlas connection and the settings saved in the app deleted, and inventory marked disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -32147,7 +32147,7 @@
             }
           },
           "409": {
-            "description": "Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed); or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "description": "Render refused the API key or required scope, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Render was being read; or collection is paused until an administrator confirms this restored installation (collection_paused)",
             "content": {
               "application/json": {
                 "schema": {
@@ -32198,7 +32198,7 @@
         "operationId": "disconnectRender",
         "responses": {
           "200": {
-            "description": "Render connection removed and marked disconnected",
+            "description": "Render connection and the settings saved in the app deleted, and marked disconnected",
             "content": {
               "application/json": {
                 "schema": {
@@ -49988,6 +49988,234 @@
           },
           "500": {
             "description": "The activation could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/framework-packs/{origin}/{framework}/{edition}/control-suggestions": {
+      "get": {
+        "tags": [
+          "framework_packs::suggestions"
+        ],
+        "operationId": "listControlSuggestions",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's own controls that shipped mappings link to requirements without a control. None of them counts for a requirement until it is accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSuggestions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The suggestions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "framework_packs::suggestions"
+        ],
+        "operationId": "decideControlSuggestions",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideControlSuggestions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The decision already recorded for this request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSuggestionsDecided"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Every suggestion accepted and mapped at the control's current revision, or dismissed, with who decided and when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSuggestionsDecided"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack or control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pack inactive or replaced, one of them is no longer suggested, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -92548,7 +92776,7 @@
             }
           },
           "422": {
-            "description": "`password_too_short`",
+            "description": "`password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's",
             "content": {
               "application/json": {
                 "schema": {
@@ -107512,9 +107740,18 @@
             }
           },
           {
+            "name": "exploited",
+            "in": "query",
+            "description": "Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.\nA vulnerability without a CVE is in neither answer, and without a list none is.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
-            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc or urgency.",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency\nor exploited_first.",
             "required": false,
             "schema": {
               "type": "string",
@@ -107525,7 +107762,8 @@
                 "severity_asc",
                 "due_asc",
                 "due_desc",
-                "urgency"
+                "urgency",
+                "exploited_first"
               ]
             }
           },
@@ -107916,6 +108154,15 @@
             }
           },
           {
+            "name": "exploited",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
             "description": "Order of the rows, as on the list",
@@ -107929,7 +108176,8 @@
                 "severity_asc",
                 "due_asc",
                 "due_desc",
-                "urgency"
+                "urgency",
+                "exploited_first"
               ]
             }
           },
@@ -116951,6 +117199,15 @@
           }
         }
       },
+      "AdministratorDirectory": {
+        "type": "string",
+        "description": "A directory whose administrators a connector reads.",
+        "enum": [
+          "google_workspace",
+          "okta",
+          "entra"
+        ]
+      },
       "AdoptStarterControls": {
         "allOf": [
           {
@@ -122851,6 +123108,100 @@
           }
         }
       },
+      "AuditedPolicyException": {
+        "type": "object",
+        "description": "An approved exception to a policy that was in force during an audit's window.",
+        "required": [
+          "id",
+          "policyRevision",
+          "exemptsPerson",
+          "exempt",
+          "reason",
+          "proposedAt",
+          "proposedBy",
+          "approvedAt",
+          "approvedBy",
+          "approvalReason",
+          "singleOperator",
+          "expiresOn",
+          "inForceUntil",
+          "end"
+        ],
+        "properties": {
+          "approvalReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approver's reason; null when the engagement shares redacted copies only."
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "It is in force from this moment."
+          },
+          "approvedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "end": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionEnd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exempt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who or what is exempt; null when the engagement shares redacted copies only."
+          },
+          "exemptsPerson": {
+            "type": "boolean",
+            "description": "Whether a person is exempt, and not a team, system or device."
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day that was agreed."
+          },
+          "id": {
+            "type": "string"
+          },
+          "inForceUntil": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force: the agreed one, or the earlier day it was ended or its policy retired."
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version in force when it was proposed."
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why; null when the engagement shares redacted copies only."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or the exempt person approved it because no other approver was left."
+          }
+        }
+      },
       "Auth0Connection": {
         "type": "object",
         "required": [
@@ -124939,6 +125290,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only on the connector's page.\nEvidence keeps the member ID alone."
           }
         }
       },
@@ -126644,6 +127002,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only on the connector's page.\nEvidence keeps the member ID alone."
           },
           "repositoryUuid": {
             "type": "string"
@@ -135829,6 +136194,86 @@
           }
         }
       },
+      "ControlSuggestion": {
+        "type": "object",
+        "required": [
+          "requirementIdentifier",
+          "requirementTitle",
+          "controlId",
+          "controlTitle",
+          "reason"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SuggestionReason"
+          },
+          "requirementIdentifier": {
+            "type": "string"
+          },
+          "requirementTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "ControlSuggestions": {
+        "type": "object",
+        "required": [
+          "access",
+          "suggestions",
+          "withoutControl",
+          "withoutSuggestion",
+          "compared"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "compared": {
+            "type": "boolean",
+            "description": "Whether the workspace has a control to compare: one adopted from the starter library or\nmapped in another active shipped framework."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlSuggestion"
+            },
+            "description": "In requirement order, the strongest basis first within one requirement."
+          },
+          "withoutControl": {
+            "type": "integer",
+            "description": "Requirements without a control.",
+            "minimum": 0
+          },
+          "withoutSuggestion": {
+            "type": "integer",
+            "description": "Those among them that no shipped mapping links to a control of this workspace, or whose\nsuggestions were all dismissed.",
+            "minimum": 0
+          }
+        }
+      },
+      "ControlSuggestionsDecided": {
+        "type": "object",
+        "required": [
+          "access",
+          "decided"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "decided": {
+            "type": "integer",
+            "description": "How many suggestions the request decided.",
+            "minimum": 0
+          }
+        }
+      },
       "ControlTest": {
         "type": "object",
         "description": "One of the control's own tests with its current result: the worst across the newest run on\neach of its targets, as the Tests page reads it.",
@@ -141347,7 +141792,9 @@
               "eventsTotal",
               "eventsNextBefore",
               "erasureTombstones",
-              "erasureRetainedItems"
+              "erasureRetainedItems",
+              "erasureKeptAccounts",
+              "erasureKeptCount"
             ],
             "properties": {
               "acceptedAt": {
@@ -141428,6 +141875,18 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "erasureKeptAccounts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DsrKeptAccount"
+                },
+                "description": "Accounts an erasure under this request kept, because they may be somebody else's who has the\nsame email address. Empty for a member who may not read people records, and once anonymised."
+              },
+              "erasureKeptCount": {
+                "type": "integer",
+                "description": "How many accounts were kept, also for a member who may not see which.",
+                "minimum": 0
               },
               "erasureRetainedItems": {
                 "type": "array",
@@ -142571,6 +143030,33 @@
                 "type": "integer",
                 "format": "int32",
                 "description": "The draft version the operator reviewed."
+              }
+            }
+          }
+        ]
+      },
+      "DecideControlSuggestions": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "accept",
+              "suggestions"
+            ],
+            "properties": {
+              "accept": {
+                "type": "boolean",
+                "description": "True maps each control to its requirement; false stops suggesting it there."
+              },
+              "suggestions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SuggestedPair"
+                },
+                "description": "Up to 300 suggestions, all decided or none."
               }
             }
           }
@@ -149228,6 +149714,31 @@
           "other"
         ]
       },
+      "DsrKeptAccount": {
+        "type": "object",
+        "description": "An account of a connected system or of the people source that an erasure kept.",
+        "required": [
+          "id",
+          "provider",
+          "account",
+          "state"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SystemAccountState",
+            "description": "What the last read of the system or the people source said."
+          }
+        }
+      },
       "DsrOutcome": {
         "type": "string",
         "enum": [
@@ -151710,6 +152221,7 @@
           "objectId",
           "displayName",
           "userPrincipalName",
+          "enabled",
           "kind",
           "roles",
           "exclusion"
@@ -151720,6 +152232,13 @@
               "string",
               "null"
             ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null for an application, for an account that could not be read, and on a run made before\nOpen Compliance kept it."
           },
           "exclusion": {
             "oneOf": [
@@ -151761,6 +152280,10 @@
         "properties": {
           "held": {
             "$ref": "#/components/schemas/EntraRoleHeld"
+          },
+          "onDemand": {
+            "type": "boolean",
+            "description": "Whether the role takes effect only once it is activated through Privileged Identity\nManagement; left out when it is active, and on a run made before Open Compliance kept it."
           },
           "role": {
             "type": "string"
@@ -152143,6 +152666,7 @@
           "access_window_too_long",
           "ai_assistant_access_off",
           "ai_assistant_token_limit",
+          "administrators_not_read_in_full",
           "already_accepted",
           "already_anonymised",
           "already_on_register",
@@ -152672,6 +153196,7 @@
           "passkey_already_added",
           "passkey_limit_reached",
           "password_already_set",
+          "password_guessable",
           "password_too_short",
           "pause_interval_overlaps",
           "payload_too_large",
@@ -156275,6 +156800,28 @@
         },
         "additionalProperties": false
       },
+      "ExploitedList": {
+        "type": "object",
+        "description": "Which list of known exploited vulnerabilities the register is compared with.",
+        "required": [
+          "releasedAt",
+          "isOld"
+        ],
+        "properties": {
+          "isOld": {
+            "type": "boolean",
+            "description": "CISA was not asked for two weeks, so later additions can be missing."
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When CISA released it; null when this server has no list, and nothing was compared."
+          }
+        }
+      },
       "ExportAccessReview": {
         "type": "object",
         "required": [
@@ -159284,6 +159831,17 @@
             ],
             "description": "An engagement control the population tests."
           },
+          "directory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AdministratorDirectory",
+                "description": "The directory, for administrator account populations. Google Workspace when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/PopulationKind"
           },
@@ -160631,7 +161189,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The recorder's email address, only in evidence from before it was left out."
           },
           "approverGitlabUsername": {
             "type": [
@@ -174998,6 +175557,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "KnownExploited": {
+        "type": "object",
+        "description": "A CVE that the CISA catalogue lists as exploited in attacks.",
+        "required": [
+          "cveId",
+          "addedOn"
+        ],
+        "properties": {
+          "addedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The day CISA added it to the catalogue."
+          },
+          "cveId": {
+            "type": "string"
+          }
+        }
       },
       "KubernetesAssessment": {
         "type": "object",
@@ -198521,11 +199098,24 @@
           "label"
         ],
         "properties": {
+          "directory": {
+            "$ref": "#/components/schemas/AdministratorDirectory",
+            "description": "The directory, for administrator account populations."
+          },
           "kind": {
             "$ref": "#/components/schemas/PopulationKind"
           },
           "label": {
             "type": "string"
+          },
+          "needsRun": {
+            "type": "boolean",
+            "description": "Sent with true when `readAt` is left out although the last run missed nothing: running the\nconnection again is all it takes. Otherwise the connection shows what could not be read."
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "For administrator account populations, when the list the population would hold was read to\nits end. Left out when no read since the period started was complete: such a list is\nrefused."
           },
           "repositoryId": {
             "type": "string",
@@ -219183,7 +219773,8 @@
           "supersededOn",
           "revisionDigest",
           "approval",
-          "frozen"
+          "frozen",
+          "exceptionCount"
         ],
         "properties": {
           "approval": {
@@ -219199,6 +219790,21 @@
             "type": "string",
             "format": "date",
             "description": "The day this revision came into force."
+          },
+          "exceptionCount": {
+            "type": "integer",
+            "description": "How many approved exceptions to the policy were in force during the engagement's window.",
+            "minimum": 0
+          },
+          "exceptions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AuditedPolicyException"
+            },
+            "description": "Those exceptions; absent wherever `content` is."
           },
           "frozen": {
             "type": "boolean",
@@ -219256,7 +219862,8 @@
           "supersededOn",
           "revisionDigest",
           "approval",
-          "frozen"
+          "frozen",
+          "exceptions"
         ],
         "properties": {
           "approval": {
@@ -219268,6 +219875,13 @@
           "effectiveFrom": {
             "type": "string",
             "format": "date"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditedPolicyException"
+            },
+            "description": "The approved exceptions to the policy in force during the engagement's window."
           },
           "frozen": {
             "type": "boolean"
@@ -225901,6 +226515,22 @@
           }
         }
       },
+      "SuggestedPair": {
+        "type": "object",
+        "required": [
+          "requirementIdentifier",
+          "controlId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "requirementIdentifier": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SuggestedVendor": {
         "type": "object",
         "required": [
@@ -225915,6 +226545,15 @@
             "type": "string"
           }
         }
+      },
+      "SuggestionBasis": {
+        "type": "string",
+        "description": "The mapping a suggestion rests on, the strongest first.",
+        "enum": [
+          "starter_control",
+          "crosswalk",
+          "shared_starter_controls"
+        ]
       },
       "SuggestionDismissal": {
         "type": "object",
@@ -225932,6 +226571,62 @@
           },
           "source": {
             "type": "string"
+          }
+        }
+      },
+      "SuggestionReason": {
+        "type": "object",
+        "description": "Why a control is suggested.",
+        "required": [
+          "basis"
+        ],
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/SuggestionBasis"
+          },
+          "framework": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The active framework the control is already mapped in; absent for `starter_control`."
+          },
+          "frameworkName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That framework's name."
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The requirements of that framework it is mapped to."
+          },
+          "matching": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "For `shared_starter_controls`: the starter controls for `identifiers` that answer this requirement too.",
+            "minimum": 0
+          },
+          "publisher": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who published the mapping, for `crosswalk`."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "For `shared_starter_controls`: all starter controls for `identifiers` that name this framework.",
+            "minimum": 0
           }
         }
       },
@@ -233811,11 +234506,17 @@
         "required": [
           "access",
           "requests",
-          "pendingCount"
+          "pendingCount",
+          "keptCount"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "keptCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unconfirmed requests that join the list once the team has decided on others."
           },
           "pendingCount": {
             "type": "integer",
@@ -239564,6 +240265,8 @@
           "closureEvidenceDocumentTitle",
           "closureScanBatchId",
           "references",
+          "cveIds",
+          "knownExploited",
           "scannerName",
           "externalKey",
           "importBatchId",
@@ -239680,6 +240383,13 @@
           "createdByMemberId": {
             "type": "string"
           },
+          "cveIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The CVEs that the title, the external key and the references name."
+          },
           "cvssScore": {
             "type": [
               "number",
@@ -239731,6 +240441,13 @@
               "string",
               "null"
             ]
+          },
+          "knownExploited": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KnownExploited"
+            },
+            "description": "Those of them that the CISA catalogue lists as exploited in attacks, the earliest first."
           },
           "owner": {
             "$ref": "#/components/schemas/PersonRef"
@@ -239871,7 +240588,8 @@
           "falsePositiveProposals",
           "history",
           "historyNextBefore",
-          "reviewerSelections"
+          "reviewerSelections",
+          "exploitedList"
         ],
         "properties": {
           "acceptances": {
@@ -239882,6 +240600,9 @@
           },
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "exploitedList": {
+            "$ref": "#/components/schemas/ExploitedList"
           },
           "falsePositiveProposals": {
             "type": "array",
@@ -240296,11 +241017,15 @@
           "vulnerabilities",
           "nextBefore",
           "hasMore",
-          "summary"
+          "summary",
+          "exploitedList"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "exploitedList": {
+            "$ref": "#/components/schemas/ExploitedList"
           },
           "hasMore": {
             "type": "boolean",
@@ -240522,7 +241247,8 @@
           "fixedOnTime",
           "fixedLate",
           "accepted",
-          "falsePositive"
+          "falsePositive",
+          "openExploited"
         ],
         "properties": {
           "accepted": {
@@ -240548,6 +241274,11 @@
           "open": {
             "type": "integer",
             "format": "int64"
+          },
+          "openExploited": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Open or in progress, and known to be exploited in attacks."
           },
           "openPastDue": {
             "type": "integer",

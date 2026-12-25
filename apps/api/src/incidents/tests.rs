@@ -14,8 +14,8 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     capabilities::Preset,
+    clock_skew::skewed_pool,
     control_register::tests::{ORIGIN, call, export_csv, sign_in},
-    github_routes::tests::harness::skewed_pool,
 };
 
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";

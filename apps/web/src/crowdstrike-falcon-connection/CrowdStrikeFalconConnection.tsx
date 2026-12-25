@@ -319,7 +319,6 @@ export default function CrowdStrikeFalconConnection({ access }: {
             <CrowdStrikeFalconAccessRegion
               scopes={connection.scopes}
               configured={false}
-              description={t("providers.crowdstrikeFalcon.readOnlyScopesForTheFalconAPIClient")}
             />
           ),
         }}

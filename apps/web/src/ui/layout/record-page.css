@@ -259,7 +259,7 @@
 }
 /*
  * Facts beside an outcome panel (`plainFacts`): the panel is the page's one surface, so they stand on the page itself,
- * each label over its value, in a column just wide enough for a name and a date.
+ * in a column wide enough for a label beside a name or a date. Under the content each label stands over its value.
  */
 .oc-record-columns[data-properties="plain"] > .oc-record-properties {
   padding: var(--spacing-2) 0 0;
@@ -286,37 +286,21 @@
 .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl > dd {
   padding-block: 0 var(--spacing-5);
 }
-/* The one or two facts a phone shows under the title (`leadFacts`), each label beside its value on one wrapping line. */
-.oc-lead-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-1) var(--spacing-5);
-  margin: 0;
-}
-.oc-lead-facts > div {
-  display: flex;
-  /* A value can take two lines (a date and how late it is); its label stays beside the first. */
-  align-items: start;
-  gap: var(--spacing-2);
-  min-inline-size: 0;
-}
-.oc-lead-facts dt {
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-sm);
-  line-height: var(--spacing-5);
-}
-.oc-lead-facts dd { margin: 0; min-inline-size: 0; }
-
-/* The owner selector's fill reaches over the space before the name: the label stands clear of it. */
-.oc-lead-facts > div:has(.oc-owner-field) { column-gap: var(--spacing-3); }
-/* A value over its quiet second line keeps its label beside the first line, not between the two. */
-.oc-lead-facts > div:has(> dd > .oc-tight-stack) {
-  align-items: baseline;
-}
 @container (width >= 50rem) {
   .oc-record-columns[data-properties="plain"] {
-    grid-template-columns: minmax(0, 1fr) 13rem;
-    gap: 3.5rem;
+    grid-template-columns: minmax(0, 1fr) 19rem;
+    gap: 3rem;
+  }
+  /* The label column is as wide as its longest label, so the values share one edge close to the names. */
+  .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts:not([data-oc-facts-labels-top="true"]) > dl {
+    grid-template-columns: fit-content(45%) minmax(0, 1fr);
+    column-gap: var(--spacing-4);
+    row-gap: var(--spacing-2);
+  }
+  .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts:not([data-oc-facts-labels-top="true"]) > dl > :is(dt, dd) {
+    min-block-size: var(--spacing-6);
+    padding: 0;
+    line-height: var(--spacing-6);
   }
 }
 /* Two facts on a row. Each label and its value share a column, and dense packing puts the value right under its label. */

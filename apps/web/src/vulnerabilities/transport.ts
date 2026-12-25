@@ -18,11 +18,13 @@ import type {
   CreateVulnerabilityInput,
   DecideAcceptanceInput,
   DecideFalsePositiveInput,
+  ExploitedList,
   FalsePositiveDecision,
   FalsePositiveDecisionKind,
   FalsePositiveProposal,
   FalsePositiveProposalState,
   FixVulnerabilityInput,
+  KnownExploited,
   ProposeAcceptanceInput,
   ProposeFalsePositiveInput,
   ReopenVulnerabilityInput,
@@ -327,6 +329,8 @@ export function decodeVulnerability(value: unknown): Vulnerability {
     closureEvidenceDocumentTitle: asNullableString(rec.closureEvidenceDocumentTitle, "vulnerability.closureEvidenceDocumentTitle"),
     closureScanBatchId: asNullableString(rec.closureScanBatchId, "vulnerability.closureScanBatchId"),
     references,
+    cveIds: decodeCveIds(rec.cveIds),
+    knownExploited: decodeKnownExploited(rec.knownExploited),
     scannerName: asNullableString(rec.scannerName, "vulnerability.scannerName"),
     externalKey: asNullableString(rec.externalKey, "vulnerability.externalKey"),
     importBatchId: asNullableString(rec.importBatchId, "vulnerability.importBatchId"),
@@ -355,6 +359,27 @@ function decodeSummary(value: unknown): VulnerabilitySummary {
     fixedLate: asCount(rec.fixedLate, "summary.fixedLate"),
     accepted: asCount(rec.accepted, "summary.accepted"),
     falsePositive: asCount(rec.falsePositive, "summary.falsePositive"),
+    openExploited: asCount(rec.openExploited, "summary.openExploited"),
+  };
+}
+
+function decodeCveIds(value: unknown): string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string") ? value : failDecode("vulnerability.cveIds");
+}
+
+function decodeKnownExploited(value: unknown): KnownExploited[] {
+  if (!Array.isArray(value)) failDecode("vulnerability.knownExploited");
+  return value.map((entry) => {
+    const rec = asRecord(entry, "knownExploited");
+    return { cveId: asString(rec.cveId, "knownExploited.cveId"), addedOn: asDate(rec.addedOn, "knownExploited.addedOn") };
+  });
+}
+
+function decodeExploitedList(value: unknown): ExploitedList {
+  const rec = asRecord(value, "exploitedList");
+  return {
+    releasedAt: rec.releasedAt === null ? null : asTimestamp(rec.releasedAt, "exploitedList.releasedAt"),
+    isOld: asBoolean(rec.isOld, "exploitedList.isOld"),
   };
 }
 
@@ -393,6 +418,7 @@ function decodeDetail(payload: Record<string, unknown>, access: WorkspaceAccess)
     history: history.map(decodeHistoryEntry),
     historyNextBefore: asNullableString(historyNextBefore, "detail.historyNextBefore"),
     reviewerSelections: reviewerSelections.map(decodeReviewerSelection),
+    exploitedList: decodeExploitedList(payload.exploitedList),
   };
 }
 
@@ -493,6 +519,7 @@ export function buildVulnerabilityListQuery(filters: VulnerabilityListFilters): 
   if (filters.severity) params.set("severity", filters.severity);
   if (filters.source) params.set("source", filters.source);
   if (filters.timeliness) params.set("timeliness", filters.timeliness);
+  if (filters.exploited !== undefined) params.set("exploited", String(filters.exploited));
   if (filters.scopeId) params.set("scopeId", filters.scopeId);
   if (filters.ownerMemberId) params.set("ownerMemberId", filters.ownerMemberId);
   if (filters.foundFrom) params.set("foundFrom", filters.foundFrom);
@@ -529,6 +556,7 @@ export async function listVulnerabilities(
     nextBefore,
     hasMore,
     summary: decodeSummary(payload.summary),
+    exploitedList: decodeExploitedList(payload.exploitedList),
   };
 }
 

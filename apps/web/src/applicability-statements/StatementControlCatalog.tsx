@@ -428,7 +428,6 @@ export default function StatementControlCatalog({
               isCompact
               headingLevel={3}
               title={t("noControlsSelectedYet")}
-              description={t("selectControlsFirstToAddARationaleImplementation")}
               actions={<Button type="button" label={t("selectControls")} variant="secondary" onClick={() => onTabChange("controls")} />}
             />
           )}
