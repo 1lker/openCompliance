@@ -4,7 +4,17 @@ import { Text } from "@astryxdesign/core/Text";
 import { useTranslation } from "react-i18next";
 import { DateText } from "../../ui/DateText";
 import {
-  ContentStack, type FactItem, Facts, InlineRow, ItemLines, ListRow, MachineText, ProseMeasure, Region, Rows, TightStack,
+  ContentStack,
+  Facts,
+  InlineRow,
+  ItemLines,
+  ListRow,
+  MachineText,
+  RecordTexts,
+  Region,
+  Rows,
+  TightStack,
+  type FactItem,
 } from "../../ui/layout";
 import { TextLink } from "../../ui/layout/TextLink";
 import { Person } from "../../ui/Person";
@@ -144,7 +154,7 @@ function DutyRegion({ duty, canManage, onDecide, onRecord }: {
         )}
         <Facts placement="page" items={facts} />
         {duty.reason && (
-          <ProseMeasure><Facts placement="stack" items={[{ label: t("reasoning"), value: <WrittenText>{duty.reason}</WrittenText> }]} /></ProseMeasure>
+          <RecordTexts items={[{ label: t("reasoning"), value: <WrittenText>{duty.reason}</WrittenText> }]} />
         )}
         {duty.restrictedFieldsRedacted && <Text color="secondary">{t("reporting.redacted")}</Text>}
       </ContentStack>

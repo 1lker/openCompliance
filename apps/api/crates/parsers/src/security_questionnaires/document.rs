@@ -48,8 +48,8 @@ const STYLE_CHAIN_MAX: usize = 11;
 /// How a table with no line above it is named: this and its number, from 1.
 const UNNAMED: char = '#';
 /// The column written questions are in, and the one that stands for their answers.
-const WRITTEN_QUESTION: u32 = 0;
-const WRITTEN_ANSWER: u32 = 1;
+pub(super) const WRITTEN_QUESTION: u32 = 0;
+pub(super) const WRITTEN_ANSWER: u32 = 1;
 
 /// Elements whose text is not text of the document, or appears in it a second time.
 const HIDDEN: [&str; 7] = [
@@ -527,6 +527,8 @@ struct Written<'n> {
     below: Below<'n>,
     /// The heading it stands under.
     heading: Option<String>,
+    /// What an answered document says below it.
+    answer: Option<String>,
 }
 
 impl<'n> Written<'n> {
@@ -535,12 +537,15 @@ impl<'n> Written<'n> {
             block,
             below: Below::Unclear,
             heading: None,
+            answer: None,
         }
     }
 }
 
 impl<'n> Document<'n> {
-    fn read(source: &Source, root: &'n Node) -> Option<Self> {
+    /// Reads the tables and the questions, and in an answered document (`is_answered`) also what
+    /// stands below each question.
+    fn read(source: &Source, root: &'n Node, is_answered: bool) -> Option<Self> {
         let xml = source.main.as_str();
         let body = root.child(xml, "document")?.child(xml, "body")?;
         let mut blocks = Vec::new();
@@ -557,6 +562,7 @@ impl<'n> Document<'n> {
         let mut closing = Closing::default();
         // How many fields are open: a table of contents is one field over many paragraphs.
         let mut fields = 0_i32;
+        let mut last_asked: Option<&Block<'n>> = None;
         for (index, block) in blocks.iter().enumerate() {
             match block.node.name(xml) {
                 "p" => {
@@ -571,7 +577,13 @@ impl<'n> Document<'n> {
                     if let Some(level) = level {
                         headings.retain(|(above, _)| *above < level);
                     }
-                    if asks(&text) {
+                    let is_next =
+                        is_answered && last_asked.is_some_and(|last| follows(xml, last, block));
+                    if asks(&text) || is_next {
+                        last_asked = Some(block);
+                        let answer = (is_answered && !closing.is_closed())
+                            .then(|| answer_below(source, block, &blocks[index + 1..]))
+                            .flatten();
                         let below = if closing.is_closed() {
                             Below::Unclear
                         } else {
@@ -581,6 +593,7 @@ impl<'n> Document<'n> {
                             block: *block,
                             below,
                             heading: headings.last().map(|(_, heading)| heading.clone()),
+                            answer,
                         });
                     }
                     if let Some(level) = level {
@@ -621,14 +634,26 @@ impl<'n> Document<'n> {
                         continue;
                     }
                     if table.is_card {
-                        for cells in &table.rows {
+                        for (at, cells) in table.rows.iter().enumerate() {
                             if let [name, question] = cells.as_slice()
                                 && heads_question(&name.text(xml))
                                 && !question.text(xml).is_empty()
                             {
-                                document
-                                    .questions
-                                    .push(Written::without_place(question.block));
+                                // The answer stands beside its name, above the next question.
+                                let answer = table.rows[at + 1..]
+                                    .iter()
+                                    .filter_map(|cells| match cells.as_slice() {
+                                        [name, held] => Some((name.text(xml), held)),
+                                        _ => None,
+                                    })
+                                    .take_while(|(name, _)| !heads_question(name))
+                                    .find(|(name, _)| names_answer(name))
+                                    .map(|(_, held)| held.text(xml))
+                                    .filter(|text| is_answered && !text.is_empty());
+                                document.questions.push(Written {
+                                    answer,
+                                    ..Written::without_place(question.block)
+                                });
                             }
                         }
                     }
@@ -926,11 +951,82 @@ fn below<'n>(source: &Source, question: Block<'n>, rest: &[Block<'n>]) -> Below<
     }
 }
 
+/// What an answered document says below a question: the paragraphs up to the next question, a
+/// heading, a table or a title that leaves the rest to the customer, without a label such as
+/// "Answer:".
+fn answer_below(source: &Source, question: &Block<'_>, rest: &[Block<'_>]) -> Option<String> {
+    let xml = source.main.as_str();
+    let mut lines: Vec<String> = Vec::new();
+    for block in rest {
+        let text = block.text(xml);
+        if block.node.name(xml) != "p"
+            || asks(&text)
+            || source.heading(block.node).is_some()
+            || is_closing_line(&text)
+            || follows(xml, question, block)
+        {
+            break;
+        }
+        if !text.is_empty() {
+            lines.push(text);
+        }
+    }
+    if let Some(first) = lines.first_mut() {
+        if names_answer(first) {
+            first.clear();
+        } else if let Some((name, said)) = first.split_once([':', '：'])
+            && names_answer(name)
+        {
+            *first = said.trim().to_owned();
+        }
+    }
+    let answer = lines.join("\n").trim().to_owned();
+    (!answer.is_empty()).then_some(answer)
+}
+
+/// Whether a paragraph is the next item of the numbered list a question is in, so that "3. Describe
+/// your backups" below the answer to question 2 is no part of that answer.
+fn follows(xml: &str, question: &Block<'_>, next: &Block<'_>) -> bool {
+    let item = |block: &Block<'_>| {
+        let numbers = block.node.child(xml, "pPr")?.child(xml, "numPr")?;
+        let value = |name| numbers.child(xml, name)?.attribute(xml, "val");
+        Some((value("numId"), value("ilvl")))
+    };
+    if let Some(item_of) = item(question) {
+        return item(next) == Some(item_of) && !next.text(xml).is_empty();
+    }
+    let (Some(number), Some(next)) = (
+        leading_number(&question.text(xml)),
+        leading_number(&next.text(xml)),
+    ) else {
+        return false;
+    };
+    let (Some((last, above)), Some((next_last, next_above))) =
+        (number.split_last(), next.split_last())
+    else {
+        return false;
+    };
+    above == next_above && last.checked_add(1) == Some(*next_last)
+}
+
+/// The number a paragraph starts with: "2.3 Describe" gives 2 and 3. A number with nothing that
+/// sets it apart, such as "24 hours", is none.
+fn leading_number(text: &str) -> Option<Vec<u32>> {
+    let (number, _) = text.split_once(char::is_whitespace)?;
+    let shown = number.trim_end_matches(['.', ')', ':']);
+    let numbers: Vec<u32> = shown
+        .split('.')
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    (shown.len() < number.len() || numbers.len() > 1).then_some(numbers)
+}
+
 /// How a line to write on is drawn.
 const LINES: [&str; 3] = ["___", "....", "＿＿"];
 
 /// Whether a text has a box to tick or a line to write on.
-fn has_form(text: &str) -> bool {
+pub(super) fn has_form(text: &str) -> bool {
     let joined: String = text.split_whitespace().collect::<String>().to_lowercase();
     text.contains(is_box)
         || ["[]", "()", "[x]", "(x)"]
@@ -1330,16 +1426,21 @@ pub struct Part<'a> {
     pub beside: bool,
     /// The first row that is not ours to fill.
     pub closed_from: Option<u32>,
+    /// Whether it is the questions outside tables.
+    pub is_text: bool,
 }
 
-/// Hands each table to `read` as a sheet, then the written questions as one with no name.
+/// Hands each table to `read` as a sheet, then the written questions as one with no name. In an
+/// answered document those have the text below them as their answer, and the cells the customer
+/// filled in are left out.
 pub fn each_sheet<E>(
     source: &Source,
+    is_answered: bool,
     mut read: impl FnMut(Part<'_>) -> Result<(), E>,
 ) -> Option<Result<(), E>> {
     let xml = source.main.as_str();
     let root = tree(xml)?;
-    let document = Document::read(source, &root)?;
+    let document = Document::read(source, &root, is_answered)?;
     for table in document.tables.iter().filter(|table| !table.is_card) {
         let is_narrow = table.rows.iter().all(|row| row.len() == 1);
         let rows: Vec<(u32, Row)> = (1..)
@@ -1349,6 +1450,7 @@ pub fn each_sheet<E>(
             .map(|(number, cells)| {
                 let row = cells
                     .iter()
+                    .filter(|cell| cell.is_open || !is_answered)
                     .map(|cell| (cell.column, cell.text(xml)))
                     .filter(|(_, text)| !text.is_empty())
                     .collect();
@@ -1363,6 +1465,7 @@ pub fn each_sheet<E>(
             rows: &rows,
             beside,
             closed_from: table.closed_from,
+            is_text: false,
         }) {
             return Some(Err(failure));
         }
@@ -1371,10 +1474,11 @@ pub fn each_sheet<E>(
         let rows: Vec<(u32, Row)> = (1..=ROWS_MAX)
             .zip(&document.questions)
             .map(|(number, question)| {
-                (
-                    number,
-                    Row::from([(WRITTEN_QUESTION, question.block.text(xml))]),
-                )
+                let mut row = Row::from([(WRITTEN_QUESTION, question.block.text(xml))]);
+                if let Some(answer) = &question.answer {
+                    row.insert(WRITTEN_ANSWER, answer.clone());
+                }
+                (number, row)
             })
             .collect();
         if let Err(failure) = read(Part {
@@ -1382,6 +1486,7 @@ pub fn each_sheet<E>(
             rows: &rows,
             beside: true,
             closed_from: None,
+            is_text: true,
         }) {
             return Some(Err(failure));
         }
@@ -1411,7 +1516,7 @@ pub fn locate(bytes: Vec<u8>, visitor: bool, questions: &[ParsedQuestion]) -> Ve
     let Some(root) = tree(xml) else {
         return asked;
     };
-    let Some(document) = Document::read(&source, &root) else {
+    let Some(document) = Document::read(&source, &root, false) else {
         return asked;
     };
     let mut kept = 0;
@@ -1512,7 +1617,7 @@ pub fn fill(bytes: Vec<u8>, answers: Vec<Filling>) -> Option<Vec<u8>> {
     let source = Source::read(bytes.clone(), false)?;
     let xml = source.main.as_str();
     let root = tree(xml)?;
-    let document = Document::read(&source, &root)?;
+    let document = Document::read(&source, &root, false)?;
     let prefix = root.child(xml, "document")?.full_name(xml);
     let prefix = &prefix[..prefix.rfind(':').map_or(0, |at| at + 1)];
 

@@ -10,6 +10,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,7 +25,7 @@ import { todayUtcDate } from "../shared/utcDate";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, ListRow, PageFailure, RegisterTable, Rows, RowSummary, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { useNewerRecord } from "../ui/forms/useNewerRecord";
@@ -32,6 +33,7 @@ import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
+import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { Person, PersonNameText } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -44,6 +46,7 @@ import { AuditRequestStateText } from "../ui/status/AuditRequestStateText";
 import { DueText, type TimeState } from "../ui/status/DueText";
 import type { StatusTextSize } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
+import { engagementHref } from "./helpers";
 import { auditEngagementKeys } from "./queries";
 import {
   isActive, answerAttachmentHref,
@@ -116,6 +119,105 @@ function NeededBy({ date, state, size, hasLabel = true }: {
 
 function requestLabel(request: AuditRequest) {
   return `R-${request.number}`;
+}
+
+/**
+ * The requests of one engagement with their due date, owner and state each in its own column, so a reader finds the
+ * late one or the one nobody owns by going down a column. A column no shown request has a value for is left out.
+ */
+function RequestsTable({ requests, engagementId, operator, hidesPlainOpen, openId, onOpen }: {
+  requests: AuditRequest[];
+  engagementId: string;
+  operator: boolean;
+  /**
+   * Under the Open filter a plain `Open` chip repeats the filter the operator sees (DESIGN.md 2.6 rule 1, product
+   * owner's choice, 17 Dec 2026); every other state there, and every state under All, keeps its chip.
+   */
+  hidesPlainOpen: boolean;
+  openId: string | null;
+  onOpen: (id: string) => void;
+}) {
+  const { t: auditT } = useTranslation("audit-engagements");
+  const title = (request: AuditRequest) => (
+    <>
+      <Link
+        href={engagementHref({ engagementId, section: "requests", requestId: request.id })}
+        color="inherit"
+        aria-current={request.id === openId ? "true" : undefined}
+        onClick={(event) => {
+          if (!isPlainLinkClick(event)) return;
+          event.preventDefault();
+          // A click elsewhere on the row runs this link without focusing it, and closing the panel returns the focus here.
+          event.currentTarget.focus();
+          onOpen(request.id);
+        }}
+      >
+        <bdi>{request.title}</bdi>
+      </Link>
+      {" "}<Text type="supporting" color="secondary" textWrap="nowrap" hasTabularNumbers>{requestLabel(request)}</Text>
+    </>
+  );
+  const showsState = (request: AuditRequest) => !(hidesPlainOpen && request.state === "open");
+  const state = (request: AuditRequest) => (showsState(request) ? <AuditRequestStateText state={request.state} /> : null);
+  const showsOwner = (request: AuditRequest) => operator && isActive(request);
+  const context = (request: AuditRequest) => [
+    request.controlTitle ?? undefined,
+    // A request made from a sample ends its title with the sample, so the row repeats it only after a new title.
+    request.sampleLabel && !request.title.endsWith(request.sampleLabel) ? request.sampleLabel : undefined,
+    request.messageCount > 0 ? translate("counts.message", { count: request.messageCount, value: formatCount(request.messageCount) }) : undefined,
+  ];
+  const columns: TableColumn<AuditRequest>[] = [{
+    key: "request",
+    header: auditT("requestColumn"),
+    width: proportional(2.6, { minWidth: 0 }),
+    renderCell: (request) => (
+      <ItemLines lead={title(request)} supporting={context(request).some(Boolean) && <InlineFacts items={context(request)} />} />
+    ),
+  }];
+  if (requests.some((request) => request.auditorDueOn)) {
+    columns.push({
+      key: "neededBy",
+      header: auditT("neededBy"),
+      width: proportional(1.1, { minWidth: 0 }),
+      renderCell: (request) => request.auditorDueOn && <NeededBy date={request.auditorDueOn} state={request.dueState} hasLabel={false} />,
+    });
+  }
+  if (requests.some(showsOwner)) {
+    columns.push({
+      key: "owner",
+      header: auditT("owner"),
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (request) => showsOwner(request) && (request.owner
+        ? <Person person={request.owner} />
+        : <Text color="secondary">{auditT("noOwner")}</Text>),
+    });
+  }
+  if (requests.some(showsState)) {
+    columns.push({ key: "state", header: auditT("state"), width: proportional(1.3, { minWidth: 0 }), renderCell: state });
+  }
+  const narrowColumns: TableColumn<AuditRequest>[] = [{
+    key: "request",
+    header: auditT("requestColumn"),
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (request) => (
+      <RowSummary
+        title={title(request)}
+        status={state(request)}
+        meta={(
+          <InlineFacts items={[
+            request.auditorDueOn ? <NeededBy date={request.auditorDueOn} state={request.dueState} size="supporting" /> : undefined,
+            showsOwner(request)
+              ? (request.owner ? <Person person={request.owner} inline size="supporting" /> : auditT("noOwner"))
+              : undefined,
+            ...context(request),
+          ]} />
+        )}
+      />
+    ),
+  }];
+  return (
+    <RegisterTable aria-label={auditT("requests")} data={requests} idKey="id" columns={columns} narrowColumns={narrowColumns} isOneColumnList />
+  );
 }
 
 function failureText(failure: unknown, fallback: string) {
@@ -868,7 +970,6 @@ export default function EngagementRequests({ access, engagement, controls, locke
   return (
     <Region
       title={auditT("requests")}
-      isDescriptionShown
       headingId="engagement-requests-heading"
       level={2}
       description={operator
@@ -915,32 +1016,8 @@ export default function EngagementRequests({ access, engagement, controls, locke
           {shown.length === 0 ? (
             <Text color="secondary">{auditT("noRequestsHere")}</Text>
           ) : (
-            <Rows aria-label={auditT("requests")}>
-              {shown.map((request) => (
-                <ListRow
-                  key={request.id}
-                  title={<><bdi>{request.title}</bdi> <Text type="supporting" color="secondary" hasTabularNumbers>{requestLabel(request)}</Text></>}
-                  // Under the Open filter a plain `Open` chip repeats the filter the operator sees (DESIGN.md 2.6 rule 1, product
-                  // owner's choice, 17 Dec 2026); every other state there, and every state under All, keeps its chip.
-                  status={operator && filter === "open" && request.state === "open" ? undefined : <AuditRequestStateText state={request.state} />}
-                  meta={(
-                    <InlineFacts items={[
-                      request.auditorDueOn ? <NeededBy date={request.auditorDueOn} state={request.dueState} size="supporting" /> : undefined,
-                      operator && isActive(request)
-                        ? (request.owner ? <Person person={request.owner} inline size="supporting" /> : auditT("noOwner"))
-                        : undefined,
-                      request.controlTitle ?? undefined,
-                      // A request made from a sample ends its title with the sample, so the row repeats it only after a new title.
-                      request.sampleLabel && !request.title.endsWith(request.sampleLabel) ? request.sampleLabel : undefined,
-                      request.messageCount > 0 ? translate("counts.message", { count: request.messageCount, value: formatCount(request.messageCount) }) : undefined,
-                    ]} />
-                  )}
-                  onActivate={() => setOpenId(request.id)}
-                  activateLabel={auditT("openValueTitle", { value: requestLabel(request), title: request.title })}
-                  isCurrent={request.id === openId}
-                />
-              ))}
-            </Rows>
+            <RequestsTable requests={shown} engagementId={engagement.id} operator={operator} hidesPlainOpen={operator && filter === "open"}
+              openId={openId} onOpen={setOpenId} />
           )}
         </ContentStack>
       ))}

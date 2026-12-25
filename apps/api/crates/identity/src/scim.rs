@@ -169,7 +169,15 @@ async fn serve(
         .execute(&mut *tx)
         .await
         .map_err(Failure::from)?;
-    let (id, action) = directory::write(&mut tx, &token, kind, id, action).await?;
+    let (id, action) = directory::write(
+        &mut tx,
+        &token,
+        state.access.oidc.is_none(),
+        kind,
+        id,
+        action,
+    )
+    .await?;
     api_tokens::event(&mut tx, &token, "scim_sync")
         .await
         .map_err(Failure::from)?;

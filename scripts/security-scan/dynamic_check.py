@@ -172,6 +172,7 @@ class DynamicClient:
         self.target_url = target_url.rstrip("/")
         self.origin = origin.rstrip("/")
         self.host, self.port = parse_target_url(self.target_url)
+        self.unanswered = 0
 
     def raw_request(self, method, path, headers=None, body=None, timeout=15):
         conn = http.client.HTTPConnection(self.host, self.port, timeout=timeout)
@@ -193,6 +194,10 @@ class DynamicClient:
                 conn.endheaders()
             resp = conn.getresponse()
             return resp.status, resp.getheaders(), resp.read()
+        except (OSError, http.client.HTTPException):
+            # A panic, or the app is gone. No check expects 0, and dynamic_gate.py reads the count.
+            self.unanswered += 1
+            return 0, [], b""
         finally:
             conn.close()
 
@@ -649,7 +654,7 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
 
     # 5.7 CORS policy
     cors_failures = []
-    cors_checked = 0
+    cors_answered = 0
     for path in ("/api/check-summaries", "/api/session", "/api/health"):
         for bad_origin in ("https://evil.example", "null", f"{client.origin}.evil.example"):
             for method in ("OPTIONS", "GET", "POST"):
@@ -659,12 +664,12 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
                     headers={"Origin": bad_origin, "Cookie": f"{cookie_name}={op_tok}"},
                 )
                 hm = headers_multi(rh)
-                cors_checked += 1
+                cors_answered += st != 0
                 if "access-control-allow-origin" in hm or "access-control-allow-credentials" in hm:
                     cors_failures.append({"method": method, "path": path, "origin": bad_origin, "status": st})
 
     results["5.7_cors_policy"] = {
-        "probes": cors_checked,
+        "probes": cors_answered,
         "failures": cors_failures,
     }
 
@@ -687,12 +692,11 @@ def run_suite(target_url, origin, openapi_path, out_file, server_bin="", include
             "retry_after": retry_after,
         }
 
+    results["unanswered"] = client.unanswered
     with open(out_file, "w", encoding="utf-8") as fh:
         json.dump(results, fh, indent=2)
-    print(
-        f"Area 5 Suite A done: unauth_failures={len(unauth_failures)}, "
-        f"csrf_failures={len(csrf_failures)}, cors_failures={len(cors_failures)}"
-    )
+    # No counts of failures: the job log is public, and the report has them.
+    print("Area 5 Suite A done")
     return results
 
 

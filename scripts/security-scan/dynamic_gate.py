@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Turns the results of the running-app scans into findings, a verdict and a Markdown summary.
 
-Reads the reports of dynamic_check.py (required), zap_scan.py, attack_check.py and Schemathesis
-(each when given) and the app's log, and exits 1 when there is a finding:
+Reads the reports of dynamic_check.py, zap_scan.py, attack_check.py and Schemathesis and the app's
+log (each when given), and exits 1 when there is a finding:
 
 - a request without a session, with the wrong role or with only a token was let through,
 - session cookies lost a flag, or role switch / sign-out stopped revoking the old session,
@@ -13,7 +13,8 @@ Reads the reports of dynamic_check.py (required), zap_scan.py, attack_check.py a
 - the API answered malformed input with a server error, or any request made the app panic,
 - ZAP raised a High-risk alert.
 
-A scan that lost its session or tried far less than usual also fails: it proves nothing.
+A scan that left no report, lost its session, got no answers or reached far less than usual also
+fails: it proves nothing.
 Missing HSTS and similar headers are not findings: the target is plain-HTTP loopback, where the app
 correctly leaves them out.
 
@@ -30,10 +31,26 @@ import sys
 from findings import HIGH, MEDIUM, REPO_ROOT, at_operation, public_summary, write_sarif
 
 TOOL = "Running app scan"
-# Below these counts most of the attack did not happen; a usual night makes about 310, 600 and 1,000.
-LEAST_ATTACKS = {"cross_workspace": 200, "bodies_naming_records": 400, "beyond_own_list": 500}
+# Below these counts most of the attack did not happen, or the app was not answering it. Beside each,
+# what an attack on the healthy example of December 2026 reaches.
+LEAST_ATTACKS = {
+    "own_reads_before": 150,  # 212 lists and settings the attacker reads in its own workspace
+    "own_reads_after": 150,  # 212, the same again after the attacks
+    "marked_answers": 20,  # 38 answers that show the first workspace its own marker
+    "cross_workspace_reached_lookup": 180,  # 256
+    "bodies_naming_records": 400,  # 595
+    "beyond_own_list": 150,  # 229
+}
+LEAST_TABLES, LEAST_TABLES_WITH_ROWS = 450, 120  # 591 and 170
+# Parameterless reads that the administrator, who may read everything, gets with HTTP 200: 206.
+LEAST_ADMINISTRATOR_READS = 150
+# The app logs one line per request; the attacks before Schemathesis alone make about 20,000.
+LEAST_LOGGED_REQUESTS = 10_000
+# "Not set up" is a rare answer in the example (2 of 25,000); a database or app in trouble gives it always.
+MOST_UNAVAILABLE = 0.05
 # Share of the API's operations that malformed input has to reach.
 LEAST_OPERATIONS_TESTED = 0.9
+LOGGED_REQUEST = re.compile(r"HTTP request completed.* status=(\d{3})\b")
 # What Rust writes when code panics; the request gets no answer.
 PANIC = re.compile(r"panicked at (\S+?):(\d+):\d+:\s*(.*)")
 
@@ -54,6 +71,11 @@ RULES = {
 }
 
 
+def answered(items):
+    """Without the requests that got no answer: the gaps count those."""
+    return [item for item in items if item["status"]]
+
+
 def dynamic_findings(dyn):
     found = []
 
@@ -61,11 +83,11 @@ def dynamic_findings(dyn):
         found.append({"rule": rule, "detail": detail, **at_operation(method, path)})
 
     auth = dyn["5.1_auth_and_session"]
-    for item in auth["unauth_failures"]:
+    for item in answered(auth["unauth_failures"]):
         add("session-required", f"HTTP {item['status']} with {item['mode']}", item["method"], item["path"])
-    for item in auth["duplicate_cookie_failures"]:
+    for item in answered(auth["duplicate_cookie_failures"]):
         add("session-required", f"HTTP {item['status']} with two session cookies", "GET", item["path"])
-    for item in auth["token_route_session_failures"]:
+    for item in answered(auth["token_route_session_failures"]):
         add("session-required", f"HTTP {item['status']} for a browser session on a token route", item["method"], item["path"])
     for key, method, path, detail in (
         ("cookie_flags_ok", "POST", "/api/session", "the session cookie lost a flag or lives too long"),
@@ -78,20 +100,24 @@ def dynamic_findings(dyn):
 
     rbac = dyn["5.2_rbac_and_presets"]
     for name, result in {**rbac["example_roles"], **rbac["narrow_presets"]}.items():
-        for item in result.get("disallowed_failures") or []:
+        for item in answered(result.get("disallowed_failures") or []):
             add("role-required", f"HTTP {item['status']} for {name}, where {item['cap']} is required", item["method"], item["path"])
     if not all(replay.get("ok") for replay in rbac["one_time_code_replay"]):
         add("session-handling", "a one-time access code worked twice", "PUT")
 
     files = dyn["5.4_uploads_and_downloads"]
     for name, status in files["upload_cases"].items():
+        if not int(status):
+            continue
         if (name.startswith("neg_") and not 400 <= int(status) < 500) or (name.startswith("valid_") and int(status) != 201):
             add("file-handling", f"upload case {name} answered HTTP {status}", name, "/api/documents")
     for name, result in files["download_header_checks"].items():
+        if not (result["status"] and result["unauth_status"]):
+            continue
         if result.get("unauth_status") != 401 or not all((result.get("headers") or {}).values()):
             add("file-handling", f"{name} lost a header or answered without a session: {json.dumps(result)}", name, "/api/documents")
 
-    for item in dyn["5.6_csrf_origin_protection"]["failures"]:
+    for item in answered(dyn["5.6_csrf_origin_protection"]["failures"]):
         add("cross-origin", f"HTTP {item['status']} with {item['case']}", item["method"], item["path"])
     for item in dyn["5.7_cors_policy"]["failures"]:
         add("cross-origin", f"CORS headers for {item['origin']}", item["method"], item["path"])
@@ -106,6 +132,8 @@ def dynamic_gaps(dyn):
         for name, result in {**rbac["example_roles"], **rbac["narrow_presets"]}.items()
         if result.get("skipped") or not result.get("disallowed_checked")
     ]
+    if rbac["example_roles"]["example-operator"].get("allowed_parameterless_get_200", 0) < LEAST_ADMINISTRATOR_READS:
+        gaps.append("the administrator's own reads")
     if not rbac["one_time_code_replay"]:
         gaps.append("one-time code replay")
     for key, label in (("5.6_csrf_origin_protection", "cross-origin writes"), ("5.7_cors_policy", "CORS")):
@@ -151,6 +179,22 @@ def api_findings(api):
     ]
 
 
+def attack_gaps(attack):
+    counts = attack["counts"]
+    gaps = [f"access attacks ({name})" for name, least in LEAST_ATTACKS.items() if counts.get(name, 0) < least]
+    if attack["tables_compared"] < LEAST_TABLES or attack["tables_with_rows"] < LEAST_TABLES_WITH_ROWS:
+        gaps.append("access attacks (tables)")
+    return gaps
+
+
+def log_gaps(log):
+    """An app that logged little, or mostly said 503, was not really attacked."""
+    statuses = LOGGED_REQUEST.findall(log)
+    if len(statuses) < LEAST_LOGGED_REQUESTS:
+        return ["the app's log"]
+    return ["an app that was mostly unavailable"] if statuses.count("503") > MOST_UNAVAILABLE * len(statuses) else []
+
+
 def panic_findings(log):
     """Each place in the code that panicked while the scans ran."""
     found = []
@@ -170,39 +214,53 @@ def main():
     parser.add_argument("--app-log")
     parser.add_argument("--sarif", help="write the findings here and only count them in the summary")
     args = parser.parse_args()
+    found, gaps, did = [], [], []
 
-    def load(path):
-        with open(path, encoding="utf-8") as handle:
-            return json.load(handle)
+    def load(path, name):
+        """The report, or None and a gap when the scan stopped before it wrote one."""
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            gaps.append(f"{name} (no report)")
+            return None
 
-    dyn = load(args.dynamic)
-    found, gaps = dynamic_findings(dyn), dynamic_gaps(dyn)
-    did = [f"- {dyn['openapi_operations_total']} API operations, each without a session and with every role that may not call it"]
-    if args.attack:
-        attack = load(args.attack)
+    panics = []
+    if args.app_log:
+        log = ""
+        if os.path.exists(args.app_log):
+            with open(args.app_log, encoding="utf-8", errors="replace") as handle:
+                log = handle.read()
+        panics = panic_findings(log)
+        found += panics
+        gaps += log_gaps(log)
+    unanswered = 0
+    if dyn := load(args.dynamic, "session and role checks"):
+        found += dynamic_findings(dyn)
+        gaps += dynamic_gaps(dyn)
+        unanswered += dyn["unanswered"]
+        did.append(f"- {dyn['openapi_operations_total']} API operations, each without a session and with every role that may not call it")
+    if args.attack and (attack := load(args.attack, "access attacks")):
         counts = attack["counts"]
         found += attack_findings(attack)
-        gaps += [f"access attacks ({name})" for name, least in LEAST_ATTACKS.items() if counts.get(name, 0) < least]
+        gaps += attack_gaps(attack)
+        unanswered += attack["unanswered"]
         did += [
             f"- {counts.get('cross_workspace', 0)} routes with a record of another workspace, "
             f"{counts.get('bodies_naming_records', 0)} request bodies naming one, {attack['tables_compared']} tables compared",
             f"- {counts.get('beyond_own_list', 0)} tries to open a record that the role's own list leaves out",
             f"- not reached for lack of an example record: {len(attack['uncovered'])} routes",
         ]
-    panics = []
-    if args.app_log:
-        with open(args.app_log, encoding="utf-8", errors="replace") as handle:
-            panics = panic_findings(handle.read())
-        found += panics
-    if args.api:
-        api = load(args.api)
+    # A panic leaves its request unanswered and is a finding already.
+    if unanswered and not panics:
+        gaps.append("requests that got no answer")
+    if args.api and (api := load(args.api, "malformed input")):
         found += api_findings(api)
         tested, selected = api["operations"]["tested"], api["operations"]["selected"]
-        if tested < LEAST_OPERATIONS_TESTED * selected or (api["errors"] and not panics):
+        if not selected or tested < LEAST_OPERATIONS_TESTED * selected or (api["errors"] and not panics):
             gaps.append("malformed input")
         did.append(f"- {api['test_cases']['generated']} malformed or random requests to {tested} operations")
-    if args.zap:
-        zap = load(args.zap)
+    if args.zap and (zap := load(args.zap, "OWASP ZAP")):
         found += zap_findings(zap)
         gaps += zap_gaps(zap)
         did.append(f"- {sum(p['total_messages'] for p in zap['passes'].values())} answers read by OWASP ZAP")
@@ -214,7 +272,7 @@ def main():
         did += ["", *(f"- FINDING {item['rule']}: {item['subject']}: {item['detail']}" for item in found)]
     if gaps:
         did += ["", f"**Did not run as intended:** {', '.join(gaps)}."]
-    print(public_summary("Running app: sessions, roles, workspaces, malformed input", count, TOOL, did))
+    print(public_summary("Running app: sessions, roles, workspaces, malformed input", count, TOOL, did, complete=not gaps))
     return 1 if found or gaps else 0
 
 

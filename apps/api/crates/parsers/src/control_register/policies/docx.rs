@@ -1,11 +1,13 @@
 //! Reads a Word document (.docx) into the Markdown a policy is written in: headings from the
 //! heading and title styles (with their section numbers), bulleted and numbered lists, bold and
-//! italic runs, tables as pipe tables, and web and mail links. Pictures, text boxes, deleted text
-//! and field codes are left out.
+//! italic runs, tables as pipe tables, web and mail links, and pictures. A picture stands in a
+//! paragraph of its own after the paragraph that holds it. Drawings, text boxes, deleted text and
+//! field codes are left out, and so is a picture in a table or outside the file; that one is never
+//! loaded.
 //!
 //! The file is untrusted. Only the parts the text needs are opened, none may unpack to more than
-//! an import request may carry, and a document type declaration is refused, so no entity a file
-//! declares is ever expanded. The Markdown is refused as soon as it holds more characters than a
+//! its bound, and a document type declaration is refused, so no entity a file declares is ever
+//! expanded. The Markdown is refused as soon as it holds more characters than a
 //! policy may (`CONTENT_MAX`), which the import would refuse anyway, so a small file cannot make
 //! the reader build more text than that: a list number, a link address and a table row are
 //! counted before they are written. Text enters the Markdown only as the import keeps it, with
@@ -13,7 +15,7 @@
 //! character written is counted.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     io::{Cursor, Read},
 };
 
@@ -22,6 +24,7 @@ use quick_xml::{
     events::{BytesRef, BytesStart, Event},
 };
 
+use super::pictures::{self, PICTURES_BYTES_MAX, PICTURES_MAX, Pictures, Shown};
 use super::{CONTENT_MAX, allowed_content_char};
 use crate::limits;
 
@@ -29,7 +32,7 @@ use crate::limits;
 pub enum DocxError {
     /// Not a Word document this reader can read.
     Invalid,
-    /// A part unpacks to more than an import request may carry, or the text is longer than a
+    /// A part unpacks to more than its bound, or the text is longer than a
     /// policy may be.
     TooLarge,
 }
@@ -70,15 +73,31 @@ impl Bounded {
     }
 }
 
-/// Most bytes one part of the document may unpack to: what the import request itself may carry.
+/// Most bytes one part of the document's text may unpack to.
 const PART_BYTES_MAX: u64 = limits::BODY_LIMIT_2M as u64;
-/// Elements whose content is not text of the policy: deleted text, field codes, pictures, text
-/// boxes, embedded objects and earlier formatting kept by tracked changes.
-const SKIPPED: [&str; 9] = [
+/// Most bytes one picture of the document may unpack to.
+const PICTURE_PART_BYTES_MAX: u64 = 8 * 1024 * 1024;
+/// The longest description a picture keeps, in characters.
+const DESCRIPTION_MAX: usize = 200;
+/// What a drawing that holds one picture says it holds, in the two editions of the format.
+const PICTURE_KINDS: [&str; 2] = [
+    "http://schemas.openxmlformats.org/drawingml/2006/picture",
+    "http://purl.oclc.org/ooxml/drawingml/picture",
+];
+/// Outlines a picture is shown in that hide nothing of it but its corners.
+const WHOLE_OUTLINES: [&str; 2] = ["rect", "roundRect"];
+/// English Metric Units, the unit of a drawing's size, in one CSS pixel.
+const EMU_PER_CSS_PIXEL: u32 = 9525;
+/// The unit a drawing's crop is stated in: thousandths of a percent.
+const CROP_UNIT: f32 = 100_000.0;
+/// The unit a drawing is turned by, in one quarter turn: sixty-thousandths of a degree.
+const ANGLE_PER_QUARTER_TURN: i32 = 90 * 60_000;
+/// Elements whose content is not text of the policy: deleted text, field codes, text boxes,
+/// embedded objects and earlier formatting kept by tracked changes.
+const SKIPPED: [&str; 8] = [
     "del",
     "moveFrom",
     "instrText",
-    "drawing",
     "pict",
     "object",
     "AlternateContent",
@@ -99,23 +118,31 @@ impl<'a> Package<'a> {
             .map_err(|_| DocxError::Invalid)
     }
 
-    /// The part's text, or `None` when the package has no readable part of that name.
-    fn part(&mut self, name: &str) -> Result<Option<String>, DocxError> {
+    /// The part's bytes, at most `most`, or `None` when the package has no part of that name.
+    fn bytes(&mut self, name: &str, most: u64) -> Result<Option<Vec<u8>>, DocxError> {
         let Ok(entry) = self.archive.by_name(name) else {
             return Ok(None);
         };
-        if entry.size() > PART_BYTES_MAX {
+        if entry.size() > most {
             return Err(DocxError::TooLarge);
         }
         let mut bytes = Vec::new();
         // The declared size can lie, so the read itself stops one byte past the bound.
         entry
-            .take(PART_BYTES_MAX + 1)
+            .take(most + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| DocxError::Invalid)?;
-        if bytes.len() as u64 > PART_BYTES_MAX {
+        if bytes.len() as u64 > most {
             return Err(DocxError::TooLarge);
         }
+        Ok(Some(bytes))
+    }
+
+    /// The part's text, or `None` when the package has no readable part of that name.
+    fn part(&mut self, name: &str) -> Result<Option<String>, DocxError> {
+        let Some(bytes) = self.bytes(name, PART_BYTES_MAX)? else {
+            return Ok(None);
+        };
         let text = String::from_utf8(bytes).map_err(|_| DocxError::Invalid)?;
         Ok(Some(
             text.strip_prefix('\u{feff}')
@@ -531,6 +558,95 @@ struct Paragraph<'a> {
     num_id: Option<ListId>,
     level: Option<u8>,
     segments: Vec<Segment<'a>>,
+    /// Its pictures: the digest and the Markdown image of each.
+    pictures: Vec<(String, String)>,
+}
+
+/// A drawing being read: the picture it shows and how.
+#[derive(Default)]
+struct Drawing {
+    /// The elements open in it, itself included.
+    open: usize,
+    /// It says that it holds one picture, not a chart, a shape or a group.
+    is_picture: bool,
+    is_hidden: bool,
+    description: Option<String>,
+    /// The relationship that names the picture's part.
+    part: Option<String>,
+    /// The outline it is shown in, when it states one the import cannot draw.
+    is_cut_out: bool,
+    /// It is turned by something other than quarter turns.
+    is_askew: bool,
+    shown: Shown,
+}
+
+impl Drawing {
+    fn element(&mut self, element: &BytesStart) {
+        let number =
+            |name: &str| attribute(element, name).and_then(|value| value.parse::<i32>().ok());
+        match element.local_name().as_ref() {
+            "docPr" => {
+                self.is_hidden = attribute(element, "hidden").is_some_and(|value| is_on(&value));
+                self.description = ["descr", "title"]
+                    .into_iter()
+                    .filter_map(|name| attribute(element, name))
+                    .find(|text| !text.trim().is_empty());
+            }
+            "extent" => {
+                let side = |name| {
+                    let units = u32::try_from(number(name)?).ok()?;
+                    Some((units / EMU_PER_CSS_PIXEL).max(1))
+                };
+                self.shown.size = side("cx").zip(side("cy"));
+            }
+            "graphicData" => {
+                self.is_picture = attribute(element, "uri")
+                    .is_some_and(|uri| PICTURE_KINDS.contains(&uri.as_str()));
+            }
+            "blip" if self.part.is_none() => self.part = attribute(element, "embed"),
+            "srcRect" => {
+                self.shown.crop =
+                    ["l", "t", "r", "b"].map(|side| number(side).unwrap_or(0) as f32 / CROP_UNIT);
+            }
+            "xfrm" => {
+                let is_set = |name| attribute(element, name).is_some_and(|value| is_on(&value));
+                self.shown.is_flipped_across = is_set("flipH");
+                self.shown.is_flipped_down = is_set("flipV");
+                let angle = number("rot").unwrap_or(0);
+                self.is_askew = angle % ANGLE_PER_QUARTER_TURN != 0;
+                self.shown.turns =
+                    u8::try_from((angle / ANGLE_PER_QUARTER_TURN).rem_euclid(4)).unwrap_or(0);
+            }
+            "prstGeom" => {
+                self.is_cut_out = !attribute(element, "prst")
+                    .is_some_and(|outline| WHOLE_OUTLINES.contains(&outline.as_str()));
+            }
+            "custGeom" => self.is_cut_out = true,
+            _ => {}
+        }
+    }
+}
+
+/// A picture's description as the text of a Markdown image: one line without the characters
+/// Markdown reads, so that every reader of the text sees the same picture.
+fn description(text: &str) -> String {
+    let text: String = kept(text)
+        .chars()
+        .map(|character| {
+            if "\\`*_[]<>|~&!".contains(character) {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect();
+    let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    words
+        .chars()
+        .take(DESCRIPTION_MAX)
+        .collect::<String>()
+        .trim_end()
+        .to_owned()
 }
 
 #[derive(Default)]
@@ -642,7 +758,31 @@ fn line_start(line: &str) -> String {
     }
 }
 
-struct Converter<'a> {
+/// What stands between two blocks of the text.
+const BLOCK_BREAK: &str = "\n\n";
+/// What each level of a list is set in by.
+const LIST_INDENT: &str = "    ";
+
+/// A picture and its place in the text.
+struct Placed {
+    /// The bytes of text written before it.
+    at: usize,
+    digest: String,
+    image: String,
+    /// How far the text of the list item written last is set in.
+    item_indent: usize,
+}
+
+struct Converter<'a, 'p> {
+    package: &'a mut Package<'p>,
+    /// The part each relationship of a picture names. One outside the file is not among them.
+    picture_parts: &'a HashMap<String, String>,
+    pictures: Pictures,
+    /// The pictures tried so far, kept or not.
+    pictures_tried: usize,
+    pictures_left_out: usize,
+    placed: Vec<Placed>,
+    drawing: Option<Drawing>,
     styles: &'a Styles,
     numbering: &'a Numbering,
     hyperlinks: &'a HashMap<String, String>,
@@ -651,6 +791,8 @@ struct Converter<'a> {
     used: usize,
     /// The depth of the list item written last, while the text written last is a list item.
     list_depth: Option<usize>,
+    /// How far the text of that item is set in.
+    item_indent: usize,
     counters: HashMap<ListId, [u32; 9]>,
     paragraph: Option<Paragraph<'a>>,
     tables: Vec<Table>,
@@ -665,11 +807,14 @@ struct Converter<'a> {
 }
 
 fn on(element: &BytesStart) -> bool {
-    attribute(element, "val")
-        .is_none_or(|value| !matches!(value.as_str(), "0" | "false" | "off" | "none"))
+    attribute(element, "val").is_none_or(|value| is_on(&value))
 }
 
-impl<'a> Converter<'a> {
+fn is_on(value: &str) -> bool {
+    !matches!(value, "0" | "false" | "off" | "none")
+}
+
+impl Converter<'_, '_> {
     fn event(&mut self, event: Event<'_>) -> Result<(), DocxError> {
         if self.skip > 0 {
             match event {
@@ -679,10 +824,32 @@ impl<'a> Converter<'a> {
             }
             return Ok(());
         }
+        if let Some(drawing) = self.drawing.as_mut() {
+            match &event {
+                Event::Start(element) => {
+                    drawing.open += 1;
+                    drawing.element(element);
+                }
+                Event::Empty(element) => drawing.element(element),
+                Event::End(_) => drawing.open -= 1,
+                _ => {}
+            }
+            if drawing.open == 0 {
+                self.finish_drawing();
+            }
+            return Ok(());
+        }
         match &event {
             Event::Start(element) => {
                 let local = element.local_name();
                 let name = local.as_ref();
+                if name == "drawing" {
+                    self.drawing = Some(Drawing {
+                        open: 1,
+                        ..Drawing::default()
+                    });
+                    return Ok(());
+                }
                 if SKIPPED.contains(&name) {
                     self.skip = 1;
                     return Ok(());
@@ -831,6 +998,46 @@ impl<'a> Converter<'a> {
         }
     }
 
+    /// Keeps the picture of the drawing just read, or counts it as left out. Any other drawing is
+    /// left out without being counted.
+    fn finish_drawing(&mut self) {
+        let Some(drawing) = self.drawing.take().filter(|drawing| drawing.is_picture) else {
+            return;
+        };
+        let image = self.picture(&drawing);
+        match (image, self.paragraph.as_mut()) {
+            (Some(image), Some(paragraph)) => paragraph.pictures.push(image),
+            _ => self.pictures_left_out += 1,
+        }
+    }
+
+    /// The digest and the Markdown image of the picture `drawing` shows, which is kept with the text.
+    fn picture(&mut self, drawing: &Drawing) -> Option<(String, String)> {
+        if !self.tables.is_empty() || drawing.is_hidden || drawing.is_cut_out || drawing.is_askew {
+            return None;
+        }
+        let part = self.picture_parts.get(drawing.part.as_ref()?)?;
+        if self.pictures_tried == PICTURES_MAX {
+            return None;
+        }
+        self.pictures_tried += 1;
+        let file = self
+            .package
+            .bytes(part, PICTURE_PART_BYTES_MAX)
+            .ok()
+            .flatten()?;
+        let (reference, picture) = pictures::prepare(&file, &drawing.shown)?;
+        if !self.pictures.contains(&reference.digest) {
+            if self.pictures.size() + picture.bytes().len() > PICTURES_BYTES_MAX {
+                return None;
+            }
+            self.pictures.insert(reference.digest.clone(), picture);
+        }
+        let description = description(drawing.description.as_deref().unwrap_or_default());
+        let image = format!("![{description}]({})", reference.address());
+        Some((reference.digest, image))
+    }
+
     /// How many more characters the output may take.
     fn room(&self) -> usize {
         CONTENT_MAX.saturating_sub(self.used)
@@ -923,10 +1130,79 @@ impl<'a> Converter<'a> {
         Ok(label.text)
     }
 
+    /// Writes the paragraph just read, then its pictures, each in a paragraph of its own.
     fn finish_paragraph(&mut self) -> Result<(), DocxError> {
-        let Some(paragraph) = self.paragraph.take() else {
+        let Some(mut paragraph) = self.paragraph.take() else {
             return Ok(());
         };
+        let pictures = std::mem::take(&mut paragraph.pictures);
+        self.write_paragraph(paragraph)?;
+        for (digest, image) in pictures {
+            self.placed.push(Placed {
+                at: self.out.len(),
+                digest,
+                image,
+                item_indent: self.item_indent,
+            });
+        }
+        Ok(())
+    }
+
+    /// The text with its pictures in their places. A picture whose name no longer fits beside the
+    /// text is left out and counted: the text itself always stays.
+    fn finish(mut self) -> Taken {
+        let mut room = CONTENT_MAX.saturating_sub(self.out.chars().count());
+        let mut markdown = String::with_capacity(self.out.len());
+        let mut written = 0;
+        let mut kept = BTreeSet::new();
+        for placed in self.placed {
+            let Placed { at, digest, .. } = placed;
+            // Before a nested item a picture belongs to the item it follows, or that item would start a
+            // list of its own. Anywhere else it stands between two lists, which reads the same.
+            let rest = &self.out[at..];
+            let is_before_nested_item = rest
+                .strip_prefix('\n')
+                .is_some_and(|next| next.starts_with(LIST_INDENT));
+            let is_before_item = rest.starts_with('\n') && !rest.starts_with(BLOCK_BREAK);
+            let indent = if is_before_nested_item {
+                placed.item_indent
+            } else {
+                0
+            };
+            let after = if is_before_item && indent == 0 {
+                "\n"
+            } else {
+                ""
+            };
+            let image = format!("{}{}{after}", " ".repeat(indent), placed.image);
+            let count = image.chars().count() + BLOCK_BREAK.len();
+            if count > room {
+                self.pictures_left_out += 1;
+                continue;
+            }
+            room -= count;
+            markdown.push_str(&self.out[written..at]);
+            written = at;
+            // Before the first text the break comes after the picture.
+            if at == 0 {
+                markdown.push_str(&image);
+                markdown.push_str(BLOCK_BREAK);
+            } else {
+                markdown.push_str(BLOCK_BREAK);
+                markdown.push_str(&image);
+            }
+            kept.insert(digest);
+        }
+        markdown.push_str(&self.out[written..]);
+        self.pictures.keep_only(&kept);
+        Taken {
+            markdown,
+            pictures: self.pictures,
+            pictures_left_out: self.pictures_left_out,
+        }
+    }
+
+    fn write_paragraph(&mut self, paragraph: Paragraph<'_>) -> Result<(), DocxError> {
         let heading = paragraph
             .outline
             .filter(|outline| *outline < 9)
@@ -1073,18 +1349,29 @@ impl<'a> Converter<'a> {
             None if self.out.is_empty() => "",
             None => "\n\n",
         };
-        let indent = "    ".repeat(depth);
+        let indent = LIST_INDENT.repeat(depth);
         for piece in [separator, indent.as_str(), marker, " ", text.as_str()] {
             self.charge(piece.chars().count())?;
             self.out.push_str(piece);
         }
+        self.item_indent = indent.len() + marker.len() + 1;
         self.list_depth = Some(depth);
         Ok(())
     }
 }
 
-/// The document's text as Markdown.
-pub fn markdown(bytes: &[u8]) -> Result<String, DocxError> {
+/// What the import takes from a document.
+#[derive(Default)]
+pub struct Taken {
+    /// Its text as Markdown.
+    pub markdown: String,
+    /// The pictures the text names.
+    pub pictures: Pictures,
+    /// How many of its pictures are not among them.
+    pub pictures_left_out: usize,
+}
+
+pub fn read(bytes: &[u8]) -> Result<Taken, DocxError> {
     let mut package = Package::open(bytes)?;
     let main = match package.part("_rels/.rels")? {
         Some(xml) => relationships(&xml)?
@@ -1142,13 +1429,26 @@ pub fn markdown(bytes: &[u8]) -> Result<String, DocxError> {
             (id.clone(), url)
         })
         .collect();
+    let picture_parts: HashMap<String, String> = links
+        .iter()
+        .filter(|(_, relation)| !relation.external && relation.kind.ends_with("/image"))
+        .map(|(id, relation)| (id.clone(), resolve(directory, &relation.target)))
+        .collect();
     let mut converter = Converter {
+        package: &mut package,
+        picture_parts: &picture_parts,
+        pictures: Pictures::default(),
+        pictures_tried: 0,
+        pictures_left_out: 0,
+        placed: Vec::new(),
+        drawing: None,
         styles: &styles,
         numbering: &numbering,
         hyperlinks: &hyperlinks,
         out: String::new(),
         used: 0,
         list_depth: None,
+        item_indent: 0,
         counters: HashMap::new(),
         paragraph: None,
         tables: Vec::new(),
@@ -1162,7 +1462,7 @@ pub fn markdown(bytes: &[u8]) -> Result<String, DocxError> {
         links: Vec::new(),
     };
     read_xml(&document, |event| converter.event(event))?;
-    Ok(converter.out)
+    Ok(converter.finish())
 }
 
 #[cfg(test)]
@@ -1170,6 +1470,10 @@ mod tests {
     use std::io::Write;
 
     use super::*;
+
+    fn markdown(bytes: &[u8]) -> Result<String, DocxError> {
+        read(bytes).map(|taken| taken.markdown)
+    }
 
     const W: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
 

@@ -84,6 +84,7 @@ pub async fn revoke(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
+    team::hold_team(&mut tx, &member.workspace_id, &id).await?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.revoked_at.is_none() {
         sqlx::query(

@@ -100,8 +100,25 @@ jobs:
             running=$((running + 1))
           done
           wait
+      - name: Verdict
+        id: verdict
+        if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' }}
+        run: |
+          set -uo pipefail
+          status=0
+          python3 scripts/security-scan/fuzz_report.py "$RUNNER_TEMP/fuzz" "$RUNNER_TEMP/fuzz/findings.sarif" \
+            >> "$GITHUB_STEP_SUMMARY" || status=$?
+          if [ "$status" != 0 ]; then echo "::error::A fuzz target crashed or did not run; the Security tab says which."; fi
+          exit "$status"
+      - name: Upload the findings where only maintainers see them
+        if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' && !github.event.repository.private }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 scripts/security-scan/findings.py upload "$RUNNER_TEMP/fuzz/findings.sarif" parser-fuzzing
       - name: Save the corpus for the next night
-        if: ${{ !cancelled() && steps.fuzz.outcome == 'success' }}
+        # Only after a clean night: artifacts are public, and the corpus of a target that crashed stops
+        # short and holds inputs close to the crash. The next night then starts from the last clean one.
+        if: ${{ !cancelled() && steps.verdict.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: parser-corpus
@@ -109,18 +126,3 @@ jobs:
           path: ${{ runner.temp }}/fuzz/corpus
           if-no-files-found: error
           retention-days: 30
-      - name: Verdict
-        id: verdict
-        run: |
-          set -uo pipefail
-          status=0
-          python3 scripts/security-scan/fuzz_report.py "$RUNNER_TEMP/fuzz" "$RUNNER_TEMP/fuzz/findings.sarif" \
-            >> "$GITHUB_STEP_SUMMARY" || status=$?
-          if [ "$status" != 0 ]; then echo "::error::A fuzz target crashed; the Security tab has the input."; fi
-          exit "$status"
-      - name: Upload the findings where only maintainers see them
-        if: ${{ !cancelled() && steps.verdict.outcome != 'skipped' && !github.event.repository.private }}
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          sarif_file: ${{ runner.temp }}/fuzz/findings.sarif
-          category: parser-fuzzing

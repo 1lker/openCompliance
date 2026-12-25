@@ -116,7 +116,7 @@
     "create": "Maak een ClusterRole die alleen list toestaat op namespaces, pods, NetworkPolicies en ClusterRoleBindings.",
     "permissions": "Ken deze in alle namespaces toe met een ClusterRoleBinding. De connector leest verder niets, dus toegang tot Secrets, ConfigMaps of logs is niet nodig.",
     "slug": "Neem uit de vertrouwde clustervermelding in de kubeconfig het HTTPS-serveradres en het PEM-CA-certificaat. Decodeer certificate-authority-data uit base64 als het is ingesloten.",
-    "connect": "Voer voor het account kubectl -n NAMESPACE create token NAME uit. Kies „Verbinding maken met Kubernetes” en voer de server, CA en het token in. Vervang het token voordat het verloopt."
+    "connect": "Voer voor het account kubectl -n NAMESPACE create token NAME --duration=720h uit. Kies „Verbinding maken met Kubernetes” en voer de server, CA en het token in. Het cluster kan het token een kortere geldigheid geven. Vervang het token voordat het verloopt."
   },
   "sentry": {
     "role": "Je hebt de rol Manager of Owner in de Sentry-organisatie nodig om een interne integratie te maken.",

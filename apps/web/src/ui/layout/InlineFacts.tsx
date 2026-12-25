@@ -48,15 +48,16 @@ export function InlineFacts({
     // Each fact is its own box: two plain strings side by side would otherwise join into one flex item with no gap.
     return (
       <HStack gap={2} wrap="wrap" vAlign="center" aria-label={ariaLabel}>
-        {raw.map((item, index) => (isValidElement(item) ? item : <span key={index}>{item}</span>))}
+        {raw.map((item, index) => (isValidElement(item) ? item : <span key={`fact-${index}`}>{item}</span>))}
       </HStack>
     );
   }
 
+  // The fallback key carries a prefix: a fact keyed by a record's ID ("1") must not meet the position of another.
   const wrapped = raw.flatMap((item, index) => {
     const fact = isValidElement(item) && (item.type === InlineFact)
       ? item
-      : <InlineFact key={isValidElement(item) && item.key != null ? item.key : index}>{item}</InlineFact>;
+      : <InlineFact key={isValidElement(item) && item.key != null ? item.key : `fact-${index}`}>{item}</InlineFact>;
     return index > 0 ? [" ", fact] : [fact];
   });
 

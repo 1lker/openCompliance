@@ -127,10 +127,16 @@ pub enum NotificationEventKind {
     TrustCenterProofExpired,
     /// The owner of a task finished it; the member who asked for it is told.
     RequestedTaskFinished,
+    /// What the member submitted was sent back to them for changes.
+    ReturnedForChanges,
+    /// The fix of a finding was verified; its tester is told that the retest can start.
+    RetestReady,
+    /// No nightly backup of the installation has finished in time.
+    BackupOverdue,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 31] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -159,6 +165,9 @@ impl NotificationEventKind {
         Self::TrustCenterProofExpiring,
         Self::TrustCenterProofExpired,
         Self::RequestedTaskFinished,
+        Self::ReturnedForChanges,
+        Self::RetestReady,
+        Self::BackupOverdue,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -191,6 +200,9 @@ impl NotificationEventKind {
             Self::TrustCenterProofExpiring => "trust_center_proof_expiring",
             Self::TrustCenterProofExpired => "trust_center_proof_expired",
             Self::RequestedTaskFinished => "requested_task_finished",
+            Self::ReturnedForChanges => "returned_for_changes",
+            Self::RetestReady => "retest_ready",
+            Self::BackupOverdue => "backup_overdue",
         }
     }
 
@@ -224,6 +236,9 @@ impl NotificationEventKind {
             "trust_center_proof_expiring" => Some(Self::TrustCenterProofExpiring),
             "trust_center_proof_expired" => Some(Self::TrustCenterProofExpired),
             "requested_task_finished" => Some(Self::RequestedTaskFinished),
+            "returned_for_changes" => Some(Self::ReturnedForChanges),
+            "retest_ready" => Some(Self::RetestReady),
+            "backup_overdue" => Some(Self::BackupOverdue),
             _ => None,
         }
     }
@@ -243,13 +258,16 @@ impl NotificationEventKind {
             | Self::AccessReviewNotStarted
             | Self::TrustCenterProofExpiring
             | Self::TrustCenterProofExpired
+            | Self::BackupOverdue
             | Self::VendorSignalChanged => NotificationCategory::DueReminders,
-            Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {
-                NotificationCategory::Approvals
-            }
-            Self::Assignment | Self::AccessReviewAssigned | Self::RequestedTaskFinished => {
-                NotificationCategory::Assignments
-            }
+            Self::PolicyApprovalRequested
+            | Self::ApprovalRequested
+            | Self::ApprovalDecided
+            | Self::ReturnedForChanges => NotificationCategory::Approvals,
+            Self::Assignment
+            | Self::AccessReviewAssigned
+            | Self::RequestedTaskFinished
+            | Self::RetestReady => NotificationCategory::Assignments,
             Self::AuditorFollowUp
             | Self::AuditorReply
             | Self::AuditorResolved

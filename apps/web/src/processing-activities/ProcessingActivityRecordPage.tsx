@@ -12,7 +12,6 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Divider } from "@astryxdesign/core/Divider";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -33,13 +32,16 @@ import {
   ContentStack,
   Facts,
   InlineFacts,
-  ItemLines,
   Page,
   PageFailure,
+  RecordText,
+  RecordTexts,
   Region,
-  Rows,
   TabPanel,
   TightStack,
+  Timeline,
+  TimelineEntry,
+  type TimelineEntryProps,
 } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -200,23 +202,23 @@ function DetailsTab({
           </Facts>
 
           {hasProseDetails && (
-            <Facts placement="stack">
+            <RecordTexts>
               {activity.controllerDetails && (
-                <MetadataListItem label={t("processing.controllerDetails")}>
+                <RecordText label={t("processing.controllerDetails")}>
                   <WrittenText>{activity.controllerDetails}</WrittenText>
-                </MetadataListItem>
+                </RecordText>
               )}
               {activity.legalBasisNotes && (
-                <MetadataListItem label={t("processing.legalBasisNotes")}>
+                <RecordText label={t("processing.legalBasisNotes")}>
                   <WrittenText>{activity.legalBasisNotes}</WrittenText>
-                </MetadataListItem>
+                </RecordText>
               )}
               {activity.reviewNote && (
-                <MetadataListItem label={t("processing.latestReviewNote")}>
+                <RecordText label={t("processing.latestReviewNote")}>
                   <WrittenText>{activity.reviewNote}</WrittenText>
-                </MetadataListItem>
+                </RecordText>
               )}
-            </Facts>
+            </RecordTexts>
           )}
         </ContentStack>
       </Region>
@@ -352,8 +354,8 @@ function ScreeningDetails({ screening, outcome }: { screening: DpiaScreening; ou
         )}
       </Facts>
 
-      <Facts placement="stack">
-        <MetadataListItem label={t("processing.triggeredCriteria")}>
+      <RecordTexts>
+        <RecordText label={t("processing.triggeredCriteria")}>
           {triggered.length > 0 ? (
             <TightStack>
               {triggered.map((key) => (
@@ -363,13 +365,13 @@ function ScreeningDetails({ screening, outcome }: { screening: DpiaScreening; ou
           ) : (
             <Text color="secondary">{t("processing.noCriteria")}</Text>
           )}
-        </MetadataListItem>
+        </RecordText>
         {screening.reason && (
-          <MetadataListItem label={t("processing.reason")}>
+          <RecordText label={t("processing.reason")}>
             <WrittenText>{screening.reason}</WrittenText>
-          </MetadataListItem>
+          </RecordText>
         )}
-      </Facts>
+      </RecordTexts>
 
       <Collapsible defaultIsOpen={false} trigger={<Text as="span">{t("processing.showAnswers")}</Text>}>
         <ContentStack>
@@ -430,15 +432,15 @@ function DpiaRecordMetadata({
           />
         </MetadataListItem>
       </Facts>
-      <Facts placement="stack">
-        <MetadataListItem label={t("processing.description")}>
+      <RecordTexts>
+        <RecordText label={t("processing.description")}>
           <WrittenText>{record.description}</WrittenText>
-        </MetadataListItem>
-        <MetadataListItem label={t("processing.necessity")}>
+        </RecordText>
+        <RecordText label={t("processing.necessity")}>
           <WrittenText>{record.necessityAndProportionality}</WrittenText>
-        </MetadataListItem>
+        </RecordText>
         {record.risks.length > 0 && (
-          <MetadataListItem label={t("processing.linkedRisks")}>
+          <RecordText label={t("processing.linkedRisks")}>
             <TightStack>
               {record.risks.map((risk) => (
                 <OriginScope key={risk.id} origin={originLabel}>
@@ -458,20 +460,20 @@ function DpiaRecordMetadata({
                 </OriginScope>
               ))}
             </TightStack>
-          </MetadataListItem>
+          </RecordText>
         )}
-        <MetadataListItem label={t("processing.measures")}>
+        <RecordText label={t("processing.measures")}>
           <WrittenText>{record.measures}</WrittenText>
-        </MetadataListItem>
-        <MetadataListItem label={t("processing.residualRisk")}>
+        </RecordText>
+        <RecordText label={t("processing.residualRisk")}>
           <WrittenText>{record.residualRisk ?? t("processing.missing")}</WrittenText>
-        </MetadataListItem>
+        </RecordText>
         {record.dpoAdvice && (
-          <MetadataListItem label={t("processing.dpoAdvice")}>
+          <RecordText label={t("processing.dpoAdvice")}>
             <WrittenText>{record.dpoAdvice}</WrittenText>
-          </MetadataListItem>
+          </RecordText>
         )}
-      </Facts>
+      </RecordTexts>
     </ContentStack>
   );
 }
@@ -680,6 +682,7 @@ interface ActivityTimelineEvent {
   stream: ActivityStreamKind;
   at: string;
   atMs: number;
+  sign: Pick<TimelineEntryProps, "icon" | "tone">;
   title: string;
   actor: PersonRecord;
   singleOperator?: boolean;
@@ -730,6 +733,7 @@ function ActivityTab({
         stream: "revisions",
         at: rev.revisedAt,
         atMs: Date.parse(rev.revisedAt),
+        sign: { icon: rev.revision === 1 ? "oc:add" : rev.change === "reviewed" ? "oc:inReview" : "oc:draft" },
         title: t("processing.revisionEvent", {
           number: formatInlineCount(rev.revision),
           change: processingActivityChangeLabel(rev.change),
@@ -746,6 +750,7 @@ function ActivityTab({
         stream: "screenings",
         at: screening.screenedAt,
         atMs: Date.parse(screening.screenedAt),
+        sign: { icon: screening.awaitingApproval ? "oc:sent" : "oc:applicability" },
         title: t(screening.awaitingApproval ? "approval.screeningSentEvent" : "processing.screeningEvent", { outcome: t(dpiaScreeningOutcomeKeys[screening.outcome]) }),
         actor: screening.screenedBy,
         singleOperator: screening.singleOperator,
@@ -760,6 +765,7 @@ function ActivityTab({
         stream: "dpias",
         at: record.recordedAt,
         atMs: Date.parse(record.recordedAt),
+        sign: { icon: "oc:risks" },
         title: t("processing.dpiaEvent", {
           number: formatInlineCount(record.version),
           decision: t(dpiaDecisionKeys[record.decision]),
@@ -883,7 +889,7 @@ function ActivityTab({
   }
 
   return (
-    <Region title={t("processing.eventLog")}>
+    <Region title={t("processing.eventLog")} isTitleHidden>
       <ContentStack>
         {failed && (
           <PageFailure
@@ -910,27 +916,22 @@ function ActivityTab({
             }
           />
         ) : (
-          <Rows kind="log" aria-label={t("processing.events")}>
+          <Timeline aria-label={t("processing.events")}>
             {pageEvents.map((event) => (
-              <ListItem
+              <TimelineEntry
                 key={event.id}
-                label={<Text weight="semibold">{event.title}</Text>}
-                description={(
-                  <ItemLines>
-                    <Person
-                      person={event.actor}
-                      inline
-                      secondary={[
-                        event.singleOperator ? t("processing.noIndependentApprover") : null,
-                        <DateText value={event.at} withTime />,
-                      ]}
-                    />
-                    {event.detail && <WrittenText>{event.detail}</WrittenText>}
-                  </ItemLines>
-                )}
-              />
+                {...event.sign}
+                title={event.title}
+                at={<DateText value={event.at} withTime />}
+                by={[
+                  <Person key="by" person={event.actor} inline />,
+                  event.singleOperator && t("processing.noIndependentApprover"),
+                ]}
+              >
+                {event.detail && <WrittenText as="p">{event.detail}</WrittenText>}
+              </TimelineEntry>
             ))}
-          </Rows>
+          </Timeline>
         )}
 
         {showPagination && (

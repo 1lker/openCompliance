@@ -5,11 +5,14 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::Url;
 use utoipa::ToSchema;
 
@@ -18,17 +21,18 @@ use self::{
     rules::{Inputs, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_CLERK_WORKSPACE";
@@ -39,12 +43,12 @@ pub const SETTINGS: [&str; 3] = [WORKSPACE, INSTANCE_ID, SECRET_KEY_FILE];
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "clerk_collected";
 
-/// The Clerk connection settings of this installation. The secret key is read from its file
-/// when each run starts, so a rotated token needs no restart; it never prints.
+/// The Clerk instance of one workspace. The secret key is read when each run starts, so a rotated
+/// one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
-    token_file: PathBuf,
+    token: TokenSource,
     clerk: Clerk,
 }
 
@@ -58,6 +62,57 @@ impl fmt::Debug for Config {
     }
 }
 
+/// The Clerk connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Clerk;
+
+    const PROVIDER: Provider = Provider::Clerk;
+    const ACCOUNT: &'static str = INSTANCE_ID;
+    const TOKEN: &'static str = SECRET_KEY_FILE;
+    const ORIGIN: &'static str = "https://api.clerk.com/v1/";
+
+    fn client(origin: Url) -> Option<Clerk> {
+        Clerk::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        client::valid_clerk_id(account, "ins_")
+    }
+
+    fn new(workspace: String, target: String, token: TokenSource, clerk: Clerk) -> Self {
+        Self {
+            workspace,
+            target,
+            token,
+            clerk,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The expected instance ID, verified before each collection.
+    fn target(&self) -> &str {
+        &self.target
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     pub async fn accepts_replacement(&self, value: &str) -> bool {
         let Some(token) = AuthToken::new(value) else {
@@ -68,20 +123,6 @@ impl Config {
             .await
             .error
             .is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The expected instance ID, verified before each collection.
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
-    /// Where the secret key is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Clerk setting is present. Refuses to start
@@ -113,9 +154,8 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let origin = Url::parse("https://api.clerk.com/v1/").map_err(io::Error::other)?;
         let target = read(INSTANCE_ID)
-            .filter(|id| client::valid_clerk_id(id, "ins_"))
+            .filter(|id| Self::valid_account(id))
             .ok_or_else(|| invalid_setting(INSTANCE_ID, "must be a Clerk instance ID"))?;
         let token_file = read(SECRET_KEY_FILE)
             .map(|file| file.trim().to_owned())
@@ -127,13 +167,11 @@ impl Config {
                     "must name the Clerk secret key file on the server",
                 )
             })?;
-        let clerk =
-            Clerk::new(origin).map_err(|_| io::Error::other("no HTTPS client for Clerk"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             target,
-            token_file,
-            clerk,
+            token: TokenSource::File(token_file),
+            clerk: Self::production()?,
         })))
     }
 }
@@ -230,13 +268,7 @@ pub async fn observe(
         source_error: None,
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Clerk,
-        SECRET_KEY_FILE,
-        &config.token_file,
-        AuthToken::new,
-    )
-    .await;
+    let token = config.read_token(AuthToken::new).await;
 
     let failure = match token {
         None => {

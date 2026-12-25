@@ -44,7 +44,7 @@
   "tooLong": "Limitez-vous à {{limit}} caractères.",
   "review": "Relire l’actualité",
   "cancel": "Annuler",
-  "confirm": "Publier « {{title}} » ?",
+  "confirm": "Publier « {{title}} » ?",
   "confirmEmail": "Cette actualité sera publique sur {{site}}. Après publication, vous ne pourrez ni la modifier ni rappeler les e-mails envoyés aux abonnés confirmés.",
   "confirmPublic": "Cette actualité sera publique sur {{site}}. Vous ne pourrez plus la modifier après publication.",
   "keepEditing": "Poursuivre la rédaction",
