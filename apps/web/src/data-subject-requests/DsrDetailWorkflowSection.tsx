@@ -587,7 +587,7 @@ export function DsrDetailWorkflowSection({
       </OverlayPresence>
     </Region>
 
-    <Region title={t("dsr.systems")}>
+    <Region title={t("dsr.systems")} headingId={DSR_SECTION_IDS.systems} isFocusTarget>
       <ContentStack>
           {request.acceptedAt && (
             <InlineFacts>

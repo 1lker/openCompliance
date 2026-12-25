@@ -3,7 +3,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { Trans, useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
-import { Actions, Facts, Region, TightStack } from "../ui/layout";
+import { Facts, Region } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
 import {
   hasIdentifyingValues,
@@ -41,10 +41,20 @@ export function DsrDetailRequesterSection({
       ? t("dsr.privacyRestricted")
       : t("dsr.pseudonymized");
 
-  const details = !request.anonymisedAt && canReadRequesterDetails ? request.requesterDetails : undefined;
+  // The server leaves the details out when none are recorded, so what may be read is decided apart from them.
+  const isReadable = canReadRequesterDetails && !request.anonymisedAt;
+  const details = isReadable ? request.requesterDetails : undefined;
 
   return (
-    <Region title={t("dsr.requesterVerification")} headingId={DSR_SECTION_IDS.requester} isFocusTarget meta={meta}>
+    <Region
+      title={t("dsr.requesterVerification")}
+      headingId={DSR_SECTION_IDS.requester}
+      isFocusTarget
+      meta={meta}
+      actions={isReadable && !hasIdentifyingValues(details) && !closed && canManage && onEditRequest
+        ? <Button label={t("dsr.addRequesterDetails")} variant="secondary" onClick={onEditRequest} />
+        : undefined}
+    >
       <Facts placement="page">
         <MetadataListItem label={t("dsr.requesterCategory")}>{requesterTypeLabel(request.requesterType)}</MetadataListItem>
         <MetadataListItem label={t("dsr.intakeChannel")}>{intakeChannelLabel(request.intakeChannel)}</MetadataListItem>
@@ -63,23 +73,19 @@ export function DsrDetailRequesterSection({
               <MetadataListItem label={t("dsr.identifyingNotes")}><WrittenText>{details.identifyingNotes}</WrittenText></MetadataListItem>
             )}
           </>
-        ) : (
+        ) : isReadable ? (
           <MetadataListItem label={t("dsr.restrictedDetails")}>
-            <TightStack>
-              <Text color="secondary">
-                {request.anonymisedAt
-                  ? <Trans ns="privacy" i18nKey="dsr.anonymizedOn" components={{ date: <DateText value={request.anonymisedAt} withTime /> }} />
-                  : canReadRequesterDetails ? t("dsr.notRecorded") : t("dsr.restrictedDetailsHint")}
-              </Text>
-              {details && !closed && canManage && onEditRequest && (
-                <Actions>
-                  <Button label={t("dsr.addRequesterDetails")} variant="secondary" onClick={onEditRequest} />
-                </Actions>
-              )}
-            </TightStack>
+            <Text color="secondary">{t("dsr.notRecorded")}</Text>
           </MetadataListItem>
-        )}
+        ) : null}
       </Facts>
+      {!isReadable && (
+        <Text color="secondary">
+          {request.anonymisedAt
+            ? <Trans ns="privacy" i18nKey="dsr.anonymizedOn" components={{ date: <DateText value={request.anonymisedAt} withTime /> }} />
+            : t("dsr.restrictedDetailsHint")}
+        </Text>
+      )}
     </Region>
   );
 }
