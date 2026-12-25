@@ -413,6 +413,12 @@ pub async fn run(state: AppState, mailer: Option<Mailer>) {
     loop {
         tokio::select! {
             _ = cleanup.tick() => {
+                // First, so that a server that was off for long shows the team what it kept before
+                // that expires.
+                let handed_over = access_requests::hand_over_due(&state, mailer.is_some()).await;
+                if handed_over.is_err() {
+                    tracing::warn!("Could not look for unconfirmed Trust Center requests");
+                }
                 if sqlx::query(
                     "DELETE FROM trust_center_subscribers
                      WHERE confirmed_at IS NULL AND requested_at <= statement_timestamp() - interval '24 hours'",
@@ -421,15 +427,24 @@ pub async fn run(state: AppState, mailer: Option<Mailer>) {
                 }
                 if sqlx::query(sqlx::AssertSqlSafe(format!(
                     // One whose email was never sent waits for the team, unless its page is hidden,
-                    // but not for ever.
+                    // but not for ever. One still being emailed is the mailer's.
                     "DELETE FROM trust_center_unconfirmed_requests u
                      WHERE u.requested_at <= statement_timestamp() - interval '24 hours'
                        AND (u.next_attempt IS NULL
-                            OR u.requested_at <= statement_timestamp() - make_interval(days => $1)
+                            OR ($2 AND (u.attempts >= $3 OR NOT $4)
+                                AND u.requested_at <= statement_timestamp() - make_interval(days => $1))
                             OR (u.requested_at <= statement_timestamp() - interval '5 days'
                                 AND NOT {}))",
                     super::is_public_sql("u.workspace_id")
-                ))).bind(access_requests::KEPT_DAYS).execute(&state.pool).await.is_err() {
+                )))
+                .bind(access_requests::KEPT_DAYS)
+                .bind(handed_over.is_ok())
+                .bind(access_requests::CONFIRMATION_ATTEMPTS)
+                .bind(mailer.is_some())
+                .execute(&state.pool)
+                .await
+                .is_err()
+                {
                     tracing::warn!("Could not expire unconfirmed Trust Center requests");
                 }
             }

@@ -77,6 +77,7 @@
     "columnAccess": "Toegang",
     "kept_one": "Nog {{number}} onbevestigde aanvraag wacht tot je over andere beslist.",
     "kept_other": "Nog {{number}} onbevestigde aanvragen wachten tot je over andere beslist.",
+    "keptFull": "{{number}} onbevestigde aanvragen wachten en oudere worden verwijderd.",
     "unconfirmed": "Adres niet bevestigd",
     "declineNote": "Teamnotitie: {{note}}"
   },

@@ -80,6 +80,7 @@
     "kept_one": "{{number}} autre demande non confirmée attend que vous en traitiez d’autres.",
     "kept_many": "{{number}} autres demandes non confirmées attendent que vous en traitiez d’autres.",
     "kept_other": "{{number}} autres demandes non confirmées attendent que vous en traitiez d’autres.",
+    "keptFull": "{{number}} demandes non confirmées attendent, les plus anciennes sont supprimées.",
     "unconfirmed": "Adresse non confirmée",
     "declineNote": "Note d’équipe : {{note}}"
   },

@@ -1,4 +1,5 @@
 import { useListSearch } from "../../routes/useListSearch";
+import { KEPT_REQUESTS_MAX } from "../../shared/limits";
 import { formatCount } from "../../ui/format";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -273,7 +274,7 @@ export default function AccessRequestsSection({
         <PageFailure kind="refresh" headingLevel={3} title={t("requests.refreshFailed")} loadedAt={loadedAt} onRetry={onRetry} />
       )}
       {(requests?.length || search.q) ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : null}
-      {keptCount > 0 && <Text color="secondary">{t("requests.kept", { count: keptCount, number: formatCount(keptCount) })}</Text>}
+      {keptCount > 0 && <Text color="secondary">{t(keptCount < KEPT_REQUESTS_MAX ? "requests.kept" : "requests.keptFull", { count: keptCount, number: formatCount(keptCount) })}</Text>}
       {requests?.length && !visible.length ? (
         <SearchEmpty variant="no-results" />
       ) : status === "loading" && !requests ? (

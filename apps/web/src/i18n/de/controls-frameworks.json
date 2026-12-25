@@ -2055,6 +2055,7 @@
   "exportDownloadZip": "ZIP herunterladen",
   "exportTooLarge": "Das sind mehr Nachweise, als ein ZIP fasst. Wählen Sie einen kürzeren Zeitraum oder exportieren Sie die Maßnahmen einzeln.",
   "exportNotCreated": "Das ZIP konnte nicht erstellt werden.",
+  "exportTookTooLong": "Das hat zu lange gedauert. Möglicherweise laufen andere Exporte.",
   "exportContentsUnread": "Die Nachweise konnten nicht gezählt werden.",
   "evidenceExported": "Nachweise exportiert",
   "exportDownloadedFile": "Heruntergeladene Datei",

@@ -66,7 +66,8 @@ const LIST_LIMIT: i64 = 200;
 const MAX_WATERMARK_BYTES: usize = crate::evidence_store::MAX_OBJECT_BYTES;
 const REQUEST_ID_LEN: usize = 32;
 /// Unconfirmed requests kept for a workspace whose list has no place for them; beyond that the
-/// oldest go, so that new visitors are never refused.
+/// oldest go, so that new visitors are never refused. The web app says so (`KEPT_REQUESTS_MAX` in
+/// `shared/limits.ts`).
 const MAX_KEPT_REQUESTS: i64 = 1000;
 /// Days a request is kept at most while it finds no place on the list.
 pub(super) const KEPT_DAYS: i32 = 30;
