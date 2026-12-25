@@ -110,7 +110,6 @@ export const tailscaleScreen: ConnectorScreenDefinition<Connection> = {
     grants: (connection) => connection.permissions,
     noun: "permission",
     get setupDescription() { return translate("connections.tailscaleSetup"); },
-    get connectedDescription() { return translate("connections.tailscaleAccess"); },
     get refusedAdvice() { return translate("connections.tailscaleRefused"); },
   },
   runResult: (run, ruleId) => {

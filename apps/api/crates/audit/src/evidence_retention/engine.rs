@@ -217,7 +217,8 @@ impl From<TombstoneRow> for RetentionTombstone {
 }
 
 use super::types::RetentionBlocker;
-use crate::system_accounts::PERSON_ACCOUNT as SYSTEM_ACCOUNT;
+use crate::new_hires::{NOT_HELD_OTHER, before_other_came_sql};
+use crate::system_accounts::{PERSON_ACCOUNT as SYSTEM_ACCOUNT, of_other};
 
 fn class_order_rank(class: EvidenceRetentionClass) -> u8 {
     match class {
@@ -1788,8 +1789,12 @@ struct MemberRequestRow {
 
 /// SQL: whether `account`, a row of `people_source_accounts`, is an account of `person`, a row of
 /// `policy_directory_people`: the entry names it, or has its email while neither the entry names another
-/// account of the provider nor anybody else in People has the account or the email.
-const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
+/// account of the provider nor anybody else in People has the account or may have used it under the email.
+fn person_account() -> String {
+    // An account made after an earlier holder of the address left was never theirs.
+    let before_other_came = before_other_came_sql("account.created_on", "account.state_since");
+    format!(
+        "account.workspace_id = person.workspace_id
     AND (person.external_ref = account.provider || ':' || account.account_id
          OR (split_part(COALESCE(person.external_ref, ''), ':', 1) <> account.provider
              AND lower(btrim(person.email)) = lower(btrim(account.email))
@@ -1797,7 +1802,55 @@ const PERSON_ACCOUNT: &str = "account.workspace_id = person.workspace_id
                  SELECT 1 FROM policy_directory_people other
                  WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
                    AND (other.external_ref = account.provider || ':' || account.account_id
-                        OR lower(btrim(other.email)) = lower(btrim(account.email))))))";
+                        OR (lower(btrim(other.email)) = lower(btrim(account.email))
+                            AND NOT (account.state IN ('deleted', 'suspended') AND {before_other_came})
+                            AND NOT COALESCE(NOT other.active AND other.left_on < account.created_on
+                                             AND {NOT_HELD_OTHER}, false))))))"
+    )
+}
+
+/// The accounts that share the address of a person about to be erased with somebody else and are not
+/// known to be only one of theirs, by number in `system_accounts` and by provider and ID in the people
+/// source. A system says when it first listed an account to us, not when the account was made, so that
+/// rules nothing out. Those the erasure takes are still in it; what is left of them afterwards was kept.
+pub(crate) async fn shared_accounts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    record_id: &str,
+) -> Result<Value, sqlx::Error> {
+    let others = SYSTEM_ACCOUNT.replace("person.", "other.");
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "WITH person AS (
+             SELECT * FROM policy_directory_people
+             WHERE workspace_id = $1 AND $2 IN ('person:' || id, 'member:' || member_id))
+         SELECT jsonb_build_object(
+             'listed', COALESCE((
+                 SELECT jsonb_agg(DISTINCT account.id)
+                 FROM person
+                 JOIN system_accounts account ON account.workspace_id = person.workspace_id AND {SYSTEM_ACCOUNT}
+                 JOIN policy_directory_people other
+                   ON other.workspace_id = person.workspace_id AND other.id <> person.id AND {others}
+                 WHERE (other.member_id = ANY(account.linked_members)) IS NOT TRUE), '[]'),
+             'source', COALESCE((
+                 SELECT jsonb_agg(DISTINCT jsonb_build_array(account.provider, account.account_id))
+                 FROM person
+                 JOIN people_source_accounts account
+                   ON account.workspace_id = person.workspace_id
+                  AND lower(btrim(account.email)) = lower(btrim(person.email))
+                 JOIN policy_directory_people other
+                   ON other.workspace_id = person.workspace_id AND other.id <> person.id
+                  AND lower(btrim(other.email)) = lower(btrim(account.email))
+                 WHERE NOT EXISTS (
+                     SELECT 1 FROM policy_directory_people named
+                     WHERE named.workspace_id = person.workspace_id
+                       AND named.external_ref = account.provider || ':' || account.account_id)
+                   AND (account.created_on > person.left_on) IS NOT TRUE), '[]'))"
+    )))
+    .bind(workspace_id)
+    .bind(record_id)
+    .fetch_one(connection)
+    .await
+}
 
 /// Locks the people source and the systems whose accounts are listed before a person, as a read of
 /// them does, so that an erasure and a read wait for each other in one order.
@@ -1852,11 +1905,12 @@ async fn erase_person_details(
     open_compliance_hibob::hibob::erase_person(&mut *connection, workspace_id, person_id)
         .await
         .map_err(database_unavailable)?;
+    let person_account = person_account();
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "DELETE FROM people_source_accounts account
          USING policy_directory_people person
          WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
-           AND account.state = 'deleted' AND {PERSON_ACCOUNT}"
+           AND account.state = 'deleted' AND {person_account}"
     )))
     .bind(workspace_id)
     .bind(person_id)
@@ -1868,7 +1922,7 @@ async fn erase_person_details(
         "UPDATE people_source_accounts account SET erased_person_id = person.id
          FROM policy_directory_people person
          WHERE person.workspace_id = $1 AND person.id = $2 AND NOT person.active
-           AND {PERSON_ACCOUNT}
+           AND {person_account}
            AND (person.external_ref = account.provider || ':' || account.account_id
                 OR account.state = 'suspended')"
     )))
@@ -1886,8 +1940,8 @@ async fn erase_person_details(
          AND NOT EXISTS (
              SELECT 1 FROM policy_directory_people other
              WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
-               AND (other.active OR other.details_erased_at IS NULL) AND {})",
-        SYSTEM_ACCOUNT.replace("person.", "other.")
+               AND {})",
+        of_other()
     );
     for statement in [
         format!(
@@ -2562,6 +2616,19 @@ pub async fn delete_record_to_tombstone(
                 if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
                     return Ok(DeleteRecordOutcome::NoLongerDue);
                 }
+                // Locked before the holds are read, so that nobody puts one on an approval in between.
+                sqlx::query(
+                    "SELECT 1 FROM gitlab_retrospective_approvals
+                     WHERE workspace_id = $1 AND approver_member_id = $2
+                       AND approver_email IS NOT NULL
+                     ORDER BY project_id, merge_request_iid
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
                 if params.check_blockers {
                     let blockers = evaluate_blockers(
                         tx,
@@ -2622,6 +2689,18 @@ pub async fn delete_record_to_tombstone(
                 if let Some(person_id) = entry {
                     erase_person_details(tx, params.workspace_id, person_id).await?;
                 }
+
+                // An approval of a GitLab emergency change from before the email was left out holds it.
+                sqlx::query(
+                    "UPDATE gitlab_retrospective_approvals SET approver_email = NULL
+                     WHERE workspace_id = $1 AND approver_member_id = $2
+                       AND approver_email IS NOT NULL",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
 
                 // Their name-change events keep the names they had: the event stays, the names go.
                 sqlx::query(

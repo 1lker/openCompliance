@@ -180,7 +180,6 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
         isCompact
         headingLevel={2}
         title={t("noHistoryYet")}
-        description={t("changesToThisAssetWillAppearHere")}
       />;
   }
   const source = sourceLabel(asset);

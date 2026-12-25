@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
+  rest are shorter.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
@@ -17,6 +19,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
   day. The policy's owner is told before that, and can renew it. It changes no test or control result
   ([Policies](docs/policies.md#record-an-exception)). Migration `0687_policy_exceptions`.
+- The auditor sees a policy's approved exceptions that were in force during the audit's period, in the audit and in its
+  package. An audit that shares redacted copies only leaves out who is exempt and why.
 - The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
   the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
   tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
@@ -34,6 +38,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
   `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
   has it.
+- The ISO/IEC 27001 pages explain less: helper texts that repeated a label or a button are gone, and the rest are
+  shorter.
+- Frameworks, program scope, starter sets and applicability statements explain less: helper texts that repeated a label
+  or a button are gone, and the rest are shorter.
 - Controls and control reviews explain less: helper texts that repeated a label or a button are gone, and the rest are
   shorter.
 - Privacy screens and forms explain less: helper texts that repeated a label or a button are gone, and the rest are
@@ -64,6 +72,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in the evidence, and says so when the recorder's linked GitHub account opened the pull request. The form takes an optional
   link to the comment or ticket where the approval was given. No result changes
   ([GitHub](docs/connectors/github-app-setup.md), [GitLab](docs/connectors/gitlab-setup.md)).
+- The same holds for Bitbucket Cloud and Azure DevOps, whose pages now name who recorded the approval
+  ([Bitbucket Cloud](docs/connectors/bitbucket-cloud-setup.md),
+  [Azure DevOps](docs/connectors/azure-devops-services-setup.md)).
+- An approval of a GitLab emergency change no longer keeps the email of the member who recorded it, and erasing a member
+  removes it from older approvals; a legal hold on one of these blocks the erasure. Azure DevOps evidence names an approver
+  recorded by address by their Azure DevOps ID ([Privacy](docs/privacy.md)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
@@ -92,6 +106,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the approved exception that is still in force.
 - An auditor sees the approved exception that covers a failed check also while a renewal proposed on a later run waits or
   after it was refused. The page of the check showed only the renewal.
+- Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
+  before ([SAML single sign-on](docs/saml.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
@@ -107,11 +123,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
+- After **Disconnect**, Azure DevOps, Bitbucket Cloud, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas and Render ask for
+  the key again when you connect them. Settings saved in the app for one of them that is disconnected at the update are
+  cleared too. Migration `0692_disconnected_connector_settings` ([Connector setup](docs/connector-setup.md)).
 - The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
   that no finding to triage carries is looked up in Security Hub: one that Security Hub does not know, or that could not be
   looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
   which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
   in every Region ([AWS](docs/connectors/aws-account-setup.md)).
+- **Vulnerabilities known to be exploited.** A vulnerability that names a CVE from CISA's public catalogue says so, with
+  the date CISA listed it. Filter and sort by it on **Vulnerabilities**; the CSV download has it too. Severity and
+  due date stay as recorded. The list ships with each release, and the server reads the whole of it once a day from
+  CISA's repository on GitHub. Nothing about the installation is sent. `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` turns
+  the reading off. Migration `0693` adds a column to the vulnerabilities table, which takes a moment on a large register.
 - **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
   form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
   address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
@@ -142,9 +166,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   although the connector no longer reads the Region. Such a task now stays open until a run tests the resource again and
   passes, or a member closes it without proof, and says why. Results from before the update are judged as they were. Migration
   `1020_failures_not_tested_again` ([When a pass proves a fix](docs/tests.md#when-a-pass-proves-a-fix)).
-- Connector pages explain less: the pages of Linear, Jira Cloud, JumpCloud and the cloud services say what is missing
-  in a few words and link to the test it concerns. The setup page of every connector starts with its steps, and the
-  schedule form is one field.
+- Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
+  page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
 - Six risk and privacy pages lead with the state and say less: a data subject request, a vendor's public signals, a
   governance record, a management review, a personal data breach assessment and a change without an implementation record.
@@ -157,9 +180,21 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **GitLab, Bitbucket and Azure DevOps** no longer pass the test on merged changes when the production branch you set
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
+- **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
+  requirements without one, and why. Accept or dismiss them one by one or together (#2609).
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
+- **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
+  state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
+  before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
+  remove it on the test's Settings page. A ticket that fails still fails the test, without a complete list. Names now
+  match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings spell them. GitHub's test for security issues does the same for its label. The AWS test
+  for security log groups names prefixes that match no log group in an account; its result stays the same.
+- A new **password** is refused when it is easy to guess: one of the passwords most often used, also with other digits
+  or signs at its end, one short piece typed over and over, or little more than the member's own email, the
+  workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
+  Passwords members already have keep working.
 
 ## 0.4.0 (2026-12-25)
 
@@ -282,6 +317,10 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
   for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
   `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
+- When two people had the same email address one after the other, an erasure for the first one tells their accounts
+  apart by the first and last day of each. An account that may belong to the other person stays, and the privacy
+  request lists it under **Accounts kept** ([People](docs/people.md#see-every-account-in-one-list)). In the API, a
+  privacy request has `erasureKeptAccounts`.
 - The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
   it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
   also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,

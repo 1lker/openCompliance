@@ -28,6 +28,7 @@ import { policyRecordHref } from "../policies/policyRoute";
 import PlaceControlsDrawer from "./PlaceControlsDrawer";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { PackLicenceDrawer, PackLicenceTrigger } from "./PackLicence";
+import { ControlSuggestionsNotice, RequirementSuggestions, useControlSuggestions } from "./ControlSuggestions";
 import RequirementControlTests from "./RequirementControlTests";
 import RequirementCrosswalks from "./RequirementCrosswalks";
 import RequirementLevels from "./RequirementLevels";
@@ -315,7 +316,7 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
               : t("all1PreviouslyMappedControlsWereRetiredMap", { value: formatInlineCount(requirement.retiredControlCount ?? 0) }))
             : requirement.notAdopted.length > 0
               ? t("notAdoptedFromTheStarterSet1Map", { value: requirement.notAdopted.map((entry) => entry.title).join(", ") })
-              : t("mapAControlToCoverThisRequirement")} />}
+              : undefined} />}
         columns={[
           {
             key: "title", header: t("control"),
@@ -410,6 +411,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       update.requirements.some((req) => libraryPackKey(req) === targetKey),
     );
   }, [pack, starterLibrary.data]);
+  const suggested = useControlSuggestions(access, pack, gaps.data !== undefined && !gaps.data.value.superseded);
   const readiness = useQuery(readinessQuery(access, pack, period));
   // A mapping and the controls the starter flow added change this framework's figure and the list's figures.
   const readAgain = useCallback(() => {
@@ -778,7 +780,6 @@ export default function GapView({ access, pack, requirement, missing, period, se
         stateKey={packKey(view.pack)} aria-label={t("requirements")} toolbar={toolbar} />
       {!tree.length && (
         <OcEmptyState variant={isFiltering ? "no-results" : "first-use"} keepsFilters
-          hint={t("changeOrClearTheSearchAndFiltersToText")}
           action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
           {t("noRequirementsMatch")}
         </OcEmptyState>
@@ -894,6 +895,10 @@ export default function GapView({ access, pack, requirement, missing, period, se
               onMap={view.superseded ? undefined : () => startMapping({ requirement: selected.identifier, controlId: null })}
               onOpenControl={(controlId) => openControlPeek(controlId)}
             />
+            {suggested && selected.state === "no_control" && (
+              <RequirementSuggestions key={selected.identifier} access={access} pack={pack} identifier={selected.identifier}
+                found={suggested} onDecided={() => void gaps.load()} />
+            )}
             <RequirementPolicies requirement={selected} />
           </>
         )}
@@ -1015,7 +1020,13 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const hasOriginLabel = view.pack.origin === "custom" || Boolean(view.pack.assignedIdentifiers);
-  const mappingsNotice = view.superseded ? (<Text color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : packUpdates.length > 0 ? (
+  const mappingsNotice = view.superseded ? (<Text color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : suggested && suggested.suggestions.length > 0 ? (
+    <ControlSuggestionsNotice access={access} pack={pack} name={packListName(view.pack)} found={suggested}
+      otherAction={packUpdates.length > 0
+        ? <Button label={t("reviewMappings")} variant="ghost" onClick={() => onAddStarter("mappings")} />
+        : undefined}
+      onDecided={() => void gaps.load()} />
+  ) : packUpdates.length > 0 ? (
     <RowWithAction
       summary={(
         <Text color="secondary">

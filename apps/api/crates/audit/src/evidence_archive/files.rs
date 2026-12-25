@@ -20,7 +20,7 @@ use crate::{
     access::Member,
     attachment::CSV_BOM,
     audit_engagement::{
-        handoff::{MAX_DOWNLOAD_BYTES, MAX_PICTURE_BYTES},
+        handoff::{MAX_DOWNLOAD_BYTES, MAX_PICTURE_BYTES, MAX_RECEIPT_TEXT_BYTES},
         period::EvidenceWindow,
     },
     check_review_store,
@@ -89,8 +89,15 @@ pub(super) async fn generate(
         let bytes = serde_json::to_vec_pretty(&approved).map_err(|_| unavailable())?;
         files.push(statement.path(), bytes)?;
     }
-    // In groups: the sign-in policy row is held until the transaction ends.
     let checks: Vec<(&str, &str)> = found.checks().into_iter().collect();
+    // Measured before any is loaded: results too large for one archive must not fill the memory first.
+    let text_bytes = check_review_store::receipt_text_bytes(tx, member, &checks)
+        .await
+        .map_err(database_unavailable)?;
+    if text_bytes > MAX_RECEIPT_TEXT_BYTES {
+        return Err(too_large());
+    }
+    // In groups: the sign-in policy row is held until the transaction ends.
     for group in checks.chunks(RECEIPTS_PER_READ) {
         let receipts = check_review_store::receipts(tx, member, group)
             .await

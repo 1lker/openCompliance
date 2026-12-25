@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
+import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
 import { testCatalogKey } from "../test-catalog/queries";
 import { changeSetting, type SettingChange, type TestSetting } from "../test-catalog/settings";
 import type { TestRuleDetail } from "../test-catalog/transport";
@@ -89,6 +90,7 @@ export function useAzureDevOpsConnection(access: WorkspaceAccess) {
     mutationFn: () => disconnectAzureDevOps(access),
     onSuccess: (view) => {
       setConnection(view);
+      readAgainAfterKeyDeleted(queryClient, access, "azure_devops");
     },
   });
 

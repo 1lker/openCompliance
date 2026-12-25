@@ -159,6 +159,18 @@ A published edition can no longer change. To change it, start a new version from
 - Deactivating a pack keeps its mappings and history; reactivating shows them again.
 - Existing free-text framework citations on controls are left as recorded. The gap view lists citations not yet mapped to the pack as `Unmapped citations`, with the matching requirement when there is one.
 
+## Suggested controls
+
+When a workspace adds another shipped framework, its page counts the requirements without a control that a control you already have may answer. **Review suggestions** lists each pair with what it rests on. Accept or dismiss one, or several at once. A suggestion counts for nothing until a person accepts it, which maps the control like any other mapping. Every decision keeps who decided, when, and the reason shown.
+
+A suggestion rests on one of these, the strongest first:
+
+1. **Starter control:** the control was added from a starter control that names the requirement.
+2. **Publisher's mapping:** a crosswalk below links the requirement to one the control is mapped to in another active framework.
+3. **Similar starter controls:** the control is your own. Of the starter controls that share the most of its requirements in another active framework, at least half name this one too. The reason gives the count, such as 3 of 4.
+
+Nothing is guessed from titles or text, and no AI provider is used. A requirement no shipped mapping reaches gets no suggestion, and the page says how many there are. Retired and excluded controls are left out, and so is a mapping somebody removed or a suggestion somebody dismissed. Custom frameworks get none, because no shipped mapping names them.
+
 ## Crosswalks
 
 A requirement's page lists the requirements that a publisher maps it to in other shipped packs, under **Linked in other frameworks**, with the controls mapped to each one in this workspace. A crosswalk is information only: a requirement never counts as met because a linked requirement is. Use the list to find controls and evidence you may reuse, then map them yourself.
@@ -313,7 +325,7 @@ The ZIP holds `README.txt`, `controls.csv` (every mapped control, also one witho
 - **A period** keeps evidence dated inside it, earlier evidence that covers or is valid on one of its days, the policies in force on one of its days, the statement approved by its end, and the latest result each target of a test had inside it, as it was recorded. When that result did not count any more at the end of the period, because the pass was too old, its source was disconnected, its target was no longer in scope, or the test had not read everything it was to read, `tests.csv` says so beside it. While the period still runs, that is judged now. A failure from before the period and a target whose latest run had nothing to test are not listed. Where a later result has been deleted under the retention rules, a note says the listed one may not be the latest, and each test with such results has a row `deleted`. Earlier evidence without a validity date stays out. The controls and what is attached to them are today's. Without a period the ZIP also holds expired evidence, marked as expired.
 - **Not an audit result.** The ZIP is not signed and says nothing about whether a requirement is met. A signed package belongs to an audit: see [Offline verification](offline-verification.md).
 
-Activity records the export with the framework or control, and each stored file as downloaded. An archive holds up to 10,000 pieces of evidence, 50,000 test results and 8 MiB of lists, check results, policies and the statement; the stored files do not count. Beyond that the API answers `422 export_too_large`. The pictures of the policies may have 32 MiB together beside that: one that does not fit stays out, and `evidence.csv` names it beside its policy.
+Activity records the export with the framework or control, and each stored file as downloaded. An archive holds up to 10,000 pieces of evidence, 50,000 test results and 8 MiB of lists, check results, policies and the statement; the stored files do not count. Beyond that the API answers `422 export_too_large`. The server puts two archives together at once; further requests wait their turn. The pictures of the policies may have 32 MiB together beside that: one that does not fit stays out, and `evidence.csv` names it beside its policy.
 
 ## API
 
@@ -330,6 +342,8 @@ Every route admits internal members whose capability its registration names: pro
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/evidence-archive` | What the evidence ZIP would hold; optional `from` and `to` |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/evidence-archive` | Download the evidence ZIP |
 | `POST /api/framework-packs/{origin}/{framework}/{edition}/mappings` | Map a control to a requirement |
+| `GET /api/framework-packs/{origin}/{framework}/{edition}/control-suggestions` | Own controls suggested for requirements without one, each with its reason |
+| `POST /api/framework-packs/{origin}/{framework}/{edition}/control-suggestions` | Accept or dismiss up to 300 suggestions, all or none; `409 suggestion_already_decided` when one is no longer suggested |
 | `GET /api/framework-packs/controls/{id}/requirements` | Requirements mapped to one control, for the control detail |
 | `GET /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests` | Tests of the controls mapped to one requirement that do not map to it directly, so do not count for it |
 

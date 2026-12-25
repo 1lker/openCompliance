@@ -325,6 +325,7 @@ services:
       OPEN_COMPLIANCE_PREFLIGHT_MIN_FREE_MEBIBYTES:
       OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES:
       OPEN_COMPLIANCE_VENDOR_SIGNAL_READS:
+      OPEN_COMPLIANCE_EXPLOITED_LIST_READS:
       OPEN_COMPLIANCE_SMTP_HOST:
       OPEN_COMPLIANCE_SMTP_PORT:
       OPEN_COMPLIANCE_SMTP_SECURITY:
@@ -361,7 +362,7 @@ services:
       - backend
 
   db:
-    image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    image: postgres:16-alpine@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93
     restart: unless-stopped
     user: "70:70"
     read_only: true

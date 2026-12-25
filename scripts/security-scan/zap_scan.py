@@ -6,9 +6,12 @@ import http.client
 import json
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
+# How long ZAP may take, after the last request of a pass, to read the answers it still holds.
+PASSIVE_WAIT_SECONDS = 600
 EXCLUDED_PATH_PREFIXES = (
     "/api/session",
     "/api/example/session",
@@ -227,16 +230,21 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
                 break
             time.sleep(1)
 
+        reads_answered = 0
         for gp in get_paths:
             try:
                 with proxy_opener.open(target + gp, timeout=10) as r:
                     r.read()
+                reads_answered += 1
+            except urllib.error.HTTPError as refused:
+                # ZAP answers 502 or 504 itself when the app does not.
+                reads_answered += refused.code < 500
             except Exception:
                 pass
 
-        for _ in range(120):
-            rem = int(zap_api("pscan/view/recordsToScan/").get("recordsToScan", "0"))
-            if rem == 0:
+        for _ in range(PASSIVE_WAIT_SECONDS):
+            unread = int(zap_api("pscan/view/recordsToScan/").get("recordsToScan", "0"))
+            if unread == 0:
                 break
             time.sleep(1)
 
@@ -260,6 +268,9 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
                 indent=2,
             )
         summary["passes"][label] = {
+            "reads_tried": len(get_paths),
+            "reads_answered": reads_answered,
+            "unread_answers": unread,
             "session_alive_before": alive_before,
             "session_alive_after": alive_after,
             "total_messages": total_messages,

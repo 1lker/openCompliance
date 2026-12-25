@@ -20,6 +20,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{PgConnection, Postgres, Transaction, types::Json as SqlJson};
+use tokio::sync::{Semaphore, SemaphorePermit};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
@@ -31,10 +32,25 @@ use crate::{
     evidence_documents,
     evidence_retention::types::bind_actor,
     framework_packs::{self, Origin, PackPath},
+    governance::valid_date,
     handoff_package::package::{Archive, PackageArtifact, PackageDocument, PackageError},
     people::profile_display_name_sql,
     validation::positive_id,
 };
+
+/// How many archives are put together at once, their counts included; the others wait without a
+/// database connection. One can take tens of megabytes of memory while it is made.
+static ARCHIVES: Semaphore = Semaphore::const_new(2);
+
+/// Waits for one of the [`ARCHIVES`], before the request takes a database connection. The turn ends
+/// when the answer starts, so a slow download keeps nobody waiting.
+async fn turn() -> Result<SemaphorePermit<'static>, AppError> {
+    ARCHIVES
+        .acquire()
+        .await
+        // The semaphore is never closed.
+        .map_err(|_| errors::database_unavailable(sqlx::Error::PoolClosed))
+}
 
 /// The first and last day the evidence is about. Without them the archive holds the evidence in
 /// use now.
@@ -49,14 +65,13 @@ pub struct ArchivePeriod {
 }
 
 impl ArchivePeriod {
-    /// The days asked for; `None` for the evidence in use now.
+    /// The days asked for, in years the database can hold; `None` for the evidence in use now.
     fn window(self) -> Result<Option<EvidenceWindow>, AppError> {
         match (self.from, self.to) {
             (None, None) => Ok(None),
-            (Some(from), Some(to)) if from <= to => Ok(Some(EvidenceWindow::period(
-                from,
-                to.succ_opt().ok_or_else(invalid)?,
-            ))),
+            (Some(from), Some(to)) if from <= to && valid_date(from) && valid_date(to) => Ok(Some(
+                EvidenceWindow::period(from, to.succ_opt().ok_or_else(invalid)?),
+            )),
             _ => Err(invalid()),
         }
     }
@@ -187,6 +202,7 @@ pub async fn framework_summary(
     path: Result<Path<PackPath>, PathRejection>,
     period: Result<Query<ArchivePeriod>, QueryRejection>,
 ) -> Result<Json<EvidenceArchiveSummary>, AppError> {
+    let _turn = turn().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let subject = framework(&mut tx, &member, path).await?;
     summary(tx, member, &subject, period).await
@@ -211,6 +227,7 @@ pub async fn control_summary(
     Path(id): Path<String>,
     period: Result<Query<ArchivePeriod>, QueryRejection>,
 ) -> Result<Json<EvidenceArchiveSummary>, AppError> {
+    let _turn = turn().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let subject = control(&mut tx, &member, &id).await?;
     summary(tx, member, &subject, period).await
@@ -275,6 +292,7 @@ pub async fn framework_download(
     path: Result<Path<PackPath>, PathRejection>,
     payload: Result<Json<DownloadEvidenceArchive>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    let _turn = turn().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let window = bound_window(&member, payload)?;
     let subject = framework(&mut tx, &member, path).await?;
@@ -302,6 +320,7 @@ pub async fn control_download(
     Path(id): Path<String>,
     payload: Result<Json<DownloadEvidenceArchive>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    let _turn = turn().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let window = bound_window(&member, payload)?;
     let subject = control(&mut tx, &member, &id).await?;
