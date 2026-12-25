@@ -690,6 +690,11 @@ pub async fn public_download(
         }
     }
 
+    // Asked before the wait and counted after it, when the file is really written.
+    let counted = visitor.throttle.as_ref().zip(visitor.source);
+    if let Some((throttle, source)) = counted {
+        throttle.check_public_form(source, EVERY_WORKSPACE, WRITTEN_FILE, WRITTEN_SHARE)?;
+    }
     // The text and the connection are given back before the wait.
     let turn = {
         let _place = PDF_LINE
@@ -715,7 +720,7 @@ pub async fn public_download(
         return Ok(public_file(&file_name, file));
     }
     // Counted before the logo and the pictures are read, which may take several MB.
-    if let (Some(throttle), Some(source)) = (&visitor.throttle, visitor.source) {
+    if let Some((throttle, source)) = counted {
         throttle.admit_public_form(source, EVERY_WORKSPACE, WRITTEN_FILE, WRITTEN_SHARE)?;
     }
     let logo = workspace_logo::load(&mut tx, &slug)
