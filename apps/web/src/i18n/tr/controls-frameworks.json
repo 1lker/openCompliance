@@ -1715,6 +1715,7 @@
   "notInUse": "bu testin okuduğu özellik kaynakta kullanılmıyor",
   "tooEarly": "karar vermek için henüz erken",
   "contradictory": "kaynağın verdiği bilgiler birbiriyle çelişiyor",
+  "everythingLeftOut": "her şey dışarıda bırakıldı",
   "selfReported": "Kişisel beyan",
   "subject": "Konu",
   "selfReportedThroughTheAPIToken": "API anahtarı üzerinden beyan edildi",

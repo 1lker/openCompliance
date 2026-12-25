@@ -65,6 +65,8 @@ export type RemediationTaskRecord = {
   connectorDisconnected?: boolean;
   connectorDisconnectedAt?: string | null;
   closedConnectorDisconnectedAt?: string | null;
+  /** When the open task's test began to pass with resources left out of it, which proves no fix. */
+  resourcesLeftOutAt?: string | null;
   fixDocument: FixDocumentRef | null;
   fixedAt: string | null;
   fixedBy: PersonRecord | null;
@@ -344,6 +346,7 @@ export function decodeRemediationTask(value: unknown, expectedId?: string): Reme
     ...(connectorDisconnected !== undefined ? { connectorDisconnected } : {}),
     ...(connectorDisconnectedAt !== undefined ? { connectorDisconnectedAt } : {}),
     ...(closedConnectorDisconnectedAt !== undefined ? { closedConnectorDisconnectedAt } : {}),
+    ...(task.resourcesLeftOutAt !== undefined ? { resourcesLeftOutAt: optionalText(task.resourcesLeftOutAt) } : {}),
     fixDocument: decodeFixDocument(task.fixDocument),
     fixedAt: optionalText(task.fixedAt),
     fixedBy: decodePerson(task.fixedBy),

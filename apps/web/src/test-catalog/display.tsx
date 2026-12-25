@@ -32,6 +32,7 @@ const REASON_LABELS: Record<CoverageReason, string> = {
   not_in_use: "tests.notInUse",
   too_early: "tests.tooEarly",
   contradictory: "tests.contradictory",
+  everything_left_out: "tests.everythingLeftOut",
 };
 
 function settingNotSetText(unsetSettings?: readonly string[]): string {

@@ -411,10 +411,25 @@ pub(super) async fn verify(
                 configs.entra.clone(),
                 workspace
             )),
-            Provider::GoogleCloud => verify_file!(crate::google_cloud::routes::configured_for(
-                configs.google_cloud.clone(),
-                workspace
-            )),
+            Provider::GoogleCloud => {
+                let config = crate::google_cloud::routes::configured_for(
+                    configs.google_cloud.clone(),
+                    workspace,
+                )
+                .ok_or_else(changed)?;
+                let left_out = {
+                    let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+                    crate::google_cloud::exclusions::standing(&mut conn, &config)
+                        .await
+                        .map_err(errors::database_unavailable)?
+                };
+                Box::pin(open_compliance_connectors::saved_settings::verify_file(
+                    key,
+                    value.trim(),
+                    config.verify_credential(&left_out),
+                ))
+                .await
+            }
             Provider::Intune => verify_file!(crate::intune::routes::configured_for(
                 &configs.intune,
                 workspace

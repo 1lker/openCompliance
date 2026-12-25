@@ -344,6 +344,9 @@ pub struct Connector {
     /// carry only the identifier.
     #[schema(required = true)]
     resource_name: Option<String>,
+    /// Whether an administrator left out part of what `resources` name, as projects of a Google
+    /// Cloud organization, so that the connector does not read all of it.
+    part_left_out: bool,
     secret_reference: SecretReference,
     /// The reference replaced by the last rotation, kept until the new one completes a run.
     #[schema(required = true)]
@@ -442,6 +445,8 @@ pub async fn describe(
         }
         _ => None,
     };
+    let part_left_out = provider == Provider::GoogleCloud
+        && store::part_left_out(connection, workspace, &resources).await?;
     let disconnected = row.as_ref().and_then(|row| {
         Some(Disconnection {
             at: row.disconnected_at?,
@@ -484,6 +489,7 @@ pub async fn describe(
         health_reason,
         resources,
         resource_name,
+        part_left_out,
         secret_reference,
         previous_secret_reference: row
             .as_ref()

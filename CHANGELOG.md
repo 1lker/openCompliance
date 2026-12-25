@@ -11,7 +11,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   for approval, whether two-factor sign-in is required, and how many people own or administer the organization. The
   token must come from a team that can only read; one that can change something or read the variables or state of a
   workspace is refused. Controls you already added from the starter library count the new tests at once.
-  Migration `0663_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
+  Migration `0668_terraform_connector`. See [Terraform setup](docs/connectors/terraform-setup.md).
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
@@ -538,13 +538,47 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A control added from the starter library now counts the tests that later versions add to it, for example those of a new
   connector. Until now it kept the tests of the day it was added, so a failed test could show on a framework's requirement
   while the control read as in order. Controls and framework readiness can drop after the update when such a test fails or
-  lacks evidence, and rise when it passes. Texts, mappings and revisions of controls do not change, nor do earlier days in
-  Trends and audits whose period has ended. Migration `0662_shipped_starter_control_tests`.
+  lacks evidence, and rise when it passes. A test that a later version drops from the library stops counting from that
+  update. The page of a test lists the controls it counts for this way, instead of saying that no control names it.
+  Texts, mappings and revisions of controls do not change, nor do earlier days in Trends and audits whose period has
+  ended. Migrations `0662_shipped_starter_control_tests` and `0663_starter_control_tests_removed`.
 - Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
   about, one button, and for failed checks and the digest a list with the connection or the due date. The end says why it
   came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
   email, so nothing is loaded from a server, and the plain text for other mail programs stays
   ([Notifications](docs/notifications.md#what-an-email-looks-like)).
+- Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
+  permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
+  account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
+  Entra ID can lose readiness on those controls when it has no people list, or when an account is open and the grace days
+  are not set. Under **People**, **Offboarding**, every recorded departure gets the new system after its first run, also
+  one that was finished: it is late when the deadline has passed by then, and overdue while the account is open or not
+  judged. An old departure that read **Nothing to check** changes the same way
+  ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
+  [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).
+- **People > Accounts** lists the accounts people hold in the connected systems, read once a day: whose each one is, its
+  role, whether MFA is on, and when its access ended. Accounts still open for someone who left come first. What a system
+  does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
+  `0664_system_accounts`.
+- Access reviews name a Google Workspace account by its email address instead of its numeric ID.
+- **Find accounts** on the AWS page lists the accounts of your AWS organization, and an administrator picks which to
+  add. Each account's read-only role is opened before the account is saved, and the limit stays at 20 added accounts.
+  It works when the connected account is the organization's management account or a delegated administrator. The
+  `SecurityAudit` policy already allows it. A policy of your own needs `organizations:ListAccounts` for the list only;
+  without it everything else works as before. The guide shows how to create the role in all accounts at once
+  ([Find the accounts of an organization](docs/connectors/aws-account-setup.md#find-the-accounts-of-an-organization)).
+- **Find subscriptions** on the Azure page lists the subscriptions the app can already read in its tenant and adds the
+  ones an administrator picks. It needs no new permission. Where the server's environment names the subscriptions, the
+  list is shown and the setting is changed there ([Azure setup](docs/connectors/azure-setup.md#connect-azure-step-by-step)).
+- When Google Cloud reads an organization, an administrator can leave out projects or whole folders, each with a
+  reason. Their resources are not read, their last results stop counting, and every check of the other projects says
+  what was left out and why. It needs no new permission. Migration `0665`
+  ([Leave out projects or folders](docs/connectors/google-cloud-setup.md#leave-out-projects-or-folders)).
+- One AWS database, file system or storage bucket, such as a trial server, can be left out of the tests with a reason.
+  A member who manages the program and may approve does it on the asset's record. From the next run the AWS tests no
+  longer judge it, and it never counts as passed: every test and check lists what it left out, with the reason, the
+  person and the day, and an auditor reads the same ([Tests](docs/tests.md#leave-one-resource-out)). Upgrade applies
+  migration `0666_resources_left_out_of_tests`.
 
 ## 0.3.1 (2026-12-24)
 

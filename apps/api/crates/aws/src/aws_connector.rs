@@ -12,6 +12,8 @@ pub(crate) mod essential_eight_constants;
 pub mod essential_eight_settings;
 pub(crate) mod identity_center_constants;
 pub mod identity_center_settings;
+pub(crate) mod left_out;
+pub mod organization;
 pub mod routes;
 pub mod rules;
 pub mod sdk;
@@ -42,6 +44,7 @@ use crate::{
 use collect::Evaluation;
 use essential_eight_settings::EssentialEightSettings;
 use identity_center_settings::IdentityCenterSettings;
+use left_out::LeftOut;
 use sdk::{Session, SessionError};
 use source::CallError;
 
@@ -522,6 +525,8 @@ struct Reading {
     evaluations: Vec<(crate::connector_contract::RuleIdentity, Evaluation)>,
     failure: Option<Failure>,
     health: HealthChange,
+    /// What members left out of the tests, with the tests that met each.
+    left_out: Arc<LeftOut>,
 }
 
 fn session_failure(error: SessionError) -> (Failure, CallError, &'static str) {
@@ -641,15 +646,17 @@ async fn read(
     essential_eight: &EssentialEightSettings,
     identity_center: &IdentityCenterSettings,
     hr_roster: &hr_roster::Latest,
+    left_out: LeftOut,
     started_at: DateTime<Utc>,
     deadline: tokio::time::Instant,
 ) -> (Reading, DateTime<Utc>) {
+    let left_out = Arc::new(left_out);
     let configured = config.regions.clone().unwrap_or_default();
     let opened = tokio::time::timeout_at(deadline, Session::open(config))
         .await
         .unwrap_or(Err(SessionError::AssumeRole(CallError::Unavailable)));
     let session = match opened {
-        Ok(session) => session,
+        Ok(session) => session.leaving_out(Arc::clone(&left_out)),
         Err(error) => {
             let (failure, call_error, call) = session_failure(error);
             let evaluations = collect::not_read(call_error, call, essential_eight, identity_center);
@@ -661,6 +668,7 @@ async fn read(
                     regions: configured,
                     evaluations,
                     failure: Some(failure),
+                    left_out,
                 },
                 finished_at,
             );
@@ -688,6 +696,7 @@ async fn read(
                         regions: Vec::new(),
                         evaluations,
                         failure: Some(Failure::RegionsUnreadable),
+                        left_out,
                     },
                     finished_at,
                 );
@@ -715,6 +724,7 @@ async fn read(
             regions,
             evaluations,
             failure: None,
+            left_out,
         },
         finished_at,
     )
@@ -839,17 +849,26 @@ pub(crate) async fn collect_run(
     let hr_roster =
         hr_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now()).await?;
     let configs = accounts::configs(&mut connection, config).await?;
+    let left_out = left_out::read(&mut connection, &config.workspace).await?;
     drop(connection);
     let started_at = Utc::now();
     let accounts = futures_util::future::join_all(configs.into_iter().map(|(config, added_at)| {
         let (essential_eight, identity_center, hr_roster) =
             (&essential_eight, &identity_center, &hr_roster);
+        let left_out = LeftOut::new(
+            left_out
+                .iter()
+                .filter(|resource| resource.account == config.account_id)
+                .cloned()
+                .collect(),
+        );
         Box::pin(async move {
             let (reading, finished_at) = read(
                 &config,
                 essential_eight,
                 identity_center,
                 hr_roster,
+                left_out,
                 started_at,
                 deadline,
             )
@@ -1131,7 +1150,18 @@ async fn record_account(
             started_at,
             finished_at,
         );
-        let check_id = store::record(connection, &config.workspace, &result).await?;
+        let left_out: Vec<store::LeftOutAsset> = reading
+            .left_out
+            .of(rule.id)
+            .into_iter()
+            .map(|resource| store::LeftOutAsset {
+                asset_id: resource.asset_id,
+                event_id: resource.event_id,
+            })
+            .collect();
+        let check_id =
+            store::record_leaving_out(connection, &config.workspace, &result, &left_out).await?;
+        left_out::follow(connection, &config.workspace, &check_id).await?;
         let coverage = &result.collection().coverage;
         complete &= coverage.complete_for_connection();
         for region in &unread {
@@ -1330,6 +1360,8 @@ async fn review_account(
         if let Authorization::User(user) = item {
             let row = credentials.remove(&user.name);
             accounts.push(open_compliance_connectors::ReviewIdentity {
+                // The account's display name in `account` can be edited, its ID cannot.
+                subject: Some(format!("{}/{}", config.account_id(), user.name)),
                 account: match config.account_name {
                     None => user.name.clone(),
                     Some(_) => format!("{}: {}", config.label(), user.name),

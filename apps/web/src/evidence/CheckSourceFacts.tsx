@@ -36,6 +36,7 @@ const reasons: Record<CheckSource["coverageReasons"][number], string> = {
   get not_in_use() { return translate("notInUse"); },
   get too_early() { return translate("tooEarly"); },
   get contradictory() { return translate("contradictory"); },
+  get everything_left_out() { return translate("everythingLeftOut"); },
 };
 
 

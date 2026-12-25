@@ -122,9 +122,10 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
     return regions === 0 ? connectorText("connectors.everyEnabledRegion") : resourceCount("countRegion", regions);
   },
   // Project IDs start with a letter; an organization scope lists the numeric organization ID alone.
-  google_cloud: ({ resources }) => (
-    resources.length === 1 && /^[0-9]+$/.test(resources[0]!) ? connectorText("connectors.everyProjectInTheOrganization") : resourceCount("countProject", resources.length)
-  ),
+  google_cloud: ({ resources, partLeftOut }) => {
+    if (partLeftOut) return connectorText("providers.googleCloud.leftOut.scopeRest");
+    return resources.length === 1 && /^[0-9]+$/.test(resources[0]!) ? connectorText("connectors.everyProjectInTheOrganization") : resourceCount("countProject", resources.length);
+  },
   supabase: ({ resources }) => resourceCount("countOrganization", resources.length),
   vercel: ({ resources }) => resourceCount("countTeam", resources.length),
   cloudflare: ({ resources }) => resourceCount("countAccount", resources.length),

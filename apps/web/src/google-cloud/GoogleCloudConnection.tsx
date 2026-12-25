@@ -35,6 +35,9 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { serverHealthHref } from "../settings/links";
+import { leftOutProjectCount } from "./exclusions";
+import LeaveOutDrawer from "./LeaveOutDrawer";
+import LeftOutRegion from "./LeftOutRegion";
 import type {
   GoogleCloudConnection as Connection,
   GoogleCloudProject,
@@ -46,7 +49,8 @@ import { ConnectorTestList } from "../connectors/ConnectorResults";
 import { summarizeTargets } from "../connectors/targetResults";
 
 const consequenceText = () => connectorText("providers.googleCloud.googleCloudTestsCannotRunUntilAnAdministrator");
-const scheduleSubtitleText = () => connectorText("providers.googleCloud.eachScheduledRunReadsEveryProjectWithThe");
+const scheduleSubtitleText = (isPartLeftOut: boolean) => connectorText(isPartLeftOut
+  ? "providers.googleCloud.leftOut.scheduleHint" : "providers.googleCloud.eachScheduledRunReadsEveryProjectWithThe");
 
 /** A project's own result of a test; one that no longer counts keeps its day and its check. */
 function projectTest(test: Connection["tests"][number], project: GoogleCloudProject): ConnectorTestRow {
@@ -77,7 +81,12 @@ const CREDENTIAL_LABELS: Record<NonNullable<Connection["credentialSource"]>, str
 };
 
 function scopeText(connection: Connection) {
-  if (connection.scopeKind === "organization") return connectorText("providers.googleCloud.everyProjectInTheOrganization");
+  if (connection.scopeKind === "organization") {
+    if (connection.leftOut.length === 0) return connectorText("providers.googleCloud.everyProjectInTheOrganization");
+    const count = leftOutProjectCount(connection.leftOut);
+    return count === null ? connectorText("providers.googleCloud.leftOut.scopeRest")
+      : connectorText("providers.googleCloud.leftOut.scope", { count, amount: connectorCount(count) });
+  }
   return connectorText("providers.googleCloud.projectsCount", { count: connection.scope.length, amount: connectorCount(connection.scope.length) });
 }
 
@@ -184,12 +193,13 @@ function ProjectResults({
   );
 }
 
-function VerificationAccess({ verification }: { verification: GoogleCloudVerification }) {
+function VerificationAccess({ verification, isPartLeftOut }: { verification: GoogleCloudVerification; isPartLeftOut: boolean }) {
   const { t } = useTranslation("evidence-connectors");
   if (verification.credential !== "accepted") return null;
   const missing = verification.projects.filter((project) => !project.reachable || project.missingPermissions.length > 0);
   if (missing.length === 0 && verification.projectsComplete) {
-    return <Text color="secondary">{t("providers.googleCloud.everyProjectGrantsEachPermissionTheTestsNeed")}</Text>;
+    return <Text color="secondary">{t(isPartLeftOut
+      ? "providers.googleCloud.leftOut.permissionsGranted" : "providers.googleCloud.everyProjectGrantsEachPermissionTheTestsNeed")}</Text>;
   }
   return (
     <DividerRows aria-label={t("providers.googleCloud.projectsWithMissingAccess")}>
@@ -219,10 +229,11 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   const removal = useConnectionRemoval(access, "google_cloud");
   const { t } = useTranslation("evidence-connectors");
   const { t: tCommon } = useTranslation("workspace-admin");
-  const { state, action, verification, scheduleError, refresh, verify, run, changeSchedule } =
+  const { state, action, verification, scheduleError, refresh, verify, run, changeSchedule, readResourceAgain, show } =
     useGoogleCloudConnection(access, onAccessChange);
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
+  const [leavingOut, setLeavingOut] = useState(false);
   const [confirmingDisconnect, setConfirmingDisconnect] = useState(false);
   const connect = useMutation({
     mutationFn: (connected: boolean) => setConnected(access, "google_cloud", connected),
@@ -239,6 +250,11 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
   const openSchedule = useCallback(() => {
     toast.clearFailures();
     setEditingSchedule(true);
+  }, [toast]);
+
+  const openLeaveOut = useCallback(() => {
+    toast.clearFailures();
+    setLeavingOut(true);
   }, [toast]);
 
   const credentials = useCredentialChange(access, "google_cloud", state.kind === "ready" && state.connection.configured && !state.connection.disconnected);
@@ -265,7 +281,9 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
     );
   }
 
-  const { projects } = connection;
+  const { projects, leftOut } = connection;
+  const isOrganization = connection.scopeKind === "organization";
+  const isPartLeftOut = leftOut.length > 0;
   const schedule = connection.schedule;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
@@ -288,6 +306,8 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       edit: openSchedule,
       disable: () => void changeSchedule({ intervalHours, enabled: false }, false),
     },
+    beforeSchedule: isOrganization && !disconnected
+      ? [{ label: t("providers.googleCloud.leftOut.action"), onClick: openLeaveOut }, { type: "divider" }] : [],
     items: credentials.items,
     lifecycle: {
       disconnected,
@@ -325,28 +345,41 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
 
   const overlays = (
     <>
-    <OverlayPresence value={confirmingDisconnect}>
-      <ConfirmDialog
-        onClose={() => setConfirmingDisconnect(false)}
-        title={tCommon("connections.confirmDisconnect", { label: LABEL })}
-        description={tCommon("connections.disconnectHint")}
-        actionLabel={tCommon("connections.disconnect")}
-        isBusy={connect.isPending}
-        error={connect.error && !isAuthError(connect.error) ? tCommon("connections.disconnectFailed", { label: LABEL }) : undefined}
-        onConfirm={() => connect.mutate(false)}
-      />
-    </OverlayPresence>
-    <OverlayPresence value={editingSchedule}>
-      <ScheduleDialog
-        enabled={scheduleOn}
-        intervalHours={intervalHours}
-        busy={action === "schedule"}
-        error={scheduleError}
-        subtitle={scheduleSubtitleText()}
-        onSave={(hours) => void changeSchedule({ intervalHours: hours, enabled: true }, true).then((saved) => saved && setEditingSchedule(false))}
-        onClose={() => setEditingSchedule(false)}
-      />
-    </OverlayPresence>
+      <OverlayPresence value={confirmingDisconnect}>
+        <ConfirmDialog
+          onClose={() => setConfirmingDisconnect(false)}
+          title={tCommon("connections.confirmDisconnect", { label: LABEL })}
+          description={tCommon("connections.disconnectHint")}
+          actionLabel={tCommon("connections.disconnect")}
+          isBusy={connect.isPending}
+          error={connect.error && !isAuthError(connect.error) ? tCommon("connections.disconnectFailed", { label: LABEL }) : undefined}
+          onConfirm={() => connect.mutate(false)}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={editingSchedule}>
+        <ScheduleDialog
+          enabled={scheduleOn}
+          intervalHours={intervalHours}
+          busy={action === "schedule"}
+          error={scheduleError}
+          subtitle={scheduleSubtitleText(isPartLeftOut)}
+          onSave={(hours) => void changeSchedule({ intervalHours: hours, enabled: true }, true).then((saved) => saved && setEditingSchedule(false))}
+          onClose={() => setEditingSchedule(false)}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={leavingOut}>
+        <LeaveOutDrawer
+          access={access}
+          standing={leftOut.length}
+          onClose={() => setLeavingOut(false)}
+          onLeftOut={(saved) => {
+            show(saved);
+            setLeavingOut(false);
+            toast.done(t("providers.googleCloud.leftOut.done"));
+          }}
+          onAccessChange={onAccessChange}
+        />
+      </OverlayPresence>
     </>
   );
 
@@ -391,6 +424,16 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
         </Region>
       </ConnectorFindingScope>}
 
+      {isOrganization && (
+        <LeftOutRegion
+          leftOut={leftOut}
+          disconnected={disconnected}
+          busy={busy}
+          onLeaveOut={openLeaveOut}
+          onReadAgain={readResourceAgain}
+        />
+      )}
+
       <Region
         title={t("providers.common.access")}
         description={t("providers.googleCloud.aReadOnlyServiceAccountReadsEachProject")}
@@ -428,7 +471,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
             </MetadataListItem>
           )}
         </Facts>
-        {verification && <VerificationAccess verification={verification} />}
+        {verification && <VerificationAccess verification={verification} isPartLeftOut={isPartLeftOut} />}
       </Region>
     </ConnectorScreen>
   );
