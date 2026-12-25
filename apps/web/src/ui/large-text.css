@@ -279,9 +279,12 @@
     overflow-wrap: normal;
   }
 
-  .oc-lead-facts > div {
-    flex-wrap: wrap;
-    column-gap: var(--spacing-2);
+  .oc-fact-pills .oc-fact-pills-rest,
+  .oc-fact-pills .oc-fact-pills-rest > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-fact-pills .oc-fact-pills-rest > div {
     row-gap: 0;
   }
 

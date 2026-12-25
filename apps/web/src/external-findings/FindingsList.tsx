@@ -226,7 +226,6 @@ export function FindingsList({
     return (
       <OcEmptyState variant="no-results"
         headingLevel={2}
-        hint={t("filterFindingsHint")}
         action={<Button label={t("clearFilters")} variant="secondary" onClick={onClearFilters} />}>
         {t("noFindingsMatch")}
       </OcEmptyState>

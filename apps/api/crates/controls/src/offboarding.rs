@@ -55,10 +55,7 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
 use open_compliance_connectors::people_source;
-use open_compliance_core::{
-    attachment::CSV_BOM,
-    csv_export::{CRLF, write_row},
-};
+use open_compliance_core::register_csv_export::{CsvSeparator, RegisterCsv};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -453,6 +450,10 @@ pub struct OffboardingExportQuery {
     pub from: Option<NaiveDate>,
     /// Leavers whose end date is on or before this day.
     pub to: Option<NaiveDate>,
+    /// What stands between the cells: comma (default) or semicolon.
+    #[serde(default)]
+    #[param(inline, required = false)]
+    pub separator: CsvSeparator,
 }
 
 /// The session a change is made in.
@@ -588,8 +589,10 @@ impl DepartureRow {
         if let Some(external_ref) = &self.external_ref {
             ids.insert(external_ref.clone());
             if let Some((provider, id)) = external_ref.split_once(':')
-                && (matches!(provider, "rippling" | "bamboohr" | "deel" | "personio")
-                    || Provider::parse(provider).is_some_and(people_source::is_provider))
+                && (matches!(
+                    provider,
+                    "rippling" | "bamboohr" | "deel" | "personio" | "hibob"
+                ) || Provider::parse(provider).is_some_and(people_source::is_provider))
                 && !id.is_empty()
             {
                 ids.insert(id.to_owned());
@@ -2674,12 +2677,14 @@ fn evidence_text(item: &OffboardingItem) -> String {
 
 /// The leaver population of a period as CSV, one row per leaver and system (one row with no system
 /// for a leaver no system applies to).
-pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Vec<u8>, AppError> {
-    let mut out = CSV_BOM.as_bytes().to_vec();
-    let fail = |_| AppError::internal(ErrorCode::AccessUnavailable);
-    write_row(
-        &mut out,
-        [
+pub fn render_csv(
+    records: &[OffboardingRecord],
+    removal_days: i32,
+    separator: CsvSeparator,
+) -> Vec<u8> {
+    let mut file = RegisterCsv::new(
+        separator,
+        &[
             "Leaver",
             "Email",
             "Department",
@@ -2696,9 +2701,7 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
             "Owner",
             "Evidence required",
         ],
-        CRLF,
-    )
-    .map_err(fail)?;
+    );
     for record in records {
         let checklist = record
             .items
@@ -2718,7 +2721,7 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
         if record.items.is_empty() {
             let mut row = leaver(record.deadline_on, removal_days);
             row.extend(["", "", "", "", "", "No system applies", "", ""].map(str::to_owned));
-            write_row(&mut out, &row, CRLF).map_err(fail)?;
+            file.row(&row);
         }
         for item in &record.items {
             let name = match &item.target_name {
@@ -2742,14 +2745,14 @@ pub fn render_csv(records: &[OffboardingRecord], removal_days: i32) -> Result<Ve
                 evidence_text(item),
                 item.owner
                     .as_ref()
-                    .map(|owner| owner.display_name.clone())
+                    .map(|owner| owner.name_or_not_set().to_owned())
                     .unwrap_or_default(),
                 item.evidence_required.to_string(),
             ]);
-            write_row(&mut out, &row, CRLF).map_err(fail)?;
+            file.row(&row);
         }
     }
-    Ok(out)
+    file.into_bytes()
 }
 
 #[utoipa::path(
@@ -2776,7 +2779,7 @@ pub async fn export(
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
     let (evidence, records) = records(&mut tx, &member.workspace_id, query.from, query.to).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let bytes = render_csv(&records, evidence.settings.removal_days)?;
+    let bytes = render_csv(&records, evidence.settings.removal_days, query.separator);
     let name = match (query.from, query.to) {
         (Some(from), Some(to)) => format!("leavers-{from}-to-{to}.csv"),
         (Some(from), None) => format!("leavers-from-{from}.csv"),

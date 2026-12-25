@@ -23,7 +23,7 @@
   "linkFailure": "Abonnement konnte nicht geändert werden. Versuchen Sie es erneut.",
   "subscribe": {
     "title": "Mitteilungen abonnieren",
-    "emailHint": "Wir senden Ihnen einen Link zur Bestätigung Ihrer Adresse. Sie können das Abonnement über jede Mitteilung kündigen.",
+    "emailHint": "Wir senden einen Bestätigungslink. Sie können über jede Mitteilung kündigen.",
     "submit": "Bestätigung senden",
     "sent": "Prüfen Sie Ihren Posteingang, um das Abonnement zu bestätigen.",
     "unavailable": "E-Mail-Abonnements sind derzeit nicht verfügbar.",
@@ -43,13 +43,26 @@
     "done": "Sie haben die Mitteilungen abbestellt.",
     "invalid": "Wenn Sie diesen Link bereits verwendet haben, sind Sie abgemeldet. Andernfalls verwenden Sie den Abmeldelink in der letzten E-Mail mit einer Mitteilung."
   },
+  "request": {
+    "sentTitle": "Prüfen Sie Ihren Posteingang",
+    "sent": "Öffnen Sie den Link in unserer E-Mail, um Ihre Anfrage zu bestätigen.",
+    "sentLimit": "Wir senden höchstens drei E-Mails pro Tag.",
+    "title": "Anfrage bestätigen",
+    "description": "Das Team sieht Ihre Dokumentenanfrage, sobald Sie sie bestätigen.",
+    "asked": "Das Team sieht diese Angaben, sobald Sie bestätigen. Wenn sie nicht von Ihnen stammen, bestätigen Sie nicht.",
+    "submit": "Anfrage bestätigen",
+    "done": "Anfrage gesendet. Bei Genehmigung erhalten Sie einen privaten Link.",
+    "invalid": "Wenn Sie bereits bestätigt haben, wurde Ihre Anfrage gesendet. Andernfalls fragen Sie die Dokumente erneut an, um einen neuen Link zu erhalten.",
+    "failure": "Ihre Anfrage konnte nicht bestätigt werden. Versuchen Sie es erneut.",
+    "purpose": "Zweck"
+  },
   "privacy": {
     "title": "Datenschutzanfrage",
-    "emailHint": "Das Datenschutzteam antwortet an diese Adresse und bittet Sie gegebenenfalls um einen Identitätsnachweis.",
+    "emailHint": "Wir bitten Sie gegebenenfalls um einen Identitätsnachweis.",
     "type": "Art der Anfrage",
     "chooseType": "Art der Anfrage auswählen",
     "details": "Details",
-    "detailsHint": "Beschreiben Sie, was das Team für Sie tun soll. Geben Sie keine Passwörter oder Ausweisnummern an.",
+    "detailsHint": "Geben Sie keine Passwörter oder Ausweisnummern an.",
     "missingDetails": "Beschreiben Sie Ihre Anfrage.",
     "submit": "Anfrage senden",
     "sent": "Ihre Anfrage wurde an das Datenschutzteam gesendet.",
@@ -69,10 +82,10 @@
     "title": "Fragebogen senden",
     "contact": "Kontaktdaten",
     "name": "Vollständiger Name",
-    "emailHint": "Das Team speichert Ihren Namen, Ihre E-Mail-Adresse und Ihre Datei für die Antwort, bis es sie löscht oder Ihren Fragebogen ablehnt.",
+    "emailHint": "Ihre Angaben und Ihre Datei bleiben bis zur Löschung oder Ablehnung gespeichert.",
     "file": "Sicherheitsfragebogen",
     "format": "CSV, XLSX, DOCX oder PDF-Formular, bis zu {{size}} MB",
-    "hint": "Verwenden Sie eine Spalte mit der Überschrift „Frage“ oder führen Sie eine Frage pro Zeile auf. Bis zu {{limit}} Fragen. In einem PDF muss jedes Formularfeld seine Frage nennen.",
+    "hint": "Eine Frage pro Zeile oder eine Spalte „Frage“, bis zu {{limit}}. PDF-Formularfelder müssen ihre Frage nennen.",
     "submit": "Fragebogen senden",
     "sent": "Fragebogen an das Team gesendet.",
     "invalidName": "Geben Sie Ihren Namen mit höchstens 160 Zeichen ein.",
@@ -105,5 +118,9 @@
   "commitments": {
     "title": "Sicherheitszusagen",
     "other": "Weitere"
+  },
+  "download": {
+    "wait": "Derzeit werden zu viele Richtlinien heruntergeladen. Versuchen Sie es später erneut.",
+    "failure": "{{title}} konnte nicht heruntergeladen werden. Versuchen Sie es erneut."
   }
 }

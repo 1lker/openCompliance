@@ -4,7 +4,7 @@ import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../../api";
 import { ApiError } from "../../shared/apiError";
 import { trustCenterKeys } from "../queries";
-import { decideAccessRequest, loadAccessRequests, type AccessRequestAction } from "../transport";
+import { decideAccessRequest, declineWaitingRequests, loadAccessRequests, type AccessRequestAction } from "../transport";
 import type { AccessRequestDecisionResult, TrustCenterAccessRequest } from "../types";
 
 const translate = i18n.getFixedT(null, "trust-center");
@@ -79,14 +79,23 @@ export function useAccessRequests(access: WorkspaceAccess, enabled: boolean) {
     }
   }, [listKey, mutation, queryClient]);
 
+  const bulkDecline = useMutation({
+    mutationFn: (ids: readonly string[]) => declineWaitingRequests(access, ids, new AbortController().signal),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: listKey, exact: true });
+      void queryClient.invalidateQueries({ queryKey: overviewKey, exact: true });
+    },
+  });
+
   return {
     requests: query.data,
     status: query.data ? "ready" as const : query.isError ? "error" as const : "loading" as const,
     refreshFailed: query.isError && Boolean(query.data),
     loadedAt: query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toISOString() : undefined,
     retry: () => void query.refetch(),
-    isDeciding: mutation.isPending,
+    isDeciding: mutation.isPending || bulkDecline.isPending,
     decide,
+    declineWaiting: bulkDecline.mutateAsync,
   };
 }
 

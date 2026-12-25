@@ -11,7 +11,7 @@ export default guide({
   eyebrow: "ISO 27001",
   h1: "ISO 27001:2022, explained plainly",
   lead: "ISO/IEC 27001 is the international standard for running an information security management system (ISMS). This guide covers what the 2022 edition asks for, how certification works, and how to keep your ISMS running between audits.",
-  updated: "2026-12-14",
+  updated: "2026-12-25",
   facts: [
     ["Published by", "ISO and IEC"],
     ["Current edition", "ISO/IEC 27001:2022, with Amendment 1:2024 on climate change"],
@@ -73,7 +73,7 @@ export default guide({
   ],
   helps: {
     title: "Run your ISMS with Open Compliance",
-    intro: `<p>Open Compliance ships ISO/IEC 27001:2022 with clauses 4 to 10 and all 93 Annex A controls as requirements, so you can see at a glance what is covered and what is not.</p>`,
+    intro: `<p>Open Compliance ships ISO/IEC 27001:2022 with the sub-clauses of clauses 4 to 10 and all 93 Annex A controls as requirements, so you can see at a glance what is covered and what is not.</p>`,
     points: [
       "Record your ISMS scope and a Statement of Applicability with the reason for every inclusion and exclusion.",
       `Keep a risk register with treatment decisions, starting from a ${facts.starterRisks}-risk starter library.`,

@@ -27,14 +27,20 @@
     "audit_request_returned": "Un auditor devolvió la respuesta a {{title}}",
     "audit_request_message": "Hay un mensaje nuevo en la solicitud de auditoría {{title}}",
     "audit_completed": "El auditor completó la auditoría {{title}}",
-    "trust_center_proof_expiring": "{{title}} es válido hasta el {{date}}. Después, su Trust Center solo muestra el nombre del marco, sin «Cumplimiento declarado».",
+    "trust_center_proof_expiring": "{{title}} es válido hasta el {{date}}",
     "backup_overdue": "Ninguna copia de seguridad nocturna ha finalizado desde el {{date}}",
-    "trust_center_proof_expired": "{{title}} fue válido hasta el {{date}}. Su Trust Center ahora solo muestra el nombre del marco, sin «Cumplimiento declarado».",
+    "policy_exception_ending": "Una excepción a {{title}} termina después del {{date}}",
+    "policy_exception_asked": "Se solicita su aprobación para una excepción a {{title}}",
+    "policy_exception_decided": "Se registró una decisión sobre una excepción a {{title}}",
+    "trust_center_proof_expired": "{{title}} fue válido hasta el {{date}}",
     "requested_task_finished": "La tarea que solicitó está terminada: {{title}}",
     "returned_for_changes": "{{title}} se le devolvió para hacer cambios",
+    "returned_unassigned": "{{title}} se devolvió y necesita otra persona asignada",
     "retest_ready": "La corrección está verificada, lista para su nueva prueba: {{title}}"
   },
   "consequence": {
+    "trust_center_proof_expiring": "Después, su Trust Center muestra este marco solo con su nombre, sin estado.",
+    "trust_center_proof_expired": "Su Trust Center ahora muestra este marco solo con su nombre, sin estado.",
     "backup_overdue": "En el servidor, «docker compose logs backup» muestra el motivo."
   },
   "mention": {

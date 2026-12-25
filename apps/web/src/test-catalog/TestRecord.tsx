@@ -153,7 +153,6 @@ function NoRuns({
       <EmptyState
         title={t("tests.noRunsShared")}
         headingLevel={2}
-        description={t("tests.noSharedRuns")}
         isCompact
       />
     );
@@ -164,9 +163,7 @@ function NoRuns({
         title={t("tests.connectToRun", { provider: providerDisplay[entry.provider].label })}
         headingLevel={2}
         isCompact
-        description={connects
-          ? t("tests.waitingForProvider", { provider: providerDisplay[entry.provider].label })
-          : t("tests.waitingForOperator", { provider: providerDisplay[entry.provider].label })}
+        description={connects ? undefined : t("tests.waitingForOperator", { provider: providerDisplay[entry.provider].label })}
       />
     );
   }
@@ -808,9 +805,8 @@ export default function TestRecord({
       tabPanel={{ id: panelId(activeTab), labelledBy: tabId(activeTab) }}
       facts={facts}
       plainFacts
-      leadFacts={[t("tests.latestResult"), t("tests.lastCompleteRun")]}
+      leadFacts={[t("tests.latestResult"), t("tests.connection"), t("common.owner"), t("tests.lastCompleteRun")]}
       keepsLeadFacts
-      compactOnPhone
     >
       {activeTab === "runs" && (
         <TestOutcome

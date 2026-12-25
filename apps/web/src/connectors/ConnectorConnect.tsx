@@ -13,7 +13,7 @@ import { formatNumber } from "../i18n";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
-import { Actions, ContentStack, InlineRow, TightStack } from "../ui/layout";
+import { Actions, ContentStack, FoldedRows, InlineRow, TightStack } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
@@ -98,8 +98,13 @@ function refusedReason(failure: unknown): string | undefined {
   return isRecord(payload) && typeof payload.reason === "string" ? payload.reason : undefined;
 }
 
+/** The text that asks for a saved secret again. HiBob has no address: its token belongs to the service user. */
+function secretAgainKey(provider: ConnectorProvider) {
+  return provider === "hibob" ? "connectors.hibobNeedsToken" : "connectors.enterTheSecretAgainForTheNewAddress";
+}
+
 /** What a refused save or switch says, by the server's error code. */
-function failureMessage(failure: unknown, fallback: string, fields: readonly ConnectorSettingField[] = []): string {
+function failureMessage(failure: unknown, fallback: string, provider: ConnectorProvider, fields: readonly ConnectorSettingField[] = []): string {
   switch (apiErrorCode(failure)) {
     case "connector_settings_refused": {
       const reason = refusedReason(failure);
@@ -114,7 +119,7 @@ function failureMessage(failure: unknown, fallback: string, fields: readonly Con
     case "connector_setting_set_by_environment":
       return connectorText("connectors.theServerSetsOneOfTheseSettings");
     case "connector_secret_required":
-      return connectorText("connectors.enterTheSecretAgainForTheNewAddress");
+      return connectorText(secretAgainKey(provider));
     case "encryption_not_configured":
       return connectorText("connectors.theServerHasNoEncryptionSecretSo");
     case "connector_unavailable":
@@ -182,14 +187,25 @@ function alternativesOf(fields: readonly ConnectorSettingField[]): ConnectorSett
   return fields.filter((field) => field.secret);
 }
 
+/** One address in the form the server compares: an empty GitHub address is github.com. */
+function comparedAddress(key: string, value: string): string {
+  if (key !== GITHUB_URL) return value.trim();
+  const address = value.trim().replace(/\/+$/, "").toLowerCase();
+  return address === GITHUB_COM ? "" : address;
+}
+
+/** The settings this submit changes that decide which server receives the saved secrets. */
+function movingFieldsOf(fields: readonly ConnectorSettingField[], draft: Draft): ConnectorSettingField[] {
+  return fields.filter((field) => {
+    if (field.movesSecrets !== true) return false;
+    const entered = draft[field.key] ?? "";
+    return field.secret ? entered.trim() !== "" : comparedAddress(field.key, entered) !== comparedAddress(field.key, field.value ?? "");
+  });
+}
+
 /** The saved secrets that go to another address with this submit, so the administrator enters them again. */
 function movedSecretsOf(fields: readonly ConnectorSettingField[], draft: Draft, removed: ReadonlySet<string>): ConnectorSettingField[] {
-  const moves = (field: ConnectorSettingField) => {
-    if (field.movesSecrets !== true) return false;
-    const entered = (draft[field.key] ?? "").trim();
-    return field.secret ? field.source !== "unset" && entered !== "" : entered !== (field.value ?? "");
-  };
-  if (!fields.some(moves)) return [];
+  if (movingFieldsOf(fields, draft).length === 0) return [];
   return fields.filter((field) => field.secret && !field.movesSecrets && field.source === "app"
     && !(removed.has(field.key) && isRemovable(field)));
 }
@@ -215,6 +231,14 @@ const CREDENTIAL_IDENTIFIERS: ReadonlySet<string> = new Set([
   "OPEN_COMPLIANCE_RENDER_ORG_ID",
   "OPEN_COMPLIANCE_RENDER_ORG_AUDIT_TOKEN_FILE",
 ]);
+
+const GITHUB_URL = "OPEN_COMPLIANCE_GITHUB_URL";
+
+/** The address an empty GitHub address stands for. */
+const GITHUB_COM = "https://github.com";
+
+/** What only a GitHub at its own address needs; most people connect github.com, so the form folds these. */
+const GITHUB_ENTERPRISE_FIELDS: ReadonlySet<string> = new Set([GITHUB_URL, "OPEN_COMPLIANCE_GITHUB_CA_FILE"]);
 
 /** The two ways Zendesk signs in, each with fields of its own. */
 type ZendeskMethod = "oauth" | "token";
@@ -275,11 +299,20 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
   const [projects, setProjects] = useState<ProjectEdits>(NO_PROJECT_EDITS);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
+  // Null until somebody folds or unfolds it: it then shows when one of its fields has a value.
+  const [enterpriseOpen, setEnterpriseOpen] = useState<boolean | null>(null);
 
   function setIsOpen(next: boolean) {
     openNow.current = next;
     setIsOpenState(next);
     if (!next) onEditClose?.();
+  }
+
+  /** A refusal may be about a field inside the fold, so a filled one is shown under it. */
+  function refuse(reason: string, changes: readonly ConnectorSettingChange[]) {
+    setError(reason);
+    const isFilled = (field: ConnectorSettingField) => field.source !== "unset" || changes.some((change) => change.key === field.key);
+    if (settings.data?.fields.some((field) => GITHUB_ENTERPRISE_FIELDS.has(field.key) && isFilled(field))) setEnterpriseOpen(true);
   }
 
   /** The server loads every connector again after a change, so every read of this workspace is read again once it has. */
@@ -308,7 +341,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
       if (reloaded && next.refusal) {
         const reason = `${t("connectors.theServerCouldNotStart", { name: label })}: ${refusalText(next.refusal, next.fields)}`;
         if (!openNow.current) toast.failed(reason);
-        else setError(reason);
+        else refuse(reason, changes);
         return;
       }
       setIsOpen(false);
@@ -316,7 +349,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
         : editing ? t("connectors.credentialsChanged") : t("connectors.settingsSavedTheServerIsConnectingIt", { name: label }));
       onEditSaved?.(changes.map((change) => change.key));
     },
-    onError: (failure) => setError(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), settings.data?.fields)),
+    onError: (failure, changes) => refuse(failureMessage(failure, t("connectors.settingsCouldNotBeSaved", { name: label }), provider, settings.data?.fields), changes),
   });
 
   const turn = useMutation({
@@ -340,7 +373,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
       readAgainAfterReload(next);
       toast.done(on ? t("connectors.turnedOn", { name: label }) : t("connectors.turnedOffItsTestsStopRunning", { name: label }));
     },
-    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }))),
+    onError: (failure, on) => toast.failed(failureMessage(failure, on ? t("connectors.turnOnFailed", { name: label }) : t("connectors.couldNotBeTurnedOff", { name: label }), provider)),
   });
 
   const setActions = useContext(SetupActionsContext);
@@ -361,6 +394,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
     setProjects(NO_PROJECT_EDITS);
     setSubmitted(false);
     setError("");
+    setEnterpriseOpen(null);
     openNow.current = true;
     setIsOpenState(true);
   }, [fields]);
@@ -409,6 +443,10 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
   }
 
   const moved = editing ? movedSecretsOf(current.fields, draft, removed) : [];
+  // A certificate authority alone moves them too, at the same address.
+  const movedText = movingFieldsOf(current.fields, draft).every((field) => certificateSettings.has(field.key))
+    ? "connectors.enterTheSecretAgainForTheNewCertificate" as const
+    : secretAgainKey(provider);
   const unentered = () => [
     ...missingOf(current.fields, draft, removed),
     ...moved.filter((field) => (draft[field.key] ?? "").trim() === ""),
@@ -434,7 +472,7 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
       return;
     }
     if (!current.canSaveSecrets && sent.some((change) => change.value !== null && current.fields.find((field) => field.key === change.key)?.secret)) {
-      setError(t("connectors.theServerHasNoEncryptionSecretSo"));
+      refuse(t("connectors.theServerHasNoEncryptionSecretSo"), sent);
       return;
     }
     setError("");
@@ -490,6 +528,83 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
     alternatives.map((field) => t(`connectors.fields.${field.key.slice("OPEN_COMPLIANCE_".length)}.label`, { defaultValue: field.label })),
   );
 
+  const folded = current.fields.filter((field) => GITHUB_ENTERPRISE_FIELDS.has(field.key));
+
+  const renderField = (field: ConnectorSettingField) => {
+    const name = field.key.slice("OPEN_COMPLIANCE_".length);
+    const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
+    const isRemoved = removed.has(field.key);
+    const isAlternative = alternatives.includes(field);
+    // The message names every alternative, so only the first one carries it.
+    const namesAlternatives = alternatives.find((other) => missing.has(other.key)) === field;
+    const isMoved = moved.includes(field);
+    const shared = {
+      label,
+      description: isMoved ? t(movedText) : fieldDescription(field, name, isRemoved),
+      value: isRemoved ? "" : draft[field.key] ?? "",
+      onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
+      // One of the alternatives is needed, so none of them reads "Optional".
+      isOptional: !isMoved && ((field.optional && !isAlternative) || (field.secret && field.source === "app")),
+      isDisabled: save.isPending || field.source === "environment" || isRemoved,
+      status: missing.has(field.key) && (!isAlternative || namesAlternatives)
+        ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
+        : undefined,
+    };
+    const { description, ...rest } = shared;
+    const isKept = field.source === "app" && !isRemoved && !isMoved;
+    const secret = {
+      ...rest,
+      isSaved: isKept || field.source === "environment",
+      hint: description,
+      note: isKept || field.source === "unset" ? undefined : description,
+    };
+    // A connector that takes one of two credentials refuses both: the saved one must be removable here.
+    const project = hasProjects ? projectOf(field) : undefined;
+    const projectName = project === undefined ? "" : (draft[`OPEN_COMPLIANCE_HETZNER_PROJECT_${project}`] ?? "").trim() || formatNumber(project);
+    const removal = project !== undefined ? field.secret && isRemovableProject(savedFields, project) && (
+      <Actions>
+        <Button
+          label={t("connectors.removeProject", { name: projectName })}
+          variant="secondary"
+          isDisabled={save.isPending}
+          onClick={() => editProject(project, withoutProject(savedFields, projects, project))}
+        />
+      </Actions>
+    ) : isRemovable(field) && (
+      <Actions>
+        <Button
+          label={isRemoved ? t("connectors.keepTheSavedValue") : t("connectors.removeTheSavedValue")}
+          aria-label={isRemoved ? t("connectors.keepTheSavedValueOf", { name: label }) : t("connectors.removeTheSavedValueOf", { name: label })}
+          variant="secondary"
+          isDisabled={save.isPending}
+          onClick={() => setRemoved((before) => {
+            const next = new Set(before);
+            if (!next.delete(field.key)) next.add(field.key);
+            return next;
+          })}
+        />
+      </Actions>
+    );
+    if (!isMultilineSecret(field)) {
+      const input = field.secret
+        ? <SecretField key={field.key} {...secret} />
+        : <TextInput key={field.key} {...shared} type="text" autoComplete="off" />;
+      return removal ? <TightStack key={field.key}>{input}{removal}</TightStack> : input;
+    }
+    return (
+      <TightStack key={field.key}>
+        <SecretField {...secret} isMultiline />
+        {removal}
+        <SecretFileButton
+          label={label}
+          isDisabled={shared.isDisabled}
+          onRead={shared.onChange}
+          onFailed={() => setError(t("connectors.fileCouldNotBeRead", { name: label }))}
+        />
+      </TightStack>
+    );
+  };
+
   const drawer = (
       <FormDrawer
         isOpen={isOpen}
@@ -532,80 +647,16 @@ export function ConnectorConnect({ provider, access, edit, onEditClose, onEditSa
             ))}
           </InlineRow>
         )}
-        {current.fields.map((field) => {
-          const name = field.key.slice("OPEN_COMPLIANCE_".length);
-          const label = t(`connectors.fields.${name}.label`, { defaultValue: field.label });
-          const isRemoved = removed.has(field.key);
-          const isAlternative = alternatives.includes(field);
-          // The message names every alternative, so only the first one carries it.
-          const namesAlternatives = alternatives.find((other) => missing.has(other.key)) === field;
-          const isMoved = moved.includes(field);
-          const shared = {
-            label,
-            description: isMoved ? t("connectors.enterTheSecretAgainForTheNewAddress") : fieldDescription(field, name, isRemoved),
-            value: isRemoved ? "" : draft[field.key] ?? "",
-            onChange: (value: string) => setDraft((before) => ({ ...before, [field.key]: value })),
-            // One of the alternatives is needed, so none of them reads "Optional".
-            isOptional: !isMoved && ((field.optional && !isAlternative) || (field.secret && field.source === "app")),
-            isDisabled: save.isPending || field.source === "environment" || isRemoved,
-            status: missing.has(field.key) && (!isAlternative || namesAlternatives)
-              ? { type: "error" as const, message: isAlternative ? t("connectors.fillInOneOf", { names: alternativeNames }) : t("common:field.fillIn", { name: label }) }
-              : undefined,
-          };
-          const { description, ...rest } = shared;
-          const isKept = field.source === "app" && !isRemoved && !isMoved;
-          const secret = {
-            ...rest,
-            isSaved: isKept || field.source === "environment",
-            hint: description,
-            note: isKept || field.source === "unset" ? undefined : description,
-          };
-          // A connector that takes one of two credentials refuses both: the saved one must be removable here.
-          const project = hasProjects ? projectOf(field) : undefined;
-          const projectName = project === undefined ? "" : (draft[`OPEN_COMPLIANCE_HETZNER_PROJECT_${project}`] ?? "").trim() || formatNumber(project);
-          const removal = project !== undefined ? field.secret && isRemovableProject(savedFields, project) && (
-            <Actions>
-              <Button
-                label={t("connectors.removeProject", { name: projectName })}
-                variant="secondary"
-                isDisabled={save.isPending}
-                onClick={() => editProject(project, withoutProject(savedFields, projects, project))}
-              />
-            </Actions>
-          ) : isRemovable(field) && (
-            <Actions>
-              <Button
-                label={isRemoved ? t("connectors.keepTheSavedValue") : t("connectors.removeTheSavedValue")}
-                aria-label={isRemoved ? t("connectors.keepTheSavedValueOf", { name: label }) : t("connectors.removeTheSavedValueOf", { name: label })}
-                variant="secondary"
-                isDisabled={save.isPending}
-                onClick={() => setRemoved((before) => {
-                  const next = new Set(before);
-                  if (!next.delete(field.key)) next.add(field.key);
-                  return next;
-                })}
-              />
-            </Actions>
-          );
-          if (!isMultilineSecret(field)) {
-            const input = field.secret
-              ? <SecretField key={field.key} {...secret} />
-              : <TextInput key={field.key} {...shared} type="text" autoComplete="off" />;
-            return removal ? <TightStack key={field.key}>{input}{removal}</TightStack> : input;
-          }
-          return (
-            <TightStack key={field.key}>
-              <SecretField {...secret} isMultiline />
-              {removal}
-              <SecretFileButton
-                label={label}
-                isDisabled={shared.isDisabled}
-                onRead={shared.onChange}
-                onFailed={() => setError(t("connectors.fileCouldNotBeRead", { name: label }))}
-              />
-            </TightStack>
-          );
-        })}
+        {current.fields.filter((field) => !folded.includes(field)).map(renderField)}
+        {folded.length > 0 && (
+          <FoldedRows
+            label={t("connectors.githubEnterprise")}
+            isOpen={enterpriseOpen ?? folded.some((field) => field.source !== "unset")}
+            onOpenChange={setEnterpriseOpen}
+          >
+            <ContentStack>{folded.map(renderField)}</ContentStack>
+          </FoldedRows>
+        )}
         {nextProject !== undefined && (
           <Actions>
             <Button

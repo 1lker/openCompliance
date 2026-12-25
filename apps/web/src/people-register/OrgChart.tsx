@@ -12,7 +12,7 @@ import type { WorkspaceAccess } from "../api";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { TITLE_MAX } from "../shared/limits";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
-import { ContentStack, EmptyState, FilterBar, IndentedRow, ListRow, PageFailure, RecordPages, Rows } from "../ui/layout";
+import { ContentStack, EmptyState, FilterBar, IndentedRow, InlineRow, ListRow, PageFailure, RecordPages, Rows } from "../ui/layout";
 import { Person, personName } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { orgChartQuery } from "./orgChartData";
@@ -96,12 +96,12 @@ function GroupedChart({ access, route, onNavigate, onScopeError, switcher }: Cha
               manager ? (
                 <Person person={manager} markers={t("orgChart.reports", { count: size, value: inlineCount(size) })}
                   secondary={manager.email !== manager.displayName ? manager.email : null} />
-              ) : <Text as="span">{t("orgChart.noManager", { value: inlineCount(size) })}</Text>
+              ) : <InlineRow as="span"><Text as="span">{t("orgChart.noManager")}</Text><Text type="supporting" color="secondary" hasTabularNumbers>{inlineCount(size)}</Text></InlineRow>
             )}>
               <IndentedRow>
                 {Array.from(departments).map(([name, reports]) => (
                   <Collapsible key={name ?? ""} defaultIsOpen
-                    trigger={<Text as="span"><bdi>{name ?? t("orgChart.noDepartment")}</bdi> ({inlineCount(reports.length)})</Text>}>
+                    trigger={<InlineRow as="span"><Text as="span"><bdi>{name ?? t("orgChart.noDepartment")}</bdi></Text><Text type="supporting" color="secondary" hasTabularNumbers>{inlineCount(reports.length)}</Text></InlineRow>}>
                     <IndentedRow><Rows>
                       {reports.map((person) => (
                         <ListRow key={person.id} href={peopleHref({ page: person.page, peek: person.id })}
