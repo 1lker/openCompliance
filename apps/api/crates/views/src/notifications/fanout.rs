@@ -290,16 +290,21 @@ async fn asks(
     workspace: &str,
     member: &str,
     events: &[EventRow],
-) -> Result<Vec<Ask>, sqlx::Error> {
+) -> Result<Vec<Option<Ask>>, sqlx::Error> {
     let due = my_work::sources::assigned_due_days(connection, workspace, member).await?;
     Ok(events
         .iter()
         .take(BATCH_ITEMS_LISTED)
-        .map(|event| Ask {
-            due_on: due
+        .map(|event| {
+            let due_on = due
                 .get(&(event.target_kind.clone(), event.target_id.clone()))
-                .copied(),
-            of: event.target_kind.clone(),
+                .copied();
+            let still_theirs = due_on.is_some()
+                || !my_work::sources::ALWAYS_DATED.contains(&event.target_kind.as_str());
+            still_theirs.then(|| Ask {
+                of: event.target_kind.clone(),
+                due_on,
+            })
         })
         .collect())
 }

@@ -40,7 +40,7 @@
     },
     "asks": {
       "evidence_request": "Upload the evidence",
-      "remediation_task": "Fix it and record the fix",
+      "remediation_task": "Fix the problem",
       "audit_request": "Prepare the answer for the auditor",
       "external_finding": "Test it and record your report",
       "training": "Complete the training",
@@ -171,7 +171,7 @@
     },
     "asks": {
       "evidence_request": "Kanıtı yükleyin",
-      "remediation_task": "Sorunu giderin ve düzeltmeyi kaydedin",
+      "remediation_task": "Sorunu giderin",
       "audit_request": "Denetçiye verilecek yanıtı hazırlayın",
       "external_finding": "Test edin ve raporunuzu kaydedin",
       "training": "Eğitimi tamamlayın",
@@ -302,7 +302,7 @@
     },
     "asks": {
       "evidence_request": "Laden Sie den Nachweis hoch",
-      "remediation_task": "Beheben Sie das Problem und erfassen Sie die Korrektur",
+      "remediation_task": "Beheben Sie das Problem",
       "audit_request": "Bereiten Sie die Antwort für den Prüfer vor",
       "external_finding": "Testen Sie und erfassen Sie Ihren Bericht",
       "training": "Schließen Sie die Schulung ab",
@@ -433,7 +433,7 @@
     },
     "asks": {
       "evidence_request": "Importez la preuve",
-      "remediation_task": "Corrigez le problème et enregistrez la correction",
+      "remediation_task": "Corrigez le problème",
       "audit_request": "Préparez la réponse pour l’auditeur",
       "external_finding": "Testez et enregistrez votre rapport",
       "training": "Terminez la formation",
@@ -564,7 +564,7 @@
     },
     "asks": {
       "evidence_request": "Suba la evidencia",
-      "remediation_task": "Corrija el problema y registre la corrección",
+      "remediation_task": "Corrija el problema",
       "audit_request": "Prepare la respuesta para el auditor",
       "external_finding": "Haga la prueba y registre su informe",
       "training": "Complete la formación",
@@ -695,7 +695,7 @@
     },
     "asks": {
       "evidence_request": "Caricare le evidenze",
-      "remediation_task": "Risolvere il problema e registrare la correzione",
+      "remediation_task": "Risolvere il problema",
       "audit_request": "Preparare la risposta per l’auditor",
       "external_finding": "Eseguire il test e registrare il rapporto",
       "training": "Completare la formazione",
@@ -706,9 +706,9 @@
       "management_review_action": "Attuare questa decisione del riesame della direzione",
       "vulnerability": "Valutare la vulnerabilità e registrare la correzione",
       "incident": "Guidare la risposta",
-      "control": "Sei responsabile di questo controllo e delle sue evidenze",
-      "risk": "Sei responsabile di questo rischio e dei suoi riesami",
-      "vendor": "Sei responsabile di questo fornitore e dei suoi riesami"
+      "control": "È responsabile di questo controllo e delle sue evidenze",
+      "risk": "È responsabile di questo rischio e dei suoi riesami",
+      "vendor": "È responsabile di questo fornitore e dei suoi riesami"
     },
     "collectionSubject": "raccolta pianificata incompleta {{count}} volte di seguito",
     "collection": "La raccolta GitHub pianificata è risultata incompleta {{count}} volte di seguito, l’ultima il {{date}}.",
@@ -826,7 +826,7 @@
     },
     "asks": {
       "evidence_request": "Envie a evidência",
-      "remediation_task": "Corrija o problema e registre a correção",
+      "remediation_task": "Corrija o problema",
       "audit_request": "Prepare a resposta para o auditor",
       "external_finding": "Faça o teste e registre seu relatório",
       "training": "Conclua o treinamento",
@@ -957,7 +957,7 @@
     },
     "asks": {
       "evidence_request": "Upload het bewijs",
-      "remediation_task": "Los het probleem op en leg de oplossing vast",
+      "remediation_task": "Los het probleem op",
       "audit_request": "Bereid het antwoord voor de auditor voor",
       "external_finding": "Test het en leg je rapport vast",
       "training": "Rond de training af",
@@ -1088,7 +1088,7 @@
     },
     "asks": {
       "evidence_request": "証拠をアップロードしてください",
-      "remediation_task": "問題を修正し、修正を記録してください",
+      "remediation_task": "問題を修正してください",
       "audit_request": "監査人への回答を準備してください",
       "external_finding": "テストを行い、報告を記録してください",
       "training": "研修を修了してください",

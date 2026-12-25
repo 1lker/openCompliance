@@ -186,6 +186,16 @@ fn owned_or_stuck(column: &str) -> String {
 const OWN_REMEDIATIONS: &str = "SELECT id::text AS id,due_on FROM remediation_tasks
      WHERE workspace_id=$1 AND owner_member_id=$2 AND verified_at IS NULL";
 
+/// The kinds `assigned_due_days` reads whose records always have a due date: one it leaves out is no longer the
+/// member's open work.
+pub(crate) const ALWAYS_DATED: [&str; 5] = [
+    "evidence_request",
+    "ad_hoc_task",
+    "risk_treatment_item",
+    "nonconformity",
+    "management_review_action",
+];
+
 /// The last day of each dated piece of work that is assigned to the member, by the kind and the ID a
 /// notice about the assignment names.
 pub(crate) async fn assigned_due_days(

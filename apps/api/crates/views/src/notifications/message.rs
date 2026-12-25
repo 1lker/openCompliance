@@ -400,9 +400,9 @@ pub enum Message {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         items_said: Vec<Said>,
         /// What each assignment asks of the reader: one for the record the headline names, or one for each
-        /// item. The email says it.
+        /// item, and none for work that is no longer theirs. The email says it.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        asks: Vec<Ask>,
+        asks: Vec<Option<Ask>>,
         /// Failed checks by test, for the email. Not known for an event stored before this was kept.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         failures: Vec<Failures>,
@@ -556,7 +556,7 @@ impl Message {
     }
 
     /// Adds what the assignments it names ask of the reader.
-    pub(super) fn ask(&mut self, of_reader: Vec<Ask>) {
+    pub(super) fn ask(&mut self, of_reader: Vec<Option<Ask>>) {
         if let Self::Update { asks, .. } = self {
             *asks = of_reader;
         }
@@ -986,7 +986,7 @@ impl Message {
                 );
                 body.push_str(&format!("{told}\n"));
                 let today = Utc::now().date_naive();
-                let ask = |index: usize| asks.get(index)?.text(words, today);
+                let ask = |index: usize| asks.get(index)?.as_ref()?.text(words, today);
                 if items.is_empty()
                     && let Some(ask) = ask(0)
                 {
@@ -1205,7 +1205,7 @@ impl Message {
                 ..
             } => {
                 let today = Utc::now().date_naive();
-                let ask = |index: usize| asks.get(index)?.text(words, today);
+                let ask = |index: usize| asks.get(index)?.as_ref()?.text(words, today);
                 let consequence = match told {
                     Some(told) => (told != headline).then_some(told),
                     None => consequence(*kind).map(|sentence| words.sentence(sentence)),
