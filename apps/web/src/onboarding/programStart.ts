@@ -179,12 +179,12 @@ function vendorFields(access: WorkspaceAccess, vendor: CatalogVendor): VendorFie
 type PolicyText = Pick<PolicyDraft, "title" | "content">;
 const sameText = (a: PolicyText, b: PolicyText) => a.title === b.title && a.content === b.content;
 
-/** Writes the corrected text into a draft of an earlier try, unless somebody has worked on it since. */
+/** Writes the corrected text into a draft of an earlier try, unless somebody has worked on it since: changed its text or added a second language. */
 async function rewriteDraft(
   access: WorkspaceAccess, policyId: string, draft: PolicyDraft, sent: PolicyDraft[], requestIdFor: (content: string) => string,
 ): Promise<void> {
   const { currentRevision: base } = await readPolicy(access, policyId, withRequestTimeout());
-  if (base.revision !== 1 || stateOfRevision(base) !== "draft" || sameText(base, draft) || !sent.some((text) => sameText(base, text))) return;
+  if (base.revision !== 1 || base.secondText || stateOfRevision(base) !== "draft" || sameText(base, draft) || !sent.some((text) => sameText(base, text))) return;
   sent.push(draft);
   const write = { kind: "edit_draft", base, draft } as const;
   await writePolicy(access, write, requestIdFor(JSON.stringify([policyId, base.draftEdits, draft])), withRequestTimeout());
