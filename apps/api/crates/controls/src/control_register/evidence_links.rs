@@ -60,7 +60,8 @@ const LINK_SELECT: &str = concat!(
 ///   the place of a failure only once that failure is proven fixed (`connector_check_fixed_by`);
 /// - a later insufficient result takes the place of an insufficient one, and of a failure proven fixed
 ///   unless a newer failure stands;
-/// - one that was not applicable takes the place of none: the latest pass before it still speaks.
+/// - one that was not applicable tested nothing and takes the place of none: the latest failure or
+///   pass before it still speaks.
 ///
 /// A failure proven fixed never speaks again. When no later result counts, for example because the
 /// pass is too old or its source is disconnected, the link counts as insufficient evidence.
@@ -96,8 +97,7 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
              LEFT JOIN LATERAL ({newest}) newest ON {link}.result IN ('failed', 'insufficient_evidence')
              LEFT JOIN LATERAL ({answer}) answer ON {link}.result <> 'not_applicable'
              LEFT JOIN LATERAL (
-                 SELECT latest.* FROM ({pass}) latest
-                 WHERE {link}.result = 'failed' OR answer.status = 'not_applicable'
+                 SELECT latest.* FROM ({pass}) latest WHERE {link}.result = 'failed'
              ) pass ON TRUE
              -- What proves a linked failure fixed: for a result a script reported, any later pass.
              LEFT JOIN LATERAL (
@@ -118,14 +118,10 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
                             AND (answer.status = 'failed' AND {answer_counts}) IS NOT TRUE))
                  UNION ALL
                  SELECT 2, answer.check_id, answer.status, answer.checked_at
-                 WHERE answer.status IN ('passed', 'failed') AND {answer_counts}
+                 WHERE answer.check_id IS NOT NULL AND {answer_counts}
                    AND ({link}.result <> 'failed' OR answer.status = 'failed' OR fixed.check_id IS NOT NULL)
                  UNION ALL
-                 SELECT 3, pass.check_id, pass.status, pass.checked_at
-                 WHERE answer.status = 'not_applicable' AND pass.check_id IS NOT NULL AND {pass_counts}
-                   AND ({link}.result <> 'failed' OR fixed.check_id IS NOT NULL)
-                 UNION ALL
-                 SELECT 4, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
+                 SELECT 3, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
                         COALESCE(pass.checked_at, fixed.checked_at)
                  WHERE fixed.check_id IS NOT NULL
                  ORDER BY 1 LIMIT 1
@@ -135,7 +131,6 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
         answer = later(LaterResults::Answers),
         pass = later(LaterResults::Passes),
         answer_counts = later_result_counts(&workspace, "answer", before),
-        pass_counts = later_result_counts(&workspace, "pass", before),
     )
 }
 

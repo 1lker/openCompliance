@@ -773,6 +773,14 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             1,
             [Some(1), Some(0), Some(0), Some(0)],
         ),
+        // A run with nothing left to test does not end the failure.
+        (
+            "not_applicable",
+            1,
+            "check_failed",
+            1,
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
         (
             "passed",
             0,
@@ -858,6 +866,12 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         ("emptied", "not_applicable", 1, [0, 0, 1]),
         ("unread-again", "insufficient_evidence", 0, [0, 1, 0]),
         ("emptied-again", "not_applicable", 0, [0, 0, 1]),
+        // A run with nothing left to test hides no failure since, and nor does an insufficient one.
+        ("failed-since", "failed", 0, [1, 0, 0]),
+        ("emptied-since", "not_applicable", 0, [1, 0, 0]),
+        ("unread-since", "insufficient_evidence", 0, [1, 0, 0]),
+        ("fixed-since", "passed", 0, [0, 0, 1]),
+        ("emptied-last", "not_applicable", 0, [0, 0, 1]),
     ] {
         f.next_run_on("pinned", run, status, days_ago).await;
         counted(run, counts).await;
@@ -880,7 +894,7 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     execute("DELETE FROM connector_inventory WHERE workspace_id=$1").await;
     execute(
         "UPDATE checks SET checked_at=checked_at-interval '9 days'
-         WHERE workspace_id=$1 AND id NOT IN ('unread-again','emptied-again')",
+         WHERE workspace_id=$1 AND id NOT IN ('unread-again','emptied-again','emptied-since','unread-since','emptied-last')",
     )
     .await;
     counted("expired", [0, 1, 0]).await;

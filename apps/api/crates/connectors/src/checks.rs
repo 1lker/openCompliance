@@ -336,7 +336,8 @@ pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> Stri
 pub enum LaterResults {
     /// Every result.
     Any,
-    /// Those that give an answer: an insufficient one gives none.
+    /// Those that passed or failed: an insufficient one gives no answer, and one that was not
+    /// applicable tested nothing.
     Answers,
     /// Those that passed.
     Passes,
@@ -347,7 +348,7 @@ impl LaterResults {
     fn predicate(self, status: &str) -> String {
         match self {
             Self::Any => "TRUE".to_owned(),
-            Self::Answers => format!("{status} <> 'insufficient_evidence'"),
+            Self::Answers => format!("{status} IN ('passed', 'failed')"),
             Self::Passes => format!("{status} = 'passed'"),
         }
     }
@@ -471,8 +472,8 @@ pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -
 /// SQL: a query of at most one row, the `check_id` and `checked_at` of the failure that replaced the
 /// check `check` of `workspace` recorded at `checked_at` (all expressions): the latest
 /// [`later_result`] that gives an answer, when that answer is a failure that counts
-/// ([`later_result_counts`]). An insufficient result gives none, so it never brings back a pass that
-/// a failure replaced.
+/// ([`later_result_counts`]). An insufficient result gives none and neither does one that was not
+/// applicable, so they never bring back a pass that a failure replaced.
 pub fn standing_failure(
     workspace: &str,
     check: &str,
