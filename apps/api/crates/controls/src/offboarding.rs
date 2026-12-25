@@ -1075,7 +1075,9 @@ struct HitRow {
 }
 
 /// What the connectors' runs on or after each end date say, per rule, target and leaver key, apart
-/// for runs that read everything and runs that did not. A removal counts only when no later run finds the account active. Match historical observations without rewriting the content-addressed checks.
+/// for runs that read everything and runs that did not. A removal counts only when no later run
+/// finds the account active. Matches historical observations without rewriting the
+/// content-addressed checks.
 async fn hits(
     connection: &mut PgConnection,
     workspace: &str,
@@ -1417,8 +1419,9 @@ struct Timing {
 }
 
 /// Leaves out a connected system whose test first ran after the record was finished and whose
-/// very first run already found the account closed, as did every later run that names the person: the removal reads as late only because the
-/// test came later. Whatever is not proven that way stays on the record.
+/// very first run already found the account closed, as did every later run that names the person:
+/// the removal reads as late only because the test came later. Whatever is not proven that way
+/// stays on the record.
 fn without_later_tests(items: Vec<(OffboardingItem, Timing)>) -> Vec<OffboardingItem> {
     let keep: Vec<bool> = items
         .iter()
