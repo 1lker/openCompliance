@@ -2,7 +2,7 @@ import { attribute, descendants, readParts, relationshipId, relationships, Unrea
 
 /**
  * What a Word file holds that its draft does not, or not as the file shows it. The server turns the file into Markdown
- * and says nothing about the rest, so the file is looked through here. Keep it in step with what
+ * and says of the rest only how many pictures it left out, so the file is looked through here. Keep it in step with what
  * `policies/import/docx.rs` leaves out.
  */
 export type WordLoss =
@@ -11,7 +11,7 @@ export type WordLoss =
 
 /** Content the draft leaves out with everything in it, and which the file does not show as its text either. */
 const REMOVED = new Set(["del", "moveFrom", "pPrChange", "rPrChange"]);
-/** Drawn or embedded content, of which the draft holds nothing. */
+/** Drawn or embedded content. Of these the draft holds single pictures only. */
 const DRAWN = new Set(["drawing", "pict", "object"]);
 const PICTURE = new Set(["blip", "imagedata", "chart", "relIds", "OLEObject"]);
 /** Another file whose text Word shows in this one. */
@@ -64,12 +64,19 @@ function definitions(styles: Document | null, numbering: Document | null): Defin
   return { propertiesOf, defaultStyle: standard ? attribute(standard, "styleId") : null, styledLists };
 }
 
+/** A drawing that holds one picture. The server keeps it or counts it. */
+function isSinglePicture(drawing: Element): boolean {
+  return drawing.localName === "drawing" && !drawing.closest("*|AlternateContent")
+    && descendants(drawing, "graphicData").some((data) => /\/picture$/u.test(attribute(data, "uri") ?? ""));
+}
+
 function lookThrough(node: Element, known: Definitions, found: Set<WordLoss>): void {
   for (const part of Array.from(node.children)) {
     const name = part.localName;
     if (["ins", "del", "moveFrom", "moveTo"].includes(name)) found.add("tracked");
     if (REMOVED.has(name)) continue;
     if (DRAWN.has(name)) {
+      if (isSinglePicture(part)) continue;
       const boxes = descendants(part, "txbxContent").filter(hasLetters);
       if (boxes.length > 0) found.add("text_boxes");
       // A drawn rule across the page says nothing.

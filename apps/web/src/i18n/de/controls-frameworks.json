@@ -2077,7 +2077,7 @@
   "exportTestResults": "Automatisierte Testergebnisse",
   "exportLeftOut": "Ausgelassen",
   "exportLeftOutDetail": "{{amount}}. Das ZIP nennt sie.",
-  "exportLeftOutWhy": "Gelöscht, nicht in Kraft oder für Sie nicht zugänglich.",
+  "exportLeftOutWhy": "Gelöscht, nicht in Kraft, für Sie nicht zugänglich oder zu groß.",
   "exportNothingYet": "Es gibt noch keine Nachweise zum Exportieren.",
   "exportNothingInPeriod": "Für diese Tage gibt es keine Nachweise.",
   "exportDownloadZip": "ZIP herunterladen",

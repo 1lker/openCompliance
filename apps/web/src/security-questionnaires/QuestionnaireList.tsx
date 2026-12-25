@@ -16,6 +16,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import AnswerImportDrawer from "./AnswerImportDrawer";
 import AnswerLibrary, { AnswerLibrarySearch } from "./AnswerLibrary";
 import LibraryAnswerDrawer from "./LibraryAnswerDrawer";
 import { TRUST_CENTER_ACTOR } from "../trust-center/privacyActor";
@@ -43,7 +44,7 @@ function tabOf(id: string): QuestionnaireTab {
 /**
  * DESIGN.md pattern 1 (register list): inbound security questionnaires as one-column list rows (title, requester ·
  * progress, the due or completed date, the state at the end), Open, Completed and Answer library tabs synced to
- * the URL, and Upload questionnaire (or Add answer on the library) as the page's one primary action.
+ * the URL, and Upload questionnaire (or Add answer on the library, beside Import answers) as the page's one primary action.
  */
 export default function QuestionnaireList({
   access,
@@ -60,6 +61,7 @@ export default function QuestionnaireList({
   const queryClient = useQueryClient();
   const [uploading, setUploading] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const library = route.status === "library";
   const status = route.status === "completed" ? "completed" : "open";
   const toPage = useCallback((page: number) => {
@@ -75,6 +77,7 @@ export default function QuestionnaireList({
       primaryAction={library
         ? <Button data-create-action="true" label={t("questionnaires.addAnswer")} variant="primary" onClick={() => setAdding(true)} />
         : <Button label={t("questionnaires.uploadQuestionnaire")} variant="primary" onClick={() => setUploading(true)} />}
+      secondaryActions={library && <Button label={t("questionnaires.import.open")} variant="secondary" onClick={() => setImporting(true)} />}
       toolbar={(
         <ViewTabs
           level="secondary"
@@ -101,6 +104,14 @@ export default function QuestionnaireList({
                 setUploading(false);
                 open(detail.questionnaire.id);
               }}
+            />
+          </OverlayPresence>
+          <OverlayPresence value={importing}>
+            <AnswerImportDrawer
+              access={access}
+              onClose={() => setImporting(false)}
+              onAuthFailure={onAccessChange}
+              onChanged={() => refreshAnswers(queryClient, access)}
             />
           </OverlayPresence>
           <OverlayPresence value={adding}>

@@ -2132,7 +2132,7 @@
   "exportTestResults": "Résultats des tests automatisés",
   "exportLeftOut": "Non inclus",
   "exportLeftOutDetail": "{{amount}}. Le ZIP indique lesquels.",
-  "exportLeftOutWhy": "Supprimés, pas en vigueur ou non accessibles pour vous.",
+  "exportLeftOutWhy": "Supprimés, pas en vigueur, non accessibles pour vous ou trop volumineux.",
   "exportNothingYet": "Il n’y a pas encore de preuves à exporter.",
   "exportNothingInPeriod": "Il n’y a aucune preuve pour ces jours.",
   "exportDownloadZip": "Télécharger le ZIP",

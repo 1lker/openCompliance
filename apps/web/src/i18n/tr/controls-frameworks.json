@@ -2077,7 +2077,7 @@
   "exportTestResults": "Otomatik test sonuçları",
   "exportLeftOut": "Dışarıda kalan",
   "exportLeftOutDetail": "{{amount}}. Hangileri olduğu ZIP'te yazar.",
-  "exportLeftOutWhy": "Silinmiş, yürürlükte olmayan ya da size açık olmayan.",
+  "exportLeftOutWhy": "Silinmiş, yürürlükte olmayan, size açık olmayan ya da çok büyük.",
   "exportNothingYet": "Dışa aktarılacak kanıt henüz yok.",
   "exportNothingInPeriod": "Bu günlere ait kanıt yok.",
   "exportDownloadZip": "ZIP indir",

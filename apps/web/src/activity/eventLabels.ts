@@ -15,7 +15,7 @@ import { accessReviewsHref } from "../access-reviews/route";
 import type { ControlReviewOutcome } from "../control-reviews/transport";
 import { memberRoleLabel } from "../members/transport";
 import { peopleHref } from "../people-register/route";
-import { workspaceHref } from "../routes/paths";
+import { assetRecordHref, workspaceHref } from "../routes/paths";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
@@ -1152,6 +1152,12 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     const { id, displayName: name } = event.programRecord;
     if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
       named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });
+    } else if (event.kind.startsWith("asset_")) {
+      named.push({
+        label: translate("asset"),
+        value: name ?? `#${id}`,
+        link: name === null ? null : { href: assetRecordHref(id) },
+      });
     } else {
       named.push(personTarget(id, name));
     }

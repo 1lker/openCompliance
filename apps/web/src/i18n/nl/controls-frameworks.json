@@ -2077,7 +2077,7 @@
   "exportTestResults": "Resultaten van geautomatiseerde tests",
   "exportLeftOut": "Weggelaten",
   "exportLeftOutDetail": "{{amount}}. De ZIP vermeldt welke.",
-  "exportLeftOutWhy": "Verwijderd, niet van kracht of niet toegankelijk voor jou.",
+  "exportLeftOutWhy": "Verwijderd, niet van kracht, niet toegankelijk voor jou of te groot.",
   "exportNothingYet": "Er is nog geen bewijs om te exporteren.",
   "exportNothingInPeriod": "Er is geen bewijs voor deze dagen.",
   "exportDownloadZip": "ZIP downloaden",

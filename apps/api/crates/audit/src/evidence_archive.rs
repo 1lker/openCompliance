@@ -95,8 +95,8 @@ pub struct EvidenceArchiveSummary {
     records: usize,
     /// Automated test results; the archive lists them.
     tests: usize,
-    /// Files, policies and the statement the archive names as left out: deleted, without a version in
-    /// force or not open to this member.
+    /// Files, policies, pictures of policies and the statement the archive names as left out: deleted,
+    /// without a version in force, not open to this member or too large.
     left_out: usize,
 }
 
@@ -232,6 +232,7 @@ async fn summary(
     archive(
         written_at,
         &generated,
+        &found.policy_pictures,
         found.documents().into_values().collect(),
     )?;
     Ok(Json(EvidenceArchiveSummary {
@@ -347,7 +348,12 @@ async fn download(
         evidence_documents::record_download(&mut tx, member, *document_id, *version).await?;
     }
     let (written_at, generated) = generate(&mut tx, member, subject, window, &found).await?;
-    let archive = archive(written_at, &generated, documents.into_values().collect())?;
+    let archive = archive(
+        written_at,
+        &generated,
+        &found.policy_pictures,
+        documents.into_values().collect(),
+    )?;
     record(&mut tx, member, subject).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let length = HeaderValue::from(archive.length);
@@ -392,10 +398,12 @@ async fn generate(
 fn archive(
     written_at: DateTime<Utc>,
     generated: &[PackageArtifact],
+    pictures: &[PackageArtifact],
     documents: Vec<PackageDocument>,
 ) -> Result<Archive, AppError> {
     let generated: Vec<(&str, &[u8])> = generated
         .iter()
+        .chain(pictures)
         .map(|file| (file.path.as_str(), file.bytes.as_slice()))
         .collect();
     Archive::new(written_at, &generated, documents).map_err(|error| match error {

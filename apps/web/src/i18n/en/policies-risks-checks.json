@@ -377,7 +377,9 @@
     "lettersMayBeWrong": "Some letters may be wrong",
     "textMayBeStruck": "Some text may be struck out",
     "orderMayBeWrong": "Some text may be out of order",
-    "picturesLeftOut": "Pictures or embedded files were left out",
+    "picturesLeftOut": "Some pictures or embedded files were left out",
+    "pictureWithoutDescription": "Picture without a description",
+    "pictureNotShown": "Picture could not be shown: {{description}}",
     "textBoxesLeftOut": "Text boxes were left out",
     "footnotesLeftOut": "Footnotes or endnotes were left out",
     "headersLeftOut": "Headers or footers were left out",
@@ -904,7 +906,10 @@
       "waiting": "Not on the page now: revision {{value}} waits to be published",
       "approveWaiting": "The Trust Center does not show this policy now. This revision also waits until someone publishes it.",
       "batchWaiting": "Not on the Trust Center until someone publishes the revision in force: {{titles}}.",
-      "name": "Trust Center"
+      "name": "Trust Center",
+      "hidden": "Published, but the Trust Center is hidden",
+      "approveHidden": "The Trust Center is hidden now. Visitors see this text once it is in force and the Trust Center is visible.",
+      "batchHidden": "Becomes public once the Trust Center is visible: {{titles}}."
     }
   },
   "ack": {

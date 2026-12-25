@@ -377,7 +377,9 @@
     "lettersMayBeWrong": "Algunas letras pueden ser incorrectas",
     "textMayBeStruck": "Puede haber texto tachado",
     "orderMayBeWrong": "El orden del texto puede ser incorrecto",
-    "picturesLeftOut": "No se importaron imágenes o archivos incrustados",
+    "picturesLeftOut": "No se importaron algunas imágenes o archivos incrustados",
+    "pictureWithoutDescription": "Imagen sin descripción",
+    "pictureNotShown": "No se pudo mostrar la imagen: {{description}}",
     "textBoxesLeftOut": "No se importaron cuadros de texto",
     "footnotesLeftOut": "No se importaron notas al pie o al final",
     "headersLeftOut": "No se importaron encabezados o pies de página",
@@ -944,7 +946,10 @@
       "waiting": "Ahora no está en la página: la revisión {{value}} espera a que se publique",
       "approveWaiting": "El Centro de confianza no muestra ahora esta política. Esta revisión también esperará hasta que alguien la publique.",
       "batchWaiting": "No aparece en el Centro de confianza hasta que alguien publique la revisión en vigor: {{titles}}.",
-      "name": "Centro de confianza"
+      "name": "Centro de confianza",
+      "hidden": "Publicada, pero el Centro de confianza está oculto",
+      "approveHidden": "El Centro de confianza está oculto ahora. Los visitantes verán este texto cuando esté en vigor y el Centro de confianza sea visible.",
+      "batchHidden": "Será público cuando el Centro de confianza sea visible: {{titles}}."
     }
   },
   "ack": {

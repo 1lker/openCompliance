@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { formatCount } from "../ui/format";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -195,6 +196,9 @@ export default function BulkAssignOwnerDialog({
         isDisabled={busy}
         status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
       />
+      {items.some((item) => item.kind === "remediation_task") && (
+        <Text color="secondary">{t("myWork.ownerSeesFinding")}</Text>
+      )}
       {hasEvidenceRequest && (
         <TextArea
           label={t("myWork.reason")}

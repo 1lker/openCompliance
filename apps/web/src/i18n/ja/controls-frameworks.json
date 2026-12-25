@@ -2077,7 +2077,7 @@
   "exportTestResults": "自動テストの結果",
   "exportLeftOut": "含まれないもの",
   "exportLeftOutDetail": "{{amount}}件。詳細はZIPに記載されます。",
-  "exportLeftOutWhy": "削除済み、有効な版なし、または閲覧権限なし。",
+  "exportLeftOutWhy": "削除済み、有効な版なし、閲覧権限なし、またはサイズ超過。",
   "exportNothingYet": "エクスポートする証拠はまだありません。",
   "exportNothingInPeriod": "この期間の証拠はありません。",
   "exportDownloadZip": "ZIPをダウンロード",

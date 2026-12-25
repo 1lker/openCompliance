@@ -20,7 +20,7 @@ use crate::{
     access::Member,
     attachment::CSV_BOM,
     audit_engagement::{
-        handoff::{MAX_DOWNLOAD_BYTES, render_policy_markdown},
+        handoff::{MAX_DOWNLOAD_BYTES, MAX_PICTURE_BYTES},
         period::EvidenceWindow,
     },
     check_review_store,
@@ -81,8 +81,8 @@ pub(super) async fn generate(
     files.push("controls.csv".to_owned(), controls(found)?)?;
     files.push("evidence.csv".to_owned(), evidence(found, facts)?)?;
     files.push("tests.csv".to_owned(), tests(found, facts)?)?;
-    for policy in &found.policies {
-        files.push(policy_file(policy), render_policy_markdown(policy))?;
+    for document in &found.policy_documents {
+        files.push(document.path.clone(), document.bytes.clone())?;
     }
     if let Some(statement) = &found.statement {
         let approved = read_approved_export(tx, &member.workspace_id, statement.id).await?;
@@ -164,7 +164,7 @@ tests.csv      {} automated test results: {tests}.
                Resources left out were not tested because a member decided so
 documents/     {} stored files, each version once
 checks/        {} check results attached to a control, with the facts they were read from
-policies/      {} policy revisions in force
+policies/      {} policy revisions in force, each with the pictures its text shows
 statements/    {} approved Statement of Applicability
 ",
         one_line(facts.subject.title()),
@@ -326,6 +326,16 @@ fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String 
     notes.join(". ")
 }
 
+/// Which pictures of a policy did not fit, as its text names them.
+fn pictures_note(pictures: &[String]) -> String {
+    format!(
+        "Not included: {} of its pictures, because one archive holds at most {} MiB of policy pictures: {}",
+        pictures.len(),
+        MAX_PICTURE_BYTES / (1024 * 1024),
+        pictures.join("; ")
+    )
+}
+
 /// One line of `evidence.csv`; the cells that do not apply stay empty.
 #[derive(Default)]
 struct Row<'a> {
@@ -409,13 +419,20 @@ fn evidence(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
             })?;
         }
         for policy in found.policies_of(control.id) {
+            let file = policy_file(policy);
+            let note = found
+                .pictures_left_out
+                .get(&file)
+                .map(|pictures| pictures_note(pictures))
+                .unwrap_or_default();
             write(&Row {
                 kind: "Policy",
                 title: &policy.title,
                 dated: policy.effective_from.to_string(),
                 reference: format!("Revision {}", policy.revision),
-                file: policy_file(policy),
+                file,
                 digest: &policy.revision_digest,
+                note: &note,
                 ..Row::default()
             })?;
         }

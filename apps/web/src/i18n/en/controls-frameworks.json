@@ -2077,7 +2077,7 @@
   "exportTestResults": "Automated test results",
   "exportLeftOut": "Left out",
   "exportLeftOutDetail": "{{amount}}. The ZIP says which.",
-  "exportLeftOutWhy": "Deleted, not in force or not open to you.",
+  "exportLeftOutWhy": "Deleted, not in force, not open to you or too large.",
   "exportNothingYet": "There is no evidence to export yet.",
   "exportNothingInPeriod": "There is no evidence for these days.",
   "exportDownloadZip": "Download ZIP",

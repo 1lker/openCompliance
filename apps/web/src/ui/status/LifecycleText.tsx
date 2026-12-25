@@ -41,7 +41,7 @@ export const LIFECYCLES = {
   governance: {
     get active() { return on(recordText("registers.active")); },
     get retired() { return plain(recordText("registers.retired")); },
-    get not_applicable() { return plain(recordText("registers.not_applicable")); },
+    get not_applicable() { return plain(recordText("registers.not_applicable"), "oc:notApplicable"); },
     get planned() { return plain(recordText("registers.planned")); },
     get in_development() { return progress(recordText("registers.in_development")); },
     get in_use() { return on(recordText("registers.in_use")); },
@@ -89,7 +89,7 @@ export const LIFECYCLES = {
     get pending() { return progress(recordText("ack.pending")); },
     get acknowledged() { return done(recordText("ack.acknowledged")); },
     get excluded() { return plain(recordText("ack.excluded")); },
-    get not_required() { return plain(recordText("ack.notRequired")); },
+    get not_required() { return plain(recordText("ack.notRequired"), "oc:notApplicable"); },
   },
   required_policy: {
     get missing() { return attention(recordText("status.missing")); },
@@ -154,7 +154,7 @@ export const LIFECYCLES = {
   control_review: {
     get confirmed_unchanged() { return done(translate("confirmedUnchanged")); },
     get changed() { return plain(translate("changed")); },
-    get not_applicable() { return plain(translate("notApplicableAnyMore")); },
+    get not_applicable() { return plain(translate("notApplicableAnyMore"), "oc:notApplicable"); },
     get needs_work() { return attention(translate("needsWork")); },
   },
   register_approval: {
@@ -223,6 +223,7 @@ export const LIFECYCLES = {
   trust_center_policy: {
     get not_public() { return plain(commonText("lifecycle.trust_center_policy.not_public")); },
     get public() { return on(commonText("lifecycle.trust_center_policy.public")); },
+    get page_hidden() { return plain(commonText("lifecycle.trust_center_policy.page_hidden")); },
     get waiting_for_revision() { return attention(commonText("lifecycle.trust_center_policy.waiting_for_revision")); },
     get not_in_force() { return plain(commonText("lifecycle.trust_center_policy.not_in_force")); },
   },
@@ -754,12 +755,12 @@ export const LIFECYCLES = {
   },
   new_hire_step: {
     get on_time() { return done(commonText("lifecycle.new_hire_step.on_time")); },
-    get late() { return plain(commonText("lifecycle.new_hire_step.late")); },
+    get late() { return plain(commonText("lifecycle.new_hire_step.late"), "clock"); },
     get done() { return done(commonText("lifecycle.new_hire_step.done")); },
     get open() { return progress(commonText("lifecycle.new_hire_step.open")); },
     get overdue() { return failure(commonText("lifecycle.new_hire_step.overdue")); },
     get left_open() { return plain(commonText("lifecycle.new_hire_step.left_open")); },
-    get not_required() { return plain(commonText("lifecycle.new_hire_step.not_required")); },
+    get not_required() { return plain(commonText("lifecycle.new_hire_step.not_required"), "oc:notApplicable"); },
   },
   training: {
     get complete() { return done(commonText("lifecycle.training.complete")); },

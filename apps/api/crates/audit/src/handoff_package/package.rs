@@ -46,6 +46,19 @@ pub fn policy_path(policy_id: &str, revision: i32) -> String {
     format!("{POLICIES_FOLDER}/{policy_id}/r{revision}/policy.md")
 }
 
+/// The package path of a picture of a pinned policy, named by its digest.
+pub fn policy_picture_path(policy_id: &str, revision: i32, name: &str) -> String {
+    format!(
+        "{POLICIES_FOLDER}/{policy_id}/r{revision}/{}",
+        policy_picture_link(name)
+    )
+}
+
+/// How the policy document beside it names that picture.
+pub fn policy_picture_link(name: &str) -> String {
+    format!("pictures/{name}")
+}
+
 /// The package path of a pinned control revision JSON record.
 pub fn control_path(control_id: &str, revision: i32) -> String {
     format!("{CONTROLS_FOLDER}/{control_id}/r{revision}/control.json")

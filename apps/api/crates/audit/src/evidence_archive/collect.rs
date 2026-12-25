@@ -12,6 +12,7 @@ use crate::{
     AppError,
     access::Member,
     audit_engagement::{
+        handoff::{MAX_PICTURE_BYTES, policy_files},
         period::EvidenceWindow,
         policies::{self, SelectedPolicy},
     },
@@ -30,7 +31,7 @@ use crate::{
     custom_tests::RULE_ID_PREFIX,
     errors::{database_unavailable, invalid},
     evidence_documents::readable_sql,
-    handoff_package::package::{PackageDocument, document_path, policy_path},
+    handoff_package::package::{PackageArtifact, PackageDocument, document_path, policy_path},
     people::person_json,
     route_guard::{READ_ISMS_APPROVALS, READ_POLICIES},
 };
@@ -307,6 +308,11 @@ pub(super) struct Collected {
     pub(super) deleted_tests: Vec<DeletedResults>,
     /// The linked policies' revisions in force, once each; empty when the member may not open them.
     pub(super) policies: Vec<SelectedPolicy>,
+    /// The texts of those policies, and the pictures they show.
+    pub(super) policy_documents: Vec<PackageArtifact>,
+    pub(super) policy_pictures: Vec<PackageArtifact>,
+    /// The pictures that did not fit, by the path of the text that names them.
+    pub(super) pictures_left_out: BTreeMap<String, Vec<String>>,
     pub(super) policy_links: Vec<PolicyLink>,
     pub(super) opens_policies: bool,
     /// The controls with an evidence item the Statement of Applicability stands behind.
@@ -355,7 +361,7 @@ impl Collected {
             .count()
     }
 
-    /// Files, policy texts, the statement and tests with deleted results named as left out.
+    /// Files, policy texts and pictures, the statement and tests with deleted results named as left out.
     pub(super) fn left_out(&self) -> usize {
         let files = self
             .evidence
@@ -369,7 +375,8 @@ impl Collected {
             .map(|link| link.policy_id)
             .collect();
         let statement = !self.statement_links.is_empty() && self.statement.is_none();
-        files + policies.len() + usize::from(statement) + self.deleted_tests.len()
+        let pictures: usize = self.pictures_left_out.values().map(Vec::len).sum();
+        files + policies.len() + pictures + usize::from(statement) + self.deleted_tests.len()
     }
 
     /// Whether the archive holds a revision of the policy.
@@ -419,6 +426,19 @@ pub(super) async fn collect(
     } else {
         Vec::new()
     };
+    let mut policy_documents = Vec::with_capacity(policies.len());
+    let mut policy_pictures = Vec::new();
+    let mut pictures_left_out = BTreeMap::new();
+    let mut picture_bytes = MAX_PICTURE_BYTES;
+    for policy in &policies {
+        let files =
+            policy_files(connection, &member.workspace_id, policy, &mut picture_bytes).await?;
+        if !files.pictures_left_out.is_empty() {
+            pictures_left_out.insert(files.document.path.clone(), files.pictures_left_out);
+        }
+        policy_documents.push(files.document);
+        policy_pictures.extend(files.pictures);
+    }
     let statement_links = statement_links(connection, member, &ids).await?;
     let opens_statements = READ_ISMS_APPROVALS.admits(member);
     let statement = if opens_statements && !statement_links.is_empty() {
@@ -432,6 +452,9 @@ pub(super) async fn collect(
         tests,
         deleted_tests,
         policies,
+        policy_documents,
+        policy_pictures,
+        pictures_left_out,
         policy_links,
         opens_policies,
         statement_links,
