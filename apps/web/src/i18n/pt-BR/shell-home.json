@@ -804,7 +804,9 @@
     "trustCenterProofExpired": "Documento de apoio do Trust Center vencido",
     "policyExceptionEnding": "Exceção a uma política perto do fim",
     "commentReply": "Resposta a um comentário",
-    "requestedTaskFinished": "Tarefa solicitada concluída"
+    "requestedTaskFinished": "Tarefa solicitada concluída",
+    "returnedForChanges": "Devolvido para alterações",
+    "retestReady": "Pronto para um novo teste"
   },
   "inbox": {
     "accessEnded": "Você não tem mais acesso a este registro",

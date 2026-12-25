@@ -1563,6 +1563,7 @@
       "title": "Görev",
       "notRelevant": "İlgisiz olarak işaretle",
       "unavailable": "Bu göreve artık erişilemiyor.",
+      "unavailableReason": "Kaldırılmış ya da başka birine verilmiş.",
       "new": "Yeni görev",
       "repeatLabel": "Tekrar",
       "completedNext": "Görev tamamlandı. Sonraki görev İşlerim bölümünde.",
@@ -2171,7 +2172,9 @@
       "paused": "Sunucunun bu kopyası duraklatıldığı sürece e-posta göndermez. Bağlantıyı kopyalayın.",
       "expired": "Bu bağlantı artık geçerli değil. Üyenin menüsünden yeni bir bağlantı oluşturun.",
       "refused": "Posta sunucusu e-postayı kabul etmedi. Tekrar deneyin veya bağlantıyı kopyalayın.",
-      "failed": "E-posta gönderilemedi. Tekrar deneyin veya bağlantıyı kopyalayın."
+      "refusedInBulk": "Posta sunucusu e-postayı kabul etmedi. Bağlantıyı kopyalayıp kendiniz gönderin.",
+      "failed": "E-posta gönderilemedi. Tekrar deneyin veya bağlantıyı kopyalayın.",
+      "failedInBulk": "E-posta gönderilemedi. Bağlantıyı kopyalayıp kendiniz gönderin."
     },
     "description": {
       "operator": "Ekibinizden biri. Bir sonraki adımda hangi işlemleri yapabileceğini seçersiniz.",
@@ -3196,7 +3199,7 @@
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
     "loading": "Hangi testlerin sayılacağı yükleniyor",
     "unavailable": "Kullanılamıyor",
-    "part": "Hangi testler sayılır",
+    "part": "hangi testlerin sayıldığı",
     "loadError": "Hangi testlerin sayılacağı yüklenemedi",
     "refreshError": "Hangi testlerin sayılacağı yenilenemedi"
   },

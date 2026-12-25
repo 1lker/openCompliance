@@ -31,9 +31,11 @@
     "backup_overdue": "Nessun backup notturno è stato completato dal {{date}}",
     "trust_center_proof_expired": "{{title}} era valido fino al {{date}}. Il suo Trust Center ora mostra solo il nome del framework, senza «Conforme».",
     "policy_exception_ending": "Un’eccezione a {{title}} termina dopo il {{date}}",
-    "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}",
     "policy_exception_asked": "È richiesta la sua approvazione per un’eccezione a {{title}}",
-    "policy_exception_decided": "È stata registrata una decisione su un’eccezione a {{title}}"
+    "policy_exception_decided": "È stata registrata una decisione su un’eccezione a {{title}}",
+    "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}",
+    "returned_for_changes": "{{title}} le è stato rinviato per modifiche",
+    "retest_ready": "La correzione è verificata, può ripetere il test: {{title}}"
   },
   "consequence": {
     "backup_overdue": "Sul server, «docker compose logs backup» ne mostra il motivo."

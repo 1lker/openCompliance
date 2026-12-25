@@ -1,3 +1,4 @@
+import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -32,17 +33,22 @@ export type TimelineEntryProps = {
   tone?: TimelineTone;
   /** What happened: `Revision 3`, `Approved`, `Reopened`. */
   title: ReactNode;
+  /** Opens what the event belongs to, such as a thread: the title becomes a button named `activateLabel`. */
+  onActivate?: () => void;
+  activateLabel?: string;
   /**
    * Makes the title a heading at this outline level, for a history whose entries are the page's sections, such as a
    * vendor's. It keeps the entry's look; left out, the title is plain text.
    */
   headingLevel?: 2 | 3;
-  /** A status mark beside the title (the state after the event). */
+  /** Beside the title: the state after the event, or in a log what the event was about. Under it where both do not fit. */
   status?: ReactNode;
   /** When it happened. */
   at: ReactNode;
   /** Who did it, then at most one more fact. Empty items are left out, so an automatic event names nobody. */
   by?: readonly ReactNode[];
+  /** The entry's `…` menu, at the end of its first line. */
+  menu?: ReactNode;
   /** One quiet action under the entry's text, such as `Inspect snapshot`. */
   actions?: ReactNode;
   /** Only the fields this revision changed. */
@@ -60,12 +66,15 @@ export type TimelineEntryProps = {
 };
 
 /** A record's history, newest first: one `TimelineEntry` per event, on one rail. */
-export function Timeline({ "aria-label": ariaLabel, "aria-labelledby": ariaLabelledby, children }: {
+export function Timeline({ kind = "record", "aria-label": ariaLabel, "aria-labelledby": ariaLabelledby, "aria-busy": ariaBusy, children }: {
+  /** `log` stands closer, for a long log of short events, such as the Activity log. */
+  kind?: "record" | "log";
   "aria-label"?: string;
   "aria-labelledby"?: string;
+  "aria-busy"?: boolean;
   children?: ReactNode;
 }) {
-  return <ol className="oc-timeline" aria-label={ariaLabel} aria-labelledby={ariaLabelledby}>{children}</ol>;
+  return <ol className="oc-timeline" data-kind={kind} aria-label={ariaLabel} aria-labelledby={ariaLabelledby} aria-busy={ariaBusy}>{children}</ol>;
 }
 
 /**
@@ -76,11 +85,14 @@ export function Timeline({ "aria-label": ariaLabel, "aria-labelledby": ariaLabel
 export function TimelineEntry({
   icon,
   tone,
-  title,
+  title: name,
+  onActivate,
+  activateLabel,
   headingLevel,
   status,
   at,
   by = [],
+  menu,
   actions,
   changes,
   noChanges,
@@ -91,11 +103,14 @@ export function TimelineEntry({
     ? commonText("timeline.showFull")
     : commonText("timeline.showFullNumbered", { number: formatCount(revision) }),
 }: TimelineEntryProps) {
+  const title = onActivate && activateLabel
+    ? <Button label={activateLabel} variant="ghost" className="oc-row-trigger" onClick={onActivate}>{name}</Button>
+    : name;
   return (
     <li>
       <span className="oc-timeline-mark" data-tone={tone}><Icon icon={icon} size="sm" color="inherit" /></span>
       <div className="oc-timeline-entry">
-        <div className="oc-timeline-head">
+        <div className="oc-timeline-head" data-has-menu={menu ? "" : undefined}>
           <span className="oc-timeline-name">
             {headingLevel
               ? <Text as="h3" aria-level={headingLevel} weight="semibold">{title}</Text>
@@ -103,6 +118,7 @@ export function TimelineEntry({
             {status}
           </span>
           <InlineFacts items={[...by, <span key="at" className="oc-timeline-time">{at}</span>]} />
+          {menu && <span className="oc-timeline-menu">{menu}</span>}
         </div>
         {changes && changes.length > 0 ? (
           <Facts placement="peek" aria-label={commonText("timeline.changedFields")}>

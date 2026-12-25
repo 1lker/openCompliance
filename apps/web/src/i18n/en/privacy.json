@@ -1601,6 +1601,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Shown",
     "assessment": "Assessment",
     "riskAssessment": "Risk assessment",
     "navigation": "Assessment navigation",
@@ -2599,7 +2600,23 @@
         "theirs": "Filled in by the customer"
       },
       "numberUnsure": "The cell may show this number differently, for example with a unit. Compare it with your file.",
-      "tooMany": "One import holds up to {{limit}} answers and {{limit}} questions without an answer. Leave out a sheet or split the file."
+      "tooMany": "One import holds up to {{limit}} answers and {{limit}} questions without an answer. Leave out a sheet or split the file.",
+      "editDetails": "Edit import details",
+      "corrected": "Import details saved.",
+      "correctedElsewhere": "Someone else changed these details. Check them and save again.",
+      "correctFailed": "Could not save the import details. Try again.",
+      "readFailed": "Could not load this import. Close and try again.",
+      "undo": "Undo import",
+      "undoConfirm": "Undo this import?",
+      "undone": "Import undone. Questionnaires keep their answers.",
+      "undoFailed": "Could not undo the import. Try again.",
+      "effect": {
+        "removed": "Answers that leave the library",
+        "restored": "Answers that get their earlier text back",
+        "kept": "Answers edited since, which stay",
+        "inUse_one": "{{value}} question in open questionnaires keeps an answer from this import. Check it before you send it.",
+        "inUse_other": "{{value}} questions in open questionnaires keep answers from this import. Check them before you send them."
+      }
     },
     "updated": "Updated",
     "answeredAt": "Answered <date/>",

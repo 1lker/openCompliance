@@ -26,6 +26,7 @@ use crate::{
     control_register::policies::{
         acknowledgements::revision_digest,
         exceptions::audited::{self, AuditedPolicyException, AuditedWindow},
+        pictures::{self, PolicyPicture},
         second_text::{SecondText, second_text_sql},
         timeline::{PolicyApprovalRecord, published_version_detail},
     },
@@ -159,6 +160,9 @@ pub struct SelectedPolicyDetail {
     pub frozen: bool,
     /// The approved exceptions to the policy in force during the engagement's window.
     pub exceptions: Vec<AuditedPolicyException>,
+    /// The pictures the text names, when one policy is read. A list and the audit package leave them out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pictures: Vec<PolicyPicture>,
 }
 
 impl NamesPeople for SelectedPolicyDetail {
@@ -229,7 +233,7 @@ pub(super) fn days(window: EvidenceWindow) -> Option<(NaiveDate, NaiveDate)> {
 }
 
 /// Revisions of the policies in force in the window: `(policy, revision, first day in force)`.
-async fn in_force(
+pub(super) async fn in_force(
     connection: &mut PgConnection,
     workspace_id: &str,
     policy_ids: &[i64],
@@ -759,6 +763,7 @@ pub(super) async fn find_selected(
                 .await?
                 .remove(&policy_id)
                 .unwrap_or_default(),
+            pictures: Vec::new(),
         }));
     }
 
@@ -823,6 +828,7 @@ pub(super) async fn find_selected(
         approval: entry.approval,
         frozen: false,
         exceptions,
+        pictures: Vec::new(),
     }))
 }
 
@@ -895,6 +901,14 @@ pub async fn get_engagement_policy(
         Some((policy_id, revision)),
     )
     .await?;
+    let second = detail
+        .second_text
+        .as_ref()
+        .map(|text| text.content.as_str());
+    let texts = [detail.content.as_str()].into_iter().chain(second);
+    detail.pictures = pictures::load(&mut tx, &member.workspace_id, texts)
+        .await?
+        .sent();
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut detail]);
     Ok(Json(AuditEngagementPolicyResponse {

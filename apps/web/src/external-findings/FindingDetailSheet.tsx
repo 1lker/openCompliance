@@ -4,7 +4,6 @@ import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -23,7 +22,6 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { Identifier } from "../ui/Identifier";
 import {
   ContentStack,
-  DividerRows,
   Facts,
   InlineFacts,
   Page,
@@ -154,12 +152,13 @@ function ReportReceipt({ report }: { report: Report }) {
   const { t } = useTranslation("incidents-actions-registers");
   const { file } = report;
   return (
-    <ContentStack>
-      <Heading level={3}>{t("revision", { revisionNumber: formatCount(report.revisionNumber) })}</Heading>
+    <TimelineEntry
+      icon="oc:document"
+      headingLevel={3}
+      title={t("revision", { revisionNumber: formatCount(report.revisionNumber) })}
+      at={<>{t("recorded")} <DateText value={report.recordedAt} withTime /></>}
+    >
       <Facts placement="peek">
-        <MetadataListItem label={t("recorded")}>
-          <DateText value={report.recordedAt} withTime />
-        </MetadataListItem>
         <MetadataListItem label={t("reportDocument")}>
           {file ? (
             <TightStack>
@@ -189,7 +188,7 @@ function ReportReceipt({ report }: { report: Report }) {
           <Identifier value={report.id} label={t("reportIdLabel")} />
         </MetadataListItem>
       </Facts>
-    </ContentStack>
+    </TimelineEntry>
   );
 }
 
@@ -356,6 +355,8 @@ export function FindingDetailSheet({
         <>
           <FindingOutcome
             status={status}
+            isTester={isTester}
+            waitsForRetest={details.waitsForRetest}
             latestReport={latestReport ?? (reportPage === 1 ? details.reports[0] : undefined)}
             remediation={remediation}
           />
@@ -443,11 +444,11 @@ export function FindingDetailSheet({
             {details.reports.length === 0 ? (
               <OcEmptyState variant="first-use">{t("noReportReceiptsRecordedYet")}</OcEmptyState>
             ) : (
-              <DividerRows>
+              <Timeline aria-labelledby="finding-report-receipts-heading">
                 {details.reports.map((report) => (
                   <ReportReceipt key={report.id} report={report} />
                 ))}
-              </DividerRows>
+              </Timeline>
             )}
           </Region>
         </>
