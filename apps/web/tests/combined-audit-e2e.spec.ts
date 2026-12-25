@@ -182,6 +182,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(audPage.getByRole("heading", { name: "Selected evidence", exact: true })).toBeVisible();
 
     const audSelected = audPage.getByRole("region", { name: "Selected evidence", exact: true });
+    await expect(audPage.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Selected evidence/ })).toContainText("2");
     await audSelected.getByRole("link", { name: "Alpha in-window passed check", exact: true }).click();
     await expect(audPage.getByText("Pull request #42 approved on head commit.", { exact: true })).toBeVisible();
 
