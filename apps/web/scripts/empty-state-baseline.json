@@ -45,7 +45,6 @@
   "entra-connection/EntraConnection.tsx providers.common.noRunYet": 1,
   "entra-connection/EntraRosterRegion.tsx providers.entra.noAccountsYet": 1,
   "gitlab-connection/GitLabConnection.tsx providers.common.noRunYet": 1,
-  "gitlab-connection/GitlabRetrospectiveApprovalsRegion.tsx providers.gitlab.noRetrospectiveApprovalsRecordedInThisSessionYet": 1,
   "google-cloud/GoogleCloudConnection.tsx providers.common.noRunYet": 1,
   "google-workspace/GoogleWorkspaceConnector.tsx providers.common.noRunYet": 1,
   "hr-roster/HrRosterRegion.tsx hrRosterRegion.firstRead": 1,
@@ -91,10 +90,6 @@
   "security-questionnaires/QuestionnaireRecord.tsx questionnaires.noApproved": 1,
   "slack-connection/SlackConnection.tsx providers.common.noRunYet": 1,
   "snyk-connection/SnykConnection.tsx providers.common.noRunYet": 1,
-  "snyk-connection/SnykTables.tsx providers.snyk.noRunYetChooseRunNowToRead6": 1,
-  "snyk-connection/SnykTables.tsx providers.snyk.noRunYetChooseRunNowToRead7": 1,
-  "snyk-connection/SnykTables.tsx providers.snyk.noRunYetReconnectSnykToInspectFindings": 1,
-  "snyk-connection/SnykTables.tsx providers.snyk.noRunYetReconnectSnykToReadScanned": 1,
   "ui/pickers/PersonPicker.tsx assignment.noMembers": 1,
   "vendors/VendorRiskPicker.tsx noRisks": 1,
   "vulnerabilities/VulnerabilityFormDrawer.tsx vulnerabilities.scopeEmpty": 1
