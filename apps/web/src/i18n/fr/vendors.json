@@ -142,6 +142,7 @@
   "tier": "Niveau",
   "dataShared": "Données partagées",
   "processingRole": "Rôle dans le traitement",
+  "subprocessorHint": "En service, il figure sur la liste des sous-traitants ultérieurs, publique si activée.",
   "processingRoleHint": {
     "none": "Aucune donnée personnelle, par ex. fournitures de bureau",
     "processor": "Données du personnel ou de prospects pour votre propre usage",
@@ -748,7 +749,7 @@
     "openProvider": "Ouvrir {{provider}}",
     "unreadDomains": "Enregistrement SPF de {{domains}} pas encore lu. Ses services d’e-mail manquent ici.",
     "appList": {
-      "not_granted": "{{provider}} nécessite une autorisation de lecture supplémentaire pour suggérer ses applications.",
+      "not_granted": "{{provider}} nécessite une autorisation de lecture de plus, uniquement pour suggérer des fournisseurs.",
       "failed": "Les applications de {{provider}} n’ont pas pu être lues lors de la dernière exécution. La prochaine réessaiera.",
       "not_read_yet": "La prochaine exécution de {{provider}} lira sa liste d’applications."
     }

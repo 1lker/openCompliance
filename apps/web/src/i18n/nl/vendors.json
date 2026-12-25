@@ -142,6 +142,7 @@
   "tier": "Klasse",
   "dataShared": "Gedeelde gegevens",
   "processingRole": "Rol bij verwerking",
+  "subprocessorHint": "In gebruik staat deze op de subverwerkerslijst, ook openbaar als die aanstaat.",
   "processingRoleHint": {
     "none": "Geen persoonsgegevens, bijv. kantoorartikelen",
     "processor": "Gegevens van personeel of leads voor eigen gebruik",
@@ -733,7 +734,7 @@
     "openProvider": "{{provider}} openen",
     "unreadDomains": "SPF-record van {{domains}} nog niet gelezen. De e-maildiensten ontbreken hier.",
     "appList": {
-      "not_granted": "{{provider}} heeft nog één leesmachtiging nodig om leveranciers voor te stellen.",
+      "not_granted": "{{provider}} heeft nog één leesmachtiging nodig, alleen om leveranciers voor te stellen.",
       "failed": "De apps in {{provider}} konden bij de laatste uitvoering niet worden gelezen. De volgende uitvoering probeert het opnieuw.",
       "not_read_yet": "De volgende uitvoering van {{provider}} leest de lijst met apps."
     }

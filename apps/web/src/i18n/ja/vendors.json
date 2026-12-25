@@ -142,6 +142,7 @@
   "tier": "ランク",
   "dataShared": "共有データ",
   "processingRole": "処理上の役割",
+  "subprocessorHint": "利用中は再委託先一覧に表示され、公開設定時は社外にも公開されます。",
   "processingRoleHint": {
     "none": "個人データなし（例：事務用品）",
     "processor": "自社で使う従業員や見込み客のデータ",
@@ -733,7 +734,7 @@
     "openProvider": "{{provider}}を開く",
     "unreadDomains": "{{domains}}のSPFレコードは未読です。メールサービスは表示されていません。",
     "appList": {
-      "not_granted": "{{provider}}のアプリから候補を出すには、読み取り権限がもう1つ必要です。",
+      "not_granted": "{{provider}}に読み取り権限がもう1つ必要です。ベンダー候補の表示だけに使います。",
       "failed": "前回の実行で{{provider}}のアプリを読み取れませんでした。次回の実行で再試行します。",
       "not_read_yet": "次回の{{provider}}の実行でアプリ一覧を読み取ります。"
     }

@@ -142,6 +142,7 @@
   "tier": "Tier",
   "dataShared": "Data shared",
   "processingRole": "Processing role",
+  "subprocessorHint": "In use, it shows on the subprocessor list, also publicly if turned on.",
   "processingRoleHint": {
     "none": "No personal data, e.g. office supplies",
     "processor": "Staff or lead data for your own use",
@@ -733,7 +734,7 @@
     "openProvider": "Open {{provider}}",
     "unreadDomains": "SPF record of {{domains}} not read yet. Its email services are missing here.",
     "appList": {
-      "not_granted": "{{provider}} needs one more read permission to suggest vendors from its apps.",
+      "not_granted": "{{provider}} needs one more read permission, used only to suggest vendors.",
       "failed": "The apps in {{provider}} could not be read in the last run. The next run tries again.",
       "not_read_yet": "The next {{provider}} run reads its list of apps."
     }
