@@ -1484,6 +1484,14 @@ pub fn leavers_result(
                 ));
             }
             obs.extend(evaluation.leavers[..kept_leavers].iter().map(|leaver| {
+                // An active user without an email address could be theirs, so nothing proves that
+                // they have no account.
+                let unproven = without_email > 0 && leaver.standing == SharedStanding::NoAccount;
+                let order = if unproven {
+                    SharedStanding::<&str>::Ambiguous.order()
+                } else {
+                    leaver.standing.order()
+                };
                 let email = leaver
                     .person
                     .work_email
@@ -1508,7 +1516,7 @@ pub fn leavers_result(
                         grace.unwrap_or(0)
                     ),
                     SharedStanding::Inactive(reason) => format!("{email} has {acct} ({reason})."),
-                    SharedStanding::NoAccount if without_email > 0 => format!(
+                    SharedStanding::NoAccount if unproven => format!(
                         "No Snowflake user has the email {email}, but an active user without an email address could be theirs."
                     ),
                     SharedStanding::NoAccount => format!("{email} has no Snowflake account."),
@@ -1523,11 +1531,10 @@ pub fn leavers_result(
                     }
                 };
                 Observation {
-                    key: shared_leavers::leaver_key(leaver.standing.order(), &leaver.person.id),
+                    key: shared_leavers::leaver_key(order, &leaver.person.id),
                     label: if leaver.standing == SharedStanding::ActiveAfterGrace {
                         "Enabled leaver".to_owned()
-                    } else if leaver.standing.passes()
-                        && !(without_email > 0 && leaver.standing == SharedStanding::NoAccount)
+                    } else if leaver.standing.passes() && !unproven
                     {
                         "Leaver cleared".to_owned()
                     } else {

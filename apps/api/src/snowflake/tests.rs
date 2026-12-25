@@ -477,6 +477,10 @@ async fn snowflake_role_boundaries_fixtures_coverage_and_offline_replay() {
     let (_, unproven) = get(&deployment, "/api/connectors/snowflake", &operator).await;
     let cid = unproven["latestRun"]["leaversCheckId"].as_str().unwrap();
     let raw = export_check(&deployment, &operator, &workspace, cid).await;
+    assert!(
+        String::from_utf8_lossy(&raw).contains("who-left-1-"),
+        "an offboarding reads the key of a closed account as proof"
+    );
     let bundle: portable::Bundle = serde_json::from_slice(&raw).unwrap();
     let verified = bundle
         .replay_judged(replayable_rules(), &replay_judges())
