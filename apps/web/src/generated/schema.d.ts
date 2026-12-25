@@ -127270,7 +127270,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed) */
+            /** @description The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), or a mapped member has more permissions than the caller (member_has_more_rights) */
             409: {
                 headers: {
                     [name: string]: unknown;

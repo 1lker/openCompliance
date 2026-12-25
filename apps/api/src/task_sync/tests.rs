@@ -72,6 +72,41 @@ pub(crate) async fn tracker_cannot_reassign_as_contributor_or_close_without_revi
         .await
         .unwrap();
     let status=sqlx::query_scalar::<_,String>("SELECT status FROM nonconformity_revisions WHERE workspace_id=$1 AND nonconformity_id=$2 AND revision=2")
-        .bind(w).bind(id).fetch_one(&mut *tx).await.unwrap();
+        .bind(&w).bind(id).fetch_one(&mut *tx).await.unwrap();
     assert_eq!(status, "action_completed");
+
+    // A mapping saved by an administrator by custom role acts for a member only while the one who
+    // saved it may manage that member, compared with what both hold now.
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Operations',
+                '[{\"capability\": \"workspace_administration\", \"reach\": \"workspace\"}]')
+            RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id = (SELECT id FROM added)
+         WHERE workspace_id = $1 AND member_id = 'other'",
+    )
+    .bind(&w)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    let by_other = Some("other");
+    assert!(mapped_member(&mut tx, &w, "owner", by_other).await.is_ok());
+    for change in [
+        "UPDATE workspace_members SET presets = ARRAY['administrator']::member_preset[]
+             WHERE workspace_id = $1 AND member_id = 'owner'",
+        "UPDATE workspace_members SET custom_role_id = NULL,
+                presets = CASE member_id WHEN 'owner' THEN ARRAY['contributor']::member_preset[]
+                          ELSE presets END
+             WHERE workspace_id = $1",
+    ] {
+        sqlx::query(change)
+            .bind(&w)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert!(mapped_member(&mut tx, &w, "owner", by_other).await.is_err());
+        assert!(mapped_member(&mut tx, &w, "owner", None).await.is_ok());
+    }
 }

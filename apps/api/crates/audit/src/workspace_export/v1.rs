@@ -2566,7 +2566,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(task_sync_settings, Export(Workspace),
         Export(Portable) => [workspace_id, provider, open_state, done_state, team,
-            updated_by_member_id, updated_at],
+            updated_by_member_id, saved_by_administrator, updated_at],
         Never(Secret) => [sealed_token, sealed_secret],
         Export(Project) => [users, links],
     ),

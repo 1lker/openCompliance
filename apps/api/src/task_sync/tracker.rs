@@ -317,7 +317,7 @@ async fn reconcile(
                     .map(|u| t.users.get(u) == Some(&target.owner))
                     .unwrap_or(local.owner == target.owner)
                 && e.done.unwrap_or(local.done) == target.done
-                && let Ok(m) = member(&mut tx, w, id).await
+                && let Ok(m) = mapped_member(&mut tx, w, id, t.saved_by.as_deref()).await
             {
                 let mut write = tx.begin().await?;
                 if l.apply(&mut write, &m, &local, target, &e.key)

@@ -91589,7 +91589,7 @@
             }
           },
           "409": {
-            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, or somebody saved it since expectedUpdatedAt (revision_changed)",
+            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), or a mapped member has more permissions than the caller (member_has_more_rights)",
             "content": {
               "application/json": {
                 "schema": {

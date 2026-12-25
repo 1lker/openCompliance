@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- An administrator by custom role connects **Task sync** only for people who have no more permissions than they have. A
+  holder of the Administrator role still maps anyone. If one of them saved the set-up you have, nothing changes.
+  Otherwise the commands and changes of a mapped person with more permissions than whoever saved it are refused as a
+  sync conflict until an administrator saves the mapping again. Migration `0990_task_sync_saved_by`. See
+  [Task sync](docs/task-sync.md).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or

@@ -48,6 +48,8 @@ struct Slack {
     team: String,
     secret: String,
     users: HashMap<String, String>,
+    #[serde(skip)]
+    saved_by: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,6 +60,8 @@ struct Tracker {
     links: Vec<Link>,
     open: Option<String>,
     done: Option<String>,
+    #[serde(skip)]
+    saved_by: Option<String>,
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -230,6 +234,23 @@ async fn member(db: &mut PgConnection, workspace: &str, id: &str) -> Result<Memb
         return Err("expired".into());
     }
     Ok(actor)
+}
+/// The member a provider user is mapped to. `saved_by` is the member who saved the mapping, unless
+/// the server's file or a holder of the Administrator preset set it: they map only members they may
+/// manage. Both are read as they are now, because either may have gained or lost rights since.
+async fn mapped_member(
+    db: &mut PgConnection,
+    workspace: &str,
+    id: &str,
+    saved_by: Option<&str>,
+) -> Result<Member> {
+    let mapped = member(db, workspace, id).await?;
+    if let Some(saved_by) = saved_by
+        && !member(db, workspace, saved_by).await?.may_manage(&mapped)
+    {
+        return Err("mapped member has more rights".into());
+    }
+    Ok(mapped)
 }
 async fn activity(
     db: &mut PgConnection,
