@@ -12,13 +12,17 @@ use std::{
 };
 
 use axum::http::StatusCode;
+use open_compliance_anthropic::anthropic;
+use open_compliance_clerk::clerk;
 use open_compliance_cloudflare::cloudflare::{self, test_support::FakeCloudflare};
 use open_compliance_connectors::token_account::{
     Connector, TokenAccount,
-    test_support::{OwnAccounts, run_due_once},
+    test_support::{OwnAccounts, run_due_once, serve},
 };
 use open_compliance_core::scratch_database::ScratchDatabase;
+use open_compliance_doppler::doppler;
 use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
+use open_compliance_openai::openai;
 use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
 use open_compliance_vercel::vercel::{self, test_support::FakeVercel};
 use serde_json::{Value, json};
@@ -1521,14 +1525,16 @@ async fn workspaces_connect_mongodb_atlas_with_their_own_service_account(pool: &
 
 /// A connector that keeps no connection of its own: every run reads the account a workspace saved
 /// with the token it saved. Two workspaces each connect one, and neither can read, replace or stop
-/// the other's. `origin` is a synthetic provider and `accounts` those it adds. Leaves no saved
-/// setting.
+/// the other's. `origin` is a synthetic provider and `accounts` those it adds. `second` is the
+/// setting of a token a workspace may leave out, with what the provider starts it with. Leaves no
+/// saved setting.
 async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     pool: &sqlx::PgPool,
     origin: &Url,
     accounts: OwnAccounts,
+    second: Option<(&'static str, &'static str)>,
 ) {
-    use open_compliance_connectors::saved_settings;
+    use open_compliance_connectors::{connector_inventory, saved_settings};
     use open_compliance_core::{access, server_secret::EncryptionSecret};
     use sqlx::AssertSqlSafe;
 
@@ -1540,13 +1546,15 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
             .layer(axum::Extension(secret.clone()))
     });
     let (provider, account_setting, token_setting) = (A::PROVIDER.as_str(), A::ACCOUNT, A::TOKEN);
-    let token = || access::random_token().unwrap();
-    let (north_token, north_next, south_token) = (token(), token(), token());
-    let moved_token = token();
-    accounts.add(&north_token, "account-north");
-    accounts.add(&north_next, "account-north");
-    accounts.add(&moved_token, "account-moved");
-    accounts.add(&south_token, "account-south");
+    let [north_account, south_account, moved_account] =
+        ["north", "south", "moved"].map(|name| accounts.id(name));
+    let [north_token, north_next, south_token, moved_token] =
+        ["north", "north", "south", "moved"].map(|name| accounts.open(name));
+    let second = second.map(|(setting, prefix)| {
+        let token = format!("{prefix}{}", access::random_token().unwrap());
+        accounts.add(&token, &north_account);
+        (setting, token)
+    });
     let north = Admin::sign_in(pool, app, provider, "north", "nora").await;
     let south = Admin::sign_in(pool, app, provider, "south", "sam").await;
     let run_now = |workspace: &'static str, member: &'static str| {
@@ -1582,7 +1590,17 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         .await
         .unwrap()
     };
-    let run = |workspace: &str| (workspace.to_owned(), format!("account-{workspace}"));
+    let run = |workspace: &str| (workspace.to_owned(), accounts.id(workspace));
+    // Compared without printing: a failure message would show the secrets.
+    let assert_used = |tokens: [&String; 2]| {
+        let second = second.as_ref().map(|(_, token)| token);
+        let own: std::collections::BTreeSet<_> =
+            tokens.into_iter().chain(second).cloned().collect();
+        assert!(
+            accounts.take_used() == own,
+            "each workspace's run used its own secrets"
+        );
+    };
     let of = |workspace: &'static str| async move {
         sqlx::query_scalar::<_, Value>(AssertSqlSafe(format!(
             "SELECT jsonb_build_array(
@@ -1614,20 +1632,28 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
 
     // A workspace that saved its account is read at once. One that did not has no connector,
     // whatever another one saved.
-    let changes = [(account_setting, Some("account-north")), own];
+    let mut changes = vec![(account_setting, Some(&*north_account)), own];
+    changes.extend(
+        second
+            .iter()
+            .map(|(setting, token)| (*setting, Some(&**token))),
+    );
     let (status, saved) = north.save(&changes, false).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     let shown = north.read().await;
     assert_eq!(
         (&shown["configured"], &shown["target"]),
-        (&json!(true), &json!("account-north"))
+        (&json!(true), &json!(north_account))
     );
-    assert!(north.reviewable().await && !south.reviewable().await);
+    // Access reviews list it only when it reads accounts.
+    let reads_accounts = connector_inventory::accounts::provider(provider).is_some();
+    assert_eq!(north.reviewable().await, reads_accounts);
+    assert!(!south.reviewable().await);
     assert_eq!(south.read().await["configured"], false);
     assert_eq!(run_now("south", "sam").await, missing);
     assert_eq!(collect().await, [run("north")]);
     let of_south = [
-        (account_setting, Some("account-south")),
+        (account_setting, Some(&*south_account)),
         (token_setting, Some(south_token.as_str())),
     ];
     assert_eq!(south.save(&of_south, false).await.0, StatusCode::OK);
@@ -1639,11 +1665,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     all_due().await;
     accounts.take_used();
     assert_eq!(collect().await, [run("north"), run("south")]);
-    // Compared without printing: a failure message would show the secrets.
-    assert!(
-        accounts.take_used() == [north_token.clone(), south_token.clone()].into(),
-        "each workspace's run used its own secret"
-    );
+    assert_used([&north_token, &south_token]);
     assert_eq!(collect().await, []);
 
     // Turning one off stops only that one, also a run that is reading, and keeps its schedule due.
@@ -1651,7 +1673,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     assert_eq!(south.read().await["configured"], false);
     assert_eq!(run_now("south", "sam").await, missing);
     all_due().await;
-    let (arrived, release) = accounts.hold("account-north");
+    let (arrived, release) = accounts.hold(&north_account);
     let (runs, _) = tokio::join!(collect(), async {
         arrived.notified().await;
         north.switch(false).await;
@@ -1686,31 +1708,36 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     accounts.take_used();
     all_due().await;
     assert_eq!(collect().await, [run("north"), run("south")]);
-    // Compared without printing: a failure message would show the secrets.
-    assert!(
-        accounts.take_used() == [north_next.clone(), south_token.clone()].into(),
-        "each workspace's run used its own secret"
-    );
+    assert_used([&north_next, &south_token]);
 
-    // Another account is saved in place and read at once, and the other workspace keeps its own.
+    // Another account is saved in place, here while a run reads the earlier one: that run is not
+    // recorded, the new account is read at once, and the other workspace keeps its own.
     let moved = [
-        (account_setting, Some("account-moved")),
+        (account_setting, Some(moved_account.as_str())),
         (token_setting, Some(moved_token.as_str())),
     ];
-    let (status, body) = north.save(&moved, true).await;
-    assert_eq!(status, StatusCode::OK, "{body}");
+    all_due().await;
+    let (arrived, release) = accounts.hold(&north_account);
+    let (runs, _) = tokio::join!(collect(), async {
+        arrived.notified().await;
+        let (status, body) = north.save(&moved, true).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        release.notify_one();
+    });
     assert_eq!(
-        collect().await,
-        [("north".to_owned(), "account-moved".to_owned())]
+        runs,
+        [("north".to_owned(), moved_account.clone()), run("south")]
     );
 
     // A run whose workspace removes its settings while the account is being read is not recorded.
     let removal = [(account_setting, None), (token_setting, None)];
+    let mut whole = removal.to_vec();
+    whole.extend(second.iter().map(|(setting, _)| (*setting, None)));
     all_due().await;
-    let (arrived, release) = accounts.hold("account-moved");
+    let (arrived, release) = accounts.hold(&moved_account);
     let (runs, _) = tokio::join!(collect(), async {
         arrived.notified().await;
-        let (status, body) = north.save(&removal, false).await;
+        let (status, body) = north.save(&whole, false).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         release.notify_one();
     });
@@ -2038,16 +2065,53 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     workspaces_connect_render_with_their_own_keys(pool).await;
     workspaces_connect_mongodb_atlas_with_their_own_service_account(pool).await;
     let fake = FakeCloudflare::start().await;
-    workspaces_read_with_their_own_token::<cloudflare::Config>(pool, &fake.origin, fake.accounts())
-        .await;
+    workspaces_read_with_their_own_token::<cloudflare::Config>(
+        pool,
+        &fake.origin,
+        fake.accounts(),
+        None,
+    )
+    .await;
     let fake = FakeNetlify::start().await;
-    workspaces_read_with_their_own_token::<netlify::Config>(pool, &fake.origin, fake.accounts())
-        .await;
+    workspaces_read_with_their_own_token::<netlify::Config>(
+        pool,
+        &fake.origin,
+        fake.accounts(),
+        None,
+    )
+    .await;
     let fake = FakeSupabase::start().await;
-    workspaces_read_with_their_own_token::<supabase::Config>(pool, &fake.origin, fake.accounts())
-        .await;
+    workspaces_read_with_their_own_token::<supabase::Config>(
+        pool,
+        &fake.origin,
+        fake.accounts(),
+        None,
+    )
+    .await;
     let fake = FakeVercel::start().await;
-    workspaces_read_with_their_own_token::<vercel::Config>(pool, &fake.origin, fake.accounts())
+    workspaces_read_with_their_own_token::<vercel::Config>(
+        pool,
+        &fake.origin,
+        fake.accounts(),
+        None,
+    )
+    .await;
+    let accounts = OwnAccounts::named("ins_", "sk_test_");
+    let origin = serve(accounts.clone(), clerk::test_support::own_instance).await;
+    workspaces_read_with_their_own_token::<clerk::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("org-", "sk-admin-");
+    let origin = serve(accounts.clone(), openai::test_support::own_organization).await;
+    workspaces_read_with_their_own_token::<openai::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("org_", "sk-ant-admin01-");
+    let origin = serve(accounts.clone(), anthropic::test_support::own_organization).await;
+    workspaces_read_with_their_own_token::<anthropic::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::named("workplace-", "dp.audit.");
+    let origin = serve(accounts.clone(), doppler::test_support::own_workplace).await;
+    let second = (
+        "OPEN_COMPLIANCE_DOPPLER_SERVICE_ACCOUNT_TOKEN_FILE",
+        "dp.sa.",
+    );
+    workspaces_read_with_their_own_token::<doppler::Config>(pool, &origin, accounts, Some(second))
         .await;
     a_gitlab_token_saved_in_the_app_stays_with_its_address(pool).await;
 

@@ -431,23 +431,13 @@ pub(super) async fn start_and_layer(
     let oci_schedule = oci
         .clone()
         .map(|config| tokio::spawn(oci::schedule(state.pool.clone(), config)));
-    let anthropic = enabled_or_off("Anthropic", anthropic::Config::load(&state.access, oidc));
-    let anthropic_schedule = anthropic
-        .clone()
-        .map(|config| tokio::spawn(anthropic::schedule(state.pool.clone(), config)));
-    let openai = enabled_or_off("OpenAI", openai::Config::load(&state.access, oidc));
-    let openai_schedule = openai
-        .clone()
-        .map(|config| tokio::spawn(openai::schedule(state.pool.clone(), config)));
-    let clerk = enabled_or_off("Clerk", clerk::Config::load(&state.access, oidc));
-    let clerk_schedule = clerk
-        .clone()
-        .map(|config| tokio::spawn(clerk::schedule(state.pool.clone(), config)));
-    let doppler = enabled_or_off("Doppler", doppler::Config::load(&state.access, oidc));
+    let (anthropic, anthropic_schedule) =
+        account_connector(state, oidc, "Anthropic", anthropic::Config::load);
+    let (openai, openai_schedule) = account_connector(state, oidc, "OpenAI", openai::Config::load);
+    let (clerk, clerk_schedule) = account_connector(state, oidc, "Clerk", clerk::Config::load);
+    let (doppler, doppler_schedule) =
+        account_connector(state, oidc, "Doppler", doppler::Config::load);
     let hetzner = enabled_or_off("Hetzner", hetzner::Config::load(&state.access, oidc));
-    let doppler_schedule = doppler
-        .clone()
-        .map(|config| tokio::spawn(doppler::schedule(state.pool.clone(), config)));
     let hetzner_schedule = hetzner
         .clone()
         .map(|config| tokio::spawn(hetzner::schedule(state.pool.clone(), config)));

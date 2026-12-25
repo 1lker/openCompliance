@@ -115589,7 +115589,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an Anthropic organization configured."
+            "description": "Whether this workspace has an Anthropic organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and Admin API key\nit saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -128841,7 +128841,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Clerk instance configured."
+            "description": "Whether this workspace has a Clerk instance configured: in the deployment settings or, on a\nserver that hosts several workspaces, with the instance ID and secret key it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -145430,7 +145430,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Doppler workplace configured."
+            "description": "Whether this workspace has a Doppler workplace configured: in the deployment settings or,\non a server that hosts several workspaces, with the workplace ID and tokens it saved."
           },
           "disconnected": {
             "type": "boolean",
@@ -186052,7 +186052,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has an OpenAI organization configured."
+            "description": "Whether this workspace has an OpenAI organization configured: in the deployment settings\nor, on a server that hosts several workspaces, with the organization ID and admin key it\nsaved."
           },
           "disconnected": {
             "type": "boolean",
