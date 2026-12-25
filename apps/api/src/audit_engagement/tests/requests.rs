@@ -691,4 +691,141 @@ async fn the_audit_team_sees_only_sent_answers_and_the_shared_thread_of_its_requ
     // Internal notes never reach the package.
     let text = String::from_utf8(handoff_bytes).unwrap();
     assert!(!text.contains("Pulling the sign-off from the drive"));
+
+    // A new engagement takes over the requests and the team, and nothing the earlier one settled.
+    let carry_over = format!("{root}/carry-over");
+    let (status, _) = call(&app, &carry_over, &reviewer, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let missing = call(
+        &app,
+        &format!("{ENGAGEMENTS}/unknown/carry-over"),
+        &foreign,
+        None,
+    )
+    .await;
+    assert_eq!(missing.0, StatusCode::NOT_FOUND);
+    assert_eq!(call(&app, &carry_over, &foreign, None).await, missing);
+    // The earlier audit pinned two controls; one was retired before its period ended.
+    sqlx::query(
+        "WITH made AS (
+             INSERT INTO program_controls
+                 (workspace_id,title,objective,scope,owner_member_id,applicability,next_review_on,
+                  created_by_member_id,created_at,request_id,
+                  retired_at,retired_by_member_id,retirement_request_id)
+             SELECT $1,title,'Objective','Scope','operator','applicable','2027-01-01',
+                    'operator','2026-01-01T00:00:00Z',title,
+                    retired_at::timestamptz,CASE WHEN retired_at IS NOT NULL THEN 'operator' END,
+                    CASE WHEN retired_at IS NOT NULL THEN title END
+             FROM (VALUES ('Kept control',NULL),('Old control','2026-01-02T00:00:00Z'))
+                  AS control (title,retired_at)
+             RETURNING id)
+         INSERT INTO audit_engagement_controls
+             (workspace_id,engagement_id,control_id,control_revision,selected_by_member_id)
+         SELECT $1,$2,id,1,'operator' FROM made",
+    )
+    .bind(&workspace)
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    set_presets("{control_owner}").await;
+    let (status, offer) = call(&app, &carry_over, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{offer}");
+    let controls = offer["controls"].as_array().unwrap();
+    assert_eq!(controls.len(), 1, "{offer}");
+    assert_eq!(controls[0]["title"], "Kept control");
+    assert_eq!(
+        offer["leftOut"],
+        json!([{"kind":"control","title":"Old control"}])
+    );
+    let offered = offer["requests"].as_array().unwrap();
+    assert_eq!(offered.len(), 2, "a withdrawn request is not offered");
+    assert_eq!(offered[0]["owner"]["id"], "second");
+    assert_eq!(offered[0]["ownerAnswers"], false);
+    assert_eq!(offered[0]["detail"], "Q1 access review sign-off");
+    let ids: Vec<&Value> = offered.iter().map(|request| &request["id"]).collect();
+    let next = |request: &str, reviewers: Value, requests: Value| {
+        with(
+            "operator",
+            json!({"requestId":request,"title":"Next audit","reviewerMemberId":"reviewer",
+                "otherReviewerMemberIds":reviewers,"periodFrom":"2026-01-01",
+                "periodUntil":"2026-01-03","accessStartsOn":"2026-01-01",
+                "accessEndsOn":"2999-12-31","selections":[selected],
+                "carriedRequests":{"engagementId":id,"requestIds":requests}}),
+        )
+    };
+    let withdrawn_id = &withdrawn["request"]["id"];
+    for (request, reviewers, requests, expected) in [
+        ("next-withdrawn", json!([]), json!([withdrawn_id]), 409),
+        ("next-member", json!(["second"]), json!(ids), 404),
+    ] {
+        let input = next(request, reviewers, requests);
+        let (status, body) = call(&app, ENGAGEMENTS, &operator, Some(input)).await;
+        assert_eq!(status.as_u16(), expected, "{body}");
+    }
+    let mut leaderless = next("next-leaderless", json!(["unassigned"]), json!(ids));
+    leaderless["reviewerMemberId"] = Value::Null;
+    let (status, body) = call(&app, ENGAGEMENTS, &operator, Some(leaderless)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let mut elsewhere = next("next-foreign", json!([]), json!(ids));
+    elsewhere["workspaceId"] = json!(beta);
+    elsewhere["reviewerMemberId"] = Value::Null;
+    elsewhere["selections"] = json!([check_selection(&app, &foreign, &{
+        capture(&pool, &beta, 72, Some("2026-01-01T10:00:00Z")).await
+    })
+    .await]);
+    let (status, body) = call(&app, ENGAGEMENTS, &foreign, Some(elsewhere)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    for (request, owner) in [("next-1", Value::Null), ("next-2", json!("second"))] {
+        if !owner.is_null() {
+            set_presets(&presets).await;
+        }
+        let input = next(request, json!(["unassigned"]), json!(ids));
+        let (status, made) = call(&app, ENGAGEMENTS, &operator, Some(input)).await;
+        assert_eq!(status, StatusCode::CREATED, "{made}");
+        assert_eq!(made["state"], "draft");
+        assert_eq!(made["activeReviewers"], 2);
+        let root = format!("{ENGAGEMENTS}/{}", made["id"].as_str().unwrap());
+        let (status, asked) = call(&app, &format!("{root}/requests"), &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{asked}");
+        let asked = asked["requests"].as_array().unwrap();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[0]["title"], "Access review evidence");
+        assert_eq!(asked[0]["detail"], "Q1 access review sign-off");
+        assert_eq!(asked[0]["owner"]["id"], owner);
+        for request in asked {
+            assert_eq!(request["state"], "open");
+            assert_eq!(request["sentAnswers"], 0);
+            assert_eq!(request["messageCount"], 0);
+            assert_eq!(request["auditorDueOn"], Value::Null);
+            assert_eq!(request["internalDueOn"], Value::Null);
+        }
+        // Nobody works on them before the release.
+        assert!(
+            work(&app, &second)
+                .await
+                .iter()
+                .all(|(_, detail)| !detail.contains("Next audit"))
+        );
+        // Ending someone's access takes them off the team; the next audit still names them.
+        let team = async || {
+            let (status, offer) = call(&app, &format!("{root}/carry-over"), &operator, None).await;
+            assert_eq!(status, StatusCode::OK, "{offer}");
+            let team = offer["reviewers"].as_array().unwrap();
+            team.iter()
+                .find(|entry| entry["person"]["id"] == "unassigned")
+                .map(|entry| entry["availability"].clone())
+        };
+        assert_eq!(team().await, Some(json!("available")));
+        if request == "next-2" {
+            sqlx::query(
+                "DELETE FROM workspace_members WHERE workspace_id = $1 AND member_id = 'unassigned'",
+            )
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+            assert_eq!(team().await, Some(json!("no_access")));
+        }
+    }
 }
