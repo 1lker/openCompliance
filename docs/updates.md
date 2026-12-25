@@ -1,6 +1,6 @@
 # Keep Open Compliance up to date
 
-A new release usually comes out every week. Each one is listed on the [releases page](https://github.com/1lker/openCompliance/releases) with its notes and in the [changelog](../CHANGELOG.md), whose upgrade notes name every new database migration.
+New releases come out often: about one a day while a lot is changing, about one a week when less is. You do not have to install each one, because an update can skip releases. Each one is listed on the [releases page](https://github.com/1lker/openCompliance/releases) with its notes and in the [changelog](../CHANGELOG.md), whose upgrade notes name every new database migration.
 
 ## Image tags
 
@@ -9,40 +9,40 @@ The image `ghcr.io/1lker/opencompliance` is published with these tags:
 | Tag | What it follows |
 | --- | --- |
 | `latest` | The newest release |
-| `0.3` | The newest release of 0.3, so only fixes within that line |
-| `0.3.1` | That release only. It never changes |
+| `0.4` | The newest release of 0.4, so only fixes within that line |
+| `0.4.0` | That release only. It never changes |
 | `main` | Every change to the main branch. Not for a workspace your company relies on |
 
-Pin a release such as `0.3.1` when you want to choose when to update, and `latest` or `0.3` when an automatic update may move you on its own.
+Pin a release such as `0.4.0` when you want to choose when to update, and `latest` or `0.4` when an automatic update may move you on its own.
 
 ## Before an update
 
 - An update applies every database migration since your version in one start, so you can skip releases.
 - Migrations only go forward. An older version refuses to start on a database a newer one has migrated. To go back, swap in the copy the app took before migrating ([Undo an update](workspace-recovery.md#undo-an-update)) or restore the backup taken before the update.
-- Take a backup first: [Backup, restore, and upgrade](workspace-recovery.md). If updates run on their own, schedule a nightly backup so a recent one always exists.
+- Take a backup first: [Backup, restore, and upgrade](workspace-recovery.md). If updates run on their own, turn on the [nightly backup](workspace-recovery.md#back-up-every-night) so a recent one always exists.
 - If a backup stops with "Private evidence archive is missing a database-referenced object", see [A backup stops after a file was deleted](workspace-recovery.md#a-backup-stops-after-a-file-was-deleted).
 
 ## Update by hand
 
 | Install | Command |
 | --- | --- |
-| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.3.2` moves to another release |
+| [Cloud install](../deploy/cloud/README.md#updates) | `sudo opencompliance update`. It takes a backup first. `sudo opencompliance update 0.4.1` moves to another release |
 | Docker Compose with the published image | [Three steps](#docker-compose-by-hand): the files of the new release, its number, and a new start |
 | Docker Compose built from source | `git pull` and then `docker compose up --build -d` |
 | [Kubernetes with Helm](helm.md#upgrade) | Download the new chart and run `helm upgrade` |
 
 ### Docker Compose by hand
 
-An install from the quick start stays on the release it was installed with until you name another one. For example, to move to 0.3.1:
+An install from the quick start stays on the release it was installed with until you name another one. For example, to move to 0.4.0:
 
 1. Get the Compose files of that release. New settings only work with the files that know them.
 
    ```sh
-   git fetch --depth 1 origin tag v0.3.1
-   git checkout v0.3.1
+   git fetch --depth 1 origin tag v0.4.0
+   git checkout v0.4.0
    ```
 
-2. Set the number in `.env`: `OPEN_COMPLIANCE_VERSION=0.3.1`.
+2. Set the number in `.env`: `OPEN_COMPLIANCE_VERSION=0.4.0`.
 3. Download the image and start it:
 
    ```sh
@@ -70,7 +70,7 @@ docker compose logs app
 
 If you installed 0.1.5 or earlier from the README, the password and the version are not in `.env`, and the commands need `-f compose.yaml -f compose.image.yaml`. After step 1, with the server still running, [`scripts/setup.sh`](install.md#add-storage-to-a-server-you-already-have) saves them for you, and also turns on document uploads and saved connector credentials. Then go on with step 3.
 
-In step 2 name a release, `latest` or `0.3`, whichever you want to follow. With `latest` or `0.3`, step 3 alone moves you to the newest image, but do step 1 too from time to time.
+In step 2 name a release, `latest` or `0.4`, whichever you want to follow. With `latest` or `0.4`, step 3 alone moves you to the newest image, but do step 1 too from time to time.
 
 The database image is not part of an update. `compose.yaml` pins PostgreSQL 16, which gets fixes [until November 2028](https://www.postgresql.org/support/versioning/). Do not change its major version there: PostgreSQL 17 or 18 cannot read the data files of 16 and will not start. To use a newer one, restore a backup into [your own PostgreSQL](self-hosting.md#use-external-postgresql).
 
@@ -110,7 +110,7 @@ Add `:deploy/compose/auto-update.yaml` to the end of the `COMPOSE_FILE` line in 
 docker compose -f compose.yaml -f compose.image.yaml -f deploy/compose/auto-update.yaml up -d
 ```
 
-- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.3` for fixes only. A full release number such as `0.3.1` never changes, so Watchtower has nothing to update.
+- Choose the tag with `OPEN_COMPLIANCE_VERSION`: `latest` for every release, or `0.4` for fixes only. A full release number such as `0.4.0` never changes, so Watchtower has nothing to update.
 - Watchtower reads the Docker socket, which gives it full control of Docker on the host. Leave the file out if that is not acceptable, and use a notification instead.
 - To change the time, edit the `--schedule` line. It is a cron expression with seconds first.
 - The original `containrrr/watchtower` was archived in December 2025. The file uses its maintained fork, `nickfedor/watchtower`, pinned to one version.
@@ -125,7 +125,7 @@ To be told about a new release without changing anything, run [Diun](https://cra
 # deploy/open-compliance/values.yaml
 image:
   repository: ghcr.io/1lker/opencompliance
-  tag: "0.3.1"
+  tag: "0.4.0"
 ```
 
 Add `renovate.json` at the repository root:

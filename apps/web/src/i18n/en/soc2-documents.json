@@ -36,7 +36,8 @@
     "pages": "SOC 2 document pages",
     "pageFailed": "Could not load more documents",
     "loading": "Loading SOC 2 documents",
-    "failed": "Could not load SOC 2 documents"
+    "failed": "Could not load SOC 2 documents",
+    "status": "Status"
   },
   "create": {
     "title": "New document",

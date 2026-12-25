@@ -9,7 +9,7 @@ export { Facts, type FactItem, type FactsProps } from "./Facts";
 export { DateRangeFilter, type DateRangeFilterProps, type DateRangeValue } from "./DateRangeFilter";
 export { FilterBar, FilterFooter, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";
-export { BreakdownTile, ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
+export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
 export {
   HomeAuditPanel, HomeBoard, HomeCard, HomeFigure, HomeFocus, HomeGroup, HomeHeadline, HomeLeadAction, HomeNote, HomePanel,
   HomePanelLink, HomeStack, HomeTabs, MeterLine, MeterList, PhaseList, StackedBar, StartCard, StatLegend, StatLines,
@@ -20,7 +20,9 @@ export { FactAction } from "./FactAction";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { NestedWorkItemRow, type NestedWorkItemRowProps } from "./NestedWorkItemRow";
-export { TimelineEntry, type TimelineChange, type TimelineEntryProps } from "./TimelineEntry";
+export { RecordText, RecordTexts } from "./RecordTexts";
+export { MessageEntry } from "./MessageEntry";
+export { Timeline, TimelineEntry, type TimelineChange, type TimelineEntryProps, type TimelineTone } from "./TimelineEntry";
 export { Page, type PageProps, type PageType } from "./Page";
 export { PageSlot } from "./PageSlot";
 export {
@@ -101,4 +103,3 @@ export {
 } from "../PageHeader";
 export { RequirementOutline, type OutlineItem, type RequirementOutlineProps } from "./RequirementOutline";
 export { ReadinessRows, type ReadinessPart, type ReadinessRow } from "./ReadinessRows";
-export { PhasePlan, type PlanPhase, type PlanPhaseStatus } from "./PhasePlan";

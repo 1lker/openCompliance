@@ -2289,7 +2289,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     )
     .bind(&workspace)
     .bind(json!({ "hrSource": "people_joins", "failingResources": [
-        { "id": "okta-user/00u1", "name": "secret.active@example.com" }
+        { "id": "iam-user/secret.active@example.com", "name": "secret.active@example.com" }
     ] }))
     .execute(&pool)
     .await
@@ -2300,7 +2300,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
               proposed_by_member_id, request_id, accepted_resources)
          VALUES ($1, 'chk-redacted', $2, 'operator', 'Synthetic reason',
                  statement_timestamp() + interval '30 days', 'operator', 'redacted-exception',
-                 ARRAY['okta-user/00u1'])",
+                 ARRAY['iam-user/secret.active@example.com'])",
     )
     .bind(&workspace)
     .bind(chk_redacted_sel["evidenceRevisionDigest"].as_str().unwrap())
@@ -2476,6 +2476,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     let left_out = &redacted_check["basis"]["leftOut"][0];
     assert!(left_out["assetId"].is_string(), "{redacted_check}");
     assert_eq!(left_out["name"], left_out["assetId"]);
+    assert!(left_out.get("reason").is_none(), "{left_out}");
 
     // 11. Preview as operator and reviewer BEFORE any export; confirm read-only (zero writes).
     let (status, op_preview) = f.preview(&f.operator).await;
@@ -2530,11 +2531,12 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
         let handoff: Value = serde_json::from_slice(&handoff_bytes).unwrap();
         assert_preview_matches_handoff(preview, &handoff, expected_team);
         assert_packaged_records(zip, &handoff, &doc_normal);
-        // Beside the redacted copy the exception names the accepted person by ID alone.
+        // Beside the redacted copy the exception numbers the accepted person: the ID has the name.
         let packaged = String::from_utf8_lossy(&handoff_bytes);
-        assert!(packaged.contains("okta-user/00u1"));
+        assert!(packaged.contains("Resource 1"));
         assert!(!packaged.contains("secret.active@example.com"));
         assert!(!packaged.contains("secret-left-out-db"));
+        assert!(!packaged.contains("A trial."));
         // The package names who decided, without whether they still belong to the workspace.
         let decided = handoff["checks"]
             .as_array()

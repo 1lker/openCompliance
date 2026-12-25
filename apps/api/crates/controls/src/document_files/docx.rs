@@ -288,6 +288,8 @@ fn markdown_block(block: &markdown::Block, lists: &mut Lists) -> String {
             r#"<w:pBdr><w:bottom w:val="single" w:sz="4" w:space="1" w:color="BFBFBF"/></w:pBdr>"#,
             "",
         ),
+        // These documents are read without pictures, so an image is already its description.
+        markdown::Block::Picture { .. } => String::new(),
     }
 }
 

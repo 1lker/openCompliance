@@ -11,6 +11,7 @@ import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicContactSection } from "./PublicContactSection";
 import { PublicDocumentsSection } from "./PublicDocumentsSection";
+import { PublicPoliciesSection } from "./PublicPoliciesSection";
 import { PublicCommitmentsSection } from "./PublicCommitmentsSection";
 import { PublicFaqSection } from "./PublicFaqSection";
 import { PublicFrameworksSection } from "./PublicFrameworksSection";
@@ -102,10 +103,13 @@ export function PublicTrustCenterPage({
   const summary = data.summary?.trim() || null;
   const showsUpdates = data.updates.length > 0 || data.emailEnabled;
   const showsSubprocessors = data.subprocessorsEnabled && data.subprocessors.length > 0;
+  // An empty document list says that nothing is published, which policies would contradict.
+  const showsDocuments = data.documents.length > 0 || data.policies.length === 0;
   const onRequest = data.documents.filter((doc) => doc.access === "on_request");
   const nav: PublicNavItem[] = [
     data.frameworks.length > 0 && { href: `#${PUBLIC_SECTIONS.frameworks}`, label: tc("framework.title"), count: data.frameworks.length },
-    { href: `#${PUBLIC_SECTIONS.documents}`, label: tc("tabs.documents"), count: data.documents.length },
+    showsDocuments && { href: `#${PUBLIC_SECTIONS.documents}`, label: tc("tabs.documents"), count: data.documents.length },
+    data.policies.length > 0 && { href: `#${PUBLIC_SECTIONS.policies}`, label: tc("visitor.policies"), count: data.policies.length },
     data.commitments.length > 0 && { href: `#${PUBLIC_SECTIONS.security}`, label: t("nav.security"), count: data.commitments.length },
     showsUpdates && { href: `#${PUBLIC_SECTIONS.updates}`, label: t("updates.title"), count: data.updates.length },
     data.faqs.length > 0 && { href: `#${PUBLIC_SECTIONS.questions}`, label: t("nav.questions"), count: data.faqs.length },
@@ -175,7 +179,8 @@ export function PublicTrustCenterPage({
       ) : undefined}
     >
       {data.frameworks.length > 0 && <PublicFrameworksSection frameworks={data.frameworks} onRequestAccess={setRequesting} />}
-      <PublicDocumentsSection documents={data.documents} onRequestAccess={setRequesting} />
+      {showsDocuments && <PublicDocumentsSection documents={data.documents} onRequestAccess={setRequesting} />}
+      {data.policies.length > 0 && <PublicPoliciesSection policies={data.policies} />}
       {data.commitments.length > 0 && <PublicCommitmentsSection commitments={data.commitments} />}
 
       <PublicUpdatesSection

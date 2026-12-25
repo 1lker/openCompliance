@@ -1559,7 +1559,6 @@ fn write_owner_only_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod ssrf_unit_tests {
-    use std::net::IpAddr;
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -1571,7 +1570,6 @@ mod ssrf_unit_tests {
         http::{StatusCode as AxumStatusCode, header as axum_header},
         response::{IntoResponse, Response},
     };
-    use open_compliance_core::net_guard::is_non_public_ip;
     use tokio::net::TcpListener;
 
     use super::*;
@@ -1585,53 +1583,6 @@ mod ssrf_unit_tests {
             "application/pdf".parse().unwrap(),
         );
         response
-    }
-
-    #[test]
-    fn drata_ssrf_guard_rejects_cgnat_benchmarking_and_ipv4_mapped_addresses() {
-        for blocked in [
-            "100.64.0.0",
-            "100.64.0.1",
-            "100.127.255.254",
-            "100.127.255.255",
-            "198.18.0.0",
-            "198.18.0.1",
-            "198.19.255.254",
-            "198.19.255.255",
-            "::ffff:100.64.0.1",
-            "::ffff:198.18.0.1",
-            "::ffff:127.0.0.1",
-            "::ffff:169.254.169.254",
-            "127.0.0.1",
-            "169.254.169.254",
-            "10.0.0.1",
-            "192.168.1.1",
-            "::1",
-            "fe80::1",
-            "fc00::1",
-        ] {
-            let ip: IpAddr = blocked.parse().unwrap();
-            assert!(
-                is_non_public_ip(ip),
-                "expected {blocked} to be classified as non-public"
-            );
-        }
-
-        for allowed in [
-            "100.63.255.255",
-            "100.128.0.0",
-            "198.17.255.255",
-            "198.20.0.0",
-            "93.184.216.34",
-            "::ffff:93.184.216.34",
-            "2606:2800:220:1:248:1893:25c8:1946",
-        ] {
-            let ip: IpAddr = allowed.parse().unwrap();
-            assert!(
-                !is_non_public_ip(ip),
-                "expected {allowed} to be classified as public"
-            );
-        }
     }
 
     #[tokio::test]

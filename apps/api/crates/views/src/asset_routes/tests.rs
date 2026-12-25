@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{Asset, Detail, OPENAPI_TAG, asset, asset_id, detail, member_event};
+use super::{Asset, Detail, OPENAPI_TAG, activity, asset, asset_id, detail, member_event};
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, connector_contract::Provider, errors,
     limits::TEXT_MAX, people::PersonRef, validation,
@@ -121,7 +121,7 @@ pub async fn decide(
         if !input.tested && current.state != "active" {
             return Err(errors::conflict(ErrorCode::AssetAlwaysTested));
         }
-        let (event, activity) = if input.tested {
+        let (event, kind) = if input.tested {
             ("tested_again", "asset_tested_again")
         } else {
             ("left_out_of_tests", "asset_left_out_of_tests")
@@ -140,9 +140,7 @@ pub async fn decide(
             },
         )
         .await?;
-        access::event(&mut tx, &workspace, &member.member_id, activity, None)
-            .await
-            .map_err(errors::database_unavailable)?;
+        activity(&mut tx, &member, kind, &[id]).await?;
     }
     let detail = detail(&mut tx, member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

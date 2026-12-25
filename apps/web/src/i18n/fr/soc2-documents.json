@@ -16,9 +16,9 @@
     "bridgeLetter": "Lettre de transition"
   },
   "kindHint": {
-    "systemDescription": "Le système couvert par le rapport : services, infrastructure, personnes, données et prestataires.",
+    "systemDescription": "Le système couvert par le rapport : services, infrastructure, personnes, données et prestataires.",
     "managementAssertion": "La déclaration de la direction elle-même sur la description et les contrôles.",
-    "bridgeLetter": "Pour les clients : la période entre le dernier rapport de type 2 et aujourd’hui."
+    "bridgeLetter": "Pour les clients : la période entre le dernier rapport de type 2 et aujourd’hui."
   },
   "reportType": {
     "label": "Type de rapport",
@@ -37,7 +37,8 @@
     "pages": "Pages des documents SOC 2",
     "pageFailed": "Impossible de charger d’autres documents",
     "loading": "Chargement des documents SOC 2",
-    "failed": "Impossible de charger les documents SOC 2"
+    "failed": "Impossible de charger les documents SOC 2",
+    "status": "Statut"
   },
   "create": {
     "title": "Nouveau document",
@@ -106,7 +107,7 @@
     "submit": "Ajouter l’exemplaire signé",
     "done": "Exemplaire signé ajouté",
     "remove": "Retirer l’exemplaire signé",
-    "removeTitle": "Retirer {{name}} comme exemplaire signé ?",
+    "removeTitle": "Retirer {{name}} comme exemplaire signé ?",
     "removeHint": "Le fichier reste dans les documents de preuve. Le journal d’activité indique qui l’a retiré.",
     "removed": "Exemplaire signé retiré",
     "more": "Autres actions pour {{name}}",
@@ -157,7 +158,7 @@
     "invalid": "Les informations n’ont pas été acceptées. Vérifiez les dates et le texte, puis réessayez.",
     "incomplete": "Le document comporte encore des lacunes. Comblez-les avant de l’approuver.",
     "recordsChanged": "Vos enregistrements ont changé depuis la rédaction. Fermez cette fenêtre et rechargez la page pour les comparer.",
-    "periodOpen": "La période couverte par ce document n’est pas encore terminée : il ne peut pas être approuvé.",
+    "periodOpen": "La période couverte par ce document n’est pas encore terminée : il ne peut pas être approuvé.",
     "failed": "L’enregistrement a échoué. Réessayez."
   },
   "opening": {

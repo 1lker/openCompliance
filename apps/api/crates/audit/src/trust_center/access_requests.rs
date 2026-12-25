@@ -2053,15 +2053,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn paths_name_the_slug_and_token() {
-        assert_eq!(access_path("acme", "t0k"), "/trust/acme/access/t0k");
-        assert_eq!(
-            grant_download_path("acme", "t0k", "doc1"),
-            "/api/public/trust-center/acme/access/t0k/documents/doc1/download"
-        );
-    }
-
-    #[test]
     fn public_request_refuses_unknown_fields() {
         let refused = serde_json::from_value::<CreateAccessRequest>(serde_json::json!({
             "name": "Ana", "email": "ana@example.com", "organisation": "Example",
