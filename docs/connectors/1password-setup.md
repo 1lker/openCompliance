@@ -26,7 +26,7 @@ Accounts that use automated provisioning cannot list users through this API; tho
 
    Never grant any user-management, group-management, or vault-item write or read scope.
 
-Each run exchanges the client ID and client secret at `POST {base_url}/v1/oauth/token` using HTTP Basic authentication only (`grant_type=client_credentials`) for a short-lived bearer token (15-minute lifetime, `900` seconds). Tokens stay in memory for that run only. Neither the client secret nor any bearer access token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks.
+Each run exchanges the client ID and client secret at `POST {base_url}/v1/oauth/token` using HTTP Basic authentication only (`grant_type=client_credentials`) for a short-lived bearer token (15-minute lifetime, `900` seconds). Tokens stay in memory for that run only. Neither the client secret nor any bearer access token is stored in PostgreSQL, written to logs, returned in HTTP responses, or recorded in receipts or checks. A secret entered in the app's form is kept encrypted in the database instead, and the browser never gets it back.
 
 ## Connect the server
 
@@ -40,7 +40,7 @@ Store only the client secret in a file on the server readable by the app contain
 | `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_ID` | The 1Password OAuth client ID (no whitespace or `:`). |
 | `OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE` | The container path of the file holding the 1Password OAuth client secret. With Docker Compose and `deploy/compose/onepassword.yaml`, set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/onepassword_client_secret`. |
 
-An operator starts a manual run with `POST /api/connectors/onepassword/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/onepassword/schedule`. Nothing runs on a schedule until an operator enables it. Disconnecting `onepassword` in the connector inventory (`POST /api/connectors/inventory/onepassword/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/onepassword/reconnect` allows runs again.
+An operator starts a manual run with `POST /api/connectors/onepassword/runs` and saves a recurring schedule of 1 to 168 hours with `POST /api/connectors/onepassword/schedule`. Connected in the app, the server reads right after the save and then every 24 hours, and an operator can change that or turn it off. Connected with server settings, nothing runs on a schedule until an operator enables it. Disconnecting `onepassword` in the connector inventory (`POST /api/connectors/inventory/onepassword/disconnect`) stops manual and scheduled runs immediately while preserving all historical runs, checks, and receipts; `POST /api/connectors/inventory/onepassword/reconnect` allows runs again.
 
 ## HR people roster prerequisite, SCIM caveat, and test settings
 

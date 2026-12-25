@@ -26,7 +26,7 @@ export function reviewDateFact(review: ManagementReview): ReactNode {
 }
 
 /** A corrective action row's one date, under its status: its due date (missed in red while it is open). */
-export function correctiveDueFact(nc: Nonconformity): ReactNode {
+export function correctiveDueFact(nc: Pick<Nonconformity, "status" | "overdue" | "dueOn">): ReactNode {
   if (nc.status !== "closed" && nc.overdue) return <LateFact><Trans ns="incidents-actions-registers" i18nKey="wasDue" components={{ date: <DateText value={nc.dueOn} /> }} /></LateFact>;
   return <><Trans ns="incidents-actions-registers" i18nKey="dueDateText" components={{ date: <DateText value={nc.dueOn} /> }} /></>;
 }
