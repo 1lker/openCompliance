@@ -381,6 +381,21 @@ async fn pagination_enforces_sequential_pages_and_same_origin_link_header() {
     let members = client.list_project_members(&token, 101, None).await;
     assert_eq!(members.items.len(), 2);
     assert_eq!(members.error, Some(SourceError::PaginationGap));
+
+    // GitLab's total of the notes also counts those the token may not read.
+    fake.set(
+        "/api/v4/projects/101/merge_requests/1/notes?activity_filter=only_activity&\
+         order_by=created_at&sort=asc&per_page=100&page=1",
+        FakePage::ok(
+            json!([{ "id": 1, "body": "approved this merge request", "system": true,
+            "created_at": "2026-01-02T00:00:00Z" }]),
+        )
+        .header("x-total", "2"),
+    );
+    let notes = client
+        .merge_request_system_notes(&token, 101, 1, None)
+        .await;
+    assert_eq!((notes.items.len(), notes.error), (1, None));
 }
 
 // ---- 325-22, 325-35, 325-36, 325-44: required_approvals, Free tier, protected_branches 403, PEM ----

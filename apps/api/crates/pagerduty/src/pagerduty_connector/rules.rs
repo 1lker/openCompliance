@@ -1966,7 +1966,7 @@ pub fn evaluate_incident_timings(
         // An incident whose log entries were not read has no times to judge.
         if inputs.failure.is_none() && inputs.incident_logs_error.is_none() {
             let (read, judged) =
-                evaluate_read_incident_timings(&incidents_known_in_full(inputs), settings);
+                evaluate_read_incident_timings(inputs, settings, &merged_into_unread(inputs));
             if read.outcome == Outcome::Failed {
                 return (
                     IncidentTimingsAssessment {
@@ -1983,33 +1983,39 @@ pub fn evaluate_incident_timings(
         }
         return incomplete_incident_timings(coverage, default_days, inputs.window_from, None);
     }
-    evaluate_read_incident_timings(inputs, settings)
+    evaluate_read_incident_timings(inputs, settings, &BTreeSet::new())
 }
 
-/// The run's inputs without the incidents merged into one that an incomplete listing left out:
-/// that other incident may answer for them.
-fn incidents_known_in_full(inputs: &Inputs) -> Inputs {
-    let mut known = inputs.clone();
-    if inputs.incidents_error.is_some() {
-        let read: BTreeSet<&str> = inputs
-            .incidents
-            .iter()
-            .map(|incident| incident.id.as_str())
-            .collect();
-        known.incidents.retain(|incident| {
+/// The incidents merged into one that an incomplete listing left out: that other incident may
+/// answer for them.
+fn merged_into_unread(inputs: &Inputs) -> BTreeSet<&str> {
+    if inputs.incidents_error.is_none() {
+        return BTreeSet::new();
+    }
+    let read: BTreeSet<&str> = inputs
+        .incidents
+        .iter()
+        .map(|incident| incident.id.as_str())
+        .collect();
+    inputs
+        .incidents
+        .iter()
+        .filter(|incident| {
             incident
                 .merged_into
                 .as_deref()
-                .is_none_or(|target| read.contains(target))
-        });
-    }
-    known
+                .is_some_and(|target| !read.contains(target))
+        })
+        .map(|incident| incident.id.as_str())
+        .collect()
 }
 
-/// Judges the incidents in `inputs`, whose listing is taken as complete.
+/// Judges the incidents in `inputs`, whose listing is taken as complete, but not the `undecided`
+/// ones. Those still answer for the incidents that were merged into them.
 fn evaluate_read_incident_timings(
     inputs: &Inputs,
     settings: &Settings,
+    undecided: &BTreeSet<&str>,
 ) -> (IncidentTimingsAssessment, IncidentTimingsJudgedInputs) {
     let default_days = settings
         .days(INCIDENT_LOOKBACK_DAYS.key)
@@ -2038,7 +2044,9 @@ fn evaluate_read_incident_timings(
         .filter(|incident| incident.created_at >= effective_from)
         .collect();
     let merged = merged_into_judged(&in_window);
-    in_window.retain(|incident| !merged.contains(&incident.id));
+    in_window.retain(|incident| {
+        !merged.contains(&incident.id) && !undecided.contains(incident.id.as_str())
+    });
     in_window.sort_by(|a, b| (a.created_at, a.id.as_str()).cmp(&(b.created_at, b.id.as_str())));
 
     let mut rows = Vec::with_capacity(in_window.len());
@@ -2793,7 +2801,7 @@ pub fn evaluate_post_incident_reviews(
             coverage = coverage.and(observed_any, coverage_reason(error));
         }
         if inputs.failure.is_none() && !plan_gated {
-            let mut known = incidents_known_in_full(inputs);
+            let mut undecided = merged_into_unread(inputs);
             if inputs.reviews_error.is_some() {
                 // The review of an incident may be among those not read.
                 let reviewed: BTreeSet<&str> = inputs
@@ -2801,11 +2809,15 @@ pub fn evaluate_post_incident_reviews(
                     .iter()
                     .map(|review| review.incident_id.trim())
                     .collect();
-                known
-                    .incidents
-                    .retain(|incident| reviewed.contains(incident.id.as_str()));
+                undecided.extend(
+                    inputs
+                        .incidents
+                        .iter()
+                        .map(|incident| incident.id.as_str())
+                        .filter(|id| !reviewed.contains(id)),
+                );
             }
-            let (read, judged) = evaluate_read_post_incident_reviews(&known, settings);
+            let (read, judged) = evaluate_read_post_incident_reviews(inputs, settings, &undecided);
             if read.outcome == Outcome::Failed {
                 return (
                     PostIncidentReviewsAssessment {
@@ -2828,13 +2840,15 @@ pub fn evaluate_post_incident_reviews(
             None,
         );
     }
-    evaluate_read_post_incident_reviews(inputs, settings)
+    evaluate_read_post_incident_reviews(inputs, settings, &BTreeSet::new())
 }
 
-/// Judges the incidents and reviews in `inputs`, whose listings are taken as complete.
+/// Judges the incidents and reviews in `inputs`, whose listings are taken as complete, but not the
+/// `undecided` incidents. Those still answer for the incidents that were merged into them.
 fn evaluate_read_post_incident_reviews(
     inputs: &Inputs,
     settings: &Settings,
+    undecided: &BTreeSet<&str>,
 ) -> (
     PostIncidentReviewsAssessment,
     PostIncidentReviewsJudgedInputs,
@@ -2909,7 +2923,9 @@ fn evaluate_read_post_incident_reviews(
         })
         .collect();
     let merged = merged_into_judged(&major_resolved);
-    major_resolved.retain(|incident| !merged.contains(&incident.id));
+    major_resolved.retain(|incident| {
+        !merged.contains(&incident.id) && !undecided.contains(incident.id.as_str())
+    });
     major_resolved
         .sort_by(|a, b| (a.created_at, a.id.as_str()).cmp(&(b.created_at, b.id.as_str())));
 
