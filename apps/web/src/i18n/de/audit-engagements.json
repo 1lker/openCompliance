@@ -4,6 +4,7 @@
   "onlyProgramManagersOwnRequests": "Nur Personen, die das Programm verwalten, können für eine Auditanfrage verantwortlich sein.",
   "anotherPersonSendsYourAnswer": "Eine andere Person, die das Programm verwaltet, sendet Ihre vorbereitete Antwort.",
   "registerRecords": "Verpflichtungen und KI-Systeme",
+  "pinTitle": "Verpflichtungen, KI-Systeme und Prozesse",
   "pinObligation": "Verpflichtungen auswählen",
   "pinSystem": "KI-Systeme auswählen",
   "pinProcess": "Geschäftsprozesse auswählen",

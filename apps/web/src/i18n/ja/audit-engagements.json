@@ -4,6 +4,7 @@
   "onlyProgramManagersOwnRequests": "監査依頼の責任者になれるのは、プログラムを管理する担当者だけです。",
   "anotherPersonSendsYourAnswer": "作成した回答は、プログラムを管理する別の担当者が送信します。",
   "registerRecords": "義務とAIシステム",
+  "pinTitle": "義務、AIシステム、業務プロセス",
   "pinObligation": "義務を選択",
   "pinSystem": "AIシステムを選択",
   "pinProcess": "業務プロセスを選択",
