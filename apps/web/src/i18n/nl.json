@@ -112,7 +112,7 @@
     "passwordFailed": "Kan niet opslaan. Probeer het opnieuw.",
     "passwordTooShort_one": "Gebruik minstens {{count}} teken.",
     "passwordTooShort_other": "Gebruik minstens {{count}} tekens.",
-    "passwordGuessable": "Dit wachtwoord is te makkelijk te raden. Kies een ander.",
+    "passwordGuessable": "Dit wachtwoord is te makkelijk te raden. Cijfers of tekens toevoegen aan een veelgebruikt wachtwoord helpt niet. Gebruik meerdere woorden.",
     "passwordState_one": "Gewijzigd <date/> · nog {{count}} herstelcode",
     "passwordState_other": "Gewijzigd <date/> · nog {{count}} herstelcodes",
     "passwordLoadError": "Je inlogmethoden konden niet worden geladen.",

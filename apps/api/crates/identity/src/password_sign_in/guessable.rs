@@ -21,6 +21,8 @@ const REPEATED_PIECE_MAX_CHARS: usize = 4;
 /// A listed password's beginning shorter than this is not looked for on its own: it is too short
 /// to say that a password is common.
 const BEGINNING_MIN_CHARS: usize = 6;
+/// The longest ending of digits and signs that is set aside: a date written out has eight digits.
+const ENDING_MAX_CHARS: usize = 8;
 /// A name shorter than this is not looked for: a few letters turn up in any password by chance.
 const NAME_MIN_CHARS: usize = 4;
 
@@ -45,6 +47,13 @@ fn without_ending(text: &str) -> &str {
     text.trim_end_matches(|character: char| !character.is_alphabetic())
 }
 
+/// Whether the digits and signs at the end of a password are few enough to be a year, a date or
+/// a few marks. A longer ending is as hard to guess as a password of its own.
+fn has_short_ending(password: &str) -> bool {
+    let ending = &password[without_ending(password).len()..];
+    ending.chars().count() <= ENDING_MAX_CHARS
+}
+
 /// The listed passwords without the digits and signs at their ends: what people put a year or
 /// an exclamation mark after.
 static COMMON_BEGINNINGS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
@@ -56,10 +65,12 @@ static COMMON_BEGINNINGS: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
 });
 
 /// Whether the password is on the list, as it is or with other digits and signs at its end. A
-/// long phrase that only ends in a digit is not: what stands before the digit is on no list.
+/// long phrase that only ends in a digit is not: what stands before the digit is on no list. Nor
+/// is a listed beginning with a long ending of its own.
 fn is_common(password: &str) -> bool {
     let password = folded(password);
-    COMMON.contains(password.as_str()) || COMMON_BEGINNINGS.contains(without_ending(&password))
+    COMMON.contains(password.as_str())
+        || (has_short_ending(&password) && COMMON_BEGINNINGS.contains(without_ending(&password)))
 }
 
 fn is_one_piece_repeated(password: &str) -> bool {
