@@ -780,15 +780,26 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
     let archive = format!("/api/controls/{control}/evidence-archive");
     let hidden = format!("documents/{document}/v1/");
     let open = format!("documents/{newer}/v1/");
+    // A linked statement nobody approved is named as left out.
+    sqlx::query(
+        "INSERT INTO control_evidence_item_records (workspace_id, item_id, control_id, kind, matched_by_template)
+         VALUES ($1, $2, $3, 'statement', true)",
+    )
+    .bind(&f.workspace)
+    .bind(item_id.parse::<i64>().unwrap())
+    .bind(control.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
     for (member, cookie, reads_all) in [("operator", &f.operator, true), ("holder", &holder, false)]
     {
         let (_, summary) = call(&f.app, &archive, Some(cookie), None).await;
         assert_eq!(
             json!([summary["documents"], summary["leftOut"]]),
             if reads_all {
-                json!([2, 0])
+                json!([2, 1])
             } else {
-                json!([1, 1])
+                json!([1, 2])
             },
             "{summary}"
         );
@@ -801,6 +812,67 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
     let past = format!("{archive}?from=2020-01-01&to=2020-12-31");
     let (_, summary) = call(&f.app, &past, Some(&f.operator), None).await;
     assert_eq!(summary["documents"], 0, "{summary}");
+    // A period keeps older evidence while it is valid and marks what expired in it, a partial scan says so beside
+    // its verdict, and a statement approved later stays out.
+    sqlx::query(
+        "WITH records AS (
+             INSERT INTO control_manual_evidence
+                 (workspace_id, control_id, control_revision, title, document_reference, evidence_on, valid_until,
+                  submitted_by_member_id, request_id)
+             VALUES ($1, $2, 1, 'Lapsed record', 'ref-1', '2019-12-01', '2020-02-01', 'operator', 'archive-1'),
+                    ($1, $2, 1, 'Older record', 'ref-2', '2019-12-01', NULL, 'operator', 'archive-2'))
+         INSERT INTO control_prowler_evidence
+             (workspace_id, control_id, control_revision, scanner_version, account_id, check_id, resource_id,
+              observed_at, source_digest, reported_verdict, reported_coverage, submitted_by_member_id, request_id)
+         VALUES ($1, $2, 1, '5.53.0', '111122223333', 's3_account_level_public_access_blocks',
+                 'arn:aws:s3:us-east-1:111122223333:account', '2020-03-01T12:00:00Z',
+                 'sha256:' || repeat('9', 64), 'pass', 'partial', 'operator', 'archive-scan')",
+    )
+    .bind(&f.workspace)
+    .bind(control.parse::<i64>().unwrap())
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let mut soa = json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": "archive-soa",
+        "title": "Statement"});
+    let versions = "/api/iso-27001/soa-versions";
+    let (status, draft) = call(&f.app, versions, Some(&f.operator), Some(soa.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{draft}");
+    let version = format!("{versions}/{}", draft["version"]["id"].as_str().unwrap());
+    let decision = json!({"workspaceId": f.workspace, "memberId": "operator", "expectedRevision": 1,
+        "entries": [{"annexACode": "A.5.1", "applicable": true, "implementationStatus": "implemented"}]});
+    let request = Request::put(&version)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, &f.operator)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(decision.to_string()))
+        .unwrap();
+    let decided = f.app.clone().oneshot(request).await.unwrap().status();
+    assert_eq!(decided, StatusCode::OK);
+    let approve = format!("{version}/approve");
+    soa.as_object_mut().unwrap().remove("title");
+    soa["expectedRevision"] = json!(2);
+    soa["singleOperator"] = json!(true);
+    soa["approvalNote"] = json!("Synthetic approval");
+    let (status, approved) = call(&f.app, &approve, Some(&f.operator), Some(soa)).await;
+    assert_eq!(status, StatusCode::OK, "{approved}");
+    let in_period = json!({"from": "2020-01-01", "to": "2020-12-31"});
+    for (period, statement) in [(json!({}), true), (in_period, false)] {
+        let mut body = json!({"workspaceId": f.workspace, "memberId": "operator"});
+        body.as_object_mut()
+            .unwrap()
+            .extend(period.as_object().unwrap().clone());
+        let (status, zip) = download(&f.app, &archive, &f.operator, body).await;
+        assert_eq!(status, StatusCode::OK, "{zip}");
+        assert!(zip.contains("Expired: valid until 2020-02-01"), "{zip}");
+        assert!(zip.contains(",pass,partial,"), "{zip}");
+        assert_eq!(zip.contains("Older record"), statement, "{zip}");
+        assert_eq!(
+            zip.contains("statements/statement-of-applicability-v1.json"),
+            statement,
+            "{zip}"
+        );
+    }
     let framework = format!("{SOC2}/evidence-archive");
     let (_, summary) = call(&f.app, &framework, Some(&f.operator), None).await;
     assert_eq!(summary["documents"], 2, "{summary}");

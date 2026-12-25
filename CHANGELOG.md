@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Export evidence** on a framework's page, and in the menu of a control you may change, downloads the evidence on
+  those controls as a ZIP without an audit engagement, as it stands now or for a period. It holds only what you may
+  open, says what it left out and why, and is not signed: a signed package still belongs to an audit
+  ([Export the evidence](docs/framework-packs.md#export-the-evidence)). Migration `0820_evidence_archive_activity`.
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,

@@ -19,7 +19,7 @@ export type ArchiveSubject = { name: string } & (
 export type ArchivePeriod = { from: string; to: string } | null;
 
 const SUMMARY_COUNTS = [
-  "controls", "documents", "documentBytes", "checks", "policies", "records", "tests", "leftOut",
+  "controls", "documents", "documentBytes", "checks", "policies", "statements", "records", "tests", "leftOut",
 ] as const;
 
 export type ArchiveSummary = Pick<components["schemas"]["EvidenceArchiveSummary"], (typeof SUMMARY_COUNTS)[number]>;

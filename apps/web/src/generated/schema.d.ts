@@ -28254,12 +28254,17 @@ export interface components {
             documentBytes: number;
             /** @description Stored files, each version once. */
             documents: number;
-            /** @description Files and policy texts the archive names as left out. */
+            /**
+             * @description Files, policies and the statement the archive names as left out: deleted, without a version in
+             *     force or not open to this member.
+             */
             leftOut: number;
             /** @description Policy revisions in force. */
             policies: number;
             /** @description Evidence recorded without a stored file; the archive lists it. */
             records: number;
+            /** @description Approved Statements of Applicability: one when an evidence item is linked to it, or none. */
+            statements: number;
             /** @description Automated test results; the archive lists them. */
             tests: number;
         };
@@ -93849,7 +93854,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description ZIP archive: README.txt, controls.csv, evidence.csv, tests.csv, the stored files, the attached check results and the policies in force. It is not signed and holds only what the member may open. */
+            /** @description ZIP archive: README.txt, controls.csv, evidence.csv, tests.csv, the stored files, the attached check results, the policies in force and the approved Statement of Applicability. It is not signed and holds only what the member may open. */
             200: {
                 headers: {
                     [name: string]: unknown;

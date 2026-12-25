@@ -11,6 +11,7 @@ import { packListName } from "../framework-packs/frameworkFamilies";
 import type { PackSummary } from "../framework-packs/transport";
 import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
+import { useIsNarrow } from "../ui/breakpoints";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import { Page, PageFailure, PageHeaderMenu, TabPanel } from "../ui/layout";
@@ -70,6 +71,7 @@ export default function Iso27001IsmsWorkspace({
 }) {
   const { t } = useTranslation("incidents-actions-registers");
   const queryClient = useQueryClient();
+  const narrow = useIsNarrow();
   const evidenceExport = useEvidenceExport(access, { kind: "framework", pack, name: packListName(pack) });
   const toast = useActionToast();
   const route = useMemo(() => parseIso27001Route(search), [search]);
@@ -240,6 +242,7 @@ export default function Iso27001IsmsWorkspace({
             <Button
               label={t("startFirstSoAFromAdoptedISOControls")}
               variant="primary"
+              data-long-label="true"
               isLoading={seedingSoa}
               onClick={() => void handleSeedSoa()}
             />
@@ -260,6 +263,7 @@ export default function Iso27001IsmsWorkspace({
             <Button
               label={t("startStatementOfApplicability")}
               variant="primary"
+              data-long-label="true"
               onClick={() => navigate({ section: "soa" })}
             />
           );
@@ -296,6 +300,7 @@ export default function Iso27001IsmsWorkspace({
             <Button
               label={t("startFirstSoAFromAdoptedISOControls")}
               variant="primary"
+              data-long-label="true"
               isLoading={seedingSoa}
               onClick={() => void handleSeedSoa()}
             />
@@ -354,7 +359,8 @@ export default function Iso27001IsmsWorkspace({
     />
   ) : undefined;
 
-  const secondaryActions = <>{evidenceExport.button}{riskMenu}</>;
+  // A phone has no room for a second button beside this page's long primary labels.
+  const secondaryActions = <>{narrow ? evidenceExport.menu : evidenceExport.button}{riskMenu}</>;
 
   const hasSoa = Boolean(data?.soaSummary.latestApproved || data?.soaSummary.activeDraft);
   const showStandaloneGapsCount = Boolean(data && (hasSoa || data.gaps.length > 0));

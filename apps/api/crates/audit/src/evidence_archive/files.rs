@@ -1,7 +1,7 @@
 //! Writes the archive's own files: what it is, its lists, the attached check results and the
 //! policies. The stored files are streamed beside them.
 
-use std::fmt::Write as _;
+use std::{collections::BTreeSet, fmt::Write as _};
 
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use open_compliance_core::csv_export::{CRLF, write_row};
@@ -9,7 +9,7 @@ use sqlx::{Postgres, Transaction};
 
 use super::{
     Subject,
-    collect::{Collected, Kind, Place, check_path, policy_file},
+    collect::{Collected, Evidence, Kind, Place, check_path, policy_file},
     too_large, unavailable,
 };
 use crate::{
@@ -21,6 +21,7 @@ use crate::{
         period::EvidenceWindow,
     },
     check_review_store,
+    control_register::iso27001_soa::store::read_approved_export,
     errors::database_unavailable,
     handoff_package::package::PackageArtifact,
 };
@@ -30,6 +31,8 @@ const DELETED: &str = "Not included: deleted under the workspace's retention rul
 /// Why a file or policy the member may not open is named without its title.
 const NOT_OPEN: &str = "Not included: the person who made this archive may not open it";
 const NO_FILE: &str = "Recorded without a stored file";
+/// Why a linked policy, or the linked statement, has no text here.
+const NOT_IN_FORCE: &str = "Not included: no approved version in force";
 
 pub(super) struct Facts<'a> {
     pub(super) subject: &'a Subject,
@@ -69,10 +72,15 @@ pub(super) async fn generate(
     };
     files.push("README.txt".to_owned(), readme(found, facts).into_bytes())?;
     files.push("controls.csv".to_owned(), controls(found)?)?;
-    files.push("evidence.csv".to_owned(), evidence(found)?)?;
+    files.push("evidence.csv".to_owned(), evidence(found, facts)?)?;
     files.push("tests.csv".to_owned(), tests(found)?)?;
     for policy in &found.policies {
         files.push(policy_file(policy), render_policy_markdown(policy))?;
+    }
+    if let Some(statement) = &found.statement {
+        let approved = read_approved_export(tx, &member.workspace_id, statement.id).await?;
+        let bytes = serde_json::to_vec_pretty(&approved).map_err(|_| unavailable())?;
+        files.push(statement.path(), bytes)?;
     }
     for (check, digest) in found.checks() {
         let mut receipt = check_review_store::receipt(tx, member, check, digest)
@@ -105,6 +113,15 @@ fn readme(found: &Collected, facts: &Facts<'_>) -> String {
     } else {
         "the result each test had when the archive was made"
     };
+    let meaning = if facts.window.is_some() {
+        "The period keeps evidence that is about one of its days: evidence dated inside it, evidence
+dated earlier that covers or is valid on one of its days, and policies in force on one of
+them. Evidence dated earlier without such days is left out. The controls, and what is attached to
+them, are those of the day the archive was made."
+    } else {
+        "Without a period the archive holds everything attached to the controls when it was made, also
+evidence that has expired; its note says so."
+    };
     let mut out = format!(
         "Evidence archive
 
@@ -115,13 +132,22 @@ Made by: {}
 
 This archive collects evidence recorded in the workspace. It is not the result of an audit, it is
 not signed, and it does not say whether a requirement is met. That judgement belongs to the auditor.
+Evidence and results can name people. Share the archive only with those who may see that.
+
+{meaning}
 
 controls.csv   {} controls{}
-evidence.csv   Each piece of evidence, the control it supports and its file here
+evidence.csv   Each piece of evidence, the control it supports, its file here and its digest.
+               A stored file's digest is the SHA-256 of its bytes; that of any other row is the one
+               the workspace recorded.
+               A check that passed when it was attached reads failed once a later run on the same
+               target failed{by_then}. Coverage says how much the source read: a result with partial or
+               incomplete coverage says nothing about the rest
 tests.csv      {} automated test results: {tests}
 documents/     {} stored files, each version once
 checks/        {} check results attached to a control, with the facts they were read from
 policies/      {} policy revisions in force
+statements/    {} approved Statement of Applicability
 ",
         one_line(facts.subject.title()),
         facts.written_at.to_rfc3339_opts(SecondsFormat::Secs, true),
@@ -136,6 +162,12 @@ policies/      {} policy revisions in force
         found.documents().len(),
         found.checks().len(),
         found.policies.len(),
+        usize::from(found.statement.is_some()),
+        by_then = if facts.window.is_some() {
+            " by the end of the period"
+        } else {
+            ""
+        },
     );
     let left_out = found.left_out();
     if left_out > 0 {
@@ -183,12 +215,13 @@ fn controls(found: &Collected) -> Result<Vec<u8>, AppError> {
             .evidence
             .iter()
             .filter(|evidence| evidence.control_id == control.id)
-            .count();
+            .count()
+            + usize::from(found.statement.is_some() && found.statement_links.contains(&control.id));
         let policies = found
-            .policy_links
-            .iter()
-            .filter(|(id, _)| *id == control.id)
-            .count();
+            .policies_of(control.id)
+            .map(|policy| &policy.policy_id)
+            .collect::<BTreeSet<_>>()
+            .len();
         let tests = found
             .tests
             .iter()
@@ -219,7 +252,52 @@ const fn kind_label(kind: Kind) -> &'static str {
     }
 }
 
-fn evidence(found: &Collected) -> Result<Vec<u8>, AppError> {
+/// What a reader of the row must know beside its result: how it was replaced, who reported it,
+/// whether it has expired, and why it has no file.
+fn notes(evidence: &Evidence, last_day: NaiveDate) -> String {
+    let mut notes = Vec::new();
+    if let Some(at) = evidence.replaced_at {
+        notes.push(format!(
+            "Passed on {}; a later run on the same target failed on {}. The file holds the earlier result",
+            evidence.dated,
+            at.date_naive()
+        ));
+    }
+    if let Some(token) = &evidence.reported_by {
+        notes.push(format!(
+            "Self-reported by a script through the API token {token}"
+        ));
+    }
+    if let Some(until) = evidence.valid_until.filter(|until| *until < last_day) {
+        notes.push(format!("Expired: valid until {until}"));
+    }
+    match evidence.place() {
+        Place::File(_) => {}
+        Place::RowOnly => notes.push(NO_FILE.to_owned()),
+        Place::Deleted => notes.push(DELETED.to_owned()),
+        Place::NotOpenToMember => notes.push(NOT_OPEN.to_owned()),
+    }
+    notes.join(". ")
+}
+
+/// One line of `evidence.csv`; the cells that do not apply stay empty.
+#[derive(Default)]
+struct Row<'a> {
+    kind: &'a str,
+    title: &'a str,
+    dated: String,
+    covers_from: String,
+    covers_to: String,
+    valid_until: String,
+    result: &'a str,
+    coverage: &'a str,
+    reference: String,
+    file: String,
+    digest: &'a str,
+    note: &'a str,
+}
+
+fn evidence(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
     let mut csv = Csv::new(&[
         "Control ID",
         "Control",
@@ -230,76 +308,112 @@ fn evidence(found: &Collected) -> Result<Vec<u8>, AppError> {
         "Covers to",
         "Valid until",
         "Result",
+        "Coverage",
         "Reference",
         "File",
+        "Digest",
         "Note",
     ])?;
     let day = |date: Option<NaiveDate>| date.map(|date| date.to_string()).unwrap_or_default();
+    let last_day = facts
+        .window
+        .and_then(days)
+        .map_or_else(|| facts.written_at.date_naive(), |(_, last)| last);
     for control in &found.controls {
         let id = control.id.to_string();
+        let mut write = |row: &Row<'_>| {
+            csv.row(&[
+                &id,
+                &control.title,
+                row.kind,
+                row.title,
+                &row.dated,
+                &row.covers_from,
+                &row.covers_to,
+                &row.valid_until,
+                row.result,
+                row.coverage,
+                &row.reference,
+                &row.file,
+                row.digest,
+                row.note,
+            ])
+        };
         for evidence in found
             .evidence
             .iter()
             .filter(|evidence| evidence.control_id == control.id)
         {
-            let (file, note) = match evidence.place() {
-                Place::File(path) => (path, ""),
-                Place::RowOnly => (String::new(), NO_FILE),
-                Place::Deleted => (String::new(), DELETED),
-                Place::NotOpenToMember => (String::new(), NOT_OPEN),
+            let digest = evidence.digest.as_deref().unwrap_or_default();
+            let (file, digest) = match evidence.place() {
+                Place::File(path) => (path, digest),
+                Place::RowOnly | Place::Deleted => (String::new(), digest),
+                Place::NotOpenToMember => (String::new(), ""),
             };
-            csv.row(&[
-                &id,
-                &control.title,
-                kind_label(evidence.kind),
-                evidence.title.as_deref().unwrap_or_default(),
-                &evidence.dated.to_string(),
-                &day(evidence.covers_from),
-                &day(evidence.covers_to),
-                &day(evidence.valid_until),
-                evidence.result.as_deref().unwrap_or_default(),
-                evidence.reference.as_deref().unwrap_or_default(),
-                &file,
-                note,
-            ])?;
+            write(&Row {
+                kind: kind_label(evidence.kind),
+                title: evidence.title.as_deref().unwrap_or_default(),
+                dated: evidence.dated.to_string(),
+                covers_from: day(evidence.covers_from),
+                covers_to: day(evidence.covers_to),
+                valid_until: day(evidence.valid_until),
+                result: evidence.result.as_deref().unwrap_or_default(),
+                coverage: evidence.coverage.as_deref().unwrap_or_default(),
+                reference: evidence.reference.clone().unwrap_or_default(),
+                file,
+                digest,
+                note: &notes(evidence, last_day),
+            })?;
         }
         for policy in found.policies_of(control.id) {
-            csv.row(&[
-                &id,
-                &control.title,
-                "Policy",
-                &policy.title,
-                &policy.effective_from.to_string(),
-                "",
-                "",
-                "",
-                "",
-                &format!("Revision {}", policy.revision),
-                &policy_file(policy),
-                "",
-            ])?;
+            write(&Row {
+                kind: "Policy",
+                title: &policy.title,
+                dated: policy.effective_from.to_string(),
+                reference: format!("Revision {}", policy.revision),
+                file: policy_file(policy),
+                digest: &policy.revision_digest,
+                ..Row::default()
+            })?;
         }
-        if !found.opens_policies {
-            for _ in found
-                .policy_links
-                .iter()
-                .filter(|(linked, _)| *linked == control.id)
-            {
-                csv.row(&[
-                    &id,
-                    &control.title,
-                    "Policy",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    NOT_OPEN,
-                ])?;
-            }
+        for link in found
+            .policy_links
+            .iter()
+            .filter(|link| link.control_id == control.id && !found.holds_policy(link.policy_id))
+        {
+            let (title, note) = if found.opens_policies {
+                (link.title.as_str(), NOT_IN_FORCE)
+            } else {
+                ("", NOT_OPEN)
+            };
+            write(&Row {
+                kind: "Policy",
+                title,
+                note,
+                ..Row::default()
+            })?;
+        }
+        if found.statement_links.contains(&control.id) {
+            const KIND: &str = "Statement of Applicability";
+            write(&match &found.statement {
+                Some(statement) => Row {
+                    kind: KIND,
+                    title: &statement.title,
+                    dated: statement.approved_on.to_string(),
+                    reference: format!("Version {}", statement.version),
+                    file: statement.path(),
+                    ..Row::default()
+                },
+                None => Row {
+                    kind: KIND,
+                    note: if found.opens_statements {
+                        NOT_IN_FORCE
+                    } else {
+                        NOT_OPEN
+                    },
+                    ..Row::default()
+                },
+            })?;
         }
     }
     Ok(csv.0)

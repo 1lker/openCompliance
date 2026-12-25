@@ -49261,7 +49261,7 @@
         },
         "responses": {
           "200": {
-            "description": "ZIP archive: README.txt, controls.csv, evidence.csv, tests.csv, the stored files, the attached check results and the policies in force. It is not signed and holds only what the member may open.",
+            "description": "ZIP archive: README.txt, controls.csv, evidence.csv, tests.csv, the stored files, the attached check results, the policies in force and the approved Statement of Applicability. It is not signed and holds only what the member may open.",
             "content": {
               "application/zip": {
                 "schema": {
@@ -148872,6 +148872,7 @@
           "documentBytes",
           "checks",
           "policies",
+          "statements",
           "records",
           "tests",
           "leftOut"
@@ -148902,7 +148903,7 @@
           },
           "leftOut": {
             "type": "integer",
-            "description": "Files and policy texts the archive names as left out.",
+            "description": "Files, policies and the statement the archive names as left out: deleted, without a version in\nforce or not open to this member.",
             "minimum": 0
           },
           "policies": {
@@ -148913,6 +148914,11 @@
           "records": {
             "type": "integer",
             "description": "Evidence recorded without a stored file; the archive lists it.",
+            "minimum": 0
+          },
+          "statements": {
+            "type": "integer",
+            "description": "Approved Statements of Applicability: one when an evidence item is linked to it, or none.",
             "minimum": 0
           },
           "tests": {

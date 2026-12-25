@@ -31,7 +31,7 @@ use crate::{
     evidence_documents,
     evidence_retention::types::bind_actor,
     framework_packs::{self, Origin, PackPath},
-    handoff_package::package::{Archive, PackageError},
+    handoff_package::package::{Archive, PackageArtifact, PackageDocument, PackageError},
     people::profile_display_name_sql,
     validation::positive_id,
 };
@@ -89,11 +89,14 @@ pub struct EvidenceArchiveSummary {
     checks: usize,
     /// Policy revisions in force.
     policies: usize,
+    /// Approved Statements of Applicability: one when an evidence item is linked to it, or none.
+    statements: usize,
     /// Evidence recorded without a stored file; the archive lists it.
     records: usize,
     /// Automated test results; the archive lists them.
     tests: usize,
-    /// Files and policy texts the archive names as left out.
+    /// Files, policies and the statement the archive names as left out: deleted, without a version in
+    /// force or not open to this member.
     left_out: usize,
 }
 
@@ -220,15 +223,24 @@ async fn summary(
     period: Result<Query<ArchivePeriod>, QueryRejection>,
 ) -> Result<Json<EvidenceArchiveSummary>, AppError> {
     let Query(period) = period.map_err(|_| invalid())?;
-    let found = collect::collect(&mut tx, &member, subject, period.window()?).await?;
+    let window = period.window()?;
+    let found = collect::collect(&mut tx, &member, subject, window).await?;
+    let (written_at, generated) = generate(&mut tx, &member, subject, window, &found).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    // Written once here too, so that an archive over the limit is refused before its counts are shown.
     let documents = found.documents();
+    archive(
+        written_at,
+        &generated,
+        found.documents().into_values().collect(),
+    )?;
     Ok(Json(EvidenceArchiveSummary {
         controls: found.controls.len(),
         document_bytes: documents.values().map(|document| document.size).sum(),
         documents: documents.len(),
         checks: found.checks().len(),
         policies: found.policies.len(),
+        statements: usize::from(found.statement.is_some()),
         records: found.records(),
         tests: found.tests.len(),
         left_out: found.left_out(),
@@ -246,7 +258,7 @@ async fn summary(
     ),
     request_body = DownloadEvidenceArchive,
     responses(
-        (status = 200, description = "ZIP archive: README.txt, controls.csv, evidence.csv, tests.csv, the stored files, the attached check results and the policies in force. It is not signed and holds only what the member may open.", content_type = "application/zip", body = Vec<u8>),
+        (status = 200, description = "ZIP archive: README.txt, controls.csv, evidence.csv, tests.csv, the stored files, the attached check results, the policies in force and the approved Statement of Applicability. It is not signed and holds only what the member may open.", content_type = "application/zip", body = Vec<u8>),
         (status = 400, description = "Invalid period or actor binding", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
@@ -334,40 +346,8 @@ async fn download(
     for (document_id, version) in documents.keys() {
         evidence_documents::record_download(&mut tx, member, *document_id, *version).await?;
     }
-    let (written_at, written_by) = sqlx::query_as::<_, (DateTime<Utc>, Option<String>)>(concat!(
-        "SELECT statement_timestamp(),
-                (SELECT ",
-        profile_display_name_sql!(),
-        " FROM workspace_member_profiles
-                 WHERE workspace_id = $1 AND member_id = $2)"
-    ))
-    .bind(&member.workspace_id)
-    .bind(&member.member_id)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    let generated = files::generate(
-        &mut tx,
-        member,
-        &found,
-        &files::Facts {
-            subject,
-            window,
-            written_at,
-            written_by: written_by.as_deref().unwrap_or(&member.member_id),
-        },
-    )
-    .await?;
-    let generated: Vec<(&str, &[u8])> = generated
-        .iter()
-        .map(|file| (file.path.as_str(), file.bytes.as_slice()))
-        .collect();
-    let archive = Archive::new(written_at, &generated, documents.into_values().collect()).map_err(
-        |error| match error {
-            PackageError::TooLarge => too_large(),
-            PackageError::Signing(_) | PackageError::Unavailable => unavailable(),
-        },
-    )?;
+    let (written_at, generated) = generate(&mut tx, member, subject, window, &found).await?;
+    let archive = archive(written_at, &generated, documents.into_values().collect())?;
     record(&mut tx, member, subject).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let length = HeaderValue::from(archive.length);
@@ -377,6 +357,51 @@ async fn download(
         Body::from_stream(archive.into_stream(store)),
         [(header::CONTENT_LENGTH, length)],
     ))
+}
+
+/// The archive's own files, and when they were written.
+async fn generate(
+    tx: &mut Transaction<'static, Postgres>,
+    member: &Member,
+    subject: &Subject,
+    window: Option<EvidenceWindow>,
+    found: &collect::Collected,
+) -> Result<(DateTime<Utc>, Vec<PackageArtifact>), AppError> {
+    let (written_at, written_by) = sqlx::query_as::<_, (DateTime<Utc>, Option<String>)>(concat!(
+        "SELECT statement_timestamp(),
+                (SELECT ",
+        profile_display_name_sql!(),
+        " FROM workspace_member_profiles
+                 WHERE workspace_id = $1 AND member_id = $2)"
+    ))
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let facts = files::Facts {
+        subject,
+        window,
+        written_at,
+        written_by: written_by.as_deref().unwrap_or(&member.member_id),
+    };
+    let generated = files::generate(tx, member, found, &facts).await?;
+    Ok((written_at, generated))
+}
+
+fn archive(
+    written_at: DateTime<Utc>,
+    generated: &[PackageArtifact],
+    documents: Vec<PackageDocument>,
+) -> Result<Archive, AppError> {
+    let generated: Vec<(&str, &[u8])> = generated
+        .iter()
+        .map(|file| (file.path.as_str(), file.bytes.as_slice()))
+        .collect();
+    Archive::new(written_at, &generated, documents).map_err(|error| match error {
+        PackageError::TooLarge => too_large(),
+        PackageError::Signing(_) | PackageError::Unavailable => unavailable(),
+    })
 }
 
 fn file_name(subject: &Subject, window: Option<EvidenceWindow>) -> String {

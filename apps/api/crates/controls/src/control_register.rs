@@ -32,7 +32,7 @@ pub use crate::validation::{positive_id, text};
 pub const CONTROL_OWNERS: Admits = OWN_CONTROLS;
 
 /// SQL predicate: framework pack `pack` is active in its workspace.
-pub(crate) const PACK_ACTIVE: &str =
+pub const PACK_ACTIVE: &str =
     "COALESCE((SELECT activation.active FROM framework_pack_activations activation
     WHERE (activation.workspace_id,activation.pack_id)=(pack.workspace_id,pack.id)
     ORDER BY activation.id DESC LIMIT 1),FALSE)";

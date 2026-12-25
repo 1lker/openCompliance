@@ -658,11 +658,14 @@ export default function GapView({ access, pack, requirement, missing, period, se
     <Button label={t("mapControl")} variant="primary"
       onClick={() => startMapping({ requirement: selected && selected.state !== "section" ? selected.identifier : null, controlId: null })} />
   ) : undefined;
+  const offersStarterControls = !view.superseded && view.counts.noControl > 0;
   const headerSecondary = (
     <>
-      {evidenceExport.button}
-      {!view.superseded && view.counts.noControl > 0 && (
-        <Button label={t("addStarterControls")} variant="secondary"
+      {/* Beside a second button the header would fold both away, so the export takes the "..." itself. */}
+      {offersStarterControls ? evidenceExport.menu : evidenceExport.button}
+      {offersStarterControls && (
+        // The id keeps the button in sight on a phone, where the header would fold it into that "...".
+        <Button id="framework-add-starter-controls" label={t("addStarterControls")} variant="secondary"
           onClick={(event) => { event.currentTarget.focus(); onAddStarter(); }} />
       )}
     </>

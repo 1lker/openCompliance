@@ -15,7 +15,8 @@ use crate::{
         policies::{self, SelectedPolicy},
     },
     control_register::{
-        self,
+        self, PACK_ACTIVE,
+        evidence_links::counted_link_join,
         evidence_schedule::{OnDay, control_test_rules, current_tests_cte},
         manual_evidence::ACCEPTING_DECISIONS,
     },
@@ -23,7 +24,7 @@ use crate::{
     evidence_documents::readable_sql,
     handoff_package::package::{PackageDocument, document_path, policy_path},
     people::person_json,
-    route_guard::READ_POLICIES,
+    route_guard::{READ_ISMS_APPROVALS, READ_POLICIES},
 };
 
 /// Most pieces of evidence one archive lists; more ask for a shorter period or a single control.
@@ -37,7 +38,8 @@ pub(super) struct Control {
     pub(super) title: String,
     pub(super) applicability: String,
     pub(super) owner: String,
-    /// The framework's requirements the control is mapped to; empty for a single control's archive.
+    /// The framework's requirements the control is mapped to; in a single control's archive those of
+    /// every active framework, under the framework's name.
     pub(super) requirements: String,
 }
 
@@ -63,14 +65,21 @@ pub(super) struct Evidence {
     pub(super) covers_from: Option<NaiveDate>,
     pub(super) covers_to: Option<NaiveDate>,
     pub(super) valid_until: Option<NaiveDate>,
+    /// The result it counts with: a pass that a later failure on the same target replaced reads failed.
     pub(super) result: Option<String>,
+    /// How much of its scope the source of the result says it read.
+    pub(super) coverage: Option<String>,
+    /// When the later failure that replaced the attached pass was found.
+    pub(super) replaced_at: Option<DateTime<Utc>>,
+    /// The API token of the script that reported the result, for one no connector read.
+    pub(super) reported_by: Option<String>,
     pub(super) reference: Option<String>,
     document_id: Option<i64>,
     document_version: Option<i32>,
     file_name: Option<String>,
     size_bytes: Option<i64>,
-    /// The stored file's digest, or the digest of the attached check result.
-    digest: Option<String>,
+    /// The digest of the stored file or attached check result, or the one recorded with a reference.
+    pub(super) digest: Option<String>,
     check_id: Option<String>,
     readable: bool,
     /// The bytes were deleted under the workspace's retention rules.
@@ -132,15 +141,48 @@ pub(super) struct TestResult {
     pub(super) checked_at: DateTime<Utc>,
 }
 
+/// A policy that supports a control now, whatever became of its text.
+#[derive(FromRow)]
+pub(super) struct PolicyLink {
+    pub(super) control_id: i64,
+    pub(super) policy_id: i64,
+    /// The title of its newest revision, also of a draft.
+    pub(super) title: String,
+}
+
+/// The approved Statement of Applicability behind an evidence item.
+#[derive(FromRow)]
+pub(super) struct Statement {
+    #[sqlx(rename = "record_id")]
+    pub(super) id: i64,
+    pub(super) version: i32,
+    pub(super) title: String,
+    #[sqlx(rename = "evidence_on")]
+    pub(super) approved_on: NaiveDate,
+}
+
+impl Statement {
+    pub(super) fn path(&self) -> String {
+        format!(
+            "statements/statement-of-applicability-v{}.json",
+            self.version
+        )
+    }
+}
+
 pub(super) struct Collected {
     pub(super) controls: Vec<Control>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) tests: Vec<TestResult>,
     /// The linked policies' revisions in force, once each; empty when the member may not open them.
     pub(super) policies: Vec<SelectedPolicy>,
-    /// Which control each linked policy supports.
-    pub(super) policy_links: Vec<(i64, i64)>,
+    pub(super) policy_links: Vec<PolicyLink>,
     pub(super) opens_policies: bool,
+    /// The controls with an evidence item the Statement of Applicability stands behind.
+    pub(super) statement_links: BTreeSet<i64>,
+    /// The approved statement; absent without one and when the member may not open it.
+    pub(super) statement: Option<Statement>,
+    pub(super) opens_statements: bool,
 }
 
 impl Collected {
@@ -182,29 +224,36 @@ impl Collected {
             .count()
     }
 
-    /// Files and policy texts named as left out.
+    /// Files, policy texts and the statement named as left out.
     pub(super) fn left_out(&self) -> usize {
         let files = self
             .evidence
             .iter()
             .filter(|evidence| matches!(evidence.place(), Place::Deleted | Place::NotOpenToMember))
             .count();
-        let policies = if self.opens_policies {
-            0
-        } else {
-            let linked: BTreeSet<i64> = self.policy_links.iter().map(|(_, id)| *id).collect();
-            linked.len()
-        };
-        files + policies
+        let policies: BTreeSet<i64> = self
+            .policy_links
+            .iter()
+            .filter(|link| !self.holds_policy(link.policy_id))
+            .map(|link| link.policy_id)
+            .collect();
+        let statement = !self.statement_links.is_empty() && self.statement.is_none();
+        files + policies.len() + usize::from(statement)
     }
 
-    /// The archive paths of the policies that support a control.
+    /// Whether the archive holds a revision of the policy.
+    pub(super) fn holds_policy(&self, policy: i64) -> bool {
+        let id = policy.to_string();
+        self.policies.iter().any(|held| held.policy_id == id)
+    }
+
+    /// The policy revisions in the archive that support a control.
     pub(super) fn policies_of(&self, control: i64) -> impl Iterator<Item = &SelectedPolicy> {
         let linked: BTreeSet<String> = self
             .policy_links
             .iter()
-            .filter(|(id, _)| *id == control)
-            .map(|(_, policy)| policy.to_string())
+            .filter(|link| link.control_id == control)
+            .map(|link| link.policy_id.to_string())
             .collect();
         self.policies
             .iter()
@@ -239,6 +288,13 @@ pub(super) async fn collect(
     } else {
         Vec::new()
     };
+    let statement_links = statement_links(connection, member, &ids).await?;
+    let opens_statements = READ_ISMS_APPROVALS.admits(member);
+    let statement = if opens_statements && !statement_links.is_empty() {
+        statement_in_force(connection, member, window).await?
+    } else {
+        None
+    };
     Ok(Collected {
         controls,
         evidence,
@@ -246,6 +302,9 @@ pub(super) async fn collect(
         policies,
         policy_links,
         opens_policies,
+        statement_links,
+        statement,
+        opens_statements,
     })
 }
 
@@ -256,6 +315,23 @@ async fn controls(
 ) -> Result<Vec<Control>, AppError> {
     let definitions = control_register::current_control_definitions_including_retired();
     let owner = person_json("$1", "current.definition->>'ownerMemberId'");
+    let each_framework = format!(
+        "COALESCE((
+             SELECT string_agg(mapped.name || ': ' || mapped.identifiers, '; ' ORDER BY mapped.name, mapped.id)
+             FROM (
+                 SELECT pack.id, pack.name,
+                        string_agg(requirement.identifier, ', ' ORDER BY requirement.position) AS identifiers
+                 FROM framework_requirement_mappings mapping
+                 JOIN framework_pack_requirements requirement
+                   ON (requirement.workspace_id, requirement.id) = (mapping.workspace_id, mapping.requirement_id)
+                 JOIN framework_packs pack
+                   ON (pack.workspace_id, pack.id) = (requirement.workspace_id, requirement.pack_id)
+                 WHERE (mapping.workspace_id, mapping.control_id) = ($1, current.id)
+                   AND mapping.unmapped_at IS NULL AND {PACK_ACTIVE}
+                 GROUP BY pack.id, pack.name
+             ) mapped
+         ), '')"
+    );
     let (requirements, from, condition, id) = match subject {
         Subject::Framework(pack) => (
             "mapped.requirements",
@@ -272,7 +348,7 @@ async fn controls(
             "control.retired_at IS NULL",
             pack.id,
         ),
-        Subject::Control { id, .. } => ("''::text", "", "current.id = $2", *id),
+        Subject::Control { id, .. } => (each_framework.as_str(), "", "current.id = $2", *id),
     };
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT current.id, current.definition->>'title' AS title,
@@ -290,8 +366,12 @@ async fn controls(
     .map_err(database_unavailable)
 }
 
+/// The end of the period as a moment, or NULL without one, which reads as now.
+const PERIOD_END: &str = "($4::date::timestamp AT TIME ZONE 'UTC')";
+
 /// Everything attached to the controls now. A period keeps the evidence that is about one of its
-/// days: a stretch of days that overlaps it, or else its own date.
+/// days: from the day it covers first, or its own date, to the last day it covers or is valid. A
+/// check result counts as its control's page counts it, at the end of the period.
 async fn evidence(
     connection: &mut PgConnection,
     member: &Member,
@@ -306,11 +386,13 @@ async fn evidence(
                      = (answer.workspace_id, answer.control_id, answer.evidence_request_id, answer.attempt)
                    AND review.decision IN ({ACCEPTING_DECISIONS}))"
     );
+    let counted = counted_link_join("link", Some(PERIOD_END));
     let query = format!(
         "SELECT found.* FROM (
              SELECT 'document' AS kind, pin.control_id, CASE WHEN {pin_readable} THEN document.title END AS title,
                     pin.evidence_on AS dated, NULL::date AS covers_from, NULL::date AS covers_to,
-                    NULL::date AS valid_until, NULL::text AS result, NULL::text AS reference,
+                    NULL::date AS valid_until, NULL::text AS result, NULL::text AS coverage,
+                    NULL::timestamptz AS replaced_at, NULL::text AS reported_by, NULL::text AS reference,
                     pin.document_id, pin.document_version, stored.file_name, stored.size_bytes,
                     stored.content_digest AS digest, NULL::text AS check_id, {pin_readable} AS readable,
                     stored.tombstoned_at IS NOT NULL AS deleted, pin.id AS position
@@ -323,7 +405,7 @@ async fn evidence(
              WHERE pin.workspace_id = $1 AND pin.control_id = ANY($2) AND pin.removed_at IS NULL
              UNION ALL
              SELECT 'request_answer', answer.control_id, CASE WHEN {answer_readable} THEN answer.title END,
-                    answer.evidence_on, answer.covers_from, answer.covers_to, answer.valid_until, NULL,
+                    answer.evidence_on, answer.covers_from, answer.covers_to, answer.valid_until, NULL, NULL, NULL, NULL,
                     CASE WHEN {answer_readable} THEN answer.document_reference END,
                     answer.document_id, answer.document_version, stored.file_name, stored.size_bytes,
                     stored.content_digest, NULL, {answer_readable}, stored.tombstoned_at IS NOT NULL,
@@ -335,8 +417,8 @@ async fn evidence(
              WHERE answer.workspace_id = $1 AND answer.control_id = ANY($2) AND {accepted}
              UNION ALL
              SELECT 'record', manual.control_id, manual.title, manual.evidence_on, manual.covers_from,
-                    manual.covers_to, manual.valid_until, NULL, manual.document_reference,
-                    NULL, NULL, NULL, NULL, NULL, NULL, true, false, manual.id
+                    manual.covers_to, manual.valid_until, NULL, NULL, NULL, NULL, manual.document_reference,
+                    NULL, NULL, NULL, NULL, manual.document_digest, NULL, true, false, manual.id
              FROM control_manual_evidence manual
              WHERE manual.workspace_id = $1 AND manual.control_id = ANY($2)
                -- An answer to a request counts once accepted, and one with a file is listed above.
@@ -347,23 +429,27 @@ async fn evidence(
                      AND (answer.document_id IS NOT NULL OR NOT {accepted}))
              UNION ALL
              SELECT 'check', link.control_id, link.check_title, (link.checked_at AT TIME ZONE 'UTC')::date,
-                    NULL, NULL, NULL, link.result::text, link.check_id,
+                    NULL, NULL, NULL, counted.result::text, receipt.evidence->'selfReported'->>'coverage',
+                    CASE WHEN counted.check_id <> link.check_id THEN counted.checked_at END,
+                    receipt.evidence->'selfReported'->>'tokenName', link.check_id,
                     NULL, NULL, NULL, NULL, link.evidence_revision_digest, link.check_id, true,
                     receipt.tombstoned_at IS NOT NULL, link.id
              FROM control_evidence_links link
              JOIN review_evidence_receipts receipt
                ON (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
                 = (link.workspace_id, link.check_id, link.evidence_revision_digest)
+             {counted}
              WHERE link.workspace_id = $1 AND link.control_id = ANY($2) AND link.removed_at IS NULL
              UNION ALL
              SELECT 'scan_result', scan.control_id, scan.check_id, (scan.observed_at AT TIME ZONE 'UTC')::date,
-                    NULL, NULL, NULL, scan.reported_verdict, scan.account_id || ' ' || scan.resource_id,
-                    NULL, NULL, NULL, NULL, NULL, NULL, true, false, scan.id
+                    NULL, NULL, NULL, scan.reported_verdict, scan.reported_coverage, NULL, NULL,
+                    scan.account_id || ' ' || scan.resource_id,
+                    NULL, NULL, NULL, NULL, scan.source_digest, NULL, true, false, scan.id
              FROM control_prowler_evidence scan
              WHERE scan.workspace_id = $1 AND scan.control_id = ANY($2)
              UNION ALL
              SELECT 'restore_drill', link.control_id, 'Restore drill', (drill.performed_at AT TIME ZONE 'UTC')::date,
-                    NULL, NULL, NULL, CASE WHEN drill.verify_recovery_passed THEN 'passed' ELSE 'failed' END,
+                    NULL, NULL, NULL, CASE WHEN drill.verify_recovery_passed THEN 'passed' ELSE 'failed' END, NULL, NULL, NULL,
                     'backup sha256:' || drill.source_backup_digest,
                     NULL, NULL, NULL, NULL, NULL, NULL, true, false, link.id
              FROM control_restore_drill_links link
@@ -372,7 +458,8 @@ async fn evidence(
              WHERE link.workspace_id = $1 AND link.control_id = ANY($2)
          ) found
          WHERE $3::date IS NULL
-            OR (COALESCE(found.covers_from, found.dated) < $4 AND COALESCE(found.covers_to, found.dated) >= $3)
+            OR (COALESCE(found.covers_from, found.dated) < $4 
+                AND GREATEST(COALESCE(found.covers_to, found.dated), found.valid_until) >= $3)
          ORDER BY found.control_id, found.kind, found.dated, found.position
          LIMIT $5"
     );
@@ -453,18 +540,25 @@ async fn tests_within(
     .map_err(database_unavailable)
 }
 
-/// `(control, policy)` for every policy that supports a control now, linked on either page.
+/// Every policy that supports a control now, linked on either page.
 async fn policy_links(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
-) -> Result<Vec<(i64, i64)>, AppError> {
+) -> Result<Vec<PolicyLink>, AppError> {
     sqlx::query_as(
-        "SELECT control_id, policy_id FROM program_policy_control_links
-         WHERE workspace_id = $1 AND control_id = ANY($2) AND unlinked_at IS NULL
-         UNION
-         SELECT control_id, policy_id FROM control_evidence_item_records
-         WHERE workspace_id = $1 AND control_id = ANY($2) AND unlinked_at IS NULL AND kind = 'policy'
+        "SELECT linked.control_id, linked.policy_id, COALESCE((
+                    SELECT draft.title FROM program_policy_revisions draft
+                    WHERE (draft.workspace_id, draft.policy_id) = ($1, linked.policy_id)
+                    ORDER BY draft.revision DESC LIMIT 1
+                ), '') AS title
+         FROM (
+             SELECT control_id, policy_id FROM program_policy_control_links
+             WHERE workspace_id = $1 AND control_id = ANY($2) AND unlinked_at IS NULL
+             UNION
+             SELECT control_id, policy_id FROM control_evidence_item_records
+             WHERE workspace_id = $1 AND control_id = ANY($2) AND unlinked_at IS NULL AND kind = 'policy'
+         ) linked
          ORDER BY control_id, policy_id",
     )
     .bind(&member.workspace_id)
@@ -474,10 +568,44 @@ async fn policy_links(
     .map_err(database_unavailable)
 }
 
+async fn statement_links(
+    connection: &mut PgConnection,
+    member: &Member,
+    controls: &[i64],
+) -> Result<BTreeSet<i64>, AppError> {
+    let linked: Vec<i64> = sqlx::query_scalar(
+        "SELECT DISTINCT control_id FROM control_evidence_item_records
+         WHERE workspace_id = $1 AND control_id = ANY($2) AND unlinked_at IS NULL AND kind = 'statement'",
+    )
+    .bind(&member.workspace_id)
+    .bind(controls)
+    .fetch_all(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(linked.into_iter().collect())
+}
+
+/// The statement approved last, by the end of the period.
+async fn statement_in_force(
+    connection: &mut PgConnection,
+    member: &Member,
+    window: Option<EvidenceWindow>,
+) -> Result<Option<Statement>, AppError> {
+    sqlx::query_as(
+        "SELECT record_id, version, title, evidence_on
+         FROM evidence_item_record_in_force($1, NULL, $2::date::timestamp AT TIME ZONE 'UTC')",
+    )
+    .bind(&member.workspace_id)
+    .bind(window.map(|window| window.until))
+    .fetch_optional(connection)
+    .await
+    .map_err(database_unavailable)
+}
+
 async fn policies_in_force(
     connection: &mut PgConnection,
     member: &Member,
-    links: &[(i64, i64)],
+    links: &[PolicyLink],
     window: Option<EvidenceWindow>,
 ) -> Result<Vec<SelectedPolicy>, AppError> {
     let window = match window {
@@ -487,7 +615,7 @@ async fn policies_in_force(
             EvidenceWindow::period(today, today.succ_opt().ok_or_else(invalid)?)
         }
     };
-    let ids: BTreeSet<i64> = links.iter().map(|(_, policy)| *policy).collect();
+    let ids: BTreeSet<i64> = links.iter().map(|link| link.policy_id).collect();
     let ids: Vec<i64> = ids.into_iter().collect();
     policies::in_force_texts(connection, &member.workspace_id, &ids, window).await
 }

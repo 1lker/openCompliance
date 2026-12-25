@@ -14,7 +14,7 @@ import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { DateFieldPair } from "../ui/forms/FormSection";
-import { Facts, MachineText, TightStack } from "../ui/layout";
+import { Facts, MachineText } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { archiveKeys, downloadArchive, readArchiveSummary, type ArchivePeriod, type ArchiveSubject, type ArchiveSummary } from "./transport";
@@ -27,7 +27,7 @@ function isTooLarge(error: unknown): boolean {
 }
 
 function isEmpty(summary: ArchiveSummary): boolean {
-  return summary.documents + summary.checks + summary.policies + summary.records + summary.tests === 0;
+  return summary.documents + summary.checks + summary.policies + summary.statements + summary.records + summary.tests === 0;
 }
 
 /**
@@ -125,31 +125,29 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
       <Text color="secondary">
         {t(subject.kind === "framework" ? "exportFrameworkEvidenceIntro" : "exportControlEvidenceIntro", { name: subject.name })}
       </Text>
-      <TightStack>
-        <DateFieldPair>
-          <DateField
-            label={t("exportFirstDay")}
-            isOptional
-            hasClear
-            value={toDateValue(from)}
-            isDisabled={download.isPending}
-            onChange={(value) => changePeriod(() => setFrom(value ?? ""))}
-            status={showsMissing && from === "" && to !== "" ? { type: "error", message: t("exportBothDays") } : undefined}
-          />
-          <DateField
-            label={t("exportLastDay")}
-            isOptional
-            hasClear
-            value={toDateValue(to)}
-            isDisabled={download.isPending}
-            onChange={(value) => changePeriod(() => setTo(value ?? ""))}
-            status={isReversed
-              ? { type: "error", message: t("exportLastDayBeforeFirst") }
-              : showsMissing && to === "" && from !== "" ? { type: "error", message: t("exportBothDays") } : undefined}
-          />
-        </DateFieldPair>
-        <Text type="supporting" color="secondary">{t("exportPeriodHelp")}</Text>
-      </TightStack>
+      <DateFieldPair>
+        <DateField
+          label={t("exportFirstDay")}
+          isOptional
+          labelTooltip={t("exportPeriodHelp")}
+          hasClear
+          value={toDateValue(from)}
+          isDisabled={download.isPending}
+          onChange={(value) => changePeriod(() => setFrom(value ?? ""))}
+          status={showsMissing && from === "" && to !== "" ? { type: "error", message: t("exportBothDays") } : undefined}
+        />
+        <DateField
+          label={t("exportLastDay")}
+          isOptional
+          hasClear
+          value={toDateValue(to)}
+          isDisabled={download.isPending}
+          onChange={(value) => changePeriod(() => setTo(value ?? ""))}
+          status={isReversed
+            ? { type: "error", message: t("exportLastDayBeforeFirst") }
+            : showsMissing && to === "" && from !== "" ? { type: "error", message: t("exportBothDays") } : undefined}
+        />
+      </DateFieldPair>
       {receipt ? (
         <Facts placement="stack" aria-label={t("exportDownloadedFile")}>
           <MetadataListItem label={t("file")}><MachineText>{receipt.filename}</MachineText></MetadataListItem>
@@ -157,7 +155,7 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
           <MetadataListItem label={t("exportCreated")}><DateText value={receipt.createdAt} withTime /></MetadataListItem>
         </Facts>
       ) : counts ? (
-        <Facts placement="peek" aria-label={t("exportContents")}>
+        <Facts placement="peek" hasFigures aria-label={t("exportContents")}>
           {subject.kind === "framework" && <MetadataListItem label={t("controls")}>{count(counts.controls)}</MetadataListItem>}
           <MetadataListItem label={t("exportFiles")}>
             <Text hasTabularNumbers>
@@ -168,6 +166,7 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
           </MetadataListItem>
           <MetadataListItem label={t("exportCheckResults")}>{count(counts.checks)}</MetadataListItem>
           <MetadataListItem label={t("exportPoliciesInForce")}>{count(counts.policies)}</MetadataListItem>
+          {counts.statements > 0 && <MetadataListItem label={t("exportStatement")}>{count(counts.statements)}</MetadataListItem>}
           <MetadataListItem label={t("exportRecordsWithoutFile")}>{count(counts.records)}</MetadataListItem>
           <MetadataListItem label={t("exportTestResults")}>{count(counts.tests)}</MetadataListItem>
           {counts.leftOut > 0 && (

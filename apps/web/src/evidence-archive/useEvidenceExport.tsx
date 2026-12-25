@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
+import { PageHeaderMenu } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { meets } from "../workspace-session/capabilities";
 import { EvidenceArchiveDialog } from "./EvidenceArchiveDialog";
@@ -14,11 +15,12 @@ function mayExport(access: WorkspaceAccess, subject: ArchiveSubject): boolean {
 }
 
 /**
- * The evidence export of a framework's or a control's page: `button` for the page header, or `open` for an item of
- * its menu, and the `dialog` for the page's overlays. Without a subject, or for a member who may not export it, all are absent.
+ * The evidence export of a framework's or a control's page: `button` for the page header, `menu` where another
+ * action needs that room, or `open` for an item of a menu the page already has, and the `dialog` for the page's overlays. Without a subject, or for a member who may not export it, all are absent.
  */
 export function useEvidenceExport(access: WorkspaceAccess, subject: ArchiveSubject | undefined): {
   button?: ReactNode;
+  menu?: ReactNode;
   open?: () => void;
   dialog?: ReactNode;
 } {
@@ -29,6 +31,9 @@ export function useEvidenceExport(access: WorkspaceAccess, subject: ArchiveSubje
   return {
     open,
     button: <Button key="export-evidence" label={t("exportEvidence")} variant="secondary" onClick={open} />,
+    menu: (
+      <PageHeaderMenu key="export-evidence" label={t("moreFrameworkActions")} items={[{ label: t("exportEvidence"), onClick: open }]} />
+    ),
     dialog: (
       <OverlayPresence value={isOpen}>
         <EvidenceArchiveDialog access={access} subject={subject} isOpen onClose={() => setIsOpen(false)} />

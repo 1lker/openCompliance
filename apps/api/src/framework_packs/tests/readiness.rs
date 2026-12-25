@@ -1,8 +1,13 @@
 use std::{fs, os::unix::fs::PermissionsExt};
 
-use axum::Router;
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::{Request, header},
+};
 use chrono::{Days, NaiveDate};
 use tempfile::TempDir;
+use tower::ServiceExt;
 
 use super::*;
 use crate::control_register::starter_controls::library;
@@ -766,6 +771,30 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         let (_, links) = call(&f.app, &path, Some(&f.operator), None).await;
         let newer = &links["links"][0]["newerResult"];
         assert_eq!(newer["replacesPass"], failed == 1, "{run}: {newer}");
+        // The exported evidence reads the linked pass the same way, at the end of the period asked for.
+        let before = today - Days::new(3);
+        for (to, failed) in [(None, failed), (Some(before), 0)] {
+            let mut body = json!({"workspaceId":f.workspace,"memberId":"operator"});
+            if let Some(to) = to {
+                body["from"] = json!(today - Days::new(90));
+                body["to"] = json!(to);
+            }
+            let request = Request::post(format!("/api/controls/{control}/evidence-archive"))
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::COOKIE, &f.operator)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let response = f.app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let zip = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let zip = String::from_utf8_lossy(&zip);
+            let row = zip
+                .lines()
+                .find(|line| line.contains(",Check result,"))
+                .unwrap();
+            assert_eq!(row.contains(",failed,"), failed == 1, "{run} {to:?}: {row}");
+        }
         let (status, then) = f.read_period(&closed).await;
         assert_eq!(status, StatusCode::OK, "{then}");
         assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
