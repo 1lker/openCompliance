@@ -29,6 +29,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a repository.
 - While the renewal of an exception waits for a decision, or after it was refused, an audit and its package keep showing
   the approved exception that is still in force.
+- An auditor sees the approved exception that covers a failed check also while a renewal proposed on a later run waits or
+  after it was refused. The page of the check showed only the renewal.
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
