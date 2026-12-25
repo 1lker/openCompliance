@@ -1807,7 +1807,7 @@ export default function PolicyAcknowledgements({
             {!isLegacyView && matchingRoundDetail && roundStatus !== "error" && (
               <>
                 {matchingRoundDetail.recipients.length === 0 ? (
-                  <OcEmptyState variant="no-results"
+                  <OcEmptyState variant={statusFilter !== "all" || searchQuery.trim() ? "no-results" : "first-use"} keepsFilters
                     hint={
                       statusFilter !== "all" || searchQuery.trim()
                         ? t("ack.clearRecipientsHint")

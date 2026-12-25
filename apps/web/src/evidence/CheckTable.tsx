@@ -3,7 +3,8 @@ import { testTitle } from "../i18n/testTitles";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import { EmptyState } from "../ui/states/EmptyState";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -356,21 +357,23 @@ export function CheckTable({
   return (
     <ContentStack as="section" id="checks-heading" tabIndex={-1} aria-label={t("evidence.checks")}>
       {checks.length === 0 ? (
-        <EmptyState variant="no-results"
-          hint={newestHref
-            ? t("evidence.theChecksChangedSinceThisPageWas")
-            : t("evidence.tryAnotherSearchOrClearTheActive")}
-          action={newestHref ? (
-            <Button label={t("evidence.newestChecks")} href={newestHref} variant="secondary" />
-          ) : onClearFilters && hasFilters ? (
-            <Button
-              label={t("evidence.clearFilters")}
-              variant="secondary"
-              onClick={onClearFilters}
-            />
-          ) : undefined}>
-          {newestHref ? t("evidence.noChecksOnThisPage") : t("evidence.noChecksMatch")}
-        </EmptyState>
+        newestHref ? (
+          <EmptyState
+            isCompact
+            headingLevel={3}
+            title={t("evidence.noChecksOnThisPage")}
+            description={t("evidence.theChecksChangedSinceThisPageWas")}
+            actions={<Button label={t("evidence.newestChecks")} href={newestHref} variant="secondary" />}
+          />
+        ) : (
+          <OcEmptyState variant="no-results"
+            hint={t("evidence.tryAnotherSearchOrClearTheActive")}
+            action={onClearFilters && hasFilters ? (
+              <Button label={t("evidence.clearFilters")} variant="secondary" onClick={onClearFilters} />
+            ) : undefined}>
+            {t("evidence.noChecksMatch")}
+          </OcEmptyState>
+        )
       ) : (
         <ContentStack>
           <RowSections aria-label={t("evidence.checks")}>

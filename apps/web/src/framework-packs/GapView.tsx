@@ -753,7 +753,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       <RequirementOutline key={packKey(view.pack)} items={tree} isFiltered={isFiltering}
         stateKey={packKey(view.pack)} aria-label={t("requirements")} toolbar={toolbar} />
       {!tree.length && (
-        <OcEmptyState variant="no-results"
+        <OcEmptyState variant={isFiltering ? "no-results" : "first-use"} keepsFilters
           hint={t("changeOrClearTheSearchAndFiltersToText")}
           action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
           {t("noRequirementsMatch")}

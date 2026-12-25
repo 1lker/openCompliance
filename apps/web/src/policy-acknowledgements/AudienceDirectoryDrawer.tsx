@@ -1132,7 +1132,7 @@ export default function AudienceDirectoryDrawer({
               {!(peopleLoading && !peopleHasLoaded) && !peopleError && (
                 <>
                   {people.length === 0 ? (
-                    <OcEmptyState variant="no-results" hint={t("ack.buildAudience")}>{t("ack.noMatchingPeople")}</OcEmptyState>
+                    <OcEmptyState variant={trimmedPeopleQuery ? "no-results" : "first-use"} keepsFilters hint={t("ack.buildAudience")}>{t("ack.noMatchingPeople")}</OcEmptyState>
                   ) : (
                     <Rows aria-label={t("ack.directoryPeople")}>
                       {people.map((person) => (
