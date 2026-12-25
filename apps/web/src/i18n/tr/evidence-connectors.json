@@ -249,7 +249,7 @@
     "redactedCopyCreated": "Maskelenmiş kopya oluşturuldu",
     "theRedactedCopyCouldNotBeCreated": "Maskelenmiş kopya oluşturulamadı. Tekrar deneyin.",
     "fieldsToHide": "Gizlenecek alanlar",
-    "replacedWithREDACTEDInTheCopyThe": "Kopyada bu alanların yerine [REDACTED] yazılır. Asıl kanıt değişmez.",
+    "replacedWithREDACTEDInTheCopyThe": "Kopyada bu alanların yerine [REDACTED] yazılır. Asıl kanıt değişmez. Ekibinizin sonuçla ilgili yazdığı gerekçeler ve notlar ile karar verenlerin adları denetçiye görünmeye devam eder.",
     "otherFieldsToHide": "Gizlenecek diğer alanlar",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "İndirilen kanıttaki alan adlarını virgülle ayırın. İç içe alanlarda adları observations.actor örneğindeki gibi noktayla birleştirin.",
     "textValuesCanBeHiddenOnThe": "Sunucuda yalnızca düz metin ve CSV belgelerindeki metin değerleri gizlenebilir.",
@@ -1258,6 +1258,8 @@
     "fixSentBack": "Düzeltme geri gönderildi",
     "taskClosedByDecision": "Görev kararla kapatıldı",
     "nothingLeftToAssign": "Siz seçim yaparken bu iş düzeltildi veya kapatıldı. Son durumu görmek için bu formu kapatın.",
+    "takesNoTask": "Burada atanacak bir iş kalmadı",
+    "takesNoTaskReason": "Yerine daha yeni bir sonuç gelmiş veya düzeltmesi zaten kapatılmış olabilir.",
     "openedMeanwhile": "Siz seçim yaparken başka biri bu görevi açtı. Kaydederseniz görev sizin seçtiğiniz kişiye geçer.",
     "openedForSameOwner": "Siz seçim yaparken başka biri bu görevi aynı kişi için açtı. Kaydedilecek bir şey kalmadı.",
     "theDueDateWasFixedWhenThe": "Son tarih görev kaydedilirken belirlendi ve değiştirilemez.",
@@ -1824,7 +1826,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "API belirteci",
-        "hint": "Settings > Access > API Token'dan, yalnızca Device information ve FileVault okuma izinleriyle"
+        "hint": "Settings > Access > API Token'dan, yalnızca Device information, FileVault ve isteğe bağlı Application firewall okuma izinleriyle"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Raporlama API adresi",

@@ -259,7 +259,7 @@
     "redactedCopyCreated": "Cópia com ocultações criada",
     "theRedactedCopyCouldNotBeCreated": "Não foi possível criar a cópia com ocultações. Tente novamente.",
     "fieldsToHide": "Campos a ocultar",
-    "replacedWithREDACTEDInTheCopyThe": "Na cópia, esses campos serão substituídos por [REDACTED]. A evidência original permanece intacta.",
+    "replacedWithREDACTEDInTheCopyThe": "Na cópia, esses campos serão substituídos por [REDACTED]. A evidência original permanece intacta. Os motivos e as notas da sua equipe sobre o resultado, e os nomes de quem decidiu, continuam visíveis para os auditores.",
     "otherFieldsToHide": "Outros campos a ocultar",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "Separe por vírgulas os nomes dos campos da evidência baixada. Para um campo dentro de outro, use os dois nomes separados por ponto, como observations.actor.",
     "textValuesCanBeHiddenOnThe": "O servidor só pode ocultar valores de texto em documentos de texto simples e CSV.",
@@ -1273,6 +1273,8 @@
     "fixSentBack": "Correção devolvida",
     "taskClosedByDecision": "Tarefa encerrada por decisão",
     "nothingLeftToAssign": "Isto foi corrigido ou encerrado enquanto você escolhia. Feche este formulário para ver a situação atual.",
+    "takesNoTask": "Não há mais nada a atribuir aqui",
+    "takesNoTaskReason": "Um resultado mais recente pode ter substituído este, ou a correção pode já estar encerrada.",
     "openedMeanwhile": "Alguém abriu esta tarefa enquanto você escolhia. Ao salvar, ela passa para a pessoa que você escolheu.",
     "openedForSameOwner": "Alguém abriu esta tarefa para a mesma pessoa enquanto você escolhia. Não há mais nada para salvar.",
     "theDueDateWasFixedWhenThe": "O prazo foi definido no registro da tarefa e não pode ser alterado.",
@@ -1710,7 +1712,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "De Settings > Access > API Token, só com as permissões de leitura Device information e FileVault"
+        "hint": "De Settings > Access > API Token, só com as permissões de leitura Device information, FileVault e, opcionalmente, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Endereço da API de relatórios",

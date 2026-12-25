@@ -5,7 +5,7 @@ use open_compliance_core::workspace_periods;
 use sqlx::{Postgres, Transaction};
 
 use super::{
-    models::{RemediationClosureWithoutProof, RemediationTask},
+    models::{RemediationClosureWithoutProof, RemediationTask, TaskFinding},
     sql::{CLOSED_WITHOUT_PROOF, task_select},
     types::{
         DueDateDefaults, Error, Filter, PAGE_SIZE, RemediationListStatus, Severity,
@@ -16,7 +16,7 @@ use crate::{
     access::Member,
     checks::{TASK_OPEN, follows_check, left_behind, on_earlier_failure, settles_until},
     control_register::TODAY_UTC,
-    github_inventory,
+    external_findings, github_inventory,
     people::person_json,
 };
 
@@ -403,7 +403,41 @@ pub(crate) async fn read(
     {
         return Err(Error::NotAssigned);
     }
-    task(tx, workspace, id).await
+    let mut task = task(tx, workspace, id).await?;
+    task.finding_detail = finding_for_owner(tx, member, id).await?;
+    Ok(task)
+}
+
+/// The external finding the task `id` was opened from, for the member who owns the task until it
+/// closes. Anyone else, a former owner included, reads none of it here. The read is recorded like
+/// opening the finding.
+async fn finding_for_owner(
+    tx: &mut Transaction<'_, Postgres>,
+    member: &Member,
+    id: i64,
+) -> Result<Option<TaskFinding>, Error> {
+    let detail: Option<TaskFinding> = sqlx::query_as(
+        "SELECT finding.id, finding.scope, latest.summary AS report_summary, latest.assessed_on
+         FROM remediation_tasks task
+         JOIN external_findings finding
+           ON (finding.workspace_id, finding.id) = (task.workspace_id, task.source_id)
+         LEFT JOIN LATERAL (
+             SELECT report.summary, report.assessed_on FROM external_finding_reports report
+             WHERE (report.workspace_id, report.finding_id) = (finding.workspace_id, finding.id)
+             ORDER BY report.revision_number DESC LIMIT 1
+         ) latest ON true
+         WHERE task.workspace_id = $1 AND task.id = $2 AND task.owner_member_id = $3
+           AND task.source_kind = 'external_finding' AND task.verified_at IS NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut **tx)
+    .await?;
+    if let Some(finding) = &detail {
+        external_findings::record_read(tx, member, &finding.id).await?;
+    }
+    Ok(detail)
 }
 
 /// Closed-without-proof connector remediation tasks following `check_id` in `workspace`, oldest

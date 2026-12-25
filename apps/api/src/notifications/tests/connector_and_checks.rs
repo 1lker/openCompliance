@@ -227,6 +227,24 @@ fn google_check(
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn connector_health_transitions_emit_once_and_roll_back_atomically() {
+    // The notice of every connector opens a screen the web app has.
+    let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("../web");
+    let paths = std::fs::read_to_string(web.join("src/routes/paths.ts")).unwrap();
+    let contract: Value =
+        serde_json::from_slice(&std::fs::read(web.join("openapi.json")).unwrap()).unwrap();
+    let providers: Vec<Provider> = serde_json::from_value(
+        contract["components"]["schemas"]["ConnectorProvider"]["enum"].clone(),
+    )
+    .unwrap();
+    assert!(!providers.is_empty());
+    for provider in providers {
+        let path = health::provider_connection_path(provider);
+        assert!(
+            paths.contains(&format!(": \"{path}\",")),
+            "{path} is no screen"
+        );
+    }
+
     let pool = connect().await;
     let workspace = new_workspace(&pool).await;
 

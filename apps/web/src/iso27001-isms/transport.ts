@@ -73,6 +73,7 @@ export type TraceTreatmentItem = components["schemas"]["TraceTreatmentItem"];
 export type EvidenceItemState = components["schemas"]["EvidenceItemState"];
 export type IsmsGap = components["schemas"]["IsmsGap"];
 export type IsmsGapKind = components["schemas"]["IsmsGapKind"];
+export type IsmsGapReason = components["schemas"]["IsmsGapReason"];
 export type IsmsGapSeverity = components["schemas"]["IsmsGapSeverity"];
 export type IsmsReviewerDisposition = components["schemas"]["IsmsReviewerDisposition"];
 export type IsmsReviewerTargetKind = components["schemas"]["IsmsReviewerTargetKind"];
@@ -164,6 +165,31 @@ const GAP_KINDS: ReadonlySet<IsmsGapKind> = new Set([
   "risk_accepted_unapproved",
   "treatment_item_overdue",
 ]);
+const GAP_REASONS: ReadonlySet<IsmsGapReason> = new Set([
+  "no_control_mapped",
+  "evidence_item_missing",
+  "evidence_item_stale",
+  "evidence_not_defined",
+  "evidence_never_provided",
+  "evidence_stale",
+  "evidence_not_collected",
+  "check_failed",
+  "check_insufficient_evidence",
+  "check_not_reported",
+  "control_not_adopted",
+  "no_policy_linked",
+  "policy_not_in_force",
+  "no_treatment",
+  "acceptance_not_proposed",
+  "acceptance_pending",
+  "acceptance_rejected",
+  "acceptance_withdrawn",
+  "acceptance_lapsed",
+  "acceptance_superseded",
+  "acceptance_review_due",
+  "treatment_item_overdue",
+] as const);
+
 const GAP_SEVERITIES: ReadonlySet<IsmsGapSeverity> = new Set(["high", "medium"]);
 const RECORDED_DISPOSITIONS: ReadonlySet<RecordedDisposition> = new Set([
   "accepted", "follow_up_requested", "exception_noted",
@@ -944,6 +970,8 @@ function decodeGap(value: unknown): IsmsGap {
     !isRecord(value)
     || !isOneOf(GAP_KINDS, value.kind)
     || !isOneOf(GAP_SEVERITIES, value.severity)
+    || !isOneOf(GAP_REASONS, value.reason)
+    || !Array.isArray(value.requirements)
   ) {
     throw new Iso27001ScopeError("Invalid ISMS gap");
   }
@@ -953,7 +981,10 @@ function decodeGap(value: unknown): IsmsGap {
     severity: value.severity,
     referenceCode: decodeOptionalString(value.referenceCode, "gap.referenceCode"),
     title: asString(value.title, "gap.title"),
-    detail: asString(value.detail, "gap.detail"),
+    parentTitle: decodeOptionalString(value.parentTitle, "gap.parentTitle"),
+    reason: value.reason,
+    requirements: value.requirements.map((code) => asString(code, "gap.requirements")),
+    dueOn: decodeOptionalString(value.dueOn, "gap.dueOn"),
     targetKind: asString(value.targetKind, "gap.targetKind"),
     targetId: asString(value.targetId, "gap.targetId"),
     secondaryId: decodeOptionalString(value.secondaryId, "gap.secondaryId"),
