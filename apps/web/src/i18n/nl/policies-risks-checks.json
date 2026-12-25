@@ -479,7 +479,7 @@
     "thePolicyRevisionChanged": "De beleidsversie is gewijzigd",
     "loadTheCurrentPolicyBeforeContinuing": "Laad het huidige beleidsdocument voordat je verdergaat.",
     "reloadCurrentPolicy": "Huidig beleidsdocument opnieuw laden",
-    "replacePlaceholdersHint": "Vervang elk invulveld tussen haakjes in het concept. Tot dan kun je niet indienen.",
+    "replacePlaceholdersHint": "Vervang elk invulveld tussen vierkante haakjes in het concept. Tot dan kun je niet indienen.",
     "controlsTheDraftIsNotLinkedTo": "Maatregelen waaraan het concept niet is gekoppeld",
     "draft": "Concept",
     "inReview": "In beoordeling",
@@ -591,7 +591,7 @@
       "codeHosts": "Codehosting",
       "hrSystems": "HR-systemen",
       "deviceManagement": "Apparaatbeheer",
-      "destination": "Namen tussen haakjes zijn ingevulde velden. Andere gegevens staan boven aan de beleidstekst."
+      "destination": "Namen tussen vierkante haakjes zijn ingevulde velden. Andere gegevens staan boven aan de beleidstekst."
     },
     "templateLanguage": "Taal van het beleid",
     "templateLanguageLocked": "Je hebt de concepttekst bewerkt. Maak dat ongedaan of begin opnieuw om de taal te wijzigen.",
