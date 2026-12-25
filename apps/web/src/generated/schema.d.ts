@@ -41889,13 +41889,19 @@ export interface components {
             firewall: boolean | null;
             /** Format: date-time */
             lastSeenAt: string | null;
+            /** @description The settings that are null because the settings of the connector's tests leave the device out. */
+            leftOut: components["schemas"]["DeviceSetting"][];
             name: string | null;
+            /** @description The settings that are null because the connector's tests miss a setting an operator fills in. */
+            needsSetup: components["schemas"]["DeviceSetting"][];
             osVersion: string | null;
             /** @description The settings that are null because the device reported them before the operator's window. */
             outdated: components["schemas"]["DeviceSetting"][];
             owner: components["schemas"]["DeviceOwner"] | null;
             platform: components["schemas"]["DeviceRosterPlatform"];
             provider: components["schemas"]["ConnectorProvider"];
+            /** @description The settings this device manager is able to report for the device, whether or not it did. */
+            reportable: components["schemas"]["DeviceSetting"][];
             /**
              * @description Whether the device locks itself after inactivity as its device manager requires; false also
              *     when it locks later than required. Null when the manager does not state it or has not seen the
