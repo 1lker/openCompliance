@@ -29,7 +29,7 @@ An erased person's closed accounts are deleted from the list. An account the sys
 
 **New hires** gives everyone who starts one checklist. People who already worked for you when the source was first read are not listed. Use **Add new hire** for someone your source does not list.
 
-Four steps are read from your records: policies acknowledged, trainings completed, background screening, and a device that meets your security settings. Under **Onboarding steps** you choose which of them are tracked and add your own, each with an owner and a due date counted from the start date. The owner finds an open step in **My work**. Nobody marks their own step done.
+Four steps are read from your records: policies acknowledged, trainings completed, background screening, and a device with an encrypted disk. Under **Onboarding steps** you choose which of them are tracked and add your own, each with an owner and a due date counted from the start date. The owner finds an open step in **My work**. Nobody marks their own step done.
 
 **Not a new hire** takes someone off the list, with a reason. **Download CSV** saves the list.
 

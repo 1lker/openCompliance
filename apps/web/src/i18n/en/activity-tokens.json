@@ -7,6 +7,7 @@
   "embedRedeemed": "Embedded sign-in link redeemed",
   "recordWritten": "Record changed with an API token",
   "framework": "Framework",
+  "asset": "Asset",
   "manageFrameworks": "Manage frameworks",
   "manageFrameworksHint": "Enable or disable frameworks in this workspace.",
   "writeControls": "Manage controls",

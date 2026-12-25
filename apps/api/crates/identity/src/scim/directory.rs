@@ -6,7 +6,7 @@ use crate::{
         store,
         types::{NewMember, SignInSetup},
     },
-    validation,
+    password_sign_in, validation,
 };
 use open_compliance_core::limits::{EMAIL_MAX, TITLE_MAX as NAME_MAX};
 use std::collections::BTreeSet;
@@ -257,9 +257,11 @@ async fn storable(
     Ok(!taken)
 }
 
+/// Writes one user or group. `local_sign_in` is as in [`store::change_email`].
 pub(super) async fn write(
     db: &mut PgConnection,
     token: &ApiToken,
+    local_sign_in: bool,
     kind: Kind,
     id: Option<i64>,
     action: Action,
@@ -410,6 +412,27 @@ pub(super) async fn write(
             verb = "reactivated";
         }
     } else if !deleting {
+        let before = old["emails"][0]["value"]
+            .as_str()
+            .unwrap_or_default()
+            .trim();
+        let replaced = before.to_lowercase() != email.to_lowercase();
+        // The rule of `store::change_email`: a member who signs in with a password has the address alone.
+        if active
+            && replaced
+            && store::has_password(db, w, &member).await?
+            && password_sign_in::is_sign_in_email_shared(db, &email, w, &member).await?
+        {
+            return Err(Failure(errors::conflict(ErrorCode::Conflict), "uniqueness"));
+        }
+        if !before.is_empty() && replaced {
+            store::end_what_address_opened(db, w, &member, local_sign_in).await?;
+            sqlx::query("DELETE FROM sessions WHERE workspace_id = $1 AND member_id = $2")
+                .bind(w)
+                .bind(&member)
+                .execute(&mut *db)
+                .await?;
+        }
         sqlx::query("UPDATE workspace_member_profiles SET display_name=$3,contact_email=$4 WHERE workspace_id=$1 AND member_id=$2")
             .bind(w).bind(&member).bind(&name).bind(&email).execute(&mut *db).await?;
     }

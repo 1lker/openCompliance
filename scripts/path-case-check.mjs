@@ -4,7 +4,8 @@
 // GitHub's checks pass.
 //
 // Script files are compared without their extension too: `import "./emergencyChanges"` finds
-// EmergencyChanges.tsx before or after emergencyChanges.ts, depending on the disk.
+// EmergencyChanges.tsx before or after emergencyChanges.ts, depending on the disk. A folder with an
+// index file is found the same way, so it counts as a script file of its name.
 //
 //   node scripts/path-case-check.mjs
 //
@@ -19,15 +20,23 @@ const MODULE_EXTENSION = /\.(?:d\.ts|[cm]?[jt]sx?)$/;
 /** The file list of the repository, far above its current size in bytes. */
 const MAX_LIST_BYTES = 64 * 1024 * 1024;
 
-const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
-  cwd: root,
-  encoding: "utf8",
-  maxBuffer: MAX_LIST_BYTES,
-}).split("\0").filter(Boolean);
+/** The paths `git ls-files` prints for these options. */
+function list(...options) {
+  return execFileSync("git", ["ls-files", "-z", ...options], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: MAX_LIST_BYTES,
+  }).split("\0").filter(Boolean);
+}
+// A file deleted but not yet staged is still in Git's index.
+const deleted = new Set(list("--deleted"));
+const files = list("--cached", "--others", "--exclude-standard").filter((file) => !deleted.has(file));
 
 /** Lower-case path to each spelling of it, with one file that uses the spelling. */
-const spellings = new Map();
-function record(path, file) {
+const paths = new Map();
+/** The same for what an import can name: a script file without its extension, or a folder with an index file. */
+const modules = new Map();
+function record(spellings, path, file) {
   const key = path.toLowerCase();
   if (!spellings.has(key)) spellings.set(key, new Map());
   const found = spellings.get(key);
@@ -35,12 +44,16 @@ function record(path, file) {
 }
 for (const file of files) {
   const parts = file.split("/");
-  for (let end = 1; end <= parts.length; end += 1) record(parts.slice(0, end).join("/"), file);
-  if (MODULE_EXTENSION.test(file)) record(file.replace(MODULE_EXTENSION, ""), file);
+  for (let end = 1; end <= parts.length; end += 1) record(paths, parts.slice(0, end).join("/"), file);
+  if (MODULE_EXTENSION.test(file)) {
+    const module = file.replace(MODULE_EXTENSION, "");
+    record(modules, module, file);
+    if (module.endsWith("/index")) record(modules, dirname(module), file);
+  }
 }
 
 const clashes = new Set();
-for (const found of spellings.values()) {
+for (const found of [...paths.values(), ...modules.values()]) {
   if (found.size > 1) clashes.add([...found.values()].sort().join("  and  "));
 }
 if (clashes.size > 0) {
