@@ -172,6 +172,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - My work and Home's test totals stay fast as the history of test results grows. `GET /api/overview?sourceCounts=false`
   leaves out `repositoryCount` and `tenantCount`, which read every recorded result; without it the answer is as before.
   The API description lists the two counts as optional now.
+- My work asks a tester for a retest once the fix of a finding is verified, no longer as soon as the finding is confirmed.
+  Until then the finding is with whoever assigns or makes the fix, and stands once under **Everyone**. A finding whose
+  owner left is there too.
+- The setup steps ask for a statement of applicability only when an active framework uses one, such as ISO/IEC 27001.
+- A notice that a connector needs attention opens that connector's own screen for every connector.
 - A server that gets its encryption secret (`OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE`) only after members set up an
   authenticator app, or after a sign-in provider was connected, now encrypts those sign-in secrets when it starts.
   Nobody has to sign in or connect again. A server without an encryption secret says so to administrators in
