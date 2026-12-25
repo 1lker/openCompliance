@@ -22,7 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DescriptionTip, usePageHelp } from "../ui/DescriptionTip";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { DividerRows, EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, TableRowButton, TimelineEntry } from "../ui/layout";
+import { EmptyState, InlineFacts, InlineRow, ItemLines, Page, PageFailure, Region, RegisterTable, RowHoverActions, TableRowButton, Timeline, TimelineEntry } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -352,18 +352,17 @@ export default function ResponsibilitiesView({
               ]} />
               <PeekBand title={t("responsibilities.history")}>
                 {changes.length ? (
-                  <DividerRows aria-label={t("responsibilities.historyTable")}>
+                  <Timeline aria-label={t("responsibilities.historyTable")}>
                     {changes.map((change) => (
                       <TimelineEntry
                         key={change.revision}
                         title={changeText(change)}
-                        meta={[
-                          <Person key="by" person={change.changedBy} inline />,
-                          <DateText key="at" value={change.changedAt} withTime hasRelativeHint />,
-                        ]}
+                        icon={change.holderChanged ? "oc:factOwner" : "oc:draft"}
+                        at={<DateText value={change.changedAt} withTime hasRelativeHint />}
+                        by={[<Person key="by" person={change.changedBy} inline />]}
                       />
                     ))}
-                  </DividerRows>
+                  </Timeline>
                 ) : (
                   <EmptyState placement="region" variant="first-use">{t("responsibilities.historyEmpty")}</EmptyState>
                 )}

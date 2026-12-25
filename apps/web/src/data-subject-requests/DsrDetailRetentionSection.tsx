@@ -24,7 +24,6 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  DividerRows,
   Facts,
   InlineFacts,
   InlineRow,
@@ -33,7 +32,9 @@ import {
   Region,
   Rows,
   TightStack,
+  Timeline,
   TimelineEntry,
+  type TimelineEntryProps,
   TruncatedMachineValue,
 } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -90,6 +91,24 @@ const EVENT_KEYS: Record<DsrEventKind, string> = {
   engagement_removed: "dsr.removedFromAudit",
 };
 
+/** The sign of each event on the request's audit trail. */
+const EVENT_SIGNS: Record<DsrEventKind, Pick<TimelineEntryProps, "icon" | "tone">> = {
+  created: { icon: "oc:add" },
+  edited: { icon: "oc:draft" },
+  owner_changed: { icon: "oc:factOwner" },
+  identity_updated: { icon: "oc:draft" },
+  clock_paused: { icon: "oc:queued" },
+  clock_resumed: { icon: "oc:factDate" },
+  deadline_extended: { icon: "oc:factDate", tone: "warning" },
+  workflow_updated: { icon: "oc:draft" },
+  accepted: { icon: "oc:tasks" },
+  system_task_closed: { icon: "oc:tasks" },
+  closed: { icon: "oc:statusOn", tone: "success" },
+  anonymised: { icon: "oc:evidenceRetention" },
+  engagement_selected: { icon: "oc:personalLink" },
+  engagement_removed: { icon: "oc:personalLink" },
+};
+
 function formatEventDetail(detail: string): string {
   return detail.replace(ISO_DATE_IN_TEXT, (iso) => formatDate(iso));
 }
@@ -107,11 +126,10 @@ function AuditEventRow({ event }: { event: DsrAuditEvent }) {
   const detail = auditDetail(event.kind, event.detail);
   return (
     <TimelineEntry
+      {...EVENT_SIGNS[event.kind]}
       title={t(EVENT_KEYS[event.kind])}
-      meta={[
-        event.actor ? <Person key="by" person={event.actor} inline /> : t("dsr.workspace"),
-        <DateText key="at" value={event.occurredAt} withTime />,
-      ]}
+      at={<DateText value={event.occurredAt} withTime />}
+      by={[event.actor ? <Person key="by" person={event.actor} inline /> : t("dsr.workspace")]}
     >
       {detail && <WrittenText as="p">{formatEventDetail(detail)}</WrittenText>}
     </TimelineEntry>
@@ -592,11 +610,11 @@ export function DsrDetailRetentionSection({
             ) : (
               <ContentStack>
                 {events.length > 0 && (
-                  <DividerRows aria-label={t("dsr.auditTrail")}>
+                  <Timeline aria-label={t("dsr.auditTrail")}>
                     {events.map((event) => (
                       <AuditEventRow key={event.id} event={event} />
                     ))}
-                  </DividerRows>
+                  </Timeline>
                 )}
                 {(pageNumber > 1 || nextBefore !== null) && (
                   <Pager

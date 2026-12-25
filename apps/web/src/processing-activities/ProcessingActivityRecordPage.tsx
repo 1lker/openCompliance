@@ -30,7 +30,6 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
-  DividerRows,
   Facts,
   InlineFacts,
   Page,
@@ -38,7 +37,9 @@ import {
   Region,
   TabPanel,
   TightStack,
+  Timeline,
   TimelineEntry,
+  type TimelineEntryProps,
 } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
@@ -679,6 +680,7 @@ interface ActivityTimelineEvent {
   stream: ActivityStreamKind;
   at: string;
   atMs: number;
+  sign: Pick<TimelineEntryProps, "icon" | "tone">;
   title: string;
   actor: PersonRecord;
   singleOperator?: boolean;
@@ -729,6 +731,7 @@ function ActivityTab({
         stream: "revisions",
         at: rev.revisedAt,
         atMs: Date.parse(rev.revisedAt),
+        sign: { icon: rev.revision === 1 ? "oc:add" : rev.change === "reviewed" ? "oc:inReview" : "oc:draft" },
         title: t("processing.revisionEvent", {
           number: formatInlineCount(rev.revision),
           change: processingActivityChangeLabel(rev.change),
@@ -745,6 +748,7 @@ function ActivityTab({
         stream: "screenings",
         at: screening.screenedAt,
         atMs: Date.parse(screening.screenedAt),
+        sign: { icon: screening.awaitingApproval ? "oc:sent" : "oc:applicability" },
         title: t(screening.awaitingApproval ? "approval.screeningSentEvent" : "processing.screeningEvent", { outcome: t(dpiaScreeningOutcomeKeys[screening.outcome]) }),
         actor: screening.screenedBy,
         singleOperator: screening.singleOperator,
@@ -759,6 +763,7 @@ function ActivityTab({
         stream: "dpias",
         at: record.recordedAt,
         atMs: Date.parse(record.recordedAt),
+        sign: { icon: "oc:risks" },
         title: t("processing.dpiaEvent", {
           number: formatInlineCount(record.version),
           decision: t(dpiaDecisionKeys[record.decision]),
@@ -909,21 +914,22 @@ function ActivityTab({
             }
           />
         ) : (
-          <DividerRows aria-label={t("processing.events")}>
+          <Timeline aria-label={t("processing.events")}>
             {pageEvents.map((event) => (
               <TimelineEntry
                 key={event.id}
+                {...event.sign}
                 title={event.title}
-                meta={[
+                at={<DateText value={event.at} withTime />}
+                by={[
                   <Person key="by" person={event.actor} inline />,
-                  <DateText key="at" value={event.at} withTime />,
                   event.singleOperator && t("processing.noIndependentApprover"),
                 ]}
               >
                 {event.detail && <WrittenText as="p">{event.detail}</WrittenText>}
               </TimelineEntry>
             ))}
-          </DividerRows>
+          </Timeline>
         )}
 
         {showPagination && (

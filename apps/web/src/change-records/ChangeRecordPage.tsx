@@ -25,7 +25,6 @@ import { useActionToast } from "../ui/feedback";
 import {
   ContentStack,
   DetailRegion,
-  DividerRows,
   Facts,
   InlineFact,
   InlineFacts,
@@ -39,6 +38,7 @@ import {
   Rows,
   TabPanel,
   TechnicalDetails,
+  Timeline,
   TimelineEntry,
 } from "../ui/layout";
 import { OutcomeSection } from "../ui/layout/OutcomePanel";
@@ -83,6 +83,7 @@ import {
   CHANGE_CATEGORY_SHORT_LABEL_KEYS,
   CHANGE_CHECKLIST_KEYS,
   CHANGE_HISTORY_ACTION_LABEL_KEYS,
+  CHANGE_HISTORY_ACTION_SIGNS,
   CHANGE_SOURCE_LABEL_KEYS,
   CHANGE_STATE_LABEL_KEYS,
   CHANGE_TYPE_LABEL_KEYS,
@@ -305,11 +306,10 @@ function HistoryEntry({ event }: { event: ChangeHistoryEvent }) {
     : undefined;
   return (
     <TimelineEntry
+      {...CHANGE_HISTORY_ACTION_SIGNS[event.action]}
       title={t(CHANGE_HISTORY_ACTION_LABEL_KEYS[event.action])}
-      meta={[
-        event.actor ? <Person key="by" person={event.actor} inline /> : t("changes.unknownMember"),
-        <DateText key="at" value={event.occurredAt} withTime />,
-      ]}
+      at={<DateText value={event.occurredAt} withTime />}
+      by={[event.actor ? <Person key="by" person={event.actor} inline /> : t("changes.unknownMember")]}
       changes={changes}
     >
       {event.note && <WrittenText as="p">{event.note}</WrittenText>}
@@ -934,11 +934,11 @@ export default function ChangeRecordPage({
           <Region title={t("changes.auditTimeline")} meta={historyMeta}>
             {historyCount > 0 ? (
               <ContentStack>
-                <DividerRows aria-label={t("changes.changeHistory")}>
+                <Timeline aria-label={t("changes.changeHistory")}>
                   {detail.history.map((event) => (
                     <HistoryEntry key={event.id} event={event} />
                   ))}
-                </DividerRows>
+                </Timeline>
                 {historyPaginated && (
                   <Pager
                     label={t("changes.historyPages")}

@@ -7,7 +7,7 @@ import { documentSearch } from "../evidence-documents/route";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { hrefForViewSearch } from "../routes/paths";
 import { DateText } from "../ui/DateText";
-import { DividerRows, TightStack, TimelineEntry } from "../ui/layout";
+import { TightStack, Timeline, TimelineEntry, type TimelineEntryProps } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
@@ -24,6 +24,16 @@ export type HistoryDisplayEntry = {
   fixDocument?: FixDocumentRef | null;
   handover?: { reason: string; from: PersonRecord };
 };
+
+/** The sign of each event on a task's history. A recorded fix is not proven yet, so it stays grey until it is verified. */
+const HISTORY_SIGNS: Record<TaskHistoryKind, Pick<TimelineEntryProps, "icon" | "tone">> = {
+  assigned: { icon: "oc:factOwner" },
+  fixed: { icon: "oc:tasks" },
+  returned: { icon: "oc:withdrawn", tone: "warning" },
+  verified: { icon: "oc:statusOn", tone: "success" },
+  closed_without_proof: { icon: "oc:needsAttention", tone: "warning" },
+};
+const OPENED_ON_FAILURE_SIGN: Pick<TimelineEntryProps, "icon" | "tone"> = { icon: "oc:needsAttention", tone: "error" };
 
 function historyTitle(entry: HistoryDisplayEntry, firstAssigned: boolean, assignedLabel: string): string {
   switch (entry.kind) {
@@ -72,7 +82,7 @@ export function RemediationHistoryList({
   const firstAssignedReversed = firstAssignedOriginal === -1 ? -1 : history.length - 1 - firstAssignedOriginal;
 
   return (
-    <DividerRows aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}>
+    <Timeline aria-label={ariaLabel} aria-labelledby={ariaLabelledBy}>
       {newestFirst.map((entry, index) => {
         const body = entry.note ?? (showDueReason && entry.kind === "assigned" ? entry.dueReason : null);
         const automatic = openedAutomatically && index === firstAssignedReversed;
@@ -84,7 +94,9 @@ export function RemediationHistoryList({
           <TimelineEntry
             key={`${entry.kind}-${entry.recordedAt}-${index}`}
             title={automatic ? t("remediation.openedOnFailure") : historyTitle(entry, index === firstAssignedReversed, assignedLabel ?? t("remediation.taskAssigned"))}
-            meta={[actor, <DateText key="at" value={entry.recordedAt} withTime />]}
+            {...(automatic ? OPENED_ON_FAILURE_SIGN : HISTORY_SIGNS[entry.kind])}
+            at={<DateText value={entry.recordedAt} withTime />}
+            by={[actor]}
           >
             {hasBody && (
               <TightStack>
@@ -118,6 +130,6 @@ export function RemediationHistoryList({
           </TimelineEntry>
         );
       })}
-    </DividerRows>
+    </Timeline>
   );
 }

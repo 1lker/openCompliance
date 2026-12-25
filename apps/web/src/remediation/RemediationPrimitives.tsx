@@ -1,8 +1,7 @@
 import { Trans, useTranslation } from "react-i18next";
-import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
-import { ContentStack, DividerRows, InlineRow, TightStack, TimelineEntry } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, TightStack, Timeline, TimelineEntry } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -74,36 +73,39 @@ export function RemediationTimeline({
         </Text>
       </TightStack>
 
-      <DividerRows as="ol" aria-labelledby={headingId}>
+      <Timeline aria-labelledby={headingId}>
         {entries.map((entry) => {
           const isFailure = entry.kind === "failed_observation";
           const isVerified = entry.kind === "verified";
-          const markerIcon = isFailure ? "close" : isVerified ? "checkDouble" : "wrench";
 
           return (
             <TimelineEntry
               key={entry.id}
-              title={<InlineRow><Icon icon={markerIcon} size="sm" />{entry.summary}</InlineRow>}
+              icon={isFailure ? "oc:needsAttention" : isVerified ? "oc:statusOn" : entry.kind === "assigned" ? "oc:factOwner" : "oc:tasks"}
+              tone={isFailure ? "error" : isVerified ? "success" : undefined}
+              title={entry.summary}
               status={isFailure ? <CheckResultBadge result="failed" />
                 : isVerified ? <RemediationStatusText status="verified" /> : undefined}
-              meta={[
-                <CheckTimestamp key="at" value={entry.occurredAt} />,
-                isFailure && failureRun && (
+              at={<CheckTimestamp value={entry.occurredAt} />}
+            >
+              {isFailure && failureRun && (
+                <Text type="supporting" color="secondary">
                   <Trans ns="security-operations" i18nKey="remediation.window" components={{
                     start: <CheckTimestamp value={failureRun.windowFrom} />,
                     end: <CheckTimestamp value={failureRun.windowUntil} />,
                   }} />
-                ),
-                isVerified && entry.proofCheckId && (
+                </Text>
+              )}
+              {isVerified && entry.proofCheckId && (
+                <InlineFacts items={[
                   <TextLink key="proof" href={evidenceHref(entry.proofCheckId)} type="inherit">
                     {t("remediation.laterCheck")}
-                  </TextLink>
-                ),
-                isVerified && entry.proofCheckId && entry.proofObservedAt && (
-                  <Trans ns="security-operations" i18nKey="remediation.observedAt" components={{ date: <CheckTimestamp value={entry.proofObservedAt} /> }} />
-                ),
-              ]}
-            >
+                  </TextLink>,
+                  entry.proofObservedAt && (
+                    <Trans key="observed" ns="security-operations" i18nKey="remediation.observedAt" components={{ date: <CheckTimestamp value={entry.proofObservedAt} /> }} />
+                  ),
+                ]} />
+              )}
               {isFailure && entry.detail && (
                 <WrittenText as="p">
                   {entry.detail}
@@ -121,7 +123,7 @@ export function RemediationTimeline({
             </TimelineEntry>
           );
         })}
-      </DividerRows>
+      </Timeline>
     </ContentStack>
   );
 }
