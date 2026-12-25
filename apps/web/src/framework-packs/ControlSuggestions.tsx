@@ -168,7 +168,6 @@ function SuggestionsDrawer({ access, pack, name, suggestions, withoutSuggestion,
         onToggleAll={toggleMany}
         search={search}
         onSearch={setSearch}
-        liveSearch
         searchLabel={t("searchRequirementsOrControls")}
         filters={offeredBases.length > 1
           ? [{ label: t("suggestionBasedOn"), options: offeredBases, value: bases, onChange: setBases }]
