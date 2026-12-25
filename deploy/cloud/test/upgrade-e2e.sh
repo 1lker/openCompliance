@@ -94,9 +94,10 @@ count_rows() {
         FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE' ORDER BY 1"
 }
 
-# Sign-in state that a backup leaves out on purpose, migration bookkeeping, and the test catalogue's
-# frameworks, which every start writes again from the release's own list.
-transient='^(sessions|access_codes|oidc_login_attempts|identity_invitations|first_setup_token|_sqlx_migrations|shipped_test_rule_frameworks)$'
+# Sign-in state that a backup leaves out on purpose, migration bookkeeping, and the frameworks
+# of the test catalogue and the tests of the starter controls, which every start writes again from
+# the release's own lists.
+transient='^(sessions|access_codes|oidc_login_attempts|identity_invitations|first_setup_token|_sqlx_migrations|shipped_starter_control_tests|shipped_test_rule_frameworks)$'
 
 # Every table of BEFORE still exists in AFTER with at least as many rows ("same": exactly as many).
 compare_counts() {
@@ -258,6 +259,20 @@ check "the operator exports the verification bundle of $bundle_check" \
     example_api -o "$root/bundle.tar" -X POST -d '{"workspaceId":"approval-example"}' "$example_url/api/checks/$bundle_check/bundle"
 chmod 0644 "$root/bundle.tar"
 check "$first verifies the bundle offline" verify_bundle "$first"
+# The server hands its first notices to the members' inboxes in the background, a few at a time.
+# A backup taken before it is done is finished by the restored server, which then has more rows.
+example_notices_sent() {
+    local attempt waiting
+    for attempt in $(seq 1 60); do
+        waiting=$(example docker compose "${example_files[@]}" exec -T db psql -U portable -d portable -Atc \
+            "SELECT count(*) FROM notification_events WHERE processed_at IS NULL AND failed_at IS NULL") || return 1
+        [ "$waiting" = 0 ] && return 0
+        sleep 2
+    done
+    printf '     %s notices still wait\n' "$waiting"
+    return 1
+}
+check "the example has handed out its notices" example_notices_sent
 # Counted after the export, which records access events, as the backup sees the database.
 count_rows example docker compose "${example_files[@]}" >"$root/counts-example"
 printf '     %s tables, %s rows\n' "$(wc -l <"$root/counts-example")" "$(awk '{s += $2} END {print s}' "$root/counts-example")"
