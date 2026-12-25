@@ -2,8 +2,9 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { readRegister, type Kind, type Revision } from "../governance/api";
 import { isAuthError, type ApiError } from "../shared/apiError";
+import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
-import { TightStack } from "../ui/layout";
+import { ContentStack, TightStack } from "../ui/layout";
 import { FieldPair } from "../ui/forms/FormSection";
 import { SearchPicker } from "../ui/pickers/SearchPicker";
 import { inlineCount } from "../i18n/auditEngagements";
@@ -29,9 +30,12 @@ export function GovernancePicker({ access, disabled, selected, held, onSelect, o
       onAccessError={error => onAuthFailure(isAuthError(error) ? error : undefined)}
       onChange={record => { if (record) onSelect(record); }} />;
   }
-  return <TightStack>
+  return <ContentStack as="section" aria-labelledby="engagement-governance-picker-heading">
+    <TightStack>
+      <Heading level={3} accessibilityLevel={2} id="engagement-governance-picker-heading">{t("pinTitle")}</Heading>
+      <Text color="secondary">{t("pinHelp")}</Text>
+    </TightStack>
     <FieldPair>{picker("obligation")}{picker("ai_system")}</FieldPair>
     {picker("process")}
-    <Text type="supporting" color="secondary">{t("pinHelp")}</Text>
-  </TightStack>;
+  </ContentStack>;
 }

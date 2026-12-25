@@ -1273,6 +1273,8 @@
     "fixSentBack": "Corrección devuelta",
     "taskClosedByDecision": "Tarea cerrada por decisión",
     "nothingLeftToAssign": "Esto se corrigió o se cerró mientras usted elegía. Cierre este formulario para ver el estado actual.",
+    "takesNoTask": "Aquí no queda nada por asignar",
+    "takesNoTaskReason": "Puede que un resultado más reciente haya sustituido a este o que su corrección ya esté cerrada.",
     "openedMeanwhile": "Alguien abrió esta tarea mientras usted elegía. Al guardar, pasa a la persona que eligió.",
     "openedForSameOwner": "Alguien abrió esta tarea para la misma persona mientras usted elegía. No queda nada por guardar.",
     "theDueDateWasFixedWhenThe": "La fecha límite se fijó al registrar la tarea y no puede cambiarse.",
@@ -1710,7 +1712,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token de API",
-        "hint": "De Settings > Access > API Token, solo con los permisos de lectura Device information y FileVault"
+        "hint": "De Settings > Access > API Token, solo con los permisos de lectura Device information, FileVault y, de forma opcional, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Dirección de API de informes",

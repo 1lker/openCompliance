@@ -1,5 +1,6 @@
 import { auditText } from "../i18n/audit-review";
 import { useTranslation } from "react-i18next";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -167,6 +168,7 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
             knownPeople={knownPeople(finding.remediationOwner)}
           />
         </FieldPair>
+        {ownerId !== finding.remediationOwnerMemberId && <Text color="secondary">{t("ownerSeesFinding")}</Text>}
       </FormSection>
     </FormDrawer>
   );
