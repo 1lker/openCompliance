@@ -266,7 +266,6 @@ export default function JiraConnection({ access }: {
       connected: t("providers.jira.jiraCloudIsConnectedAgain"),
       reconnectFailed: t("providers.jira.jiraCloudCouldNotBeReconnectedTryAgain"),
       menu: t("providers.jira.jiraCloudConnectionActions"),
-      subtitle: t("providers.jira.scheduledRunsReadJiraCloudAtThisInterval"),
       confirm: t("providers.jira.disconnectJiraCloud"),
       hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery"),
       runAgain: t("providers.common.runAgain2"),
@@ -313,7 +312,6 @@ export default function JiraConnection({ access }: {
               cloudId={connection.cloudId}
               siteUrl={connection.siteUrl}
               configured={false}
-              description={t("providers.jira.readOnlyAtlassianCloudAPIScopesRequiredTo")}
             />
           ),
         }}
@@ -391,7 +389,6 @@ export default function JiraConnection({ access }: {
         cloudId={connection.cloudId}
         siteUrl={connection.siteUrl}
         configured
-        description={t("providers.jira.readOnlyAtlassianCloudAPIScopesUsedOn")}
       />
     </ConnectorScreen>
   );

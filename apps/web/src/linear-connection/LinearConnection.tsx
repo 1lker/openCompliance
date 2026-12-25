@@ -266,7 +266,6 @@ export default function LinearConnection({ access }: {
       connected: t("providers.linear.linearIsConnectedAgain"),
       reconnectFailed: t("providers.linear.linearCouldNotBeReconnectedTryAgain"),
       menu: t("providers.linear.linearConnectionActions"),
-      subtitle: t("providers.linear.scheduledRunsReadLinearAtThisIntervalIn"),
       confirm: t("providers.linear.disconnectLinear"),
       hint: t("providers.common.noNewRunStartsIncludingScheduledRunsEvery"),
       runAgain: t("providers.common.runAgain2"),
@@ -311,7 +310,6 @@ export default function LinearConnection({ access }: {
               scopes={connection.scopes}
               configured={false}
               authMode={null}
-              description={t("providers.linear.readOnlyGraphQLScopeRequiredToReadLinear")}
             />
           ),
         }}
@@ -384,7 +382,6 @@ export default function LinearConnection({ access }: {
         scopes={connection.scopes}
         configured
         authMode={connection.authMode}
-        description={t("providers.linear.readOnlyGraphQLScopeUsedOnEachRun")}
       />
     </ConnectorScreen>
   );

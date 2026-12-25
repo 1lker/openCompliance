@@ -250,10 +250,7 @@ function PageNotice({
         role="status"
         title={t("providers.common.notSet2", { v0: names.join(", ") })}
         description={(
-          <>
-            {t("providers.jumpcloud.managedComputersStayUndecidedAndTheDiskEncryption")}{" "}
-            <TextLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")}>{t("providers.jumpcloud.diskEncryptionSettings2")}</TextLink>.
-          </>
+          <TextLink href={testRecordHref(DISK_ENCRYPTION_RULE_ID, "settings")}>{t("providers.jumpcloud.diskEncryptionSettings2")}</TextLink>
         )}
       />
     );
@@ -630,7 +627,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.jumpcloud.scheduledRunsReadJumpCloudAtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -688,10 +684,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
       )}
 
       {administrators !== null && (
-        <Region
-          title={t("providers.common.administrators")}
-          description={t("providers.jumpcloud.providerAdministratorsReadFromJumpCloudForTheAdministrator")}
-        >
+        <Region title={t("providers.common.administrators")}>
           {administrators.length > 0 ? (
             <JumpcloudAdministratorsTable administrators={administrators} />
           ) : (
@@ -732,7 +725,7 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.jumpcloud.jumpcloudOpenAPIReadOnlyScopesCheckedByThe2")}
+        description={t("providers.jumpcloud.jumpcloudOpenAPIReadOnlyScopesCheckedByThe")}
       >
         <Facts placement="page">
           {details ? (

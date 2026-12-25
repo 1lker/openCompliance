@@ -27,7 +27,7 @@ type Labels = {
   connected: string;
   reconnectFailed: string;
   menu: string;
-  subtitle: string;
+  subtitle?: string;
   confirm: string;
   hint: string;
   runAgain: string;

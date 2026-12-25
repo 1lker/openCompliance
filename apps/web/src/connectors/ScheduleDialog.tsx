@@ -21,7 +21,7 @@ export default function ScheduleDialog({ enabled, intervalHours, busy, error, on
   onSave: (intervalHours: number) => void;
   onClose: () => void;
   /** What a scheduled run reads, at which interval, and until when. */
-  subtitle: string;
+  subtitle?: string;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const [interval, setInterval] = useState(String(intervalHours));

@@ -64,6 +64,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- Connector pages explain less: the pages of Linear, Jira Cloud and JumpCloud say what is missing in a few words and link
+  to the test it concerns.
 
 ## 0.4.0 (2026-12-25)
 
