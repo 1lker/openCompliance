@@ -429,6 +429,7 @@ pub struct RetrospectiveApprovalReceipt {
     pub approver_member_id: String,
     #[schema(required = true)]
     pub approver_gitlab_username: Option<String>,
+    /// The recorder's email address, only in evidence from before it was left out.
     #[schema(required = true)]
     pub approver_email: Option<String>,
     pub approved_at: DateTime<Utc>,

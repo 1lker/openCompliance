@@ -494,6 +494,16 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
     .await
     .unwrap();
     sqlx::query(
+        "INSERT INTO gitlab_retrospective_approvals
+             (workspace_id, project_id, merge_request_iid, approver_member_id,
+              approver_gitlab_username, approver_email, approved_at, reason)
+         VALUES ($1, 101, 55, 'leaver-1', 'frank_gl', 'alice.secret@example.com', now(), 'Hotfix')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
         "INSERT INTO google_admin_accounts
              (workspace_id, user_id, primary_email, full_name, read_at)
          VALUES ($1, 'gadmin-exp', 'gadmin.secret@example.com', 'Expired Admin', '2025-01-01T00:00:00Z')",
@@ -747,6 +757,15 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
         .await
         .unwrap();
     assert!(disp.is_none() && email.is_none() && prof_tomb.is_some());
+    let approval_email: Option<String> = sqlx::query_scalar(
+        "SELECT approver_email FROM gitlab_retrospective_approvals
+         WHERE workspace_id = $1 AND approver_member_id = 'leaver-1'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(approval_email, None);
 
     let orphan_details: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM evidence_lifecycle_event_details

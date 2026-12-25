@@ -46,7 +46,7 @@ use crate::{
     },
     connector_inventory, errors,
     limits::FOLLOW_UP_TEXT_LIMIT,
-    people::PersonRef,
+    people::{self, PersonRef},
     secret_file,
 };
 
@@ -305,6 +305,23 @@ fn rejected_retro_approver(code: ErrorCode, approver_id: &str, message: String) 
     )
 }
 
+/// Adds the recorders' display names for the connector's page. Evidence holds their member ID alone.
+async fn name_recorders(
+    conn: &mut PgConnection,
+    workspace: &str,
+    approvals: Vec<&mut RetrospectiveApproval>,
+) -> Result<(), sqlx::Error> {
+    let members: Vec<String> = approvals
+        .iter()
+        .map(|approval| approval.approver_member_id.clone())
+        .collect();
+    let names = people::display_names(conn, workspace, &members).await?;
+    for approval in approvals {
+        approval.recorded_by_name = names.get(&approval.approver_member_id).cloned();
+    }
+    Ok(())
+}
+
 async fn build_view(
     tx: &mut Transaction<'_, Postgres>,
     member: Member,
@@ -316,7 +333,19 @@ async fn build_view(
         connector_inventory::disconnected_held(tx, &workspace, Provider::AzureDevops).await?;
     let repositories = store::list_repositories(tx, &workspace).await?;
     let not_covered = store::not_covered_repositories(&repositories);
-    let latest_run = store::latest_run(tx, &workspace).await?;
+    let mut latest_run = store::latest_run(tx, &workspace).await?;
+    if let Some(run) = &mut latest_run {
+        name_recorders(
+            tx,
+            &workspace,
+            run.receipt
+                .pr_receipts
+                .iter_mut()
+                .filter_map(|receipt| receipt.retrospective_approval.as_mut())
+                .collect(),
+        )
+        .await?;
+    }
     let health = health::current(tx, &workspace, Provider::AzureDevops).await?;
 
     let connection = stored.map(|row| {
@@ -1345,7 +1374,7 @@ pub async fn record_retrospective_approval(
         }
     }
 
-    let recorded = store::record_retrospective_approval(
+    let mut recorded = store::record_retrospective_approval(
         &mut tx,
         &member,
         repo_id,
@@ -1356,6 +1385,9 @@ pub async fn record_retrospective_approval(
     )
     .await
     .map_err(errors::database_input)?;
+    name_recorders(&mut tx, &member.workspace_id, vec![&mut recorded])
+        .await
+        .map_err(errors::database_unavailable)?;
 
     store::record_activity(
         &mut tx,

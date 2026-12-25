@@ -2616,6 +2616,18 @@ pub async fn delete_record_to_tombstone(
                     erase_person_details(tx, params.workspace_id, person_id).await?;
                 }
 
+                // An approval of a GitLab emergency change from before the email was left out holds it.
+                sqlx::query(
+                    "UPDATE gitlab_retrospective_approvals SET approver_email = NULL
+                     WHERE workspace_id = $1 AND approver_member_id = $2
+                       AND approver_email IS NOT NULL",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+
                 // Their name-change events keep the names they had: the event stays, the names go.
                 sqlx::query(
                     "UPDATE access_events SET member_name_change = NULL

@@ -161,7 +161,8 @@ function isRetrospectiveApproval(value: unknown): value is AzureDevopsRetrospect
     && isOptionalString(value.approverAdoId)
     && isOptionalString(value.approverResolvedId)
     && isTimestamp(value.approvedAt)
-    && typeof value.reason === "string";
+    && typeof value.reason === "string"
+    && isOptionalString(value.recordedByName);
 }
 
 function isPrReviewer(value: unknown): boolean {

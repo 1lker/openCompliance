@@ -425,6 +425,7 @@ export function EmergencyChangesSection({
           approverId
             ? <MachineText key="approver" type="supporting">{approverId}</MachineText>
             : t("providers.azureDevops.approverRecorded"),
+          approval.recordedByName ? `${t("providers.github.recordedBy")} ${approval.recordedByName}` : null,
           approval.reason,
         ]} />
       </TightStack>

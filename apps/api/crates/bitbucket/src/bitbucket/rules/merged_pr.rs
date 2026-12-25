@@ -116,6 +116,10 @@ pub struct RetrospectiveApprovalRecord {
     pub approver_bitbucket_uuid: Option<String>,
     pub approved_at: DateTime<Utc>,
     pub reason: String,
+    /// The display name of the member who recorded the approval, only on the connector's page.
+    /// Evidence keeps the member ID alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_by_name: Option<String>,
 }
 
 /// Complete observed inputs for a single merged pull request into a production branch.
@@ -142,6 +146,29 @@ pub struct PullRequestObserved {
     pub approvals: Vec<ApprovalEvent>,
     pub updates: Vec<UpdateEvent>,
     pub retrospective_approval: Option<RetrospectiveApprovalRecord>,
+}
+
+impl PullRequestReceipt {
+    /// Whether this replayed receipt says the same as `stored`. Runs from before the reason named
+    /// the approver word an emergency approval differently, so that text counts as the same.
+    pub(crate) fn matches_stored(&self, stored: &Self) -> bool {
+        if self == stored {
+            return true;
+        }
+        let Some(retro) = &self.retrospective_approval else {
+            return false;
+        };
+        let earlier = format!(
+            ") received independent retrospective approval in Open Compliance by {} before deadline ",
+            retro.approver_member_id
+        );
+        self.outcome == Outcome::Passed
+            && stored.reason.contains(&earlier)
+            && Self {
+                reason: stored.reason.clone(),
+                ..self.clone()
+            } == *stored
+    }
 }
 
 /// Receipt recorded per merged pull request for audit evidence and offline replay.
@@ -777,10 +804,10 @@ fn evaluate_complete_pull_request(
                 return (
                     Outcome::Passed,
                     format!(
-                        "Emergency pull request #{} (title marker `{marker}`) received independent retrospective approval in Open Compliance by {} before deadline {}.",
+                        "Emergency pull request #{} (title marker `{marker}`) was approved after the merge, before deadline {}: approval by {approver_uuid}, recorded by member {}.",
                         pr.pull_request_id,
-                        retro.approver_member_id,
-                        deadline.to_rfc3339()
+                        deadline.to_rfc3339(),
+                        retro.approver_member_id
                     ),
                 );
             }

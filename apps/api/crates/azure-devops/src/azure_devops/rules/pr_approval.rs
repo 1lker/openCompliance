@@ -95,6 +95,10 @@ pub struct RetrospectiveApproval {
     pub approver_resolved_id: Option<String>,
     pub approved_at: DateTime<Utc>,
     pub reason: String,
+    /// The display name of the member who recorded the approval, only on the connector's page.
+    /// Evidence keeps the member ID alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded_by_name: Option<String>,
 }
 
 /// Complete observed input for one pull request, ready for pure evaluation and offline replay.
@@ -152,9 +156,7 @@ impl PrVerdict {
     pub const fn summary(self) -> &'static str {
         match self {
             Self::Approved => "approved by an independent individual reviewer",
-            Self::EmergencyRetroApproved => {
-                "emergency change with valid independent retrospective approval in time"
-            }
+            Self::EmergencyRetroApproved => "emergency change approved after the merge, in time",
             Self::CreatorOnlyApproval => "approved only by its creator",
             Self::GroupOnlyApproval => {
                 "only a group container reviewer voted approve; no individual approval"
@@ -988,6 +990,22 @@ pub(crate) fn check_result(
                 receipt.pull_request_id,
                 receipt.verdict.summary()
             );
+            if receipt.verdict == PrVerdict::EmergencyRetroApproved
+                && let Some(retro) = &receipt.retrospective_approval
+            {
+                // An approver recorded by address is named by their Azure DevOps ID: the address
+                // stays out of the evidence text.
+                let approver = retro
+                    .approver_resolved_id
+                    .as_deref()
+                    .or(retro.approver_ado_id.as_deref())
+                    .filter(|id| !id.contains('@'))
+                    .unwrap_or("an approver without a resolved ID");
+                detail.push_str(&format!(
+                    ": approval by {approver}, recorded by member {}",
+                    retro.approver_member_id
+                ));
+            }
             if let Some(ref label) = receipt.emergency_label_matched {
                 detail.push_str(&format!(" (emergency label: {label})"));
             }
