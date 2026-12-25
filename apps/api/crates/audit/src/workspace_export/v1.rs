@@ -2385,7 +2385,7 @@ pub(super) const TABLES: &[Table] = &[
             local_method],
     ),
     table!(shipped_starter_control_tests, InstallationLevel,
-        InstallationLevel => [entry_id, rule_id, added_at],
+        InstallationLevel => [entry_id, rule_id, added_at, removed_at],
     ),
     table!(shipped_test_rule_frameworks, InstallationLevel,
         InstallationLevel => [rule_id, framework, edition],

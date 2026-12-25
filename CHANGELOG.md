@@ -7,11 +7,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- **People > Accounts** lists the accounts people hold in the connected systems, read once a day: whose each one is, its
-  role, whether MFA is on, and when its access ended. Accounts still open for someone who left come first. What a system
-  does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
-  `0663_system_accounts`.
-- Access reviews name a Google Workspace account by its email address instead of its numeric ID.
 - Administrators can add or change a member's email under Members. Replacing an address signs the member out and ends the
   links sent to the old one. Both addresses are told by email, in the member's language, and neither email names the other.
 - The owner of a vendor, a vulnerability or an incident who cannot open that record now carries a note that says so,
@@ -538,13 +533,29 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - A control added from the starter library now counts the tests that later versions add to it, for example those of a new
   connector. Until now it kept the tests of the day it was added, so a failed test could show on a framework's requirement
   while the control read as in order. Controls and framework readiness can drop after the update when such a test fails or
-  lacks evidence, and rise when it passes. Texts, mappings and revisions of controls do not change, nor do earlier days in
-  Trends and audits whose period has ended. Migration `0662_shipped_starter_control_tests`.
+  lacks evidence, and rise when it passes. A test that a later version drops from the library stops counting from that
+  update. The page of a test lists the controls it counts for this way, instead of saying that no control names it.
+  Texts, mappings and revisions of controls do not change, nor do earlier days in Trends and audits whose period has
+  ended. Migrations `0662_shipped_starter_control_tests` and `0663_starter_control_tests_removed`.
 - Every email has a new look, on a computer and on a phone, light and dark: a drawing and a heading that say what it is
   about, one button, and for failed checks and the digest a list with the connection or the due date. The end says why it
   came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
   email, so nothing is loaded from a server, and the plain text for other mail programs stays
   ([Notifications](docs/notifications.md#what-an-email-looks-like)).
+- Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
+  permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
+  account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
+  Entra ID can lose readiness on those controls when it has no people list, or when an account is open and the grace days
+  are not set. Under **People**, **Offboarding**, every recorded departure gets the new system after its first run, also
+  one that was finished: it is late when the deadline has passed by then, and overdue while the account is open or not
+  judged. An old departure that read **Nothing to check** changes the same way
+  ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
+  [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).
+- **People > Accounts** lists the accounts people hold in the connected systems, read once a day: whose each one is, its
+  role, whether MFA is on, and when its access ended. Accounts still open for someone who left come first. What a system
+  does not report shows as unknown ([People](docs/people.md#see-every-account-in-one-list)). Upgrade applies migration
+  `0664_system_accounts`.
+- Access reviews name a Google Workspace account by its email address instead of its numeric ID.
 
 ## 0.3.1 (2026-12-24)
 

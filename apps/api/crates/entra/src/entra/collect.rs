@@ -911,7 +911,7 @@ pub(crate) enum PopulateStop {
     Database(sqlx::Error),
 }
 
-async fn renew_m365_lease(
+pub(super) async fn renew_m365_lease(
     fetch: &impl Fetch,
     lease: Option<(&str, Lease<'_>)>,
 ) -> Result<(), PopulateStop> {

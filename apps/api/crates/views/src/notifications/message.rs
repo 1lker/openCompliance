@@ -1672,5 +1672,20 @@ mod tests {
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt; &quot;quoted&quot; &amp; more"));
         assert!(html.contains("<a href=\"https://app.example/a?b=1&amp;c=&quot;2&quot;\""));
         assert_eq!(html.matches("<a href").count(), 1);
+
+        // An address in a member's text links whole or not at all, never cut to another page.
+        let page = Page {
+            paragraphs: vec![
+                "https://host.example'da https://path.example/Items('') https://path.example/O'Reilly \
+                 https://path.example/a’b https://end.example/a."
+                    .to_owned(),
+            ],
+            prose: true,
+            ..Page::default()
+        };
+        let html = super::super::email_html::render(&page, "en", None).html;
+        assert!(html.contains("<a href=\"https://host.example\""));
+        assert!(html.contains("<a href=\"https://end.example/a\""));
+        assert_eq!(html.matches("<a href").count(), 2);
     }
 }
