@@ -183,7 +183,7 @@ function itemReading(item: EvidenceItem): {
     // Only what the control requires is work to do; the rest is offered.
     case "missing": return item.need === "required"
       ? { group: "needs", tone: "attention", state: translate("missing") }
-      : { group: "suggested", tone: "idle", state: translate("missing") };
+      : { group: "suggested", tone: "idle", state: translate("suggestedNotAdded") };
     case "stale": return { group: "needs", tone: "attention", state: translate("stale"), date: newestEvidenceOn(item) };
     case "due_soon": return { group: "proof", tone: "attention", isTimed: true, state: translate("dueSoon"), date: item.dueOn };
     case "current": return { group: "proof", tone: "good", state: translate("current"), date: newestEvidenceOn(item) };

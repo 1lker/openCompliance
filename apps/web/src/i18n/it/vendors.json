@@ -34,6 +34,20 @@
       "hint": "Indicare chi gestisce le questioni commerciali, tecniche e di sicurezza relative a questo fornitore.",
       "saved": "Referenti aggiornati"
     },
+    "ictContracts": {
+      "title": "Contratti TIC",
+      "add": "Aggiungi contratto TIC",
+      "edit": "Modifica contratto TIC",
+      "empty": "Nessun contratto TIC registrato",
+      "saved": "Contratti TIC aggiornati"
+    },
+    "ictProvider": {
+      "title": "Fornitore TIC",
+      "add": "Aggiungi dati del fornitore",
+      "edit": "Modifica dati del fornitore",
+      "empty": "Nessun dato del fornitore registrato",
+      "saved": "Dati del fornitore aggiornati"
+    },
     "role": "Ruolo",
     "member": "Membro dell’area di lavoro",
     "responsibility": "Responsabilità",
@@ -757,5 +771,6 @@
   "signalsMetLead": "Segnali soddisfatti: {{met}} su {{total}}.",
   "signalsNotMet": "Non soddisfatti: {{names}}.",
   "signalsPartlyUnread": "Alcuni segnali non letti",
-  "signalNotRead": "Non letto"
+  "signalNotRead": "Non letto",
+  "doraRegister": "Registro DORA"
 }

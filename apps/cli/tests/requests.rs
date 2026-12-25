@@ -29,6 +29,8 @@ fn the_cli_does_not_replay_bearer_credentials() {
         let mut child = Command::new(executable)
             .env("OPEN_COMPLIANCE_URL", &origin)
             .env("OPEN_COMPLIANCE_API_TOKEN", &secret)
+            // Nothing listens there: a request to this machine never goes through a proxy.
+            .env("http_proxy", "http://127.0.0.1:9")
             .args(["list", "controls", "--all"])
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())

@@ -2184,6 +2184,7 @@
       "back": "Torna a {{clientName}}",
       "connect": "Connettere {{clientName}}?",
       "redirect": "Ritorno a {{returnsTo}}",
+      "selfNamed": "Qualsiasi app può chiamarsi {{clientName}}. Consenta l’accesso solo se ha avviato Lei la connessione e conosce l’indirizzo qui sopra.",
       "problem": "{{clientName}} ha inviato una richiesta che questa area di lavoro non può accettare",
       "problemHint": "Tornare a {{clientName}} e riconnettersi. ({{problem}})"
     }
@@ -2287,6 +2288,7 @@
     "oidcSubjectHint": "Solo se noto. In caso contrario, l’account sarà collegato al primo accesso.",
     "operatorPermissions": "Autorizzazioni dell’operatore",
     "choosePermissions": "Scegliere una o più opzioni.",
+    "administratorAlone": "Amministratore da solo non apre controlli, politiche o audit.",
     "copyFailure": "Impossibile copiare il link. Selezionarlo e copiarlo manualmente.",
     "bulk": {
       "added_one": "{{value}} membro aggiunto",

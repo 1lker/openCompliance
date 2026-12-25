@@ -521,6 +521,7 @@
     "saveDeadline": "Save deadline",
     "daysAfterTheEndDate": "Days after the end date",
     "zeroDaysHint": "0 means by the end of the end date itself. Most access policies say 1.",
+    "deadlineEffect": "The new deadline also counts for people who left before.",
     "addASystem": "Add a system",
     "checklistItemAdded": "Checklist item added.",
     "systemAdded": "System added.",
@@ -1195,14 +1196,14 @@
       "late": "Removed late",
       "open": "Open",
       "overdue": "Overdue",
-      "nothing_to_check": "Nothing to check"
+      "nothing_to_check": "Nothing tracked"
     },
     "offboarding_checklist": {
       "on_time": "On time",
       "late": "Late",
       "open": "Open",
       "overdue": "Overdue",
-      "nothing_to_check": "Nothing to check"
+      "nothing_to_check": "Nothing tracked"
     },
     "new_hire": {
       "in_progress": "In progress",

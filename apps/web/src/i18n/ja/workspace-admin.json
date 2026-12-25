@@ -2140,6 +2140,7 @@
       "back": "{{clientName}}に戻る",
       "connect": "{{clientName}}に接続しますか？",
       "redirect": "{{returnsTo}}に戻ります",
+      "selfNamed": "どのアプリでも{{clientName}}と名乗ることができます。自分で接続を開始し、上のアドレスに見覚えがある場合にのみ許可してください。",
       "problem": "{{clientName}}がこのワークスペースで受け付けられないリクエストを送信しました",
       "problemHint": "{{clientName}}に戻って再接続してください。（{{problem}}）"
     }
@@ -2241,6 +2242,7 @@
     "oidcSubjectHint": "わかる場合のみ指定してください。省略すると初回サインイン時にアカウントが連携されます。",
     "operatorPermissions": "運用担当者の権限",
     "choosePermissions": "1つ以上選択してください。",
+    "administratorAlone": "管理者だけでは、管理策、方針、監査を開けません。",
     "copyFailure": "リンクをコピーできませんでした。選択して手動でコピーしてください。",
     "bulk": {
       "added_one": "メンバー{{value}}人を追加",

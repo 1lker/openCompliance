@@ -521,6 +521,7 @@
     "saveDeadline": "Frist speichern",
     "daysAfterTheEndDate": "Tage nach dem Enddatum",
     "zeroDaysHint": "0 bedeutet bis zum Ablauf des letzten Tages. Die meisten Zugriffsrichtlinien sehen 1 vor.",
+    "deadlineEffect": "Die neue Frist gilt auch für frühere Austritte.",
     "addASystem": "System hinzufügen",
     "checklistItemAdded": "Checklistenpunkt hinzugefügt.",
     "systemAdded": "System hinzugefügt.",
@@ -1195,14 +1196,14 @@
       "late": "Verspätet entfernt",
       "open": "Offen",
       "overdue": "Überfällig",
-      "nothing_to_check": "Nichts zu prüfen"
+      "nothing_to_check": "Nichts verfolgt"
     },
     "offboarding_checklist": {
       "on_time": "Fristgerecht",
       "late": "Verspätet",
       "open": "Offen",
       "overdue": "Überfällig",
-      "nothing_to_check": "Nichts zu prüfen"
+      "nothing_to_check": "Nichts verfolgt"
     },
     "new_hire": {
       "in_progress": "In Arbeit",

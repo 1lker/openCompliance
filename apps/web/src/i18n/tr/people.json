@@ -521,6 +521,7 @@
     "saveDeadline": "Son tarihi kaydet",
     "daysAfterTheEndDate": "Bitiş tarihinden sonraki gün sayısı",
     "zeroDaysHint": "0, en geç bitiş gününün sonu anlamına gelir. Çoğu erişim politikası 1 gün öngörür.",
+    "deadlineEffect": "Yeni süre, daha önce ayrılanlar için de geçerlidir.",
     "addASystem": "Sistem ekle",
     "checklistItemAdded": "Kontrol listesi maddesi eklendi.",
     "systemAdded": "Sistem eklendi.",
@@ -1195,14 +1196,14 @@
       "late": "Geç kaldırıldı",
       "open": "Açık",
       "overdue": "Gecikmiş",
-      "nothing_to_check": "Kontrol edilecek bir şey yok"
+      "nothing_to_check": "İzlenen bir şey yok"
     },
     "offboarding_checklist": {
       "on_time": "Zamanında",
       "late": "Geç",
       "open": "Açık",
       "overdue": "Gecikmiş",
-      "nothing_to_check": "Kontrol edilecek bir şey yok"
+      "nothing_to_check": "İzlenen bir şey yok"
     },
     "new_hire": {
       "in_progress": "Sürüyor",
