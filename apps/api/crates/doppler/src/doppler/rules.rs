@@ -516,9 +516,7 @@ fn evaluate_members(inputs: &Inputs) -> Evaluation {
 fn evaluate_tokens(inputs: &Inputs) -> Evaluation {
     // A token that was read and fails is a failure whatever was not read.
     if let (Some(_), Some(error)) = (&inputs.data.service_accounts, inputs.tokens_error) {
-        let mut read = inputs.clone();
-        read.tokens_error = None;
-        let mut evaluation = evaluate_tokens(&read);
+        let mut evaluation = evaluate_read_tokens(inputs, None);
         if evaluation.outcome == ContractOutcome::Failed {
             evaluation.coverage = evaluation.coverage.and(true, coverage_reason(error));
             evaluation.summary = format!(
@@ -529,6 +527,11 @@ fn evaluate_tokens(inputs: &Inputs) -> Evaluation {
             return evaluation;
         }
     }
+    evaluate_read_tokens(inputs, inputs.tokens_error)
+}
+
+/// Judges the tokens in `inputs` as if `error` were all that went wrong with reading them.
+fn evaluate_read_tokens(inputs: &Inputs, error: Option<SourceError>) -> Evaluation {
     let now = inputs.observed_at;
     let days = inputs.parameters.max_idle_days;
     let mut facts = TokenFacts::default();
@@ -536,7 +539,7 @@ fn evaluate_tokens(inputs: &Inputs) -> Evaluation {
     let mut passing = 0u32;
     let mut coverage = Coverage::complete();
     let summary;
-    match (&inputs.data.service_accounts, inputs.tokens_error) {
+    match (&inputs.data.service_accounts, error) {
         (_, Some(error)) => {
             coverage = coverage.and(false, coverage_reason(error));
             summary = source_error_reason(error);

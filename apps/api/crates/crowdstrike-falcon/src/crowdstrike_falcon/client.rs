@@ -1192,7 +1192,9 @@ impl Falcon {
             let before_seen = seen_ids.len();
             on_page(resources, first, &mut seen_ids)?;
 
-            expected_total = expected_total.max(pagination.total);
+            // The latest total, not the largest: a record that closes while the pages are read
+            // lowers it, and the cursor skips nothing because of that.
+            expected_total = pagination.total.or(expected_total);
 
             if let Some(total) = expected_total {
                 let all_read = seen_ids.len() >= total;

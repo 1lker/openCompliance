@@ -472,6 +472,20 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
         chain.incidents.push(source);
         assert_eq!(outcomes(&chain), [Outcome::InsufficientEvidence; 3]);
     }
+    // Unread log entries of one incident leave the failure of another one standing.
+    let mut logs = collected_key.receipt.inputs.clone();
+    let mut unread = logs.incidents[0].clone();
+    unread.id = "PINC1-UNREAD".to_owned();
+    unread.acknowledgements.clear();
+    unread.log_acknowledged_at = None;
+    logs.incidents.push(unread);
+    logs.incident_logs_error = Some(super::rules::SourceError::Unavailable);
+    assert_eq!(outcomes(&logs)[1], Outcome::InsufficientEvidence);
+    logs.incident_logs_unread.insert("PINC1-UNREAD".to_owned());
+    assert_eq!(outcomes(&logs)[1], Outcome::InsufficientEvidence);
+    logs.incidents[0].acknowledgements.clear();
+    logs.incidents[0].log_acknowledged_at = None;
+    assert_eq!(outcomes(&logs)[1], Outcome::Failed);
     // What an unread policy, responder, incident or review may settle is no failure.
     undecided.escalation_policies.clear();
     undecided.escalation_policies_error = gap;

@@ -717,6 +717,10 @@ pub struct Inputs {
     pub incidents: Vec<Incident>,
     pub incidents_error: Option<SourceError>,
     pub incident_logs_error: Option<SourceError>,
+    /// The incidents whose log entries were not read, when `incident_logs_error` is set. Empty in
+    /// evidence stored before this was recorded, which then decides nothing.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub incident_logs_unread: BTreeSet<String>,
     pub incident_reviews: Vec<IncidentReview>,
     pub reviews_error: Option<SourceError>,
     pub action_items: Vec<ActionItem>,
@@ -753,6 +757,7 @@ impl Inputs {
             incidents: Vec::new(),
             incidents_error: None,
             incident_logs_error: None,
+            incident_logs_unread: BTreeSet::new(),
             incident_reviews: Vec::new(),
             reviews_error: None,
             action_items: Vec::new(),
@@ -2033,10 +2038,13 @@ pub fn evaluate_incident_timings(
         for error in rule_errors.into_iter().flatten() {
             coverage = coverage.and(observed_any, coverage_reason(error));
         }
-        // An incident whose log entries were not read has no times to judge.
-        if inputs.failure.is_none() && inputs.incident_logs_error.is_none() {
-            let (read, judged) =
-                evaluate_read_incident_timings(inputs, settings, &merged_into_unread(inputs));
+        if inputs.failure.is_none()
+            && (inputs.incident_logs_error.is_none() || !inputs.incident_logs_unread.is_empty())
+        {
+            // An incident whose log entries were not read has no times to judge.
+            let mut undecided = merged_into_unread(inputs);
+            undecided.extend(inputs.incident_logs_unread.iter().map(String::as_str));
+            let (read, judged) = evaluate_read_incident_timings(inputs, settings, &undecided);
             if read.outcome == Outcome::Failed {
                 return (
                     IncidentTimingsAssessment {

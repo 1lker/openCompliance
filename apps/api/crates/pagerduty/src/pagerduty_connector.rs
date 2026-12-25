@@ -553,6 +553,8 @@ async fn fetch_core_resources(
     }
 
     // Also for a listing that broke off: an incident read before the gap can fail a test.
+    let mut stopped = false;
+    let mut denied = false;
     for incident in &mut inputs.incidents {
         let status_norm = incident.status.trim();
         let needs_logs = status_norm.eq_ignore_ascii_case("resolved")
@@ -561,19 +563,24 @@ async fn fetch_core_resources(
         if !needs_logs {
             continue;
         }
-        if tokio::time::Instant::now() >= deadline {
+        if !stopped && tokio::time::Instant::now() >= deadline {
             inputs.incident_logs_error = Some(SourceError::Unavailable);
-            break;
+            stopped = true;
+        }
+        if stopped {
+            inputs.incident_logs_unread.insert(incident.id.clone());
+            continue;
         }
         let logs = client
             .incident_log_entries(auth_header, &incident.id, deadline)
             .await;
         if let Some(error) = logs.error {
-            if error == SourceError::ScopeDenied {
-                record_missing_scope(inputs, SCOPE_INCIDENTS);
-            }
+            denied |= error == SourceError::ScopeDenied;
             inputs.incident_logs_error = Some(error);
-            break;
+            inputs.incident_logs_unread.insert(incident.id.clone());
+            // A gap in one incident's entries leaves the others readable.
+            stopped = error != SourceError::PaginationGap;
+            continue;
         }
         incident.log_acknowledged_at = logs
             .items
@@ -587,6 +594,9 @@ async fn fetch_core_resources(
             .filter(|entry| client::is_resolve_log_entry(&entry.kind))
             .map(|entry| entry.created_at)
             .max();
+    }
+    if denied {
+        record_missing_scope(inputs, SCOPE_INCIDENTS);
     }
 }
 
