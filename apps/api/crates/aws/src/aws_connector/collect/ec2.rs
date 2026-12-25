@@ -7,8 +7,9 @@ use std::collections::BTreeMap;
 use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, regional};
-use crate::aws_connector::source::{
-    BlockPublicAccess, CallError, NetworkInterface, SecurityGroupRule, Source, Volume,
+use crate::aws_connector::{
+    left_out, rules,
+    source::{BlockPublicAccess, CallError, NetworkInterface, SecurityGroupRule, Source, Volume},
 };
 
 /// The remote administration ports of Security Hub CSPM EC2.53 (IPv4) and EC2.54 (IPv6), a
@@ -228,6 +229,37 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
         let verdict = match all_pages(|token| source.volumes(region, token)).await {
             Err(error) => RegionVerdict::Unread(error, VOLUMES_CALL.to_owned()),
             Ok(volumes) => {
+                // The volumes of a server left out go with it, but not one it shares.
+                let left_out = source.left_out();
+                let holds = |id: &String| left_out.holds(left_out::SERVERS, region, id);
+                let attached_any = volumes.iter().any(|volume| volume.in_use);
+                let volumes: Vec<Volume> = volumes
+                    .into_iter()
+                    .filter(|volume| match volume.instances.as_slice() {
+                        [_, ..] if volume.in_use && volume.instances.iter().all(holds) => {
+                            // One that would fail is noted by its ID: it may have failed on another
+                            // server before.
+                            let part = (volume.encrypted != Some(true))
+                                .then(|| format!("ebs-volume/{region}/{}", volume.id));
+                            for server in &volume.instances {
+                                left_out.meet(
+                                    &[rules::VOLUMES_ENCRYPTED],
+                                    (left_out::SERVERS, region),
+                                    server,
+                                    part.clone(),
+                                );
+                                left_out.belongs(
+                                    &[rules::VOLUMES_ENCRYPTED],
+                                    (left_out::SERVERS, region),
+                                    server,
+                                    &format!("ebs-volume/{region}/{}", volume.id),
+                                );
+                            }
+                            false
+                        }
+                        _ => true,
+                    })
+                    .collect();
                 let attached: Vec<_> = volumes.iter().filter(|volume| volume.in_use).collect();
                 let describe = |volume: &&Volume| {
                     if volume.instances.is_empty() {
@@ -267,7 +299,10 @@ pub(crate) async fn volumes_encrypted<S: Source>(source: &S, regions: &[String])
                         },
                     }
                 } else if attached.is_empty() {
-                    RegionVerdict::Empty("No EBS volume is attached.".to_owned())
+                    RegionVerdict::Empty(format!(
+                        "No {}EBS volume is attached.",
+                        if attached_any { "other " } else { "" }
+                    ))
                 } else {
                     RegionVerdict::Pass(format!(
                         "All {} attached volume{} encrypted.",

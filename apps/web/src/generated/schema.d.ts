@@ -13308,6 +13308,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/questionnaire-answers/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readQuestionnaireAnswerImport"];
+        put: operations["correctQuestionnaireAnswerImport"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/questionnaire-answers/imports/{id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["undoQuestionnaireAnswerImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/questionnaire-answers/{id}": {
         parameters: {
             query?: never;
@@ -18298,6 +18330,11 @@ export interface components {
             givenInFile: string;
             /** @description The customer or prospect it was given to. */
             givenTo: string;
+            /**
+             * @description The import, which can be corrected or undone. Null where a question took the answer before
+             *     this was kept.
+             */
+            importId: string | null;
             /** @description Whether someone edited the entry since the import. */
             isEdited: boolean;
         };
@@ -24029,6 +24066,16 @@ export interface components {
              *     saved ones, so nobody overwrites a correction they have not seen.
              */
             previous: components["schemas"]["PersonDetails"];
+            workspaceId: string;
+        };
+        /** @description Corrects who the answers of an import were given to and when. */
+        CorrectQuestionnaireAnswerImport: {
+            /** Format: date */
+            answeredOn: string;
+            givenTo: string;
+            memberId: string;
+            /** Format: int32 */
+            revision: number;
             workspaceId: string;
         };
         CorrectScopeFirstDay: {
@@ -43315,6 +43362,43 @@ export interface components {
             updatedAt: string;
             updatedBy: components["schemas"]["PersonRef"];
         };
+        /** @description An import into the answer library and what undoing it would do now. */
+        QuestionnaireAnswerImport: {
+            /** Format: date */
+            answeredOn: string;
+            givenInFile: string;
+            givenTo: string;
+            id: string;
+            /**
+             * Format: int64
+             * @description Questions of open questionnaires that hold an answer taken from this import. They keep it.
+             */
+            inUse: number;
+            /**
+             * Format: int64
+             * @description Answers that would stay, because someone edited them since.
+             */
+            kept: number;
+            /**
+             * Format: int64
+             * @description Answers the import added that would leave the library.
+             */
+            removed: number;
+            /**
+             * Format: int64
+             * @description Answers that would get back the text the import replaced.
+             */
+            restored: number;
+            /**
+             * Format: int32
+             * @description Raised by every correction, which is saved against the revision it was read at.
+             */
+            revision: number;
+        };
+        QuestionnaireAnswerImportResponse: {
+            access: components["schemas"]["Member"];
+            import: components["schemas"]["QuestionnaireAnswerImport"];
+        };
         /** @description A page of library entries, newest first. */
         QuestionnaireAnswerPage: {
             access: components["schemas"]["Member"];
@@ -43924,6 +44008,11 @@ export interface components {
             /** Format: date */
             governingDate?: string | null;
             governingDateKind?: components["schemas"]["GoverningDateKind"] | null;
+            /**
+             * @description Revisions of a policy in force in the window, first one first; these are the ones the
+             *     engagement takes. Only the period preview names them, and only for a policy.
+             */
+            policyRevisions?: number[] | null;
             record: components["schemas"]["PeriodRecord"];
             status: components["schemas"]["PeriodStatus"];
         };
@@ -52395,6 +52484,11 @@ export interface components {
             title: string;
         };
         UndoPersonDeparture: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @description Undoes an import. */
+        UndoQuestionnaireAnswerImport: {
             memberId: string;
             workspaceId: string;
         };
@@ -122901,6 +122995,227 @@ export interface operations {
                 };
             };
             /** @description The file could not be compared with the library */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readQuestionnaireAnswerImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import ID, from an answer's origin */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import and what undoing it would do now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionnaireAnswerImportResponse"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Import unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The import could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    correctQuestionnaireAnswerImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import ID, from an answer's origin */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectQuestionnaireAnswerImport"];
+            };
+        };
+        responses: {
+            /** @description Corrected on every answer of the import and on the questions of open questionnaires that took one; completed questionnaires stay as they are */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionnaireAnswerImportResponse"];
+                };
+            };
+            /** @description Invalid customer or date */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Import unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The import was corrected since it was read (stale_revision) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The correction could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    undoQuestionnaireAnswerImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Import ID, from an answer's origin */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UndoQuestionnaireAnswerImport"];
+            };
+        };
+        responses: {
+            /** @description The answers the import added are archived and those it replaced are back, except for answers edited since; questionnaires keep the answers they took. A second call changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionnaireAnswerImportResponse"];
+                };
+            };
+            /** @description Invalid request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Import unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The import could not be undone */
             500: {
                 headers: {
                     [name: string]: unknown;

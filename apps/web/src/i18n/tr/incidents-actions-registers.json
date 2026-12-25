@@ -2288,6 +2288,7 @@
     "back": "Yeniden testlere alındı",
     "testAgain": "Yeniden test et",
     "consequence": "Sonraki çalıştırmadan itibaren testler bu varlığı değerlendirmez. Hiçbir zaman geçti sayılmaz: testler onu gerekçeniz ve adınızla listeler.",
+    "consequenceCompute": "Sonraki çalıştırmadan itibaren testler bu varlığı değerlendirmez. Hiçbir zaman geçti sayılmaz: testler onu gerekçeniz ve adınızla listeler. Yedekleri ve güvenlik servislerinin bu varlıkta bulduğu tehditlerin ne kadar hızlı ele alındığı test edilmeye devam eder.",
     "consequenceBucket": "Sonraki çalıştırmadan itibaren testler bu varlığı değerlendirmez. Hiçbir zaman geçti sayılmaz: testler onu gerekçeniz ve adınızla listeler. Ayarlarınızda yedekler için belirtilen bir bucket Object Lock açısından, CloudTrail günlüklerini tutan bir bucket da bu günlüklerin korunması açısından test edilmeye devam eder.",
     "reason": "Gerekçe",
     "placeholder": "Örneğin, bu gerçek veri içermeyen bir deneme sunucusu.",

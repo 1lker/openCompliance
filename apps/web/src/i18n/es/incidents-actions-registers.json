@@ -2336,6 +2336,7 @@
     "back": "De nuevo en las pruebas",
     "testAgain": "Volver a probar",
     "consequence": "A partir de la próxima ejecución, las pruebas dejan de evaluarlo. Nunca cuenta como superado: las pruebas lo muestran con su motivo y su nombre.",
+    "consequenceCompute": "A partir de la próxima ejecución, las pruebas dejan de evaluarlo. Nunca cuenta como superado: las pruebas lo muestran con su motivo y su nombre. Se siguen probando sus copias de seguridad y la rapidez con que se tratan las amenazas que los servicios de seguridad detectan en él.",
     "consequenceBucket": "A partir de la próxima ejecución, las pruebas dejan de evaluarlo. Nunca cuenta como superado: las pruebas lo muestran con su motivo y su nombre. Un bucket que su configuración indica para copias de seguridad se sigue probando en cuanto a Object Lock, y uno que guarda registros de CloudTrail, en cuanto a su protección.",
     "reason": "Motivo",
     "placeholder": "Por ejemplo, es un servidor de prueba sin datos reales.",

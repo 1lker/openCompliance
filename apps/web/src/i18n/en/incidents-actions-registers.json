@@ -2288,6 +2288,7 @@
     "back": "Back in the tests",
     "testAgain": "Test again",
     "consequence": "From the next run, the tests no longer judge it. It never counts as passed: the tests list it with your reason and your name.",
+    "consequenceCompute": "From the next run, the tests no longer judge it. It never counts as passed: the tests list it with your reason and your name. Its backups are still tested, and so is how quickly threats that security services find on it are handled.",
     "consequenceBucket": "From the next run, the tests no longer judge it. It never counts as passed: the tests list it with your reason and your name. A bucket your settings name for backups is still tested for Object Lock, and one that holds CloudTrail logs for their protection.",
     "reason": "Reason",
     "placeholder": "For example, this is a trial server without real data.",

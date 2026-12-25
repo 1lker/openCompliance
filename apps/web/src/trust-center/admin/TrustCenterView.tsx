@@ -1,6 +1,5 @@
 import { useListSearch } from "../../routes/useListSearch";
 import { formatCount } from "../../ui/format";
-import { useIsNarrow } from "../../ui/breakpoints";
 import { useClipboard } from "@astryxdesign/core/hooks";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -18,7 +17,7 @@ import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
 import { CopyInline, Identifier } from "../../ui/Identifier";
 import { DateText } from "../../ui/DateText";
 import { TrustStatus } from "../TrustStatus";
-import { AccentSwatch, Actions, DividerRows, EmptyState, FilterBar, Facts, FaviconPreview, InlineFact, InlineFacts, InlineRow, ItemLines, Page, PageFailure, ProseMeasure, ListRow, Rows, TextLink } from "../../ui/layout";
+import { AccentSwatch, Actions, ContentStack, DividerRows, EmptyState, FilterBar, Facts, FaviconPreview, InlineFact, InlineFacts, InlineRow, ItemLines, Page, PageFailure, ListRow, RecordText, RecordTexts, Rows, TextLink } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -244,7 +243,6 @@ export default function TrustCenterView({
   const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
-  const narrow = useIsNarrow();
   const list = useListSearch(route.section === "branding" ? tc("searchFaqs") : tc("searchDocuments"));
   const requestsVm = useAccessRequests(access, route.section === "access");
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(route.status);
@@ -1423,20 +1421,18 @@ export default function TrustCenterView({
               />
             )}
           >
-            <Facts placement={narrow ? "stack" : "page"}>
-              <MetadataListItem label={tc("page.titleLabel")}>
+            <RecordTexts>
+              <RecordText label={tc("page.titleLabel")}>
                 <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>
-              </MetadataListItem>
-              <MetadataListItem label={tc("page.summary")}>
+              </RecordText>
+              <RecordText label={tc("page.summary")}>
                 {publicSummary ? (
-                  <ProseMeasure>
-                    <WrittenText>{publicSummary}</WrittenText>
-                  </ProseMeasure>
+                  <WrittenText>{publicSummary}</WrittenText>
                 ) : (
                   <Text color="secondary">{tc("page.empty")}</Text>
                 )}
-              </MetadataListItem>
-              <MetadataListItem label={tc("page.look")}>
+              </RecordText>
+              <RecordText label={tc("page.look")}>
                 <InlineFacts tone="body">
                   <InlineFact>{tc(pageDesignLabels[overview.settings.design])}</InlineFact>
                   <InlineFact>
@@ -1453,8 +1449,8 @@ export default function TrustCenterView({
                       : tc("page.default")}
                   </InlineFact>
                 </InlineFacts>
-              </MetadataListItem>
-            </Facts>
+              </RecordText>
+            </RecordTexts>
           </Region>
 
           <Region
@@ -1473,20 +1469,20 @@ export default function TrustCenterView({
               />
             )}
           >
-            <Facts placement="page">
-              <MetadataListItem label={tc("contact.email")}>
+            <RecordTexts>
+              <RecordText label={tc("contact.email")}>
                 {overview.settings.contactEmail
                   ? <Text><bdi>{overview.settings.contactEmail}</bdi></Text>
                   : <Text color="secondary">{tc("contact.none")}</Text>}
-              </MetadataListItem>
-              <MetadataListItem label={tc("contact.privacy")}>
+              </RecordText>
+              <RecordText label={tc("contact.privacy")}>
                 {overview.settings.privacyUrl ? (
                   <Link href={overview.settings.privacyUrl} target="_blank" rel="noopener noreferrer">
                     <BreakAtSeparators value={overview.settings.privacyUrl} />
                   </Link>
                 ) : <Text color="secondary">{tc("contact.noPrivacy")}</Text>}
-              </MetadataListItem>
-              <MetadataListItem label={tc("contact.links")}>
+              </RecordText>
+              <RecordText label={tc("contact.links")}>
                 {overview.settings.links.length > 0 ? (
                   <InlineFacts tone="body" aria-label={tc("contact.public")}>
                     {overview.settings.links.map((link, index) => (
@@ -1496,8 +1492,8 @@ export default function TrustCenterView({
                     ))}
                   </InlineFacts>
                 ) : <Text color="secondary">{tc("contact.empty")}</Text>}
-              </MetadataListItem>
-            </Facts>
+              </RecordText>
+            </RecordTexts>
           </Region>
 
           <Region
@@ -1535,32 +1531,34 @@ export default function TrustCenterView({
                   defaultIsOpen={domainRecordsNeeded(customDomain)}
                   trigger={<Text>{tc("domain.dns")}</Text>}
                 >
-                  <Facts placement="page">
-                    <MetadataListItem label={tc("domain.txt")}>
-                      <ItemLines
-                        lead={<Identifier value={customDomain.verificationName} label={tc("domain.txtName")} />}
-                        body={<Identifier value={customDomain.verificationValue} label={tc("domain.txtValue")} />}
+                  <ContentStack>
+                    <RecordTexts>
+                      <RecordText label={tc("domain.txt")}>
+                        <ItemLines
+                          lead={<Identifier value={customDomain.verificationName} label={tc("domain.txtName")} />}
+                          body={<Identifier value={customDomain.verificationValue} label={tc("domain.txtValue")} />}
+                        />
+                      </RecordText>
+                      <RecordText label={tc("domain.record", { kind: aliasRecordKind(customDomain.aliasTarget) })}>
+                        <ItemLines
+                          lead={<Identifier value={customDomain.domain} label={tc("domain.recordName", { kind: aliasRecordKind(customDomain.aliasTarget) })} />}
+                          body={<Identifier value={customDomain.aliasTarget} label={tc("domain.recordValue", { kind: aliasRecordKind(customDomain.aliasTarget) })} isWhole />}
+                        />
+                      </RecordText>
+                    </RecordTexts>
+                    <Actions>
+                      <Button
+                        label={tc("domain.check")}
+                        variant="secondary"
+                        isLoading={vm.isCheckingDomain}
+                        isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
+                        onClick={() => void handleCheckCustomDomain()}
                       />
-                    </MetadataListItem>
-                    <MetadataListItem label={tc("domain.record", { kind: aliasRecordKind(customDomain.aliasTarget) })}>
-                      <ItemLines
-                        lead={<Identifier value={customDomain.domain} label={tc("domain.recordName", { kind: aliasRecordKind(customDomain.aliasTarget) })} />}
-                        body={<Identifier value={customDomain.aliasTarget} label={tc("domain.recordValue", { kind: aliasRecordKind(customDomain.aliasTarget) })} isWhole />}
-                      />
-                    </MetadataListItem>
-                  </Facts>
-                  <Actions>
-                    <Button
-                      label={tc("domain.check")}
-                      variant="secondary"
-                      isLoading={vm.isCheckingDomain}
-                      isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
-                      onClick={() => void handleCheckCustomDomain()}
-                    />
-                  </Actions>
+                    </Actions>
+                  </ContentStack>
                 </Collapsible>
               </DividerRows>
-            ) : <Text color="secondary">{tc("domain.none")}</Text>}
+            ) : <EmptyState variant="first-use">{tc("domain.none")}</EmptyState>}
           </Region>
 
           <CommitmentsRegion

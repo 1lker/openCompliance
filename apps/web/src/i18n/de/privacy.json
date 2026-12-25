@@ -181,7 +181,7 @@
     "privacy": "Datenschutz",
     "program": "Programm",
     "sections": "Datenschutzbereiche",
-    "data-subject-requests": "Anfragen betroffener Personen",
+    "data-subject-requests": "Betroffenenanfragen",
     "dpias": "DSFAs",
     "transfer-assessments": "Übermittlungsbewertungen",
     "processing-activities": "Verarbeitungstätigkeiten"
@@ -1598,6 +1598,7 @@
     }
   },
   "hipaa": {
+    "shownVersion": "Angezeigt",
     "assessment": "Bewertung",
     "riskAssessment": "Risikobeurteilung",
     "navigation": "Navigation der Bewertung",
@@ -2596,7 +2597,23 @@
         "theirs": "Vom Kunden ausgefüllt"
       },
       "numberUnsure": "Die Zelle zeigt diese Zahl möglicherweise anders an, zum Beispiel mit einer Einheit. Vergleichen Sie sie mit Ihrer Datei.",
-      "tooMany": "Ein Import umfasst höchstens {{limit}} Antworten und {{limit}} Fragen ohne Antwort. Lassen Sie ein Blatt weg oder teilen Sie die Datei auf."
+      "tooMany": "Ein Import umfasst höchstens {{limit}} Antworten und {{limit}} Fragen ohne Antwort. Lassen Sie ein Blatt weg oder teilen Sie die Datei auf.",
+      "editDetails": "Importdetails bearbeiten",
+      "corrected": "Importdetails gespeichert.",
+      "correctedElsewhere": "Jemand anderes hat diese Angaben geändert. Prüfen Sie sie und speichern Sie erneut.",
+      "correctFailed": "Die Importdetails konnten nicht gespeichert werden. Versuchen Sie es erneut.",
+      "readFailed": "Dieser Import konnte nicht geladen werden. Schließen Sie das Fenster und versuchen Sie es erneut.",
+      "undo": "Import rückgängig machen",
+      "undoConfirm": "Diesen Import rückgängig machen?",
+      "undone": "Import rückgängig gemacht. Fragebögen behalten ihre Antworten.",
+      "undoFailed": "Der Import konnte nicht rückgängig gemacht werden. Versuchen Sie es erneut.",
+      "effect": {
+        "removed": "Entfernte Antworten",
+        "restored": "Antworten mit wiederhergestelltem Text",
+        "kept": "Seitdem bearbeitete Antworten, die bleiben",
+        "inUse_one": "{{value}} Frage in offenen Fragebögen behält eine Antwort aus diesem Import. Prüfen Sie sie vor dem Senden.",
+        "inUse_other": "{{value}} Fragen in offenen Fragebögen behalten Antworten aus diesem Import. Prüfen Sie sie vor dem Senden."
+      }
     },
     "updated": "Aktualisiert",
     "answeredAt": "Beantwortet am <date/>",

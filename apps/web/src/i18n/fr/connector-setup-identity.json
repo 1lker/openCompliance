@@ -14,7 +14,7 @@
   "googleWorkspace": {
     "apis": "Dans le projet Google Cloud de votre organisation, activez les API Admin SDK, Cloud Identity, Chrome Policy et Chrome Management. Le lien et la commande activent aussi l’API facultative Alert Center, qui nécessite un compte de service distinct. Dans Cloud Shell, remplacez d’abord PROJECT_ID.",
     "enableApis": "Activer les cinq API",
-    "consentScreen": "Dans Google Auth Platform > Branding, choisissez Get Started si vous y êtes invité. Réglez Audience sur Internal. Sous Data Access > Add or Remove Scopes, ajoutez ces neuf autorisations en lecture seule. admin.reports.audit.readonly est facultatif : il sert uniquement à suggérer des fournisseurs à partir des applications utilisées avec la connexion Google.",
+    "consentScreen": "Dans Google Auth Platform > Branding, choisissez Get Started si vous y êtes invité. Réglez Audience sur Internal. Sous Data Access > Add or Remove Scopes, ajoutez ces neuf autorisations en lecture seule. admin.reports.audit.readonly est facultatif : il sert uniquement à suggérer des fournisseurs à partir des applications utilisées avec la connexion Google.",
     "openAuthPlatform": "Ouvrir Google Auth Platform",
     "client": "Ouvrez Clients > Create Client et sélectionnez Web application. Sous Authorized redirect URIs, choisissez Add URI et collez l’adresse de redirection du formulaire de connexion. Choisissez Create et copiez immédiatement l’ID client et le secret. Google n’affiche le secret qu’une fois.",
     "openClients": "Ouvrir Clients",
@@ -25,11 +25,11 @@
   "microsoft": {
     "openAdminCenter": "Ouvrir le centre d'administration Microsoft Entra",
     "consent": "Choisissez Grant admin consent pour votre locataire. Il faut un administrateur général ou un administrateur de rôle privilégié.",
-    "secret": "Sous Certificates & secrets, créez un secret client et copiez tout de suite sa Value, pas son ID : elle n'est affichée qu'une fois. Ou chargez un certificat RSA et utilisez son PEM avec la clé privée."
+    "secret": "Sous Certificates & secrets, créez un secret client et copiez tout de suite sa Value, pas son ID : elle n'est affichée qu'une fois. Ou chargez un certificat RSA et utilisez son PEM avec la clé privée."
   },
   "entra": {
     "register": "Dans le centre d’administration Microsoft Entra, ouvrez Entra ID > App registrations > New registration. Nommez l’application, sélectionnez Single tenant only pour votre locataire et choisissez Register. Copiez Application (client) ID et Directory (tenant) ID depuis Overview.",
-    "permissions": "Choisissez API permissions > Add a permission > Microsoft Graph > Application permissions. Sélectionnez celles-ci pour la MFA des administrateurs. Pour les autres vérifications, ajoutez uniquement les autorisations que le guide indique pour elles. Choisissez Add permissions. Application.Read.All est facultatif : il sert uniquement à suggérer des fournisseurs à partir de vos applications Entra.",
+    "permissions": "Choisissez API permissions > Add a permission > Microsoft Graph > Application permissions. Sélectionnez celles-ci pour la MFA des administrateurs. Pour les autres vérifications, ajoutez uniquement les autorisations que le guide indique pour elles. Choisissez Add permissions. Application.Read.All est facultatif : il sert uniquement à suggérer des fournisseurs à partir de vos applications Entra.",
     "connect": "Choisissez {{button}}. Saisissez les ID du locataire et du client, ainsi que la valeur du secret ou le certificat PEM avec sa clé privée RSA. Enregistrez, exécutez la vérification, puis confirmez ou excluez chaque administrateur."
   },
   "intune": {
@@ -45,7 +45,7 @@
   "okta": {
     "app": "En tant que Super Admin, ouvrez Applications and Resources > Applications > Create App Integration dans l’Okta Admin Console. Hors Integrator Free Plan, choisissez Classic experience. Sélectionnez API Services, choisissez Next, nommez l’application et choisissez Save. Copiez le Client ID depuis General.",
     "key": "Dans General, sous Client Credentials, choisissez Edit > Public key/Private key. Conservez Save keys in Okta. Choisissez Add key > Generate new key > PEM. Copiez immédiatement la clé privée. Okta ne l’affiche qu’une fois. Choisissez Done, puis Save et confirmez. Désactivez l’exigence DPoP si elle est sélectionnée.",
-    "scopes": "Dans Okta API Scopes, accordez ces quatre. Ajoutez okta.logStreams.read pour le contrôle de diffusion des journaux. okta.apps.read est facultatif : il sert uniquement à suggérer des fournisseurs à partir de vos applications Okta.",
+    "scopes": "Dans Okta API Scopes, accordez ces quatre. Ajoutez okta.logStreams.read pour le contrôle de diffusion des journaux. okta.apps.read est facultatif : il sert uniquement à suggérer des fournisseurs à partir de vos applications Okta.",
     "roles": "Sous Admin Roles > Edit assignments, attribuez Read-only Administrator et un rôle personnalisé avec View roles, resources, and admin assignments. Choisissez Save Changes.",
     "connect": "Choisissez {{button}}, saisissez votre adresse Okta sans -admin, l'ID client et la clé PEM, puis enregistrez. Lancez-le ensuite et confirmez ou excluez chaque administrateur."
   },

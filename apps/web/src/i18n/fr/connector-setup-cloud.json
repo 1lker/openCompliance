@@ -10,7 +10,7 @@
     "role": "Demandez à un administrateur IAM de créer un utilisateur dédié dans le domaine Default et de l’ajouter uniquement à OCReaders.",
     "policy": "À la racine de la location, n’accordez au groupe que ces autorisations de lecture. La dernière instruction couvre aussi d’autres services ayant l’opération GetConfiguration.",
     "key": "Dans les clés API de l’utilisateur, choisissez Add API key, générez une paire de clés, téléchargez la clé privée de façon sécurisée et choisissez Add.",
-    "connect": "Choisissez « Connecter OCI ». Copiez les OCID de la location et de l’utilisateur, la région et l’empreinte depuis l’aperçu de configuration. Sélectionnez le fichier PEM privé et enregistrez.",
+    "connect": "Choisissez « Connecter OCI ». Copiez les OCID de la location et de l’utilisateur, la région et l’empreinte depuis l’aperçu de configuration. Sélectionnez le fichier PEM privé et enregistrez.",
     "scope": "Les buckets ne sont vérifiés que dans la région choisie. Dans les paramètres du test, définissez en jours l’âge maximal des clés et la conservation Audit minimale."
   },
   "aws": {
@@ -18,41 +18,41 @@
     "openCloudShell": "Connectez-vous à la console AWS avec cet utilisateur et ouvrez CloudShell.",
     "openCloudShellLink": "Ouvrir CloudShell",
     "runCommands": "Collez ceci dans CloudShell. Cela crée l'utilisateur IAM open-compliance-reader avec la stratégie en lecture seule SecurityAudit d'AWS et une lecture des tâches de restauration, puis affiche l'ID du compte et une nouvelle clé d'accès. Cela s'arrête à la première erreur.",
-    "connect": "Choisissez « Connecter AWS ». Saisissez l'ID du compte, l'ID de clé d'accès, la clé d'accès secrète et vos régions, comme eu-central-1,us-east-1. Laissez les champs du rôle vides et enregistrez.",
+    "connect": "Choisissez « Connecter AWS ». Saisissez l'ID du compte, l'ID de clé d'accès, la clé d'accès secrète et vos régions, comme eu-central-1,us-east-1. Laissez les champs du rôle vides et enregistrez.",
     "role": "Pour lire plutôt via un rôle d'un autre compte, créez le rôle comme l'indique le guide de configuration."
   },
   "azure": {
     "access": "Utilisez un seul locataire. Il vous faut l’autorisation d’inscrire des applications et d’attribuer des rôles sur chaque abonnement (par exemple Role Based Access Control Administrator). Un Global Administrator peut accorder le consentement Graph dans la CLI. Un Privileged Role Administrator peut l’accorder dans le centre d’administration Microsoft Entra.",
     "openCloudShell": "Ouvrez Azure Cloud Shell et choisissez Bash.",
     "openCloudShellLink": "Ouvrir Cloud Shell",
-    "runCommands": "Remplacez SUBSCRIPTION_ID sur la deuxième ligne (plusieurs ID séparés par des virgules ; az account list -o table les affiche), puis collez le tout. Cela crée l'inscription d'application open-compliance-read-only avec Reader sur chaque abonnement et l'autorisation Graph en lecture seule User.Read.All, affiche l'ID de locataire et l'ID client, et écrit un nouveau secret client dans le fichier open-compliance-azure-client-secret.",
-    "connect": "Choisissez « Connecter Azure ». Copiez l'ID de locataire et l'ID client depuis la sortie et le secret avec cat open-compliance-azure-client-secret, saisissez les mêmes ID d'abonnement et enregistrez. Supprimez ensuite le fichier."
+    "runCommands": "Remplacez SUBSCRIPTION_ID sur la deuxième ligne (plusieurs ID séparés par des virgules ; az account list -o table les affiche), puis collez le tout. Cela crée l'inscription d'application open-compliance-read-only avec Reader sur chaque abonnement et l'autorisation Graph en lecture seule User.Read.All, affiche l'ID de locataire et l'ID client, et écrit un nouveau secret client dans le fichier open-compliance-azure-client-secret.",
+    "connect": "Choisissez « Connecter Azure ». Copiez l'ID de locataire et l'ID client depuis la sortie et le secret avec cat open-compliance-azure-client-secret, saisissez les mêmes ID d'abonnement et enregistrez. Supprimez ensuite le fichier."
   },
   "cloudflare": {
     "access": "Utilisez un compte Super Administrator ou un membre disposant de l’autorisation API Token Provisioning. Vous ne pouvez accorder que des autorisations que vous possédez.",
     "createToken": "Dans le tableau de bord Cloudflare, sélectionnez votre compte et ouvrez Manage account > Settings > Account settings > Access management > Account API tokens. Choisissez Create token, puis Start from scratch sous Permission policies.",
     "openDashboard": "Ouvrir le tableau de bord Cloudflare",
     "permissions": "Pour Entire Account, sélectionnez Account Settings: Read. Ajoutez Account WAF: Read uniquement pour la vérification WAF Enterprise au niveau du compte. Choisissez Add policy > All Domains et sélectionnez Zone: Read, Zone Settings: Read et Zone WAF Rules: Read. Définissez une date d’expiration, choisissez Review token > Create token et copiez le jeton. Il ne s’affiche qu’une fois.",
-    "accountId": "Copiez l'ID du compte : appuyez sur Ctrl+K (Cmd+K sur Mac) et choisissez Copy account ID.",
-    "connect": "Choisissez « Connecter Cloudflare », saisissez l'ID du compte et le jeton, puis enregistrez."
+    "accountId": "Copiez l'ID du compte : appuyez sur Ctrl+K (Cmd+K sur Mac) et choisissez Copy account ID.",
+    "connect": "Choisissez « Connecter Cloudflare », saisissez l'ID du compte et le jeton, puis enregistrez."
   },
   "digitalocean": {
     "createToken": "Dans DigitalOcean, passez à l’équipe voulue. Ouvrez Account > API. Dans l’onglet Tokens, sous Personal access tokens, choisissez Generate New Token.",
     "openTokens": "Ouvrir les jetons d'API",
     "scopes": "Nommez le jeton et définissez son expiration. Choisissez Custom Scopes. Les autorisations proposées dépendent de votre rôle dans l’équipe. Sélectionnez uniquement les autorisations de lecture ci-dessous. Ignorez insights:read ou microvm:read si elles ne sont pas proposées. Évitez Read Only et secret:read, car elles peuvent exposer des valeurs secrètes.",
-    "connect": "Sélectionnez Generate Token et copiez le jeton (dop_v1_…) tant qu’il est visible. Choisissez « Connecter DigitalOcean », collez le jeton et enregistrez. Choisissez ensuite de nouveau « Connecter DigitalOcean » sur cette page."
+    "connect": "Sélectionnez Generate Token et copiez le jeton (dop_v1_…) tant qu’il est visible. Choisissez « Connecter DigitalOcean », collez le jeton et enregistrez. Choisissez ensuite de nouveau « Connecter DigitalOcean » sur cette page."
   },
   "hetzner": {
     "openConsole": "Ouvrir Hetzner Console",
     "project": "Connectez-vous à Hetzner Console en tant qu’Owner ou Admin du projet à lire, puis ouvrez-le.",
     "createToken": "Ouvrez Security > API tokens et choisissez Generate API token. Saisissez une description, choisissez l’autorisation Read et copiez le jeton. Hetzner ne l’affiche qu’une seule fois.",
-    "connect": "Choisissez « Connecter Hetzner », saisissez le nom du projet et collez le jeton, puis enregistrez et lancez les tests.",
-    "moreProjects": "Pour d’autres projets, choisissez « Ajouter un autre projet » dans le même formulaire. Chaque projet a besoin de son propre jeton. Vous pouvez en connecter jusqu’à cinq."
+    "connect": "Choisissez « Connecter Hetzner », saisissez le nom du projet et collez le jeton, puis enregistrez et lancez les tests.",
+    "moreProjects": "Pour d’autres projets, choisissez « Ajouter un autre projet » dans le même formulaire. Chaque projet a besoin de son propre jeton. Vous pouvez en connecter jusqu’à cinq."
   },
   "render": {
     "createKey": "Dans le Render Dashboard, ouvrez Account Settings > API Keys > Create API key. Nommez la clé et sélectionnez votre workspace.",
     "openApiKeys": "Ouvrir les clés d'API",
-    "permissions": "Choisissez Clear all, puis accordez Read uniquement sur ces lignes. Ne choisissez jamais le préréglage Read only : il peut lire des secrets.",
+    "permissions": "Choisissez Clear all, puis accordez Read uniquement sur ces lignes. Ne choisissez jamais le préréglage Read only : il peut lire des secrets.",
     "plan": "Seul un Admin d’un workspace Pro, Scale ou Enterprise doit sélectionner Audit logs. Avec Hobby, ignorez cette option. Sélectionnez Generate API key et copiez la clé immédiatement. Render ne l’affiche en entier qu’une fois.",
     "auditLog": "Facultatif avec Scale ou Enterprise. Un Org Owner peut sélectionner l’organisation dans le menu du workspace, puis ouvrir Settings > Audit Logs > Audit Log API Keys > Create API key. Copiez immédiatement cette clé distincte.",
     "connect": "Choisissez « Connecter Render », collez la clé d'API (et l'ID d'organisation avec la clé d'audit, si vous en avez créé une) et enregistrez. Choisissez ensuite « Connecter Render » une fois de plus sur cette page et sélectionnez le workspace."
@@ -60,26 +60,26 @@
   "vercel": {
     "teamId": "Dans Vercel, ouvrez Settings > General de l'équipe et copiez Team ID (team_…).",
     "member": "Sous Settings > Members, ajoutez un membre dédié avec le rôle Viewer (Pro Viewer sur Pro) et la connexion en deux étapes.",
-    "createToken": "Connecté en tant que ce membre, créez un jeton sous Account Settings > Tokens, limité à votre équipe, avec une expiration. Dans Scope, choisissez l’équipe et All Projects, pas un seul projet : un jeton de projet ne peut lire ni les membres, ni les certificats, ni les réglages de l’équipe.",
+    "createToken": "Connecté en tant que ce membre, créez un jeton sous Account Settings > Tokens, limité à votre équipe, avec une expiration. Dans Scope, choisissez l’équipe et All Projects, pas un seul projet : un jeton de projet ne peut lire ni les membres, ni les certificats, ni les réglages de l’équipe.",
     "openTokens": "Ouvrir les jetons",
-    "connect": "Choisissez « Connecter Vercel », saisissez l'ID d'équipe et le jeton, puis enregistrez."
+    "connect": "Choisissez « Connecter Vercel », saisissez l'ID d'équipe et le jeton, puis enregistrez."
   },
   "netlify": {
-    "teamSlug": "Copiez le slug de l'équipe : la partie après /teams/ dans l'adresse Netlify de votre équipe.",
+    "teamSlug": "Copiez le slug de l'équipe : la partie après /teams/ dans l'adresse Netlify de votre équipe.",
     "access": "Utilisez un compte Team Owner dédié pour toutes les vérifications. Les Developers ont un accès limité. Les journaux d’audit de l’équipe nécessitent Pro ou Enterprise. Si l’équipe impose le SSO, connectez-vous d’abord par SSO.",
     "createToken": "Sous Applications > Personal access tokens, choisissez New access token et saisissez un nom. Le jeton hérite de vos autorisations. Open Compliance ne fait que lire.",
     "openTokens": "Ouvrir les jetons d'accès",
     "saml": "Pour les équipes SAML, sélectionnez Allow access to my SAML-based Netlify team. Définissez une date sous Expiration date, sélectionnez Generate token et copiez le jeton (nfp_…) avant de quitter la page.",
-    "connect": "Choisissez « Connecter Netlify », saisissez le slug de l'équipe et le jeton, puis enregistrez."
+    "connect": "Choisissez « Connecter Netlify », saisissez le slug de l'équipe et le jeton, puis enregistrez."
   },
   "supabase": {
     "access": "Utilisez un compte qui peut lire l’organisation et tous ses projets. Un jeton à autorisations limitées ne peut pas étendre votre accès.",
-    "orgSlug": "Ouvrez votre organisation dans Supabase et copiez le slug : la partie après /org/ dans l'adresse.",
+    "orgSlug": "Ouvrez votre organisation dans Supabase et copiez le slug : la partie après /org/ dans l'adresse.",
     "openDashboard": "Ouvrir le tableau de bord Supabase",
     "createToken": "Dans Access Tokens, créez un jeton à autorisations limitées pour cette organisation et tous ses projets. Définissez une date d’expiration.",
     "openTokens": "Ouvrir les jetons d'accès",
     "permissions": "Partez du préréglage No access. Le préréglage Read-only inclut les secrets. Réglez uniquement ces neuf autorisations sur Read only. Laissez désactivés Project settings, Logs et toutes les autorisations d’écriture ou d’accès aux secrets.",
-    "connect": "Choisissez « Connecter Supabase », saisissez le slug et le jeton à autorisations limitées (sbp_fc…), puis enregistrez."
+    "connect": "Choisissez « Connecter Supabase », saisissez le slug et le jeton à autorisations limitées (sbp_fc…), puis enregistrez."
   },
   "mongodbAtlas": {
     "access": "Il vous faut le rôle Organization Owner dans MongoDB Atlas.",
@@ -87,7 +87,7 @@
     "openAtlas": "Ouvrir Atlas",
     "serviceAccount": "Sous Identity & Access > Applications > Add new > Service Account, saisissez open-compliance-read-only et une description. Définissez Client Secret Expiration. Sous Organization Permissions, sélectionnez uniquement Organization Read Only et cliquez sur Create. Copiez l’ID client et le secret. Atlas n’affiche le secret qu’une fois.",
     "accessList": "Si votre organisation exige une liste d'accès IP pour l'Admin API, ajoutez l'adresse IP sortante de ce serveur au compte de service.",
-    "connect": "Choisissez « Connecter MongoDB Atlas », saisissez les trois valeurs et enregistrez. Choisissez ensuite « Connecter MongoDB Atlas » une fois de plus sur cette page."
+    "connect": "Choisissez « Connecter MongoDB Atlas », saisissez les trois valeurs et enregistrez. Choisissez ensuite « Connecter MongoDB Atlas » une fois de plus sur cette page."
   },
   "snowflake": {
     "keyPair": "Sur votre ordinateur, créez une paire de clés. La dernière ligne affiche la clé publique sur une seule ligne.",
@@ -95,6 +95,6 @@
     "openSnowsight": "Ouvrir Snowsight",
     "runSql": "Exécutez ce SQL en remplaçant COMPUTE_WH par votre entrepôt et PUBLIC_KEY par la clé publique affichée. Une nouvelle exécution définit la nouvelle clé. SECURITY_VIEWER couvre les trois vues.",
     "account": "Dans Snowsight, ouvrez le sélecteur de compte et choisissez View account details. Copiez l’identifiant de compte, par exemple myorg-myaccount.",
-    "connect": "Choisissez « Connecter Snowflake ». Saisissez l'identifiant de compte, l'utilisateur OPEN_COMPLIANCE_SVC, le rôle OPEN_COMPLIANCE_READER et l'entrepôt, choisissez open-compliance-snowflake.p8 comme clé privée et enregistrez. Supprimez ensuite les deux fichiers de clé."
+    "connect": "Choisissez « Connecter Snowflake ». Saisissez l'identifiant de compte, l'utilisateur OPEN_COMPLIANCE_SVC, le rôle OPEN_COMPLIANCE_READER et l'entrepôt, choisissez open-compliance-snowflake.p8 comme clé privée et enregistrez. Supprimez ensuite les deux fichiers de clé."
   }
 }

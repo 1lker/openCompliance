@@ -1151,6 +1151,44 @@ async fn tell_tester(
     .map_err(database_unavailable)
 }
 
+/// Tells the tester of `finding` that the fix verified on the remediation task `task` is ready for their
+/// retest. A finding without a report waits for its first one, and a resolved one for nothing.
+pub async fn tell_retest_ready(
+    connection: &mut PgConnection,
+    member: &Member,
+    finding: &str,
+    task: i64,
+) -> Result<(), sqlx::Error> {
+    let due: Option<(String, String)> = sqlx::query_as(
+        "SELECT finding.title, finding.tester_member_id FROM external_findings finding
+         WHERE finding.workspace_id = $1 AND finding.id = $2 AND (
+             SELECT report.outcome FROM external_finding_reports report
+             WHERE (report.workspace_id, report.finding_id) = (finding.workspace_id, finding.id)
+             ORDER BY report.revision_number DESC LIMIT 1) <> 'resolved'",
+    )
+    .bind(&member.workspace_id)
+    .bind(finding)
+    .fetch_optional(&mut *connection)
+    .await?;
+    let Some((title, tester)) = due else {
+        return Ok(());
+    };
+    notices::retest_ready(
+        connection,
+        Change {
+            workspace: &member.workspace_id,
+            actor: Some(&member.member_id),
+            kind: "external_finding",
+            id: finding,
+            title: &title,
+            link: &format!("/audits/findings?finding={finding}"),
+        },
+        &task.to_string(),
+        &tester,
+    )
+    .await
+}
+
 /// Whether `member` may open the finding, by the rule of the routes that read it: a program manager
 /// opens every one, a tester those assigned to them.
 pub async fn finding_open_to(

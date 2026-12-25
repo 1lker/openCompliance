@@ -516,6 +516,16 @@ pub(crate) struct Ec2Instance {
     /// `TargetType=ip` ALB/NLB targets.
     pub(crate) private_ips: Vec<String>,
     pub(crate) is_windows: bool,
+    /// A member left the server out of the tests. It still counts when a test decides whether a
+    /// service has to be on.
+    pub(crate) left_out: bool,
+}
+
+impl Ec2Instance {
+    /// Whether the tests of running servers judge this one.
+    pub(crate) fn judged(&self) -> bool {
+        self.running && !self.left_out
+    }
 }
 
 /// One Elastic Load Balancing v2 load balancer (`elasticloadbalancing:DescribeLoadBalancers`,
@@ -782,6 +792,9 @@ pub(crate) struct SecurityHubRuntimeFinding {
     /// `ACTIVE` or `ARCHIVED`.
     pub(crate) record_state: Option<String>,
     pub(crate) resource_id: Option<String>,
+    /// The resource in full, only to tell resources apart. It names the account, so it stays out
+    /// of the evidence.
+    pub(crate) resource_arn: Option<String>,
 }
 
 /// Enablement status of one AWS Security Hub CSPM security control (`Lambda.2`, `EKS.2`,
@@ -1839,6 +1852,20 @@ pub(crate) trait Source: Sync {
         products: &[String],
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityHubThreatFinding>, CallError>> + Send;
+    /// One page of the names of the products that can send findings to Security Hub in a Region
+    /// (`securityhub:DescribeProducts`).
+    fn security_hub_product_names(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// Whether Security Hub holds any finding of `product`, whatever its state
+    /// (`securityhub:GetFindings`). A custom product is in no product list.
+    fn security_hub_has_findings_of(
+        &self,
+        region: &str,
+        product: &str,
+    ) -> impl Future<Output = Result<bool, CallError>> + Send;
     fn organization_status(
         &self,
     ) -> impl Future<Output = Result<AccountOrganization, CallError>> + Send;

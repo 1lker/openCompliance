@@ -44,6 +44,8 @@ interface RiskFieldRow {
   label: string;
   read: (risk: Risk) => string | null;
   show: (risk: Risk) => ReactNode;
+  /** Long text: the old and new values take a line each. */
+  isProse?: boolean;
 }
 
 function Absent() {
@@ -63,12 +65,14 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
     get label() { return translate("risks.statement"); },
     read: (risk) => risk.riskStatement,
     show: (risk) => <WrittenText>{risk.riskStatement}</WrittenText>,
+    isProse: true,
   },
   {
     key: "scenarios",
     get label() { return i18n.t("riskHistory.scenarios"); },
     read: (risk) => risk.scenarios.length ? JSON.stringify(risk.scenarios) : null,
     show: (risk) => <Scenarios scenarios={risk.scenarios} />,
+    isProse: true,
   },
   {
     key: "owner",
@@ -113,6 +117,7 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
     get label() { return translate("risks.treatmentRationale"); },
     read: (risk) => risk.treatment?.rationale ?? null,
     show: (risk) => (risk.treatment ? <WrittenText>{risk.treatment.rationale}</WrittenText> : <Absent />),
+    isProse: true,
   },
   {
     key: "annexACodes",
@@ -135,6 +140,7 @@ interface RenderedChange {
   label: string;
   before: ReactNode;
   after: ReactNode;
+  isProse?: boolean;
 }
 
 function diffRisk(previous: Risk, current: Risk): RenderedChange[] {
@@ -145,6 +151,7 @@ function diffRisk(previous: Risk, current: Risk): RenderedChange[] {
       label: field.label,
       before: field.read(previous) === null ? <Absent /> : field.show(previous),
       after: field.read(current) === null ? <Absent /> : field.show(current),
+      isProse: field.isProse,
     }));
 }
 
