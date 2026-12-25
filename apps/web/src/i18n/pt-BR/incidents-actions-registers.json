@@ -2351,5 +2351,27 @@
     "againTitle": "Testar {{name}} novamente?",
     "againBody": "A próxima execução o avalia de novo. A decisão permanece no histórico.",
     "alwaysTested": "Ele não pode ficar de fora agora, porque a fonte não o lista mais."
+  },
+  "findingOpening": {
+    "noReport": "Nenhum relatório foi registrado ainda.",
+    "finding_confirmed": "O relatório de {{date}} confirmou esta constatação.",
+    "still_open": "Segundo o relatório de {{date}}, ela continua em aberto.",
+    "inconclusive": "O relatório de {{date}} não conseguiu determinar se foi corrigida.",
+    "resolved": "Segundo o relatório de {{date}}, ela está resolvida.",
+    "notAssigned": "A correção ainda não foi atribuída.",
+    "notAssignedAgain": "Nenhuma nova correção foi atribuída.",
+    "noOwner": "A correção não tem responsável.",
+    "late": "A correção venceu em {{date}} e não foi registrada.",
+    "due": "A correção vence em {{date}}.",
+    "noFix": "Nenhuma correção foi registrada ainda.",
+    "fixed": "Uma correção foi registrada e aguarda verificação.",
+    "verified": "A correção foi verificada em {{date}}.",
+    "noRetest": "Ainda não houve um novo teste.",
+    "withoutProof": "A correção foi encerrada sem prova.",
+    "unknown": "Não foi possível carregar o estado da correção.",
+    "steps": "Etapas desta constatação",
+    "stepReport": "Último relatório",
+    "stepFix": "Correção registrada",
+    "stepVerified": "Correção verificada"
   }
 }

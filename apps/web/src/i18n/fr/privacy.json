@@ -2241,7 +2241,24 @@
     "safeguards_many": "{{total}} garanties",
     "threats_many": "{{total}} menaces",
     "safeguardMatches_many": "{{done}} sur {{total}} garanties",
-    "threatMatches_many": "{{done}} sur {{total}} menaces"
+    "threatMatches_many": "{{done}} sur {{total}} menaces",
+    "opening": {
+      "safeguardsOpen_one": "{{value}} garantie sur {{total}} est sans réponse.",
+      "safeguardsOpen_other": "{{value}} garanties sur {{total}} sont sans réponse.",
+      "safeguardsOpen_many": "{{value}} garanties sur {{total}} sont sans réponse.",
+      "safeguardsDone": "Chaque garantie a une réponse.",
+      "gaps_one": "{{value}} garantie est partiellement ou non mise en œuvre.",
+      "gaps_other": "{{value}} garanties sont partiellement ou non mises en œuvre.",
+      "gaps_many": "{{value}} garanties sont partiellement ou non mises en œuvre.",
+      "threatsOpen_one": "{{value}} menace sur {{total}} n’est pas évaluée.",
+      "threatsOpen_other": "{{value}} menaces sur {{total}} ne sont pas évaluées.",
+      "threatsOpen_many": "{{value}} menaces sur {{total}} ne sont pas évaluées.",
+      "threatsDone": "Chaque menace est évaluée.",
+      "highRisks_one": "{{value}} menace est évaluée comme un risque élevé.",
+      "highRisks_other": "{{value}} menaces sont évaluées comme des risques élevés.",
+      "highRisks_many": "{{value}} menaces sont évaluées comme des risques élevés.",
+      "noHighRisks": "Aucune menace évaluée n’est un risque élevé."
+    }
   },
   "questionnaires": {
     "more": "Actions du questionnaire",
@@ -2584,6 +2601,18 @@
     "fillFailed": "Impossible de remplir le fichier du client. Exportez plutôt les réponses en CSV.",
     "originalFile": "Fichier du client",
     "messageFile": "Veuillez trouver nos réponses dans la copie jointe de votre fichier.",
-    "messageBoth": "Veuillez trouver nos réponses dans la copie jointe de votre fichier. Le fichier CSV contient toutes les réponses en entier, y compris celles pour lesquelles votre fichier n’a pas d’emplacement."
+    "messageBoth": "Veuillez trouver nos réponses dans la copie jointe de votre fichier. Le fichier CSV contient toutes les réponses en entier, y compris celles pour lesquelles votre fichier n’a pas d’emplacement.",
+    "opening": {
+      "late": "Les réponses étaient attendues le {{date}}.",
+      "toReview_one": "{{value}} réponse est à examiner.",
+      "toReview_other": "{{value}} réponses sont à examiner.",
+      "toReview_many": "{{value}} réponses sont à examiner.",
+      "unanswered_one": "{{value}} question est sans réponse.",
+      "unanswered_other": "{{value}} questions sont sans réponse.",
+      "unanswered_many": "{{value}} questions sont sans réponse.",
+      "allApproved": "Chaque réponse est approuvée.",
+      "notComplete": "Le questionnaire n’est pas encore marqué comme terminé.",
+      "completedOn": "Le questionnaire a été terminé le {{date}}."
+    }
   }
 }

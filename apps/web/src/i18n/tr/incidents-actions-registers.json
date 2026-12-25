@@ -2302,5 +2302,27 @@
     "againTitle": "{{name}} yeniden test edilsin mi?",
     "againBody": "Sonraki çalıştırma onu yeniden değerlendirir. Karar geçmişte kalır.",
     "alwaysTested": "Kaynağı artık listelemediği için şu anda dışarıda bırakılamaz."
+  },
+  "findingOpening": {
+    "noReport": "Henüz rapor kaydedilmedi.",
+    "finding_confirmed": "{{date}} tarihli rapor bu bulguyu doğruladı.",
+    "still_open": "{{date}} tarihli rapora göre bulgu hâlâ açık.",
+    "inconclusive": "{{date}} tarihli rapor bulgunun giderilip giderilmediğini belirleyemedi.",
+    "resolved": "{{date}} tarihli rapora göre bulgu çözüldü.",
+    "notAssigned": "Düzeltme görevi henüz atanmadı.",
+    "notAssignedAgain": "Yeni bir düzeltme görevi atanmadı.",
+    "noOwner": "Düzeltme görevinin sorumlusu yok.",
+    "late": "Düzeltmenin son tarihi {{date}} idi ve henüz kaydedilmedi.",
+    "due": "Düzeltmenin son tarihi {{date}}.",
+    "noFix": "Henüz düzeltme kaydedilmedi.",
+    "fixed": "Bir düzeltme kaydedildi ve doğrulama bekliyor.",
+    "verified": "Düzeltme {{date}} tarihinde doğrulandı.",
+    "noRetest": "Sonrasında henüz yeniden test yapılmadı.",
+    "withoutProof": "Düzeltme görevi kanıt olmadan kapatıldı.",
+    "unknown": "Düzeltme görevinin durumu yüklenemedi.",
+    "steps": "Bu bulgunun adımları",
+    "stepReport": "Son rapor",
+    "stepFix": "Düzeltme kaydedildi",
+    "stepVerified": "Düzeltme doğrulandı"
   }
 }

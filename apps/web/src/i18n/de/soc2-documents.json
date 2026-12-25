@@ -157,5 +157,22 @@
     "recordsChanged": "Ihre Aufzeichnungen haben sich seitdem geändert. Schließen Sie dies und laden Sie die Seite neu, um sie zu vergleichen.",
     "periodOpen": "Der Zeitraum dieses Dokuments ist noch nicht vorbei, daher kann es nicht genehmigt werden.",
     "failed": "Speichern fehlgeschlagen. Versuchen Sie es erneut."
+  },
+  "opening": {
+    "gaps_one": "{{value}} Lücke ist noch zu füllen.",
+    "gaps_other": "{{value}} Lücken sind noch zu füllen.",
+    "detailsMissing": "Es fehlen Angaben zum Bericht.",
+    "changed_one": "Aufzeichnungen zu {{value}} Abschnitt wurden geändert.",
+    "changed_other": "Aufzeichnungen zu {{value}} Abschnitten wurden geändert.",
+    "noGaps": "Es sind keine Lücken mehr offen.",
+    "notApproved": "Das Dokument ist noch nicht genehmigt.",
+    "approvableFrom": "Es kann ab dem {{date}} genehmigt werden.",
+    "noSignedCopy": "Es wurde noch kein unterzeichnetes Exemplar hinzugefügt.",
+    "signedCopy": "Das unterzeichnete Exemplar ist hinzugefügt.",
+    "approvedOn": "Der Text wurde am {{date}} genehmigt.",
+    "steps": "Schritte dieses Dokuments",
+    "stepText": "Text vollständig",
+    "stepApproved": "Genehmigt",
+    "stepSigned": "Unterzeichnetes Exemplar hinzugefügt"
   }
 }

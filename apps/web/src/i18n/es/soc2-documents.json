@@ -159,5 +159,24 @@
     "recordsChanged": "Sus registros cambiaron después de escribir esto. Cierre esta ventana y recargue la página para compararlos.",
     "periodOpen": "El período que cubre este documento aún no ha terminado, por lo que no se puede aprobar.",
     "failed": "No se pudo guardar. Inténtelo de nuevo."
+  },
+  "opening": {
+    "gaps_one": "Falta {{value}} dato por completar.",
+    "gaps_other": "Faltan {{value}} datos por completar.",
+    "gaps_many": "Faltan {{value}} datos por completar.",
+    "detailsMissing": "Faltan datos del informe.",
+    "changed_one": "Cambiaron los registros de {{value}} sección.",
+    "changed_other": "Cambiaron los registros de {{value}} secciones.",
+    "changed_many": "Cambiaron los registros de {{value}} secciones.",
+    "noGaps": "No quedan datos por completar.",
+    "notApproved": "Aún no está aprobado.",
+    "approvableFrom": "Se puede aprobar a partir del {{date}}.",
+    "noSignedCopy": "Aún no se ha añadido ninguna copia firmada.",
+    "signedCopy": "La copia firmada está añadida.",
+    "approvedOn": "El texto se aprobó el {{date}}.",
+    "steps": "Pasos de este documento",
+    "stepText": "Texto completo",
+    "stepApproved": "Aprobado",
+    "stepSigned": "Copia firmada añadida"
   }
 }

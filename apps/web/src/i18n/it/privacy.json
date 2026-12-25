@@ -2241,6 +2241,23 @@
           "description": "Un software dannoso installato tramite un download o un allegato sorveglia o sottrae dati."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{value}} misura di protezione su {{total}} è senza risposta.",
+      "safeguardsOpen_other": "{{value}} misure di protezione su {{total}} sono senza risposta.",
+      "safeguardsOpen_many": "{{value}} misure di protezione su {{total}} sono senza risposta.",
+      "safeguardsDone": "Ogni misura di protezione ha una risposta.",
+      "gaps_one": "{{value}} misura di protezione è attuata in parte o non attuata.",
+      "gaps_other": "{{value}} misure di protezione sono attuate in parte o non attuate.",
+      "gaps_many": "{{value}} misure di protezione sono attuate in parte o non attuate.",
+      "threatsOpen_one": "{{value}} minaccia su {{total}} non è valutata.",
+      "threatsOpen_other": "{{value}} minacce su {{total}} non sono valutate.",
+      "threatsOpen_many": "{{value}} minacce su {{total}} non sono valutate.",
+      "threatsDone": "Ogni minaccia è valutata.",
+      "highRisks_one": "{{value}} minaccia è valutata come rischio alto.",
+      "highRisks_other": "{{value}} minacce sono valutate come rischi alti.",
+      "highRisks_many": "{{value}} minacce sono valutate come rischi alti.",
+      "noHighRisks": "Nessuna minaccia valutata è un rischio alto."
     }
   },
   "questionnaires": {
@@ -2584,6 +2601,18 @@
     "fillFailed": "Impossibile compilare il file del cliente. Esportare invece le risposte in CSV.",
     "originalFile": "File del cliente",
     "messageFile": "In allegato le nostre risposte nella copia del vostro file.",
-    "messageBoth": "In allegato le nostre risposte nella copia del vostro file. Il file CSV contiene tutte le risposte complete, anche quelle per cui il vostro file non ha un posto."
+    "messageBoth": "In allegato le nostre risposte nella copia del vostro file. Il file CSV contiene tutte le risposte complete, anche quelle per cui il vostro file non ha un posto.",
+    "opening": {
+      "late": "Le risposte erano attese per il {{date}}.",
+      "toReview_one": "{{value}} risposta è da riesaminare.",
+      "toReview_other": "{{value}} risposte sono da riesaminare.",
+      "toReview_many": "{{value}} risposte sono da riesaminare.",
+      "unanswered_one": "{{value}} domanda è senza risposta.",
+      "unanswered_other": "{{value}} domande sono senza risposta.",
+      "unanswered_many": "{{value}} domande sono senza risposta.",
+      "allApproved": "Ogni risposta è approvata.",
+      "notComplete": "Il questionario non è ancora segnato come completato.",
+      "completedOn": "Il questionario è stato completato il {{date}}."
+    }
   }
 }

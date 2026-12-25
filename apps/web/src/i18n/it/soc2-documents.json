@@ -159,5 +159,24 @@
     "recordsChanged": "I tuoi dati sono cambiati dopo la stesura. Chiudi e ricarica la pagina per confrontarli.",
     "periodOpen": "Il periodo coperto da questo documento non è ancora terminato, quindi non può essere approvato.",
     "failed": "Impossibile salvare. Riprova."
+  },
+  "opening": {
+    "gaps_one": "Resta {{value}} lacuna da colmare.",
+    "gaps_other": "Restano {{value}} lacune da colmare.",
+    "gaps_many": "Restano {{value}} lacune da colmare.",
+    "detailsMissing": "Mancano dettagli del rapporto.",
+    "changed_one": "I dati sono cambiati per {{value}} sezione.",
+    "changed_other": "I dati sono cambiati per {{value}} sezioni.",
+    "changed_many": "I dati sono cambiati per {{value}} sezioni.",
+    "noGaps": "Non restano lacune.",
+    "notApproved": "Il documento non è ancora approvato.",
+    "approvableFrom": "Si può approvare dal {{date}}.",
+    "noSignedCopy": "Non è ancora stata aggiunta una copia firmata.",
+    "signedCopy": "La copia firmata è stata aggiunta.",
+    "approvedOn": "Il testo è stato approvato il {{date}}.",
+    "steps": "Fasi di questo documento",
+    "stepText": "Testo completo",
+    "stepApproved": "Approvato",
+    "stepSigned": "Copia firmata aggiunta"
   }
 }

@@ -2302,5 +2302,27 @@
     "againTitle": "{{name}}を再びテストしますか？",
     "againBody": "次回の実行で再び評価されます。決定は履歴に残ります。",
     "alwaysTested": "ソースの一覧に表示されなくなったため、現在は除外できません。"
+  },
+  "findingOpening": {
+    "noReport": "レポートはまだ記録されていません。",
+    "finding_confirmed": "{{date}}のレポートでこの指摘事項が確認されました。",
+    "still_open": "{{date}}のレポートではまだ未解決でした。",
+    "inconclusive": "{{date}}のレポートでは修正済みかどうか判断できませんでした。",
+    "resolved": "{{date}}のレポートでは解決済みでした。",
+    "notAssigned": "修正はまだ割り当てられていません。",
+    "notAssignedAgain": "新しい修正は割り当てられていません。",
+    "noOwner": "修正に担当者がいません。",
+    "late": "修正の期限は{{date}}でしたが、記録されていません。",
+    "due": "修正の期限は{{date}}です。",
+    "noFix": "修正はまだ記録されていません。",
+    "fixed": "修正が記録され、検証待ちです。",
+    "verified": "修正は{{date}}に検証されました。",
+    "noRetest": "その後の再テストはまだありません。",
+    "withoutProof": "修正の証拠がないまま対応が終了しました。",
+    "unknown": "修正の状況を読み込めませんでした。",
+    "steps": "この指摘事項の経過",
+    "stepReport": "最新のレポート",
+    "stepFix": "修正の記録",
+    "stepVerified": "修正の検証"
   }
 }

@@ -157,5 +157,22 @@
     "recordsChanged": "Je gegevens zijn sindsdien gewijzigd. Sluit dit en laad de pagina opnieuw om ze te vergelijken.",
     "periodOpen": "De periode van dit document is nog niet voorbij, dus het kan niet worden goedgekeurd.",
     "failed": "Opslaan is mislukt. Probeer het opnieuw."
+  },
+  "opening": {
+    "gaps_one": "Er is nog {{value}} hiaat in te vullen.",
+    "gaps_other": "Er zijn nog {{value}} hiaten in te vullen.",
+    "detailsMissing": "Er ontbreken rapportgegevens.",
+    "changed_one": "De gegevens voor {{value}} sectie zijn gewijzigd.",
+    "changed_other": "De gegevens voor {{value}} secties zijn gewijzigd.",
+    "noGaps": "Er zijn geen hiaten meer.",
+    "notApproved": "Het document is nog niet goedgekeurd.",
+    "approvableFrom": "Het kan vanaf {{date}} worden goedgekeurd.",
+    "noSignedCopy": "Er is nog geen ondertekend exemplaar toegevoegd.",
+    "signedCopy": "Het ondertekende exemplaar is toegevoegd.",
+    "approvedOn": "De tekst is op {{date}} goedgekeurd.",
+    "steps": "Stappen van dit document",
+    "stepText": "Tekst volledig",
+    "stepApproved": "Goedgekeurd",
+    "stepSigned": "Ondertekend exemplaar toegevoegd"
   }
 }
