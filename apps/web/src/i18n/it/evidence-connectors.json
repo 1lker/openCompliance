@@ -1273,6 +1273,8 @@
     "fixSentBack": "Correzione restituita",
     "taskClosedByDecision": "Attività chiusa per decisione",
     "nothingLeftToAssign": "Il problema è stato risolto o chiuso durante la scelta. Chiudere questo modulo per vedere lo stato attuale.",
+    "takesNoTask": "Qui non resta nulla da assegnare",
+    "takesNoTaskReason": "Un risultato più recente potrebbe aver sostituito questo, oppure la correzione potrebbe essere già chiusa.",
     "openedMeanwhile": "Qualcuno ha aperto questa attività durante la scelta. Salvando, passa alla persona scelta.",
     "openedForSameOwner": "Qualcuno ha aperto questa attività per la stessa persona durante la scelta. Non c’è più nulla da salvare.",
     "theDueDateWasFixedWhenThe": "La scadenza è stata fissata alla registrazione dell’attività e non può essere modificata.",
@@ -1710,7 +1712,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "Token API",
-        "hint": "Da Settings > Access > API Token, solo con i permessi di lettura Device information e FileVault"
+        "hint": "Da Settings > Access > API Token, solo con i permessi di lettura Device information, FileVault e, facoltativo, Application firewall"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Indirizzo API per i report",
