@@ -27,8 +27,10 @@ use crate::{
     aws_connector, azure_devops, bitbucket, cloudflare,
     connector_contract::{Provider, schedule},
     connector_inventory, device_roster, digitalocean_connector, errors, gitlab,
-    jumpcloud_connector, mongodb_atlas_connector, render_connector,
+    jumpcloud_connector, mongodb_atlas_connector, netlify, render_connector, supabase,
     test_catalog_routes::{GitlabConfig, JumpcloudConfig, PlatformConfigs},
+    token_account::valid_setup,
+    vercel,
 };
 
 /// Longest the check of a new secret with its provider may take before the save is refused; the
@@ -697,7 +699,10 @@ pub async fn save(
         }
         // No start of the server refuses these settings either, so the save has to.
         let valid_setup = match connection.provider {
-            Provider::Cloudflare => Some(cloudflare::valid_setup as ValidSetup),
+            Provider::Cloudflare => Some(valid_setup::<cloudflare::Config> as ValidSetup),
+            Provider::Netlify => Some(valid_setup::<netlify::Config> as ValidSetup),
+            Provider::Supabase => Some(valid_setup::<supabase::Config> as ValidSetup),
+            Provider::Vercel => Some(valid_setup::<vercel::Config> as ValidSetup),
             Provider::Render if !removing => Some(render_connector::valid_setup as ValidSetup),
             _ => None,
         };

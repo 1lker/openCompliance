@@ -1,5 +1,15 @@
+use open_compliance_connectors::token_account::TokenAccount;
+
 use super::OptionalConfiguration;
 use crate::{oidc_routes, runtime_access_configuration};
+
+/// The file the settings of a connector name for its token.
+fn token_file<A: TokenAccount>(account: &A) -> String {
+    account
+        .token_file()
+        .map(|path| path.display().to_string())
+        .unwrap_or_default()
+}
 
 pub(super) struct AsyncConnectorChecks {
     pub(super) entra: OptionalConfiguration,
@@ -171,27 +181,22 @@ pub(super) async fn inspect_async_connectors() -> AsyncConnectorChecks {
                     )),
                     OptionalConfiguration::token_connector(
                         crate::supabase::Config::load(&runtime.policy, oidc),
-                        |config| config.token_file(),
+                        token_file,
                         |raw| crate::supabase::client::Token::new(raw).is_some(),
                     ),
                     OptionalConfiguration::token_connector(
                         crate::vercel::Config::load(&runtime.policy, oidc),
-                        |config| config.token_file(),
+                        token_file,
                         |raw| crate::vercel::client::Token::new(raw).is_some(),
                     ),
                     OptionalConfiguration::token_connector(
                         crate::cloudflare::Config::load(&runtime.policy, oidc),
-                        |config| {
-                            config
-                                .token_file()
-                                .map(|path| path.display().to_string())
-                                .unwrap_or_default()
-                        },
+                        token_file,
                         |raw| crate::cloudflare::client::Token::new(raw).is_some(),
                     ),
                     OptionalConfiguration::token_connector(
                         crate::netlify::Config::load(&runtime.policy, oidc),
-                        |config| config.token_file(),
+                        token_file,
                         |raw| crate::netlify::client::Token::new(raw).is_some(),
                     ),
                     OptionalConfiguration::intune(crate::intune::Config::load(

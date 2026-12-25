@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 94,
+  "version": 96,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -2900,6 +2900,7 @@
         "google-workspace.all-users-2sv@2",
         "google-workspace.2sv-enforced-policy@2",
         "aws-iam-console-users-mfa@1",
+        "aws-iam-access-keys-rotated@1",
         "github.secret-alerts-resolved@2",
         "jumpcloud.users-mfa-configured@2",
         "supabase-auth-mfa-enabled@2",
@@ -6109,6 +6110,7 @@
         "google-cloud.backupdr-vault-security-and-resilience@2",
         "google-cloud.storage-bucket-lock-immutability@2",
         "aws-backup-vault-access-controls@2",
+        "aws-rds-backups-enabled@1",
         "aws-backup-plan-coverage-and-jobs@2",
         "aws-backup-restore-testing@2",
         "aws-backup-vault-lock-immutability@2",
@@ -12501,6 +12503,7 @@
       "evidenceType": "recurring_manual_evidence",
       "reviewInterval": "quarterly",
       "connectorTests": [
+        "aws-iam-access-keys-rotated@1",
         "google-cloud.iam-sa-keys-rotated@1",
         "oci.api-key-age@1",
         "openai.project-keys@1",

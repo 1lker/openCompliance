@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
+    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket,
     connector_contract::{Provider, health},
     connector_inventory::{
         self, Bootstrap, Connector, SecretReference, describe, lock_provider,
@@ -27,11 +27,11 @@ use crate::{
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
     gitlab, google_cloud, google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector,
-    kandji, knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, netlify,
-    okta_connector, onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector,
-    rippling, sentinelone, snowflake, snyk, sophos_central, supabase, tailscale, tenable_vm,
+    kandji, knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
+    onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector, rippling,
+    sentinelone, snowflake, snyk, sophos_central, tailscale, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
-    vercel,
+    token_account::{self, TokenAccount},
 };
 use crate::{
     anthropic, clerk, confluence, doppler, hetzner, kubernetes, notion, oci, openai, posthog,
@@ -204,6 +204,28 @@ async fn connected_target(
         .fetch_optional(database)
         .await
         .map_err(errors::database_unavailable)
+}
+
+/// The account a connector without a connection of its own reads for `workspace`, if any.
+async fn account_read<A: TokenAccount>(
+    connector: &Option<Extension<Arc<token_account::Connector<A>>>>,
+    database: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Bootstrap>, AppError> {
+    let account = token_account::configured_for(connector, database, workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(account.map(|account| Bootstrap {
+        provider: A::PROVIDER,
+        resources: vec![account.target().to_owned()],
+        selected_by_id: false,
+        secret: account.secret_reference(),
+        runtime_changes: false,
+        collected: None,
+        rotatable: false,
+        secret_problem: None,
+        has_connection: true,
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -385,62 +407,10 @@ async fn bootstraps(
             has_connection,
         });
     }
-    if let Some(config) = supabase::routes::configured_for(&platforms.supabase, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Supabase,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = vercel::routes::configured_for(&platforms.vercel, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Vercel,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) =
-        cloudflare::routes::configured_for(&platforms.cloudflare, database, workspace)
-            .await
-            .map_err(errors::database_unavailable)?
-    {
-        items.push(Bootstrap {
-            provider: Provider::Cloudflare,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: config.secret_reference(),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = netlify::routes::configured_for(&platforms.netlify, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Netlify,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.supabase, database, workspace).await?);
+    items.extend(account_read(&platforms.vercel, database, workspace).await?);
+    items.extend(account_read(&platforms.cloudflare, database, workspace).await?);
+    items.extend(account_read(&platforms.netlify, database, workspace).await?);
     if let Some(config) =
         render_connector::routes::configured_for(&platforms.render, database, workspace)
             .await

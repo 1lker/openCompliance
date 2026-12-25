@@ -18,7 +18,7 @@ use super::{
     left_out::LeftOut,
     rules::{self},
     source::{
-        AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
+        AccessKey, AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
         AgentCodeInterpreterDetails, AgentCodeInterpreterSummary, AgentGatewayDetails,
         AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary, AlarmMetricRef, Analyzer,
         AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob, BackupPlan,
@@ -325,6 +325,10 @@ fn console_user(name: &str, mfa_active: bool) -> UserCredentials {
         password_enabled: true,
         mfa_active,
         password_last_used: "2026-12-01T09:00:00+00:00".to_owned(),
+        access_keys: [
+            AccessKey::Active(Utc.with_ymd_and_hms(2026, 12, 1, 9, 0, 0).unwrap()),
+            AccessKey::NotActive,
+        ],
     }
 }
 
@@ -416,6 +420,8 @@ fn db_instance(id: &str, publicly_accessible: Option<bool>, at_rest: AtRest) -> 
         engine: Some("postgres".to_owned()),
         cluster: None,
         publicly_accessible,
+        backup_days: Some(7),
+        read_replica: false,
         at_rest,
     }
 }
@@ -424,6 +430,7 @@ fn db_resource(id: &str, engine: &str, at_rest: AtRest) -> DbResource {
     DbResource {
         id: id.to_owned(),
         engine: Some(engine.to_owned()),
+        backup_days: Some(7),
         at_rest,
     }
 }
@@ -2061,12 +2068,43 @@ async fn the_credential_report_requested_first_is_read_once_iam_completes_it() {
         rules::PASSWORD_POLICY,
         rules::CONSOLE_USERS_MFA,
         rules::ADMIN_USERS_MFA,
+        rules::ACCESS_KEYS_ROTATED,
     ] {
         *fake.report_checks.lock().unwrap() = 0;
         assert_eq!(settled(&fake, rule).await.0, Outcome::Passed, "{}", rule.id);
         assert_eq!(*fake.report_checks.lock().unwrap(), 3, "{}", rule.id);
     }
     assert!(*fake.waited.lock().unwrap() > Duration::ZERO);
+
+    // A key fails on the day after the 90 allowed. One the report says too little about, or dates ahead, is a gap,
+    // never a new key, and no active key at all does not apply.
+    let active = |days| AccessKey::Active(fake.now_utc - chrono::Duration::days(days));
+    let (allowed, old) = (active(90), active(91));
+    let rule = rules::ACCESS_KEYS_ROTATED;
+    for (keys, expected) in [
+        ([allowed, AccessKey::NotActive], Outcome::Passed),
+        ([allowed, old], Outcome::Failed),
+        ([allowed, AccessKey::Unread], Outcome::InsufficientEvidence),
+        ([allowed, active(-2)], Outcome::InsufficientEvidence),
+        ([old, AccessKey::Unread], Outcome::Failed),
+        ([AccessKey::NotActive; 2], Outcome::NotApplicable),
+    ] {
+        let mut fake = healthy();
+        for user in &mut fake.report.as_mut().unwrap().users {
+            user.access_keys = [AccessKey::NotActive; 2];
+        }
+        fake.report.as_mut().unwrap().users[0].access_keys = keys;
+        assert_eq!(settled(&fake, rule).await.0, expected, "{keys:?}");
+        let evaluation = evaluated(&fake, rule).await;
+        let named = evaluation.failing_resources.clone().unwrap_or_default();
+        let failed = expected == Outcome::Failed;
+        assert_eq!(named.len(), usize::from(failed), "{keys:?}");
+        assert_eq!(
+            replay_eval(&fake, rule, evaluation, fake.now_utc).unwrap(),
+            expected,
+            "{keys:?}"
+        );
+    }
 
     let bound = open_compliance_core::limits::PAGE_SIZE;
     let report = fake.report.as_mut().unwrap();
@@ -3133,7 +3171,7 @@ impl Source for Hanging {
     }
 }
 
-/// A credential report that never answers ends with the run's budget: its five tests are
+/// A credential report that never answers ends with the run's budget: its six tests are
 /// insufficient evidence and every other test keeps its result.
 #[tokio::test]
 async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
@@ -3163,6 +3201,7 @@ async fn a_credential_report_that_never_answers_ends_by_the_run_deadline() {
             rules::PASSWORD_POLICY.id,
             rules::CONSOLE_USERS_MFA.id,
             rules::ADMIN_USERS_MFA.id,
+            rules::ACCESS_KEYS_ROTATED.id,
         ]
         .contains(&rule.id);
         let expected = if report {
@@ -3374,15 +3413,18 @@ mod lease {
     use sqlx::PgPool;
 
     use super::{
-        ACCOUNT, Fake, db_instance, details, evaluated_in, healthy, lease, page, regions, stored,
+        ACCOUNT, Fake, db_instance, db_resource, details, evaluated_in, healthy, kms, lease, page,
+        regions, stored,
     };
     use crate::{
         access,
+        asset_inventory::Observed,
         aws_connector::{
             AccountReading, Claim, Collected, Config, Failure, PasswordStandard, Reading, RunError,
             Trigger, accounts, claim_due, collect,
             left_out::{self, LeftOut},
             record_claimed, release, rules, run_health,
+            sdk::inventory::Listing,
             source::CallError,
             store_run,
         },
@@ -3781,10 +3823,33 @@ mod lease {
         let left_out = left_out::read(&mut connection, workspace).await.unwrap();
         assert_eq!(left_out.len(), 1);
 
-        fake.left_out = Arc::new(LeftOut::new(left_out));
+        fake.left_out = Arc::new(LeftOut::new(left_out.clone()));
         let public = evaluated_in(&fake, rules::RDS_NOT_PUBLIC, &regions()[..1]).await;
         assert_eq!(public.outcome, Outcome::NotApplicable);
         assert!(details(&public).contains("RDS trial-db"));
+        // Its backups are left out too, and a cluster takes the backups of its instances with it.
+        let mut cluster = fake.left_out.of(rules::RDS_NOT_PUBLIC.id)[0].clone();
+        cluster.service = "RDS cluster".to_owned();
+        cluster.id = "trial-cluster".to_owned();
+        let mut backups = healthy();
+        let mut node = db_instance("trial-node", Some(false), kms());
+        node.cluster = Some(cluster.id.clone());
+        let mut trial = db_resource(&cluster.id, "aurora-mysql", kms());
+        trial.backup_days = Some(0);
+        backups
+            .db_instances
+            .insert((region.clone(), None), page(vec![node]));
+        backups
+            .db_clusters
+            .insert((region.clone(), None, None), page(vec![trial]));
+        for (left_out, outcome) in [
+            (Vec::new(), Outcome::Failed),
+            (vec![cluster], Outcome::NotApplicable),
+        ] {
+            backups.left_out = Arc::new(LeftOut::new(left_out));
+            let judged = evaluated_in(&backups, rules::RDS_BACKUPS, &regions()[..1]).await;
+            assert_eq!(judged.outcome, outcome);
+        }
         // With no other database the test has nothing to judge; with others it passes on them.
         let mut alone = healthy();
         alone.left_out = fake.left_out.clone();
@@ -3821,19 +3886,63 @@ mod lease {
         }
 
         // Another database that fails while the first is left out is a new failure, which the
-        // exception accepted for the first does not cover and which is told although the task on
-        // the first is still open. Once the first is tested again, its own failure was never over.
-        fake.db_instances.insert(
-            (region.clone(), None),
-            page(vec![
-                db_instance("trial-db", Some(false), stored(None, Some(false))),
-                db_instance("orders-db", Some(false), stored(None, Some(false))),
-            ]),
-        );
-        for (minutes, over) in [(4, true), (5, false)] {
-            let failed = record_encryption(pool, config, &fake, minutes).await;
+        // exception accepted for the first does not cover and which is told after a pass although
+        // the task on the first is still open. That holds too once the first is deleted. A Region
+        // no longer read keeps the first over as well, a failed listing does not. Once the first is tested
+        // again, its own failure was never over.
+        let trial = || db_instance("trial-db", Some(false), stored(None, Some(false)));
+        let orders = || db_instance("orders-db", Some(false), stored(None, Some(false)));
+        let known = || Observed {
+            provider_id: format!("arn:aws:rds:{region}:{ACCOUNT}:db:trial-db"),
+            name: "trial-db".into(),
+            details: serde_json::from_value(
+                serde_json::json!({"service": "RDS", "region": region}),
+            )
+            .unwrap(),
+        };
+        for (minutes, listed, inventory, tested_again, over, told) in [
+            (
+                4,
+                vec![trial(), orders()],
+                Some(Some(vec![known()])),
+                false,
+                true,
+                true,
+            ),
+            (6, vec![orders()], Some(Some(Vec::new())), false, true, true),
+            (7, vec![orders()], Some(None), false, false, false),
+            (8, vec![orders()], None, false, true, false),
+            (
+                9,
+                vec![trial(), orders()],
+                Some(Some(vec![known()])),
+                true,
+                false,
+                false,
+            ),
+        ] {
+            if minutes == 6 {
+                fake.db_instances
+                    .insert((region.clone(), None), page(vec![trial()]));
+                fake.left_out = Arc::new(LeftOut::new(left_out.clone()));
+                let passed = record_encryption(pool, config, &fake, 5).await;
+                assert_eq!(passed.1, "passed");
+            }
+            fake.db_instances
+                .insert((region.clone(), None), page(listed));
+            fake.left_out = if tested_again {
+                Arc::default()
+            } else {
+                Arc::new(LeftOut::new(left_out.clone()))
+            };
+            let inventory = inventory.map(|rows| Listing {
+                region: region.clone(),
+                service: "RDS",
+                rows,
+            });
+            let failed = record_encryption_with(pool, config, &fake, minutes, inventory).await;
             assert_eq!(failed.1, "failed");
-            let (was_over, covered, told): (bool, bool, bool) = sqlx::query_as(
+            let found: (bool, bool, bool) = sqlx::query_as(
                 "SELECT connector_check_fixed_before($1, $2, $3) AND connector_check_over($1, $2),
                         EXISTS (SELECT 1 FROM check_exception_coverage
                                 WHERE (workspace_id, covered_check_id) = ($1, $3)),
@@ -3849,14 +3958,13 @@ mod lease {
             .fetch_one(pool)
             .await
             .unwrap();
-            assert_eq!((was_over, covered, told), (over, !over, over));
+            assert_eq!(found, (over, !over, told), "{minutes}");
             // The task on the first can be closed without proof as long as its failure is over.
             let (_, closable, _) = proof_of(pool, workspace, &failure.0, &failed.0).await;
             assert_eq!(closable, over);
-            fake.left_out = Arc::default();
         }
 
-        let proof = record_encryption(pool, config, &healthy(), 6).await;
+        let proof = record_encryption(pool, config, &healthy(), 10).await;
         assert_eq!(
             proof_of(pool, workspace, &failure.0, &proof.0).await,
             (Some(proof.0), false, 0)
@@ -3876,7 +3984,7 @@ mod lease {
                     EXISTS (SELECT 1 FROM removed_connector_check_records
                             WHERE (workspace_id, check_id) = ($1, $2)),
                     (SELECT count(*) FROM connector_check_left_out
-                     WHERE (workspace_id, check_id) = ($1, $3))",
+                     WHERE (workspace_id, check_id) = ($1, $3) AND NOT gone)",
         )
         .bind(workspace)
         .bind(failure)
@@ -3894,8 +4002,20 @@ mod lease {
         fake: &Fake,
         minutes: i64,
     ) -> (String, String) {
+        record_encryption_with(pool, config, fake, minutes, None).await
+    }
+
+    /// Like [`record_encryption`], for a run that also listed resources for the inventory.
+    async fn record_encryption_with(
+        pool: &PgPool,
+        config: &Config,
+        fake: &Fake,
+        minutes: i64,
+        inventory: Option<Listing>,
+    ) -> (String, String) {
         let started_at = Utc::now() + chrono::Duration::minutes(minutes);
-        let read = collected_from(config, fake, started_at).await;
+        let mut read = collected_from(config, fake, started_at).await;
+        read.accounts[0].reading.inventory.extend(inventory);
         let mut connection = pool.acquire().await.unwrap();
         store_run(
             &mut connection,

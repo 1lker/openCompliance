@@ -3,12 +3,19 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::{DateTime, Utc};
 use serde_json::Value;
 
-use super::{Evaluation, Fact, IamFacts, REPORT, fact, yes_no};
+use super::{Evaluation, Fact, Failure, Gap, IamFacts, REPORT, account_findings, fact, yes_no};
 use crate::{
-    aws_connector::source::{Authorization, CallError, ManagedPolicy, Principal},
+    aws_connector::{
+        essential_eight_settings::{to_judged_value, unreadable_judged},
+        posture_settings::{AccessKeys, key_age_days, max_key_age},
+        rules,
+        source::{AccessKey, Authorization, CallError, ManagedPolicy, Principal},
+    },
     connector_contract::{Coverage, FailingResource, Outcome},
+    test_settings::Settings,
 };
 
 pub(super) const AUTHORIZATION: &str = "IAM GetAccountAuthorizationDetails";
@@ -307,6 +314,108 @@ pub(crate) fn console_users_mfa(facts: &IamFacts) -> Evaluation {
         report.unread_rows,
         evidence,
     )
+}
+
+/// `aws-iam-access-keys-rotated`: the age of every active access key in the credential report,
+/// root left out. A key whose state or date the report did not state is a gap, never a new key.
+pub(crate) fn access_keys_rotated(
+    facts: &IamFacts,
+    settings: &Settings,
+    now: DateTime<Utc>,
+) -> Evaluation {
+    let report = match &facts.report {
+        Err((error, call)) => {
+            let unread = Evaluation::unreadable(call, *error);
+            return match unreadable_judged(rules::ACCESS_KEYS_ROTATED.id, call) {
+                Some(judged) => unread.with_judging(settings.clone(), judged),
+                None => unread,
+            };
+        }
+        Ok(report) => report,
+    };
+    // The setting has a default, so it is never unset; without it nothing could pass.
+    let most = max_key_age(settings).unwrap_or(0);
+    let mut judged = AccessKeys::default();
+    let mut failures = Vec::new();
+    let mut unread = Vec::new();
+    for user in &report.users {
+        for (slot, key) in (1..).zip(user.access_keys) {
+            let name = format!("IAM user {}, access key {slot}", user.name);
+            match key {
+                AccessKey::NotActive => {}
+                AccessKey::Unread => unread.push(name),
+                // A date in the future says nothing about the key's age.
+                AccessKey::Active(rotated) if key_age_days(rotated, now) < 0 => unread.push(name),
+                AccessKey::Active(rotated) => {
+                    judged.active += 1;
+                    judged.oldest_rotated = Some(
+                        judged
+                            .oldest_rotated
+                            .map_or(rotated, |oldest| oldest.min(rotated)),
+                    );
+                    let age = key_age_days(rotated, now);
+                    if age > most {
+                        failures.push(Failure::of(
+                            // The report gives a slot, not a key ID. The date keeps an exception
+                            // from covering another key that takes the slot later.
+                            format!(
+                                "iam-user/{}/access-key-{slot}/{}",
+                                user.name,
+                                rotated.format("%Y-%m-%dT%H:%M:%SZ")
+                            ),
+                            name.clone(),
+                            format!(
+                                "{name}: active and last replaced on {}, {age} days ago.",
+                                rotated.format("%-d %B %Y")
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    let mut gaps = Vec::new();
+    if !unread.is_empty() {
+        gaps.push(Gap::unreadable_for(
+            REPORT,
+            format!(
+                "{REPORT} did not say whether these are active, or since when: {}.",
+                unread.join("; ")
+            ),
+        ));
+    }
+    if report.unread_rows {
+        gaps.push(Gap::unreadable_for(
+            REPORT,
+            format!("A user's row in {REPORT} could not be read."),
+        ));
+    }
+    judged.read_incomplete = !gaps.is_empty();
+    let none_active = judged.active == 0 && gaps.is_empty();
+    let mut evaluation = account_findings(
+        "access-keys",
+        "Active access keys of IAM users",
+        REPORT,
+        true,
+        failures,
+        Vec::new(),
+        gaps,
+        if none_active {
+            "No IAM user has an active access key.".to_owned()
+        } else {
+            format!(
+                "{}; the oldest was last replaced {} days ago, within the {most} days allowed.",
+                plural(judged.active, "active access key", "active access keys"),
+                judged
+                    .oldest_rotated
+                    .map_or(0, |oldest| key_age_days(oldest, now)),
+            )
+        },
+    );
+    if none_active {
+        evaluation.outcome = Outcome::NotApplicable;
+    }
+    evaluation.with_judging(settings.clone(), to_judged_value(judged))
 }
 
 pub(crate) fn admin_users_mfa(facts: &IamFacts) -> Evaluation {

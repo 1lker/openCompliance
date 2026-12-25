@@ -36826,7 +36826,10 @@ export interface components {
         };
         NetlifyConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Netlify team configured in deployment settings. */
+            /**
+             * @description Whether this workspace has a Netlify team configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the team slug and token it saved.
+             */
             configured: boolean;
             /** @description True when the connector is disconnected in the Connectors inventory. */
             disconnected: boolean;
@@ -49233,7 +49236,10 @@ export interface components {
         };
         SupabaseConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Supabase organization connected in the deployment settings. */
+            /**
+             * @description Whether this workspace has a Supabase organization connected: in the deployment settings or,
+             *     on a server that hosts several workspaces, with the organization slug and token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected on the Connectors screen: scheduled runs are
@@ -52979,7 +52985,10 @@ export interface components {
         };
         VercelConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Vercel team configured in the deployment settings. */
+            /**
+             * @description Whether this workspace has a Vercel team configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the team ID and token it saved.
+             */
             configured: boolean;
             /** @description True when disconnected on the Connectors screen: scheduled runs stop and Run now is refused. */
             disconnected: boolean;

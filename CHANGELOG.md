@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Import policies** reads PDF files too. Each becomes a draft with its headings, paragraphs, lists and tables. A scan, or
+  a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
+  and the app names its pages to compare with the PDF
+  ([Policies](docs/policies.md#import-policies-you-already-have)).
 - Connect HCP Terraform or Terraform Enterprise under **Connectors**. Three tests show whether production changes wait
   for approval, whether two-factor sign-in is required, and how many people own or administer the organization. The
   token must come from a team that can only read; one that can change something or read the variables or state of a
@@ -360,6 +364,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   saved key stays unless you enter a new one; a new address, site or region asks for it again. Slack and Google
   Workspace have **Change credentials** too, an added AWS account can be edited, Google Cloud can be disconnected on
   its page, and a turned-off connector's settings can be removed there.
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Netlify team,
+  Supabase organization and Vercel team from Connectors.
 - A saved key, token or password shows as saved in every form that has one: dots stand in its field, and the line under
   its name says that typing a new one replaces it.
 - A failed check says how to fix it, in its panel, on its page and first on its test's page. On the check, external
@@ -553,12 +559,22 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   came, from which workspace, and how to turn it off. An email about failed checks groups them by test. Pictures come with the
   email, so nothing is loaded from a server, and the plain text for other mail programs stays
   ([Notifications](docs/notifications.md#what-an-email-looks-like)).
+- An offboarding that was finished stays finished when a leaver test runs for the first time later and finds the account
+  closed. Until now the new system made it read as removed late. The system still appears when that run or a later one
+  finds the account open or cannot judge it, or when the run does not name the person ([People](docs/people.md)). A
+  person Snowflake could not judge, because an active user there has no email address, no longer reads as removed: such an
+  offboarding can turn late or overdue until a run proves the removal or you confirm it.
+- Two new AWS tests, with the permissions the connector already has: every RDS database keeps automated backups for at
+  least 7 days, and no active access key of an IAM user is older than 90 days. Both limits are on the test's page under
+  **Settings**. Adopted controls count the two tests at once, so a workspace with AWS can lose readiness on those
+  controls when a database or a key does not meet them
+  ([AWS account](docs/connectors/aws-account-setup.md#database-backups-and-access-keys)).
 - Two new tests check that people who left no longer have an open account in Okta or Microsoft Entra ID, with the
   permissions both connectors already ask for. Set **Leaver grace days** on each test's page: until then, a person whose
   account is still open is not judged. Adopted controls count the two tests at once, so a workspace with Okta or
   Entra ID can lose readiness on those controls when it has no people list, or when an account is open and the grace days
   are not set. Under **People**, **Offboarding**, every recorded departure gets the new system after its first run, also
-  one that was finished: it is late when the deadline has passed by then, and overdue while the account is open or not
+  one that was finished, unless that run finds the account closed. It is late when the deadline has passed by then, and overdue while the account is open or not
   judged. An old departure that read **Nothing to check** changes the same way
   ([Okta](docs/connectors/okta-setup.md#checks-on-the-whole-org),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#people-who-left)).
@@ -584,7 +600,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   A member who manages the program and may approve does it on the asset's record. From the next run the AWS tests no
   longer judge it, and it never counts as passed: every test and check lists what it left out, with the reason, the
   person and the day, and an auditor reads the same ([Tests](docs/tests.md#leave-one-resource-out)). Upgrade applies
-  migration `0666_resources_left_out_of_tests`.
+  migrations `0666_resources_left_out_of_tests` and `0669_left_out_resources_gone`.
 
 ## 0.3.1 (2026-12-24)
 

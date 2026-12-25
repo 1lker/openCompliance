@@ -4979,6 +4979,58 @@
       ]
     },
     {
+      "rule": "aws-iam-access-keys-rotated",
+      "source": {
+        "file": "docs/connectors/aws-account-setup.md#database-backups-and-access-keys",
+        "test": "aws-iam-access-keys-rotated"
+      },
+      "review": "Evidences that the active access keys of IAM users, which are long-lived secrets, are replaced within the key-age limit. For the EU and UK packs, replacing long-lived keys within the age limit directly evidences NIS2 periodic credential-change rules (CIR-11.6.2), but not DORA access control (RTS-1774-ART-21, RTS-1774-ART-33), which sets no periodic key-rotation rule. For NIST, replacing or expiring keys and secrets shows that credentials are renewed (NIST CSF 2.0 PR.AA-01; NIST SP 800-53 IA-5; NIST SP 800-171 03.05.12).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.17"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.6.2"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "IA-5"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.05.12"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-iam-no-full-admin-custom-policies",
       "source": {
         "file": "tests-aws.json",
@@ -6633,6 +6685,65 @@
           "edition": "16cfr314-2024",
           "requirements": [
             "314.4(c)(3)"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-rds-backups-enabled",
+      "source": {
+        "file": "docs/connectors/aws-account-setup.md#database-backups-and-access-keys",
+        "test": "aws-rds-backups-enabled"
+      },
+      "review": "Evidences that every RDS DB instance and DB cluster, read replicas left out, keeps automated backups for at least the set number of days. Directly evidences ISO/IEC 27001 backups (A.8.13), EU and UK GDPR Article 32, KVKK MADDE-12-1, NIS2 backup copy protection and retention (CIR-4.2.2), and DORA backup policies (DORA-ART-12(1)-(3)), as google-cloud.sql-automated-backups does. Omits SOC 2 CC7.5 because keeping automated backups does not evidence recovering from identified security incidents, and omits Essential Eight ISM-1511 because this check reads the backup setting rather than completed backup jobs. Under SOC 2 Availability it carries A1.2, by the same rule as NIS2 CIR-4.2.2: backup coverage, protection and resilience directly evidence the backup processes and recovery infrastructure A1.2 asks for.",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-availability",
+          "edition": "2017",
+          "requirements": [
+            "A1.2"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.13"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-4.2.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "DORA-ART-12(1)-(3)"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
           ]
         }
       ]

@@ -20,7 +20,7 @@ use crate::{
     kubernetes, notion, oci, openai, posthog, sentry, terraform, zendesk,
 };
 use crate::{
-    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket, cloudflare,
+    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket,
     connector_contract::{CoverageReason, Provider},
     connector_inventory::{self, CollectionState},
     crowdstrike_falcon, datadog, deel, digitalocean_connector, fleet,
@@ -28,15 +28,16 @@ use crate::{
     gitlab,
     google_cloud::Scope,
     google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
-    microsoft_defender_endpoint, mongodb_atlas_connector, netlify, okta_connector, onepassword,
+    microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector, onepassword,
     pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
-    snyk, sophos_central, supabase, tailscale, tenable_vm,
+    snyk, sophos_central, tailscale, tenable_vm,
     test_catalog::reads_email_domain,
     test_catalog_routes::{
         AwsConfig, AzureConfig, AzureDevopsConfig, BitbucketConfig, EntraConfig, GitlabConfig,
         GoogleCloudConfig, JumpcloudConfig, OktaConfig, PlatformConfigs, RipplingConfig,
     },
-    test_settings, vercel,
+    test_settings,
+    token_account::{self, TokenAccount},
 };
 
 pub(crate) type GoogleWorkspaceConfig = Option<Extension<Arc<google_routes::Config>>>;
@@ -122,6 +123,17 @@ struct AzureDevopsScopes {
 enum Listed {
     Only(BTreeSet<String>),
     Unlisted,
+}
+
+/// The one account a connector without a connection of its own reads for `workspace`, if any.
+async fn account_read<A: TokenAccount>(
+    connector: &Option<Extension<Arc<token_account::Connector<A>>>>,
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(Provider, Listed), sqlx::Error> {
+    let account = token_account::configured_for(connector, connection, workspace).await?;
+    let read = account.map(|account| account.target().to_owned());
+    Ok((A::PROVIDER, Listed::Only(read.into_iter().collect())))
 }
 
 const ADO_ORGANIZATION_RULES: &[&str] = &[
@@ -402,43 +414,10 @@ impl Configured {
             jumpcloud_scopes.insert(org_id);
         }
         listed.push((Provider::Jumpcloud, Listed::Only(jumpcloud_scopes)));
-        listed.push((
-            Provider::Supabase,
-            Listed::Only(
-                match supabase::routes::configured_for(&platforms.supabase, workspace) {
-                    Some(config) => BTreeSet::from([config.target().to_owned()]),
-                    None => BTreeSet::new(),
-                },
-            ),
-        ));
-        listed.push((
-            Provider::Vercel,
-            Listed::Only(
-                match vercel::routes::configured_for(&platforms.vercel, workspace) {
-                    Some(config) => BTreeSet::from([config.target().to_owned()]),
-                    None => BTreeSet::new(),
-                },
-            ),
-        ));
-        listed.push((
-            Provider::Cloudflare,
-            Listed::Only(
-                cloudflare::routes::configured_for(&platforms.cloudflare, connection, workspace)
-                    .await?
-                    .map(|config| config.target().to_owned())
-                    .into_iter()
-                    .collect(),
-            ),
-        ));
-        listed.push((
-            Provider::Netlify,
-            Listed::Only(
-                match netlify::routes::configured_for(&platforms.netlify, workspace) {
-                    Some(config) => BTreeSet::from([config.target().to_owned()]),
-                    None => BTreeSet::new(),
-                },
-            ),
-        ));
+        listed.push(account_read(&platforms.supabase, connection, workspace).await?);
+        listed.push(account_read(&platforms.vercel, connection, workspace).await?);
+        listed.push(account_read(&platforms.cloudflare, connection, workspace).await?);
+        listed.push(account_read(&platforms.netlify, connection, workspace).await?);
         let mut intune_scopes = BTreeSet::new();
         let mut intune_decided = BTreeSet::new();
         if let Some(config) = intune::routes::configured_for(&platforms.intune, workspace) {
