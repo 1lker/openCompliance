@@ -35,6 +35,18 @@ use crate::{
 
 const COLLECTOR_VERSION: &str = "github-settings-collector@1";
 const SOURCE: &str = "GitHub REST API";
+/// The target of a result on the organization `account` of the GitHub at `host`. A GitHub Enterprise
+/// counts organizations and repositories from 1 separately, so a repository there has the same number,
+/// and the kind stands before it. `github.com` keeps the number alone: tasks, confirmations and
+/// notices already name its organizations by it.
+pub fn organization_target(host: &str, account: u64) -> String {
+    if host == crate::github_inventory::GITHUB_COM {
+        account.to_string()
+    } else {
+        format!("organization/{account}")
+    }
+}
+
 /// Observation keys that name a permission the installation has not accepted.
 pub const MISSING_PERMISSION_KEY: &str = "missing-permission-";
 
@@ -389,7 +401,31 @@ pub(crate) async fn collect_with_status<'a>(
         health.merge(org_health);
         results.extend(org_results);
     }
+    let server = transport.server();
+    if !server.is_github_com() {
+        results = results
+            .into_iter()
+            .map(|result| naming_server(workspace, result, server.host()))
+            .collect();
+    }
     (health, results)
+}
+
+/// `result` with the GitHub Enterprise it was read from, which its target's name does not say. One
+/// whose export is full already stays as it is.
+fn naming_server(workspace: &str, result: CheckResult, host: &str) -> CheckResult {
+    let named = result.clone().with_observations(vec![Observation {
+        key: "github-server".to_owned(),
+        label: "GitHub Enterprise".to_owned(),
+        detail: format!("Read from {host}."),
+        source: SOURCE.to_owned(),
+        observed_at: result.collection().run.finished_at,
+    }]);
+    if portable::fits(workspace, &named) {
+        named
+    } else {
+        result
+    }
 }
 
 /// Every result of one run, ready to record. The rules that judge with the operator's settings
@@ -516,7 +552,7 @@ async fn organization_with_health(
         )
     });
     let target = Target {
-        id: installation.account_id.to_string(),
+        id: organization_target(transport.server().host(), installation.account_id.get()),
         name: installation.account_login.clone(),
     };
     let finished_at = Utc::now();

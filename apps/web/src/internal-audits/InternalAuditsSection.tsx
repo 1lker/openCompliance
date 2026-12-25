@@ -424,18 +424,18 @@ export default function InternalAuditsSection({
                 actions={<Button label={t("goToFirstPage")} variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
               />
             ) : list.loaded && hasFilters ? (
-              <EmptyState
+              <OcEmptyState variant="no-results"
                 headingLevel={2}
-                title={t("noInternalAuditsMatch")}
-                description={t("filterAuditsHint")}
-                actions={
+                hint={t("filterAuditsHint")}
+                action={
                   <Button
                     label={t("clearFilters")}
                     variant="secondary"
                     onClick={() => onNavigate({ status: [], q: "", page: 1, before: null }, true)}
                   />
-                }
-              />
+                }>
+                {t("noInternalAuditsMatch")}
+              </OcEmptyState>
             ) : list.loaded ? (
               <OcEmptyState variant="first-use" headingLevel={2}
                 hint={operator

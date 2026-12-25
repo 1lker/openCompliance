@@ -10,7 +10,7 @@ use crate::{
     github_approval::{self, ApprovalSnapshot, Outcome},
     github_source::has_required_facts,
     github_store,
-    github_transport::Repository,
+    github_transport::{GitHubServer, Repository},
 };
 
 const FORMAT: &str = "open-compliance.evidence-bundle";
@@ -150,6 +150,9 @@ struct CaptureRecord {
     format_version: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     source: Option<SyntheticOrigin>,
+    /// The host of the GitHub it was read from; absent for github.com.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    server: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     repository_id: Option<NonZeroU64>,
     repository: String,
@@ -318,6 +321,12 @@ fn provenance(record: &CaptureRecord) -> Result<Provenance, BundleError> {
         return Err(BundleError::InvalidCapture);
     }
 
+    let server = match &record.server {
+        None => GitHubServer::github_com(),
+        Some(host) => GitHubServer::parse(&format!("https://{host}"))
+            .filter(|server| !server.is_github_com() && server.host() == host)
+            .ok_or(BundleError::InvalidCapture)?,
+    };
     let (kind, url) = match record.source {
         Some(SyntheticOrigin::SyntheticExample) if record.repository_id.is_none() => {
             (SourceKind::SyntheticExample, None)
@@ -326,7 +335,8 @@ fn provenance(record: &CaptureRecord) -> Result<Provenance, BundleError> {
         None => (
             SourceKind::Github,
             Some(format!(
-                "https://github.com/{owner}/{name}/pull/{}",
+                "{}/{owner}/{name}/pull/{}",
+                server.web(),
                 record.pull_request,
             )),
         ),

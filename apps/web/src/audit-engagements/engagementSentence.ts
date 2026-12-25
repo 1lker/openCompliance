@@ -14,6 +14,8 @@ export type EngagementFacts = {
   reviewers: number;
   /** Everything selected for the audit team that is counted. */
   items: number;
+  /** The requests of a draft, which go out to the audit team with the release. */
+  requestsToRelease: number;
   hasRecords: boolean;
   missingRedactions: number;
   /** What the audit team decided so far; absent when nothing is there to review or the reader may not see it. */
@@ -53,8 +55,9 @@ export function engagementSentence(facts: EngagementFacts): Sentence {
   const inPlace = joined([
     reviewers > 0 && translate("counts.reviewer", { count: reviewers, value: inlineCount(reviewers) }),
     items > 0 && translate("counts.item", { count: items, value: inlineCount(items) }),
+    facts.requestsToRelease > 0 && translate("counts.request", { count: facts.requestsToRelease, value: inlineCount(facts.requestsToRelease) }),
   ].filter((text): text is string => Boolean(text)));
-  const ready = inPlace ? say("inPlace", reviewers + items, { items: inPlace }) : undefined;
+  const ready = inPlace ? say("inPlace", reviewers + items + facts.requestsToRelease, { items: inPlace }) : undefined;
 
   if (engagement.revokedAt) return { lead: translate("outcome.revoked"), rest: translate("outcome.readOnly") };
   if (engagement.completedAt || engagement.state === "completed") {
