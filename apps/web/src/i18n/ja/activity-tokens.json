@@ -620,6 +620,8 @@
     "vulnerability_false_positive_proposed": "脆弱性の誤検出を提案",
     "vulnerability_false_positive_rejected": "脆弱性の誤検出を却下",
     "vulnerability_fixed": "脆弱性を修正済みに設定",
+    "vulnerability_feed_turned_on": "脆弱性の取得元をオンにしました",
+    "vulnerability_feed_turned_off": "脆弱性の取得元をオフにしました",
     "vulnerability_imported": "脆弱性をインポート",
     "vulnerability_policy_updated": "脆弱性ポリシーを更新",
     "vulnerability_reopened": "脆弱性を再開",

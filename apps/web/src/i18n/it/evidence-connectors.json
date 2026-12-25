@@ -2407,7 +2407,21 @@
       "tryAgainWorkspaceSettingsNamesTheReason": "Riprovare. Il motivo è indicato nelle impostazioni dell’area di lavoro.",
       "usersAllowedToHoldAdministratorPermissionSets": "Utenti a cui è consentito disporre di set di autorizzazioni da amministratore.",
       "verifiedRegions": "Regioni verificate",
-      "policyText": "Testo della policy"
+      "policyText": "Testo della policy",
+      "inspectorFeed": {
+        "switch": "Aggiungi i risultati di Amazon Inspector",
+        "nextRun": "La prossima esecuzione li aggiunge.",
+        "read": "Ultima lettura: {{when}}.",
+        "partlyRead": "Ultima lettura incompleta ({{when}}): nulla di non letto è stato chiuso.",
+        "notScanning": "Amazon Inspector non analizza nulla in questi account.",
+        "unrated_one": "{{amount}} risultato non ha ancora una gravità e non viene aggiunto.",
+        "unrated_many": "{{amount}} risultati non hanno ancora una gravità e non vengono aggiunti.",
+        "unrated_other": "{{amount}} risultati non hanno ancora una gravità e non vengono aggiunti.",
+        "open": "Apri l’elenco",
+        "turnedOn": "I risultati vengono aggiunti dalla prossima esecuzione.",
+        "turnedOff": "Non vengono aggiunti altri risultati. Quelli già aggiunti restano.",
+        "saveFailed": "Impossibile salvare l’impostazione. Riprova."
+      }
     },
     "azure": {
       "aRunIsAlreadyInProgressOrThe": "È già in corso un’esecuzione o il connettore è disconnesso.",

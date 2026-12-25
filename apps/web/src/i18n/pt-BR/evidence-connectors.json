@@ -2407,7 +2407,21 @@
       "tryAgainWorkspaceSettingsNamesTheReason": "Tente novamente. Consulte o motivo nas configurações do espaço de trabalho.",
       "usersAllowedToHoldAdministratorPermissionSets": "Usuários autorizados a ter conjuntos de permissões de administrador.",
       "verifiedRegions": "Regiões verificadas",
-      "policyText": "Texto da política"
+      "policyText": "Texto da política",
+      "inspectorFeed": {
+        "switch": "Adicionar os achados do Amazon Inspector",
+        "nextRun": "A próxima execução os adiciona.",
+        "read": "Última leitura: {{when}}.",
+        "partlyRead": "Última leitura incompleta ({{when}}): nada não lido foi fechado.",
+        "notScanning": "O Amazon Inspector não verifica nada nessas contas.",
+        "unrated_one": "{{amount}} achado ainda não tem gravidade e não é adicionado.",
+        "unrated_many": "{{amount}} achados ainda não têm gravidade e não são adicionados.",
+        "unrated_other": "{{amount}} achados ainda não têm gravidade e não são adicionados.",
+        "open": "Abrir a lista",
+        "turnedOn": "Os achados serão adicionados a partir da próxima execução.",
+        "turnedOff": "Nenhum novo achado é adicionado. Os já adicionados permanecem.",
+        "saveFailed": "Não foi possível salvar a configuração. Tente novamente."
+      }
     },
     "azure": {
       "aRunIsAlreadyInProgressOrThe": "Já há uma execução em andamento ou o conector está desconectado.",

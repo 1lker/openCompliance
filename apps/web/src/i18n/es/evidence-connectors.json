@@ -2407,7 +2407,21 @@
       "tryAgainWorkspaceSettingsNamesTheReason": "Inténtelo de nuevo. Consulte el motivo en Configuración del espacio de trabajo.",
       "usersAllowedToHoldAdministratorPermissionSets": "Usuarios autorizados para tener conjuntos de permisos de administrador.",
       "verifiedRegions": "Regiones verificadas",
-      "policyText": "Texto de la política"
+      "policyText": "Texto de la política",
+      "inspectorFeed": {
+        "switch": "Añadir los hallazgos de Amazon Inspector",
+        "nextRun": "La próxima ejecución los añade.",
+        "read": "Última lectura: {{when}}.",
+        "partlyRead": "Última lectura incompleta ({{when}}): no se cerró nada sin leer.",
+        "notScanning": "Amazon Inspector no analiza nada en estas cuentas.",
+        "unrated_one": "{{amount}} hallazgo aún no tiene gravedad y no se añade.",
+        "unrated_many": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
+        "unrated_other": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
+        "open": "Abrir la lista",
+        "turnedOn": "Los hallazgos se añadirán desde la próxima ejecución.",
+        "turnedOff": "No se añaden más hallazgos. Los ya añadidos se conservan.",
+        "saveFailed": "No se pudo guardar el ajuste. Inténtelo de nuevo."
+      }
     },
     "azure": {
       "aRunIsAlreadyInProgressOrThe": "Ya hay una ejecución en curso o el conector está desconectado.",

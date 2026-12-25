@@ -558,6 +558,8 @@ const labels = new Map<string, () => string>([
   ["vulnerability_false_positive_confirmed", () => translate("events.vulnerability_false_positive_confirmed")],
   ["vulnerability_false_positive_rejected", () => translate("events.vulnerability_false_positive_rejected")],
   ["vulnerability_policy_updated", () => translate("events.vulnerability_policy_updated")],
+  ["vulnerability_feed_turned_on", () => translate("events.vulnerability_feed_turned_on")],
+  ["vulnerability_feed_turned_off", () => translate("events.vulnerability_feed_turned_off")],
   ["vulnerability_imported", () => translate("events.vulnerability_imported")],
   ["vulnerability_reviewer_selected", () => translate("events.vulnerability_reviewer_selected")],
   ["vulnerability_reviewer_unselected", () => translate("events.vulnerability_reviewer_unselected")],

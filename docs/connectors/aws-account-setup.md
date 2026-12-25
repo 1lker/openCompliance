@@ -420,9 +420,20 @@ A key, VPC or certificate cannot be left out on its asset record, because these 
 
 Neither test needs a permission the connector did not already ask for: they read `ec2:DescribeInstances`, `s3:ListAllMyBuckets` and `s3:GetBucketPolicy`.
 
-The instance metadata test (`aws-ec2-imdsv2-required`, Security Hub CSPM EC2.8) reads the metadata options of every EC2 instance in each selected Region. An instance passes when it requires a session token (IMDSv2) or has its metadata service off. A stopped instance is judged too, because its setting is in force as soon as it starts. Before you require IMDSv2, check that the software on the instance no longer uses IMDSv1, or it loses its AWS credentials. AWS reports such use in the `MetadataNoToken` metric of the instance.
+The instance metadata test (`aws-ec2-imdsv2-required`, Security Hub CSPM EC2.8) reads the metadata options of every EC2 instance in each selected Region. An instance passes when it requires a session token (IMDSv2) or has its metadata service off. A stopped instance is judged too, because its setting is in force as soon as it starts. A change to a stopped instance can stay pending until it starts, and the test is undecided for as long. Before you require IMDSv2, check that the software on the instance no longer uses IMDSv1, or it loses its AWS credentials. AWS reports such use in the `MetadataNoToken` metric of the instance.
 
-The bucket test (`aws-s3-buckets-https-only`, S3.5) reads the policy of every general purpose bucket, whatever Regions are selected. A bucket passes when its policy denies every S3 action to everyone over plain HTTP (`aws:SecureTransport` is `false`), on the bucket and on all its objects. One statement or several may do that. A policy that covers only some actions, objects or callers fails. A policy that limits plain HTTP in another form, such as `NotResource` or another condition operator, is insufficient evidence that names the bucket. A bucket that serves a website from its S3 website address works only over HTTP: put CloudFront in front of it, or [leave it out with a reason](../tests.md#leave-one-resource-out).
+The bucket test (`aws-s3-buckets-https-only`, S3.5) reads the policy of every general purpose bucket, whatever Regions are selected. A bucket passes when its policy denies every S3 action to everyone over plain HTTP (`aws:SecureTransport` is `false`), on the bucket and on all its objects. One statement or several may do that. A policy that covers only some actions, objects or callers fails. A policy that limits plain HTTP in another form, such as `NotResource`, another condition operator, or only a minimum `s3:TlsVersion` with an `IfExists` operator, is insufficient evidence that names the bucket. A bucket that serves a website from its S3 website address works only over HTTP: put CloudFront in front of it, or [leave it out with a reason](../tests.md#leave-one-resource-out).
+
+### Inspector findings in the vulnerability register
+
+Under **Vulnerabilities** on the AWS page, turn on **Add Amazon Inspector findings**. From the next run on, the package and code findings of Amazon Inspector in every connected account and selected Region enter [Vulnerabilities](../vulnerabilities.md), with an owner and a due date. It is off until you turn it on, and it needs no permission beyond those the tests already use: `inspector2:BatchGetAccountStatus`, `inspector2:ListFindings` and `inspector2:ListCoverage`.
+
+- One finding is one vulnerability on one server, image or function. A finding that Snyk or another scanner also reports stays a record of its own.
+- A finding that a suppression rule hides in Inspector enters too, and says so. Suppressing it later does not close it.
+- A finding without a severity (untriaged) is counted on the AWS page and enters once Inspector rates it. Informational findings and open network paths do not enter.
+- When **Close missing findings on complete scan** is on in the deadline policy, a finding that Inspector no longer reports closes as fixed. This also covers a server or image that was deleted. Nothing closes in an account of which something could not be read, for a kind of scan that is off, for a resource that Inspector stopped scanning, or for a finding on a code repository.
+- When the connected account administers Inspector for an organization, only its own findings enter. Connect a member account to add that account's.
+- Turning the setting off, removing an account or deselecting a Region leaves the findings in the register as they are.
 
 ### Other AWS tests
 

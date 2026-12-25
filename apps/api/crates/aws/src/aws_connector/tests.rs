@@ -15,6 +15,7 @@ use super::{
     PasswordStandard, collect,
     essential_eight_settings::EssentialEightSettings,
     identity_center_settings::IdentityCenterSettings,
+    inspector_feed::InspectorFeed,
     left_out::{self, LeftOut},
     rules::{self},
     source::{
@@ -104,6 +105,7 @@ type RegionalPageAnswers<T> = HashMap<(String, Option<String>), Answer<RegionalS
 #[derive(Clone)]
 struct Fake {
     left_out: Arc<LeftOut>,
+    inspector_feed: Arc<InspectorFeed>,
     public_access: Answer<Option<PublicAccessBlock>>,
     trails: HashMap<String, Answer<Vec<Trail>>>,
     status: HashMap<String, Answer<TrailStatus>>,
@@ -556,6 +558,7 @@ fn recorder() -> ConfigState {
 fn healthy() -> Fake {
     let mut fake = Fake {
         left_out: Arc::default(),
+        inspector_feed: Arc::default(),
         public_access: Ok(Some(PublicAccessBlock {
             block_public_acls: true,
             ignore_public_acls: true,
@@ -931,6 +934,9 @@ impl Fake {
 impl Source for Fake {
     fn left_out(&self) -> &LeftOut {
         &self.left_out
+    }
+    fn inspector_feed(&self) -> &InspectorFeed {
+        &self.inspector_feed
     }
     async fn public_access_block(&self) -> Answer<Option<PublicAccessBlock>> {
         self.record_call("public_access_block");
@@ -2334,6 +2340,7 @@ async fn a_server_a_function_and_a_cluster_left_out() {
                 vulnerability_id: None,
                 resource_type: Some(kind.to_owned()),
                 resource_id: Some(id.to_owned()),
+                report: source::InspectorReport::default(),
             },
         );
         add(
@@ -3937,6 +3944,8 @@ mod settings {
 }
 
 mod lease {
+    mod inspector_feed;
+
     use std::{collections::HashMap, sync::Arc};
 
     use chrono::{DateTime, Utc};
@@ -4034,6 +4043,7 @@ mod lease {
                     reason: None,
                 },
                 left_out: Arc::clone(&fake.left_out),
+                inspector_feed: Arc::clone(&fake.inspector_feed),
             },
         }
     }
@@ -4064,6 +4074,7 @@ mod lease {
                 evaluations,
                 failure: Some(Failure::AssumeRoleFailed),
                 left_out: Arc::default(),
+                inspector_feed: Arc::default(),
             },
         }
     }
@@ -4268,6 +4279,7 @@ mod lease {
         a_resource_left_out_proves_nothing_fixed(&pool, &config, &workspace).await;
         super::a_server_a_function_and_a_cluster_left_out().await;
         a_pass_proves_only_what_it_tested_again(&pool, &config, &workspace).await;
+        inspector_feed::only_a_scanned_absence_closes(&pool, &config, &workspace).await;
     }
 
     /// A database fails, then a member leaves it out: the next run passes on the others, names it,

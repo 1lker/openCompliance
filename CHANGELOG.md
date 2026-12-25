@@ -255,6 +255,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
   over HTTP and can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
+- Findings of Amazon Inspector can enter **Vulnerabilities**, with an owner and a due date. Turn on **Add Amazon Inspector
+  findings** on the AWS page; it is off until then and needs no new permission. A finding closes only when Inspector still
+  scans its resource and no longer reports it, and never after a run that could not read everything. Migration
+  `1190_vulnerability_feeds`
+  ([AWS account setup](docs/connectors/aws-account-setup.md#inspector-findings-in-the-vulnerability-register)).
 
 ## 0.4.0 (2026-12-25)
 

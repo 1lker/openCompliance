@@ -663,6 +663,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "vulnerability_policy_updated",
         "Vulnerability policy updated",
     ),
+    (
+        "vulnerability_feed_turned_on",
+        "Vulnerability source turned on",
+    ),
+    (
+        "vulnerability_feed_turned_off",
+        "Vulnerability source turned off",
+    ),
     ("vulnerability_imported", "Vulnerabilities imported"),
     (
         "vulnerability_reviewer_selected",

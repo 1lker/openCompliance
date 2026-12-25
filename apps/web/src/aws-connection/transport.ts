@@ -56,6 +56,14 @@ function isAccount(value: unknown): value is AwsAccount {
     && isRun(value.latestRun);
 }
 
+const feedReadStates = new Set(["complete", "partial", "not_scanning"]);
+
+function isFeed(value: unknown): boolean {
+  return isRecord(value) && typeof value.enabled === "boolean" && isNullableTimestamp(value.readAt)
+    && (value.readState === null || (typeof value.readState === "string" && feedReadStates.has(value.readState)))
+    && (value.unratedCount === null || typeof value.unratedCount === "number");
+}
+
 function decodeConnection(payload: Record<string, unknown>): AwsConnection {
   const { schedule, latestRun } = payload;
   if (typeof payload.configured !== "boolean" || typeof payload.disconnected !== "boolean"
@@ -67,7 +75,8 @@ function decodeConnection(payload: Record<string, unknown>): AwsConnection {
       && typeof schedule.enabled === "boolean" && isNullableTimestamp(schedule.nextRunAt)))
     || !isRun(latestRun)
     || !Array.isArray(payload.accounts) || !payload.accounts.every(isAccount)
-    || !Array.isArray(payload.tests) || !payload.tests.every(isTest)) {
+    || !Array.isArray(payload.tests) || !payload.tests.every(isTest)
+    || !isFeed(payload.inspectorFeed)) {
     throw new Error("Invalid AWS connection");
   }
   return payload as unknown as AwsConnection;
@@ -177,4 +186,9 @@ export async function runAwsTests(access: WorkspaceAccess): Promise<AwsConnectio
 
 export async function scheduleAwsTests(access: WorkspaceAccess, intervalHours: number, enabled: boolean): Promise<AwsConnection> {
   return decodeConnection(await post(access, `${AWS_PATH}/schedule`, { intervalHours, enabled }) as Record<string, unknown>);
+}
+
+/** Lets Amazon Inspector's findings into the vulnerability register from the next run on, or stops adding them. */
+export async function setAwsInspectorFeed(access: WorkspaceAccess, enabled: boolean): Promise<AwsConnection> {
+  return decodeConnection(await post(access, `${AWS_PATH}/inspector-feed`, { enabled }) as Record<string, unknown>);
 }

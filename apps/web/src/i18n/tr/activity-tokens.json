@@ -620,6 +620,8 @@
     "vulnerability_false_positive_proposed": "Güvenlik açığı için yanlış pozitif bildirimi yapıldı",
     "vulnerability_false_positive_rejected": "Güvenlik açığı için yanlış pozitif bildirimi reddedildi",
     "vulnerability_fixed": "Güvenlik açığı giderildi olarak işaretlendi",
+    "vulnerability_feed_turned_on": "Güvenlik açığı kaynağı açıldı",
+    "vulnerability_feed_turned_off": "Güvenlik açığı kaynağı kapatıldı",
     "vulnerability_imported": "Güvenlik açıkları içe aktarıldı",
     "vulnerability_policy_updated": "Güvenlik açığı politikası güncellendi",
     "vulnerability_reopened": "Güvenlik açığı yeniden açıldı",
