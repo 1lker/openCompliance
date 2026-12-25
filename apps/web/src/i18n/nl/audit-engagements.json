@@ -1721,5 +1721,19 @@
   "chooseWhoLeadsTheAuditTeam": "Kies wie het auditteam leidt.",
   "theEarlierLeadIsNotTakenOver": "De eerdere hoofdbeoordelaar wordt niet overgenomen. Kies wie het auditteam leidt.",
   "theNewAuditTeamReadsTheirTextsAsTheyStand": "Het nieuwe auditteam leest de teksten zoals ze zijn. Laat weg wat het niet mag zien.",
-  "aReviewerRecordOrEarlierRequestIsUnavailable": "Een beoordelaar, een geselecteerd record of een verzoek van de eerdere audit is niet meer beschikbaar. Kies de eerdere audit opnieuw."
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Een beoordelaar, een geselecteerd record of een verzoek van de eerdere audit is niet meer beschikbaar. Kies de eerdere audit opnieuw.",
+  "policyExceptions": {
+    "title": "Uitzonderingen",
+    "none": "Tijdens de auditperiode was er geen uitzondering op dit beleid van kracht.",
+    "person": "Een persoon",
+    "thing": "Een team, systeem of apparaat",
+    "withheld": "De naam en de redenen worden niet getoond, omdat deze audit alleen afgeschermde kopieën deelt.",
+    "until": "Tot en met <date/>",
+    "policyRetired": "Beleidsdocument uitgefaseerd",
+    "ended": "Voortijdig beëindigd",
+    "proposed": "Voorgesteld",
+    "approved": "Goedgekeurd",
+    "count_one": "{{value}} uitzondering",
+    "count_other": "{{value}} uitzonderingen"
+  }
 }

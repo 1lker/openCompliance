@@ -50010,6 +50010,234 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/control-suggestions": {
+      "get": {
+        "tags": [
+          "framework_packs::suggestions"
+        ],
+        "operationId": "listControlSuggestions",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The workspace's own controls that shipped mappings link to requirements without a control. None of them counts for a requirement until it is accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSuggestions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The pack is not active in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The suggestions could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "framework_packs::suggestions"
+        ],
+        "operationId": "decideControlSuggestions",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideControlSuggestions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The decision already recorded for this request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSuggestionsDecided"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Every suggestion accepted and mapped at the control's current revision, or dismissed, with who decided and when",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ControlSuggestionsDecided"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack or control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pack inactive or replaced, one of them is no longer suggested, or request ID reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/framework-packs/{origin}/{framework}/{edition}/evidence-archive": {
       "get": {
         "tags": [
@@ -122881,6 +123109,100 @@
           }
         }
       },
+      "AuditedPolicyException": {
+        "type": "object",
+        "description": "An approved exception to a policy that was in force during an audit's window.",
+        "required": [
+          "id",
+          "policyRevision",
+          "exemptsPerson",
+          "exempt",
+          "reason",
+          "proposedAt",
+          "proposedBy",
+          "approvedAt",
+          "approvedBy",
+          "approvalReason",
+          "singleOperator",
+          "expiresOn",
+          "inForceUntil",
+          "end"
+        ],
+        "properties": {
+          "approvalReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The approver's reason; null when the engagement shares redacted copies only."
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "It is in force from this moment."
+          },
+          "approvedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "end": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PolicyExceptionEnd"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exempt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who or what is exempt; null when the engagement shares redacted copies only."
+          },
+          "exemptsPerson": {
+            "type": "boolean",
+            "description": "Whether a person is exempt, and not a team, system or device."
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day that was agreed."
+          },
+          "id": {
+            "type": "string"
+          },
+          "inForceUntil": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day it is in force: the agreed one, or the earlier day it was ended or its policy retired."
+          },
+          "policyRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version in force when it was proposed."
+          },
+          "proposedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "proposedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why; null when the engagement shares redacted copies only."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The proposer or the exempt person approved it because no other approver was left."
+          }
+        }
+      },
       "Auth0Connection": {
         "type": "object",
         "required": [
@@ -135873,6 +136195,86 @@
           }
         }
       },
+      "ControlSuggestion": {
+        "type": "object",
+        "required": [
+          "requirementIdentifier",
+          "requirementTitle",
+          "controlId",
+          "controlTitle",
+          "reason"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "controlTitle": {
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/components/schemas/SuggestionReason"
+          },
+          "requirementIdentifier": {
+            "type": "string"
+          },
+          "requirementTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "ControlSuggestions": {
+        "type": "object",
+        "required": [
+          "access",
+          "suggestions",
+          "withoutControl",
+          "withoutSuggestion",
+          "compared"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "compared": {
+            "type": "boolean",
+            "description": "Whether the workspace has a control to compare: one adopted from the starter library or\nmapped in another active shipped framework."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ControlSuggestion"
+            },
+            "description": "In requirement order, the strongest basis first within one requirement."
+          },
+          "withoutControl": {
+            "type": "integer",
+            "description": "Requirements without a control.",
+            "minimum": 0
+          },
+          "withoutSuggestion": {
+            "type": "integer",
+            "description": "Those among them that no shipped mapping links to a control of this workspace, or whose\nsuggestions were all dismissed.",
+            "minimum": 0
+          }
+        }
+      },
+      "ControlSuggestionsDecided": {
+        "type": "object",
+        "required": [
+          "access",
+          "decided"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "decided": {
+            "type": "integer",
+            "description": "How many suggestions the request decided.",
+            "minimum": 0
+          }
+        }
+      },
       "ControlTest": {
         "type": "object",
         "description": "One of the control's own tests with its current result: the worst across the newest run on\neach of its targets, as the Tests page reads it.",
@@ -142629,6 +143031,33 @@
                 "type": "integer",
                 "format": "int32",
                 "description": "The draft version the operator reviewed."
+              }
+            }
+          }
+        ]
+      },
+      "DecideControlSuggestions": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WriteBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "accept",
+              "suggestions"
+            ],
+            "properties": {
+              "accept": {
+                "type": "boolean",
+                "description": "True maps each control to its requirement; false stops suggesting it there."
+              },
+              "suggestions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SuggestedPair"
+                },
+                "description": "Up to 300 suggestions, all decided or none."
               }
             }
           }
@@ -219278,7 +219707,8 @@
           "supersededOn",
           "revisionDigest",
           "approval",
-          "frozen"
+          "frozen",
+          "exceptionCount"
         ],
         "properties": {
           "approval": {
@@ -219294,6 +219724,21 @@
             "type": "string",
             "format": "date",
             "description": "The day this revision came into force."
+          },
+          "exceptionCount": {
+            "type": "integer",
+            "description": "How many approved exceptions to the policy were in force during the engagement's window.",
+            "minimum": 0
+          },
+          "exceptions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AuditedPolicyException"
+            },
+            "description": "Those exceptions; absent wherever `content` is."
           },
           "frozen": {
             "type": "boolean",
@@ -219351,7 +219796,8 @@
           "supersededOn",
           "revisionDigest",
           "approval",
-          "frozen"
+          "frozen",
+          "exceptions"
         ],
         "properties": {
           "approval": {
@@ -219363,6 +219809,13 @@
           "effectiveFrom": {
             "type": "string",
             "format": "date"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditedPolicyException"
+            },
+            "description": "The approved exceptions to the policy in force during the engagement's window."
           },
           "frozen": {
             "type": "boolean"
@@ -225996,6 +226449,22 @@
           }
         }
       },
+      "SuggestedPair": {
+        "type": "object",
+        "required": [
+          "requirementIdentifier",
+          "controlId"
+        ],
+        "properties": {
+          "controlId": {
+            "type": "string"
+          },
+          "requirementIdentifier": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SuggestedVendor": {
         "type": "object",
         "required": [
@@ -226010,6 +226479,15 @@
             "type": "string"
           }
         }
+      },
+      "SuggestionBasis": {
+        "type": "string",
+        "description": "The mapping a suggestion rests on, the strongest first.",
+        "enum": [
+          "starter_control",
+          "crosswalk",
+          "shared_starter_controls"
+        ]
       },
       "SuggestionDismissal": {
         "type": "object",
@@ -226027,6 +226505,62 @@
           },
           "source": {
             "type": "string"
+          }
+        }
+      },
+      "SuggestionReason": {
+        "type": "object",
+        "description": "Why a control is suggested.",
+        "required": [
+          "basis"
+        ],
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/SuggestionBasis"
+          },
+          "framework": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The active framework the control is already mapped in; absent for `starter_control`."
+          },
+          "frameworkName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "That framework's name."
+          },
+          "identifiers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The requirements of that framework it is mapped to."
+          },
+          "matching": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "For `shared_starter_controls`: the starter controls for `identifiers` that answer this requirement too.",
+            "minimum": 0
+          },
+          "publisher": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who published the mapping, for `crosswalk`."
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "For `shared_starter_controls`: all starter controls for `identifiers` that name this framework.",
+            "minimum": 0
           }
         }
       },

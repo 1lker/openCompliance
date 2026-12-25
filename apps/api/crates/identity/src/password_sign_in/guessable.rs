@@ -21,8 +21,11 @@ const REPEATED_PIECE_MAX_CHARS: usize = 4;
 /// A listed password's beginning shorter than this is not looked for on its own: it is too short
 /// to say that a password is common.
 const BEGINNING_MIN_CHARS: usize = 6;
-/// The longest ending of digits and signs that is set aside: a date written out has eight digits.
-const ENDING_MAX_CHARS: usize = 8;
+/// The longest ending of digits and signs that is set aside: a date written with its signs
+/// ("2026-12-25") has ten characters.
+const ENDING_MAX_CHARS: usize = 10;
+/// The base digits are counted in.
+const DECIMAL: u32 = 10;
 /// A name shorter than this is not looked for: a few letters turn up in any password by chance.
 const NAME_MIN_CHARS: usize = 4;
 
@@ -48,10 +51,26 @@ fn without_ending(text: &str) -> &str {
 }
 
 /// Whether the digits and signs at the end of a password are few enough to be a year, a date or
-/// a few marks. A longer ending is as hard to guess as a password of its own.
+/// a few marks, or plain however long they are. Any other longer ending is as hard to guess as a
+/// password of its own.
 fn has_short_ending(password: &str) -> bool {
     let ending = &password[without_ending(password).len()..];
-    ending.chars().count() <= ENDING_MAX_CHARS
+    ending.chars().count() <= ENDING_MAX_CHARS || is_plain_ending(ending)
+}
+
+/// Whether an ending is one digit or sign typed over and over, or digits counted up or down
+/// ("000000000", "123456789", "9876543210"). However long, it adds nothing that is hard to guess.
+fn is_plain_ending(ending: &str) -> bool {
+    let characters: Vec<char> = ending.chars().collect();
+    let steps = |step: u32| {
+        characters.windows(2).all(|pair| {
+            match (pair[0].to_digit(DECIMAL), pair[1].to_digit(DECIMAL)) {
+                (Some(left), Some(right)) => (left + step) % DECIMAL == right,
+                _ => false,
+            }
+        })
+    };
+    characters.windows(2).all(|pair| pair[0] == pair[1]) || steps(1) || steps(DECIMAL - 1)
 }
 
 /// The listed passwords without the digits and signs at their ends: what people put a year or

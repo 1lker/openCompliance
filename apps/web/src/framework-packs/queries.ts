@@ -5,7 +5,7 @@ import { ControlScopeError } from "../controls/transport";
 import { ApiError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { listPacks, packKey, readGaps, readReadiness, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
+import { listPacks, packKey, readGaps, readReadiness, readSuggestions, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
 import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of the framework packs, all scoped to the signed-in session. */
@@ -24,6 +24,9 @@ export const packKeys = {
   /** Keyed by the mapped controls too, so mapping a control reads the linked requirements again. */
   crosswalks: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
     [...packKeys.all(access), "crosswalks", packKey(pack), identifier, ...controlIds] as const,
+  /** Every framework's suggested controls: a mapping in one framework changes what is suggested in the others. */
+  suggestionReadings: (access: WorkspaceAccess) => [...packKeys.all(access), "control-suggestions"] as const,
+  suggestions: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.suggestionReadings(access), packKey(pack)] as const,
   /** Every reading of one framework's readiness: today's and each closed audit period's. */
   readinessReadings: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.all(access), "readiness", packKey(pack)] as const,
   readiness: (access: WorkspaceAccess, pack: PackKey, period: string | null) =>
@@ -132,12 +135,22 @@ export function previewGapsQuery(access: WorkspaceAccess, pack: PackKey) {
   });
 }
 
+/** The own controls suggested for the requirements of one active framework that have none. */
+export function suggestionsQuery(access: WorkspaceAccess, pack: PackKey) {
+  return queryOptions({
+    queryKey: packKeys.suggestions(access, pack),
+    queryFn: ({ signal }) => readSuggestions(access, pack, withRequestTimeout(signal)),
+    staleTime: STALE_TIME.short,
+  });
+}
+
 /** Invalidates the pack list, gap requirements, and readiness readings affected by a mapping change. */
 export function invalidatePackReads(queryClient: QueryClient, access: WorkspaceAccess, pack: PackKey) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: packKeys.list(access) }),
     queryClient.invalidateQueries({ queryKey: packKeys.gaps(access, pack), exact: true }),
     queryClient.invalidateQueries({ queryKey: packKeys.readinessReadings(access, pack) }),
+    queryClient.invalidateQueries({ queryKey: packKeys.suggestionReadings(access) }),
     queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true }),
   ]);
 }
