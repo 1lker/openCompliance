@@ -128,6 +128,7 @@ impl Uploaded {
                     section: None,
                     question,
                     spot: None,
+                    written: None,
                 };
                 (question, found.asked)
             })

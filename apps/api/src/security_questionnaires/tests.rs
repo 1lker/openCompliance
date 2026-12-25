@@ -248,6 +248,101 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
             assert_eq!(suggested["questions"][2]["state"], "open");
         }
     }
+
+    // Past answers are compared with their own workspace's library, and only accepted ones enter it.
+    let library = |cookie: String| {
+        let app = app.clone();
+        async move {
+            let path = "/api/questionnaire-answers";
+            let (_, page) = call(&app, Method::GET, path, &cookie, None).await;
+            page["answers"].as_array().unwrap().clone()
+        }
+    };
+    let past = |workspace: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": "op", "fileName": "past.csv",
+            "file": file(
+                "Question,Answer\n\
+                 Müşteri verilerini yedekliyor musunuz?,Hayır\n\
+                 Do you scan code?,Yes\n\
+                 Do you scan code?,No\n\
+                 1. Do you train staff?,Every year\n\
+                 Do you delete logs?,Select an option\n"
+            ),
+            "sheets": [{"name": "", "headerRow": 1, "questionColumn": 0, "answerColumn": 1}],
+        })
+    };
+    let preview = "/api/questionnaire-answers/import/preview";
+    let (status, unknown) = call(&app, Method::POST, preview, &other, Some(past(&theirs))).await;
+    assert_eq!(status, StatusCode::OK, "{unknown}");
+    assert_eq!(unknown["answers"][0]["library"], Value::Null);
+    let (status, read) = call(&app, Method::POST, preview, &op, Some(past(&ours))).await;
+    assert_eq!(status, StatusCode::OK, "{read}");
+    assert_eq!(read["answers"][0]["library"]["kind"], "other_answer");
+    assert_eq!(
+        read["answers"][0]["library"]["entry"]["id"],
+        saved["answer"]["id"]
+    );
+    assert_eq!(read["answers"][1]["otherAnswers"], json!([3]));
+    assert_eq!(read["answers"][3]["question"], "Do you train staff?");
+    assert_eq!(read["leftOut"][0]["reason"], "no_answer");
+    assert_eq!(library(op.clone()).await.len(), 1);
+    let take = |request: &str, accepted: Value, digest: &Value| {
+        json!({
+            "questionnaire": past(&ours), "requestId": request, "givenTo": "Northwind",
+            "answeredOn": "2024-03-12", "previewDigest": digest, "accepted": accepted,
+        })
+    };
+    let import = "/api/questionnaire-answers/import";
+    for (request, accepted, digest, expected) in [
+        // Two answers to one question, an answer that is not there and another preview.
+        ("i", json!([2, 3]), &read["digest"], StatusCode::BAD_REQUEST),
+        ("i", json!([5]), &read["digest"], StatusCode::BAD_REQUEST),
+        ("i", json!([4]), &unknown["digest"], StatusCode::CONFLICT),
+        ("i", json!([1, 4]), &read["digest"], StatusCode::CREATED),
+        ("i", json!([1, 4]), &read["digest"], StatusCode::OK),
+        ("i", json!([4]), &read["digest"], StatusCode::CONFLICT),
+        // The library is another one since.
+        ("j", json!([1, 4]), &read["digest"], StatusCode::CONFLICT),
+    ] {
+        let body = take(request, accepted, digest);
+        let (status, imported) = call(&app, Method::POST, import, &op, Some(body)).await;
+        assert_eq!(status, expected, "{imported}");
+        if status.is_success() {
+            assert_eq!(
+                (&imported["added"], &imported["replaced"]),
+                (&json!(1), &json!(1))
+            );
+        }
+    }
+    let entries = library(op.clone()).await;
+    assert_eq!(entries.len(), 2);
+    for entry in entries {
+        assert_eq!(entry["origin"]["givenTo"], "Northwind");
+        assert_eq!(entry["origin"]["answeredOn"], "2024-03-12");
+        assert!(["Hayır", "Every year"].contains(&entry["answer"].as_str().unwrap()));
+    }
+    assert!(library(other.clone()).await.is_empty());
+    // A question that took the entry before says nothing of the import that replaced it since; one
+    // that takes it now does.
+    let path = format!("/api/security-questionnaires/{mine}");
+    let (_, detail) = call(&app, Method::GET, &path, &op, None).await;
+    assert_eq!(
+        detail["questions"][0]["sourceAnswerId"],
+        saved["answer"]["id"]
+    );
+    assert_eq!(detail["questions"][0]["sourceOrigin"], Value::Null);
+    let body = json!({
+        "workspaceId": ours, "memberId": "op", "approved": false,
+        "revision": detail["questions"][0]["revision"], "libraryAnswerId": saved["answer"]["id"],
+    });
+    let path = format!("{path}/questions/1");
+    let (status, taken) = call(&app, Method::PUT, &path, &op, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{taken}");
+    assert_eq!(
+        taken["questions"][0]["sourceOrigin"]["givenTo"],
+        "Northwind"
+    );
 }
 
 #[tokio::test]

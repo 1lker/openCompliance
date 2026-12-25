@@ -1,6 +1,6 @@
 # Keep Open Compliance up to date
 
-A new release usually comes out every week. Each one is listed on the [releases page](https://github.com/1lker/openCompliance/releases) with its notes and in the [changelog](../CHANGELOG.md), whose upgrade notes name every new database migration.
+New releases come out often: about one a day while a lot is changing, about one a week when less is. You do not have to install each one, because an update can skip releases. Each one is listed on the [releases page](https://github.com/1lker/openCompliance/releases) with its notes and in the [changelog](../CHANGELOG.md), whose upgrade notes name every new database migration.
 
 ## Image tags
 

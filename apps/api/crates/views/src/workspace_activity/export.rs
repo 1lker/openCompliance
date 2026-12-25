@@ -747,6 +747,7 @@ fn event_summary(event: &ActivityEvent) -> String {
     if let Some(record) = &event.program_record {
         parts.push(match &record.display_name {
             Some(name) => format!("Record: {name}"),
+            None if event.kind.starts_with("asset_") => format!("Record: asset {}", record.id),
             None => format!("Record: person {}", record.id),
         });
         if record.previous_name.is_some() || record.current_name.is_some() {

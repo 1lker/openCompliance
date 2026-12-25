@@ -129,7 +129,8 @@
       "not_public": "No publicada",
       "public": "Publicada",
       "waiting_for_revision": "Actualización pendiente",
-      "not_in_force": "Ya no está en vigor"
+      "not_in_force": "Ya no está en vigor",
+      "page_hidden": "Publicada, página oculta"
     },
     "trust_center_domain": {
       "unverified": "Sin verificar",
