@@ -1,0 +1,57 @@
+
+#oc-props-slot { min-inline-size: 0; padding-block: var(--spacing-1) var(--spacing-2); }
+.oc-page-header-row:has(> #oc-props-slot) { flex-wrap: wrap !important; }
+.oc-page-header-row:has(> #oc-props-slot) > .oc-header-title-slot { flex: 1 1 0 !important; }
+.oc-page-header-row[data-title-primary="true"]:has(> #oc-props-slot) > .oc-header-title-slot { flex-basis: 100% !important; }
+[data-title-primary="true"] > #oc-props-slot ~ .oc-header-actions { order: 2; flex: 1 0 100%; }
+[data-title-primary="true"] > #oc-props-slot ~ .oc-header-actions > .oc-actions { flex-direction: row-reverse; }
+.oc-page-header-row:has(> #oc-props-slot) { row-gap: var(--spacing-3) !important; }
+.oc-props { display: flex; flex-direction: column; min-inline-size: 0; }
+.oc-props dl { margin: 0; }
+.oc-props [hidden] { display: none !important; }
+.oc-props :is(dt, dd) { margin: 0; min-inline-size: 0; font-size: var(--text-body-size, .875rem); line-height: var(--spacing-6); overflow-wrap: anywhere; }
+.oc-props dt { color: var(--color-text-secondary); }
+.oc-props dd, .oc-props dd time { color: var(--color-text-primary); }
+.oc-props-more { min-block-size: 0 !important; display: inline-flex; align-items: center; gap: var(--spacing-1); align-self: start; border: 0; background: none; padding: 0; font: inherit; font-size: var(--text-body-size, .875rem); line-height: var(--spacing-6); color: var(--color-text-secondary); cursor: pointer; }
+.oc-props-more svg { inline-size: 1rem; block-size: 1rem; }
+.oc-props-more[aria-expanded="true"] svg { rotate: 180deg; }
+.oc-props .oc-owner-field { block-size: var(--spacing-6) !important; min-block-size: 0 !important; margin-block: 0 !important; padding-block: 0 !important; }
+.oc-props .oc-owner-field .oc-person { padding-block: 0 !important; }
+.oc-props .oc-owner-field { block-size: auto !important; max-inline-size: calc(100% + var(--spacing-3)); }
+.oc-props .oc-person { display: inline-flex !important; flex-wrap: nowrap !important; align-items: start !important; min-inline-size: 0; max-inline-size: 100%; }
+.oc-props .oc-person :is(.oc-person-text, .oc-person-name) { white-space: normal !important; overflow-wrap: anywhere; min-inline-size: 0; }
+.oc-props-status .astryx-button { block-size: var(--spacing-6) !important; min-block-size: 0 !important; border: 0 !important; box-shadow: none !important; background: none !important; padding: 0 !important; font-weight: var(--font-weight-normal) !important; outline-offset: 2px; }
+/* A second line of a value reads on beside the first while there is room. */
+:root:not([data-props="grid"]) .oc-props dd >   :is(.oc-tight-stack, .oc-fact-lines, .astryx-stack, div):has(> :nth-child(2)) { display: flex !important; flex-flow: row wrap !important; align-items: baseline; gap: 0 var(--spacing-2) !important; }
+
+/* A: rows on one value edge */
+[data-props="rows"] .oc-props dl { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); column-gap: var(--spacing-5); row-gap: var(--spacing-1-5); }
+[data-props="rows"] .oc-props dl > div { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: start; }
+[data-props="rows"] .oc-props-more { margin-block-start: var(--spacing-1-5); }
+@container (width >= 50rem) {
+  [data-props="rows"] .oc-record-columns[data-properties="plain"] { grid-template-columns: minmax(0, 1fr) 19rem; gap: 3rem; }
+  [data-props="rows"] .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts.oc-facts > dl { grid-template-columns: fit-content(45%) minmax(0, 1fr) !important; column-gap: var(--spacing-4); row-gap: var(--spacing-2); align-items: start; }
+  [data-props="rows"] .oc-record-columns[data-properties="plain"] > .oc-record-properties .oc-facts > dl > :is(dt, dd) { padding: 0 !important; margin: 0 !important; font-size: var(--text-body-size, .875rem); line-height: var(--spacing-6) !important; min-block-size: var(--spacing-6); }
+}
+
+/* B: pills */
+[data-props="line"] .oc-props-lead, [data-props="line"] .oc-props-lead > dl { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-1-5); }
+[data-props="line"] .oc-props-lead > dl { display: contents; }
+[data-props="line"] .oc-props-lead > dl > div, [data-props="line"] .oc-props-more { display: flex; align-items: baseline; gap: var(--spacing-1-5); min-inline-size: 0; padding: var(--spacing-1) var(--spacing-3); border-radius: var(--spacing-4); background: var(--oc-surface-soft); }
+[data-props="line"] .oc-props-more { align-items: center; gap: var(--spacing-1); }
+[data-props="line"] .oc-props-lead > dl > div:is(.oc-props-status, :has(.oc-person)) > dt { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+[data-props="line"] .oc-props-lead .oc-owner-field { margin-inline: 0 !important; padding-inline: 0 !important; }
+[data-props="line"] .oc-props-rest { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--spacing-1-5) var(--spacing-8); margin-block-start: var(--spacing-3) !important; }
+[data-props="line"] .oc-props-rest > div { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); column-gap: var(--spacing-4); }
+
+/* C: a card of cells */
+[data-props="grid"] .oc-props { background: var(--oc-surface-soft); border-radius: var(--oc-radius-surface); padding: var(--spacing-4); gap: var(--spacing-3); }
+[data-props="grid"] .oc-props dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--spacing-3) var(--spacing-4); }
+@media (width < 40rem) { [data-props="grid"] .oc-props dl > div:not([hidden]):last-child:nth-child(odd) { grid-column: 1 / -1; } }
+@media (width >= 40rem) { [data-props="grid"] .oc-props dl { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); } }
+[data-props="grid"] .oc-props dt { font-size: var(--text-supporting-size); line-height: var(--spacing-5); }
+
+:root:not([data-props="grid"]) .oc-props .oc-fact-lines > span:not(:first-child):not(:has(*)) { color: var(--color-text-secondary); font-size: inherit; }
+
+@media (width >= 40rem) { [data-props="rows"] .oc-props { padding-block: var(--spacing-1); } }
+.oc-props .oc-owner-field > button { min-block-size: 0 !important; padding-block: 0 !important; }

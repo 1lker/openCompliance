@@ -19,6 +19,7 @@ import "./record-page.css";
 import { PhoneRegisterTabs } from "./ViewTabs";
 import { HeaderShortcuts } from "./HeaderShortcuts";
 import { ArrivalBackLink } from "./ArrivalBackLink";
+import { look } from "./PropertiesLook";
 import { FactShareContext, RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
@@ -647,7 +648,7 @@ function WorkspacePage({
 
   const [areFactsStacked, setAreFactsStacked] = useState(false);
   useLayoutEffect(() => {
-    if (!keepsLeadFacts || !bodyEl) return undefined;
+    if ((!keepsLeadFacts && look !== "rows") || !bodyEl) return undefined;
     const measure = () => {
       const rem = Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize);
       setAreFactsStacked(bodyEl.clientWidth < FACT_COLUMNS_REM * rem);
@@ -657,7 +658,7 @@ function WorkspacePage({
     observer.observe(bodyEl);
     return () => observer.disconnect();
   }, [bodyEl, keepsLeadFacts]);
-  const showsLeadFacts = narrow || (keepsLeadFacts && areFactsStacked);
+  const showsLeadFacts = narrow || look === "line" || look === "grid" || ((keepsLeadFacts || look === "rows") && areFactsStacked);
   // An embedded page has no title to put them under; the facts its work depends on stand above its tabs all the same.
   const hasLeadPlace = !isHeaderless || (keepsLeadFacts && hasTools);
   const phoneLeadFacts = showsLeadFacts && plainFacts && hasLeadPlace && facts ? leadFacts : undefined;
@@ -737,7 +738,7 @@ function WorkspacePage({
       : undefined;
 
   const propertiesLast = plainFacts || (narrow && compactOnPhone);
-  const properties = asideFacts ? (
+  const properties = asideFacts && !(look !== "now" && phoneLeadFacts) ? (
     <aside key="properties" className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
       <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>{t("shell.properties")}</Text>
       <FactShareContext.Provider value={phoneLeadFacts && { share: "rest", labels: phoneLeadFacts }}>
@@ -766,7 +767,7 @@ function WorkspacePage({
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {useRecordColumns ? (
-            <div className="oc-record-columns" data-properties={plainFacts ? "plain" : "peek"}>
+            <div className="oc-record-columns" data-properties={plainFacts ? "plain" : "peek"} style={look !== "now" && phoneLeadFacts ? { gridTemplateColumns: "minmax(0,1fr)", gridTemplateAreas: "'main'" } : undefined}>
               {!propertiesLast && properties}
               <div className="oc-record-main">
                 {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}

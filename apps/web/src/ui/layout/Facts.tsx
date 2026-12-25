@@ -22,6 +22,7 @@ import { SCROLL_EPSILON_PX } from "../scrollRestore";
 import { STATUS_BADGE_CLASS } from "../status/StatusMark";
 import type { OcIconName } from "../icons";
 import "../icons";
+import { PropertiesLook, look } from "./PropertiesLook";
 import "../ui.css";
 
 export type FactItem = {
@@ -384,6 +385,7 @@ export function Facts({
 
   if (itemCount === 0) return null;
 
+  if (share?.share === "lead" && look !== "now") return <PropertiesLook facts={allFacts} labels={share.labels} ariaLabel={ariaLabel} />;
   if (share?.share === "lead") {
     return (
       <dl className="oc-lead-facts" aria-label={ariaLabel}>

@@ -1,3 +1,4 @@
+import { look } from "./layout/PropertiesLook";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -208,12 +209,19 @@ export function PageHeader({
   useLayoutEffect(() => () => registerHost.remove(), [registerHost]);
   const hasActions = isRecord || nodes.length > 0 || areaRefs !== undefined;
 
+  const [statusHost, setStatusHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (look === "now" || !narrow || !isRecord || !(status || arranged.statusSelect)) return undefined;
+    const find = () => { const h = document.getElementById("oc-props-status"); h?.parentElement?.removeAttribute("hidden"); setStatusHost(h); };
+    find(); const id = setInterval(find, 200); return () => clearInterval(id);
+  });
   const phoneActions = compact && !isRecord;
   const titleRow = (
     <HStack gap={2} vAlign="center" wrap="wrap" className="oc-header-title-row">
       {markedTitle}
-      {!recordRow && status}
-      {!recordRow && arranged.statusSelect}
+      {!recordRow && !statusHost && status}
+      {!recordRow && !statusHost && arranged.statusSelect}
+      {statusHost && createPortal(<>{status}{arranged.statusSelect}</>, statusHost)}
     </HStack>
   );
   const actionsBesideTitle = (
@@ -233,6 +241,7 @@ export function PageHeader({
           <HStack gap={2} vAlign="center" justify="between">{titleRow}{menu}</HStack>
         ) : titleRow}
       </StackItem>
+      {look !== "now" && isRecord && narrow && <div id="oc-props-slot" style={{ flex: "1 0 100%", order: 1 }} />}
       {isMenuOnly && <HStack ref={setTitleEnd} vAlign="center" style={titleLine} className="oc-header-actions" />}
       {hasActions && !mobileRegister && !recordRow && (
         <HStack vAlign="center" className="oc-header-actions" style={compact ? undefined : firstLine}>
@@ -256,7 +265,7 @@ export function PageHeader({
       {titleBlock}
       {recordRow && (
         <HStack gap={2} vAlign="center">
-          <StackItem size="fill">{arranged.statusSelect ?? status}</StackItem>
+          {!statusHost && <StackItem size="fill">{arranged.statusSelect ?? status}</StackItem>}
           {cloneElement(recordRow, { items: [{ label: copyLink.label, onClick: copyLink.onClick }, ...recordRow.props.items] })}
           {slot}
           {arranged.titlePrimary}
