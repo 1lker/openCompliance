@@ -711,6 +711,15 @@ async fn collect_tickets(
         });
     }
 
+    // A Service Management ticket is judged by its approval record, never by an approved status.
+    if !inputs
+        .tickets
+        .iter()
+        .any(|ticket| ticket.approval_rule() == Some(rules::ApprovalRule::WorkflowStatusTransition))
+    {
+        unseen_statuses.retain(|status| target_status_set.contains(status));
+    }
+
     // A status on no ticket that was read may be one nobody uses yet, or a misspelled one: then
     // tickets were left out, or an approval was missed.
     if unseen_statuses.is_empty() || inputs.listing_error.is_some() || state.auth_revoked {
