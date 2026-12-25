@@ -72,7 +72,7 @@
     "emailHint": "L’équipe conserve votre nom, votre adresse e-mail et votre fichier pour vous répondre, jusqu’à ce qu’elle les efface ou refuse votre questionnaire.",
     "file": "Questionnaire de sécurité",
     "format": "CSV, XLSX, DOCX ou formulaire PDF, jusqu’à {{size}} Mo",
-    "hint": "Utilisez une colonne intitulée « Question » ou indiquez une question par ligne. Jusqu’à {{limit}} questions. Dans un PDF, chaque champ de formulaire doit indiquer sa question.",
+    "hint": "Utilisez une colonne intitulée « Question » ou indiquez une question par ligne. Jusqu’à {{limit}} questions. Dans un PDF, chaque champ de formulaire doit indiquer sa question.",
     "submit": "Envoyer le questionnaire",
     "sent": "Questionnaire envoyé à l’équipe.",
     "invalidName": "Saisissez votre nom en 160 caractères au maximum.",
@@ -90,7 +90,7 @@
   },
   "language": {
     "title": "Langue",
-    "label": "Langue : {{language}}"
+    "label": "Langue : {{language}}"
   },
   "links": {
     "title": "Liens"

@@ -84,7 +84,7 @@ pub struct ReviewEvidenceRequest {
     review: ReviewInput,
 }
 
-#[derive(Deserialize, Serialize, sqlx::Type, ToSchema)]
+#[derive(Clone, Copy, Deserialize, Serialize, sqlx::Type, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(
     type_name = "control_evidence_request_review_kind",
@@ -288,6 +288,7 @@ pub async fn record(
             control_id,
             request_id,
             attempt,
+            decision,
             &submission.submitted_by_member_id,
         )
         .await?;

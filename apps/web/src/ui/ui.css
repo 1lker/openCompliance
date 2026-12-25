@@ -351,6 +351,21 @@ nav > ol > li:not(:first-child) > [aria-hidden="true"] {
   margin-inline: var(--spacing-1);
 }
 
+/* A word wider than its line, such as a German compound in a title on a phone, breaks at a syllable. Shorter words move
+ * to the next line whole, so a browser that cannot be told the length does not hyphenate at all. Narrower than
+ * 17rem, text at about 200%, large-text.css has its own shorter limit. */
+@media (width >= 17rem) {
+  @supports (hyphenate-limit-chars: 18 6 6) {
+    .oc-header-heading,
+    .oc-region-title h2,
+    .oc-region-title h3,
+    .oc-stat-tile {
+      hyphens: auto;
+      hyphenate-limit-chars: 18 6 6;
+    }
+  }
+}
+
 nav > ol > li > :is(a[href], button) {
   display: inline-flex;
   align-items: center;
@@ -797,8 +812,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   border-block-start: 1px solid transparent;
 }
 
-/* The group fill and the choice hover extend one inset beyond the shared text edge. */
-.oc-setup-group-heading,
+/* The choice hover extends one inset beyond the shared text edge; the heading above rows stays on that edge. */
 .oc-setup-group-heading + .astryx-checkbox-list,
 .oc-selection-footer {
   margin-inline: calc(-1 * var(--spacing-2));
@@ -3691,74 +3705,6 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
- * Timeline (TimelineEntry, ui/layout/TimelineEntry.tsx; Primer's Timeline): each entry hangs on a rail by an 8 px node
- * centred on its title line. In a DividerRows the rows lose their rules and one 1 px rail joins the nodes, from the
- * first node to the last; the rows are 16 px apart from the rail on both sides of a node.
- */
-.oc-timeline-entry {
-  position: relative;
-  padding-inline-start: var(--spacing-6);
-  min-inline-size: 0;
-}
-
-.oc-timeline-entry::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block-start: calc(var(--text-body-size) * var(--text-body-leading) / 2 - var(--spacing-1));
-  inline-size: var(--spacing-2);
-  block-size: var(--spacing-2);
-  border-radius: var(--radius-full);
-  background-color: var(--color-text-disabled);
-}
-
-/* An entry's parts sit 12 px apart: its title and line, the changed fields, its body, `Show full revision`. */
-.oc-timeline-entry > * {
-  gap: var(--spacing-3);
-}
-
-/* A pasted address or a file name breaks anywhere, so one long word never makes the history wider than the page. */
-.oc-timeline-entry .astryx-text {
-  overflow-wrap: anywhere;
-}
-
-/* The person in an entry's supporting line has that line's size. */
-.oc-timeline-entry .oc-facts-line .oc-person-text { font-size: inherit; }
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry) {
-  --oc-timeline-row-space: var(--spacing-4);
-  position: relative;
-  padding-block: var(--oc-timeline-row-space);
-  border-block-start: 0;
-}
-
-/* An activity feed (entries with `isMetaInline`, such as a policy revision's sign-off) keeps its steps 8 px from the rail. */
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry[data-meta-inline]) {
-  --oc-timeline-row-space: var(--spacing-2);
-}
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry)::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: calc(var(--spacing-1) - 0.5px);
-  inset-block: 0;
-  inline-size: 1px;
-  background-color: var(--color-border-emphasized);
-}
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):first-child::before {
-  inset-block-start: calc(var(--oc-timeline-row-space) + var(--text-body-size) * var(--text-body-leading) / 2);
-}
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):last-child::before {
-  inset-block-end: calc(100% - var(--oc-timeline-row-space) - var(--text-body-size) * var(--text-body-leading) / 2);
-}
-
-.oc-divider-rows > .oc-divider-row:has(> .oc-timeline-entry):only-child::before {
-  content: none;
-}
-
-/*
  * A section that folds (Astryx `Collapsible`) has a text-high trigger with square corners, so its keyboard ring was a
  * square box around the words. It takes the inner radius, the corner an inline link's fill and ring have.
  */
@@ -4142,10 +4088,6 @@ th[aria-sort] .oc-register-sort > button {
 [data-compact-picker] .oc-picker-table tbody td {
   padding-block: var(--spacing-2);
   vertical-align: middle;
-}
-
-.oc-timeline-entry[data-meta-inline] .oc-written-text {
-  line-height: var(--spacing-6);
 }
 
 /* Keep help within the row, including for long scope identifiers on phones. */

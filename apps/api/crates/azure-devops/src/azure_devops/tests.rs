@@ -32,7 +32,7 @@ use super::{
         AdvSecAlert, AuditLogSample, AuditStream, CompletionOptions, IdentityRef, PullRequest,
         ReviewerVote, SourceError, parse_base_url, valid_organization,
     },
-    constants::VOTE_APPROVED,
+    constants::{DEFAULT_TOP_PAGE_SIZE, VOTE_APPROVED},
     pr_needs_labels,
     routes::{ConnectRequest, RetrospectiveApprovalRequest, ScheduleRequest},
     rules::{
@@ -1373,5 +1373,25 @@ async fn ado_client_audit_log_probe_and_audit_streams_parse_and_strip_secrets() 
     assert!(matches!(
         client.user_entitlements(deadline).await,
         Err(SourceError::InvalidResponse { .. })
+    ));
+
+    // 3. The projects listing states no total: a project that moved onto a page already read is
+    //    noticed by a second look, and the listing counts as incomplete.
+    let page = |numbers: std::ops::Range<usize>| {
+        let projects: Vec<_> = numbers
+            .map(|n| json!({"id": format!("project-{n}"), "name": format!("Project {n}")}))
+            .collect();
+        ScriptedResponse::ok_json(json!({ "value": projects }))
+    };
+    for response in [
+        page(0..DEFAULT_TOP_PAGE_SIZE),
+        page(0..0),
+        page(1..DEFAULT_TOP_PAGE_SIZE + 1),
+    ] {
+        fake.enqueue_path("/northwind/_apis/projects", response);
+    }
+    assert!(matches!(
+        client.projects(deadline).await,
+        Err(SourceError::PaginationGap { .. })
     ));
 }

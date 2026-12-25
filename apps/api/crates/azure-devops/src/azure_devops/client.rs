@@ -434,7 +434,9 @@ impl AdoClient {
     /// Lists all `wellFormed` projects in the organisation (`Projects - List`).
     /// Follows `x-ms-continuationtoken` when provided (terminating as soon as a continuation-token
     /// page returns no next token, even when it has exactly `$top` items) and falls back to
-    /// `$skip` when no continuation token is used.
+    /// `$skip` when no continuation token is used. That listing states no total: a project deleted
+    /// while its pages were read moves one not read yet onto an earlier page, so the earlier pages
+    /// are read once more, and a project that is new there makes the listing incomplete.
     /// https://learn.microsoft.com/en-us/rest/api/azure/devops/core/projects/list?view=azure-devops-rest-7.1
     pub async fn projects(&self, deadline: Instant) -> Result<Vec<Project>, SourceError> {
         let mut projects = Vec::new();
@@ -494,6 +496,29 @@ impl AdoClient {
                     });
                 }
             } else if continuation.is_some() || count < DEFAULT_TOP_PAGE_SIZE {
+                if continuation.is_none() {
+                    for earlier in (0..skip).step_by(DEFAULT_TOP_PAGE_SIZE) {
+                        let query = [
+                            ("stateFilter", "wellFormed".to_owned()),
+                            ("$top", DEFAULT_TOP_PAGE_SIZE.to_string()),
+                            ("$skip", earlier.to_string()),
+                            ("api-version", API_VERSION_7_1.to_owned()),
+                        ];
+                        let url = self.build_url(&self.hosts.dev, &["_apis", "projects"], &query);
+                        let (again, _): (ValueList<RawProject>, Option<String>) = self
+                            .get_json(url, SCOPE_PROJECTS_READ, NotFoundMode::Standard, deadline)
+                            .await?;
+                        if again
+                            .value
+                            .iter()
+                            .any(|item| !seen_ids.contains(item.id.trim()))
+                        {
+                            return Err(SourceError::PaginationGap {
+                                detail: "projects listing changed while it was read".to_owned(),
+                            });
+                        }
+                    }
+                }
                 // When paginating with continuation tokens, absence of `x-ms-continuationtoken`
                 // ends the listing even if the final page contained exactly `$top` items.
                 return Ok(projects);

@@ -8,7 +8,12 @@ use super::{
     sql::another_verifier,
     types::{Error, SourceKind},
 };
-use crate::{access::Member, evidence_documents::is_readable};
+use crate::{
+    access::Member,
+    evidence_documents::is_readable,
+    external_findings::tell_retest_ready,
+    notices::{self, Change},
+};
 
 /// Locks the vendor finding pointing at task `id` before the task row itself, matching the
 /// finding-then-task order `open` takes them in. A no-op for non-vendor tasks.
@@ -287,7 +292,24 @@ pub(crate) async fn send_back(
     .execute(&mut **tx)
     .await
     .map_err(Error::InputStorage)?;
-    task(tx, workspace, id).await
+    let task = task(tx, workspace, id).await?;
+    if let (Some(owner), Some(fixed_at)) = (&task.owner, fixed_at) {
+        notices::returned(
+            tx,
+            Change {
+                workspace,
+                actor: Some(&member.member_id),
+                kind: "remediation_task",
+                id: &task.id,
+                title: &task.title,
+                link: &format!("/my-work?peek=remediation_task%3A{id}"),
+            },
+            &fixed_at.timestamp_micros().to_string(),
+            &owner.id,
+        )
+        .await?;
+    }
+    Ok(task)
 }
 
 /// Verifies the fix recorded on a task, which closes it: the separate step after its assignee
@@ -396,6 +418,9 @@ pub(crate) async fn verify(
             false,
         )
         .await?;
+    }
+    if kind == SourceKind::ExternalFinding {
+        tell_retest_ready(tx, member, &source_id, id).await?;
     }
     task(tx, workspace, id).await
 }

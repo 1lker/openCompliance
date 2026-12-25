@@ -422,7 +422,6 @@ function LoadedAssessment({
       secondaryActions={<Button label={t("hipaa.export")} variant="secondary" href={versionExportHref(assessment.id, shown.version)} />}
       tabs={tabs}
       tabPanel={{ id: panelId(route.tab), labelledBy: tabId(route.tab) }}
-      toolbar={toolbar}
       plainFacts
       leadFacts={[t("hipaa.answeredSafeguards"), t("hipaa.ratedThreats")]}
       facts={facts}
@@ -432,6 +431,7 @@ function LoadedAssessment({
     >
       {route.tab === "safeguards" && <SafeguardsOutcome assessment={assessment} />}
       {route.tab === "threats" && <ThreatsOutcome assessment={assessment} />}
+      {toolbar}
       {route.tab === "safeguards" ? (
         <SafeguardsTab
           safeguards={catalogue.safeguards}

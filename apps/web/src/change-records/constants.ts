@@ -1,3 +1,4 @@
+import type { TimelineEntryProps } from "../ui/layout";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import type {
   ChangeCategory,
@@ -123,6 +124,22 @@ export const CHANGE_HISTORY_ACTION_LABEL_KEYS: Record<ChangeHistoryAction, strin
   closed_without_approval: "changes.closedWithoutApproval",
   imported: "changes.importedCsv",
   api_recorded: "changes.recordedApi",
+};
+
+/** The sign of each event on a change's history. */
+export const CHANGE_HISTORY_ACTION_SIGNS: Record<ChangeHistoryAction, Pick<TimelineEntryProps, "icon" | "tone">> = {
+  created: { icon: "oc:add" },
+  edited: { icon: "oc:draft" },
+  submitted: { icon: "oc:sent" },
+  returned_to_draft: { icon: "oc:withdrawn", tone: "warning" },
+  approved: { icon: "oc:approved", tone: "success" },
+  rejected: { icon: "oc:revoked", tone: "error" },
+  implemented: { icon: "oc:statusOn", tone: "success" },
+  implemented_without_approval: { icon: "oc:needsAttention", tone: "warning" },
+  closed: { icon: "oc:statusOn", tone: "success" },
+  closed_without_approval: { icon: "oc:needsAttention", tone: "warning" },
+  imported: { icon: "oc:add" },
+  api_recorded: { icon: "oc:add" },
 };
 
 export const CHANGE_SYSTEM_KIND_LABEL_KEYS: Record<ChangeSystemKind, string> = {
