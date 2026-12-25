@@ -31,6 +31,8 @@ import {
   MachineText,
   Page,
   PageFailure,
+  RecordText,
+  RecordTexts,
   Region,
   RegisterTable,
   TightStack,
@@ -48,9 +50,10 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { isRouteRestricted } from "../workspace-session/selectors";
 import { conditionsText, joinConditions, sourceLabel } from "./conditions";
 import { hidesOldPass, ReportStateText, ResultCounts } from "./CustomRules";
+import { CustomRuleOutcome, ResourcesToReview } from "./CustomRuleOutcome";
 import CustomTestDrawer from "./CustomTestDrawer";
 import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
-import { EvaluatedResources, EvaluationCaution, EvaluationTally } from "./EvaluationSummary";
+import { EvaluationCaution, EvaluationTally } from "./EvaluationSummary";
 import { useCustomRule } from "./queries";
 import { cadenceLabel, isConnectedTest, type CustomRuleResult } from "./transport";
 import { useCustomRuleActions } from "./useCustomRuleActions";
@@ -333,11 +336,12 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         </Facts>
       )}
     >
+      <CustomRuleOutcome entry={entry} latest={detail.page === 1 ? results[0] : undefined} isReviewer={access.role === "reviewer"} />
       {latest && (
         <Region title={t("customTests.resources")} level={2}>
           <EvaluationCaution evaluation={latest} />
           {latest.resources.length > 0
-            ? <EvaluatedResources resources={latest.resources} total={latest.failed + latest.undecided} />
+            ? <ResourcesToReview evaluation={latest} />
             : <EmptyState isCompact headingLevel={3} title={t("customTests.noResources")} />}
           {ticketAction}
         </Region>
@@ -364,37 +368,37 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         {!latest && ticketAction}
       </Region>
       <Region title={t("rules.definition")} level={2}>
-        <Facts placement="stack">
-          <MetadataListItem label={t("rules.identifier")}><Identifier value={rule.id} label={t("rules.ruleIdentifier")} isWhole /></MetadataListItem>
+        <RecordTexts>
+          <RecordText label={t("rules.identifier")}><Identifier value={rule.id} label={t("rules.ruleIdentifier")} isWhole /></RecordText>
           {test ? (
             <>
-              <MetadataListItem label={t("customTests.appliesTo")}>
+              <RecordText label={t("customTests.appliesTo")}>
                 {test.conditions.appliesTo.length > 0
                   ? joinConditions(test.conditions.appliesTo, "all") : t("customTests.everyResource")}
-              </MetadataListItem>
-              <MetadataListItem label={t("rules.passesWhen")}>
+              </RecordText>
+              <RecordText label={t("rules.passesWhen")}>
                 {joinConditions(test.conditions.passesWhen, test.conditions.match)}
-              </MetadataListItem>
+              </RecordText>
             </>
           ) : (
             <>
-              <MetadataListItem label={t("rules.passesWhen")}>{rule.passesWhen}</MetadataListItem>
-              <MetadataListItem label={t("rules.failsWhen")}>{rule.failsWhen}</MetadataListItem>
-              <MetadataListItem label={t("rules.partialCoverage")}>
+              <RecordText label={t("rules.passesWhen")}>{rule.passesWhen}</RecordText>
+              <RecordText label={t("rules.failsWhen")}>{rule.failsWhen}</RecordText>
+              <RecordText label={t("rules.partialCoverage")}>
                 {t("rules.partialHint")}
-              </MetadataListItem>
+              </RecordText>
             </>
           )}
-          <MetadataListItem label={t("rules.defined")}>
+          <RecordText label={t("rules.defined")}>
             <Person person={rule.createdBy} secondary={<DateText value={rule.createdAt} />} inline />
-          </MetadataListItem>
-          {rule.version > 1 && <MetadataListItem label={t("rules.version")}>{formatInlineCount(rule.version)}</MetadataListItem>}
+          </RecordText>
+          {rule.version > 1 && <RecordText label={t("rules.version")}>{formatInlineCount(rule.version)}</RecordText>}
           {rule.retirement && (
-            <MetadataListItem label={t("rules.retired")}>
+            <RecordText label={t("rules.retired")}>
               <Person person={rule.retirement.retiredBy} secondary={<DateText value={rule.retirement.retiredAt} />} inline />
-            </MetadataListItem>
+            </RecordText>
           )}
-        </Facts>
+        </RecordTexts>
       </Region>
       {access.role === "operator" && test && (
         <Region title={t("customTests.controls")} level={2}>

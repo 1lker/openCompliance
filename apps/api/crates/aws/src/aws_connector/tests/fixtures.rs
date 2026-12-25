@@ -96,6 +96,7 @@ pub(super) fn ec2_instance(
         public_ip,
         private_ips: Vec::new(),
         is_windows,
+        left_out: false,
     }
 }
 

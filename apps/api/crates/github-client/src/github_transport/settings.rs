@@ -19,8 +19,8 @@ use crate::github_refusal::{
 };
 
 use super::{
-    AppCredentials, GRAPHQL_PATH, GitHubTransport, InstallationToken, MAX_BODY, PAGE_SIZE,
-    SourceError, decode, next_page,
+    AppCredentials, GitHubTransport, InstallationToken, MAX_BODY, PAGE_SIZE, SourceError, decode,
+    next_page,
 };
 
 /// The installation as GitHub describes it: the account it is installed on and the
@@ -310,7 +310,7 @@ impl GitHubTransport {
         const QUERY: &str = "query($login: String!) { organization(login: $login) { requiresTwoFactorAuthentication } }";
         let request = self
             .client
-            .post(self.url(&[GRAPHQL_PATH]))
+            .post(self.server.graphql.clone())
             .bearer_auth(token)
             .json(&json!({ "query": QUERY, "variables": { "login": login } }));
         let body: Value = decode(self.send(request, true).await?).await?;
@@ -490,37 +490,6 @@ pub struct CreatedAppOwner {
     pub login: String,
 }
 
-/// Validates that a GitHub App's `html_url` uses the strict `https://github.com` origin and
-/// points to a GitHub App page (`/apps/<slug>`), returning the canonical URL without a trailing
-/// slash.
-pub fn valid_github_app_html_url(raw: &str) -> Option<String> {
-    if raw.contains("..") {
-        return None;
-    }
-    let parsed = Url::parse(raw).ok()?;
-    if parsed.scheme() != "https"
-        || parsed.host_str() != Some("github.com")
-        || parsed.port().is_some()
-        || !parsed.username().is_empty()
-        || parsed.password().is_some()
-        || parsed.query().is_some()
-        || parsed.fragment().is_some()
-    {
-        return None;
-    }
-    let path = parsed.path().strip_suffix('/').unwrap_or(parsed.path());
-    let slug = path.strip_prefix("/apps/")?;
-    if slug.is_empty()
-        || slug.contains('/')
-        || !slug
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-    {
-        return None;
-    }
-    Some(format!("https://github.com/apps/{slug}"))
-}
-
 impl GitHubTransport {
     /// Exchanges the temporary code GitHub returns after an App is registered from a
     /// manifest. The code is valid for one hour and one exchange; the call needs no token.
@@ -530,7 +499,7 @@ impl GitHubTransport {
             .client
             .post(self.url(&["app-manifests", code, "conversions"]));
         let mut created: CreatedApp = decode(self.send(request, false).await?).await?;
-        let Some(html_url) = valid_github_app_html_url(&created.html_url) else {
+        let Some(html_url) = self.server.app_page(&created.html_url) else {
             return Err(SourceError::InvalidResponse);
         };
         if created.pem.is_empty() || created.slug.is_empty() {
@@ -569,7 +538,7 @@ impl GitHubTransport {
         decode(self.send(request, true).await?).await
     }
 
-    /// The App's own page on GitHub (`https://github.com/apps/<slug>`), read as the App, so
+    /// The App's own page on its GitHub (`https://github.com/apps/<slug>`), read as the App, so
     /// the page can link to its install page from any browser.
     /// https://docs.github.com/en/rest/apps/apps#get-the-authenticated-app
     pub async fn app_page(&self, app_id: NonZeroU64, pem: &[u8]) -> Result<String, SourceError> {
@@ -583,7 +552,9 @@ impl GitHubTransport {
             .get(self.url(&["app"]))
             .bearer_auth(credentials.assertion()?);
         let app: App = decode(self.send(request, true).await?).await?;
-        valid_github_app_html_url(&app.html_url).ok_or(SourceError::InvalidResponse)
+        self.server
+            .app_page(&app.html_url)
+            .ok_or(SourceError::InvalidResponse)
     }
 }
 
@@ -591,6 +562,7 @@ impl GitHubTransport {
 mod tests {
 
     use super::*;
+    use crate::github_transport::GitHubServer;
 
     const ENDPOINT: &str =
         "https://api.github.com/repos/northwind/payments-api/secret-scanning/alerts";
@@ -790,13 +762,14 @@ mod tests {
     }
 
     #[test]
-    fn github_app_html_url_requires_strict_https_github_origin() {
+    fn github_app_html_url_requires_the_origin_of_its_github() {
+        let app_page = |raw| GitHubServer::github_com().app_page(raw);
         assert_eq!(
-            valid_github_app_html_url("https://github.com/apps/open-compliance-northwind"),
+            app_page("https://github.com/apps/open-compliance-northwind"),
             Some("https://github.com/apps/open-compliance-northwind".to_owned())
         );
         assert_eq!(
-            valid_github_app_html_url("https://github.com/apps/open_compliance_1/"),
+            app_page("https://github.com/apps/open_compliance_1/"),
             Some("https://github.com/apps/open_compliance_1".to_owned())
         );
         for bad in [
@@ -814,10 +787,50 @@ mod tests {
             "javascript:alert(1)",
             "",
         ] {
+            assert_eq!(app_page(bad), None, "expected {bad:?} to be rejected");
+        }
+        let own = GitHubServer::parse("https://github.example.com").unwrap();
+        let page = "https://github.example.com/github-apps/open-compliance";
+        assert_eq!(own.app_page(page), Some(page.to_owned()));
+        assert_eq!(
+            own.app_page("https://github.com/apps/open-compliance"),
+            None
+        );
+        for elsewhere in [
+            "http://github.example.com",
+            "https://user@github.example.com",
+            "https://github.example.com/api/v3",
+            "https://api.github.com",
+            "https://github.com.",
+            "https://ghe.com",
+            "https://api.northwind.ghe.com",
+            "https://127.0.0.1",
+            "https://169.254.169.254",
+            "https://[::1]",
+        ] {
+            assert_eq!(GitHubServer::parse(elsewhere), None, "{elsewhere}");
+        }
+        for (address, api, graphql) in [
+            (
+                "https://github.com/",
+                "https://api.github.com/",
+                "https://api.github.com/graphql",
+            ),
+            (
+                "https://northwind.ghe.com",
+                "https://api.northwind.ghe.com/",
+                "https://api.northwind.ghe.com/graphql",
+            ),
+            (
+                "https://github.example.com:8443",
+                "https://github.example.com:8443/api/v3/",
+                "https://github.example.com:8443/api/graphql",
+            ),
+        ] {
+            let server = GitHubServer::parse(address).unwrap();
             assert_eq!(
-                valid_github_app_html_url(bad),
-                None,
-                "expected {bad:?} to be rejected"
+                (server.api.as_str(), server.graphql.as_str()),
+                (api, graphql)
             );
         }
     }

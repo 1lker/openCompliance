@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { packListName } from "./frameworkFamilies";
 import { TextLink } from "../ui/layout/TextLink";
 import { Text } from "@astryxdesign/core/Text";
-import { useState } from "react";
 import { Facts, InlineActionText } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { packAttributions } from "./packAttributions";
@@ -39,15 +38,5 @@ export function PackLicenceDrawer({ pack, isOpen, onClose }: { pack: PackSummary
         ]}
       />
     </InfoDrawer>
-  );
-}
-
-export default function PackLicence({ pack }: { pack: PackSummary }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <PackLicenceTrigger pack={pack} onOpen={() => setOpen(true)} />
-      <PackLicenceDrawer pack={pack} isOpen={open} onClose={() => setOpen(false)} />
-    </>
   );
 }

@@ -7,7 +7,6 @@
     "filesCount": "ファイル {{countText}}",
     "requiredCount": "必要書類 {{countText}}",
     "uploadNamedItem": "{{name}}をアップロード",
-    "versionUploadedAt": "アップロード日時",
     "versionRetention": "保存期間",
     "uploadForItem": "アップロード",
     "finding": {
@@ -180,7 +179,6 @@
     "rBACAccessReviewMatrix": "RBAC／アクセス権レビューマトリクス",
     "heldBy": "削除を保留する記録：",
     "version": "バージョン{{version}}",
-    "uploadedBy": "アップロードした人",
     "deletedUnderRetention": "保存期間の規定により削除済み",
     "downloadNotAvailable": "ダウンロード不可",
     "retentionDue": "保存期限",
@@ -189,9 +187,10 @@
     "couldNotLoadRedactedCopiesOfVersion": "バージョン{{version}}のマスキング済みコピーを読み込めませんでした",
     "tryLoadingRedactedCopiesAgain": "マスキング済みのコピーを再度読み込んでください。",
     "redactedCopiesOfVersion": "バージョン{{version}}のマスキング済みコピー",
-    "redactedFields": "マスキングしたフィールド：{{value}}",
-    "reasonLabel": "理由：",
+    "redactedCopyOfVersion": "バージョン{{version}}のマスキング済みコピー",
+    "copyFingerprint": "フィンガープリント",
     "downloadRedactedCopyOfVersion": "バージョン{{version}}のマスキング済みコピーをダウンロード",
+    "reasonLabel": "理由：",
     "redactedCopyPagesOfVersion": "バージョン{{version}}のマスキング済みコピーのページ",
     "couldNotLoadThisPageOfRedacted": "バージョン{{version}}のマスキング済みコピーのこのページを読み込めませんでした。",
     "documentCouldNotBeRefreshed": "文書を更新できませんでした",
@@ -249,7 +248,7 @@
     "redactedCopyCreated": "マスキング済みのコピーを作成しました",
     "theRedactedCopyCouldNotBeCreated": "マスキング済みのコピーを作成できませんでした。再度お試しください。",
     "fieldsToHide": "非表示にするフィールド",
-    "replacedWithREDACTEDInTheCopyThe": "コピーでは[REDACTED]に置き換わります。元の証拠は変更されません。",
+    "replacedWithREDACTEDInTheCopyThe": "コピーでは[REDACTED]に置き換わります。元の証拠は変更されません。結果についてチームが記入した理由やメモと、判断した人の名前は、引き続き監査人に表示されます。",
     "otherFieldsToHide": "非表示にするその他のフィールド",
     "fieldNamesFromTheDownloadedEvidenceSeparated": "ダウンロードした証拠のフィールド名をカンマ区切りで入力してください。入れ子のフィールドはobservations.actorのように名前をドットでつなぎます。",
     "textValuesCanBeHiddenOnThe": "サーバーでテキストの値を非表示にできるのは、プレーンテキストとCSV文書のみです。",
@@ -1056,8 +1055,6 @@
     "permissionsItNeeds": "必要な権限",
     "adminConnect": "管理者がここで接続します。キーはサーバーで暗号化され、再表示されません。",
     "setItUpOnTheServerInstead": "サーバーで設定する",
-    "degradedRateLimitedOrPartial": "低下（レート制限または一部のみ取得）",
-    "failingAccessRefusedOrUnreachable": "失敗（アクセス拒否または接続不可）",
     "noRepositorySelected": "リポジトリ未選択",
     "validatedOnly": "{{repositories}}（検証のみ）",
     "collectedValidatedOnly": "{{repository}}は収集済み、{{others}}は検証のみ",
@@ -1260,6 +1257,8 @@
     "fixSentBack": "修正を差し戻しました",
     "taskClosedByDecision": "判断によりタスクを終了しました",
     "nothingLeftToAssign": "選択中に修正または終了しました。このフォームを閉じて最新の状態を確認してください。",
+    "takesNoTask": "ここで割り当てる作業はありません",
+    "takesNoTaskReason": "新しい結果に置き換えられたか、修正がすでに終了している可能性があります。",
     "openedMeanwhile": "選択中に、ほかのメンバーがこのタスクを作成しました。保存すると、選んだメンバーに割り当てられます。",
     "openedForSameOwner": "選択中に、ほかのメンバーが同じ担当者でこのタスクを作成しました。保存する内容はありません。",
     "theDueDateWasFixedWhenThe": "期限はタスクの記録時に確定したため変更できません。",
@@ -1600,6 +1599,14 @@
         "label": "秘密鍵",
         "hint": "GitHubから取得した.pemファイル"
       },
+      "GITHUB_URL": {
+        "label": "GitHub のアドレス",
+        "hint": "github.com の場合は空欄。GitHub Enterprise の場合は https://github.example.com や https://example.ghe.com のように入力"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "認証局",
+        "hint": "GitHub の証明書を自社の認証局が署名している場合のみ：その認証局の PEM 証明書"
+      },
       "GITLAB_TOKEN_FILE": {
         "label": "アクセストークン",
         "hint": "read_apiだけを使います。グループまたはプロジェクトの場合はSettings > Access tokensに進みます。個人用トークンの場合はGenerate tokenでLegacy tokenを選びます"
@@ -1670,7 +1677,7 @@
       },
       "KANDJI_API_TOKEN_FILE": {
         "label": "APIトークン",
-        "hint": "Settings > Access > API Token から。読み取り権限 Device information と FileVault のみ"
+        "hint": "Settings > Access > API Token から。読み取り権限 Device information と FileVault、必要に応じて Application firewall のみ"
       },
       "KNOWBE4_BASE_URL": {
         "label": "Reporting APIのアドレス",
@@ -3867,6 +3874,7 @@
       "githubLimitedRequests": "GitHubがリクエストを制限しました。",
       "githubNoLongerListsItSoItCannot": "GitHubの一覧にないため選択できません。",
       "githubNoLongerListsThisRepositorySoIt": "このリポジトリはGitHubの一覧にないため選択できません。リポジトリを再検証するか、適用範囲外にしてください。",
+      "repositoryNumberUsedOnAnotherGitHub": "このリポジトリの番号は、別の GitHub で既に判断したリポジトリと同じため、選択できません。",
       "githubNoLongerListsThisRepositorySoIt2": "このリポジトリがGitHubの一覧に再表示されるまでは、適用範囲外にすることしかできません。",
       "githubOpensWithThePermissionsFilledInReview": "権限が入力された状態でGitHubが開きます。内容を確認してアプリを作成してください。",
       "githubRateLimitedTheRequestTryAgainLater": "GitHubのリクエスト上限に達しました。しばらくしてからもう一度お試しください。",
@@ -6262,6 +6270,10 @@
     "theChangeWasNotSaved": "変更を保存できませんでした。もう一度お試しください。",
     "couldNotBeLoaded": "タスク同期を読み込めませんでした",
     "enterTheSecretsAgain": "サーバーの暗号化シークレットが変更されました。接続を編集して{{name}}のシークレットを再入力してください。",
+    "saveAgain": "シークレットを入力して再保存してください",
+    "saveAgainDetail": "ここに登録された一部のユーザーの変更とコマンドは拒否されています。そのユーザーと同等以上の権限を持つ管理者が接続を編集し、署名シークレットを入力してください。",
+    "aPersonHasMorePermissions": "ここに登録されたユーザーには、あなたにない権限があります。その権限を持つ管理者に依頼してください。",
+    "enterTheSigningSecretAgain": "先に接続を編集し、署名シークレットを再入力してください。",
     "webhookUrl": "Webhook URL",
     "requestUrl": "リクエストURL",
     "secrets": "認証情報",
@@ -6426,6 +6438,8 @@
     "refusedCredential": "{{setting}}に有効な認証情報が含まれていません",
     "refusedMissing": "{{setting}}がないか、無効です",
     "refusedValue": "{{setting}}は無効です（{{detail}}）",
+    "refusedOtherGithub": "{{setting}}は、このインストールIDを使用していたGitHubとは別のGitHubです。このGitHubでのAppのインストールIDを入力してください",
+    "refusedSecondGithubEnterprise": "{{setting}}は2つ目のGitHub Enterpriseです。このワークスペースには別のGitHub Enterpriseの結果が既にあり、使用できるのはそれとgithub.comだけです",
     "slackLeaversManyRosters": "Slack {{team}}で退職者のSlackアカウントを判定できませんでした。複数の人事ソースに人員リストがあります（{{sources}}）。使わなくなったソースの接続を解除し、テストを再実行してください。",
     "refusedOneOf": "{{first}}と{{second}}のどちらか一方だけを設定してください",
     "refusedEitherFile": "{{first}}または{{second}}で認証情報ファイルを指定してください"

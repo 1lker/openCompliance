@@ -10,7 +10,7 @@ use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Guarded, Member},
     errors::{conflict, database_unavailable, not_found},
-    evidence_store::EvidenceStore,
+    evidence_store::{EvidenceStore, cleanup_unreferenced_blobs},
     route_guard,
     validation::positive_id,
 };
@@ -298,41 +298,11 @@ pub async fn lock_evidence_object_shared(
     Ok(())
 }
 
-/// Removes an object no version row, report file or capture names. Acquires an exclusive
-/// transaction-scoped advisory lock on `digest` so every in-flight writer holding the shared lock
-/// commits or rolls back before references are checked and no new writer writes `digest` while it
-/// is being removed. The caller must have rolled back or dropped its own transaction first. A
-/// failed check keeps the object.
+/// Removes an object no live record names. The caller must have rolled back or dropped its own
+/// transaction first: the removal waits for every transaction that holds the shared lock on `digest`.
+/// A failed check keeps the object.
 pub(crate) async fn discard_unreferenced(pool: &PgPool, store: &EvidenceStore, digest: &str) {
-    let Ok(mut tx) = pool.begin().await else {
-        tracing::error!("Evidence document object references could not be checked");
-        return;
-    };
-    if sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))")
-        .bind(digest)
-        .execute(&mut *tx)
-        .await
-        .is_err()
-    {
-        tracing::error!("Evidence document object references could not be checked");
-        return;
-    }
-    let referenced = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT FROM live_evidence_objects WHERE digest = $1)",
-    )
-    .bind(digest)
-    .fetch_one(&mut *tx)
-    .await;
-    match referenced {
-        Ok(false) => {
-            if store.remove(digest).await.is_err() {
-                tracing::error!("An unreferenced evidence document object could not be removed");
-            }
-        }
-        Ok(true) => {}
-        Err(_) => tracing::error!("Evidence document object references could not be checked"),
-    }
-    let _ = tx.commit().await;
+    cleanup_unreferenced_blobs(pool, Some(store), &[digest.to_owned()]).await;
 }
 
 /// Test-only entry point for `discard_unreferenced`, used by DB concurrency and pool-deadlock tests.

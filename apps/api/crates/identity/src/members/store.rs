@@ -221,7 +221,8 @@ pub async fn issue_code(
 
 /// Answers a repeated add or reissue. The first response's code is stored only as a digest,
 /// so it cannot be returned again: while the member's code is still unused it is replaced by
-/// a new one, and once it was used there is nothing to return.
+/// a new one, and once it was used there is nothing to return. The caller first checks that the
+/// actor may act for the member.
 pub async fn replace_unused_code(
     connection: &mut PgConnection,
     workspace: &str,
@@ -256,6 +257,115 @@ pub async fn replace_unused_code(
     issue_code(connection, workspace, member, Some(actor), None, lifetime)
         .await
         .map(Some)
+}
+
+/// Ends the unused sign-in links of `member` after their role, presets or custom role changed. A
+/// link stays while whoever made it may still make one for the member as they are now
+/// ([`link_stands`]), so an invitation keeps working while an administrator sets up the person
+/// they just invited.
+pub async fn end_outgrown_links(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(), sqlx::Error> {
+    // An embedded sign-in was allowed by a comparison with the rights the member had then.
+    sqlx::query("DELETE FROM embed_links WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *connection)
+        .await?;
+    end_unless_standing(connection, workspace, member).await
+}
+
+/// Ends the unused sign-in links `issuer` made for others, after their own role, presets or custom
+/// role changed or their membership ended. The ones they may still make stay.
+pub async fn end_links_made_by(
+    connection: &mut PgConnection,
+    workspace: &str,
+    issuer: &str,
+) -> Result<(), sqlx::Error> {
+    let made_for: Vec<String> = sqlx::query_scalar(
+        "SELECT open.member_id FROM (
+             SELECT member_id FROM access_codes WHERE workspace_id = $1
+             UNION SELECT member_id FROM identity_invitations WHERE workspace_id = $1) open
+         WHERE open.member_id <> $2 AND $2 = (
+             SELECT actor_member_id FROM access_events e
+             WHERE e.workspace_id = $1 AND e.member_id = open.member_id AND e.kind = 'access_issued'
+             ORDER BY e.id DESC LIMIT 1)
+         ORDER BY open.member_id",
+    )
+    .bind(workspace)
+    .bind(issuer)
+    .fetch_all(&mut *connection)
+    .await?;
+    for member in made_for {
+        end_unless_standing(connection, workspace, &member).await?;
+    }
+    Ok(())
+}
+
+/// Who made the member's latest sign-in link: a member, or `Some(None)` for a command on the server.
+pub async fn link_made_by(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<Option<Option<String>>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT actor_member_id FROM access_events
+         WHERE workspace_id = $1 AND member_id = $2 AND kind = 'access_issued'
+         ORDER BY id DESC LIMIT 1",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(connection)
+    .await
+}
+
+/// Whether whoever made the member's latest link may still make one, as both are now
+/// ([`Member::may_make_link_for`]). A command on the server may make one for anyone.
+async fn link_stands(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<bool, sqlx::Error> {
+    let issuer = match link_made_by(connection, workspace, member).await? {
+        Some(Some(issuer)) if issuer != member => issuer,
+        Some(None) => return Ok(true),
+        Some(Some(_)) | None => return Ok(false),
+    };
+    let people: Vec<Member> = sqlx::query_as(
+        "SELECT * FROM effective_workspace_members WHERE workspace_id = $1 AND member_id IN ($2, $3)",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(&issuer)
+    .fetch_all(connection)
+    .await?;
+    let find = |id: &str| people.iter().find(|person| person.member_id == id);
+    Ok(find(&issuer)
+        .zip(find(member))
+        .is_some_and(|(issuer, member)| issuer.may_make_link_for(member)))
+}
+
+async fn end_unless_standing(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<(), sqlx::Error> {
+    if link_stands(connection, workspace, member).await? {
+        return Ok(());
+    }
+    for ended in [
+        "DELETE FROM access_codes WHERE workspace_id = $1 AND member_id = $2",
+        "DELETE FROM identity_invitations WHERE workspace_id = $1 AND member_id = $2",
+    ] {
+        sqlx::query(ended)
+            .bind(workspace)
+            .bind(member)
+            .execute(&mut *connection)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Issues an invitation to a member of a workspace that signs in through an identity provider
@@ -632,7 +742,8 @@ pub async fn add(
 }
 
 /// Changes a role, or an internal member's presets, in place. Sessions end so the member signs
-/// in again under the new role, and grants that only the previous role could hold end with it.
+/// in again under the new role, grants that only the previous role could hold end with it, and so
+/// do unused sign-in links ([`end_outgrown_links`]).
 /// Empty `presets` keep an internal member's presets, and give a member who becomes internal
 /// those of an internal member added without presets.
 pub async fn change_role(
@@ -657,6 +768,8 @@ pub async fn change_role(
     {
         keep_an_administrator(connection, workspace, member).await?;
     }
+    // An audit access that ended by its date ends for good before the new role hides that it did.
+    access::ended::end_sessions(&mut *connection, workspace, member).await?;
     set_membership_actor(connection, Some(actor)).await?;
     let presets: Vec<Preset> = sqlx::query_scalar(
         "UPDATE workspace_members SET role = $3, presets = $4
@@ -674,6 +787,8 @@ pub async fn change_role(
         .bind(member)
         .execute(&mut *connection)
         .await?;
+    end_outgrown_links(connection, workspace, member).await?;
+    end_links_made_by(connection, workspace, member).await?;
     let lost_grants: &[&str] = match previous {
         Role::Reviewer => &[
             "DELETE FROM review_grants WHERE workspace_id = $1 AND member_id = $2",
@@ -814,6 +929,18 @@ pub async fn change_email(
     let Some(previous) = replaced else {
         return Ok(EmailChange::Written);
     };
+    end_what_address_opened(connection, workspace, member, local_sign_in).await?;
+    Ok(EmailChange::Replaced { previous })
+}
+
+/// Ends what was sent to an address the member no longer has, or started with it. The caller ends
+/// their sessions.
+pub(crate) async fn end_what_address_opened(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    local_sign_in: bool,
+) -> Result<(), sqlx::Error> {
     // Whoever reads the old mailbox may hold an unused link, and a sign-in may have been started
     // with the old address.
     for ended in [
@@ -839,10 +966,11 @@ pub async fn change_email(
             .execute(&mut *connection)
             .await?;
     }
-    Ok(EmailChange::Replaced { previous })
+    Ok(())
 }
 
-async fn has_password(
+/// Whether the member signs in with a password.
+pub(crate) async fn has_password(
     connection: &mut PgConnection,
     workspace: &str,
     member: &str,
@@ -1090,7 +1218,8 @@ async fn set_membership_actor(
     Ok(())
 }
 
-/// Shared revoke step for the CLI recovery path and deactivation. The CLI path is the
+/// Shared revoke step for the CLI recovery path and deactivation: the membership and the member's
+/// own API tokens and assistant connections end for good. The CLI path is the
 /// recovery tool, so it is not limited by the last-operator rule.
 pub async fn end_access(
     connection: &mut PgConnection,
@@ -1122,6 +1251,8 @@ pub async fn end_access(
     .bind(actor)
     .execute(&mut *connection)
     .await?;
+    access::ended::end_tokens(&mut *connection, workspace, member, actor).await?;
+    end_links_made_by(connection, workspace, member).await?;
     record(
         connection,
         Event {

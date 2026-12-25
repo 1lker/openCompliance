@@ -5,6 +5,7 @@ import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { packListName } from "./frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -752,9 +753,11 @@ export default function GapView({ access, pack, requirement, missing, period, se
       <RequirementOutline key={packKey(view.pack)} items={tree} isFiltered={isFiltering}
         stateKey={packKey(view.pack)} aria-label={t("requirements")} toolbar={toolbar} />
       {!tree.length && (
-        <EmptyState title={t("noRequirementsMatch")} headingLevel={3}
-          description={t("changeOrClearTheSearchAndFiltersToText")}
-          actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />} />
+        <OcEmptyState variant={isFiltering ? "no-results" : "first-use"} keepsFilters
+          hint={t("changeOrClearTheSearchAndFiltersToText")}
+          action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+          {t("noRequirementsMatch")}
+        </OcEmptyState>
       )}
       {isFiltering && <FilterFooter total={total} matching={shown} onClear={tree.length ? clearFilters : undefined} />}
     </ContentStack>

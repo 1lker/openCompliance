@@ -68,7 +68,11 @@
     "erase": "Suprimir datos de contacto",
     "erased": "Datos de contacto suprimidos",
     "refreshFailed": "No se pudieron actualizar las solicitudes de acceso",
-    "titleWithdrawn": "{{title}} (retirado)"
+    "titleWithdrawn": "{{title}} (retirado)",
+    "columnRequester": "Solicitante",
+    "columnDocuments": "Documentos",
+    "columnActions": "Acciones",
+    "columnAccess": "Acceso"
   },
   "access": {
     "daysError": "Introduzca un número entero de días entre 1 y {{max}}.",
@@ -378,8 +382,60 @@
     "show": "Mostrar todo",
     "list": "Documentos del Centro de confianza"
   },
+  "policies": {
+    "search": "Buscar políticas",
+    "loading": "Cargando políticas",
+    "loadFailed": "No se pudieron cargar las políticas",
+    "refreshFailed": "No se pudieron actualizar las políticas",
+    "empty": "Aún no hay políticas en vigor",
+    "emptyHint": "Cuando una política esté aprobada y en vigor, podrá publicarla aquí.",
+    "open": "Abrir Políticas",
+    "revision": "Revisión",
+    "effective": "En vigor desde",
+    "updates": "Nuevas revisiones",
+    "automatic": "Automáticas",
+    "manual": "A mano",
+    "updatesAutomatic": "Las nuevas revisiones se publican automáticamente",
+    "updatesManual": "Sale de la página cuando entra en vigor una nueva revisión",
+    "publish": "Publicar",
+    "edit": "Editar la publicación",
+    "view": "Ver política",
+    "withdraw": "Retirar política",
+    "publishTitle": "Publicar {{title}}",
+    "editTitle": "Editar cómo se publica {{title}}",
+    "publishHint": "Cualquier persona con el enlace del Centro de confianza puede leer y descargar la revisión {{value}}. El archivo no indica quién es responsable de la política ni quién la aprobó. Los suscriptores no reciben ningún correo sobre ello.",
+    "question": "Cuando una nueva revisión entre en vigor",
+    "questionAutomatic": "Publicarla automáticamente",
+    "automaticHint": "Los visitantes verán el nuevo texto ese mismo día. No se volverá a preguntar.",
+    "questionManual": "Quitar la política de la página",
+    "manualHint": "Volverá cuando alguien publique la nueva revisión.",
+    "choose": "Elija qué ocurre cuando una nueva revisión entra en vigor.",
+    "publishAction": "Publicar política",
+    "withdrawHint": "Los visitantes perderán de inmediato el acceso a esta política. Nada cambia en Políticas.",
+    "published": "Política publicada",
+    "saved": "Publicación guardada",
+    "withdrawn": "Política retirada",
+    "changed": "Esta política cambió después de abrirla. No se guardó nada. Revísela e inténtelo de nuevo.",
+    "gone": "Esta política ya no tiene ninguna revisión en vigor. No se publicó nada.",
+    "publishFailed": "No se pudo publicar la política. Inténtelo de nuevo.",
+    "withdrawFailed": "No se pudo retirar la política. Inténtelo de nuevo.",
+    "hiddenHint": "Los visitantes verán las políticas publicadas cuando el Centro de confianza sea visible.",
+    "policy": "Política",
+    "updatesWaiting": "La revisión {{value}} espera a que se publique",
+    "scheduledHint": "La revisión {{value}} ya está aprobada y será pública el {{date}}.",
+    "count_one": "{{value}} política",
+    "count_many": "{{value}} políticas",
+    "count_other": "{{value}} políticas",
+    "status": "Estado",
+    "publishHintHidden": "El Centro de confianza está oculto ahora. Cuando sea visible, cualquier persona con el enlace podrá leer y descargar la revisión {{value}}. El archivo no indica quién es responsable de la política ni quién la aprobó. Los suscriptores no reciben ningún correo sobre ello.",
+    "scheduledHidden": "La revisión {{value}} ya está aprobada y entra en vigor el {{date}}.",
+    "withdrawHintHidden": "La política no estará en la página cuando el Centro de confianza vuelva a ser visible. Nada cambia en Políticas.",
+    "publishedHidden": "Política publicada. Los visitantes la verán cuando el Centro de confianza sea visible."
+  },
   "ready": {
     "publish": "Publicar el Trust Center",
+    "heading": "Un encabezado con el nombre de su empresa",
+    "editHeading": "Editar encabezado",
     "summary": "Un resumen bajo el encabezado",
     "addSummary": "Añadir resumen",
     "document": "Un documento publicado",
@@ -495,6 +551,7 @@
   "tabs": {
     "overview": "Resumen",
     "documents": "Documentos",
+    "policies": "Políticas",
     "branding": "Marca y dominio",
     "updates": "Novedades"
   },
@@ -578,6 +635,9 @@
     "onRequest": "<title/>, previa solicitud",
     "vendors": "Proveedores que tratan datos por cuenta de esta organización.",
     "updated": "Última actualización",
+    "policies": "Políticas",
+    "revision": "Revisión {{value}}",
+    "effective": "En vigor desde",
     "name": "Introduzca su nombre.",
     "emailHint": "Introduzca su correo profesional, como name@company.com.",
     "companyHint": "Introduzca su empresa u organización.",
@@ -591,12 +651,20 @@
     "email": "Correo profesional",
     "company": "Empresa",
     "purpose": "Por qué los necesita",
-    "nda": "Se le pedirá que acepte un acuerdo de confidencialidad antes de descargar los documentos."
+    "nda": "Se le pedirá que acepte un acuerdo de confidencialidad antes de descargar los documentos.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {
       "published": "Publicado",
       "withdrawn": "Retirado"
+    },
+    "trust_center_policy": {
+      "not_public": "No publicada",
+      "public": "Publicada",
+      "waiting_for_revision": "Actualización pendiente",
+      "not_in_force": "Ya no está en vigor",
+      "page_hidden": "Publicada, página oculta"
     },
     "trust_center_domain": {
       "unverified": "Sin verificar",

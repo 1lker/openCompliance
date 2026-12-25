@@ -29,13 +29,13 @@ import {
   Code,
   Download,
   Eye,
+  EyeOff,
   FileCheck,
   FileClock,
   FileText,
   FlaskConical,
   Gauge,
   Gavel,
-  GitCommitHorizontal,
   HeartPulse,
   History,
   Hourglass,
@@ -150,6 +150,7 @@ const ocIcons = {
   "oc:locked": <Lock {...iconProps} />,
   "oc:download": <Download {...iconProps} />,
   "oc:preview": <Eye {...iconProps} />,
+  "oc:redacted": <EyeOff {...iconProps} />,
   "oc:fullScreen": <Maximize2 {...iconProps} />,
   "oc:zoomIn": <ZoomIn {...iconProps} />,
   "oc:zoomOut": <ZoomOut {...iconProps} />,
@@ -162,7 +163,6 @@ const ocIcons = {
   "oc:factDate": <CalendarClock {...iconProps} />,
   "oc:factSeverity": <Gauge {...iconProps} />,
   "oc:factSystems": <Server {...iconProps} />,
-  "oc:factRevision": <GitCommitHorizontal {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

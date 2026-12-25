@@ -10,10 +10,11 @@
   },
   "github": {
     "owner": "Debe ser propietario de la organización de GitHub o usar su cuenta personal.",
-    "create": "Elija «Crear GitHub App» en la parte superior de esta página. Introduzca el nombre de usuario de la organización (déjelo vacío para una cuenta personal) y un nombre de aplicación único de hasta 34 caracteres. Elija «Continuar a GitHub».",
+    "create": "Para github.com, elija «Crear GitHub App» en la parte superior de esta página. Introduzca el nombre de usuario de la organización (déjelo vacío para una cuenta personal) y un nombre de aplicación único de hasta 34 caracteres. Elija «Continuar a GitHub».",
     "save": "En GitHub, revise los permisos de solo lectura y elija Create GitHub App. De vuelta aquí, elija «Guardar en la conexión».",
     "install": "Elija «Instalar la aplicación». En GitHub, seleccione su organización o cuenta personal, elija Only select repositories, seleccione los repositorios dentro del alcance en Select repositories y elija Install.",
-    "connect": "GitHub le devuelve aquí. Si hay una sola instalación, se conecta automáticamente. Si se le solicita, elija «Ya la instalé, conectar». Si hay varias instalaciones, elija «{{button}}» e introduzca el ID de instalación de este espacio de trabajo."
+    "connect": "GitHub le devuelve aquí. Si hay una sola instalación, se conecta automáticamente. Si se le solicita, elija «Ya la instalé, conectar». Si hay varias instalaciones, elija «{{button}}» e introduzca el ID de instalación de este espacio de trabajo.",
+    "enterprise": "GitHub Enterprise con dirección propia: cree allí la App manualmente, como describe la guía. Después elija «{{button}}» e introduzca el ID de la App, el ID de instalación, la clave privada y la dirección de GitHub."
   },
   "gitlab": {
     "plan": "En GitLab.com, los tokens de grupo y de proyecto requieren Premium o Ultimate. Las pruebas gratuitas permiten un token de proyecto y ningún token de grupo. En GitLab.com Free, use un usuario dedicado: avatar > Edit profile > Access > Personal access tokens > Generate token > Legacy token. Free no incluye reglas ni ajustes de aprobación de proyectos.",
@@ -115,7 +116,7 @@
     "create": "Cree una ClusterRole que solo conceda list sobre namespaces, pods, NetworkPolicies y ClusterRoleBindings.",
     "permissions": "Concédala en todos los namespaces con una ClusterRoleBinding. El conector no lee nada más, así que no se necesita acceso a Secrets, ConfigMaps ni registros.",
     "slug": "De la entrada de clúster de confianza del kubeconfig, tome la dirección HTTPS del servidor y el certificado CA en PEM. Decodifique certificate-authority-data de base64 si está incrustado.",
-    "connect": "Ejecute kubectl -n NAMESPACE create token NAME para la cuenta. Elija «Conectar Kubernetes» e introduzca el servidor, la CA y el token. Reemplace el token antes de que caduque."
+    "connect": "Ejecute kubectl -n NAMESPACE create token NAME --duration=720h para la cuenta. Elija «Conectar Kubernetes» e introduzca el servidor, la CA y el token. El clúster puede dar al token una validez más corta. Reemplace el token antes de que caduque."
   },
   "sentry": {
     "role": "Necesita el rol Manager u Owner en la organización de Sentry para crear una integración interna.",

@@ -4,6 +4,7 @@ import { formatCount, formatHourUtc } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -99,6 +100,9 @@ const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, str
   get mention() { return t("notifications.mention"); },
   get comment_reply() { return t("notifications.commentReply"); },
   get requested_task_finished() { return t("notifications.requestedTaskFinished"); },
+  get returned_for_changes() { return t("notifications.returnedForChanges"); },
+  get retest_ready() { return t("notifications.retestReady"); },
+  get backup_overdue() { return t("notifications.backupOverdue"); },
   get test() { return t("notifications.testMessage"); },
 };
 
@@ -587,13 +591,11 @@ function DeliveryLog({
           actions={<ActionLink href={firstPageHref} label={t("notifications.goToTheFirstPage")} />}
         />
       ) : count === 0 && status !== null ? (
-        <EmptyState
-          isCompact
-          title={emptyFilterTitles[status]}
-          description={t("notifications.chooseAllMessagesToSeeThe")}
-          headingLevel={3}
-          actions={<Button label={t("notifications.showAll")} variant="secondary" onClick={showAll} />}
-        />
+        <OcEmptyState variant="no-results"
+          hint={t("notifications.chooseAllMessagesToSeeThe")}
+          action={<Button label={t("notifications.showAll")} variant="secondary" onClick={showAll} />}>
+          {emptyFilterTitles[status]}
+        </OcEmptyState>
       ) : count === 0 ? (
         <EmptyState
           isCompact

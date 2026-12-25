@@ -154,6 +154,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
                 public_ip: true,
                 private_ips: vec!["10.0.1.10".to_owned()],
                 is_windows: false,
+                left_out: false,
             },
             Ec2Instance {
                 id: WIN_INSTANCE_ID.to_owned(),
@@ -161,6 +162,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
                 public_ip: false,
                 private_ips: vec!["10.0.1.20".to_owned()],
                 is_windows: true,
+                left_out: false,
             },
         ]),
     );
@@ -451,6 +453,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             workflow_status: Some("NEW".to_owned()),
             record_state: Some("ACTIVE".to_owned()),
             resource_id: Some("orders-handler".to_owned()),
+            resource_arn: None,
         }]),
     );
 }

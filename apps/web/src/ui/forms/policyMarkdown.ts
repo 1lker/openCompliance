@@ -1,10 +1,11 @@
-import { Extension, getSchema, type JSONContent } from "@tiptap/core";
+import { Extension, getSchema, Node as DocumentNode, type JSONContent } from "@tiptap/core";
 import { TableKit } from "@tiptap/extension-table";
 import { MarkdownManager } from "@tiptap/markdown";
 import type { Node } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { markdownSections } from "./markdownSource";
+import { pictureNamed, readPicture, withoutPictures } from "./pictureAddress";
 
 export function safeLink(href: string) {
   return /^(https?:\/\/|mailto:)\S+$/i.test(href);
@@ -35,8 +36,50 @@ const multilineInput = Extension.create({
   },
 });
 
+/** A picture kept with the policy, in a paragraph of its own. It can be moved and deleted, not changed. */
+const picture = DocumentNode.create({
+  name: "picture",
+  group: "block",
+  atom: true,
+  draggable: true,
+  addAttributes: () => ({ address: { default: "" }, description: { default: "" } }),
+  parseHTML: () => [{
+    tag: "img[data-picture]",
+    getAttrs: (element) => {
+      const address = element.getAttribute("data-picture") ?? "";
+      return pictureNamed(address) ? { address, description: element.getAttribute("alt") ?? "" } : false;
+    },
+  }],
+  renderHTML({ node }) {
+    const { address, description } = node.attrs as { address: string; description: string };
+    const named = pictureNamed(address);
+    return ["img", {
+      class: "oc-text-picture", "data-picture": address, alt: description, width: named?.width, height: named?.height,
+    }];
+  },
+  addNodeView: () => ({ node, HTMLAttributes }) => {
+    const { address, description } = node.attrs as { address: string; description: string };
+    const named = pictureNamed(address);
+    const dom = document.createElement("img");
+    Object.entries({ ...HTMLAttributes, class: "oc-text-picture", "data-picture": address, alt: description, width: named?.width, height: named?.height })
+      .forEach(([name, value]) => { if (value !== undefined) dom.setAttribute(name, String(value)); });
+    const reading = new AbortController();
+    if (named) {
+      readPicture(named.digest, reading.signal).then((shown) => {
+        if (reading.signal.aborted) URL.revokeObjectURL(shown);
+        else dom.src = shown;
+      }).catch(() => undefined); // The description shows in its place.
+    }
+    return { dom, destroy: () => { reading.abort(); URL.revokeObjectURL(dom.src); } };
+  },
+  markdownTokenName: "image",
+  parseMarkdown: (token, helpers) => helpers.createNode("picture", { address: token.href, description: token.text }),
+  renderMarkdown: ({ attrs }) => `![${attrs?.description}](${attrs?.address})`,
+});
+
 export const extensions = [
   multilineInput,
+  picture,
   StarterKit.configure({
     underline: false,
     link: { openOnClick: false, autolink: false, isAllowedUri: safeLink },
@@ -59,9 +102,9 @@ function sections(source: string) {
 }
 
 function parse(source: string) {
-  // Never hand embedded HTML to a DOM parser. Images, reference definitions
-  // and task checkboxes also have no lossless counterpart in this schema.
-  if (/<\/?[a-z!][^>]*>|!\[|^\s*\[.+?\]:|^\s*[-+*] \[[ xX]\]/im.test(source)) return null;
+  // Never hand embedded HTML to a DOM parser. Images from elsewhere, reference
+  // definitions and task checkboxes also have no lossless counterpart in this schema.
+  if (/<\/?[a-z!][^>]*>|!\[|^\s*\[.+?\]:|^\s*[-+*] \[[ xX]\]/im.test(withoutPictures(source))) return null;
   const doc = schema.nodeFromJSON(markdown.parse(source));
   doc.check();
   let unsafe = false;
@@ -97,17 +140,51 @@ export function openMarkdown(value: string): JSONContent | null {
   }
 }
 
-// Keep the original source on open and undo. For edits, require equivalent
-// ProseMirror trees before allowing a save, including marks and table cells.
-export function writeMarkdown(doc: Node, original: JSONContent, value: string) {
+// Markdown has no spelling for a heading or a list item without text. One stands in the document from the moment
+// somebody picks the style until they type, so the saved text leaves it out and the editor keeps it.
+const EMPTY_WITHOUT_TEXT = new Set(["heading", "listItem", "bulletList", "orderedList", "blockquote"]);
+
+function isEmptyParagraph(node: Node | null) {
+  return node?.type.name === "paragraph" && !node.content.size;
+}
+
+function withoutEmptyBlocks(node: Node): Node {
+  const kept: Node[] = [];
+  node.forEach(child => {
+    const next = child.isTextblock || child.isLeaf ? child : withoutEmptyBlocks(child);
+    const isEmpty = !next.childCount || (next.childCount === 1 && isEmptyParagraph(next.firstChild));
+    if (!isEmpty || !EMPTY_WITHOUT_TEXT.has(next.type.name)) kept.push(next);
+  });
+  // A table cell left with nothing keeps the empty paragraph it needs; an emptied list stays empty, to be left out.
+  const filled = EMPTY_WITHOUT_TEXT.has(node.type.name) ? null : node.type.createAndFill(node.attrs, kept, node.marks);
+  return filled ?? node.type.create(node.attrs, kept, node.marks);
+}
+
+function serialize(doc: Node, value: string) {
   try {
-    if (doc.eq(doc.type.schema.nodeFromJSON(original))) return value;
-    if (doc.childCount === 1 && doc.firstChild?.type.name === "paragraph" && !doc.firstChild.content.size) return "";
     const source = markdown.serialize(doc.toJSON())
       .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, (link, url) => value.includes(link) ? link : url)
       .replace(/\\(\[[^\n\]]*?)\\\]/g, "$1]");
     const parsed = parse(source);
     return parsed && doc.eq(doc.type.schema.nodeFromJSON(parsed.toJSON())) ? source : null;
+  } catch {
+    // An empty numbered item or quote reads back as a document the schema refuses.
+    return null;
+  }
+}
+
+function isBlank(doc: Node) {
+  return !doc.childCount || (doc.childCount === 1 && isEmptyParagraph(doc.firstChild));
+}
+
+// Keep the original source on open and undo. For edits, require equivalent
+// ProseMirror trees before allowing a save, including marks and table cells.
+export function writeMarkdown(doc: Node, original: JSONContent, value: string) {
+  try {
+    if (doc.eq(doc.type.schema.nodeFromJSON(original))) return value;
+    const written = withoutEmptyBlocks(doc);
+    if (isBlank(written)) return "";
+    return serialize(doc, value) ?? serialize(written, value);
   } catch {
     return null;
   }

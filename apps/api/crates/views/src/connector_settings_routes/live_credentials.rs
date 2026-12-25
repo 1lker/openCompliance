@@ -6,8 +6,13 @@
 use super::proposed;
 use crate::hetzner::EditRefusal;
 use crate::{
-    AppError, ErrorCode, access::AccessPolicy, connector_contract::Provider,
-    connector_inventory as inventory, errors, test_catalog_routes::PlatformConfigs,
+    AppError, AppState, ErrorCode,
+    access::AccessPolicy,
+    connector_contract::Provider,
+    connector_inventory as inventory, errors,
+    github_inventory::{self, EditCheck},
+    github_routes,
+    test_catalog_routes::PlatformConfigs,
     token_account::configured_for,
 };
 use axum::http::StatusCode;
@@ -153,26 +158,54 @@ fn check_edit(
         .map_err(|_| errors::conflict(ErrorCode::ConnectorUnavailable))?;
     match proposed::refusal(connection.provider, policy, &proposed) {
         None => Ok(()),
-        Some(reason) => Err(AppError::with_payload(
-            StatusCode::BAD_REQUEST,
-            ErrorCode::ConnectorSettingsRefused,
-            Refused {
-                error: ErrorCode::ConnectorSettingsRefused,
-                reason,
-            },
-        )),
+        Some(reason) => Err(refused(reason)),
+    }
+}
+
+fn refused(reason: String) -> AppError {
+    AppError::with_payload(
+        StatusCode::BAD_REQUEST,
+        ErrorCode::ConnectorSettingsRefused,
+        Refused {
+            error: ErrorCode::ConnectorSettingsRefused,
+            reason,
+        },
+    )
+}
+
+/// An edit of a connected GitHub. Its records are kept by installation, so the server also refuses
+/// an installation number it used with another GitHub.
+async fn check_github_edit(
+    state: &AppState,
+    workspace: &str,
+    connection: &'static Connection,
+    fields: &[Current],
+    changes: &[(String, Change)],
+    new_key: bool,
+) -> Result<(), AppError> {
+    let proposed = Proposed::new(connection, workspace, fields, changes)
+        .map_err(|_| errors::conflict(ErrorCode::ConnectorUnavailable))?;
+    let edited = github_routes::configure_with(&state.access, true, &|key| proposed.read(key));
+    let checked = github_inventory::check_edit(&state.pool, edited, new_key)
+        .await
+        .map_err(errors::database_unavailable)?;
+    match checked {
+        EditCheck::Accepted => Ok(()),
+        EditCheck::Refused(reason) => Err(refused(reason.to_string())),
+        EditCheck::KeyUnverified => Err(errors::conflict(ErrorCode::SecretReferenceUnverified)),
     }
 }
 
 pub(super) async fn verify(
-    pool: &sqlx::PgPool,
+    state: &AppState,
     scope: Scope<'_>,
     workspace: &str,
     connection: &'static Connection,
     changes: &mut Vec<(String, Change)>,
     configs: &PlatformConfigs,
-    policy: &AccessPolicy,
 ) -> Result<Option<Fence>, AppError> {
+    let pool = &state.pool;
+    let policy = &state.access;
     let provider = connection.provider;
     // First setup and repair of a connector that failed to load stay on the setup path.
     let configured = match provider {
@@ -222,6 +255,8 @@ pub(super) async fn verify(
         Provider::Pagerduty => configs.pagerduty.is_some(),
         Provider::Snyk => configs.snyk.is_some(),
         Provider::Kubernetes => configs.kubernetes.is_some(),
+        Provider::Github => github_routes::connection(state)
+            .is_some_and(|connection| connection.workspace() == workspace),
         _ => false,
     };
     if !configured {
@@ -295,6 +330,10 @@ pub(super) async fn verify(
         };
     }
     let replacing = replaces_saved_secrets(connection, &fields, changes);
+    if provider == Provider::Github {
+        check_github_edit(state, workspace, connection, &fields, changes, replacing).await?;
+        return Ok(Some(fence));
+    }
     if needs_identity
         && changes
             .iter()
@@ -387,15 +426,18 @@ pub(super) async fn verify(
             }};
         }
         // The same for a connector without a connection of its own.
+        macro_rules! read_account {
+            ($name:ident) => {{
+                let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
+                configured_for(&configs.$name, &mut conn, workspace)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .ok_or_else(changed)?
+            }};
+        }
         macro_rules! verify_account {
             ($name:ident) => {{
-                let config = {
-                    let mut conn = pool.acquire().await.map_err(errors::database_unavailable)?;
-                    configured_for(&configs.$name, &mut conn, workspace)
-                        .await
-                        .map_err(errors::database_unavailable)?
-                        .ok_or_else(changed)?
-                };
+                let config = read_account!($name);
                 Box::pin(config.accepts_replacement(value.trim())).await
             }};
         }
@@ -411,10 +453,9 @@ pub(super) async fn verify(
             }};
         }
         let accepted = match provider {
-            Provider::Clerk => verify!(clerk),
+            Provider::Clerk => verify_account!(clerk),
             Provider::Doppler => {
-                let config = crate::doppler::routes::configured_for(&configs.doppler, workspace)
-                    .ok_or_else(changed)?;
+                let config = read_account!(doppler);
                 Box::pin(config.accepts_replacement(key, value.trim())).await
             }
             Provider::Azure => verify_file!(crate::azure::routes::configured_for(
@@ -484,8 +525,8 @@ pub(super) async fn verify(
                 }
                 Box::pin(config.accepts_replacement(value.trim())).await
             }
-            Provider::Anthropic => verify!(anthropic),
-            Provider::Openai => verify!(openai),
+            Provider::Anthropic => verify_account!(anthropic),
+            Provider::Openai => verify_account!(openai),
             Provider::Onepassword => verify!(onepassword),
             Provider::Kandji => verify!(kandji),
             Provider::Personio => verify!(personio),

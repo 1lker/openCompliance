@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "Mostra revisione completa",
+    "showFullNumbered": "Mostra revisione {{number}} completa",
     "changedFields": "Campi modificati",
     "was": "Prima",
     "now": "Ora",
@@ -75,6 +76,9 @@
     "noChecksHint": "I risultati dei controlli registrati appariranno qui."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Aperta"
+    },
     "record": {
       "in_review": "In riesame",
       "in_force": "In vigore",
@@ -120,6 +124,13 @@
     "trust_center_document": {
       "published": "Pubblicato",
       "withdrawn": "Ritirato"
+    },
+    "trust_center_policy": {
+      "not_public": "Non pubblicata",
+      "public": "Pubblicata",
+      "waiting_for_revision": "Aggiornamento in attesa",
+      "not_in_force": "Non più in vigore",
+      "page_hidden": "Pubblicata, pagina nascosta"
     },
     "trust_center_domain": {
       "unverified": "Non verificato",

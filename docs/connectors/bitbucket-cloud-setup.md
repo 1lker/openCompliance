@@ -17,7 +17,7 @@ Connected looks like this: the **Bitbucket Cloud** row on **Connectors** reads *
 
 ## Deployment settings and authentication (scoped API token only)
 
-Atlassian ended app password creation on 9 September 2025 and app passwords were permanently removed on 28 July 2026. Open Compliance **does not support app passwords** and never accepts a raw `apiToken` in browser or JSON `connect` request bodies. Because Bitbucket Cloud has no native service-account object for user-based API tokens, create a dedicated Atlassian user account, open **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**, give the token a name and mandatory **expiry date**, choose **Bitbucket** as the app, select only the three scopes below, place the token in an operator-managed regular file on the server, and configure:
+Atlassian ended app password creation on 9 September 2025 and app passwords were permanently removed on 28 July 2026. Open Compliance **does not support app passwords** and never takes the token in the JSON `connect` request: it uses the one saved in the form above or the server file below. Because Bitbucket Cloud has no native service-account object for user-based API tokens, create a dedicated Atlassian user account. For server configuration instead of the form, open **Account settings** > **Security** > **Create and manage API tokens** > **Create API token with scopes**, give the token a name and mandatory **expiry date**, choose **Bitbucket** as the app, select only the three scopes below, place the token in an operator-managed regular file on the server, and configure:
 
 | Setting | Purpose |
 | --- | --- |

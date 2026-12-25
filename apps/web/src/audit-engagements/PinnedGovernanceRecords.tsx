@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import type { ReactNode } from "react";
 import {
   MANAGEMENT_REVIEW_INPUTS,
 } from "../internal-audits/constants";
@@ -29,23 +28,26 @@ import type {
   SelectedNonconformity,
 } from "../internal-audits/types";
 import { DateText } from "../ui/DateText";
-import { ContentStack, DividerRows, InlineFacts, InlineRow, ProseMeasure, Rows, RowSummary, TightStack } from "../ui/layout";
+import {
+  ContentStack,
+  DividerRows,
+  InlineFacts,
+  InlineRow,
+  RecordText,
+  RecordTexts,
+  RowSummary,
+  Rows,
+  TightStack,
+} from "../ui/layout";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { WrittenText } from "../ui/WrittenText";
 import { TextLink } from "../ui/layout/TextLink";
 import { PinnedPages } from "./PinnedPages";
 
-/** A labelled paragraph of a pinned record, kept to the reading measure. */
-function PinnedText({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <ProseMeasure>
-      <TightStack>
-        <Text type="label" color="secondary">{label}</Text>
-        <WrittenText as="p"><bdi>{children}</bdi></WrittenText>
-      </TightStack>
-    </ProseMeasure>
-  );
+/** A written fact of a pinned record. */
+function PinnedText({ children }: { children: string }) {
+  return <WrittenText as="p"><bdi>{children}</bdi></WrittenText>;
 }
 
 function PinnedAudit({
@@ -78,14 +80,13 @@ function PinnedAudit({
           ]}
         />
       </TightStack>
-      {audit.scope && <PinnedText label={auditT("scope")}>{audit.scope}</PinnedText>}
-      {audit.criteria && <PinnedText label={auditT("criteria")}>{audit.criteria}</PinnedText>}
-      {audit.independenceNote && <PinnedText label={auditT("independenceNote")}>{audit.independenceNote}</PinnedText>}
-      {audit.summary && <PinnedText label={auditT("summary")}>{audit.summary}</PinnedText>}
-      {audit.findings.length > 0 && (
-        <ProseMeasure>
-          <TightStack>
-            <Text type="label" color="secondary">{auditT("pinnedFindings", { value: inlineCount(audit.findings.length) })}</Text>
+      <RecordTexts>
+        {audit.scope && <RecordText label={auditT("scope")}><PinnedText>{audit.scope}</PinnedText></RecordText>}
+        {audit.criteria && <RecordText label={auditT("criteria")}><PinnedText>{audit.criteria}</PinnedText></RecordText>}
+        {audit.independenceNote && <RecordText label={auditT("independenceNote")}><PinnedText>{audit.independenceNote}</PinnedText></RecordText>}
+        {audit.summary && <RecordText label={auditT("summary")}><PinnedText>{audit.summary}</PinnedText></RecordText>}
+        {audit.findings.length > 0 && (
+          <RecordText label={auditT("pinnedFindings", { value: inlineCount(audit.findings.length) })}>
             <Rows aria-label={auditT("pinnedFindingsForTitle", { title: audit.title })}>
               {audit.findings.map((finding) => (
                 <ListItem
@@ -111,9 +112,9 @@ function PinnedAudit({
                 />
               ))}
             </Rows>
-          </TightStack>
-        </ProseMeasure>
-      )}
+          </RecordText>
+        )}
+      </RecordTexts>
     </ContentStack>
   );
 }
@@ -145,11 +146,10 @@ function PinnedReview({
           ]}
         />
       </TightStack>
-      {review.summary && <PinnedText label={auditT("summary")}>{review.summary}</PinnedText>}
-      {review.decisions.length > 0 && (
-        <ProseMeasure>
-          <TightStack>
-            <Text type="label" color="secondary">{auditT("decisions", { value: inlineCount(review.decisions.length) })}</Text>
+      <RecordTexts>
+        {review.summary && <RecordText label={auditT("summary")}><PinnedText>{review.summary}</PinnedText></RecordText>}
+        {review.decisions.length > 0 && (
+          <RecordText label={auditT("decisions", { value: inlineCount(review.decisions.length) })}>
             <Rows aria-label={auditT("pinnedDecisionsForTitle", { title: review.title })}>
               {review.decisions.map((decision, idx) => (
                 <ListItem
@@ -159,13 +159,10 @@ function PinnedReview({
                 />
               ))}
             </Rows>
-          </TightStack>
-        </ProseMeasure>
-      )}
-      {review.actions.length > 0 && (
-        <ProseMeasure>
-          <TightStack>
-            <Text type="label" color="secondary">{auditT("pinnedActions", { value: inlineCount(review.actions.length) })}</Text>
+          </RecordText>
+        )}
+        {review.actions.length > 0 && (
+          <RecordText label={auditT("pinnedActions", { value: inlineCount(review.actions.length) })}>
             <Rows aria-label={auditT("pinnedActionsForTitle", { title: review.title })}>
               {review.actions.map((action) => (
                 <ListItem
@@ -187,9 +184,9 @@ function PinnedReview({
                 />
               ))}
             </Rows>
-          </TightStack>
-        </ProseMeasure>
-      )}
+          </RecordText>
+        )}
+      </RecordTexts>
     </ContentStack>
   );
 }
@@ -221,13 +218,12 @@ function PinnedNonconformity({
           ]}
         />
       </TightStack>
-      {nc.description && <PinnedText label={auditT("description")}>{nc.description}</PinnedText>}
-      {nc.rootCause && <PinnedText label={auditT("rootCause")}>{nc.rootCause}</PinnedText>}
-      {nc.correctiveAction && <PinnedText label={auditT("correctiveAction")}>{nc.correctiveAction}</PinnedText>}
-      {nc.effectivenessReviews.length > 0 && (
-        <ProseMeasure>
-          <TightStack>
-            <Text type="label" color="secondary">{auditT("effectivenessReviews", { value: inlineCount(nc.effectivenessReviews.length) })}</Text>
+      <RecordTexts>
+        {nc.description && <RecordText label={auditT("description")}><PinnedText>{nc.description}</PinnedText></RecordText>}
+        {nc.rootCause && <RecordText label={auditT("rootCause")}><PinnedText>{nc.rootCause}</PinnedText></RecordText>}
+        {nc.correctiveAction && <RecordText label={auditT("correctiveAction")}><PinnedText>{nc.correctiveAction}</PinnedText></RecordText>}
+        {nc.effectivenessReviews.length > 0 && (
+          <RecordText label={auditT("effectivenessReviews", { value: inlineCount(nc.effectivenessReviews.length) })}>
             <Rows aria-label={auditT("pinnedEffectivenessReviewsForTitle", { title: nc.title })}>
               {nc.effectivenessReviews.map((review) => (
                 <ListItem
@@ -253,9 +249,9 @@ function PinnedNonconformity({
                 />
               ))}
             </Rows>
-          </TightStack>
-        </ProseMeasure>
-      )}
+          </RecordText>
+        )}
+      </RecordTexts>
     </ContentStack>
   );
 }
@@ -285,13 +281,14 @@ export default function PinnedGovernanceRecords({
 
   return (
     <Region
-      title={auditT("internalAuditsManagementReviewsAndCorrectiveActionsTotal", { total: inlineCount(total) })}
+      title={auditT("governanceRecordsHeading")}
+      isTitleHidden
       headingId="pinned-governance-heading"
       level={2}
     >
       <ContentStack>
         {internalAudits.length > 0 && (
-          <Region title={auditT("internalAuditsValue", { value: inlineCount(internalAudits.length) })} level={3}>
+          <Region title={auditT("internalAuditsHeading")} meta={inlineCount(internalAudits.length)} level={2}>
             <PinnedPages items={internalAudits} label={auditT("selectedInternalAudits")}>
               {(shown) => (
                 <DividerRows aria-label={auditT("selectedInternalAudits")}>
@@ -305,7 +302,7 @@ export default function PinnedGovernanceRecords({
         )}
 
         {managementReviews.length > 0 && (
-          <Region title={auditT("managementReviewsValue", { value: inlineCount(managementReviews.length) })} level={3}>
+          <Region title={auditT("managementReviewsHeading")} meta={inlineCount(managementReviews.length)} level={2}>
             <PinnedPages items={managementReviews} label={auditT("selectedManagementReviews")}>
               {(shown) => (
                 <DividerRows aria-label={auditT("selectedManagementReviews")}>
@@ -319,7 +316,7 @@ export default function PinnedGovernanceRecords({
         )}
 
         {nonconformities.length > 0 && (
-          <Region title={auditT("correctiveActionsValue", { value: inlineCount(nonconformities.length) })} level={3}>
+          <Region title={auditT("correctiveActionsHeading")} meta={inlineCount(nonconformities.length)} level={2}>
             <PinnedPages items={nonconformities} label={auditT("selectedCorrectiveActions")}>
               {(shown) => (
                 <DividerRows aria-label={auditT("selectedCorrectiveActions")}>

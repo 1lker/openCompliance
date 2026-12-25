@@ -201,7 +201,7 @@ async fn participant_acknowledges_only_self_only_in_force_and_cannot_read_audien
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         public,
-        json!({"workspaceName":"Example Studio","revision":1,"dueOn":round["round"]["dueOn"],"title":"Remote Work Security Policy","content":"Use encrypted company laptops on untrusted networks."})
+        json!({"workspaceName":"Example Studio","revision":1,"dueOn":round["round"]["dueOn"],"title":"Remote Work Security Policy","content":"Use encrypted company laptops on untrusted networks.","pictures":[]})
     );
     // A real token issued in another workspace cannot open this assignment.
     let foreign = Fixture::new().await;

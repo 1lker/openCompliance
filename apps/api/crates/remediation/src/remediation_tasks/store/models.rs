@@ -56,7 +56,7 @@ pub struct RemediationTask {
     /// Kept when the owner loses the operator role, cleared when the owner leaves the
     /// workspace; either way `unowned` says the task needs a new owner.
     #[sqlx(json)]
-    owner: Option<RemediationPerson>,
+    pub(super) owner: Option<RemediationPerson>,
     unowned: bool,
     /// Chosen when the task was opened; absent on GitHub scheduled-check tasks.
     severity: Option<Severity>,
@@ -103,6 +103,12 @@ pub struct RemediationTask {
     #[schema(required = true)]
     #[sqlx(json(nullable))]
     check_detail: Option<TaskCheck>,
+    /// What the external finding is about, read through the task by the member who owns it while the
+    /// task is open; absent for everyone else, in lists and on other sources.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(skip)]
+    pub(super) finding_detail: Option<TaskFinding>,
     /// Why the task was closed, for a task closed by decision.
     closure_note: Option<String>,
     /// The vendor, review and finding a vendor finding's task was opened from.
@@ -189,6 +195,22 @@ pub(crate) struct TaskObservation {
     label: String,
     detail: String,
     recorded_at: DateTime<Utc>,
+}
+
+/// The external finding a task names, as its assignee reads it on the task. It holds no report
+/// file and no reference to one: those stay on the finding.
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TaskFinding {
+    #[serde(skip)]
+    pub(super) id: String,
+    scope: String,
+    /// The summary of the newest report; absent before the first one.
+    #[schema(required = true)]
+    report_summary: Option<String>,
+    /// The day of the assessment the newest report describes; absent before the first one.
+    #[schema(required = true)]
+    assessed_on: Option<NaiveDate>,
 }
 
 /// The vendor review finding a task was opened from.
@@ -294,7 +316,7 @@ pub(crate) struct RemediationHandover {
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RemediationPerson {
-    id: String,
+    pub(super) id: String,
     display_name: String,
     active: bool,
 }

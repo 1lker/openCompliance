@@ -1,7 +1,7 @@
 //! Trust Center (IAN-15) and read-only subprocessor list (IAN-311).
 //!
 //! Operators with program management choose existing workspace evidence documents to publish
-//! publicly, withdraw them immediately, and toggle the read-only subprocessor list sourced live
+//! publicly, withdraw them immediately, choose policies to publish ([`policies`]), and toggle the read-only subprocessor list sourced live
 //! from the vendor register (`vendor_current`). Anonymous visitors read only currently published
 //! documents and, when enabled, only the public subprocessor fields named by IAN-311.
 
@@ -40,6 +40,7 @@ pub mod extras;
 pub mod mail;
 pub mod nda_pdf;
 pub mod pages;
+pub mod policies;
 pub mod privacy;
 pub mod proof_expiry;
 pub mod questionnaires;
@@ -512,6 +513,8 @@ pub struct PublicTrustCenter {
     #[schema(required = true)]
     updated_at: Option<DateTime<Utc>>,
     documents: Vec<PublicTrustCenterDocument>,
+    /// Published policies with a revision in force, by title.
+    policies: Vec<policies::PublicTrustCenterPolicy>,
     updates: Vec<updates::TrustCenterUpdate>,
     email_enabled: bool,
     privacy_requests_enabled: bool,
@@ -703,18 +706,13 @@ async fn is_visible(connection: &mut PgConnection, slug: &str) -> Result<bool, A
     }
 }
 
-/// An SQL expression for whether the Trust Center of `workspace` is public: what its settings say,
-/// or, while they were never saved, how the workspace started. A new workspace starts closed.
-/// `workspace` is an SQL expression for the workspace ID, a literal in the code (`'static`), never
-/// request input. Every public read and write asks this, so none stays open while the page is closed.
+/// [`trust_center_is_public_sql!`](open_compliance_core::trust_center_is_public_sql) for a
+/// `workspace` that is an SQL expression in the code (`'static`), never request input. Every public
+/// read and write asks this, so none stays open while the page is closed.
 pub(crate) fn is_public_sql(workspace: &'static str) -> String {
     format!(
-        "COALESCE(
-             (SELECT saved.public_visible FROM trust_center_settings saved
-              WHERE saved.workspace_id = {workspace}),
-             (SELECT unsaved.trust_center_open_by_default FROM workspaces unsaved
-              WHERE unsaved.id = {workspace}),
-             false)"
+        open_compliance_core::trust_center_is_public_sql!("{workspace}"),
+        workspace = workspace
     )
 }
 
@@ -1004,6 +1002,39 @@ pub(crate) fn listed_subprocessor_condition(workspace: &'static str) -> String {
         "v.workspace_id = {workspace}
            AND v.processing_role = 'subprocessor'
            AND v.status = 'in_use'"
+    )
+}
+
+/// The SQL value for when a workspace's public page last changed: its settings, a document published,
+/// edited or withdrawn, a policy published or replaced by a later revision, an update posted, and,
+/// while the page shows them, the subprocessors and the active frameworks. A vendor's revision counts only when it changes a name the page lists, or
+/// whether the page lists it: other work on the vendor register is not public. `workspace` is an SQL
+/// expression, as in [`listed_subprocessor_condition`]. The page and the sitemaps both state this
+/// time.
+pub(crate) fn last_changed_sql(workspace: &'static str) -> String {
+    format!(
+        "GREATEST(
+             (SELECT updated_at FROM trust_center_settings WHERE workspace_id = {workspace}),
+             (SELECT max(GREATEST(published_at, updated_at, withdrawn_at))
+              FROM trust_center_documents WHERE workspace_id = {workspace}),
+             (SELECT max(published_at) FROM trust_center_updates WHERE workspace_id = {workspace}),
+             {policies},
+             (SELECT max(a.recorded_at) FROM framework_pack_activations a
+              WHERE a.workspace_id = {workspace}
+                AND EXISTS (SELECT 1 FROM trust_center_settings shown
+                            WHERE shown.workspace_id = {workspace} AND shown.frameworks_enabled)),
+             (SELECT max(change.revised_at)
+              FROM (SELECT v.revised_at, listed.name,
+                           lag(listed.name) OVER (PARTITION BY v.vendor_id ORDER BY v.revision) AS before
+                    FROM vendor_revisions v
+                    CROSS JOIN LATERAL (SELECT CASE WHEN {condition} THEN v.name END AS name) listed
+                    WHERE v.workspace_id = {workspace}) change
+              WHERE change.name IS DISTINCT FROM change.before
+                AND EXISTS (SELECT 1 FROM trust_center_settings shown
+                            WHERE shown.workspace_id = {workspace} AND shown.subprocessors_enabled))
+         )",
+        condition = listed_subprocessor_condition(workspace),
+        policies = policies::last_changed_sql(workspace),
     )
 }
 
@@ -2351,7 +2382,8 @@ pub(crate) struct PublicPage {
     share_image_path: Option<String>,
 }
 
-/// Whether a Trust Center has public content: a published update, a document not withdrawn
+/// Whether a Trust Center has public content: a published update, a document not withdrawn, a
+/// policy visitors see ([`policies::PUBLIC_POLICY`])
 /// or a subprocessor list that is switched on and has a vendor to show
 /// ([`listed_subprocessor_condition`]). Saved settings alone are not content, and neither is an
 /// empty list, which the page does not show. The page asks crawlers to index itself, and the
@@ -2403,12 +2435,11 @@ async fn load_public(
         brand_accent: Option<BrandAccent>,
         design: PageDesign,
         favicon: Option<Vec<u8>>,
-        updated_at: DateTime<Utc>,
     }
     let settings_row: Option<PublicSettings> = sqlx::query_as(
         "SELECT title, summary, subprocessors_enabled, frameworks_enabled, public_visible, indexing_enabled,
                 questionnaire_uploads_enabled, hidden_sections, nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
-                brand_accent, design, favicon, updated_at
+                brand_accent, design, favicon
          FROM trust_center_settings
          WHERE workspace_id = $1",
     )
@@ -2460,7 +2491,6 @@ async fn load_public(
         brand_accent,
         design,
         favicon_url,
-        settings_updated_at,
     ) = match settings_row {
         Some(row) => (
             row.title,
@@ -2475,7 +2505,6 @@ async fn load_public(
             row.favicon
                 .map(|bytes| branding::favicon_path(&slug, &bytes))
                 .or(logo_favicon_url),
-            Some(row.updated_at),
         ),
         None => (
             DEFAULT_TITLE.to_owned(),
@@ -2488,7 +2517,6 @@ async fn load_public(
             None,
             PageDesign::default(),
             logo_favicon_url,
-            None,
         ),
     };
 
@@ -2507,12 +2535,16 @@ async fn load_public(
     .await
     .map_err(errors::database_unavailable)?;
 
-    let latest_doc_published_at = stored_docs.iter().map(|doc| doc.published_at).max();
     let updates = updates::recent(&mut tx, &slug, None, 10).await?;
     let privacy_requests_enabled = privacy::available(&mut tx, &slug).await?;
-    let updated_at = settings_updated_at
-        .max(latest_doc_published_at)
-        .max(updates.first().map(|post| post.published_at));
+    let updated_at: Option<DateTime<Utc>> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {}",
+        last_changed_sql("$1")
+    )))
+    .bind(&slug)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
 
     let documents: Vec<PublicTrustCenterDocument> = stored_docs
         .into_iter()
@@ -2533,6 +2565,7 @@ async fn load_public(
         })
         .collect();
 
+    let policies = policies::load_public(&mut tx, &slug).await?;
     let subprocessors = if subprocessors_enabled {
         load_subprocessors(&mut tx, &slug).await?
     } else {
@@ -2562,7 +2595,7 @@ async fn load_public(
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     let has_content = has_public_content(
-        !documents.is_empty() || !updates.is_empty(),
+        !documents.is_empty() || !policies.is_empty() || !updates.is_empty(),
         !subprocessors.is_empty(),
     );
     Ok(Some(PublicPage {
@@ -2577,6 +2610,7 @@ async fn load_public(
             privacy_requests_enabled,
             questionnaire_uploads_enabled,
             documents,
+            policies,
             subprocessors_enabled,
             subprocessors,
             frameworks,
@@ -2875,7 +2909,7 @@ pub struct PublishedTrustEntry {
     get, path = "/api/public/trust-center/{slug}/entries", operation_id = "listPublishedTrustEntries",
     params(("slug" = String, Path, description = "Public Trust Center slug")),
     responses(
-        (status = 200, description = "Published document titles and summaries", body = [PublishedTrustEntry]),
+        (status = 200, description = "Titles and summaries of published documents, then of published policies", body = [PublishedTrustEntry]),
         (status = 404, description = "Page unavailable", body = ApiError)
     )
 )]
@@ -2896,6 +2930,15 @@ pub async fn public_entries(
             title: doc.title,
             summary: doc.summary,
         })
+        .chain(
+            page.payload
+                .policies
+                .into_iter()
+                .map(|policy| PublishedTrustEntry {
+                    title: policy.title,
+                    summary: policy.summary,
+                }),
+        )
         .collect();
     // Anonymous cross-origin reads only. No credentialed CORS or member fields.
     Ok(([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], Json(entries)).into_response())

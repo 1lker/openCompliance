@@ -1818,7 +1818,7 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let lines: Vec<&str> = stored.lines().collect();
     assert!(
         lines[0].ends_with(
-            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review,earlier_decisions"
+            ",signer_took_part,decided_by_signer,uninvolved_managers_who_lost_the_role_during_the_review,earlier_decisions,account_list_source,account_list_source_note"
         ),
         "{stored}"
     );
@@ -1831,6 +1831,8 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         let (_, last) = line
             .rsplit_once(&format!(",yes,{decided_by_signer},Lena Brandt ({day}),"))
             .unwrap();
+        // The file says that a person supplied the list, and which export it came from.
+        let (last, _) = last.split_once(",pasted list,").unwrap();
         assert!(
             last.starts_with(earlier) && last.is_empty() == earlier.is_empty(),
             "{line}"
@@ -2322,11 +2324,13 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         .await
         .unwrap();
     let busy = Fixture {
-        app: router(&pool).layer(axum::Extension(crate::vercel::Config::fixture(
-            &fixture.workspace,
-            "team_a",
-            ORIGIN.parse().unwrap(),
-            "unused".into(),
+        app: router(&pool).layer(axum::Extension(crate::vercel::Connector::of(
+            crate::vercel::Config::fixture(
+                &fixture.workspace,
+                "team_a",
+                ORIGIN.parse().unwrap(),
+                "unused".into(),
+            ),
         ))),
         ..fixture.clone()
     };

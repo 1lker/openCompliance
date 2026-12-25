@@ -30,7 +30,9 @@ import {
   InlineRow,
   Page,
   PageFailure,
-  DividerRows,
+  RecordText,
+  RecordTexts,
+  Timeline,
   Rows,
   TightStack,
   useTabPanelIds,
@@ -64,15 +66,6 @@ const TABS: readonly NonconformityRecordTab[] = ["details", "effectiveness", "hi
 
 function resolveTab(raw: string | null): NonconformityRecordTab {
   return TABS.includes(raw as NonconformityRecordTab) ? (raw as NonconformityRecordTab) : "details";
-}
-
-function ProseBlock({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <TightStack>
-      <Text type="label" color="secondary">{label}</Text>
-      {children}
-    </TightStack>
-  );
 }
 
 function NonconformityHistory({
@@ -135,7 +128,7 @@ function NonconformityHistory({
             <RegionSkeleton label={t("loadingRevisionHistory")} rows={2} />
           ) : revisions.revisions.length > 0 || (revisions.loaded && page === 1) ? (
             <>
-              <DividerRows kind="log" aria-label={t("correctiveActionRevisions")}>
+              <Timeline aria-label={t("correctiveActionRevisions")}>
                 {(() => {
                   const displayed = revisions.revisions.length > 0 ? revisions.revisions : [nc];
                   const byRev = new Map<number, Nonconformity>();
@@ -150,7 +143,7 @@ function NonconformityHistory({
                     />
                   ));
                 })()}
-              </DividerRows>
+              </Timeline>
               {revisions.totalPages > 1 && (
                 <Pager
                   label={t("correctiveActionRevisionPages")}
@@ -408,6 +401,7 @@ export default function NonconformityRecord({
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
       facts={facts}
       plainFacts
+      leadFacts={[t("owner"), t("severity")]}
       overlays={overlays}
     >
       {tab === "details" && (
@@ -425,31 +419,31 @@ export default function NonconformityRecord({
             <LatestEffectivenessReview reviews={detail.effectivenessReviews} canOpenDocuments={canReadProgramRecords} />
 
             <OutcomeSection id={ACTION_DETAILS_ID} title={t("correctiveActionDetails")}>
-              <ContentStack>
-                <ProseBlock label={t("description")}>
+              <RecordTexts>
+                <RecordText label={t("description")}>
                   <WrittenText as="p">{nc.description}</WrittenText>
-                </ProseBlock>
-                <ProseBlock label={t("immediateCorrection")}>
+                </RecordText>
+                <RecordText label={t("immediateCorrection")}>
                   {nc.correction
                     ? <WrittenText as="p">{nc.correction}</WrittenText>
                     : <Text color="secondary">{t("notRecordedYet")}</Text>}
-                </ProseBlock>
-                <ProseBlock label={t("rootCause")}>
+                </RecordText>
+                <RecordText label={t("rootCause")}>
                   {nc.rootCause
                     ? <WrittenText as="p">{nc.rootCause}</WrittenText>
                     : <Text color="secondary">{t("notRecordedYet")}</Text>}
-                </ProseBlock>
-                <ProseBlock label={t("correctiveAction")}>
+                </RecordText>
+                <RecordText label={t("correctiveAction")}>
                   {nc.correctiveAction
                     ? <WrittenText as="p">{nc.correctiveAction}</WrittenText>
                     : <Text color="secondary">{t("notRecordedYet")}</Text>}
-                </ProseBlock>
+                </RecordText>
                 {nc.dueReason && (
-                  <ProseBlock label={t("dueDateNote")}>
+                  <RecordText label={t("dueDateNote")}>
                     <WrittenText as="p">{nc.dueReason}</WrittenText>
-                  </ProseBlock>
+                  </RecordText>
                 )}
-              </ContentStack>
+              </RecordTexts>
             </OutcomeSection>
 
             {(nc.controlId || detail.internalAuditSource || detail.engagementSource || detail.checkSource || detail.managementReviewSource) && (

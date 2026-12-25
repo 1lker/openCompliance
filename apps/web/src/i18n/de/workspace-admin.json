@@ -244,6 +244,13 @@
     "settings": "Benachrichtigungseinstellungen"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} Eintrag ist ungeklärt.",
+    "openUnresolved_other": "{{number}} Einträge sind ungeklärt.",
+    "openMigrated_one": "{{number}} Datensatz wurde migriert.",
+    "openMigrated_other": "{{number}} Datensätze wurden migriert.",
+    "openNone": "Nichts ist ungeklärt geblieben.",
+    "openNoRecords": "Kein Datensatz wurde migriert.",
+    "barMigrated": "Migriert",
     "upload": "Export hochladen",
     "previewFindings": "Vorschau der Feststellungen",
     "report": "Importbericht",
@@ -1544,6 +1551,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Wer eine Aufgabe zur Behebung einer externen Feststellung übernimmt, liest darin, bis sie geschlossen wird, Geltungsbereich, Schweregrad und die Zusammenfassung des neuesten Berichts.",
     "task": {
       "repeat": {
         "none": "Keine Wiederholung",
@@ -1555,6 +1563,7 @@
       "title": "Aufgabe",
       "notRelevant": "Als nicht relevant markieren",
       "unavailable": "Diese Aufgabe ist nicht mehr verfügbar.",
+      "unavailableReason": "Sie wurde entfernt oder jemand anderem zugewiesen.",
       "new": "Neue Aufgabe",
       "repeatLabel": "Wiederholen",
       "completedNext": "Aufgabe abgeschlossen. Die nächste finden Sie unter „Meine Aufgaben“.",
@@ -1716,7 +1725,6 @@
       "devices": "Ihre Geräte",
       "unnamed": "Unbenanntes Gerät",
       "encrypted": "Verschlüsselt",
-      "notEncrypted": "Nicht verschlüsselt",
       "notReported": "Nicht gemeldet",
       "completed": "{{done}} von {{total}}",
       "incomplete": "{{source}} · Letzte Synchronisierung unvollständig"
@@ -1743,7 +1751,7 @@
       "risk_acceptance_decision": "Risikoakzeptanz",
       "risk_acceptance_review": "Überprüfung der Risikoakzeptanz",
       "risk_review": "Risikoüberprüfung",
-      "risk_owner_acceptance": "Akzeptanz des Restrisikos",
+      "risk_owner_acceptance": "Abzeichnung des Restrisikos",
       "management_review": "Managementbewertung",
       "internal_audit": "Internes Audit",
       "corrective_action": "Korrekturmaßnahme",
@@ -2162,7 +2170,9 @@
       "paused": "Diese Serverkopie sendet während der Pause keine E-Mails. Kopieren Sie stattdessen den Link.",
       "expired": "Dieser Link funktioniert nicht mehr. Erstellen Sie im Mitgliedsmenü einen neuen.",
       "refused": "Der Mailserver hat die E-Mail nicht angenommen. Versuchen Sie es erneut oder kopieren Sie den Link.",
-      "failed": "E-Mail konnte nicht gesendet werden. Versuchen Sie es erneut oder kopieren Sie den Link."
+      "refusedInBulk": "Der Mailserver hat die E-Mail nicht angenommen. Kopieren Sie den Link und senden Sie ihn selbst.",
+      "failed": "E-Mail konnte nicht gesendet werden. Versuchen Sie es erneut oder kopieren Sie den Link.",
+      "failedInBulk": "E-Mail konnte nicht gesendet werden. Kopieren Sie den Link und senden Sie ihn selbst."
     },
     "description": {
       "operator": "Eine Person aus Ihrem Team. Im nächsten Schritt legen Sie die Berechtigungen fest.",
@@ -3187,7 +3197,7 @@
     "failed": "Die Änderung konnte nicht gespeichert werden. Erneut versuchen.",
     "loading": "Lädt, welche Tests zählen",
     "unavailable": "Nicht verfügbar",
-    "part": "Welche Tests zählen",
+    "part": "welche Tests zählen",
     "loadError": "Konnte nicht laden, welche Tests zählen",
     "refreshError": "Konnte nicht aktualisieren, welche Tests zählen"
   },

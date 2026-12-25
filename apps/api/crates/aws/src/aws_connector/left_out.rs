@@ -7,19 +7,51 @@
 //! database). `asset_inventory::LEAVES_TESTS` names the kinds of resource that can be left out.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     sync::{Mutex, PoisonError},
 };
 
 use sqlx::{FromRow, PgConnection};
 
 use super::collect::Evaluation;
-use crate::{asset_inventory, connector_contract::RuleIdentity};
+use crate::{
+    asset_inventory,
+    connector_contract::{Collection, RuleIdentity, store::LeftOutAsset},
+};
 
 /// The names of left-out resources the evidence of one test spells out; it counts the rest.
 const NAMED_RESOURCES: usize = 20;
 /// The kind of resource whose names are unique across Regions.
 const BUCKETS: &str = "S3";
+/// The service of the servers that tests also meet in what another service says about them, by an
+/// ID no other server has.
+pub(crate) const SERVERS: &str = "EC2";
+pub(crate) const KUBERNETES: &str = "EKS";
+const FUNCTIONS: &str = "Lambda";
+
+/// The Lambda function or Kubernetes cluster an ARN is about, as its service, Region, account and
+/// name. A function's ARN may end in a version, and a node group is part of its cluster.
+fn named_in(arn: &str) -> Option<(&'static str, &str, &str, &str)> {
+    let mut parts = arn.splitn(6, ':').skip(2);
+    let (service, region, account, resource) =
+        (parts.next()?, parts.next()?, parts.next()?, parts.next()?);
+    let (service, name) = match service {
+        "lambda" => (
+            FUNCTIONS,
+            resource.strip_prefix("function:")?.split(':').next()?,
+        ),
+        "eks" => (
+            KUBERNETES,
+            resource
+                .strip_prefix("cluster/")
+                .or_else(|| resource.strip_prefix("nodegroup/"))?
+                .split('/')
+                .next()?,
+        ),
+        _ => return None,
+    };
+    Some((service, region, account, name))
+}
 
 /// One resource left out, as the inventory knows it.
 #[derive(Clone, Debug, FromRow)]
@@ -37,7 +69,46 @@ pub(crate) struct Resource {
     pub(crate) name: String,
 }
 
+/// What the records of failed runs call a resource of each service, before its Region and ID.
+const FAILING_KINDS: [(&str, &[&str]); 7] = [
+    (SERVERS, &["ec2-instance", "managed-server"]),
+    (KUBERNETES, &["EKS"]),
+    (FUNCTIONS, &["lambda-function", "function"]),
+    ("EFS", &["efs-file-system"]),
+    ("ElastiCache", &["elasticache-replication-group"]),
+    ("OpenSearch", &["opensearch-domain"]),
+    ("Redshift", &["redshift-cluster"]),
+];
+
 impl Resource {
+    /// Whether `failed`, as the record of a failed run names it, is this resource.
+    fn failed_as(&self, failed: &str) -> bool {
+        let Some((kind, rest)) = failed.split_once('/') else {
+            return false;
+        };
+        if kind == "s3-bucket" {
+            return self.is(BUCKETS, "", rest);
+        }
+        let Some((region, id)) = rest.split_once('/') else {
+            return false;
+        };
+        if let Some((service, region, account, name)) = named_in(id) {
+            return self.account == account && self.is(service, region, name);
+        }
+        if kind == "rds" {
+            let label = match self.service.as_str() {
+                "RDS" => "DB instance",
+                "RDS cluster" => "DB cluster",
+                _ => return false,
+            };
+            return self.region.eq_ignore_ascii_case(region)
+                && id.starts_with(&format!("{label} {} (", self.id));
+        }
+        FAILING_KINDS
+            .iter()
+            .any(|(service, kinds)| kinds.contains(&kind) && self.is(service, region, id))
+    }
+
     fn is(&self, service: &str, region: &str, id: &str) -> bool {
         self.service == service
             && self.id == id
@@ -45,18 +116,34 @@ impl Resource {
     }
 }
 
+/// What a test left out along with a resource.
+#[derive(Debug, Default)]
+struct Met {
+    /// What it would fail on.
+    parts: BTreeSet<String>,
+    /// Everything a failure of the test names that isn't the resource itself, such as its volumes.
+    belongings: BTreeSet<String>,
+}
+
 /// The resources left out in one account, and which test met which of them during a run.
 #[derive(Debug, Default)]
 pub(crate) struct LeftOut {
     resources: Vec<Resource>,
-    /// Rule IDs with the position of the resource in `resources`.
-    met: Mutex<BTreeSet<(&'static str, usize)>>,
+    /// Rule IDs with the position of the resource in `resources`, and what else the test left out
+    /// with it.
+    met: Mutex<BTreeMap<(&'static str, usize), Met>>,
+    /// Rule IDs of the tests that judged no single resource.
+    alone: Mutex<BTreeSet<&'static str>>,
+    /// The positions of the servers EC2 lists as running: a test judges the services only these need.
+    running: Mutex<BTreeSet<usize>>,
 }
 
 /// A run in which nothing is left out.
 pub(crate) static NOTHING: LeftOut = LeftOut {
     resources: Vec::new(),
-    met: Mutex::new(BTreeSet::new()),
+    met: Mutex::new(BTreeMap::new()),
+    alone: Mutex::new(BTreeSet::new()),
+    running: Mutex::new(BTreeSet::new()),
 };
 
 impl LeftOut {
@@ -64,6 +151,8 @@ impl LeftOut {
         Self {
             resources,
             met: Mutex::default(),
+            alone: Mutex::default(),
+            running: Mutex::default(),
         }
     }
 
@@ -76,21 +165,193 @@ impl LeftOut {
         listed: Vec<T>,
         id: impl Fn(&T) -> &str,
     ) -> Vec<T> {
+        self.keep_each(|_| rules, (service, region), listed, id)
+    }
+
+    /// Like [`Self::keep`], where the tests that judge an item depend on it. An item whose `id` is
+    /// empty is about nothing that can be left out, and stays.
+    pub(crate) fn keep_each<'a, T>(
+        &self,
+        rules: impl Fn(&T) -> &'a [RuleIdentity],
+        (service, region): (&str, &str),
+        listed: Vec<T>,
+        id: impl Fn(&T) -> &str,
+    ) -> Vec<T> {
         if self.resources.is_empty() {
             return listed;
         }
+        listed
+            .into_iter()
+            .filter(|item| !self.meet(rules(item), (service, region), id(item), None))
+            .collect()
+    }
+
+    /// Whether a resource is left out. If so, notes it for every one of `rules`, with `part`: what
+    /// these tests leave out along with it and would otherwise fail on.
+    pub(crate) fn meet(
+        &self,
+        rules: &[RuleIdentity],
+        (service, region): (&str, &str),
+        id: &str,
+        part: Option<String>,
+    ) -> bool {
+        let Some(position) = self
+            .resources
+            .iter()
+            .position(|resource| resource.is(service, region, id))
+        else {
+            return false;
+        };
+        let mut met = self.met.lock().unwrap_or_else(PoisonError::into_inner);
+        for rule in rules {
+            met.entry((rule.id, position))
+                .or_default()
+                .parts
+                .extend(part.clone());
+        }
+        true
+    }
+
+    /// Notes what a test that left out a resource would call something of it, were it to fail on that.
+    pub(crate) fn belongs(
+        &self,
+        rules: &[RuleIdentity],
+        (service, region): (&str, &str),
+        id: &str,
+        name: &str,
+    ) {
+        let position = self.resources.iter().position(|resource| {
+            resource.is(service, region, id)
+                || named_in(id).is_some_and(|(service, region, account, name)| {
+                    resource.account == account && resource.is(service, region, name)
+                })
+        });
+        let Some(position) = position else { return };
+        let mut met = self.met.lock().unwrap_or_else(PoisonError::into_inner);
+        for rule in rules {
+            met.entry((rule.id, position))
+                .or_default()
+                .belongings
+                .insert(name.to_owned());
+        }
+    }
+
+    /// Like [`Self::belongs`], for a service that calls a resource by the last part of its ARN. For a
+    /// function that part may be a version, which other functions have too: then nothing is noted.
+    pub(crate) fn belongs_by_name(&self, rule: RuleIdentity, arn: &str, id: &str, name: &str) {
+        if let Some((service, region, _, resource)) = named_in(arn)
+            && (service != FUNCTIONS || resource == id)
+        {
+            self.belongs(&[rule], (service, region), arn, name);
+        }
+    }
+
+    /// Whether anything is left out.
+    pub(crate) fn any(&self) -> bool {
+        !self.resources.is_empty()
+    }
+
+    /// The items of another service's answer that `rule` judges: those not about a Lambda function
+    /// or Kubernetes cluster left out. The answer may cover other accounts and Regions, where a
+    /// resource of the same name is another one, so an item needs the full ARN to be left out.
+    pub(crate) fn keep_mentions<T>(
+        &self,
+        rule: RuleIdentity,
+        listed: Vec<T>,
+        arn: impl Fn(&T) -> Option<&str>,
+    ) -> Vec<T> {
         let mut met = self.met.lock().unwrap_or_else(PoisonError::into_inner);
         listed
             .into_iter()
             .filter(|item| {
-                let found = self
-                    .resources
-                    .iter()
-                    .position(|resource| resource.is(service, region, id(item)));
+                let found =
+                    arn(item)
+                        .and_then(named_in)
+                        .and_then(|(service, region, account, name)| {
+                            self.resources.iter().position(|resource| {
+                                resource.account == account && resource.is(service, region, name)
+                            })
+                        });
                 if let Some(position) = found {
-                    met.extend(rules.iter().map(|rule| (rule.id, position)));
+                    met.entry((rule.id, position)).or_default();
                 }
                 found.is_none()
+            })
+            .collect()
+    }
+
+    /// Whether the test `rule` left something out and `judged`, the number of single resources it
+    /// judged in the whole run, is none: then it has nothing to pass on, and what it fails on is a
+    /// service. Its record keeps that. `judged` counts every resource a failure can name, but not
+    /// a part of a service, such as a detector or an association.
+    pub(crate) fn nothing_left(&self, rule: RuleIdentity, judged: usize) -> bool {
+        let alone = judged == 0 && !self.of(rule.id).is_empty();
+        if alone {
+            self.alone
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(rule.id);
+        }
+        alone
+    }
+
+    /// Notes that a left-out server is running.
+    pub(crate) fn runs(&self, region: &str, id: &str) {
+        self.running
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend(
+                self.resources
+                    .iter()
+                    .position(|resource| resource.is(SERVERS, region, id)),
+            );
+    }
+
+    /// Every resource the run leaves out wherever it meets it, with what of `failed` it is.
+    pub(crate) fn held(&self, failed: &[String]) -> Vec<LeftOutAsset> {
+        self.resources
+            .iter()
+            .map(|resource| LeftOutAsset {
+                asset_id: resource.asset_id,
+                event_id: resource.event_id,
+                parts: Vec::new(),
+                alone: false,
+                failed: failed
+                    .iter()
+                    .filter(|name| resource.failed_as(name))
+                    .cloned()
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// What the test `rule` left out in this run, as its record keeps it, with what of `failed`, the
+    /// names earlier runs of the test failed on, each resource is or has.
+    pub(crate) fn recorded(&self, rule: &str, failed: &[String]) -> Vec<LeftOutAsset> {
+        let alone = self
+            .alone
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(rule);
+        let running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        self.met
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|((met, _), _)| *met == rule)
+            .map(|((_, position), met)| LeftOutAsset {
+                asset_id: self.resources[*position].asset_id,
+                event_id: self.resources[*position].event_id,
+                parts: met.parts.iter().cloned().collect(),
+                failed: failed
+                    .iter()
+                    .filter(|name| {
+                        self.resources[*position].failed_as(name) || met.belongings.contains(*name)
+                    })
+                    .cloned()
+                    .collect(),
+                alone: alone
+                    && (self.resources[*position].service != SERVERS || running.contains(position)),
             })
             .collect()
     }
@@ -107,7 +368,7 @@ impl LeftOut {
         self.met
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .iter()
+            .keys()
             .filter(|(met, _)| *met == rule)
             .map(|(_, position)| &self.resources[*position])
             .collect()
@@ -166,6 +427,27 @@ pub(crate) async fn read(
     )
     .bind(workspace)
     .bind(asset_inventory::LEAVES_TESTS.as_slice())
+    .fetch_all(connection)
+    .await
+}
+
+/// Everything earlier runs of the test of `collection` failed on, as their records name it.
+pub(crate) async fn failed_before(
+    connection: &mut PgConnection,
+    workspace: &str,
+    collection: &Collection,
+) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT DISTINCT unnest(connector_check_failing_resources(failure.record))
+         FROM connector_check_records failure
+         JOIN checks ON (checks.workspace_id, checks.id) = (failure.workspace_id, failure.check_id)
+         WHERE (failure.workspace_id, failure.provider, failure.rule_id, failure.target_id)
+               = ($1, 'aws', $2, $3)
+           AND checks.status = 'failed'",
+    )
+    .bind(workspace)
+    .bind(collection.rule.id)
+    .bind(&collection.target.id)
     .fetch_all(connection)
     .await
 }

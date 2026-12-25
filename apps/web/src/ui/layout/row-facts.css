@@ -109,23 +109,54 @@
  * The column names stand once, over the first open group's heading, so that group looks like the others. They belong to
  * that group's table, so they are drawn above the heading, in room the group leaves for them.
  */
-.oc-row-section:has(.oc-marked-title):has(thead .oc-register-sort) {
+.oc-row-section:has(thead .oc-register-sort) {
   --oc-column-names-size: 2.5625rem;
   --oc-group-heading-size: calc(var(--oc-text-row-size) * 1.4667 + 2 * var(--spacing-2) + var(--spacing-1));
 
   padding-block-start: var(--oc-column-names-size);
 }
 
-.oc-row-section:has(.oc-marked-title):has(thead .oc-register-sort) > button + * {
+/* A group with a create button: its section has no box of its own, so the wrapper leaves the room. */
+.oc-group-with-add:has(thead .oc-register-sort) {
+  padding-block-start: 2.5625rem;
+}
+
+.oc-row-section:has(thead .oc-register-sort) > button + * {
   margin-block-start: calc(-1 * var(--oc-column-names-size));
 }
 
-.oc-row-section:has(.oc-marked-title) .astryx-table-scroll-wrapper:has(thead .oc-register-sort) {
+.oc-row-section .astryx-table-scroll-wrapper:has(thead .oc-register-sort) {
   overflow: visible;
 }
 
-.oc-row-section:has(.oc-marked-title) thead:has(.oc-register-sort) {
+.oc-row-section thead:has(.oc-register-sort) {
   transform: translateY(calc(-1 * var(--oc-group-heading-size)));
+}
+
+.oc-group-with-add .oc-row-section thead:has(.oc-register-sort) {
+  transform: translateY(calc(-1 * max(var(--oc-group-heading-size), var(--size-element-md) + var(--spacing-1))));
+}
+
+/*
+ * Two-line rows on a tablet: "Select all" and the sort buttons share the line above the first group. The row leaves the
+ * flow, and the sort buttons, which stand over no column here, start after its label. Only while the first group is
+ * open: folded, the sort buttons stand further down, over the first open group, and "Select all" keeps its own line.
+ */
+@media (40rem <= width < 64rem) {
+  .oc-select-all-row:first-child:has(+ * > :first-child thead .oc-register-sort):not(:has(+ * [data-oc-row-columns])) {
+    position: absolute;
+    z-index: 1;
+    block-size: 2.5625rem;
+    padding-block: 0;
+  }
+
+  .oc-select-all-row:first-child + :not(:has([data-oc-row-columns])) > :first-child thead:has(.oc-register-sort) {
+    translate: 7.5rem 0;
+  }
+
+  .oc-select-all-row:first-child:dir(rtl) + :not(:has([data-oc-row-columns])) > :first-child thead:has(.oc-register-sort) {
+    translate: -7.5rem 0;
+  }
 }
 
 /* What shows the rest of a group starts where its names do. */

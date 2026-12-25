@@ -244,6 +244,15 @@
     "settings": "impostazioni delle notifiche"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} elemento è irrisolto.",
+    "openUnresolved_many": "{{number}} elementi sono irrisolti.",
+    "openUnresolved_other": "{{number}} elementi sono irrisolti.",
+    "openMigrated_one": "{{number}} record è stato migrato.",
+    "openMigrated_many": "{{number}} record sono stati migrati.",
+    "openMigrated_other": "{{number}} record sono stati migrati.",
+    "openNone": "Non resta nulla di irrisolto.",
+    "openNoRecords": "Nessun record è stato migrato.",
+    "barMigrated": "Migrati",
     "upload": "Carica esportazione",
     "previewFindings": "Anteprima dei rilievi",
     "report": "Rapporto di importazione",
@@ -1565,6 +1574,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Il responsabile di un’attività di intervento correttivo per un rilievo esterno ne legge nell’attività l’ambito, la gravità e la sintesi dell’ultimo rapporto fino alla chiusura.",
     "task": {
       "repeat": {
         "none": "Non si ripete",
@@ -1576,6 +1586,7 @@
       "title": "Attività",
       "notRelevant": "Segna come non pertinente",
       "unavailable": "Questa attività non è più disponibile.",
+      "unavailableReason": "È stata rimossa o assegnata a un’altra persona.",
       "new": "Nuova attività",
       "repeatLabel": "Ripeti",
       "completedNext": "Attività completata. La successiva è in «Il mio lavoro».",
@@ -1748,7 +1759,6 @@
       "devices": "Dispositivi personali",
       "unnamed": "Dispositivo senza nome",
       "encrypted": "Cifrato",
-      "notEncrypted": "Non cifrato",
       "notReported": "Non segnalato",
       "completed": "{{done}} di {{total}}",
       "incomplete": "{{source}} · Ultima sincronizzazione incompleta"
@@ -1775,7 +1785,7 @@
       "risk_acceptance_decision": "Accettazione del rischio",
       "risk_acceptance_review": "Riesame dell’accettazione del rischio",
       "risk_review": "Riesame del rischio",
-      "risk_owner_acceptance": "Accettazione del rischio residuo",
+      "risk_owner_acceptance": "Convalida del responsabile del rischio",
       "management_review": "Riesame di direzione",
       "internal_audit": "Audit interno",
       "corrective_action": "Azione correttiva",
@@ -2203,7 +2213,9 @@
       "paused": "Questa copia del server non invia email durante la pausa. Copiare il link.",
       "expired": "Link non più valido. Generarne uno nuovo dal menu del membro.",
       "refused": "Il server di posta ha rifiutato l’email. Riprovare o copiare il link.",
-      "failed": "Impossibile inviare l’email. Riprovare o copiare il link."
+      "refusedInBulk": "Il server di posta ha rifiutato l’email. Copiare il link e inviarlo personalmente.",
+      "failed": "Impossibile inviare l’email. Riprovare o copiare il link.",
+      "failedInBulk": "Impossibile inviare l’email. Copiare il link e inviarlo personalmente."
     },
     "description": {
       "operator": "Una persona del team. Nel passaggio successivo si scelgono le sue autorizzazioni.",
@@ -3270,7 +3282,7 @@
     "failed": "Impossibile salvare la modifica. Riprova.",
     "loading": "Caricamento dei test che contano",
     "unavailable": "Non disponibile",
-    "part": "Quali test contano",
+    "part": "quali test contano",
     "loadError": "Impossibile caricare quali test contano",
     "refreshError": "Impossibile aggiornare quali test contano"
   },

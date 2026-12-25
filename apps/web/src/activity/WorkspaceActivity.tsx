@@ -2,12 +2,11 @@ import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -23,19 +22,21 @@ import {
   ContentStack,
   CursorPagination,
   FilterBar,
+  InlineFacts,
   NarrowFilters,
   Page,
   PageFailure,
   Region,
-  RegisterTable,
+  Timeline,
+  TimelineEntry,
 } from "../ui/layout";
 import { Person, type PersonRecord } from "../ui/Person";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ActivityEventPeek } from "./ActivityEventPeek";
 import { ActivityExportDialog } from "./ActivityExportDialog";
-import { ActivityLine } from "../ui/layout/ActivityLine";
 import { TextLink } from "../ui/layout/TextLink";
+import { eventSign } from "./eventSign";
 import type { InlinePersonRenderer } from "./ActivityRecordCell";
 import { ActivityRecordFilter, useActivityRecordFilter } from "./ActivityRecordFilter";
 import {
@@ -517,67 +518,53 @@ export default function WorkspaceActivity({
     commitFilters({ ...parsed, peekId: eventId }, { replace, settled: true });
   };
 
-  const columns: TableColumn<ActivityEvent>[] = [
-    {
-      key: "event",
-      header: t("activity"),
-      width: proportional(1, { minWidth: 0 }),
-      renderCell: (event) => {
-        const source = eventActor(event);
-        const actor = typeof source === "string" && source === access.memberId && access.displayName
-          ? { id: source, displayName: access.displayName }
-          : source;
-        const affected = affectedPerson(event);
-        const action = actionLabel(event);
-        const records = namedTargets(event);
-        const changed = narrow ? undefined : responsibilitySummary(event) ?? linkedEvidenceText(event) ?? changedValue(event)?.value;
-        return (
-          <ActivityLine
-            actor={isSystemActor(actor)
-              ? <Text type="supporting" color="secondary">{t("system")}</Text>
-              : typeof actor === "string"
-                ? people(actor)
-                : <Person person={actor} inline size="supporting" nameContent={actor.id === access.memberId ? t("you") : undefined} />}
-            time={<DateText value={event.recordedAt} relative showsRecordedValue />}
+  const entry = (event: ActivityEvent) => {
+    const source = eventActor(event);
+    const actor = typeof source === "string" && source === access.memberId && access.displayName
+      ? { id: source, displayName: access.displayName }
+      : source;
+    const affected = affectedPerson(event);
+    const changed = responsibilitySummary(event) ?? linkedEvidenceText(event) ?? changedValue(event)?.value;
+    const about = [
+      // The entry names whom it was done to beside the record; on phones the peek says whether they left.
+      affected !== undefined && (typeof affected === "string"
+        ? people(affected)
+        : <Person key="affected" person={narrow ? { id: affected.id, displayName: affected.displayName } : affected} inline size="supporting" nameContent={affected.id === access.memberId ? t("you") : undefined} />),
+      ...namedTargets(event).map(({ label, link, value }) => link && (
+        <TextLink key={`${label}-${link.href}`} href={link.href} type="supporting" color="secondary" aria-label={`${label}: ${value}`}>
+          <bdi>{value}</bdi>
+        </TextLink>
+      )),
+      changed !== undefined && <bdi key="changed">{changed}</bdi>,
+    ].filter(Boolean);
+    return (
+      <TimelineEntry
+        key={event.id}
+        {...eventSign(event.kind)}
+        title={(
+          <Link
+            href={activityHref({ ...parsed, peekId: event.id })}
+            color="inherit"
+            aria-current={parsed.peekId === event.id ? "true" : undefined}
+            onClick={(ev) => {
+              if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
+              ev.preventDefault();
+              openPeek(event.id);
+            }}
           >
-            <Link
-              href={activityHref({ ...parsed, peekId: event.id })}
-              type="supporting"
-              color="secondary"
-              // A phone has no pointer to read a cut line with, so the action wraps there.
-              maxLines={narrow ? undefined : 1}
-              tooltip={narrow ? undefined : action}
-              aria-current={parsed.peekId === event.id ? "true" : undefined}
-              onClick={(ev) => {
-                if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button !== 0) return;
-                ev.preventDefault();
-                openPeek(event.id);
-              }}
-            >
-              {action}
-            </Link>
-            {/* The row names whom it was done to beside who did it; on phones the peek says whether they left. */}
-            {affected !== undefined && (typeof affected === "string"
-              ? people(affected)
-              : <Person person={narrow ? { id: affected.id, displayName: affected.displayName } : affected} inline size="supporting" nameContent={affected.id === access.memberId ? t("you") : undefined} />)}
-            {records.map(({ label, link, value }) => link && (
-              <TextLink
-                key={`${label}-${link.href}`}
-                href={link.href}
-                type="supporting"
-                maxLines={1}
-                tooltip={value}
-                aria-label={`${label}: ${value}`}
-              >
-                <bdi>{value}</bdi>
-              </TextLink>
-            ))}
-            {changed !== undefined && <Text type="supporting" color="secondary" maxLines={1}><bdi>{changed}</bdi></Text>}
-          </ActivityLine>
-        );
-      },
-    },
-  ];
+            {actionLabel(event)}
+          </Link>
+        )}
+        by={[isSystemActor(actor)
+          ? t("system")
+          : typeof actor === "string"
+            ? people(actor)
+            : <Person key="by" person={actor} inline size="supporting" nameContent={actor.id === access.memberId ? t("you") : undefined} />]}
+        at={<DateText value={event.recordedAt} relative showsRecordedValue />}
+        status={about.length > 0 && <InlineFacts items={about} />}
+      />
+    );
+  };
 
   // Next is already disabled on error because `activity.hasMore` comes solely from settled non-error data;
   // keeping Pagination enabled once settled lets users step back to earlier pages after a page-2+ error.
@@ -696,16 +683,17 @@ export default function WorkspaceActivity({
     >
       {activity.data && (
         events.length === 0 && page === 1 && !activity.failure ? (
-          <EmptyState
-            title={filtered ? t("activityNoMatches") : t("activityNone")}
-            description={filtered
-              ? trimmedSearch !== "" && activeFilterSummaryParts.length === 1
+          filtered ? (
+            <OcEmptyState variant="no-results" headingLevel={2}
+              hint={trimmedSearch !== "" && activeFilterSummaryParts.length === 1
                 ? t("activityNoQueryResults", { query: trimmedSearch })
-                : t("activityNoFilterResults", { filters: activeFilterSummaryParts.join(" · ") })
-              : t("activityEmptyHint")}
-            headingLevel={2}
-            actions={filtered ? <Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} /> : undefined}
-          />
+                : t("activityNoFilterResults", { filters: activeFilterSummaryParts.join(" · ") })}
+              action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+              {t("activityNoMatches")}
+            </OcEmptyState>
+          ) : (
+            <EmptyState title={t("activityNone")} description={t("activityEmptyHint")} headingLevel={2} />
+          )
         ) : (
           <ContentStack as="section" aria-label={t("activityRecorded")}>
             {events.length === 0 ? (
@@ -731,19 +719,16 @@ export default function WorkspaceActivity({
                       ? t("activityDayCount", { count: group.events.length, total: formatCount(group.events.length) })
                       : undefined}
                   >
-                    <RegisterTable
+                    <Timeline
                       kind="log"
                       aria-label={dayGroups.length === 1 ? t("activityEvents") : t("activityEventsOn", { date: group.label })}
                       aria-busy={!activity.settled}
-                      data={group.events}
-                      idKey="id"
-                      columns={columns}
-                      isOneColumnList
-                      verticalAlign="top"
-                      pagination={index === dayGroups.length - 1 ? pagination : undefined}
-                    />
+                    >
+                      {group.events.map(entry)}
+                    </Timeline>
                   </Region>
                 ))}
+                {pagination}
               </>
             )}
           </ContentStack>

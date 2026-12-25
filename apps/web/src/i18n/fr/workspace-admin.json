@@ -244,6 +244,15 @@
     "settings": "Paramètres de notification"
   },
   "migrations": {
+    "openUnresolved_one": "{{number}} élément n’est pas résolu.",
+    "openUnresolved_other": "{{number}} éléments ne sont pas résolus.",
+    "openUnresolved_many": "{{number}} éléments ne sont pas résolus.",
+    "openMigrated_one": "{{number}} enregistrement a été migré.",
+    "openMigrated_other": "{{number}} enregistrements ont été migrés.",
+    "openMigrated_many": "{{number}} enregistrements ont été migrés.",
+    "openNone": "Aucun élément ne reste non résolu.",
+    "openNoRecords": "Aucun enregistrement n’a été migré.",
+    "barMigrated": "Migrés",
     "upload": "Envoyer un export",
     "previewFindings": "Prévisualiser les constats",
     "report": "Rapport d’importation",
@@ -1460,7 +1469,7 @@
       "released": "Levé",
       "redacted": "Copie expurgée",
       "withdrawn": "Retiré",
-      "tombstoned": "Suppression logique",
+      "tombstoned": "Marqué comme supprimé",
       "not_set": "Non défini",
       "restricted_export": "Export restreint"
     },
@@ -1565,6 +1574,7 @@
     }
   },
   "myWork": {
+    "ownerSeesFinding": "Le responsable d’une tâche de remédiation liée à un constat externe y lit son périmètre, sa gravité et le résumé du dernier rapport jusqu’à la clôture de la tâche.",
     "task": {
       "repeat": {
         "none": "Ne se répète pas",
@@ -1576,6 +1586,7 @@
       "title": "Tâche",
       "notRelevant": "Marquer comme non pertinente",
       "unavailable": "Cette tâche n’est plus disponible.",
+      "unavailableReason": "Elle a été supprimée ou confiée à quelqu’un d’autre.",
       "new": "Nouvelle tâche",
       "repeatLabel": "Répéter",
       "completedNext": "Tâche terminée. La suivante figure dans Mon travail.",
@@ -1748,7 +1759,6 @@
       "devices": "Vos appareils",
       "unnamed": "Appareil sans nom",
       "encrypted": "Chiffré",
-      "notEncrypted": "Non chiffré",
       "notReported": "Non communiqué",
       "completed": "{{done}} sur {{total}}",
       "incomplete": "{{source}} · Dernière synchronisation incomplète"
@@ -1775,7 +1785,7 @@
       "risk_acceptance_decision": "Acceptation des risques",
       "risk_acceptance_review": "Examen de l’acceptation du risque",
       "risk_review": "Examen du risque",
-      "risk_owner_acceptance": "Acceptation du risque résiduel",
+      "risk_owner_acceptance": "Validation du responsable du risque",
       "management_review": "Revue de direction",
       "internal_audit": "Audit interne",
       "corrective_action": "Action corrective",
@@ -2203,7 +2213,9 @@
       "paused": "Cette copie du serveur n’envoie pas d’e-mails pendant la suspension. Copiez plutôt le lien.",
       "expired": "Ce lien ne fonctionne plus. Générez-en un autre depuis le menu du membre.",
       "refused": "Le serveur de messagerie a refusé l’e-mail. Réessayez ou copiez le lien.",
-      "failed": "Impossible d’envoyer l’e-mail. Réessayez ou copiez le lien."
+      "refusedInBulk": "Le serveur de messagerie a refusé l’e-mail. Copiez le lien et envoyez-le vous-même.",
+      "failed": "Impossible d’envoyer l’e-mail. Réessayez ou copiez le lien.",
+      "failedInBulk": "Impossible d’envoyer l’e-mail. Copiez le lien et envoyez-le vous-même."
     },
     "description": {
       "operator": "Un membre de votre équipe. Vous définirez ses droits à l’étape suivante.",
@@ -3270,7 +3282,7 @@
     "failed": "Impossible d’enregistrer la modification. Réessayez.",
     "loading": "Chargement des tests pris en compte",
     "unavailable": "Indisponible",
-    "part": "Tests pris en compte",
+    "part": "tests pris en compte",
     "loadError": "Impossible de charger les tests pris en compte",
     "refreshError": "Impossible d’actualiser les tests pris en compte"
   },

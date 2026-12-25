@@ -19,7 +19,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DispositionText } from "../ui/status/DispositionText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { withoutTitleHeading } from "../ui/forms/markdownSource";
 import { WrittenText } from "../ui/WrittenText";
@@ -34,6 +34,9 @@ import { textIn } from "../policies/secondText";
 import { fetchEngagementPolicy } from "./transport";
 import type { PolicyFeedbackTarget, SelectedPolicy, SelectedPolicyDetail } from "./types";
 import { PeekNotFound } from "../ui/states";
+
+/** The pictures of a policy whose text shows none. */
+const NO_PICTURES: NonNullable<SelectedPolicyDetail["pictures"]> = [];
 
 type LoadState =
   | { status: "idle" }
@@ -290,7 +293,7 @@ export default function PolicyInspectDrawer({
                     <ListRow
                       key={item.id}
                       title={(
-                        <AuditLifecycleText
+                        <LifecycleText
                           kind="follow_up"
                           state={item.resolved ? "resolved" : "open"}
                         />
@@ -318,7 +321,7 @@ export default function PolicyInspectDrawer({
           <PeekBlock title={auditT("approvedPolicyText")}>
             {policy.secondText && <PolicyLanguageSwitch second={policy.secondText} value={language} onChange={setLanguage} />}
             {text && text.title !== policy.title && <Text weight="semibold">{text.title}</Text>}
-            {text && <MarkdownText text={withoutTitleHeading(text.content, text.title)} />}
+            {text && <MarkdownText text={withoutTitleHeading(text.content, text.title)} pictures={policy.pictures ?? NO_PICTURES} />}
           </PeekBlock>
         </>
       )}

@@ -4,6 +4,7 @@ import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -567,25 +568,20 @@ export function ProwlerFindingsRegion({
 
         {findingsQuery.state.kind === "ready" && (
           findings.length === 0 ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={filtered ? t("prowler.finding.noMatches") : t("prowler.finding.empty")}
-              description={
-                filtered
-                  ? t("prowler.finding.clearHint")
-                  : t("prowler.finding.none")
-              }
-              actions={
-                filtered ? (
+            filtered ? (
+              <OcEmptyState variant="no-results" hint={t("prowler.finding.clearHint")}
+                action={(
                   <Button
                     label={t("prowler.clearFilters")}
                     variant="secondary"
                     onClick={() => onFiltersChange(EMPTY_FINDINGS_FILTERS)}
                   />
-                ) : undefined
-              }
-            />
+                )}>
+                {t("prowler.finding.noMatches")}
+              </OcEmptyState>
+            ) : (
+              <EmptyState isCompact headingLevel={3} title={t("prowler.finding.empty")} description={t("prowler.finding.none")} />
+            )
           ) : (
             <RegisterTable<ProwlerFindingView>
               kind="records"

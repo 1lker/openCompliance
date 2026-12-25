@@ -8,7 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { cloneElement, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
-import { connectionHeaderLinks } from "./connectors/connectionMenu";
+import { useCredentialChange } from "./connectors/connectionMenu";
 import { useConnectionRemoval } from "./connectors/useConnectionRemoval";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { onConnectorsReloaded } from "./connectors/connectorSettings";
@@ -362,6 +362,12 @@ function ConfiguredView({
   }
 
   const connected = Boolean(connector && connector.collection !== "disconnected");
+  // Another installation has repositories, results and a schedule of its own.
+  const credentials = useCredentialChange(access, "github", connected, () => {
+    settingsTests.reload();
+    repositories.reload();
+    void schedule.refresh();
+  });
   const headerActions: ConnectorActions = {
     label: t("providers.github.moreGitHubConnectionActions"),
     schedule: githubScheduleActions(schedule),
@@ -377,7 +383,7 @@ function ConfiguredView({
       { label: t("connectors.githubSchedule.dateCollection"), isDisabled: blocked, onClick: () => setCollecting("window") },
       { label: t("providers.common.recordRetrospectiveApproval"), isDisabled: blocked || selected.length === 0, onClick: () => setApproving({}) },
       { type: "divider" as const },
-      ...connectionHeaderLinks,
+      ...(credentials.items ?? []),
       ...(connected
         ? [
           { type: "divider" as const },
@@ -463,6 +469,7 @@ function ConfiguredView({
         onAccessFailure={onAccessFailure}
         onClose={() => setDecidingRepositoryId(undefined)}
       />
+      {credentials.dialog}
       {removal.dialog}
       <OverlayPresence value={collecting === "pull-request"}>
         <CapturePullRequest
@@ -606,7 +613,7 @@ function NotConfiguredView({
     <ConnectorScreen
       {...GITHUB_HEADER}
       headingId={headingId}
-      setupAction={settled && !isExampleWorkspace ? cloneElement(createApp.action, {
+      setupAction={createApp.action && settled && !isExampleWorkspace ? cloneElement(createApp.action, {
         variant: "secondary",
         isDisabled: scope.workspaceId === "demo",
       }) : undefined}

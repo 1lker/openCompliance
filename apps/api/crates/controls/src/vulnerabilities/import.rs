@@ -11,7 +11,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_connectors::vulnerability_primitives::{
     closure_timeliness, compute_checked_due_date, format_human_date,
 };
-use open_compliance_core::canonical_json::sha256_hex;
+use open_compliance_core::{
+    canonical_json::sha256_hex, csv_export::unguarded, people::NAME_NOT_SET,
+};
 use open_compliance_parsers::register_csv;
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
@@ -40,6 +42,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
     errors::{self, conflict, invalid, invalid_code},
+    register_import::Owners,
     valid_id,
     validation::positive_id,
 };
@@ -289,21 +292,6 @@ async fn load_active_scope_map(
     Ok((by_id, by_name))
 }
 
-async fn load_operator_ids(
-    connection: &mut PgConnection,
-    workspace_id: &str,
-) -> Result<HashSet<String>, AppError> {
-    let ids = sqlx::query_scalar::<_, String>(
-        "SELECT member_id FROM workspace_members
-         WHERE workspace_id = $1 AND role = 'operator'",
-    )
-    .bind(workspace_id)
-    .fetch_all(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    Ok(ids.into_iter().collect())
-}
-
 async fn load_existing_scanner_findings(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -376,7 +364,14 @@ async fn build_import_plan(
         }
     }
 
-    let data_rows = &raw_rows[1..];
+    let data_rows: Vec<Vec<String>> = raw_rows[1..]
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|cell| unguarded(cell).into_owned())
+                .collect()
+        })
+        .collect();
     let has_description = columns.contains_key(&Column::Description);
     let has_severity_scale = columns.contains_key(&Column::SeverityScale);
     let has_cvss_score = columns.contains_key(&Column::CvssScore);
@@ -388,7 +383,7 @@ async fn build_import_plan(
     let max_day = max_found_day(connection).await?;
     let (scope_by_id, scope_by_name) =
         load_active_scope_map(connection, &member.workspace_id).await?;
-    let operators = load_operator_ids(connection, &member.workspace_id).await?;
+    let owners = Owners::load(connection, &member.workspace_id).await?;
     let existing_list =
         load_existing_scanner_findings(connection, &member.workspace_id, &scanner_name).await?;
     let existing_by_key: HashMap<String, &ExistingScannerFinding> = existing_list
@@ -529,10 +524,12 @@ async fn build_import_plan(
         };
 
         let raw_owner = cell_of(&columns, row, Column::Owner).trim();
-        let (owner_member_id, owner_explicit) = if !has_owner || raw_owner.is_empty() {
+        // A downloaded file names nobody there for an owner without a name.
+        let names_no_owner = raw_owner.is_empty() || raw_owner == NAME_NOT_SET;
+        let (owner_member_id, owner_explicit) = if !has_owner || names_no_owner {
             (default_owner.clone(), false)
-        } else if operators.contains(raw_owner) {
-            (raw_owner.to_owned(), true)
+        } else if let Some(owner) = owners.find(raw_owner) {
+            (owner.id.clone(), true)
         } else {
             errors.push(format!(
                 "Owner '{raw_owner}' is not an active operator in this workspace."

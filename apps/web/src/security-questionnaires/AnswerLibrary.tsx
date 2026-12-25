@@ -1,8 +1,10 @@
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
@@ -21,15 +23,26 @@ import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import ImportDetailsDrawer from "./ImportDetailsDrawer";
 import LibraryAnswerDrawer from "./LibraryAnswerDrawer";
+import { OriginName } from "./AnswerSource";
+import UndoImportDialog from "./UndoImportDialog";
 import { questionnaireKeys, refreshAnswers } from "./queries";
 import { questionnairesHref, questionnairesSearch, type QuestionnaireRoute } from "./route";
 import { archiveAnswer, listAnswers, type QuestionnaireAnswer } from "./transport";
 
+/** When an answer was last known to be right: the day an imported one was given, until someone edits it. */
+function AnswerAge({ entry }: { entry: QuestionnaireAnswer }) {
+  return entry.origin && !entry.origin.isEdited
+    ? <Trans ns="privacy" i18nKey="questionnaires.answeredAt" components={{ date: <DateText value={entry.origin.answeredOn} /> }} />
+    : <Trans ns="privacy" i18nKey="questionnaires.updatedAt" components={{ date: <DateText value={entry.updatedAt} /> }} />;
+}
+
 /**
  * DESIGN.md pattern 1 (register list) with pattern 11 (confirm): the answer library, one row per approved answer
- * (the question, the answer as the muted line, when it last changed), searched by words in either. A row opens the
- * answer to edit; its menu also archives it, after a confirmation.
+ * (the question, the answer as the muted line, who an imported one was given to, when it was given or last changed), searched by words in either. A row opens the
+ * answer to edit; its menu also archives it, after a confirmation. On an imported answer the menu corrects the import's
+ * customer and date, and undoes the whole import.
  */
 export default function AnswerLibrary({
   access,
@@ -46,6 +59,8 @@ export default function AnswerLibrary({
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const [editing, setEditing] = useState<QuestionnaireAnswer | null>(null);
+  const [correcting, setCorrecting] = useState<QuestionnaireAnswer | null>(null);
+  const [undoing, setUndoing] = useState<QuestionnaireAnswer | null>(null);
   const [archiving, setArchiving] = useState<QuestionnaireAnswer | null>(null);
   const [archiveBusy, setArchiveBusy] = useState(false);
   const [archiveError, setArchiveError] = useState("");
@@ -60,6 +75,7 @@ export default function AnswerLibrary({
     { numbered: true, page: route.page, onPageChange: (page) => navigate({ page }) },
   );
   const answers = records.page?.items ?? [];
+  const hasOrigins = answers.some((entry) => entry.origin);
 
   function archive() {
     if (!archiving || archiveBusy) return;
@@ -83,9 +99,16 @@ export default function AnswerLibrary({
     ).finally(() => setArchiveBusy(false));
   }
 
+  const factHeaders = [
+    ...(hasOrigins ? [
+      { key: "origin", label: t("questionnaires.import.givenTo") },
+      { key: "answered", label: t("questionnaires.import.answeredOn") },
+    ] : []),
+    { key: "updated", label: t("questionnaires.updated") },
+  ];
   const columns: TableColumn<QuestionnaireAnswer>[] = [{
     key: "answer",
-    header: t("questionnaires.answer"),
+    header: t("questionnaires.question"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (entry) => (
       <RowSummary
@@ -102,19 +125,26 @@ export default function AnswerLibrary({
           </Link>
         )}
         columns={[
-          { key: "answer", size: "time", content: <bdi>{entry.answer}</bdi> },
-          { key: "updated", size: "date", content: <Trans ns="privacy" i18nKey="questionnaires.updatedAt" components={{ date: <DateText value={entry.updatedAt} /> }} /> },
+          ...(hasOrigins ? [
+            { key: "origin", size: "text" as const, content: entry.origin && <bdi>{entry.origin.givenTo}</bdi> },
+            { key: "answered", size: "date" as const, content: entry.origin && <DateText value={entry.origin.answeredOn} /> },
+          ] : []),
+          { key: "updated", size: "date", content: <DateText value={entry.updatedAt} /> },
         ]}
-        meta={<InlineFacts items={[<bdi key="answer">{entry.answer}</bdi>]} />}
+        columnsDetail={<Text type="supporting" color="secondary" maxLines={1}><bdi>{entry.answer}</bdi></Text>}
+        meta={<InlineFacts items={[<bdi key="answer">{entry.answer}</bdi>, entry.origin && <OriginName key="origin" origin={entry.origin} />]} />}
         metaTitle={entry.answer}
-        date={<Trans ns="privacy" i18nKey="questionnaires.updatedAt" components={{ date: <DateText value={entry.updatedAt} /> }} />}
+        date={<AnswerAge entry={entry} />}
         menu={(
           <MoreMenu
             alignment="end"
             label={t("questionnaires.actions")}
             items={[
               { label: t("questionnaires.edit"), onClick: () => setEditing(entry) },
+              ...(entry.origin?.importId ? [{ label: t("questionnaires.import.editDetails"), onClick: () => setCorrecting(entry) }] : []),
               { label: t("questionnaires.archive"), variant: "destructive", onClick: () => { setArchiveError(""); setArchiving(entry); } },
+              ...(entry.origin?.importId
+                ? [{ label: t("questionnaires.import.undo"), variant: "destructive" as const, onClick: () => setUndoing(entry) }] : []),
             ]}
           />
         )}
@@ -125,13 +155,13 @@ export default function AnswerLibrary({
   return (
     <ContentStack>
       {records.page && answers.length === 0 ? (
-        <EmptyState
-          headingLevel={2}
-          title={q ? t("questionnaires.noMatches") : t("questionnaires.emptyLibrary")}
-          description={q
-            ? t("questionnaires.tryOtherWords")
-            : t("questionnaires.emptyLibraryHint")}
-        />
+        q ? (
+          <OcEmptyState variant="no-results" headingLevel={2} hint={t("questionnaires.tryOtherWords")}>
+            {t("questionnaires.noMatches")}
+          </OcEmptyState>
+        ) : (
+          <EmptyState headingLevel={2} title={t("questionnaires.emptyLibrary")} description={t("questionnaires.emptyLibraryHint")} />
+        )
       ) : answers.length > 0 ? (
         <RegisterTable
           kind="records"
@@ -139,6 +169,7 @@ export default function AnswerLibrary({
           data={answers}
           idKey="id"
           columns={columns}
+          factHeaders={factHeaders}
           isOneColumnList
           pagination={(
             <RecordPages label={t("questionnaires.libraryPages")} page={records.pageNumber} hasMore={records.hasNext}
@@ -171,6 +202,13 @@ export default function AnswerLibrary({
           />
         )}
       </OverlayPresence>
+      <OverlayPresence value={correcting}>
+        {({ origin }) => origin?.importId && (
+          <ImportDetailsDrawer access={access} importId={origin.importId} origin={origin} onClose={() => setCorrecting(null)}
+            onAuthFailure={onAccessChange} />
+        )}
+      </OverlayPresence>
+      <UndoImportDialog access={access} entry={undoing} onClose={() => setUndoing(null)} onAuthFailure={onAccessChange} />
       <ConfirmDialog
         isOpen={archiving !== null}
         title={t("questionnaires.archiveConfirm")}
