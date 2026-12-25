@@ -89,7 +89,7 @@
     "effectivenessClosure": "É encerrada quando uma análise independente de eficácia confirma a ação corretiva.",
     "decisionClosure": "É encerrada com uma decisão e uma nota.",
     "passingClosure": "É encerrada quando a verificação passa em uma execução posterior.",
-    "leftOutClosure": "É encerrada por decisão ou quando uma execução posterior passa sem deixar o recurso de fora.",
+    "leftOutClosure": "Uma execução posterior passou, mas não testou de novo o que havia falhado, por exemplo porque está parado ou foi deixado de fora. É encerrada quando uma execução que o teste passar, ou por decisão.",
     "disconnectedClosure": "É encerrada por decisão ou quando a verificação passa em uma execução posterior.",
     "openCheck": "Abrir verificação",
     "observations": "Observações",

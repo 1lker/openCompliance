@@ -89,7 +89,7 @@
     "effectivenessClosure": "Clôture lorsqu’un examen indépendant de l’efficacité confirme l’action corrective.",
     "decisionClosure": "Clôture sur décision accompagnée d’une note.",
     "passingClosure": "Clôture lors d’une exécution ultérieure réussie de la vérification.",
-    "leftOutClosure": "Clôture sur décision ou lors d’une exécution ultérieure réussie qui n’exclut plus la ressource.",
+    "leftOutClosure": "Une exécution ultérieure a réussi, mais sans tester à nouveau ce qui avait échoué, par exemple parce que c’est arrêté ou exclu. Clôture lorsqu’une exécution qui le teste réussit, ou sur décision.",
     "disconnectedClosure": "Clôture sur décision ou lors d’une exécution ultérieure réussie de la vérification.",
     "openCheck": "Ouvrir la vérification",
     "observations": "Observations",

@@ -90,6 +90,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the latest one of its test on that resource. A later pass replaces a linked failure only when it proves it fixed. Counts
   of failed checks can go down after the update, and a control whose linked failure was fixed since no longer reads failed.
   Closed audit periods and signed statements keep what was linked.
+- **Fixed: a pass no longer closes a failure it did not test again.** In AWS, a task was verified as fixed although the
+  server that had failed was only stopped, although monitoring was still off in a Region where no server runs any more, or
+  although the connector no longer reads the Region. Such a task now stays open until a run tests the resource again and
+  passes, or a member closes it without proof, and says why. Results from before the update are judged as they were. Migration
+  `1020_failures_not_tested_again` ([When a pass proves a fix](docs/tests.md#when-a-pass-proves-a-fix)).
 
 ## 0.4.0 (2026-12-25)
 
