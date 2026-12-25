@@ -96,6 +96,7 @@
   "lastCollection": "Last collection",
   "expires": "Expires",
   "accountsFailed": "Could not read accounts",
+  "nobodyHoldsRole": "Nobody holds a role",
   "importMethod": "Import method",
   "upload": "Upload CSV",
   "paste": "Paste list",

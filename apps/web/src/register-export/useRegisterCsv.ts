@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAuthError, readApiError, ApiError } from "../shared/apiError";
-import { parseFilename, saveBlob, spreadsheetDelimiter } from "../shared/download";
+import { csvSeparator, parseFilename, saveBlob } from "../shared/download";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
@@ -22,7 +22,7 @@ const PAGING = ["before", "offset", "page", "pageSize"] as const;
 async function fetchRegisterCsv(register: keyof typeof EXPORT_PATHS, listParams: URLSearchParams) {
   const params = new URLSearchParams(listParams);
   for (const name of PAGING) params.delete(name);
-  params.set("separator", spreadsheetDelimiter() === ";" ? "semicolon" : "comma");
+  params.set("separator", csvSeparator());
   const response = await fetch(`${EXPORT_PATHS[register]}?${params}`, {
     cache: "no-store", signal: withRequestTimeout(undefined, EXPORT_TIMEOUT_MS),
   });

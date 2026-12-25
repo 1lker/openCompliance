@@ -96,6 +96,7 @@
   "lastCollection": "Laatste verzameling",
   "expires": "Verloopt",
   "accountsFailed": "Kan accounts niet lezen",
+  "nobodyHoldsRole": "Niemand heeft een rol",
   "importMethod": "Importmethode",
   "upload": "CSV uploaden",
   "paste": "Lijst plakken",
