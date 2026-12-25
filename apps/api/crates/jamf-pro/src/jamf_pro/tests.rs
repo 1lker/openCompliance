@@ -105,6 +105,30 @@ async fn all_managed_macs_encrypted_and_with_approved_app_pass() {
     assert!(fake.queries()[0].contains("section=DISK_ENCRYPTION"));
     assert!(fake.queries()[0].contains("section=APPLICATIONS"));
     assert!(fake.queries()[0].contains("section=GROUP_MEMBERSHIPS"));
+    assert!(fake.queries()[0].contains("section=SECURITY"));
+
+    // The register shows what Jamf Pro states and leaves the screen lock, which it does not, open.
+    let postures = super::rules::device_postures(&receipt.inputs);
+    let mac = postures
+        .iter()
+        .find(|posture| posture.device_id == MAC_ENCRYPTED)
+        .unwrap();
+    assert_eq!(
+        (
+            mac.disk_encrypted,
+            mac.screen_lock,
+            mac.firewall,
+            mac.antivirus
+        ),
+        (Some(true), None, Some(false), Some(true))
+    );
+    // An off firewall Jamf Pro never collected is not stated.
+    assert!(
+        postures
+            .iter()
+            .filter(|posture| posture.device_id != MAC_ENCRYPTED)
+            .all(|posture| posture.firewall.is_none())
+    );
 
     let mut inputs = receipt.inputs.clone();
     let mac = inputs
