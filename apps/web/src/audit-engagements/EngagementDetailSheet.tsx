@@ -1660,7 +1660,8 @@ export function EngagementDetailSheet({
   const governanceCount = heldPolicyCount + pinnedPolicyRosters.length
     + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0) + (pinnedStatement ? 1 : 0)
     + (engagement.assuranceChanges?.length ?? 0)
-    + (selectedIsoSoa ? 1 : 0) + selectedRiskSnapshots.length + (detail.githubWindowSample ? 1 : 0);
+    + (selectedIsoSoa ? 1 : 0) + selectedRiskSnapshots.length + (detail.githubWindowSample ? 1 : 0)
+    + requirementsNotApplicable.length;
   const hasResponsibilitiesSection = responsibilitiesShared || canShareResponsibilities;
   const hasPinnedPoliciesOrScope = Boolean(
     pinnedPolicies.length > 0
@@ -2344,6 +2345,8 @@ export function EngagementDetailSheet({
               />
             )}
 
+            {requirementsNotApplicable.length > 0 && <RequirementsNotApplicable requirements={requirementsNotApplicable} />}
+
             {hasResponsibilitiesSection && (
               <EngagementResponsibilities
                 key={`responsibilities:${engagement.id}`}
@@ -2368,8 +2371,6 @@ export function EngagementDetailSheet({
                 onAuthFailure={onAuthFailure}
               />
             )}
-
-            {requirementsNotApplicable.length > 0 && <RequirementsNotApplicable requirements={requirementsNotApplicable} />}
 
             {hasIsoSoaSection && (
               <SelectedIsoSoaSection
