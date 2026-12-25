@@ -725,6 +725,8 @@ const monochromeTheme = defineTheme({
   motion: appMotion,
   adaptations: foundationAdaptations,
   tokens: {
+    // Neutral's own muted accent is a 5 % tint: a selected or just-saved row would barely differ from the others.
+    "--color-accent-muted": [accents.monochrome.palette.light["85"], accents.monochrome.palette.dark["30"]],
     ...foundationTokens,
     ...controlRadiusTokens,
   },

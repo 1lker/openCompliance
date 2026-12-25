@@ -1562,6 +1562,16 @@ async fn single_fact_updates_immutable_exercise_flag_and_reopen_flow() {
     assert_eq!(owner_ok["incident"]["owner"]["displayName"], "Sam Patel");
     // Anyone on the team may own it; the record says that a control owner cannot open it.
     assert_eq!(owner_ok["incident"]["owner"]["canOpen"], false);
+    // The timeline says who handed it over: whoever approves an exercise must not own it.
+    let timeline = owner_ok["incident"]["timeline"].as_array().unwrap();
+    assert!(
+        timeline.iter().any(|entry| {
+            entry["summary"] == "Owner changed"
+                && entry["body"] == "The previous owner handed it over."
+                && entry["authorMemberId"] == "priya"
+        }),
+        "{owner_ok}"
+    );
 
     let (st, sev_ok) = send_json(
         &f.app,

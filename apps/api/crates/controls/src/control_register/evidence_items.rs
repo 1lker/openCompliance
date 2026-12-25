@@ -765,7 +765,7 @@ fn item_select(columns: &str, filter: &str) -> String {
              ORDER BY p.evidence_on DESC, p.id DESC LIMIT 1
          ) newest ON TRUE
          CROSS JOIN LATERAL (
-             SELECT count(*) AS count,
+             SELECT count(DISTINCT counted.check_id) AS count,
                     count(DISTINCT counted.check_id) FILTER (WHERE counted.result = 'failed') AS failed_count,
                     max(counted.checked_at) FILTER (WHERE counted.result = 'failed') AS latest_failed_check_at,
                     count(DISTINCT counted.check_id) FILTER (
@@ -814,7 +814,7 @@ fn item_select(columns: &str, filter: &str) -> String {
              FROM (SELECT own.*, latest.status = 'active' AND NOT EXISTS (
                               SELECT 1 FROM control_evidence_links l
                               {counted}
-                              WHERE {covering_check} AND counted.check_id = own.check_id AND {already_said}
+                              WHERE {covering_check} AND {already_said}
                           ) AS counted
                    FROM ({own_tests}) own) own
          ) own_tests

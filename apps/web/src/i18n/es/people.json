@@ -480,6 +480,7 @@
     "saveDeadline": "Guardar plazo",
     "daysAfterTheEndDate": "Días tras la fecha de fin",
     "zeroDaysHint": "0 indica hasta el final del propio día de baja. La mayoría de las políticas de acceso indican 1.",
+    "deadlineEffect": "El nuevo plazo también se aplica a las bajas anteriores.",
     "addASystem": "Añadir un sistema",
     "checklistItemAdded": "Elemento añadido a la lista.",
     "systemAdded": "Sistema añadido.",
@@ -1172,14 +1173,14 @@
       "late": "Retirado tarde",
       "open": "Abierto",
       "overdue": "Fuera de plazo",
-      "nothing_to_check": "Nada que comprobar"
+      "nothing_to_check": "Nada en seguimiento"
     },
     "offboarding_checklist": {
       "on_time": "A tiempo",
       "late": "Con retraso",
       "open": "Abierto",
       "overdue": "Fuera de plazo",
-      "nothing_to_check": "Nada que comprobar"
+      "nothing_to_check": "Nada en seguimiento"
     },
     "new_hire": {
       "in_progress": "En curso",

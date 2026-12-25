@@ -2137,6 +2137,7 @@
       "back": "Return to {{clientName}}",
       "connect": "Connect {{clientName}}?",
       "redirect": "Returns to {{returnsTo}}",
+      "selfNamed": "Any app can call itself {{clientName}}. Allow it only if you started this connection yourself and know the address above.",
       "problem": "{{clientName}} sent a request this workspace cannot accept",
       "problemHint": "Return to {{clientName}} and connect again. ({{problem}})"
     }
@@ -2238,6 +2239,7 @@
     "oidcSubjectHint": "Only when you know it. Without it, their first sign-in links their account.",
     "operatorPermissions": "Operator permissions",
     "choosePermissions": "Choose one or more.",
+    "administratorAlone": "Administrator alone can’t open controls, policies or audits.",
     "copyFailure": "Could not copy the link. Select it and copy it manually.",
     "bulk": {
       "added_one": "{{value}} member added",
