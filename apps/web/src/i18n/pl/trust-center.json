@@ -23,7 +23,7 @@
   },
   "fullName": "Imię i nazwisko",
   "grant": {
-    "accept": "Zaakceptuj ją, aby pobrać dokumenty. Twoje imię i nazwisko oraz czas zostaną zapisane.",
+    "accept": "Przy akceptacji zapisywane są imię i nazwisko oraz czas.",
     "after": "Po akceptacji",
     "agree": "Przeczytałem(-am) tę umowę i ją akceptuję",
     "ask": "Otwórz Centrum zaufania i ponownie poproś o dostęp.",
@@ -44,7 +44,7 @@
     "shared": "Dokumenty udostępnione: {{name}}, {{organisation}}.",
     "sign": "Wpisz imię i nazwisko, aby podpisać.",
     "title": "Udostępnione dokumenty",
-    "withdrawn": "Udostępnione Ci dokumenty zostały wycofane. W Centrum zaufania widać, co organizacja udostępnia teraz.",
+    "withdrawn": "Udostępnione Ci dokumenty zostały wycofane.",
     "nameCharacters": "Zapis PDF nie może pokazać tych znaków z imienia i nazwiska: {{characters}}. Wpisz imię i nazwisko literami łacińskimi.",
     "pageTitle": "{{title}}: udostępnione dokumenty"
   },
@@ -89,7 +89,6 @@
     "emailHint": "Wpisz służbowy adres e-mail, na przykład imie@firma.com.",
     "empty": "Nic jeszcze nie opublikowano",
     "failed": "Nie udało się wysłać prośby. Spróbuj ponownie.",
-    "hint": "Tutaj pojawią się dokumenty bezpieczeństwa udostępnione przez tę organizację.",
     "name": "Wpisz imię i nazwisko.",
     "nda": "Przed pobraniem pojawi się prośba o akceptację umowy o poufności.",
     "onRequest": "<title/>, udostępniany na prośbę",
@@ -105,7 +104,6 @@
     "policies": "Polityki",
     "revision": "Wersja {{value}}",
     "effective": "Obowiązuje od",
-    "vendors": "Dostawcy przetwarzający dane w imieniu tej organizacji.",
     "pdf": "PDF"
   },
   "document": {
