@@ -34,7 +34,7 @@ export function catalogueRow(entry: TestCatalogEntry, providerName: string): Con
     ruleId: entry.ruleId,
     title: titleWithoutProvider(testTitle(entry.title), providerName),
     result,
-    isLapsed: testEntryLapsed(entry) || (result === "not_run" && entry.scopes.length > 0),
+    isLapsed: testEntryLapsed(entry) || (result === "not_run" && (entry.scopes.length > 0 || entry.hasPastRuns)),
     // Also while the source is not connected, so that connecting it moves no test to another group.
     isUncounted: entry.needed === false,
     checkedAt: scope?.checkedAt ?? (deciding.length > 0 ? null : latestCheckedAt([entry])),

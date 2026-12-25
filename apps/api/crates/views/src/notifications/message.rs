@@ -950,6 +950,14 @@ impl Message {
         let words = notice_mail::words(language);
         let account = account_mail::words(language);
         let link = |label: &str| Some(Link::new(label, self.link(origin)));
+        // With the hour and its zone: the day alone can be another one where the reader is.
+        let moment = |at: DateTime<Utc>| {
+            format!(
+                "{} · {} UTC",
+                account.weekday(at.date_naive()),
+                at.format("%H:%M")
+            )
+        };
         let said = self.said();
         // The subject without the product's name before it.
         let headline = said
@@ -1035,7 +1043,7 @@ impl Message {
                     } else {
                         words.digest_updates.of(update_count)
                     },
-                    when: prepared_at.map(|at| account.weekday(at.date_naive())),
+                    when: prepared_at.map(moment),
                     // A digest sent late only counts the work, so say what is counted.
                     paragraphs: (lines.is_empty() && count > 0)
                         .then(|| words.work_count.of(count))
@@ -1058,28 +1066,28 @@ impl Message {
                 // A batch names its checks one by one; a check of its own names none.
                 let count = (items.len() as i64 + more).max(1);
                 let undecided = failures[0].undecided;
-                let (heading, title, sources) = if undecided {
+                let (heading, title, results) = if undecided {
                     (
                         &words.page.checks_undecided,
                         &words.page.undecided_list,
-                        &words.page.sources_undecided,
+                        &words.page.results_undecided,
                     )
                 } else {
                     (
                         &words.page.checks_failed,
                         &words.page.failed_list,
-                        &words.page.sources_failed,
+                        &words.page.results_failed,
                     )
                 };
                 let rows = failures.iter().map(|failure| {
-                    let sources = sources.of(failure.count);
+                    let results = results.of(failure.count);
                     Row {
                         icon: failure.icon,
                         title: test_title_search::translated(&failure.title, language)
                             .unwrap_or_else(|| failure.title.clone()),
                         detail: Some(match &failure.provider {
-                            Some(provider) => format!("{sources} · {provider}"),
-                            None => sources,
+                            Some(provider) => format!("{results} · {provider}"),
+                            None => results,
                         }),
                         alarm: !undecided,
                         ..Row::default()
@@ -1088,13 +1096,7 @@ impl Message {
                 Page {
                     drawing: Drawing::Alert,
                     heading: heading.of(count),
-                    when: at.map(|at| {
-                        format!(
-                            "{} · {} UTC",
-                            account.weekday(at.date_naive()),
-                            at.format("%H:%M")
-                        )
-                    }),
+                    when: at.map(moment),
                     button: link(&words.page.checks_button.of(count)),
                     groups: vec![Group {
                         title: Some(title.clone()),
@@ -1670,5 +1672,20 @@ mod tests {
         assert!(html.contains("&lt;img src=x onerror=alert(1)&gt; &quot;quoted&quot; &amp; more"));
         assert!(html.contains("<a href=\"https://app.example/a?b=1&amp;c=&quot;2&quot;\""));
         assert_eq!(html.matches("<a href").count(), 1);
+
+        // An address in a member's text links whole or not at all, never cut to another page.
+        let page = Page {
+            paragraphs: vec![
+                "https://host.example'da https://path.example/Items('') https://path.example/O'Reilly \
+                 https://path.example/a’b https://end.example/a."
+                    .to_owned(),
+            ],
+            prose: true,
+            ..Page::default()
+        };
+        let html = super::super::email_html::render(&page, "en", None).html;
+        assert!(html.contains("<a href=\"https://host.example\""));
+        assert!(html.contains("<a href=\"https://end.example/a\""));
+        assert_eq!(html.matches("<a href").count(), 2);
     }
 }
