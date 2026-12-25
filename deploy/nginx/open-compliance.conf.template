@@ -1,3 +1,6 @@
+# Empty, or the certificate module when the proxy gets its own certificate (entrypoint.sh).
+include /tmp/open-compliance-modules.conf;
+
 worker_processes auto;
 error_log /dev/stderr warn;
 pid /tmp/nginx.pid;
@@ -37,11 +40,14 @@ http {
         server app:3000 resolve;
     }
 
+    # Empty, or where the certificate comes from and the plain HTTP port the issuer checks.
+    include /tmp/open-compliance-issuer.conf;
+
     server {
         listen 8443 ssl default_server;
         server_name _;
-        ssl_certificate /run/secrets/open_compliance_tls_certificate;
-        ssl_certificate_key /run/secrets/open_compliance_tls_key;
+        # The operator's certificate files, or the certificate the proxy got itself.
+        include /tmp/open-compliance-certificate.conf;
         ssl_protocols TLSv1.2 TLSv1.3;
         # Leave ssl_ecdh_curve unset so OpenSSL 3.5+ keeps X25519MLKEM768 in its default groups.
         # AEAD-only TLS 1.2 suites (Mozilla Intermediate / RFC 9325); TLS 1.3 suites are always AEAD.

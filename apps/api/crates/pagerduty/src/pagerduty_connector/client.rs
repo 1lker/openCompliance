@@ -756,7 +756,9 @@ impl PagerdutyClient {
                         error: Some(SourceError::PaginationGap),
                     };
                 }
-                expected_total = Some(total);
+                // The largest total stands: a record deleted between pages lowers the next one and
+                // moves a record not read yet onto a page already read.
+                expected_total = expected_total.max(Some(total));
             }
 
             let page_len = page.items.len();

@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "Die Zahlen stammen aus Ihren eigenen Datensätzen. Die Übersicht ordnet Nachweise und trifft keine Aussage zur Einhaltung gesetzlicher Vorgaben.",
     "empty": "Nichts erfasst",
-    "requirements": "Anforderungen",
-    "requirementsMet": "Erfüllte Anforderungen",
-    "requirementsLink": "Anforderungen: {{met}} von {{total}} erfüllt",
-    "noRequirement": "Keine Anforderung anwendbar",
     "records": "Verzeichnis von Verarbeitungstätigkeiten",
     "article30": "Artikel 30 nicht berücksichtigt",
     "noRecords": "Verzeichnis von Verarbeitungstätigkeiten: nichts erfasst",
@@ -252,6 +248,7 @@
     "recordsLink_one": "Verzeichnis von Verarbeitungstätigkeiten: {{total}} Tätigkeit",
     "recordsLink_other": "Verzeichnis von Verarbeitungstätigkeiten: {{total}} Tätigkeiten",
     "retention": "Aufbewahrung",
+    "recordsAndRetention": "Verzeichnis von Verarbeitungstätigkeiten und Aufbewahrung",
     "noRetention": "Aufbewahrung: nichts erfasst",
     "withoutPeriod": "{{total}} ohne Frist",
     "noRequestPeriod": "Geschlossene Anfragen: keine Frist festgelegt",
@@ -1497,6 +1494,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Verwenden Sie für die Zusammenfassung höchstens {{value}} Zeichen.",
     "referenceLimit": "Verwenden Sie für die pseudonyme Referenz höchstens {{value}} Zeichen.",
+    "referenceCharacters": "Verwenden Sie für die pseudonyme Referenz nur die Buchstaben A bis Z, Ziffern, Bindestriche und Unterstriche.",
     "methodLimit": "Verwenden Sie für die Verifizierungsmethode höchstens {{value}} Zeichen.",
     "nameLimit": "Verwenden Sie für den vollständigen Namen höchstens {{value}} Zeichen.",
     "emailLimit": "Verwenden Sie für die Kontakt-E-Mail-Adresse höchstens {{value}} Zeichen.",
@@ -1632,7 +1630,7 @@
     "answer": "Antwort",
     "filterThreats": "Bedrohungen filtern",
     "rating": "Einstufung",
-    "export": "CSV exportieren",
+    "export": "CSV herunterladen",
     "clear": "Filter zurücksetzen",
     "noSafeguards": "Keine passenden Schutzmaßnahmen.",
     "noThreats": "Keine passenden Bedrohungen.",
@@ -2194,6 +2192,19 @@
           "description": "Über einen Download oder Anhang installierte Schadsoftware späht Daten aus oder stiehlt sie."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{value}} von {{total}} Schutzmaßnahmen ist unbeantwortet.",
+      "safeguardsOpen_other": "{{value}} von {{total}} Schutzmaßnahmen sind unbeantwortet.",
+      "safeguardsDone": "Alle Schutzmaßnahmen sind beantwortet.",
+      "gaps_one": "{{value}} Schutzmaßnahme ist nur teilweise oder nicht umgesetzt.",
+      "gaps_other": "{{value}} Schutzmaßnahmen sind nur teilweise oder nicht umgesetzt.",
+      "threatsOpen_one": "{{value}} von {{total}} Bedrohungen ist nicht bewertet.",
+      "threatsOpen_other": "{{value}} von {{total}} Bedrohungen sind nicht bewertet.",
+      "threatsDone": "Alle Bedrohungen sind bewertet.",
+      "highRisks_one": "{{value}} Bedrohung ist als hohes Risiko bewertet.",
+      "highRisks_other": "{{value}} Bedrohungen sind als hohe Risiken bewertet.",
+      "noHighRisks": "Keine bewertete Bedrohung ist ein hohes Risiko."
     }
   },
   "questionnaires": {
@@ -2263,15 +2274,15 @@
     "suggestions_one": "{{value}} Antwort vorgeschlagen. Überprüfen Sie sie vor der Genehmigung.",
     "suggestions_other": "{{value}} Antworten vorgeschlagen. Überprüfen Sie sie vor der Genehmigung.",
     "suggestFailed": "Antwortvorschläge konnten nicht erstellt werden. Versuchen Sie es erneut.",
-    "exported": "Genehmigte Antworten als CSV exportiert.",
-    "exportFailed": "Antworten konnten nicht exportiert werden.",
+    "exported": "Genehmigte Antworten als CSV heruntergeladen.",
+    "exportFailed": "Antworten konnten nicht heruntergeladen werden.",
     "completed": "Fragebogen abgeschlossen. Die Antworten können nicht mehr geändert werden.",
     "completeFailed": "Fragebogen konnte nicht abgeschlossen werden. Versuchen Sie es erneut.",
     "question": "Frage",
     "complete": "Abschließen",
     "approveAll": "Genehmigen Sie zuerst alle Antworten.",
     "suggest": "Antworten vorschlagen",
-    "export": "CSV exportieren",
+    "export": "CSV herunterladen",
     "approveOne": "Genehmigen Sie zuerst eine Antwort.",
     "refreshFailed": "Dieser Fragebogen konnte nicht aktualisiert werden.",
     "sender": "Gesendet von",
@@ -2281,7 +2292,7 @@
     "savedAndAdded": "Antwort gespeichert und zur Bibliothek hinzugefügt.",
     "saved": "Antwort gespeichert.",
     "confirm": "Diesen Fragebogen abschließen?",
-    "confirmHint": "Die Antworten werden in der versendeten Fassung festgeschrieben und können nicht mehr geändert werden. Ein Export ist weiterhin möglich.",
+    "confirmHint": "Die Antworten werden in der versendeten Fassung festgeschrieben und können nicht mehr geändert werden. Sie können sie weiterhin herunterladen.",
     "questions": "Fragen",
     "toReview": "Zu überprüfen",
     "unanswered": "Unbeantwortet",
@@ -2322,7 +2333,7 @@
     "findHint": "Wörter aus der Frage oder Antwort",
     "libraryAnswers": "Bibliotheksantworten",
     "noResults": "Keine Bibliotheksantwort enthält diese Wörter.",
-    "approvedHint": "Überprüft und versandbereit. Nur genehmigte Antworten werden exportiert.",
+    "approvedHint": "Überprüft und versandbereit. Nur genehmigte Antworten werden heruntergeladen.",
     "addToLibrary": "Zur Antwortbibliothek hinzufügen",
     "addHint": "Bei gleichen Fragen in späteren Fragebögen wird diese Antwort vorgeschlagen.",
     "writeQuestion": "Geben Sie die Frage ein.",
@@ -2483,7 +2494,7 @@
     "commentColumn": "Kommentarspalte",
     "commentColumnHint": "Ist die Antwortspalte eine Auswahlliste, kommt die Auswahl dorthin und Ihr Text hierher.",
     "noCommentColumn": "Keine Kommentarspalte",
-    "answersAsCsv": "Antworten werden als CSV exportiert",
+    "answersAsCsv": "Antworten werden als CSV heruntergeladen",
     "choice": "Auswahl für die Datei",
     "choiceHint": "Die Kundendatei gibt für diese Frage Antworten zur Auswahl. Ihre Auswahl wird dort eingetragen, sobald die Antwort genehmigt ist.",
     "chooseChoice": "Option wählen",
@@ -2525,9 +2536,19 @@
     "downloadFile": "Beantwortete Datei herunterladen",
     "fileFilled": "Alle Antworten stehen in der Datei.",
     "filePartlyFilled": "{{written}} von {{total}} Antworten stehen vollständig in der Datei. Die CSV-Datei enthält alle genehmigten Antworten.",
-    "fillFailed": "Die Kundendatei konnte nicht ausgefüllt werden. Exportieren Sie die Antworten stattdessen als CSV.",
+    "fillFailed": "Die Kundendatei konnte nicht ausgefüllt werden. Laden Sie die Antworten stattdessen als CSV herunter.",
     "originalFile": "Kundendatei",
     "messageFile": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei.",
-    "messageBoth": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei. Die CSV-Datei enthält alle Antworten vollständig, auch die, für die Ihre Datei keinen Platz hat."
+    "messageBoth": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei. Die CSV-Datei enthält alle Antworten vollständig, auch die, für die Ihre Datei keinen Platz hat.",
+    "opening": {
+      "late": "Die Antworten waren am {{date}} fällig.",
+      "toReview_one": "{{value}} Antwort muss noch überprüft werden.",
+      "toReview_other": "{{value}} Antworten müssen noch überprüft werden.",
+      "unanswered_one": "{{value}} Frage ist unbeantwortet.",
+      "unanswered_other": "{{value}} Fragen sind unbeantwortet.",
+      "allApproved": "Alle Antworten sind genehmigt.",
+      "notComplete": "Der Fragebogen ist noch nicht abgeschlossen.",
+      "completedOn": "Der Fragebogen wurde am {{date}} abgeschlossen."
+    }
   }
 }

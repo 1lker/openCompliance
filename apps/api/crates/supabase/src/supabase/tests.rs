@@ -13,8 +13,8 @@ use super::{
         ORGANIZATION_PROJECTS_READ, Receipt, SECURITY_ADVISOR_NO_CRITICAL_FINDINGS,
     },
     test_support::{
-        BRANCH_PROJECT, FakeSupabase, ORG_SLUG, PROD_PROJECT, TOKEN, hr_person, hr_roster_recorded,
-        run_settings, token_file,
+        BRANCH_PROJECT, FakeSupabase, ORG_SLUG, PROD_PROJECT, Page, TOKEN, hr_person,
+        hr_roster_recorded, project_entry, run_settings, token_file,
     },
 };
 use crate::{
@@ -309,6 +309,32 @@ async fn healthy_pro_org_passes_all_15_rules_replays_offline_and_leaks_no_secret
     let mut unknown = roundtrip.clone();
     unknown.collector_version = "supabase-collector@0".to_owned();
     assert!(unknown.replay(WORKSPACE).is_none());
+
+    // A project deleted while the pages are read lowers the count and moves another one, never
+    // read, onto the first page.
+    let page = |offset: usize, projects: Vec<serde_json::Value>, count: usize| {
+        fake.set(
+            &format!("/v1/organizations/{ORG_SLUG}/projects?offset={offset}&limit=100"),
+            vec![Page::ok(serde_json::json!({
+                "projects": projects,
+                "pagination": { "count": count, "limit": 100, "offset": offset }
+            }))],
+        );
+    };
+    let production = project_entry(PROD_PROJECT, "Production", "ACTIVE_HEALTHY", false);
+    page(0, vec![production], 2);
+    page(1, vec![], 1);
+    let shrunk = observe(
+        &config,
+        Some(default_hr_roster()),
+        &settings,
+        super::deadline(),
+    )
+    .await;
+    assert_eq!(
+        shrunk.receipt.inputs.projects_error,
+        Some(rules::SourceError::PaginationGap)
+    );
 }
 
 fn env_reader(values: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {

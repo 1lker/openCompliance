@@ -178,7 +178,7 @@ export const LIFECYCLES = {
     get not_relevant() { return plain(adminText("lifecycle.task.not_relevant")); },
   },
   treatment_item: {
-    get open() { return progress(recordText("risks.open")); },
+    get open() { return progress(commonText("lifecycle.treatment_item.open")); },
     get in_progress() { return progress(recordText("risks.inProgress")); },
     get completed() { return done(recordText("risks.completed")); },
   },
@@ -219,6 +219,12 @@ export const LIFECYCLES = {
   trust_center_document: {
     get published() { return on(commonText("lifecycle.trust_center_document.published")); },
     get withdrawn() { return plain(commonText("lifecycle.trust_center_document.withdrawn")); },
+  },
+  trust_center_policy: {
+    get not_public() { return plain(commonText("lifecycle.trust_center_policy.not_public")); },
+    get public() { return on(commonText("lifecycle.trust_center_policy.public")); },
+    get waiting_for_revision() { return attention(commonText("lifecycle.trust_center_policy.waiting_for_revision")); },
+    get not_in_force() { return plain(commonText("lifecycle.trust_center_policy.not_in_force")); },
   },
   trust_center_domain: {
     get unverified() { return attention(commonText("lifecycle.trust_center_domain.unverified")); },

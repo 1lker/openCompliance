@@ -74,6 +74,9 @@
     "noChecksHint": "記録されたチェック結果がここに表示されます。"
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "未完了"
+    },
     "record": {
       "in_review": "レビュー中",
       "in_force": "発効中",
@@ -119,6 +122,12 @@
     "trust_center_document": {
       "published": "公開中",
       "withdrawn": "公開取り下げ済み"
+    },
+    "trust_center_policy": {
+      "not_public": "未公開",
+      "public": "公開中",
+      "waiting_for_revision": "更新待ち",
+      "not_in_force": "失効済み"
     },
     "trust_center_domain": {
       "unverified": "未確認",

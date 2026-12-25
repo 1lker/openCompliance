@@ -268,7 +268,7 @@ function RetestSummary({ retest, placement }: { retest: VerifiedRetest; placemen
 
 export default function ExceptionGovernance({
   access, checkId, checkTitle, digest, historical = false, factsPlacement = "peek", level = 3,
-  expectedExceptionId, initial, revalidateSession, onCheckUnavailable, onSaveRefused, reloadEvidence,
+  expectedExceptionId, initial, revalidateSession, onCheckUnavailable, onSaveRefused, onRead, reloadEvidence,
 }: {
   access: WorkspaceAccess;
   checkId: string;
@@ -283,6 +283,8 @@ export default function ExceptionGovernance({
   onCheckUnavailable: () => void;
   /** Hands a save's 401 or 403 to the session, so an open drawer keeps what was typed. */
   onSaveRefused?: (error: ApiError) => void;
+  /** Gets the exception each time it is read, for what the page says of it elsewhere. */
+  onRead?: (data: ExceptionResponse) => void;
   reloadEvidence: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
@@ -293,6 +295,9 @@ export default function ExceptionGovernance({
   }), [workspaceId, memberId, role, presets, capabilities, checkId, digest, expectedExceptionId, followsUp]);
   const vm = useCheckException(scope, revalidateSession, onCheckUnavailable, historical, initial, onSaveRefused);
   const proposal = vm.data?.exception;
+  useEffect(() => {
+    if (vm.data) onRead?.(vm.data);
+  }, [onRead, vm.data]);
   const [mode, setMode] = useState<"proposal" | "decision" | "retest">("proposal");
   const canEdit = vm.canPropose || vm.canWithdraw || vm.canDecide || vm.canLinkRetest;
   const showingForm = vm.formOpen && (mode === "retest" ? vm.canLinkRetest : mode === "decision" ? vm.canDecide : vm.canPropose);

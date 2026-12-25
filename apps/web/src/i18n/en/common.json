@@ -74,6 +74,9 @@
     "noChecksHint": "Recorded check results will appear here."
   },
   "lifecycle": {
+    "treatment_item": {
+      "open": "Open"
+    },
     "record": {
       "in_review": "In review",
       "in_force": "In force",
@@ -119,6 +122,12 @@
     "trust_center_document": {
       "published": "Published",
       "withdrawn": "Withdrawn"
+    },
+    "trust_center_policy": {
+      "not_public": "Not published",
+      "public": "Published",
+      "waiting_for_revision": "Update waiting",
+      "not_in_force": "No longer in force"
     },
     "trust_center_domain": {
       "unverified": "Not verified",
