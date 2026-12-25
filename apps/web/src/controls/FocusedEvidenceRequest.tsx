@@ -632,7 +632,7 @@ export default function FocusedEvidenceRequest({ access, focus, onAccessChange }
       facts={<RequestFacts control={control} request={request} />}
       overlays={overlays}
     >
-      <EvidenceRequestOutcome request={request} />
+      <EvidenceRequestOutcome request={request} isRetired={isRetired} />
       {request.submission && (
         <Region title={t("submission")} level={2}>
           <TightStack>

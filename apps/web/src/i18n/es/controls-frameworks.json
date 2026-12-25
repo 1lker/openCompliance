@@ -2108,7 +2108,7 @@
   "requestSaysWaits": "{{person}} tiene hasta el {{date}} para presentar la evidencia.",
   "requestSaysWaitsUnnamed": "La evidencia vence el {{date}}.",
   "requestSaysLate": "La evidencia vencía el {{date}} y no se ha presentado.",
-  "requestSaysInactive": "La persona asignada ya no está activa, así que nadie puede responder.",
+  "requestSaysInactive": "La persona asignada ya no puede responder, así que hay que asignar a otra.",
   "requestSaysReturned": "La última entrega se devolvió para cambios.",
   "requestSaysCovered": "Otra evidencia cubre el período, así que no hace falta responder.",
   "requestSaysToReview": "La evidencia está presentada y espera una revisión.",
@@ -2116,5 +2116,9 @@
   "requestSaysFollowUp": "La evidencia se revisó y se pidió más en una solicitud de seguimiento.",
   "requestSaysRejected": "La evidencia presentada se rechazó.",
   "requestSaysNotIndependent": "No la revisó una persona independiente.",
-  "requestSteps": "Pasos de la solicitud"
+  "requestSteps": "Pasos de la solicitud",
+  "requestSaysLateAgain": "La evidencia volvió para cambios y vencía el {{date}}, pero no se ha presentado nada nuevo.",
+  "requestSaysRetired": "El control está retirado, así que esta solicitud ya no se puede responder.",
+  "requestSaysRetiredReview": "El control está retirado, así que la evidencia presentada ya no se puede revisar.",
+  "requestNewSubmission": "Nueva presentación"
 }

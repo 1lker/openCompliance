@@ -2108,7 +2108,7 @@
   "requestSaysWaits": "{{person}} a jusqu’au {{date}} pour envoyer la preuve.",
   "requestSaysWaitsUnnamed": "La preuve est attendue pour le {{date}}.",
   "requestSaysLate": "La preuve était attendue pour le {{date}} et n’a pas été envoyée.",
-  "requestSaysInactive": "La personne assignée n’est plus active : personne ne peut répondre.",
+  "requestSaysInactive": "La personne assignée ne peut plus répondre : il faut en assigner une autre.",
   "requestSaysReturned": "Le dernier envoi a été renvoyé pour modification.",
   "requestSaysCovered": "D’autres preuves couvrent la période : aucune réponse n’est nécessaire.",
   "requestSaysToReview": "La preuve est envoyée et attend une revue.",
@@ -2116,5 +2116,9 @@
   "requestSaysFollowUp": "La preuve a été examinée et un complément est demandé dans une demande de suivi.",
   "requestSaysRejected": "La preuve envoyée a été refusée.",
   "requestSaysNotIndependent": "Aucune personne indépendante ne l’a examinée.",
-  "requestSteps": "Étapes de la demande"
+  "requestSteps": "Étapes de la demande",
+  "requestSaysLateAgain": "La preuve a été renvoyée pour modification et était attendue pour le {{date}}, mais rien de nouveau n’a été envoyé.",
+  "requestSaysRetired": "La mesure est retirée : cette demande ne peut plus recevoir de réponse.",
+  "requestSaysRetiredReview": "La mesure est retirée : la preuve envoyée ne peut plus être examinée.",
+  "requestNewSubmission": "Nouvel envoi"
 }

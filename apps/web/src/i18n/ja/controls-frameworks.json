@@ -2057,7 +2057,7 @@
   "requestSaysWaits": "{{person}}さんの証拠の提出期限は{{date}}です。",
   "requestSaysWaitsUnnamed": "証拠の提出期限は{{date}}です。",
   "requestSaysLate": "証拠は期限の{{date}}を過ぎても提出されていません。",
-  "requestSaysInactive": "担当者が無効になっているため、回答できる人がいません。",
+  "requestSaysInactive": "担当者は回答できなくなったため、別の人を割り当てる必要があります。",
   "requestSaysReturned": "前回の提出は修正のため差し戻されました。",
   "requestSaysCovered": "期間は別の証拠でカバーされているため、回答は不要です。",
   "requestSaysToReview": "証拠は提出済みで、レビュー待ちです。",
@@ -2065,5 +2065,9 @@
   "requestSaysFollowUp": "証拠はレビュー済みで、フォローアップ依頼で追加の証拠を求めています。",
   "requestSaysRejected": "提出された証拠は却下されました。",
   "requestSaysNotIndependent": "独立した担当者によるレビューではありません。",
-  "requestSteps": "依頼の流れ"
+  "requestSteps": "依頼の流れ",
+  "requestSaysLateAgain": "証拠は修正のため差し戻されましたが、期限の{{date}}を過ぎても新しい提出がありません。",
+  "requestSaysRetired": "管理策が廃止されたため、この依頼にはもう回答できません。",
+  "requestSaysRetiredReview": "管理策が廃止されたため、提出された証拠はもうレビューできません。",
+  "requestNewSubmission": "再提出"
 }

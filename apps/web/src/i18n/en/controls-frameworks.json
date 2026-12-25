@@ -2057,7 +2057,7 @@
   "requestSaysWaits": "{{person}} has until {{date}} to submit the evidence.",
   "requestSaysWaitsUnnamed": "The evidence is due on {{date}}.",
   "requestSaysLate": "The evidence was due on {{date}} and is not submitted.",
-  "requestSaysInactive": "The assignee is no longer active, so nobody can answer it.",
+  "requestSaysInactive": "The assignee can no longer answer it, so someone else has to be assigned.",
   "requestSaysReturned": "The last submission came back for changes.",
   "requestSaysCovered": "Other evidence covers the period, so this request needs no answer.",
   "requestSaysToReview": "The evidence is submitted and waits for a review.",
@@ -2065,5 +2065,9 @@
   "requestSaysFollowUp": "The evidence was reviewed, and more was asked for in a follow-up request.",
   "requestSaysRejected": "The submitted evidence was rejected.",
   "requestSaysNotIndependent": "No independent person reviewed it.",
-  "requestSteps": "Steps of the request"
+  "requestSteps": "Steps of the request",
+  "requestSaysLateAgain": "The evidence came back for changes. It was due on {{date}}, and nothing new is submitted.",
+  "requestSaysRetired": "The control is retired, so this request can no longer be answered.",
+  "requestSaysRetiredReview": "The control is retired, so the submitted evidence can no longer be reviewed.",
+  "requestNewSubmission": "New submission"
 }

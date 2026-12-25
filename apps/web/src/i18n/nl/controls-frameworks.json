@@ -2057,7 +2057,7 @@
   "requestSaysWaits": "{{person}} heeft tot {{date}} om het bewijs in te dienen.",
   "requestSaysWaitsUnnamed": "Het bewijs moet er op {{date}} zijn.",
   "requestSaysLate": "Het bewijs had er op {{date}} moeten zijn en is niet ingediend.",
-  "requestSaysInactive": "De toegewezen persoon is niet meer actief, dus niemand kan antwoorden.",
+  "requestSaysInactive": "De toegewezen persoon kan niet meer antwoorden, dus iemand anders moet worden toegewezen.",
   "requestSaysReturned": "De laatste inzending is teruggestuurd voor wijzigingen.",
   "requestSaysCovered": "Ander bewijs dekt de periode, dus een antwoord is niet nodig.",
   "requestSaysToReview": "Het bewijs is ingediend en wacht op een beoordeling.",
@@ -2065,5 +2065,9 @@
   "requestSaysFollowUp": "Het bewijs is beoordeeld en in een vervolgverzoek is om meer gevraagd.",
   "requestSaysRejected": "Het ingediende bewijs is afgewezen.",
   "requestSaysNotIndependent": "Geen onafhankelijke persoon heeft het beoordeeld.",
-  "requestSteps": "Stappen van het verzoek"
+  "requestSteps": "Stappen van het verzoek",
+  "requestSaysLateAgain": "Het bewijs kwam terug voor wijzigingen en moest er op {{date}} zijn, maar er is niets nieuws ingediend.",
+  "requestSaysRetired": "De maatregel is uitgefaseerd, dus dit verzoek kan niet meer worden beantwoord.",
+  "requestSaysRetiredReview": "De maatregel is uitgefaseerd, dus het ingediende bewijs kan niet meer worden beoordeeld.",
+  "requestNewSubmission": "Nieuwe indiening"
 }
