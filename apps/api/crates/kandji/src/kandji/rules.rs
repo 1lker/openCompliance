@@ -1606,6 +1606,12 @@ pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
                 .map(|_| device_roster::Setting::Firewall)
                 .into_iter()
                 .collect(),
+            needs_setup: stated_firewall
+                .get(device.device_id.as_str())
+                .filter(|_| inputs.parameters.max_days_since_last_checkin.is_none())
+                .map(|_| device_roster::Setting::Firewall)
+                .into_iter()
+                .collect(),
             os_version: device.os_version.clone(),
             last_seen_at: device.last_checkin,
             ..Default::default()

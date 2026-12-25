@@ -27,14 +27,16 @@
     "audit_request_returned": "Denetçi yanıtı geri gönderdi: {{title}}",
     "audit_request_message": "Denetim talebinde yeni mesaj var: {{title}}",
     "audit_completed": "Denetçi denetimi tamamladı: {{title}}",
-    "trust_center_proof_expiring": "{{title}} için geçerlilik sonu {{date}}. O günden sonra Güven Merkezi’niz çerçevenin yalnızca adını gösterir, “Uyum beyan edildi” yazmaz.",
+    "trust_center_proof_expiring": "{{title}} için geçerlilik sonu {{date}}",
     "backup_overdue": "{{date}} tarihinden beri tamamlanan bir gece yedeği yok",
-    "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi. Güven Merkezi’niz artık çerçevenin yalnızca adını gösteriyor, “Uyum beyan edildi” yazmıyor.",
+    "trust_center_proof_expired": "{{title}} için geçerlilik sonu {{date}} idi",
     "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}",
     "returned_for_changes": "{{title}} değişiklik için size geri gönderildi",
     "retest_ready": "Düzeltme doğrulandı, yeniden test edebilirsiniz: {{title}}"
   },
   "consequence": {
+    "trust_center_proof_expiring": "O günden sonra Güven Merkezi’niz çerçevenin yalnızca adını gösterir.",
+    "trust_center_proof_expired": "Güven Merkezi’niz artık çerçevenin yalnızca adını gösteriyor.",
     "backup_overdue": "Nedenini sunucuda “docker compose logs backup” komutu gösterir."
   },
   "mention": {

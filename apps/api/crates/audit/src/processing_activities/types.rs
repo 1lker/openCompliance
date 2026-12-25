@@ -241,7 +241,9 @@ pub struct DpiaScreeningAnswers {
 pub struct LinkedVendorRef {
     pub id: String,
     pub name: String,
-    pub country: String,
+    /// Null while nobody has stated where a proposed vendor processes data.
+    #[schema(required = true)]
+    pub country: Option<String>,
 }
 
 /// A program control linked as a technical or organisational security measure (Art. 32).

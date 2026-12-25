@@ -58,7 +58,7 @@
   "email-domain-dkim-key-published": "Clé DKIM publiée",
   "email-domain-dkim-key-strength": "Robustesse de la clé DKIM",
   "email-domain-dmarc-record-published": "Enregistrement DMARC publié",
-  "email-domain-dmarc-policy-reject": "Politique DMARC réglée sur « reject »",
+  "email-domain-dmarc-policy-reject": "Politique DMARC réglée sur « reject »",
   "email-domain-dmarc-subdomain-policy": "Politique DMARC des sous-domaines",
   "email-domain-dmarc-aggregate-report-address": "Adresse des rapports DMARC agrégés",
   "email-domain-dmarc-failure-report-address": "Adresse des rapports d’échec DMARC",

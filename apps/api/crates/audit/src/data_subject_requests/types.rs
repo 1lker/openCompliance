@@ -1170,6 +1170,10 @@ impl NamesPeople for DsrErasureRetainedItem {
 pub struct DsrErasureBlockedItem {
     pub evidence_class: EvidenceRetentionClass,
     pub record_id: String,
+    /// Current title of the held document, or `null` when the record is no document or the member
+    /// may not open it.
+    #[schema(required = true)]
+    pub document_title: Option<String>,
     pub blockers: Vec<RetentionBlocker>,
 }
 

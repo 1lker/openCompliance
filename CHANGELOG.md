@@ -7,6 +7,27 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
+  the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
+  tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
+  saved. Policies start as drafts with the company's details filled in. Risks start as drafts with suggested ratings
+  and count as assessed once someone reassesses them. Vendors start as proposed: the data they receive, their role and
+  their country stay open until someone states them, which their tier and approval need
+  ([Installation](docs/install.md)). In the API, `dataShared`, `processingRole` and `country` of a vendor can be null
+  while it is proposed. Upgrade applies migration `0686_drafts_from_setup`.
+- A risk that the first setup added as a draft reads as not assessed and without a treatment until someone reassesses it:
+  in new risk snapshots, the risk assessment report, audit packages, past ratings, the ISO 27001 page and the filters,
+  rating bar and matrix of the risk register, which shows its rating and treatment as suggested. The API marks it with
+  `suggested`, and the downloaded CSV file marks it in the **Draft** column. Risks added before this update read as they did.
+- The summary of an audit package names each risk's treatment. The column was always empty.
+- In the API, creating a policy or vendor takes `onlyIfNew`, which answers `409 already_on_register` when the register
+  holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
+  `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
+  has it.
+- **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
+  projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
+  listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
+  ([People](docs/people.md#see-every-account-in-one-list)).
 - The other CSV downloads open as columns in Excel in Turkish and German too: leavers, new hires, processing activities,
   policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. All
   CSV files now guard a formula inside a cell as well as at its start. A security questionnaire in a CSV file separated by
@@ -21,7 +42,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
-  verified and the retest can start. Webhooks send these as `returned_for_changes` and `retest_ready`.
+  verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
+  sent it in. Webhooks send these as `returned_for_changes` and `retest_ready`.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
@@ -36,6 +58,33 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
+- With the keyboard, approving a change or sending in evidence no longer loses your place when the button disappears: the
+  focus goes back to the row you came from or to the page's title, and the page doesn't scroll. The fix of an external
+  finding, picked in the search or opened from My work in a new tab, opens that finding instead of the list, and the
+  owner of a fix who cannot open findings gets it in My work. `oc … | head` ends quietly.
+- A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
+  the next read is due within the hour.
+- The AWS test on overdue threat findings no longer passes on a misspelled name in `securityhub_threat_products`. A name
+  that no finding to triage carries is looked up in Security Hub: one that Security Hub does not know, or that could not be
+  looked up, leaves the test at insufficient evidence and is named. The lookup needs `securityhub:DescribeProducts`,
+  which `SecurityAudit` includes. A name other than `GuardDuty` also leaves the test undecided while Security Hub is off
+  in every Region ([AWS](docs/connectors/aws-account-setup.md)).
+- **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
+  form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
+  address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
+  a certificate authority asks for the private key again, and for the token again with Terraform and Kubernetes.
+  Migration `0685_organization_results_wait_for_no_repository`.
+- Clerk, Datadog monitors, Doppler, Netlify and PostHog no longer take a list that got shorter while it was read for a
+  complete one. When GitHub's settings and alert lists get shorter, the test is left at insufficient evidence, also when
+  a record already read would fail it. Lists that state no total are read a second time. A Doppler token that fails, and
+  a PagerDuty incident whose own log could be read, count when another part could not be read. PagerDuty priorities named
+  in a test's settings are compared with the priorities of the account: a name the account does not have, or that could
+  not be looked up, leaves the test undecided, or its coverage partial when an incident fails it.
+- **Setup check** shows the nightly backup: when the last one was made, and a failed try. An overdue backup also makes
+  `check-deployment --live` exit 1, so a scheduled probe reports it. The notice about a missing backup comes sooner when
+  the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
+- In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
+  is beside it when you open the notice, and on small screens below the title in the list.
 
 ## 0.4.0 (2026-12-25)
 
@@ -142,6 +191,8 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
 
 **Everything that changed**
 
+- **Legal holds** and the erasure of a data subject request name the document beside its number, for whoever may open
+  that document.
 - **Import answers** in the answer library reads the answers out of a questionnaire you answered before: an Excel
   workbook, a Word document or a CSV file. You check them before anything is added, an answer that differs from the
   library's is shown beside it, and each one keeps whom it was given to and when. AI drafts now say how old the library

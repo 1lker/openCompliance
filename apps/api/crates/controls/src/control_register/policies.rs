@@ -195,6 +195,9 @@ pub struct CreatePolicy {
     /// The same policy in a second language, when it has one.
     #[serde(default)]
     second_text: Option<SecondText>,
+    /// Refuse the draft when the library already holds a policy from this template that is not retired.
+    #[serde(default)]
+    only_if_new: bool,
 }
 
 /// The starter template a new policy draft is started from.
@@ -929,7 +932,7 @@ pub async fn history(
         (status=401,description="Sign-in required",body=ApiError),
         (status=403,description="Origin or actor binding refused",body=ApiError),
         (status=404,description="Policy library unavailable in this scope",body=ApiError),
-        (status=409,description="Request ID already used for different content",body=ApiError),
+        (status=409,description="Request ID already used for different content, or onlyIfNew is set and the library holds a policy from the template (already_on_register)",body=ApiError),
         (status=500,description="Policy could not be saved",body=ApiError)
     )
 )]
@@ -985,6 +988,15 @@ pub async fn create(
         owner.as_deref(),
     )
     .await?;
+    if let (true, StatusCode::CREATED, Some(start)) = (input.only_if_new, status, &input.template) {
+        require_new_from_template(
+            &mut tx,
+            &member,
+            positive_id(&revision.policy_id)?,
+            &start.id,
+        )
+        .await?;
+    }
     open_compliance_core::route_guard::record_writes::finish(
         &mut tx,
         &revision.policy_id,
@@ -999,6 +1011,35 @@ pub async fn create(
             revision,
         }),
     ))
+}
+
+/// Refuses the policy `id` when the library holds another one from the template that is not retired. Two people who
+/// finish the first setup at the same time take turns here, so the second finds the first's policy.
+async fn require_new_from_template(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    template_id: &str,
+) -> Result<(), AppError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('new-template-policy:' || $1, 0))")
+        .bind(&member.workspace_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let held: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM program_policies
+                        WHERE workspace_id=$1 AND id<>$2 AND template_id=$3 AND retired_at IS NULL)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(template_id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if held {
+        return Err(errors::conflict(ErrorCode::AlreadyOnRegister));
+    }
+    Ok(())
 }
 
 /// Records a new policy draft for `request_id` with its first revision, or answers the draft that
