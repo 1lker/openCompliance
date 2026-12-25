@@ -3,7 +3,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { formatCount } from "../../ui/format";
+import { formatCount, formatDate } from "../../ui/format";
 import { useMissingInput } from "../../ui/forms/useMissingInput";
 import { FormDialog } from "../../ui/overlay/Dialogs";
 import { TRUST_CENTER_SUMMARY_MAX_CHARS, type PublishPolicyInput, type TrustCenterPolicy } from "../types";
@@ -33,6 +33,10 @@ export function PublishPolicyDialog({ policy, error, isBusy, onClose, onSubmit }
   const { showMissing, missingStatus } = useMissingInput<"summary" | "automatic">(
     tooLong ? ["summary", tooLong] : automatic === null ? ["automatic", t("policies.choose")] : null,
   );
+  // A revision approved for a later day goes public with this answer too, and its text is already settled.
+  const scheduled = policy.scheduledRevision !== null && policy.scheduledOn !== null
+    ? t("policies.scheduledHint", { value: formatCount(policy.scheduledRevision), date: formatDate(policy.scheduledOn) })
+    : undefined;
   const isEdit = policy.status === "public";
   return (
     <FormDialog
@@ -63,7 +67,7 @@ export function PublishPolicyDialog({ policy, error, isBusy, onClose, onSubmit }
         onChange={(value) => setAutomatic(value === "automatic")}
         isDisabled={isBusy}
       >
-        <RadioListItem value="automatic" label={t("policies.questionAutomatic")} description={t("policies.automaticHint")} />
+        <RadioListItem value="automatic" label={t("policies.questionAutomatic")} description={scheduled ? `${t("policies.automaticHint")} ${scheduled}` : t("policies.automaticHint")} />
         <RadioListItem value="manual" label={t("policies.questionManual")} description={t("policies.manualHint")} />
       </RadioList>
     </FormDialog>

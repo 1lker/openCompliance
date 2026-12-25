@@ -27,6 +27,7 @@ export function PublicPoliciesSection({ policies }: { policies: readonly PublicT
             )}
             facts={(
               <InlineFacts>
+                <InlineFact>{t("visitor.pdf")}</InlineFact>
                 <InlineFact>{t("visitor.revision", { value: formatCount(policy.revision) })}</InlineFact>
                 <InlineFact>{t("visitor.effective")} <DateText value={policy.effectiveFrom} /></InlineFact>
               </InlineFacts>

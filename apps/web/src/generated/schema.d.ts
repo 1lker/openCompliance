@@ -51705,6 +51705,16 @@ export interface components {
              * @description The revision a member last published; null for a policy nobody published.
              */
             publishedRevision: number | null;
+            /**
+             * Format: date
+             * @description The day it takes effect (UTC).
+             */
+            scheduledOn: string | null;
+            /**
+             * Format: int32
+             * @description The approved revision that takes effect next; null when none is scheduled.
+             */
+            scheduledRevision: number | null;
             status: components["schemas"]["TrustCenterPolicyStatus"];
             /** @description The title of the revision in force, or of the one last published here. */
             title: string;
@@ -51725,10 +51735,10 @@ export interface components {
          */
         TrustCenterPolicyStatus: "not_public" | "public" | "waiting_for_revision" | "not_in_force";
         /**
-         * @description What a new revision of a published policy does to the public Trust Center when it takes effect.
+         * @description How a published policy stands on the public Trust Center, and what a new revision does to it there.
          * @enum {string}
          */
-        TrustCenterPublication: "automatic" | "manual";
+        TrustCenterPublication: "automatic" | "manual" | "waiting";
         /** @description Workspace Trust Center display and subprocessor publication settings. */
         TrustCenterSettings: {
             /**

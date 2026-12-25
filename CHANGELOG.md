@@ -9,7 +9,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - **Trust Center** has a **Policies** tab: publish a policy in force and visitors read it there as a PDF. For each policy
   you choose whether a new revision goes public when it takes effect, or the policy leaves the page until someone
-  publishes that revision. No policy is public until you publish it. Migration `0880_trust_center_policies`
+  publishes that revision. No policy is public until you publish it. Pages on other sites that already list your
+  published documents list these policies too. Migration `0880_trust_center_policies`
   ([Trust Center](docs/trust-center.md#publish-policies)).
 - "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.

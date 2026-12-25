@@ -61,6 +61,15 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
   // Read from the list, so a dialog that stays open after a refusal shows the policy as it is now.
   const chosen = task && policies?.find((policy) => policy.policyId === task.policyId);
 
+  /** What a new revision does to the page; nothing for a policy that is not on it for another reason. */
+  function updatesText(policy: TrustCenterPolicy) {
+    if (policy.status === "waiting_for_revision" && policy.inForceRevision !== null) {
+      return t("policies.updatesWaiting", { value: formatCount(policy.inForceRevision) });
+    }
+    if (policy.status !== "public") return undefined;
+    return t(policy.automaticUpdates ? "policies.updatesAutomatic" : "policies.updatesManual");
+  }
+
   function open(kind: Task["kind"], policy: TrustCenterPolicy) {
     toast.clearFailures();
     setError("");
@@ -159,7 +168,7 @@ export default function PoliciesPage({ access, settings, tabs, notice }: {
               items={[
                 policy.inForceRevision === null ? undefined : t("visitor.revision", { value: formatCount(policy.inForceRevision) }),
                 policy.effectiveFrom ? <>{t("policies.effective")} <DateText value={policy.effectiveFrom} /></> : undefined,
-                isListed ? t(policy.automaticUpdates ? "policies.updatesAutomatic" : "policies.updatesManual") : undefined,
+                updatesText(policy),
               ]}
             />
           )}

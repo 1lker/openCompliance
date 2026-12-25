@@ -25,7 +25,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::policies::{
-        pdf::{MissingCharacters, Report, isolated, report_response, require_printable},
+        pdf::{MissingCharacters, Report, isolated, public_report_response, require_printable},
         second_text::{SecondText, second_text_sql, whole},
     },
     errors::{self, conflict, invalid, not_found},
@@ -115,6 +115,12 @@ pub(crate) struct TrustCenterPolicy {
     in_force_revision: Option<i32>,
     #[schema(required = true)]
     effective_from: Option<NaiveDate>,
+    /// The approved revision that takes effect next; null when none is scheduled.
+    #[schema(required = true)]
+    scheduled_revision: Option<i32>,
+    /// The day it takes effect (UTC).
+    #[schema(required = true)]
+    scheduled_on: Option<NaiveDate>,
     /// The revision a member last published; null for a policy nobody published.
     #[schema(required = true)]
     published_revision: Option<i32>,
@@ -203,6 +209,7 @@ async fn load(
                      WHEN p.automatic_updates OR p.revision = schedule.in_force_revision THEN 'public'
                      ELSE 'waiting_for_revision' END AS status,
                 schedule.in_force_revision, schedule.effective_from,
+                next.revision AS scheduled_revision, next.effective_from AS scheduled_on,
                 p.revision AS published_revision, p.automatic_updates, p.public_summary, p.updated_at,
                 {updated_by} AS updated_by
          FROM program_policies policy
@@ -210,6 +217,15 @@ async fn load(
            ON (schedule.workspace_id, schedule.policy_id) = (policy.workspace_id, policy.id)
          LEFT JOIN trust_center_policies p
            ON (p.workspace_id, p.policy_id) = (policy.workspace_id, policy.id)
+         LEFT JOIN LATERAL (
+             SELECT publication.revision, publication.effective_from
+             FROM program_policy_publications publication
+             WHERE (publication.workspace_id, publication.policy_id) = (policy.workspace_id, policy.id)
+               AND publication.effective_from > (statement_timestamp() AT TIME ZONE 'UTC')::date
+               AND publication.revision > schedule.in_force_revision
+               AND policy.retired_at IS NULL
+             ORDER BY publication.effective_from, publication.revision LIMIT 1
+         ) next ON TRUE
          JOIN program_policy_revisions named
            ON (named.workspace_id, named.policy_id, named.revision)
             = (policy.workspace_id, policy.id, COALESCE(schedule.in_force_revision, p.revision))
@@ -582,7 +598,7 @@ pub async fn public_download(
     // Neither waiting for a turn nor writing the file holds a database connection.
     drop(connection);
 
-    let _turn = tokio::time::timeout(PDF_TURN_WAIT, PDF_TURNS.acquire())
+    let turn = tokio::time::timeout(PDF_TURN_WAIT, PDF_TURNS.acquire())
         .await
         .ok()
         .and_then(Result::ok)
@@ -603,7 +619,7 @@ pub async fn public_download(
     };
     // A revision that became public on its own may hold a character no font carries. It prints as
     // a mark, which serves a visitor better than no file.
-    let mut response = report_response(report, &file_name, logo, true).await?;
+    let mut response = public_report_response(report, &file_name, logo, turn).await?;
     response.headers_mut().insert(
         route_guard::X_ROBOTS_TAG,
         HeaderValue::from_static(route_guard::NOINDEX),

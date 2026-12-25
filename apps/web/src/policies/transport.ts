@@ -198,7 +198,7 @@ function decodeTemplateOrigin(value: unknown): PolicyTemplateOrigin | undefined 
 /** How the policy is published on the Trust Center: null when it is not, and refused when malformed. */
 function decodeTrustCenter(value: unknown): TrustCenterPublication | null {
   if (value === undefined || value === null) return null;
-  if (value !== "automatic" && value !== "manual") throw new ControlScopeError();
+  if (value !== "automatic" && value !== "manual" && value !== "waiting") throw new ControlScopeError();
   return value;
 }
 

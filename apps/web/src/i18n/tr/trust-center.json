@@ -385,14 +385,14 @@
     "automatic": "Otomatik",
     "manual": "Elle",
     "updatesAutomatic": "Yeni revizyonlar otomatik yayımlanır",
-    "updatesManual": "Yeni revizyonlar yayımlanmayı bekler",
+    "updatesManual": "Yeni revizyon yürürlüğe girince sayfadan kalkar",
     "publish": "Yayımla",
     "edit": "Düzenle",
     "view": "Politikayı görüntüle",
     "withdraw": "Politikayı yayından kaldır",
     "publishTitle": "{{title}} politikasını yayımla",
-    "editTitle": "{{title}} nasıl yayımlanıyor",
-    "publishHint": "Güven Merkezi bağlantısına sahip herkes revizyon {{value}} metnini okuyabilir ve indirebilir. Dosyada politikanın sorumlusu ve onaylayanları yer almaz.",
+    "editTitle": "{{title}} yayınını düzenle",
+    "publishHint": "Güven Merkezi bağlantısına sahip herkes revizyon {{value}} metnini okuyabilir ve indirebilir. Dosyada politikanın sorumlusu ve onaylayanları yer almaz. Abonelere bununla ilgili e-posta gitmez.",
     "question": "Yeni bir revizyon yürürlüğe girince",
     "questionAutomatic": "Otomatik yayımla",
     "automaticHint": "Ziyaretçiler yeni metni aynı gün görür. Kimseye yeniden sorulmaz.",
@@ -409,7 +409,9 @@
     "publishFailed": "Politika yayımlanamadı. Tekrar deneyin.",
     "withdrawFailed": "Politika yayından kaldırılamadı. Tekrar deneyin.",
     "hiddenHint": "Güven Merkezi görünür olunca ziyaretçiler yayımladığınız politikaları görür.",
-    "policy": "Politika"
+    "policy": "Politika",
+    "updatesWaiting": "Revizyon {{value}} yayımlanmayı bekliyor",
+    "scheduledHint": "Revizyon {{value}} zaten onaylandı ve {{date}} tarihinde herkese açık olur."
   },
   "ready": {
     "publish": "Güven Merkezi’ni yayımla",
@@ -628,7 +630,8 @@
     "email": "İş e-postası",
     "company": "Şirket",
     "purpose": "Belgelere neden ihtiyacınız var?",
-    "nda": "İndirmeden önce bir gizlilik sözleşmesini kabul etmeniz istenecek."
+    "nda": "İndirmeden önce bir gizlilik sözleşmesini kabul etmeniz istenecek.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {

@@ -936,11 +936,14 @@
       "open": "Publicar en el Centro de confianza",
       "change": "Publicación en el Centro de confianza",
       "automatic": "El Centro de confianza muestra la revisión en vigor y cada nueva revisión cuando entra en vigor.",
-      "manual": "En el Centro de confianza, cada nueva revisión espera hasta que alguien la publique.",
+      "manual": "Publicada en el Centro de confianza. Cuando entre en vigor una nueva revisión, saldrá de la página hasta que alguien la publique.",
       "approveAutomatic": "Este texto será público en el Centro de confianza cuando entre en vigor.",
       "approveManual": "Cuando entre en vigor, el Centro de confianza dejará de mostrar esta política hasta que alguien publique la nueva revisión.",
       "batchAutomatic": "También será público en el Centro de confianza: {{titles}}.",
-      "batchManual": "Sale del Centro de confianza hasta que alguien publique la nueva revisión: {{titles}}."
+      "batchManual": "Sale del Centro de confianza hasta que alguien publique la nueva revisión: {{titles}}.",
+      "waiting": "Ahora no está en el Centro de confianza: la revisión {{value}} espera a que se publique.",
+      "approveWaiting": "El Centro de confianza no muestra ahora esta política. Esta revisión también esperará hasta que alguien la publique.",
+      "batchWaiting": "No aparece en el Centro de confianza hasta que alguien publique la revisión en vigor: {{titles}}."
     }
   },
   "ack": {

@@ -936,11 +936,14 @@
       "open": "Pubblica sul Trust Center",
       "change": "Pubblicazione sul Trust Center",
       "automatic": "Il Trust Center mostra la revisione in vigore e ogni nuova revisione quando entra in vigore.",
-      "manual": "Sul Trust Center ogni nuova revisione attende che qualcuno la pubblichi.",
+      "manual": "Pubblicata sul Trust Center. Quando entra in vigore una nuova revisione, lascia la pagina finché qualcuno non la pubblica.",
       "approveAutomatic": "Questo testo diventa pubblico sul Trust Center quando entra in vigore.",
       "approveManual": "Quando entra in vigore, il Trust Center non mostra più questa politica finché qualcuno non pubblica la nuova revisione.",
       "batchAutomatic": "Diventa pubblico anche sul Trust Center: {{titles}}.",
-      "batchManual": "Scompare dal Trust Center finché qualcuno non pubblica la nuova revisione: {{titles}}."
+      "batchManual": "Scompare dal Trust Center finché qualcuno non pubblica la nuova revisione: {{titles}}.",
+      "waiting": "Ora non è sul Trust Center: la revisione {{value}} attende la pubblicazione.",
+      "approveWaiting": "Il Trust Center ora non mostra questa politica. Anche questa revisione attende che qualcuno la pubblichi.",
+      "batchWaiting": "Non sul Trust Center finché qualcuno non pubblica la revisione in vigore: {{titles}}."
     }
   },
   "ack": {

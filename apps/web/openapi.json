@@ -228593,6 +228593,8 @@
           "status",
           "inForceRevision",
           "effectiveFrom",
+          "scheduledRevision",
+          "scheduledOn",
           "publishedRevision",
           "automaticUpdates",
           "publicSummary",
@@ -228637,6 +228639,22 @@
             ],
             "format": "int32",
             "description": "The revision a member last published; null for a policy nobody published."
+          },
+          "scheduledOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day it takes effect (UTC)."
+          },
+          "scheduledRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The approved revision that takes effect next; null when none is scheduled."
           },
           "status": {
             "$ref": "#/components/schemas/TrustCenterPolicyStatus"
@@ -228692,10 +228710,11 @@
       },
       "TrustCenterPublication": {
         "type": "string",
-        "description": "What a new revision of a published policy does to the public Trust Center when it takes effect.",
+        "description": "How a published policy stands on the public Trust Center, and what a new revision does to it there.",
         "enum": [
           "automatic",
-          "manual"
+          "manual",
+          "waiting"
         ]
       },
       "TrustCenterSettings": {

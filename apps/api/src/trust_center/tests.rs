@@ -888,7 +888,7 @@ async fn policy_revision(pool: &PgPool, workspace: &str, policy: i64, days: Opti
     let revision: i32 = sqlx::query_scalar(
         "INSERT INTO program_policy_revisions
              (workspace_id, policy_id, revision, title, content, created_by_member_id, request_id)
-         SELECT $1, $2, head.next, 'Access policy ' || head.next, 'Text ' || head.next, 'noor',
+         SELECT $1, $2, head.next, 'Access policy ' || head.next, 'The [runbook](https://intranet.example.com)', 'noor',
                 CASE WHEN head.next > 1 THEN 'revision-' || head.next END
          FROM (SELECT COALESCE(max(revision), 0) + 1 AS next FROM program_policy_revisions
                WHERE workspace_id = $1 AND policy_id = $2) head
@@ -980,6 +980,23 @@ async fn public_policies_follow_the_revision_in_force(
         assert_eq!(status, StatusCode::OK, "{body}");
         body["policies"][0]["status"].clone()
     };
+    let scheduled = async || {
+        let uri = "/api/trust-center/policies";
+        let (_, body) = call_json(&fx.app, Method::GET, uri, Some(operator), None).await;
+        body["policies"][0]["scheduledRevision"].clone()
+    };
+
+    let told = async || {
+        let (_, body) = call_json(
+            &fx.app,
+            Method::GET,
+            "/api/program/policies",
+            Some(operator),
+            None,
+        )
+        .await;
+        body["policies"][0]["trustCenter"].clone()
+    };
 
     // A draft can't be published, and a policy in force is not public until somebody chooses it.
     let first = policy_revision(&fx.pool, workspace, policy, None).await;
@@ -1033,7 +1050,13 @@ async fn public_policies_follow_the_revision_in_force(
     let (status, headers, bytes) = send_raw(&fx.app, Method::GET, file, None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
-    assert!(bytes.starts_with(b"%PDF-"));
+    // A link shows its text; the address of an internal page stays inside the workspace.
+    let printed = lopdf::Document::load_mem(&bytes)
+        .unwrap()
+        .extract_text(&[1])
+        .unwrap();
+    assert!(printed.contains("runbook"), "{printed}");
+    assert!(!printed.contains("intranet"), "{printed}");
     let elsewhere = file.replace(workspace, &fx.workspace);
     let gone = async |uri: &str| {
         let (status, _, _) = send_raw(&fx.app, Method::GET, uri, None, None).await;
@@ -1043,9 +1066,11 @@ async fn public_policies_follow_the_revision_in_force(
     let second = policy_revision(&fx.pool, workspace, policy, None).await;
     assert_eq!(shown().await, [i64::from(first)]);
     let published_at = changed().await;
+    assert_eq!(told().await, "manual");
     approve_policy_revision(&fx.pool, workspace, policy, second, 1).await;
     assert_eq!(shown().await, [i64::from(first)]);
     assert_eq!(changed().await, published_at);
+    assert_eq!(scheduled().await, second);
     sqlx::query(sqlx::AssertSqlSafe(format!(
         "UPDATE program_policy_publications SET effective_from = {TODAY_UTC}
          WHERE workspace_id = $1 AND policy_id = $2 AND revision = $3"
@@ -1058,6 +1083,7 @@ async fn public_policies_follow_the_revision_in_force(
     .unwrap();
     assert!(shown().await.is_empty());
     assert_eq!(state().await, "waiting_for_revision");
+    assert_eq!(told().await, "waiting");
     let taken_off_at = changed().await;
     assert!(taken_off_at > published_at);
     gone(file).await;

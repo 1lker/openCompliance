@@ -429,6 +429,8 @@ function isTrustCenterPolicy(value: unknown): value is TrustCenterPolicy {
     && isPolicyStatus(value.status)
     && (value.inForceRevision === null || isPositiveSafeInteger(value.inForceRevision))
     && (value.effectiveFrom === null || isControlDate(value.effectiveFrom))
+    && (value.scheduledRevision === null || isPositiveSafeInteger(value.scheduledRevision))
+    && (value.scheduledOn === null || isControlDate(value.scheduledOn))
     && (value.publishedRevision === null || isPositiveSafeInteger(value.publishedRevision))
     && (value.automaticUpdates === null || typeof value.automaticUpdates === "boolean")
     && (value.publicSummary === null || typeof value.publicSummary === "string")

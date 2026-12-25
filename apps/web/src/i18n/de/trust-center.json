@@ -385,14 +385,14 @@
     "automatic": "Automatisch",
     "manual": "Von Hand",
     "updatesAutomatic": "Neue Versionen werden automatisch veröffentlicht",
-    "updatesManual": "Neue Versionen warten auf die Veröffentlichung",
+    "updatesManual": "Verschwindet von der Seite, sobald eine neue Version in Kraft tritt",
     "publish": "Veröffentlichen",
     "edit": "Bearbeiten",
     "view": "Richtlinie ansehen",
     "withdraw": "Richtlinie zurückziehen",
     "publishTitle": "{{title}} veröffentlichen",
-    "editTitle": "So wird {{title}} veröffentlicht",
-    "publishHint": "Alle mit dem Link zum Trust Center können Version {{value}} lesen und herunterladen. Die Datei nennt weder die verantwortliche noch die genehmigenden Personen.",
+    "editTitle": "Bearbeiten, wie {{title}} veröffentlicht wird",
+    "publishHint": "Alle mit dem Link zum Trust Center können Version {{value}} lesen und herunterladen. Die Datei nennt weder die verantwortliche noch die genehmigenden Personen. Abonnenten erhalten dazu keine E-Mail.",
     "question": "Wenn eine neue Version in Kraft tritt",
     "questionAutomatic": "Automatisch veröffentlichen",
     "automaticHint": "Besucher erhalten den neuen Text noch am selben Tag. Es wird nicht erneut nachgefragt.",
@@ -409,7 +409,9 @@
     "publishFailed": "Richtlinie konnte nicht veröffentlicht werden. Versuchen Sie es erneut.",
     "withdrawFailed": "Richtlinie konnte nicht zurückgezogen werden. Versuchen Sie es erneut.",
     "hiddenHint": "Besucher sehen veröffentlichte Richtlinien, sobald das Trust Center sichtbar ist.",
-    "policy": "Richtlinie"
+    "policy": "Richtlinie",
+    "updatesWaiting": "Version {{value}} wartet auf die Veröffentlichung",
+    "scheduledHint": "Version {{value}} ist bereits freigegeben und wird am {{date}} öffentlich."
   },
   "ready": {
     "publish": "Trust Center veröffentlichen",
@@ -628,7 +630,8 @@
     "email": "Geschäftliche E-Mail-Adresse",
     "company": "Unternehmen",
     "purpose": "Wofür Sie die Dokumente benötigen",
-    "nda": "Vor dem Download müssen Sie eine Vertraulichkeitsvereinbarung akzeptieren."
+    "nda": "Vor dem Download müssen Sie eine Vertraulichkeitsvereinbarung akzeptieren.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {

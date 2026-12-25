@@ -385,14 +385,14 @@
     "automatic": "Automatic",
     "manual": "By hand",
     "updatesAutomatic": "New revisions go public automatically",
-    "updatesManual": "New revisions wait to be published",
+    "updatesManual": "Leaves the page when a new revision takes effect",
     "publish": "Publish",
     "edit": "Edit",
     "view": "View policy",
     "withdraw": "Withdraw policy",
     "publishTitle": "Publish {{title}}",
-    "editTitle": "How {{title}} is published",
-    "publishHint": "Anyone with the Trust Center link can read and download revision {{value}}. The file leaves out who owns and approved the policy.",
+    "editTitle": "Edit how {{title}} is published",
+    "publishHint": "Anyone with the Trust Center link can read and download revision {{value}}. The file leaves out who owns and approved the policy. Subscribers get no email about it.",
     "question": "When a new revision takes effect",
     "questionAutomatic": "Publish it automatically",
     "automaticHint": "Visitors get the new text that same day. Nobody is asked again.",
@@ -409,7 +409,9 @@
     "publishFailed": "Could not publish the policy. Try again.",
     "withdrawFailed": "Could not withdraw the policy. Try again.",
     "hiddenHint": "Visitors see the policies you publish once the Trust Center is visible.",
-    "policy": "Policy"
+    "policy": "Policy",
+    "updatesWaiting": "Revision {{value}} waits to be published",
+    "scheduledHint": "Revision {{value}} is approved already and goes public on {{date}}."
   },
   "ready": {
     "publish": "Publish Trust Center",
@@ -628,7 +630,8 @@
     "email": "Work email",
     "company": "Company",
     "purpose": "Why you need them",
-    "nda": "You will be asked to accept a confidentiality agreement before downloading."
+    "nda": "You will be asked to accept a confidentiality agreement before downloading.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {

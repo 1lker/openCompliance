@@ -105,7 +105,8 @@
     "policies": "정책",
     "revision": "{{value}}차 개정",
     "effective": "시행일",
-    "vendors": "이 조직을 대신해 데이터를 처리하는 공급업체입니다."
+    "vendors": "이 조직을 대신해 데이터를 처리하는 공급업체입니다.",
+    "pdf": "PDF"
   },
   "document": {
     "column": {

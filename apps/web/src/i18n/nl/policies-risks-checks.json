@@ -896,11 +896,14 @@
       "open": "Publiceren in het Trust Center",
       "change": "Publicatie in het Trust Center",
       "automatic": "Het Trust Center toont de versie die van kracht is, en elke nieuwe versie zodra die ingaat.",
-      "manual": "In het Trust Center wacht elke nieuwe versie tot iemand die publiceert.",
+      "manual": "Gepubliceerd in het Trust Center. Zodra een nieuwe versie ingaat, verdwijnt het beleidsdocument van de pagina totdat iemand die versie publiceert.",
       "approveAutomatic": "Deze tekst wordt openbaar in het Trust Center zodra die ingaat.",
       "approveManual": "Zodra deze versie ingaat, toont het Trust Center dit beleidsdocument niet meer totdat iemand de nieuwe versie publiceert.",
       "batchAutomatic": "Wordt ook openbaar in het Trust Center: {{titles}}.",
-      "batchManual": "Verdwijnt uit het Trust Center totdat iemand de nieuwe versie publiceert: {{titles}}."
+      "batchManual": "Verdwijnt uit het Trust Center totdat iemand de nieuwe versie publiceert: {{titles}}.",
+      "waiting": "Nu niet in het Trust Center: versie {{value}} wacht op publicatie.",
+      "approveWaiting": "Het Trust Center toont dit beleidsdocument nu niet. Ook deze versie wacht tot iemand die publiceert.",
+      "batchWaiting": "Niet in het Trust Center totdat iemand de versie die van kracht is publiceert: {{titles}}."
     }
   },
   "ack": {

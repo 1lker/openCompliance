@@ -385,14 +385,14 @@
     "automatic": "自動",
     "manual": "手動",
     "updatesAutomatic": "新しい版は自動で公開",
-    "updatesManual": "新しい版は公開待ちになる",
+    "updatesManual": "新しい版が発効するとページから外れる",
     "publish": "公開する",
     "edit": "編集",
     "view": "方針を表示",
     "withdraw": "方針の公開を取り下げる",
-    "publishTitle": "「{{title}}」を公開",
-    "editTitle": "「{{title}}」の公開方法",
-    "publishHint": "トラストセンターのリンクを知っている人は誰でも第{{value}}版を閲覧、ダウンロードできます。ファイルには方針の責任者と承認者は記載されません。",
+    "publishTitle": "「{{title}}」を公開する",
+    "editTitle": "「{{title}}」の公開方法を編集",
+    "publishHint": "トラストセンターのリンクを知っている人は誰でも第{{value}}版を閲覧、ダウンロードできます。ファイルには方針の責任者と承認者は記載されません。購読者にメールは送信されません。",
     "question": "新しい版が発効したとき",
     "questionAutomatic": "自動で公開する",
     "automaticHint": "訪問者にはその日のうちに新しい内容が表示されます。再度の確認はありません。",
@@ -409,7 +409,9 @@
     "publishFailed": "方針を公開できませんでした。再試行してください。",
     "withdrawFailed": "方針の公開を取り下げられませんでした。再試行してください。",
     "hiddenHint": "トラストセンターを表示すると、公開した方針が訪問者に表示されます。",
-    "policy": "方針"
+    "policy": "方針",
+    "updatesWaiting": "版 {{value}} は公開待ち",
+    "scheduledHint": "版 {{value}} は承認済みで、{{date}} に公開されます。"
   },
   "ready": {
     "publish": "Trust Center を公開",
@@ -628,7 +630,8 @@
     "email": "勤務先メールアドレス",
     "company": "会社",
     "purpose": "利用目的",
-    "nda": "ダウンロード前に秘密保持契約への同意が必要です。"
+    "nda": "ダウンロード前に秘密保持契約への同意が必要です。",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {

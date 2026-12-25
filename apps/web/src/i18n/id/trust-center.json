@@ -105,7 +105,8 @@
     "policies": "Kebijakan",
     "revision": "Revisi {{value}}",
     "effective": "Berlaku sejak",
-    "vendors": "Vendor yang memproses data atas nama organisasi ini."
+    "vendors": "Vendor yang memproses data atas nama organisasi ini.",
+    "pdf": "PDF"
   },
   "document": {
     "column": {

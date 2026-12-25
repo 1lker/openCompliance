@@ -392,14 +392,14 @@
     "automatic": "Automáticas",
     "manual": "Manuais",
     "updatesAutomatic": "Novas revisões são publicadas automaticamente",
-    "updatesManual": "Novas revisões aguardam publicação",
+    "updatesManual": "Sai da página quando uma nova revisão entra em vigor",
     "publish": "Publicar",
     "edit": "Editar",
     "view": "Ver política",
     "withdraw": "Retirar política",
     "publishTitle": "Publicar {{title}}",
-    "editTitle": "Como {{title}} é publicada",
-    "publishHint": "Qualquer pessoa com o link da Central de Confiança pode ler e baixar a revisão {{value}}. O arquivo não informa o responsável nem os aprovadores da política.",
+    "editTitle": "Editar como {{title}} é publicada",
+    "publishHint": "Qualquer pessoa com o link da Central de Confiança pode ler e baixar a revisão {{value}}. O arquivo não informa o responsável nem os aprovadores da política. Os assinantes não recebem e-mail sobre isso.",
     "question": "Quando uma nova revisão entrar em vigor",
     "questionAutomatic": "Publicar automaticamente",
     "automaticHint": "Os visitantes veem o novo texto no mesmo dia. Ninguém é consultado de novo.",
@@ -416,7 +416,9 @@
     "publishFailed": "Não foi possível publicar a política. Tente novamente.",
     "withdrawFailed": "Não foi possível retirar a política. Tente novamente.",
     "hiddenHint": "Os visitantes verão as políticas publicadas quando a Central de Confiança estiver visível.",
-    "policy": "Política"
+    "policy": "Política",
+    "updatesWaiting": "A revisão {{value}} aguarda publicação",
+    "scheduledHint": "A revisão {{value}} já está aprovada e ficará pública em {{date}}."
   },
   "ready": {
     "publish": "Publicar o Trust Center",
@@ -635,7 +637,8 @@
     "email": "E-mail corporativo",
     "company": "Empresa",
     "purpose": "Por que você precisa dos documentos",
-    "nda": "Antes do download, você precisará aceitar um acordo de confidencialidade."
+    "nda": "Antes do download, você precisará aceitar um acordo de confidencialidade.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {

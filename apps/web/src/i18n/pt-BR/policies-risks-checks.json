@@ -936,11 +936,14 @@
       "open": "Publicar na Central de Confiança",
       "change": "Publicação na Central de Confiança",
       "automatic": "A Central de Confiança mostra a revisão em vigor e cada nova revisão quando ela entra em vigor.",
-      "manual": "Na Central de Confiança, cada nova revisão espera até que alguém a publique.",
+      "manual": "Publicada na Central de Confiança. Quando uma nova revisão entrar em vigor, ela sai da página até que alguém publique essa revisão.",
       "approveAutomatic": "Este texto fica público na Central de Confiança quando entrar em vigor.",
       "approveManual": "Quando entrar em vigor, a Central de Confiança deixa de mostrar esta política até que alguém publique a nova revisão.",
       "batchAutomatic": "Também fica público na Central de Confiança: {{titles}}.",
-      "batchManual": "Sai da Central de Confiança até que alguém publique a nova revisão: {{titles}}."
+      "batchManual": "Sai da Central de Confiança até que alguém publique a nova revisão: {{titles}}.",
+      "waiting": "Fora da Central de Confiança no momento: a revisão {{value}} aguarda publicação.",
+      "approveWaiting": "A Central de Confiança não mostra esta política no momento. Esta revisão também aguarda até que alguém a publique.",
+      "batchWaiting": "Fora da Central de Confiança até que alguém publique a revisão em vigor: {{titles}}."
     }
   },
   "ack": {

@@ -392,14 +392,14 @@
     "automatic": "Automatiche",
     "manual": "A mano",
     "updatesAutomatic": "Le nuove revisioni si pubblicano automaticamente",
-    "updatesManual": "Le nuove revisioni attendono la pubblicazione",
+    "updatesManual": "Lascia la pagina quando entra in vigore una nuova revisione",
     "publish": "Pubblica",
     "edit": "Modifica",
     "view": "Visualizza politica",
     "withdraw": "Ritira politica",
     "publishTitle": "Pubblica {{title}}",
-    "editTitle": "Come viene pubblicata {{title}}",
-    "publishHint": "Chiunque abbia il link del Trust Center può leggere e scaricare la revisione {{value}}. Il file non indica il responsabile né gli approvatori della politica.",
+    "editTitle": "Modifica come viene pubblicata {{title}}",
+    "publishHint": "Chiunque abbia il link del Trust Center può leggere e scaricare la revisione {{value}}. Il file non indica il responsabile né gli approvatori della politica. Gli iscritti non ricevono e-mail al riguardo.",
     "question": "Quando entra in vigore una nuova revisione",
     "questionAutomatic": "Pubblicarla automaticamente",
     "automaticHint": "I visitatori vedono il nuovo testo il giorno stesso. Non viene chiesta un’altra conferma.",
@@ -416,7 +416,9 @@
     "publishFailed": "Impossibile pubblicare la politica. Riprovare.",
     "withdrawFailed": "Impossibile ritirare la politica. Riprovare.",
     "hiddenHint": "I visitatori vedranno le politiche pubblicate quando il Trust Center sarà visibile.",
-    "policy": "Politica"
+    "policy": "Politica",
+    "updatesWaiting": "La revisione {{value}} attende la pubblicazione",
+    "scheduledHint": "La revisione {{value}} è già approvata e diventerà pubblica il {{date}}."
   },
   "ready": {
     "publish": "Pubblica il Trust Center",
@@ -635,7 +637,8 @@
     "email": "Email di lavoro",
     "company": "Azienda",
     "purpose": "Motivo della richiesta",
-    "nda": "Prima del download sarà richiesto di accettare un accordo di riservatezza."
+    "nda": "Prima del download sarà richiesto di accettare un accordo di riservatezza.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {

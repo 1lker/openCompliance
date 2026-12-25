@@ -105,7 +105,8 @@
     "policies": "Polityki",
     "revision": "Wersja {{value}}",
     "effective": "Obowiązuje od",
-    "vendors": "Dostawcy przetwarzający dane w imieniu tej organizacji."
+    "vendors": "Dostawcy przetwarzający dane w imieniu tej organizacji.",
+    "pdf": "PDF"
   },
   "document": {
     "column": {

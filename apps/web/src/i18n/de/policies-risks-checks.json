@@ -896,11 +896,14 @@
       "open": "Im Trust Center veröffentlichen",
       "change": "Veröffentlichung im Trust Center",
       "automatic": "Das Trust Center zeigt die geltende Version und jede neue, sobald sie in Kraft tritt.",
-      "manual": "Im Trust Center wartet jede neue Version, bis jemand sie veröffentlicht.",
+      "manual": "Im Trust Center veröffentlicht. Sobald eine neue Version in Kraft tritt, verschwindet die Richtlinie von der Seite, bis jemand diese veröffentlicht.",
       "approveAutomatic": "Dieser Text wird im Trust Center öffentlich, sobald er in Kraft tritt.",
       "approveManual": "Sobald diese Version in Kraft tritt, zeigt das Trust Center die Richtlinie nicht mehr, bis jemand die neue Version veröffentlicht.",
       "batchAutomatic": "Wird auch im Trust Center öffentlich: {{titles}}.",
-      "batchManual": "Verschwindet aus dem Trust Center, bis jemand die neue Version veröffentlicht: {{titles}}."
+      "batchManual": "Verschwindet aus dem Trust Center, bis jemand die neue Version veröffentlicht: {{titles}}.",
+      "waiting": "Derzeit nicht im Trust Center: Version {{value}} wartet auf die Veröffentlichung.",
+      "approveWaiting": "Das Trust Center zeigt diese Richtlinie derzeit nicht. Auch diese Version wartet, bis jemand sie veröffentlicht.",
+      "batchWaiting": "Nicht im Trust Center, bis jemand die geltende Version veröffentlicht: {{titles}}."
     }
   },
   "ack": {

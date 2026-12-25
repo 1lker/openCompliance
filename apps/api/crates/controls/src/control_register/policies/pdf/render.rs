@@ -78,6 +78,8 @@ pub(in crate::control_register::policies) struct Document {
     pub(in crate::control_register::policies) facts: Vec<(&'static str, String)>,
     pub(in crate::control_register::policies) content: String,
     pub(in crate::control_register::policies) footer: String,
+    /// Whether the text's links print their addresses beside them.
+    pub(in crate::control_register::policies) link_addresses: bool,
 }
 
 impl Document {
@@ -536,7 +538,11 @@ impl<'f> Composer<'f> {
         let y = self.y;
         self.rule(MARGIN, MARGIN + CONTENT_WIDTH, y);
         self.y -= FACT_GAP;
-        let blocks = markdown::blocks(&document.content);
+        let blocks = if document.link_addresses {
+            markdown::blocks(&document.content)
+        } else {
+            markdown::blocks_without_addresses(&document.content)
+        };
         self.blocks(&blocks);
     }
 

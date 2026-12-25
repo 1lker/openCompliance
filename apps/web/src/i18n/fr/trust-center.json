@@ -392,14 +392,14 @@
     "automatic": "Automatiques",
     "manual": "À la main",
     "updatesAutomatic": "Nouvelles révisions publiées automatiquement",
-    "updatesManual": "Nouvelles révisions à publier à la main",
+    "updatesManual": "Quitte la page dès qu’une nouvelle révision entre en vigueur",
     "publish": "Publier",
     "edit": "Modifier",
     "view": "Voir la politique",
     "withdraw": "Retirer la politique",
     "publishTitle": "Publier {{title}}",
-    "editTitle": "Publication de {{title}}",
-    "publishHint": "Toute personne disposant du lien du Trust Center peut lire et télécharger la révision {{value}}. Le fichier n’indique ni le responsable ni les approbateurs de la politique.",
+    "editTitle": "Modifier la publication de {{title}}",
+    "publishHint": "Toute personne disposant du lien du Trust Center peut lire et télécharger la révision {{value}}. Le fichier n’indique ni le responsable ni les approbateurs de la politique. Les abonnés ne reçoivent pas d’e-mail à ce sujet.",
     "question": "Quand une nouvelle révision entre en vigueur",
     "questionAutomatic": "La publier automatiquement",
     "automaticHint": "Les visiteurs voient le nouveau texte le jour même. Aucune autre confirmation n’est demandée.",
@@ -416,7 +416,9 @@
     "publishFailed": "Impossible de publier la politique. Réessayez.",
     "withdrawFailed": "Impossible de retirer la politique. Réessayez.",
     "hiddenHint": "Les visiteurs verront les politiques publiées dès que le Trust Center sera visible.",
-    "policy": "Politique"
+    "policy": "Politique",
+    "updatesWaiting": "La révision {{value}} attend d’être publiée",
+    "scheduledHint": "La révision {{value}} est déjà approuvée et deviendra publique le {{date}}."
   },
   "ready": {
     "publish": "Publier le Trust Center",
@@ -635,7 +637,8 @@
     "email": "E-mail professionnel",
     "company": "Entreprise",
     "purpose": "Motif de votre demande",
-    "nda": "Vous devrez accepter un accord de confidentialité avant le téléchargement."
+    "nda": "Vous devrez accepter un accord de confidentialité avant le téléchargement.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {

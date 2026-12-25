@@ -385,14 +385,14 @@
     "automatic": "Automatisch",
     "manual": "Handmatig",
     "updatesAutomatic": "Nieuwe versies worden automatisch gepubliceerd",
-    "updatesManual": "Nieuwe versies wachten op publicatie",
+    "updatesManual": "Verdwijnt van de pagina zodra een nieuwe versie ingaat",
     "publish": "Publiceren",
     "edit": "Bewerken",
     "view": "Beleidsdocument bekijken",
     "withdraw": "Beleidsdocument terugtrekken",
     "publishTitle": "{{title}} publiceren",
-    "editTitle": "Hoe {{title}} wordt gepubliceerd",
-    "publishHint": "Iedereen met de link naar het Trust Center kan versie {{value}} lezen en downloaden. In het bestand staat niet wie eigenaar is of wie het heeft goedgekeurd.",
+    "editTitle": "Bewerken hoe {{title}} wordt gepubliceerd",
+    "publishHint": "Iedereen met de link naar het Trust Center kan versie {{value}} lezen en downloaden. In het bestand staat niet wie eigenaar is of wie het heeft goedgekeurd. Abonnees krijgen hierover geen e-mail.",
     "question": "Als een nieuwe versie ingaat",
     "questionAutomatic": "Automatisch publiceren",
     "automaticHint": "Bezoekers zien de nieuwe tekst dezelfde dag. Er wordt niets meer gevraagd.",
@@ -409,7 +409,9 @@
     "publishFailed": "Kan het beleidsdocument niet publiceren. Probeer het opnieuw.",
     "withdrawFailed": "Kan het beleidsdocument niet terugtrekken. Probeer het opnieuw.",
     "hiddenHint": "Bezoekers zien gepubliceerde beleidsdocumenten zodra het Trust Center zichtbaar is.",
-    "policy": "Beleidsdocument"
+    "policy": "Beleidsdocument",
+    "updatesWaiting": "Versie {{value}} wacht op publicatie",
+    "scheduledHint": "Versie {{value}} is al goedgekeurd en wordt openbaar op {{date}}."
   },
   "ready": {
     "publish": "Trust Center publiceren",
@@ -628,7 +630,8 @@
     "email": "Zakelijk e-mailadres",
     "company": "Bedrijf",
     "purpose": "Waarom je ze nodig hebt",
-    "nda": "Vóór het downloaden vragen we je akkoord te gaan met een geheimhoudingsovereenkomst."
+    "nda": "Vóór het downloaden vragen we je akkoord te gaan met een geheimhoudingsovereenkomst.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {

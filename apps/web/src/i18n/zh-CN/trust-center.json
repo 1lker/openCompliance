@@ -105,7 +105,8 @@
     "policies": "政策",
     "revision": "第 {{value}} 版",
     "effective": "生效日期",
-    "vendors": "代表该组织处理数据的供应商。"
+    "vendors": "代表该组织处理数据的供应商。",
+    "pdf": "PDF"
   },
   "document": {
     "column": {

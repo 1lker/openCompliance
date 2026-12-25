@@ -683,8 +683,10 @@ export default function PolicyRecord({
               ]}
             />
           )}
-          {!historical && !retired && policy.trustCenter && (
-            <Text type="supporting" color="secondary">{t(`policies.trustCenter.${policy.trustCenter}`)}</Text>
+          {!historical && !retired && policy.trustCenter && policy.inForceRevision !== null && (
+            <Text type="supporting" color="secondary">
+              {t(`policies.trustCenter.${policy.trustCenter}`, { value: formatInlineCount(policy.inForceRevision) })}
+            </Text>
           )}
           {shown.secondText && <PolicyLanguageSwitch second={shown.secondText} value={language} onChange={setLanguage} />}
           <PeekBlock isFramed>

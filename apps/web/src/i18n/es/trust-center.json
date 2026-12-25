@@ -392,14 +392,14 @@
     "automatic": "Automáticas",
     "manual": "A mano",
     "updatesAutomatic": "Las nuevas revisiones se publican automáticamente",
-    "updatesManual": "Las nuevas revisiones esperan a que se publiquen",
+    "updatesManual": "Sale de la página cuando entra en vigor una nueva revisión",
     "publish": "Publicar",
     "edit": "Editar",
     "view": "Ver política",
     "withdraw": "Retirar política",
     "publishTitle": "Publicar {{title}}",
-    "editTitle": "Cómo se publica {{title}}",
-    "publishHint": "Cualquier persona con el enlace del Centro de confianza puede leer y descargar la revisión {{value}}. El archivo no indica quién es responsable de la política ni quién la aprobó.",
+    "editTitle": "Editar cómo se publica {{title}}",
+    "publishHint": "Cualquier persona con el enlace del Centro de confianza puede leer y descargar la revisión {{value}}. El archivo no indica quién es responsable de la política ni quién la aprobó. Los suscriptores no reciben ningún correo sobre ello.",
     "question": "Cuando una nueva revisión entre en vigor",
     "questionAutomatic": "Publicarla automáticamente",
     "automaticHint": "Los visitantes verán el nuevo texto ese mismo día. No se volverá a preguntar.",
@@ -416,7 +416,9 @@
     "publishFailed": "No se pudo publicar la política. Inténtelo de nuevo.",
     "withdrawFailed": "No se pudo retirar la política. Inténtelo de nuevo.",
     "hiddenHint": "Los visitantes verán las políticas publicadas cuando el Centro de confianza sea visible.",
-    "policy": "Política"
+    "policy": "Política",
+    "updatesWaiting": "La revisión {{value}} espera a que se publique",
+    "scheduledHint": "La revisión {{value}} ya está aprobada y será pública el {{date}}."
   },
   "ready": {
     "publish": "Publicar el Trust Center",
@@ -635,7 +637,8 @@
     "email": "Correo profesional",
     "company": "Empresa",
     "purpose": "Por qué los necesita",
-    "nda": "Se le pedirá que acepte un acuerdo de confidencialidad antes de descargar los documentos."
+    "nda": "Se le pedirá que acepte un acuerdo de confidencialidad antes de descargar los documentos.",
+    "pdf": "PDF"
   },
   "status": {
     "trust_center_document": {
