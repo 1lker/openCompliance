@@ -239,10 +239,6 @@
   "gdpr": {
     "overview": "Ces chiffres proviennent de vos propres fiches. Cette synthèse organise les preuves sans se prononcer sur le respect de la loi.",
     "empty": "Aucun enregistrement",
-    "requirements": "Exigences",
-    "requirementsMet": "Exigences satisfaites",
-    "requirementsLink": "Exigences, {{met}} sur {{total}} satisfaites",
-    "noRequirement": "Aucune exigence applicable",
     "records": "Registre des traitements",
     "article30": "Article 30 non traité",
     "noRecords": "Registre des traitements, aucune activité enregistrée",
@@ -254,6 +250,7 @@
     "recordsLink_one": "Registre des traitements, {{total}} activité",
     "recordsLink_other": "Registre des traitements, {{total}} activités",
     "retention": "Conservation",
+    "recordsAndRetention": "Registre des traitements et conservation",
     "noRetention": "Conservation, aucune durée enregistrée",
     "withoutPeriod": "{{total}} sans durée",
     "noRequestPeriod": "Demandes clôturées : aucune durée définie",

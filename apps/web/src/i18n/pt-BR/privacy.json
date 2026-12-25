@@ -239,10 +239,6 @@
   "gdpr": {
     "overview": "As contagens usam seus próprios registros. Esta visão organiza evidências sem determinar se você cumpre a legislação.",
     "empty": "Nada registrado",
-    "requirements": "Requisitos",
-    "requirementsMet": "Requisitos atendidos",
-    "requirementsLink": "Requisitos, {{met}} de {{total}}",
-    "noRequirement": "Nenhum requisito se aplica",
     "records": "Registros de tratamento",
     "article30": "Art. 30 não abordado",
     "noRecords": "Registros de tratamento, nada registrado",
@@ -256,6 +252,7 @@
     "recordsLink_many": "Registros de tratamento, {{total}} atividades",
     "recordsLink_other": "Registros de tratamento, {{total}} atividades",
     "retention": "Retenção",
+    "recordsAndRetention": "Registros de tratamento e retenção",
     "noRetention": "Retenção, nada registrado",
     "withoutPeriod": "{{total}} sem prazo",
     "noRequestPeriod": "Solicitações encerradas sem prazo definido",

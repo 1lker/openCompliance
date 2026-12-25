@@ -239,10 +239,6 @@
   "gdpr": {
     "overview": "Cifras de sus propios registros. Este resumen organiza la evidencia sin determinar si cumple la ley.",
     "empty": "Sin registros",
-    "requirements": "Requisitos",
-    "requirementsMet": "Requisitos satisfechos",
-    "requirementsLink": "Requisitos satisfechos: {{met}} de {{total}}",
-    "noRequirement": "Ningún requisito aplicable",
     "records": "Registro de actividades de tratamiento",
     "article30": "Artículo 30 sin abordar",
     "noRecords": "Registro de actividades de tratamiento sin datos",
@@ -256,6 +252,7 @@
     "recordsLink_many": "Registro de actividades de tratamiento, {{total}} actividades",
     "recordsLink_other": "Registro de actividades de tratamiento, {{total}} actividades",
     "retention": "Conservación",
+    "recordsAndRetention": "Registro de actividades de tratamiento y conservación",
     "noRetention": "Conservación sin datos registrados",
     "withoutPeriod": "Sin plazo: {{total}}",
     "noRequestPeriod": "Solicitudes cerradas sin plazo definido",

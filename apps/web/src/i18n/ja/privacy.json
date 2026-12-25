@@ -237,10 +237,6 @@
   "gdpr": {
     "overview": "自分の記録に基づく集計です。証拠を整理するもので、法令遵守の判定は行いません。",
     "empty": "記録なし",
-    "requirements": "要求事項",
-    "requirementsMet": "充足した要求事項",
-    "requirementsLink": "要求事項{{met}} / {{total}}件を満たしています",
-    "noRequirement": "該当する要求事項なし",
     "records": "処理活動の記録",
     "article30": "第30条未対応",
     "noRecords": "処理活動の記録なし",
@@ -252,6 +248,7 @@
     "recordsLink_one": "処理活動の記録、活動{{total}}件",
     "recordsLink_other": "処理活動の記録、活動{{total}}件",
     "retention": "保存",
+    "recordsAndRetention": "処理活動の記録と保存",
     "noRetention": "保存期間の記録なし",
     "withoutPeriod": "期間未設定{{total}}件",
     "noRequestPeriod": "終了した請求：期間未設定",
