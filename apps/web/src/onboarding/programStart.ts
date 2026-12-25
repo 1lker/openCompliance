@@ -1,6 +1,7 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { invalidateControlData } from "../controls/useControlRegister";
+import { isOutcomeUnknown } from "../data/queryClient";
 import type { PackSummary } from "../framework-packs/transport";
 import type { Language } from "../i18n";
 import { linkPolicyControls, listPolicyControls } from "../policies/linksTransport";
@@ -190,6 +191,20 @@ async function rewriteDraft(
   await writePolicy(access, write, requestIdFor(JSON.stringify([policyId, base.draftEdits, draft])), withRequestTimeout());
 }
 
+/**
+ * Notes the entries as added by this setup before the answer is in, because a lost answer can still have added them.
+ * A refusal adds none of them, for example when another administrator was first.
+ */
+async function noted(added: Set<string>, ids: readonly string[], add: () => Promise<unknown>): Promise<void> {
+  for (const id of ids) added.add(id);
+  try {
+    await add();
+  } catch (error) {
+    if (!isOutcomeUnknown(error)) for (const id of ids) added.delete(id);
+    throw error;
+  }
+}
+
 /** Creates one record, or answers nothing when another administrator who finishes the setup at the same time was first. */
 async function unlessHeld<T>(create: () => Promise<T>): Promise<T | undefined> {
   try {
@@ -262,8 +277,7 @@ export async function createProgram(access: WorkspaceAccess, queryClient: QueryC
       const entryIds = startingControls(library, packs).filter((id) => picks.controls.includes(id));
       if (entryIds.length) {
         const input = { libraryVersion: library.version, packs: packs.map(libraryPackKey), entryIds, shownEntryIds: entryIds, ownerMemberId: access.memberId };
-        for (const id of entryIds) ledger.controls.add(id);
-        await adopt(access, { ...input, requestId: requestIdFor(JSON.stringify(input)) }, signal());
+        await noted(ledger.controls, entryIds, () => adopt(access, { ...input, requestId: requestIdFor(JSON.stringify(input)) }, signal()));
         library = await readLibrary(access, signal());
       }
     }
@@ -273,8 +287,7 @@ export async function createProgram(access: WorkspaceAccess, queryClient: QueryC
       const entryIds = risks.entries.filter(({ id, riskId }) => riskId === null && picks.risks.includes(id)).map(({ id }) => id);
       if (entryIds.length) {
         const input = { language: riskLanguage, libraryVersion: risks.version, entryIds, ownerMemberId: access.memberId, asDrafts: true };
-        for (const id of entryIds) ledger.risks.add(id);
-        await adoptStarterRisks(access, { ...input, requestId: requestIdFor(JSON.stringify(input)) }, signal());
+        await noted(ledger.risks, entryIds, () => adoptStarterRisks(access, { ...input, requestId: requestIdFor(JSON.stringify(input)) }, signal()));
       }
     }
     // Only what others have not added is offered, so a picked record that is there now came from this setup.
