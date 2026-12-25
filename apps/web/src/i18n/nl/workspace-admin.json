@@ -1864,6 +1864,8 @@
       "management_review": "Geplande directiebeoordeling",
       "internal_audit": "Geplande interne audit"
     },
+    "carryOutChanges_one": "{{value}} goedgekeurde wijziging uitvoeren",
+    "carryOutChanges_other": "{{value}} goedgekeurde wijzigingen uitvoeren",
     "reviewControls_one": "{{value}} maatregel beoordelen",
     "reviewControls_other": "{{value}} maatregelen beoordelen",
     "checks": {

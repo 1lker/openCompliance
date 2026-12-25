@@ -279,6 +279,7 @@
     "change_record_closed": "Record di modifica chiuso",
     "change_record_created": "Record di modifica creato",
     "change_record_implemented": "Modifica prevista dal record attuata",
+    "change_record_not_carried_out": "Modifica registrata come non attuata",
     "change_record_imported": "Record di modifica importati",
     "change_record_rejected": "Record di modifica respinto",
     "change_record_returned_to_draft": "Record di modifica riportato in bozza",

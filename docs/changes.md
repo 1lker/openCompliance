@@ -12,7 +12,7 @@ Choose **New change**. Describe it, pick the system and the category, and add th
 | Normal | Another member who may approve decides before it is carried out. |
 | Emergency | Carried out first and approved afterwards. It stays marked as an emergency for good. |
 
-An approved change stays in **My work** of the person who requested it until somebody records that it was carried out, by its planned day when it has one. When that person cannot record it, for example an API token or somebody who left, it goes to everyone who manages the program.
+An approved change stays in **My work** of the person who requested it until somebody records that it was carried out, by its planned day when it has one. When that person cannot record it, for example an API token or somebody who left, it goes to everyone who manages the program. Several such changes are one row there and one line in the email digest; the row opens the list of approved changes.
 
 The person who requested a change can never approve it. A normal change carried out before its approval is recorded as **Implemented without approval**.
 
@@ -20,7 +20,11 @@ The person who requested a change can never approve it. A normal change carried 
 
 ## Finish it
 
-Use **Record implementation** for when it ran, the outcome (successful, rolled back or failed) and the evidence documents that show it. Then choose **Close change**. The history keeps every step with its person and time.
+Use **Record implementation** for when it ran, the outcome (successful, rolled back or failed) and the evidence documents that show it. Then choose **Close change**.
+
+An approved change that will not be carried out ends with **Record as not carried out**, in the menu of its page, and a reason. It then reads **Not carried out**, never as implemented, for you and for an auditor who sees it. This cannot be undone.
+
+The history keeps every step with its person and time.
 
 ## Bring changes in from another tool
 

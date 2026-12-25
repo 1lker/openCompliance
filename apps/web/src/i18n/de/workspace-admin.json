@@ -1864,6 +1864,8 @@
       "management_review": "Geplante Managementbewertung",
       "internal_audit": "Geplantes internes Audit"
     },
+    "carryOutChanges_one": "{{value}} genehmigte Änderung umsetzen",
+    "carryOutChanges_other": "{{value}} genehmigte Änderungen umsetzen",
     "reviewControls_one": "{{value}} Maßnahme überprüfen",
     "reviewControls_other": "{{value}} Maßnahmen überprüfen",
     "checks": {

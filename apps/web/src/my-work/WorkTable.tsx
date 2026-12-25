@@ -83,6 +83,9 @@ export function rowTitle(item: WorkItem): string {
   if (isGroupedRow(item) && item.kind === "control_review") {
     return translate("myWork.reviewControls", { count: item.count, value: formatInlineCount(item.count) });
   }
+  if (isGroupedRow(item) && item.primaryAction === "implement_change") {
+    return translate("myWork.carryOutChanges", { count: item.count, value: formatInlineCount(item.count) });
+  }
   if (item.id === "cadence" && (item.kind === "management_review" || item.kind === "internal_audit")) {
     return translate(`myWork.scheduled.${item.kind}`);
   }

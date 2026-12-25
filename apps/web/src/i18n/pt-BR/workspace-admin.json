@@ -1899,6 +1899,9 @@
       "management_review": "Análise crítica pela direção agendada",
       "internal_audit": "Auditoria interna agendada"
     },
+    "carryOutChanges_one": "Implementar {{value}} mudança aprovada",
+    "carryOutChanges_other": "Implementar {{value}} mudanças aprovadas",
+    "carryOutChanges_many": "Implementar {{value}} mudanças aprovadas",
     "reviewControls_one": "Analisar {{value}} controle",
     "reviewControls_other": "Analisar {{value}} controles",
     "reviewControls_many": "Analisar {{value}} controles",

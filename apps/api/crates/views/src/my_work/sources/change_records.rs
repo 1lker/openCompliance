@@ -75,12 +75,13 @@ fn no_owner() -> String {
 
 /// Approved changes nobody has recorded as carried out, asked of the requester when they may record it
 /// and otherwise of every member who may. The planned day is the deadline; without one the change
-/// waits since its approval.
+/// waits since its approval. A workspace that never recorded this can hold hundreds, so they are one
+/// row in every list and in the digest.
 pub(super) const IMPLEMENTATIONS: Source = Source {
     kind: WorkKind::ChangeRecord,
     action: WorkAction::ImplementChange,
     asks: MANAGE_PROGRAM,
-    grouped: false,
+    grouped: true,
     items: || implementations(&owned_or_stuck("c.requester_member_id")),
     everyone_items: Some(|| implementations("")),
     no_owner_items: Some(|| {

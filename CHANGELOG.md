@@ -109,7 +109,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
   before ([SAML single sign-on](docs/saml.md)).
 - An approved change that nobody recorded as carried out stands in **My work** of its requester, or of the program
-  managers when the requester cannot record it ([Changes](docs/changes.md)).
+  managers when the requester cannot record it. Changes approved before this update appear there at once, several of them
+  as one row. A change that will not be carried out ends with **Record as not carried out** and a reason, and reads **Not
+  carried out** from then on. Migration `0703_change_not_carried_out` ([Changes](docs/changes.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).

@@ -1864,6 +1864,8 @@
       "management_review": "Planlanan yönetimin gözden geçirmesi",
       "internal_audit": "Planlanan iç denetim"
     },
+    "carryOutChanges_one": "{{value}} onaylı değişikliği uygula",
+    "carryOutChanges_other": "{{value}} onaylı değişikliği uygula",
     "reviewControls_one": "{{value}} kontrolü incele",
     "reviewControls_other": "{{value}} kontrolü incele",
     "checks": {

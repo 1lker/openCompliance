@@ -582,6 +582,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("change_record_rejected", "Change record rejected"),
     ("change_record_implemented", "Change record implemented"),
     ("change_record_closed", "Change record closed"),
+    (
+        "change_record_not_carried_out",
+        "Change record ended as not carried out",
+    ),
     ("change_record_imported", "Change records imported"),
     (
         "change_record_settings_updated",

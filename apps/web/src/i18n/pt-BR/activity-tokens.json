@@ -279,6 +279,7 @@
     "change_record_closed": "Registro de mudança encerrado",
     "change_record_created": "Registro de mudança criado",
     "change_record_implemented": "Registro de mudança implementado",
+    "change_record_not_carried_out": "Mudança registrada como não implementada",
     "change_record_imported": "Registros de mudanças importados",
     "change_record_rejected": "Registro de mudança rejeitado",
     "change_record_returned_to_draft": "Registro de mudança devolvido ao rascunho",

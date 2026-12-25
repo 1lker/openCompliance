@@ -278,6 +278,7 @@
     "change_record_closed": "変更記録を終了",
     "change_record_created": "変更記録を作成",
     "change_record_implemented": "記録した変更を実施",
+    "change_record_not_carried_out": "変更を実施なしとして記録",
     "change_record_imported": "変更記録をインポート",
     "change_record_rejected": "変更記録を却下",
     "change_record_returned_to_draft": "変更記録を下書きに差し戻し",

@@ -58,6 +58,7 @@ import {
   canEditChange,
   canImplementChange,
   canManageChanges,
+  canRecordNotCarriedOut,
   canRejectChange,
   canReturnToDraft,
   canSubmitChange,
@@ -69,6 +70,7 @@ import {
 import {
   ApproveChangeDialog,
   CloseChangeDialog,
+  NotCarriedOutDialog,
   RejectChangeDialog,
   ReturnToDraftDialog,
   SubmitForApprovalDialog,
@@ -89,6 +91,7 @@ import {
   CHANGE_STATE_LABEL_KEYS,
   CHANGE_TYPE_LABEL_KEYS,
   effectiveChecklist,
+  isPreApproved,
 } from "./constants";
 import { useChangeMutationsSync, useChangeRecordQuery, useChangeSystemsQuery, otherChangeApproverStatus } from "./queries";
 import {
@@ -157,10 +160,7 @@ function renderApprovalDetail(
       </ItemLines>
     );
   }
-  if (
-    record.changeType === "standard"
-    && (record.state === "approved" || record.state === "implemented" || record.state === "closed")
-  ) {
+  if (isPreApproved(record)) {
     return <Text color="secondary">{translate("changes.standardPreApproved")}</Text>;
   }
   if (record.rejectedAt) {
@@ -269,10 +269,7 @@ function renderImplementationApproval(record: ChangeRecord) {
       </ItemLines>
     );
   }
-  if (
-    record.changeType === "standard"
-    && (record.state === "approved" || record.state === "implemented" || record.state === "closed")
-  ) {
+  if (isPreApproved(record)) {
     return <Text color="secondary">{translate("changes.standardPreApproved")}</Text>;
   }
   if (record.rejectedAt) {
@@ -591,6 +588,9 @@ export default function ChangeRecordPage({
   if (canImplement && primary?.kind !== "implement") {
     menuItems.push({ label: t("changes.recordImplementation"), onClick: () => setActiveAction("implement") });
   }
+  if (canRecordNotCarriedOut(access, record)) {
+    menuItems.push({ label: t("changes.recordNotCarriedOut"), onClick: () => setActiveAction("not_carried_out") });
+  }
   if (canCloseChange(access, record, soloEmergencyClose) && primary?.kind !== "close") {
     menuItems.push({
       label: record.changeType === "emergency" && record.approvedAt === null
@@ -667,6 +667,14 @@ export default function ChangeRecordPage({
         access={access}
         record={record}
         onStale={invalidateListAndRecord}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleSaved}
+        onAccessChange={onAccessChange}
+      />
+      <NotCarriedOutDialog
+        isOpen={activeAction === "not_carried_out"}
+        access={access}
+        record={record}
         onClose={() => setActiveAction(null)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}
@@ -839,8 +847,8 @@ export default function ChangeRecordPage({
             {renderApprovalDetail(access, record, blockedSelfApproval, soloEmergencyClose)}
             {record.closedAt && (
               <ItemLines>
-                {record.closedBy && <Person person={record.closedBy} secondary={t("changes.closedBy")} inline />}
-                <Text><Trans ns="security-operations" i18nKey="changes.closedDate" components={{ date: <DateText value={record.closedAt} withTime /> }} /></Text>
+                {record.closedBy && <Person person={record.closedBy} secondary={record.state === "not_carried_out" ? undefined : t("changes.closedBy")} inline />}
+                <Text><Trans ns="security-operations" i18nKey={record.state === "not_carried_out" ? "changes.notCarriedOutDate" : "changes.closedDate"} components={{ date: <DateText value={record.closedAt} withTime /> }} /></Text>
                 {record.closureNote && <WrittenText>{record.closureNote}</WrittenText>}
               </ItemLines>
             )}
@@ -906,7 +914,7 @@ export default function ChangeRecordPage({
               <FirstUse variant="first-use" action={canImplement
                 ? <Button label={t("changes.recordImplementation")} variant="secondary" onClick={() => setActiveAction("implement")} />
                 : undefined}>
-                {t("changes.notImplemented")}
+                {t(record.state === "not_carried_out" ? "changes.opening.notCarriedOut" : "changes.notImplemented")}
               </FirstUse>
             )}
           </Region>

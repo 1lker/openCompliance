@@ -1,7 +1,7 @@
 import { accessReviewsHref } from "../access-reviews/route";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch, engagementHref } from "../audit-engagements/helpers";
-import { changeRecordHref } from "../change-records/route";
+import { changeRecordHref, changeRegisterHref, parseChangeRegisterRoute } from "../change-records/route";
 import { recordCommentsHref } from "../comments/links";
 import { renewalHref } from "../check-exceptions/route";
 import { controlRecordHref } from "../controls/links";
@@ -537,15 +537,18 @@ export function isGroupedRow(item: WorkItem): boolean {
   return item.count > 1;
 }
 
-/** The register filtered to exactly the records a grouped row counts. */
-function groupedRowHref(group: WorkGroupKey, access: WorkspaceAccess): string {
+/** Where the records a grouped row counts are listed: the controls to review, or every approved change. */
+function groupedRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess): string {
+  if (item.primaryAction === "implement_change") {
+    return changeRegisterHref({ ...parseChangeRegisterRoute(""), state: "approved" });
+  }
   const state = groupPaths[group];
   return isReviewState(state) ? reviewFilterHref(access.memberId, state) : views.controls.href;
 }
 
 /** URL of the place where the work is done: the record, or for a grouped row the filtered register. */
 export function workRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess): string {
-  return isGroupedRow(item) ? groupedRowHref(group, access) : workItemHref(item, access);
+  return isGroupedRow(item) ? groupedRowHref(item, group, access) : workItemHref(item, access);
 }
 
 /** URL of an open workspace setup step, routed strictly from its stable machine `(id, parentId)` tokens. */
