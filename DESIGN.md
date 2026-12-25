@@ -48,7 +48,8 @@ Anything else that leaves a screen needs its own question with before and after 
 
 - **Header:** title, state, actions. Tabs under it only where the record has more than one page of content.
 - **The panel:** one soft surface with the opening sentence, one proportion bar with its legend and, where the record has a course, its steps with date and person. Pressing a step goes to its section. A record without a course has a shorter panel, so the work stays in the first window.
-- **The facts** (owner, dates, systems, requirements) stand to the right, label over value, with no box, and stay in view. On a phone the most important two stand under the title and the rest after the content.
+- **The facts** (owner, dates, systems, requirements) stand to the right, label beside value on one edge, with no box, and stay in view.
+- **Where they have no room beside the content** (a phone, a tablet), they stand under the title as pills, in this order: the state on a phone, who owns the record, when it is due. The others open in place behind "3 more"; one alone is shown. Then the main action, first in its row. The owner's pill needs no word for it; any other person's says the role. A fact that is late or missing is among the pills, in words. A fact that is a sentence stands in the opened part with its label.
 - **The sections** follow the decision: `Needs work`, then `In place`; or `What changed`, then `Kept with high access`. A row has a mark, a title with one quiet line under it, and at its end the result with its date and at most one button.
 - On the pages that follow, the first section is: a risk's missing treatments, a vendor's overdue review and missing documents, a policy's people who have not acknowledged it, an incident's timeline. Each is designed with its own data before it is built.
 
@@ -74,7 +75,7 @@ A page never stacks bare lines of text. What happened goes on a timeline; what t
 
 The owner's words on 25 Dec 2026: far too much description text everywhere. A screen explains itself through its layout and the names of its headings, fields and buttons.
 
-1. **A helper sentence stands only where a reader would otherwise decide wrongly**: a step that cannot be undone, something missing or not read, who will see it, a required format or limit.
+1. **A helper sentence stands only where a reader would otherwise decide wrongly**: a step that cannot be undone, something missing or not read, who will see it, a required format or limit. What a decision will do, said before it is taken, stays too, only shorter.
 2. **It never repeats** the heading, field, button or status beside it, never says what the page is, and never explains a control in view. That holds for the text behind an (i) too: an (i) that only says this goes.
 3. **At most 12 words, one sentence, one per section.** A field's help has at most 8 words; an example in the field is better. A confirmation is a question that names the act, and one line with the consequence.
 4. **In its place, in this order:** a better name for the heading, field or button; a labelled fact; an (i) beside the label for what is rarely needed.
@@ -116,7 +117,7 @@ Pixels, as size / line height. They reach screens through tokens and shared comp
 | Corner of a row's fill | 12 | 12 |
 | Proportion bar over a page | 12 high | 12 high |
 | Tab | 32 high, pill | 32 high, 44 to touch |
-| Content | 770, and 208 for the facts beside it; lists and work screens 1120 | one column |
+| Content | 784 at most, and 304 for the facts beside it; lists and work screens 1120 | one column |
 
 Text and rows start on the page title's edge; a row's fill reaches 12 past it. Pages not yet moved to a model keep the sizes in [Colour, type, size and motion](docs/design/reference/foundations.md).
 

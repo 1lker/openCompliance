@@ -477,6 +477,19 @@ export default function GapView({ access, pack, requirement, missing, period, se
     ) => withSectionAndPeek(packSearch(pack, nextRequirement, nextMissing, nextPeriod, nextFilters), section, nextPeekControlId),
     [pack, period, filters, section],
   );
+  // A requirement opened from a missing list closes back to that list, for the period it was read for.
+  const shownList = useRef<{ missing: MissingPart; period: string | null } | null>(null);
+  const listOrigin = useRef<{ missing: MissingPart; period: string | null; requirement: string } | null>(null);
+  useEffect(() => {
+    if (missing) {
+      shownList.current = { missing, period };
+      listOrigin.current = null;
+      return;
+    }
+    if (shownList.current && requirement) listOrigin.current = { ...shownList.current, requirement };
+    shownList.current = null;
+  }, [missing, period, requirement]);
+
   const buildRequirementHref = useCallback(
     (
       nextRequirement?: string,
@@ -488,12 +501,13 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const open = useCallback((id: string | null) => {
-    onNavigateSearch(buildRequirementSearch(id ?? undefined, undefined, period, filters), {
+    const backTo = !id && listOrigin.current?.requirement === requirement ? listOrigin.current : null;
+    onNavigateSearch(buildRequirementSearch(id ?? undefined, backTo?.missing, backTo ? backTo.period : period, filters), {
       replace: Boolean(selectedId && id),
       unwindPeek: Boolean(selectedId && !id),
       settled: true,
     });
-  }, [buildRequirementSearch, filters, onNavigateSearch, period, selectedId]);
+  }, [buildRequirementSearch, filters, onNavigateSearch, period, requirement, selectedId]);
   const openControlPeek = useCallback((controlId: string, options?: { tab?: ControlTab; revision?: number }) => {
     setPeekTab(options?.tab);
     setPeekRevision(options?.revision);

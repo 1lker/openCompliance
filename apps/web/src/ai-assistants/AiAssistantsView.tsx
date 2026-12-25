@@ -475,9 +475,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
             cancelLabel={t("cancel")}
             onClose={() => setTask(undefined)}
             title={t("assistants.tokens.revokeName", { name: active.token.name })}
-            description={active.token.allowsChanges
-              ? t("assistants.tokens.revokeChanges")
-              : t("assistants.tokens.revokeRead")}
+            description={t("assistants.tokens.revokeRead")}
             error={active.error ? t(active.error) : undefined}
             actionLabel={active.error ? t("assistants.tokens.retry") : t("assistants.tokens.revokeToken")}
             isBusy={revoke.isPending}

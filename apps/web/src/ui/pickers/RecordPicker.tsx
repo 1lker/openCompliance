@@ -150,6 +150,7 @@ export function RecordPicker({
   pendingKeys,
   count,
   limit,
+  isSingleChoice = false,
   onToggle,
   onToggleAll,
   search,
@@ -183,6 +184,8 @@ export function RecordPicker({
   pendingKeys?: ReadonlySet<string>;
   count: number;
   limit?: number;
+  /** One record is chosen: ticking another row moves the choice there, so no row waits for the first to be cleared. */
+  isSingleChoice?: boolean;
   onToggle: (record: PickerRecord, checked: boolean) => void;
   onToggleAll: (records: PickerRecord[], checked: boolean) => void;
   search: string;
@@ -223,7 +226,7 @@ export function RecordPicker({
     return () => window.clearTimeout(timer);
   }, [draft, search]);
   const noun = label.toLowerCase();
-  const atLimit = limit !== undefined && count >= limit;
+  const atLimit = !isSingleChoice && limit !== undefined && count >= limit;
   // A row the server is still confirming reads as ticked, so a tick never seems to be lost.
   const isChosen = (key: string) => selectedKeys.has(key) || (pendingKeys?.has(key) ?? false);
   const selectable = records.filter((record) => isChosen(record.key) || record.disabledReason === undefined);
@@ -385,7 +388,7 @@ export function RecordPicker({
           : <EmptyState variant="first-use" placement="region">{emptyText}</EmptyState>)
       ) : (
         <>
-          {(limit === undefined || limit > 1) && totalSelectable > 0 && (
+          {!isSingleChoice && totalSelectable > 0 && (
             <CheckboxInput
               className="oc-picker-checkbox"
               label={selectAllLabel ?? translate("selectShown", { value: formatCount(totalSelectable) })}
@@ -441,7 +444,7 @@ export function RecordPicker({
           </div>
         </>
       )}
-      {atLimit && limit !== undefined && limit > 1 && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
+      {atLimit && limit !== undefined && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
       {hasMore && !loading && (
         <Button
           label={translate("moreRecordsToLoad", { noun })}
