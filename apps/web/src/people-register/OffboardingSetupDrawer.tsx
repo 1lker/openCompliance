@@ -262,7 +262,7 @@ export default function OffboardingSetupDrawer({
                 label={t("offboardingSetupDrawer.owner")} status={missingStatus("owner")} value={ownerMemberId} onChange={setOwner} onAuthFailure={onScopeError} isRequired isDisabled={busy} />
               <TextInput label={t("offboardingSetupDrawer.daysAfterTheEndDate")} status={missingStatus("days")} inputMode="numeric" value={offset} onChange={setOffset}
                 labelTooltip={t("offboardingSetupDrawer.enter0ForTheEndDateItself")} isDisabled={busy} />
-              <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")} description={t("offboardingSetupDrawer.requireATicketLinkOrOtherReference")}
+              <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")}
                 value={required} onChange={setRequired} isDisabled={busy} />
               <Text color="secondary">{t("offboardingSetupDrawer.newDepartureHint")}</Text>
             </>

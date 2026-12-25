@@ -552,7 +552,8 @@ export function VendorFormDrawer({ access, vendor: current, suggestion = null, o
       <Selector label={t("dataShared")} status={missingStatus("dataShared")} value={fields.dataShared} options={options(dataSharedLabels)}
         onChange={(value) => { if (value) set("dataShared")(value as DataShared); }} isDisabled={locked} />
       <Selector label={t("processingRole")} status={missingStatus("processingRole")} value={fields.processingRole} options={processingRoleOptions}
-        onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked} />
+        onChange={(value) => { if (value) set("processingRole")(value as ProcessingRole); }} isDisabled={locked}
+        description={fields.processingRole === "subprocessor" ? t("subprocessorHint") : undefined} />
       </FieldPair>
       {pick.chosen?.category === "ai-providers" && !fields.dataShared && (
         <Actions>

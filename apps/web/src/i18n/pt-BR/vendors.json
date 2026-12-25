@@ -142,6 +142,7 @@
   "tier": "Nível",
   "dataShared": "Dados compartilhados",
   "processingRole": "Papel no tratamento",
+  "subprocessorHint": "Em uso, aparece na lista de suboperadores, também em público se ativada.",
   "processingRoleHint": {
     "none": "Nenhum dado pessoal, por exemplo, material de escritório",
     "processor": "Dados de equipe ou de leads para uso próprio",
@@ -748,7 +749,7 @@
     "openProvider": "Abrir {{provider}}",
     "unreadDomains": "Registro SPF de {{domains}} ainda não lido. Faltam aqui seus serviços de e-mail.",
     "appList": {
-      "not_granted": "O {{provider}} precisa de mais uma permissão de leitura para sugerir fornecedores.",
+      "not_granted": "O {{provider}} precisa de mais uma permissão de leitura, só para sugerir fornecedores.",
       "failed": "Não foi possível ler os aplicativos do {{provider}} na última execução. A próxima tentará novamente.",
       "not_read_yet": "A próxima execução do {{provider}} lerá a lista de aplicativos."
     }

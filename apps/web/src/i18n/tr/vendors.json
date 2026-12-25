@@ -142,6 +142,7 @@
   "tier": "Seviye",
   "dataShared": "Paylaşılan veriler",
   "processingRole": "Veri işleme rolü",
+  "subprocessorHint": "Kullanımdayken alt işleyen listesinde görünür; liste yayımlanıyorsa herkes görebilir.",
   "processingRoleHint": {
     "none": "Kişisel veri işlemez (ör. kırtasiye)",
     "processor": "İç işleriniz için çalışan veya aday verileri",
@@ -733,7 +734,7 @@
     "openProvider": "{{provider}} bağlantısını aç",
     "unreadDomains": "{{domains}} SPF kaydı henüz okunmadı. E-posta hizmetleri burada eksik.",
     "appList": {
-      "not_granted": "{{provider}} uygulamalarından tedarikçi önermek için bir okuma izni daha gerekir.",
+      "not_granted": "{{provider}} için bir okuma izni daha gerekir; yalnızca tedarikçi önermekte kullanılır.",
       "failed": "{{provider}} uygulamaları son çalıştırmada okunamadı. Sonraki çalıştırma yeniden dener.",
       "not_read_yet": "Sonraki {{provider}} çalıştırması uygulama listesini okur."
     }

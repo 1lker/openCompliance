@@ -142,6 +142,7 @@
   "tier": "Stufe",
   "dataShared": "Weitergegebene Daten",
   "processingRole": "Rolle bei der Verarbeitung",
+  "subprocessorHint": "Bei Einsatz erscheint er auf der Liste weiterer Auftragsverarbeiter, falls aktiviert auch öffentlich.",
   "processingRoleHint": {
     "none": "Keine personenbezogenen Daten, z. B. Büromaterial",
     "processor": "Daten von Mitarbeitenden oder Interessenten für Ihre eigene Nutzung",
@@ -733,7 +734,7 @@
     "openProvider": "{{provider}} öffnen",
     "unreadDomains": "SPF-Eintrag von {{domains}} noch nicht gelesen. Die E-Mail-Dienste fehlen hier.",
     "appList": {
-      "not_granted": "{{provider}} benötigt eine weitere Leseberechtigung, um Anbieter aus Apps vorzuschlagen.",
+      "not_granted": "{{provider}} benötigt eine weitere Leseberechtigung, nur um Anbieter vorzuschlagen.",
       "failed": "Die Apps in {{provider}} konnten beim letzten Lauf nicht gelesen werden. Der nächste Lauf versucht es erneut.",
       "not_read_yet": "Der nächste Lauf von {{provider}} liest die App-Liste."
     }
