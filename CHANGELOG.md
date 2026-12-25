@@ -78,6 +78,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   in the evidence, and says so when the recorder's linked GitHub account opened the pull request. The form takes an optional
   link to the comment or ticket where the approval was given. No result changes
   ([GitHub](docs/connectors/github-app-setup.md), [GitLab](docs/connectors/gitlab-setup.md)).
+- The same holds for Bitbucket Cloud and Azure DevOps, whose pages now name who recorded the approval
+  ([Bitbucket Cloud](docs/connectors/bitbucket-cloud-setup.md),
+  [Azure DevOps](docs/connectors/azure-devops-services-setup.md)).
+- An approval of a GitLab emergency change no longer keeps the email of the member who recorded it, and erasing a member
+  removes it from older approvals; a legal hold on one of these blocks the erasure. Azure DevOps evidence names an approver
+  recorded by address by their Azure DevOps ID ([Privacy](docs/privacy.md)).
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`
@@ -167,6 +173,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
+- **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
+  state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
+  before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
+  remove it on the test's Settings page. A ticket that fails still fails the test, without a complete list. Names now
+  match in upper and lower case in every language, Turkish included, and the evidence shows them as the settings spell them. GitHub's test for security issues does the same for its label. The AWS test
+  for security log groups names prefixes that match no log group in an account; its result stays the same.
+- A new **password** is refused when it is easy to guess: one of the passwords most often used, also with other digits
+  or signs at its end, one short piece typed over and over, or little more than the member's own email, the
+  workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
+  Passwords members already have keep working.
 
 ## 0.4.0 (2026-12-25)
 
@@ -289,6 +305,10 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   added, changed, retired, left out of the tests or tested again, and a change to several assets at once has one entry
   for each. A document made from an evidence form is a readable text instead of the form's data. In the API, a gap has
   `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
+- When two people had the same email address one after the other, an erasure for the first one tells their accounts
+  apart by the first and last day of each. An account that may belong to the other person stays, and the privacy
+  request lists it under **Accounts kept** ([People](docs/people.md#see-every-account-in-one-list)). In the API, a
+  privacy request has `erasureKeptAccounts`.
 - The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
   it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
   also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,

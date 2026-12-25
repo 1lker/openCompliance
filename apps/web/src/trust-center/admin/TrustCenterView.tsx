@@ -773,6 +773,7 @@ export default function TrustCenterView({
   const accessRequests = (
     <AccessRequestsSection
       requests={requestsVm.requests}
+      keptCount={requestsVm.keptCount}
       status={requestsVm.status}
       refreshFailed={requestsVm.refreshFailed}
       loadedAt={requestsVm.loadedAt}

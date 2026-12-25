@@ -45,7 +45,7 @@ use crate::{
         schedule::INTERVAL_HOURS,
     },
     connector_inventory, errors, evidence_store,
-    people::PersonRef,
+    people::{self, PersonRef},
 };
 
 /// Axum router extension carrying this deployment's Bitbucket Cloud configuration when enabled.
@@ -329,6 +329,25 @@ pub struct BitbucketConnectionView {
     pub health: HealthState,
 }
 
+/// Adds the recorders' display names for the connector's page. Evidence holds their member ID alone.
+async fn name_recorders(
+    conn: &mut PgConnection,
+    workspace: &str,
+    approvals: &mut [RetrospectiveApprovalRecord],
+) -> Result<(), AppError> {
+    let members: Vec<String> = approvals
+        .iter()
+        .map(|approval| approval.approver_member_id.clone())
+        .collect();
+    let names = people::display_names(conn, workspace, &members)
+        .await
+        .map_err(errors::database_unavailable)?;
+    for approval in approvals {
+        approval.recorded_by_name = names.get(&approval.approver_member_id).cloned();
+    }
+    Ok(())
+}
+
 async fn build_view(
     conn: &mut PgConnection,
     member: access::Member,
@@ -374,9 +393,10 @@ async fn build_view(
         })
         .collect();
     let not_covered = compute_not_covered(&accessible_repos, &stored_decisions, true);
-    let retrospective_approvals = store::list_retrospective_approvals(conn, workspace)
+    let mut retrospective_approvals = store::list_retrospective_approvals(conn, workspace)
         .await
         .map_err(errors::database_unavailable)?;
+    name_recorders(conn, workspace, &mut retrospective_approvals).await?;
     let manual_evidence = store::latest_manual_evidence(conn, workspace)
         .await
         .map_err(errors::database_unavailable)?;
@@ -1152,7 +1172,7 @@ pub async fn record_retrospective_approval(
         ));
     }
 
-    let record = store::upsert_retrospective_approval(
+    let mut record = store::upsert_retrospective_approval(
         &mut tx,
         &member,
         repository_uuid,
@@ -1162,6 +1182,12 @@ pub async fn record_retrospective_approval(
     )
     .await
     .map_err(errors::database_input)?;
+    name_recorders(
+        &mut tx,
+        &member.workspace_id,
+        std::slice::from_mut(&mut record),
+    )
+    .await?;
 
     let event_ref = format!("{repository_uuid}#{}", input.pull_request_id);
     access::event(

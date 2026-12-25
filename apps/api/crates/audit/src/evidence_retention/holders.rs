@@ -578,7 +578,14 @@ pub async fn evaluate_blockers(
                  -- Erasing a member clears their entry, so a hold on the entry covers the member.
                  SELECT 'person:' || person.id
                  FROM policy_directory_people person
-                 WHERE person.workspace_id = $1 AND 'member:' || person.member_id = $2",
+                 WHERE person.workspace_id = $1 AND 'member:' || person.member_id = $2
+                 UNION
+                 -- It also clears their email on the GitLab approvals they recorded.
+                 SELECT 'gitlab_retrospective_approval:' || approval.project_id || ':'
+                        || approval.merge_request_iid
+                 FROM gitlab_retrospective_approvals approval
+                 WHERE approval.workspace_id = $1 AND approval.approver_email IS NOT NULL
+                   AND 'member:' || approval.approver_member_id = $2",
             )
             .bind(workspace_id)
             .bind(record_id)

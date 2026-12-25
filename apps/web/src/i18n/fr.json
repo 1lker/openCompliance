@@ -63,6 +63,7 @@
     "passwordFailed": "Impossible d’enregistrer. Réessayez.",
     "passwordTooShort_one": "Utilisez au moins {{count}} caractère.",
     "passwordTooShort_other": "Utilisez au moins {{count}} caractères.",
+    "passwordGuessable": "Ce mot de passe est trop facile à deviner. Ajouter des chiffres ou des signes à un mot de passe courant ne sert à rien. Utilisez plusieurs mots.",
     "passwordState_one": "Modifié <date/> · {{count}} code de récupération restant",
     "passwordState_other": "Modifié <date/> · {{count}} codes de récupération restants",
     "passwordLoadError": "Impossible de charger vos méthodes de connexion.",

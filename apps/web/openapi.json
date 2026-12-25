@@ -1604,7 +1604,7 @@
             }
           },
           "422": {
-            "description": "`credentials_invalid`: the current password is wrong. `password_too_short`",
+            "description": "`credentials_invalid`: the current password is wrong. `password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's",
             "content": {
               "application/json": {
                 "schema": {
@@ -1704,7 +1704,7 @@
             }
           },
           "422": {
-            "description": "`password_too_short`",
+            "description": "`password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's",
             "content": {
               "application/json": {
                 "schema": {
@@ -92548,7 +92548,7 @@
             }
           },
           "422": {
-            "description": "`password_too_short`",
+            "description": "`password_too_short`; `password_guessable`: a common password, or one made of the member's email, the workspace's name or the product's",
             "content": {
               "application/json": {
                 "schema": {
@@ -124968,6 +124968,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only on the connector's page.\nEvidence keeps the member ID alone."
           }
         }
       },
@@ -126673,6 +126680,13 @@
           },
           "reason": {
             "type": "string"
+          },
+          "recordedByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The display name of the member who recorded the approval, only on the connector's page.\nEvidence keeps the member ID alone."
           },
           "repositoryUuid": {
             "type": "string"
@@ -141376,7 +141390,9 @@
               "eventsTotal",
               "eventsNextBefore",
               "erasureTombstones",
-              "erasureRetainedItems"
+              "erasureRetainedItems",
+              "erasureKeptAccounts",
+              "erasureKeptCount"
             ],
             "properties": {
               "acceptedAt": {
@@ -141457,6 +141473,18 @@
                   "null"
                 ],
                 "format": "date"
+              },
+              "erasureKeptAccounts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DsrKeptAccount"
+                },
+                "description": "Accounts an erasure under this request kept, because they may be somebody else's who has the\nsame email address. Empty for a member who may not read people records, and once anonymised."
+              },
+              "erasureKeptCount": {
+                "type": "integer",
+                "description": "How many accounts were kept, also for a member who may not see which.",
+                "minimum": 0
               },
               "erasureRetainedItems": {
                 "type": "array",
@@ -149257,6 +149285,31 @@
           "other"
         ]
       },
+      "DsrKeptAccount": {
+        "type": "object",
+        "description": "An account of a connected system or of the people source that an erasure kept.",
+        "required": [
+          "id",
+          "provider",
+          "account",
+          "state"
+        ],
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SystemAccountState",
+            "description": "What the last read of the system or the people source said."
+          }
+        }
+      },
       "DsrOutcome": {
         "type": "string",
         "enum": [
@@ -152714,6 +152767,7 @@
           "passkey_already_added",
           "passkey_limit_reached",
           "password_already_set",
+          "password_guessable",
           "password_too_short",
           "pause_interval_overlaps",
           "payload_too_large",
@@ -160706,7 +160760,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "The recorder's email address, only in evidence from before it was left out."
           },
           "approverGitlabUsername": {
             "type": [
@@ -233887,11 +233942,17 @@
         "required": [
           "access",
           "requests",
-          "pendingCount"
+          "pendingCount",
+          "keptCount"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "keptCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Unconfirmed requests that join the list once the team has decided on others."
           },
           "pendingCount": {
             "type": "integer",

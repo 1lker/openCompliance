@@ -49,7 +49,7 @@ use crate::{
     connector_inventory::{self, CollectionState, SecretReference},
     installation_identity,
     test_settings::{self, Settings},
-    ticketing_approval,
+    ticketing_approval::{self, ConfiguredNames},
 };
 
 pub use self::{
@@ -402,6 +402,8 @@ fn empty_inputs(observed_at: DateTime<Utc>) -> Inputs {
         listing_error: None,
         missing_scopes: Vec::new(),
         missing_teams: Vec::new(),
+        unknown_names: Vec::new(),
+        names_unread: None,
         organization_mismatch: false,
         tickets: Vec::new(),
     }
@@ -436,6 +438,7 @@ struct IssueFilter<'a> {
     /// Implemented (change) or access-granted states: an issue that never reaches one is not
     /// judged, so its pull request attachments are not read further.
     target_states: &'a [String],
+    approved_states: &'a [String],
     domain: ticketing_approval::ApprovalDomain,
 }
 
@@ -508,8 +511,30 @@ async fn collect_issues_with_auth(
     let label_set: BTreeSet<String> = filter.ticket_labels.iter().cloned().collect();
     let target_set: BTreeSet<String> = filter.target_states.iter().cloned().collect();
 
+    let mut unseen_labels = label_set.clone();
+    let mut unseen_states = target_set.clone();
+    let configured_labels = ConfiguredNames::new(
+        filter
+            .ticket_labels
+            .iter()
+            .map(String::as_str)
+            .chain(filter.emergency_label),
+    );
+    let configured_states = ConfiguredNames::new(
+        filter
+            .target_states
+            .iter()
+            .chain(filter.approved_states)
+            .map(String::as_str),
+    );
     let mut kept = Vec::new();
-    for listed in listing.items {
+    for mut listed in listing.items {
+        configured_states.adopt(&mut listed.current_state);
+        for label in &mut listed.labels {
+            configured_labels.adopt(label);
+            unseen_labels.remove(&label.trim().to_ascii_lowercase());
+        }
+        unseen_states.remove(&listed.current_state.trim().to_ascii_lowercase());
         let team_norm = listed.team_key.trim().to_ascii_lowercase();
         if !team_set.contains(&team_norm) {
             continue;
@@ -557,7 +582,7 @@ async fn collect_issues_with_auth(
     };
 
     for listed in kept {
-        let history = if *sink.auth_revoked {
+        let mut history = if *sink.auth_revoked {
             HistoryFetch::Error {
                 error: SourceError::Authentication,
             }
@@ -606,6 +631,17 @@ async fn collect_issues_with_auth(
             }
         };
 
+        if let HistoryFetch::Ok { transitions, .. } = &mut history {
+            for transition in transitions {
+                for state in [&mut transition.from_state, &mut transition.to_state]
+                    .into_iter()
+                    .flatten()
+                {
+                    configured_states.adopt(state);
+                }
+            }
+        }
+
         // Pull request links matter only on an issue that is judged: one that reached a target
         // state, or whose history could not be read.
         let judged = match &history {
@@ -652,6 +688,14 @@ async fn collect_issues_with_auth(
             }
         }
 
+        if let HistoryFetch::Ok { transitions, .. } = &history {
+            for transition in transitions {
+                if let Some(state) = &transition.to_state {
+                    unseen_states.remove(&state.trim().to_ascii_lowercase());
+                }
+            }
+        }
+
         sink.inputs.tickets.push(ObservedTicket {
             issue_id: listed.issue_id,
             identifier: listed.identifier,
@@ -666,6 +710,26 @@ async fn collect_issues_with_auth(
             history,
             attachments,
         });
+    }
+
+    // A name on no issue that was read may be one nobody uses yet, or a misspelled one whose
+    // issues were left out.
+    for (kind, names) in [
+        (client::NameKind::Label, unseen_labels),
+        (client::NameKind::State, unseen_states),
+    ] {
+        if names.is_empty() || sink.inputs.listing_error.is_some() || *sink.auth_revoked {
+            continue;
+        }
+        match ctx
+            .config
+            .client
+            .unknown_names(auth, kind, names, ctx.deadline)
+            .await
+        {
+            Ok(unknown) => sink.inputs.unknown_names.extend(unknown),
+            Err(error) => sink.inputs.names_unread = Some(error),
+        }
     }
 }
 
@@ -753,6 +817,7 @@ async fn collect_all_with_auth(
                 collection_days,
                 emergency_label,
                 target_states: params.implemented_states.as_deref().unwrap_or(&[]),
+                approved_states: params.approved_states.as_deref().unwrap_or(&[]),
                 domain: ticketing_approval::ApprovalDomain::Change,
             },
             IssueCollectSink {
@@ -783,6 +848,7 @@ async fn collect_all_with_auth(
                     collection_days,
                     emergency_label: None,
                     target_states: params.granted_states.as_deref().unwrap_or(&[]),
+                    approved_states: params.approved_states.as_deref().unwrap_or(&[]),
                     domain: ticketing_approval::ApprovalDomain::AccessRequest,
                 },
                 IssueCollectSink {

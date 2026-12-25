@@ -664,7 +664,13 @@ impl RunReceipt {
         if replayed.receipt.outcomes != self.outcomes {
             return Err(ReplayError::OutcomeMismatch);
         }
-        if replayed.receipt.pull_request_receipts != self.pull_request_receipts {
+        let replayed_receipts = &replayed.receipt.pull_request_receipts;
+        if replayed_receipts.len() != self.pull_request_receipts.len()
+            || !replayed_receipts
+                .iter()
+                .zip(&self.pull_request_receipts)
+                .all(|(replayed, stored)| replayed.matches_stored(stored))
+        {
             return Err(ReplayError::PullRequestReceiptMismatch);
         }
         if replayed.receipt.not_covered != self.not_covered {
