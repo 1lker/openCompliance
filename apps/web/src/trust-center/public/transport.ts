@@ -2,7 +2,7 @@ import { isCommitmentIcon } from "./commitmentIcons";
 import type { components, paths } from "../../generated/schema";
 import { readApiError } from "../../shared/apiError";
 import { isNonNegativeSafeInteger, isOptionalString, isPositiveSafeInteger, isRecord, isTimestamp } from "../../shared/decoders";
-import { withRequestTimeout } from "../../shared/timeouts";
+import { FILE_PREVIEW_TIMEOUT_MS, withRequestTimeout } from "../../shared/timeouts";
 import { isCalendarDate } from "../../ui/format";
 import { isTrustCenterUpdate, type TrustCenterUpdate } from "../types";
 import {
@@ -445,4 +445,11 @@ export async function acceptAccessTerms(
   });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   return decodeGrant(await response.json(), slug, token);
+}
+
+/** One published policy as a PDF. The server may first wait for its turn to write the file. */
+export async function fetchPolicyFile(path: string): Promise<Blob> {
+  const response = await fetch(path, { credentials: "omit", signal: withRequestTimeout(undefined, FILE_PREVIEW_TIMEOUT_MS) });
+  if (!response.ok) throw await readApiError(response);
+  return response.blob();
 }

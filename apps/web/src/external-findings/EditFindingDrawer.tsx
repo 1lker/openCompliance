@@ -125,13 +125,13 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
       disabledReason={unchanged ? t("changeAFieldToSave") : undefined}
       error={failure}
     >
-      <FormSection title={t("basics")}>
+      <FormSection isDescriptionShown title={t("basics")}
+        description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : undefined}>
         <TextInput
           label={t("title")}
           value={title}
           onChange={setTitle}
           isDisabled={busy || locked}
-          description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : undefined}
           status={submitted && titleError ? { type: "error", message: titleError } : undefined}
         />
         <TextArea
@@ -141,7 +141,6 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
           isDisabled={busy || locked}
           rows={4}
           maxLength={TEXT_MAX}
-          description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : t("whatWasTestedAndWhere")}
           status={submitted && scopeError ? { type: "error", message: scopeError } : undefined}
         />
       </FormSection>

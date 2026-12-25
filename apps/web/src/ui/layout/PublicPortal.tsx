@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductGlyph } from "./BrandMark";
 import { Page } from "./Page";
@@ -335,18 +335,32 @@ export function PublicDocumentRow({ icon, children, facts, action }: {
  * Saves one published file under its own name. It is the row's one action, so it is drawn as the button `Request` is on
  * the rows beside it.
  */
-export function PublicDownload({ href, fileName, label, onDownload, "aria-label": ariaLabel }: {
+export function PublicDownload({ href, fileName, label, onDownload, onFetch, "aria-label": ariaLabel }: {
   href: string;
   /** Left out, the file keeps the name the server gives it. */
   fileName?: string;
   label: string;
   /** Runs beside the browser's own download, which tells the page nothing when it fails. */
   onDownload?: () => void;
+  /**
+   * Gets the file in place of the browser, for a file the server may refuse for a while: the page can then say why.
+   * It reports its own failure. A click that opens the link elsewhere stays the browser's.
+   */
+  onFetch?: () => Promise<void>;
   "aria-label"?: string;
 }) {
+  const [isFetching, setIsFetching] = useState(false);
+  function click(event: MouseEvent) {
+    onDownload?.();
+    if (!onFetch || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (isFetching) return;
+    setIsFetching(true);
+    void onFetch().finally(() => setIsFetching(false));
+  }
   // Astryx's Button types only a button's attributes; with an `href` it renders an anchor and passes `download` to it.
   const file: object = { download: fileName ?? true };
-  return <Button variant="secondary" label={label} aria-label={ariaLabel} href={href} onClick={onDownload} {...file} />;
+  return <Button variant="secondary" label={label} aria-label={ariaLabel} href={href} isLoading={isFetching} onClick={click} {...file} />;
 }
 
 /** Terms to accept before the documents open: the text on the soft surface, then the fields that sign it at a form's width. */
