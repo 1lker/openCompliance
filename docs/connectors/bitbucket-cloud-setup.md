@@ -23,7 +23,7 @@ Atlassian ended app password creation on 9 September 2025 and app passwords were
 | --- | --- |
 | `OPEN_COMPLIANCE_BITBUCKET_WORKSPACE` | Private workspace ID that owns the Bitbucket Cloud connector |
 | `OPEN_COMPLIANCE_BITBUCKET_TOKEN_FILE` | Path to an operator-managed regular file (at most 64 KiB) holding the scoped API token (validated at startup and read when connecting). With Docker Compose, add `deploy/compose/bitbucket.yaml` alongside `compose.encryption-secret.yaml` and set this in `.env` to the host file path; the overlay mounts it read-only inside the container at `/run/secrets/bitbucket_token` |
-| `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Readable file with at least 32 bytes used to seal the API token at rest in PostgreSQL; wiped on disconnect |
+| `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` | Readable file with at least 32 bytes used to seal the API token at rest in PostgreSQL; wiped on disconnect, with the settings typed in the app |
 
 Connect the workspace via `POST /api/connectors/bitbucket/connect` with the Bitbucket Cloud workspace slug (`bbWorkspace`) and optional Atlassian account email (`accountEmail`) for HTTP Basic authentication. To switch Bitbucket workspaces, disconnect first (on **Connectors** or via `POST /api/connectors/bitbucket/disconnect`), then connect the new workspace.
 

@@ -5,7 +5,7 @@
 //! (`access::current_member` before HTTP calls, `access::require_same_member` as the first
 //! statement in the recording transaction).
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -787,7 +787,7 @@ pub async fn connect(
     path = "/api/connectors/bitbucket/disconnect",
     operation_id = "disconnectBitbucket",
     responses(
-        (status = 200, description = "Disconnected Bitbucket Cloud, wiped sealed token, updated connector inventory, and stopped scheduled collection", body = BitbucketConnectionView),
+        (status = 200, description = "Disconnected Bitbucket Cloud, wiped sealed token and the settings saved in the app, updated connector inventory, and stopped scheduled collection", body = BitbucketConnectionView),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No active Bitbucket Cloud connection in this workspace", body = ApiError)
@@ -841,9 +841,19 @@ pub async fn disconnect(
     if !changed {
         return Err(errors::not_found());
     }
-    let configured = configured_for(&config, &member.workspace_id).is_some();
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::Bitbucket,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let configured =
+        !forgotten.unconfigured && configured_for(&config, &member.workspace_id).is_some();
     let response = build_view(&mut tx, member, configured).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(response))
 }
 

@@ -294,7 +294,7 @@ pub async fn read(
 }
 
 /// Whether `provider` keeps its own sealed copy of the credential in its connection row.
-fn seals_connection(provider: Provider) -> bool {
+pub(crate) fn seals_connection(provider: Provider) -> bool {
     matches!(
         provider,
         Provider::Digitalocean
@@ -789,6 +789,19 @@ pub async fn save(
             return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
         }
     }
+    // Disconnect deleted the settings, so new ones start a new connection. JumpCloud's `connect`
+    // is the one that does not end the disconnect itself.
+    if connection.provider == Provider::Jumpcloud && initial && sets_a_value && !before.configured {
+        connector_inventory::store::set_connected(
+            &mut tx,
+            &member.workspace_id,
+            connection.provider,
+            true,
+            &member.member_id,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     saved_settings::save(
         &mut tx,
         scope,
@@ -799,6 +812,12 @@ pub async fn save(
     )
     .await
     .map_err(errors::database_input)?;
+    if removed {
+        // The form does not show a value the environment hides, so its changes leave that one.
+        saved_settings::delete_saved(&mut tx, scope, connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     let left = removed || live.as_ref().is_some_and(|fence| fence.unknown_account);
     let taken_away = saved_settings::record_removal(
         &mut tx,

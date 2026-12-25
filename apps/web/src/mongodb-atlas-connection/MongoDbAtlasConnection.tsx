@@ -2,6 +2,7 @@ import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import { ConnectorTestsRegion } from "../connectors/ConnectorTestsRegion";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
 import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -160,7 +161,10 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   });
   const { mutate: mutateDisconnect, isPending: disconnecting } = useMutation({
     mutationFn: () => disconnectMongodbAtlas(access),
-    onSuccess: setConnection,
+    onSuccess: (connection) => {
+      setConnection(connection);
+      readAgainAfterKeyDeleted(queryClient, access, "mongodb_atlas");
+    },
   });
 
   const openConnect = useCallback((mode: ConnectDrawerMode) => {

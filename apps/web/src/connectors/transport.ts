@@ -67,6 +67,19 @@ export function reconnectsOnOwnScreen(provider: ConnectorProvider): boolean {
   return RECONNECT_ON_OWN_SCREEN.has(provider);
 }
 
+/** Inventory providers whose disconnect deletes the key, also the one saved in the app: connecting again asks for it. */
+const DELETES_KEY_ON_DISCONNECT: ReadonlySet<ConnectorProvider> = new Set([
+  ...RECONNECT_ON_OWN_SCREEN,
+  "digitalocean",
+  "jumpcloud",
+  "mongodb_atlas",
+  "render",
+]);
+
+export function deletesKeyOnDisconnect(provider: ConnectorProvider): boolean {
+  return DELETES_KEY_ON_DISCONNECT.has(provider);
+}
+
 const collectionStates: Record<ConnectorCollectionState, true> = {
   not_configured: true,
   connected: true,

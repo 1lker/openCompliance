@@ -11,7 +11,7 @@
 //! external Azure DevOps endpoints runs `access::current_member` before HTTP and
 //! `access::require_same_member` as the first statement of the write transaction.
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, CredentialUpdate};
 use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
 use axum::{
@@ -859,7 +859,7 @@ pub async fn connect(
     path = "/api/connectors/azure-devops/disconnect",
     operation_id = "disconnectAzureDevops",
     responses(
-        (status = 200, description = "Azure DevOps disconnected; sealed credential wiped, inventory disconnected, and schedule stopped", body = ConnectionView),
+        (status = 200, description = "Azure DevOps disconnected; sealed credential and the settings saved in the app wiped, inventory disconnected, and schedule stopped", body = ConnectionView),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No active Azure DevOps connection for this workspace", body = ApiError)
@@ -912,11 +912,21 @@ pub async fn disconnect(
     if !changed {
         return Err(errors::not_found());
     }
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::AzureDevops,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
 
+    let cfg = cfg.filter(|_| !forgotten.unconfigured);
     let view = build_view(&mut tx, member, cfg.as_deref())
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(view))
 }
 

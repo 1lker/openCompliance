@@ -3,7 +3,7 @@
 //! Inventory, run collection windows, configure schedule, decide project scope, and record
 //! server-stamped retrospective approvals for emergency merge requests.
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, CredentialUpdate};
 use std::{fmt, sync::Arc};
 
 use axum::{
@@ -822,7 +822,7 @@ pub async fn connect(
     path = "/api/connectors/gitlab/disconnect",
     operation_id = "disconnectGitlab",
     responses(
-        (status = 200, description = "GitLab disconnected, sealed token wiped, and collection stopped", body = GitlabConnectionStatus),
+        (status = 200, description = "GitLab disconnected, sealed token and the settings saved in the app wiped, and collection stopped", body = GitlabConnectionStatus),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access required", body = ApiError),
         (status = 404, description = "GitLab is not connected", body = ApiError)
@@ -880,9 +880,19 @@ pub async fn disconnect(
     if !removed {
         return Err(errors::not_found());
     }
-    let configured = configured_for(&config, &member.workspace_id).is_some();
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::Gitlab,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let configured =
+        !forgotten.unconfigured && configured_for(&config, &member.workspace_id).is_some();
     let status = view(&mut tx, member, configured).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(status))
 }
 

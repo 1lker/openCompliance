@@ -719,6 +719,25 @@ async fn workspaces_connect_their_own_accounts(pool: &sqlx::PgPool) {
     assert!(of("north").await[0].is_null() && of("north").await[1].is_null());
     assert_eq!(north.connect().await, missing);
 
+    // Disconnect deletes the saved token with the connection, on either screen, and no other's.
+    let other = of("south").await;
+    for on_list in [false, true] {
+        assert_eq!(
+            north.save(&[(KEY, Some(&north_next))], false).await.0,
+            StatusCode::OK
+        );
+        assert_eq!(north.connect().await.0, StatusCode::OK);
+        let (status, body) = if on_list {
+            north.on_inventory("disconnect").await
+        } else {
+            north.on_connector("POST", "disconnect", json!({})).await
+        };
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(of("north").await[0].is_null() && of("north").await[1].is_null());
+        assert_eq!(north.connect().await, missing);
+    }
+    assert!(of("south").await == other);
+
     // A connection left without a saved token, as after a change from a server of one workspace,
     // is used by nobody until its administrator saves one that opens the same account.
     sqlx::query("DELETE FROM connector_settings WHERE workspace_id = 'south'")
@@ -953,6 +972,17 @@ async fn workspaces_connect_jumpcloud_in_their_own_region(pool: &sqlx::PgPool) {
     assert_eq!(status, StatusCode::OK, "{removed}");
     assert!(of("south").await == json!([null, null]) && of("north").await == other);
     assert_eq!(south.read().await["configured"], false);
+
+    // So does Disconnect. A key saved after it connects again, with no Reconnect before.
+    let own = [(KEY, Some(south_key.as_str())), (REGION, Some("eu"))];
+    for _ in 0..2 {
+        assert_eq!(south.save(&own, false).await.0, StatusCode::OK);
+        let (status, connected) = south.connect().await;
+        assert_eq!(status, StatusCode::OK, "{connected}");
+        let (status, body) = south.on_connector("POST", "disconnect", json!({})).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(of("south").await == json!([null, null]) && of("north").await == other);
+    }
 
     // A connection left without a saved key, as after a change from a server of one workspace, is
     // used by nobody until its administrator saves one that opens the same organisation.
@@ -1823,6 +1853,12 @@ async fn a_gitlab_token_saved_in_the_app_stays_with_its_address(pool: &sqlx::PgP
     assert_eq!(status, StatusCode::OK, "{body}");
     let (status, body) = admin.on_connector("POST", "disconnect", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    let saved: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM connector_settings WHERE provider = 'gitlab'")
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    assert_eq!(saved, 0, "Disconnect left the saved token");
 
     fs::write(file.path(), &kept).unwrap();
     let (status, body) = connect(&second).await;

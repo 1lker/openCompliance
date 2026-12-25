@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+use open_compliance_connectors::saved_settings;
+
 use axum::{
     Extension, Json,
     extract::{State, rejection::JsonRejection},
@@ -331,7 +333,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "DigitalOcean connector not configured for this workspace", body = ApiError),
-        (status = 409, description = "Token file unreadable, DigitalOcean refused the token, or lacks account:read", body = ApiError),
+        (status = 409, description = "Token file unreadable, DigitalOcean refused the token, or lacks account:read, or the connector was disconnected while DigitalOcean was being read (connector_disconnected)", body = ApiError),
         (status = 500, description = "Connection could not be saved or sealed", body = ApiError),
         (status = 502, description = "DigitalOcean API unavailable", body = ApiError)
     )
@@ -351,6 +353,17 @@ pub async fn connect(
     }
     let plan = payload.plan.unwrap_or(Plan::Standard);
 
+    // Read before the token: a disconnect from here on deletes it, so it must not be stored again.
+    let before = {
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Digitalocean)
+            .await
+            .map_err(errors::database_unavailable)?
+    };
     let token = config
         .read_token(&state.pool, &member.workspace_id)
         .await
@@ -384,15 +397,17 @@ pub async fn connect(
     }
 
     let resources = vec![identity.target_id.clone()];
-    let _ = connector_inventory::store::lock(
+    connector_inventory::store::lock_if_unchanged(
         &mut tx,
         &member.workspace_id,
         Provider::Digitalocean,
         &resources,
         &member.member_id,
+        before,
     )
     .await
-    .map_err(errors::database_unavailable)?;
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(|| errors::conflict(ErrorCode::ConnectorDisconnected))?;
     connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,
@@ -810,7 +825,7 @@ pub async fn configure_schedule(
     path = "/api/connectors/digitalocean/disconnect",
     operation_id = "disconnectDigitalocean",
     responses(
-        (status = 200, description = "DigitalOcean connection deleted and marked disconnected in inventory", body = Connection),
+        (status = 200, description = "DigitalOcean connection and the settings saved in the app deleted, and marked disconnected in inventory", body = Connection),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or origin refused", body = ApiError),
         (status = 404, description = "No DigitalOcean connection in this workspace", body = ApiError),
@@ -830,6 +845,10 @@ pub async fn disconnect(
         .map_err(errors::database_unavailable)?
         .ok_or_else(errors::not_found)?;
 
+    // Whoever connects locks the saved settings before the inventory.
+    saved_settings::lock_own(&mut *tx, &member.workspace_id, Provider::Digitalocean)
+        .await
+        .map_err(errors::database_unavailable)?;
     if let Some(existing) =
         connector_inventory::store::read(&mut tx, &member.workspace_id, Provider::Digitalocean)
             .await
@@ -852,10 +871,20 @@ pub async fn disconnect(
     disconnect_from_inventory(&mut tx, &member.workspace_id, &member.member_id)
         .await
         .map_err(errors::database_unavailable)?;
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::Digitalocean,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
 
-    let response = read_connection(&mut tx, Some(&config), &member)
+    let config = (!forgotten.unconfigured).then_some(config);
+    let response = read_connection(&mut tx, config.as_deref(), &member)
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(response))
 }

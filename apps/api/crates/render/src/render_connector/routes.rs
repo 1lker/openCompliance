@@ -2,7 +2,7 @@
 //! workspace API key (plus optional Organization Audit log API key), verify, run tests,
 //! configure schedule, and disconnect.
 
-use open_compliance_connectors::saved_settings::{Candidate, Change, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, Change, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -431,7 +431,7 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "Render connector is not enabled for this workspace", body = ApiError),
-        (status = 409, description = "Render refused the API key or required scope, or the workspace's saved settings changed while Render was being read (connector_scope_changed)", body = ApiError),
+        (status = 409, description = "Render refused the API key or required scope, or the workspace's saved settings changed (connector_scope_changed) or the connector was disconnected (connector_disconnected) while Render was being read", body = ApiError),
         (status = 429, description = "Render API rate limit exceeded", body = ApiError),
         (status = 500, description = "Could not save Render connection", body = ApiError),
         (status = 502, description = "Render API was unavailable", body = ApiError)
@@ -466,16 +466,23 @@ pub async fn connect(
         None => None,
     };
 
-    let credentials = {
+    // `before` is read ahead of the keys: a disconnect from here on deletes them, so they must not
+    // be stored again.
+    let (before, credentials) = {
         let mut conn = state
             .pool
             .acquire()
             .await
             .map_err(errors::database_unavailable)?;
-        config
+        let before =
+            connector_inventory::changed_at(&mut conn, &member.workspace_id, Provider::Render)
+                .await
+                .map_err(errors::database_unavailable)?;
+        let credentials = config
             .read_credentials(&mut conn, &member.workspace_id)
             .await
-            .map_err(errors::database_unavailable)?
+            .map_err(errors::database_unavailable)?;
+        (before, credentials)
     };
     let token = credentials
         .token
@@ -571,15 +578,17 @@ pub async fn connect(
     {
         return Err(errors::conflict(ErrorCode::ConnectorScopeChanged));
     }
-    let _ = connector_inventory::store::lock(
+    connector_inventory::store::lock_if_unchanged(
         &mut tx,
         &member.workspace_id,
         Provider::Render,
         std::slice::from_ref(&owner.id),
         &member.member_id,
+        before,
     )
     .await
-    .map_err(errors::database_unavailable)?;
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(|| errors::conflict(ErrorCode::ConnectorDisconnected))?;
     connector_inventory::store::set_resources(
         &mut tx,
         &member.workspace_id,
@@ -1071,7 +1080,7 @@ pub async fn configure_schedule(
     path = "/api/connectors/render/disconnect",
     operation_id = "disconnectRender",
     responses(
-        (status = 200, description = "Render connection removed and marked disconnected", body = Connection),
+        (status = 200, description = "Render connection and the settings saved in the app deleted, and marked disconnected", body = Connection),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin refused", body = ApiError),
         (status = 404, description = "Render connector is not enabled for this workspace", body = ApiError),
@@ -1090,15 +1099,29 @@ pub async fn disconnect(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(errors::not_found)?;
+    // Whoever connects locks the saved settings before the inventory.
+    saved_settings::lock_own(&mut *tx, &member.workspace_id, Provider::Render)
+        .await
+        .map_err(errors::database_unavailable)?;
     if !disconnect_inner(&mut tx, &member.workspace_id, &member.member_id)
         .await
         .map_err(errors::database_unavailable)?
     {
         return Err(errors::not_found());
     }
-    let view = read_view(&mut tx, Some(&config), member)
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::Render,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let config = (!forgotten.unconfigured).then_some(config);
+    let view = read_view(&mut tx, config.as_deref(), member)
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(view))
 }

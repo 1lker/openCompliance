@@ -7,7 +7,7 @@
 //! its first statement. No handler compares roles or looks up sessions directly, and no API key
 //! ever passes through an HTTP request body, response, log, check or receipt.
 
-use open_compliance_connectors::saved_settings::{Candidate, CredentialUpdate};
+use open_compliance_connectors::saved_settings::{self, Candidate, CredentialUpdate};
 use std::sync::Arc;
 
 use axum::{
@@ -935,7 +935,7 @@ pub async fn finish_disconnect(
     path = "/api/connectors/jumpcloud/disconnect",
     operation_id = "disconnectJumpcloud",
     responses(
-        (status = 200, description = "JumpCloud disconnected in the connector inventory, sealed API key deleted and collection stopped; earlier runs and receipts remain readable", body = Connection),
+        (status = 200, description = "JumpCloud disconnected in the connector inventory, sealed API key and the settings saved in the app deleted and collection stopped; earlier runs and receipts remain readable", body = Connection),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No JumpCloud connection in this workspace", body = ApiError),
@@ -954,6 +954,10 @@ pub async fn disconnect(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(errors::not_found)?;
+    // Whoever connects locks the saved settings before the inventory.
+    saved_settings::lock_own(&mut *tx, &member.workspace_id, Provider::Jumpcloud)
+        .await
+        .map_err(errors::database_unavailable)?;
     let resources = [INVENTORY_RESOURCE.to_owned()];
     let row = connector_inventory::store::lock(
         &mut tx,
@@ -975,7 +979,17 @@ pub async fn disconnect(
     if !deleted {
         return Err(errors::not_found());
     }
-    let response = view(&mut tx, Some(&config), &member.workspace_id).await?;
+    let forgotten = saved_settings::forget(
+        &mut tx,
+        Provider::Jumpcloud,
+        &member.workspace_id,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
+    let config = (!forgotten.unconfigured).then_some(config);
+    let response = view(&mut tx, config.as_ref(), &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(response))
 }
