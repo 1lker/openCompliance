@@ -17,7 +17,7 @@
     "platformVersion": "{{platform}} {{version}}",
     "unnamedDevice": "Naamloos apparaat",
     "notEncrypted": "Niet versleuteld",
-    "screenLockUnmet": "Schermvergrendeling wijkt af",
+    "screenLockUnmet": "Schermslot wijkt af",
     "firewallOff": "Firewall uit",
     "antivirusUnmet": "Antivirus wijkt af",
     "settingsNotMet_one": "{{value}} instelling niet op orde",
