@@ -3683,6 +3683,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
           }
         ],
         "responses": {
@@ -4479,7 +4493,7 @@
             }
           },
           "404": {
-            "description": "The caller cannot create engagements here, or the reviewer, saved statement or collection window is unavailable in this workspace",
+            "description": "The caller cannot create engagements here, or a reviewer, the earlier engagement, saved statement or collection window is unavailable in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -4489,7 +4503,7 @@
             }
           },
           "409": {
-            "description": "Selected records outside the period or unavailable (listed in refused), or the request ID conflicts",
+            "description": "Selected records outside the period or unavailable (listed in refused), a request of the earlier engagement cannot be asked again, or the request ID conflicts",
             "content": {
               "application/json": {
                 "schema": {
@@ -5356,6 +5370,78 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CreateConflict"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/audit-engagements/{id}/carry-over": {
+      "get": {
+        "tags": [
+          "audit_engagement::carry_over"
+        ],
+        "operationId": "readAuditEngagementCarryOver",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What a new engagement can take over from this one, and what it cannot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementCarryOver"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller's role cannot create engagements; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The engagement could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -36355,6 +36441,228 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/controls/export": {
+      "get": {
+        "tags": [
+          "control_register::export"
+        ],
+        "operationId": "exportControls",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicability",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "applicable",
+                "excluded"
+              ]
+            }
+          },
+          {
+            "name": "evidenceCadence",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/EvidenceCadence"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "not_set"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "name": "freshness",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "How recent a control's evidence is, computed on the server against its clock.",
+              "enum": [
+                "current",
+                "due_soon",
+                "stale",
+                "never_provided"
+              ]
+            }
+          },
+          {
+            "name": "framework",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "review",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The time state the register filters a control's next review by, as My work groups reviews: a review due today is `due_today` whatever the due-soon window, so `due_soon` and `upcoming` leave it out.",
+              "enum": [
+                "overdue",
+                "due_today",
+                "due_soon",
+                "upcoming"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Order of the controls register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "includeRetired",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "health",
+            "in": "query",
+            "description": "Only controls the register shows in this group",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "The groups the register shows controls in, by what they ask for.",
+              "enum": [
+                "check_failed",
+                "needs_attention",
+                "review_overdue",
+                "no_evidence",
+                "current",
+                "excluded"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every control the list holds under these filters, one row each, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 controls match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Controls could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
+      }
+    },
     "/api/controls/reassign-owner": {
       "post": {
         "tags": [
@@ -52378,6 +52686,181 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/export": {
+      "get": {
+        "tags": [
+          "incidents::export"
+        ],
+        "operationId": "exportIncidents",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "exercises",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ExerciseFilter"
+            }
+          },
+          {
+            "name": "breachStatus",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "engagementId",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the incident register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "deadline_asc"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every incident the list holds under these filters, one row each, as CSV; reviewers get only incidents pinned to their open engagements",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or capability not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 incidents match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Incidents could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
       }
     },
     "/api/incidents/follow-ups": {
@@ -77564,6 +78047,189 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/export": {
+      "get": {
+        "tags": [
+          "control_register::program_risks::export"
+        ],
+        "operationId": "exportProgramRisks",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "treatment",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Treatment strategy filter on the risk register.",
+              "enum": [
+                "mitigate",
+                "accept",
+                "avoid",
+                "transfer",
+                "not_set"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Lifecycle / acceptance status filter on the risk register.",
+              "enum": [
+                "open",
+                "closed",
+                "accepted",
+                "pending_acceptance",
+                "review_due",
+                "needs_acceptance",
+                "draft"
+              ]
+            }
+          },
+          {
+            "name": "rating",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Peak inherent rating filter on the risk register.",
+              "enum": [
+                "high",
+                "medium",
+                "low",
+                "not_assessed"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the risk register page.",
+              "enum": [
+                "newest",
+                "title_asc",
+                "title_desc",
+                "rating_desc",
+                "rating_asc"
+              ]
+            }
+          },
+          {
+            "name": "matrix",
+            "in": "query",
+            "description": "Only risks in this cell of the matrix: `unassessed`, or `inherent` or `residual` with a likelihood and an impact from 1 to 5, such as `inherent-4-3`",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every risk the list holds for this member under these filters, one row each, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 risks match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Risks could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
     "/api/program/risks/import/apply": {
       "post": {
         "tags": [
@@ -100625,6 +101291,164 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/export": {
+      "get": {
+        "tags": [
+          "vendors::export"
+        ],
+        "operationId": "exportVendors",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "view",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/VendorView"
+            }
+          },
+          {
+            "name": "catalogVendorId",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tier",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vendor register page.",
+              "enum": [
+                "newest",
+                "name_asc",
+                "name_desc",
+                "next_review_asc",
+                "next_review_desc"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every vendor the list holds under these filters, one row each, as CSV; a reviewer gets only vendors selected in their open engagements",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This role cannot read the vendor register; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 vendors match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vendors could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
+      }
+    },
     "/api/vendors/import/apply": {
       "post": {
         "tags": [
@@ -104864,6 +105688,225 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vulnerabilities/export": {
+      "get": {
+        "tags": [
+          "vulnerabilities::export"
+        ],
+        "operationId": "exportVulnerabilities",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Effective lifecycle status of a vulnerability.",
+              "enum": [
+                "open",
+                "in_progress",
+                "fixed",
+                "accepted",
+                "false_positive"
+              ]
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Severity rating of a vulnerability.",
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low"
+              ]
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Where a vulnerability finding originated.",
+              "enum": [
+                "scanner_import",
+                "penetration_test",
+                "manual"
+              ]
+            }
+          },
+          {
+            "name": "timeliness",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Server-computed timeliness state; `on_time`, `late`, and `open_past_due` stay strictly separate.",
+              "enum": [
+                "within_deadline",
+                "due_soon",
+                "open_past_due",
+                "on_time",
+                "late",
+                "accepted",
+                "false_positive"
+              ]
+            }
+          },
+          {
+            "name": "scopeId",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ownerMemberId",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "foundFrom",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "foundTo",
+            "in": "query",
+            "description": "As on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Order of the rows, as on the list",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Sort order of the vulnerability register page.",
+              "enum": [
+                "newest",
+                "severity_desc",
+                "severity_asc",
+                "due_asc",
+                "due_desc",
+                "urgency"
+              ]
+            }
+          },
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every vulnerability the list holds for this member under these filters, one row each, as CSV",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A filter the list refuses, or a page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "More than 50,000 vulnerabilities match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Vulnerabilities could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       }
     },
     "/api/vulnerabilities/import/apply": {
@@ -124854,6 +125897,130 @@
           }
         }
       },
+      "CarriedControl": {
+        "type": "object",
+        "description": "A control the new engagement can select.",
+        "required": [
+          "id",
+          "title",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The current revision, which the new engagement would pin."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRecord": {
+        "type": "object",
+        "description": "A record the new engagement can select.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRequest": {
+        "type": "object",
+        "description": "A request of the earlier engagement, without its answers, messages and dates.",
+        "required": [
+          "id",
+          "number",
+          "title",
+          "detail",
+          "owner",
+          "ownerAnswers"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string",
+            "description": "Its text, which the new audit team reads as it stands; empty without one."
+          },
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who prepared the answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ownerAnswers": {
+            "type": "boolean",
+            "description": "Whether the owner may still answer requests. Without it the new request starts with no\nowner."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "CarriedRequests": {
+        "type": "object",
+        "description": "Requests of an earlier engagement to ask again in a new one.",
+        "required": [
+          "engagementId",
+          "requestIds"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string",
+            "description": "The earlier engagement."
+          },
+          "requestIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2000,
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
+      "CarriedReviewer": {
+        "type": "object",
+        "description": "A reviewer of the earlier engagement.",
+        "required": [
+          "person",
+          "lead",
+          "availability"
+        ],
+        "properties": {
+          "availability": {
+            "$ref": "#/components/schemas/ReviewerAvailability"
+          },
+          "lead": {
+            "type": "boolean"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
       "CatalogCertification": {
         "type": "object",
         "description": "One certification or assurance claim stated by the vendor on a public source page.",
@@ -131689,7 +132856,7 @@
           },
           {
             "type": "object",
-            "description": "Rows of title, objective, scope, review interval and requirement codes separated by\nsemicolons, each trimmed, so a code may hold a space; an optional header row is skipped.",
+            "description": "Rows of title, objective, scope, review interval and requirement codes separated by\nsemicolons, each trimmed, so a code may hold a space; an optional header row is skipped.\nA header row may also name these columns in another order and among others, as a downloaded\ncontrol register does.",
             "required": [
               "content",
               "format"
@@ -133194,6 +134361,17 @@
                   "null"
                 ]
               },
+              "carriedRequests": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CarriedRequests",
+                    "description": "Requests of an earlier engagement to ask again in this one, without their answers."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "controlIds": {
                 "type": "array",
                 "items": {
@@ -133276,6 +134454,13 @@
                   "type": "string"
                 },
                 "description": "Nonconformities and corrective actions pinned at their current revision, included in the\nshared 300-item limit."
+              },
+              "otherReviewerMemberIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Existing reviewer members on the audit team next to the lead, who must be named with them."
               },
               "periodFrom": {
                 "type": [
@@ -146955,6 +148140,78 @@
               "$ref": "#/components/schemas/AuditRequest"
             },
             "description": "In request number order."
+          }
+        }
+      },
+      "EngagementCarryOver": {
+        "type": "object",
+        "description": "What a new engagement can take over from an earlier one.",
+        "required": [
+          "access",
+          "engagement",
+          "scopeEntries",
+          "controls",
+          "policies",
+          "vendors",
+          "leftOut",
+          "reviewers",
+          "requests"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedControl"
+            },
+            "description": "Controls not retired by the end of the earlier period."
+          },
+          "engagement": {
+            "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LeftOutRecord"
+            },
+            "description": "Records that ended by the end of the earlier period, which are not offered."
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRecord"
+            },
+            "description": "Policies published and not retired by the end of the earlier period."
+          },
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRequest"
+            },
+            "description": "The requests in number order, without withdrawn ones and those about a sampled record."
+          },
+          "reviewers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedReviewer"
+            },
+            "description": "The audit team, the lead first, with those who cannot be taken over."
+          },
+          "scopeEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScopeEntryRef"
+            },
+            "description": "Scope entries in scope on a day after the earlier period."
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CarriedRecord"
+            },
+            "description": "Vendors not ended by the end of the earlier period."
           }
         }
       },
@@ -171410,6 +172667,31 @@
           "version": {
             "type": "string",
             "description": "The newest release, such as `0.1.6`."
+          }
+        }
+      },
+      "LeftOutKind": {
+        "type": "string",
+        "enum": [
+          "scope_entry",
+          "control",
+          "policy",
+          "vendor"
+        ]
+      },
+      "LeftOutRecord": {
+        "type": "object",
+        "description": "A record of the earlier engagement that ended by the end of its period.",
+        "required": [
+          "kind",
+          "title"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/LeftOutKind"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -208456,6 +209738,14 @@
             "format": "int64"
           }
         }
+      },
+      "ReviewerAvailability": {
+        "type": "string",
+        "enum": [
+          "available",
+          "removed",
+          "no_access"
+        ]
       },
       "ReviseControl": {
         "allOf": [

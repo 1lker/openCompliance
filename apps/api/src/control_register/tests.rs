@@ -165,6 +165,20 @@ pub(crate) async fn import_csv(
     preview
 }
 
+/// The CSV file a register's list downloads as, `path` being its export with the filters.
+pub(crate) async fn export_csv(app: &Router, path: &str, cookie: &str) -> String {
+    let request = Request::get(path)
+        .header(header::COOKIE, cookie)
+        .body(Body::empty())
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let file = String::from_utf8(bytes.to_vec()).unwrap();
+    assert_eq!(status, StatusCode::OK, "{file}");
+    file
+}
+
 /// What an import does with each row of its file.
 pub(crate) fn outcomes(preview: &Value) -> Vec<&str> {
     preview["rows"]

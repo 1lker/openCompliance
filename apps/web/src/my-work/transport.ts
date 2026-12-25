@@ -22,6 +22,7 @@ import {
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
 import { peopleHref } from "../people-register/route";
+import { providerDisplay } from "../connectors/providerDisplay";
 import { policyRecordHref } from "../policies/policyRoute";
 import { buildRecordHref as processingActivityHref } from "../processing-activities/route";
 import { riskRecordHref } from "../risk-register/route";
@@ -212,69 +213,6 @@ export const allWorkKinds: readonly WorkKind[] = [
 ];
 const workKinds = allWorkKinds;
 
-/** The page of each connection whose health can ask an operator to act. */
-const connectionViews: Record<ConnectorProvider, keyof typeof views | "github"> = {
-  github: "github",
-  google_workspace: "google-workspace",
-  google_cloud: "google-cloud",
-  slack: "slack",
-  email_domain: "email-domains",
-  azure: "azure",
-  aws: "aws",
-  entra: "entra",
-  okta: "okta",
-  rippling: "rippling",
-  jumpcloud: "jumpcloud",
-  supabase: "supabase",
-  vercel: "vercel",
-  cloudflare: "cloudflare",
-  netlify: "netlify",
-  render: "render",
-  digitalocean: "digitalocean",
-  mongodb_atlas: "mongodb-atlas",
-  intune: "intune",
-  jamf_pro: "jamf-pro",
-  kandji: "kandji",
-  azure_devops: "azure-devops",
-  bitbucket: "bitbucket",
-  gitlab: "gitlab",
-  crowdstrike_falcon: "crowdstrike-falcon",
-  microsoft_defender_endpoint: "microsoft-defender-endpoint",
-  datadog: "datadog",
-  knowbe4: "knowbe4",
-  onepassword: "onepassword",
-  pagerduty: "pagerduty",
-  bamboohr: "bamboohr",
-  deel: "deel",
-  jira: "jira",
-  linear: "linear",
-  snyk: "snyk",
-  sophos_central: "connectors",
-  snowflake: "connectors",
-  tenable_vm: "connectors",
-  qualys_vmdr: "connectors",
-  fleet: "connectors",
-  personio: "connectors",
-  hibob: "connectors",
-  auth0: "connectors",
-  tailscale: "connectors",
-  sentinelone: "connectors",
-  oci: "connectors",
-  anthropic: "connectors",
-  openai: "connectors",
-  clerk: "connectors",
-  doppler: "connectors",
-  hetzner: "connectors",
-  terraform: "connectors",
-  kubernetes: "connectors",
-  sentry: "connectors",
-  posthog: "connectors",
-  notion: "connectors",
-  confluence: "connectors",
-  zendesk: "connectors",
-  people_joins: "people-joins",
-};
-
 /** The response does not describe the signed-in member's own queue. */
 export class MyWorkScopeError extends Error {
   constructor() {
@@ -334,7 +272,7 @@ function decodeItem(value: unknown, group: WorkGroupKey): WorkItem {
   const account = value.checkAccount;
   const checkAccount = (kind === "failed_check" || kind === "insufficient_evidence")
     && checkId && !selfReported
-    && isRecord(account) && isText(account.provider) && Object.hasOwn(connectionViews, account.provider)
+    && isRecord(account) && isText(account.provider) && Object.hasOwn(providerDisplay, account.provider)
     && isText(account.targetId) && typeof account.targetName === "string" && !account.targetName.includes("\0")
     ? { provider: account.provider as ConnectorProvider, targetId: account.targetId, targetName: account.targetName }
     : undefined;
@@ -741,12 +679,9 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "risk_acceptance_decision":
     case "risk_owner_acceptance":
       return riskRecordHref(item.id, "acceptance");
-    case "connector_attention": {
-      const view = Object.hasOwn(connectionViews, item.id)
-        ? connectionViews[item.id as ConnectorProvider]
-        : undefined;
-      return view ? workspaceHref(view) : views.connectors.href;
-    }
+    case "connector_attention":
+      return (Object.hasOwn(providerDisplay, item.id) && providerDisplay[item.id as ConnectorProvider].setup.href)
+        || views.connectors.href;
     case "management_review":
       return item.id === "cadence"
         ? governanceHref({ section: "reviews" })
