@@ -185,7 +185,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `signing_recipients`, `signing_requests`, `signing_views`, `slack_connections`, `slack_runs`, `snowflake_check_schedules`, `snowflake_runs`, `snyk_check_schedules` |
 | Export · workspace_id | `snyk_runs` |
 | Export · workspace_id | `soc2_document_approvals`, `soc2_document_revisions`, `soc2_document_signed_copies`, `soc2_documents` |
-| Export · workspace_id | `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs` |
+| Export · workspace_id | `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs`, `system_account_sources`, `system_accounts` |
 | Export · workspace_id | `tailscale_check_schedules`, `tailscale_runs`, `task_sync_links`, `task_sync_settings`, `tenable_vm_check_schedules`, `tenable_vm_runs`, `test_applicability_decisions`, `test_owners`, `test_settings` |
 | Export · workspace_id | `training_audience`, `training_completion_snapshots`, `training_completions`, `training_events`, `training_material_files`, `trainings`, `trust_center_access_request_documents`, `trust_center_access_requests` |
 | Export · workspace_id | `trust_center_commitments`, `trust_center_document_downloads`, `trust_center_documents`, `trust_center_faqs`, `trust_center_frameworks`, `trust_center_links`, `trust_center_nda_versions`, `trust_center_settings` |
