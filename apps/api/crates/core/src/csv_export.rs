@@ -32,8 +32,16 @@ where
     out.write_all(line_end.as_bytes())
 }
 
+/// What a cell of a downloaded file held before [`write_row`] or [`RegisterCsv`] guarded it, so
+/// that an import of the file finds the record under its own name.
+pub fn unguarded(cell: &str) -> &str {
+    cell.strip_prefix('\'')
+        .filter(|value| matches!(safe_cell(value), Cow::Owned(_)))
+        .unwrap_or(cell)
+}
+
 /// The cell with a leading `'` when a spreadsheet could read it as a formula.
-fn safe_cell(value: &str) -> Cow<'_, str> {
+pub(crate) fn safe_cell(value: &str) -> Cow<'_, str> {
     let is_negative_number = value
         .strip_prefix('-')
         .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
@@ -61,6 +69,14 @@ mod tests {
             CRLF,
         )
         .unwrap();
+        for (cell, value) in [
+            ("'=1+1", "=1+1"),
+            ("'-1+1", "-1+1"),
+            ("'-5", "'-5"),
+            ("'a", "'a"),
+        ] {
+            assert_eq!(unguarded(cell), value);
+        }
         assert_eq!(
             String::from_utf8(out).unwrap(),
             "'=1+1,'+1,'-1+1,'@SUM(1),' =1,'\t=1,\"'\n=1\",\"'=a,\"\"b\"\"\",-5,a-b,\r\n"
