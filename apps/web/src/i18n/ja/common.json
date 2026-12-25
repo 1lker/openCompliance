@@ -33,6 +33,7 @@
   },
   "timeline": {
     "showFull": "版全体を表示",
+    "showFullNumbered": "第{{number}}版の全文を表示",
     "changedFields": "変更された項目",
     "was": "変更前",
     "now": "変更後",

@@ -746,7 +746,6 @@
     "revisionTitle": "{{name}} · 第{{number}}版",
     "revisionNumber": "第{{number}}版",
     "revisionEvent": "第{{number}}版 · {{change}}",
-    "fullRevisionHint": "第{{number}}版の全文を表示",
     "versionNumber": "バージョン{{number}}",
     "screeningEvent": "DPIAの要否判定 · {{outcome}}",
     "dpiaEvent": "DPIA第{{number}}版 · {{decision}}",

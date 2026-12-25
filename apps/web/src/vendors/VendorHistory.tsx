@@ -195,6 +195,7 @@ function Revision({ revision, previous, rows }: { revision: Vendor; previous: Ve
       at={<DateText value={revision.revisedAt} withTime />}
       by={[<Person key="by" person={revision.revisedBy} inline />]}
       changes={changes}
+      revision={revision.revision}
       full={unchanged.length > 0 ? <RevisionFacts vendor={revision} rows={unchanged} /> : undefined}
     />
   );

@@ -1,3 +1,4 @@
+import { Text } from "@astryxdesign/core/Text";
 import { Trans } from "react-i18next";
 import { DateText } from "../ui/DateText";
 import { TimelineEntry } from "../ui/layout";
@@ -22,12 +23,10 @@ export function ConfirmationEntry({ confirmation, title }: { confirmation: ListC
       icon="oc:evidenceCurrent"
       title={title}
       at={<DateText value={confirmation.confirmedAt} />}
-      by={[
-        personName(confirmation.confirmedBy),
-        <ConfirmationEnd key="end" confirmation={confirmation} />,
-      ]}
+      by={[personName(confirmation.confirmedBy)]}
     >
       <WrittenText as="p">{confirmation.reason}</WrittenText>
+      <Text as="p" color="secondary"><ConfirmationEnd confirmation={confirmation} /></Text>
     </TimelineEntry>
   );
 }
