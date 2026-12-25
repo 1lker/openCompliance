@@ -661,6 +661,7 @@
     "people_person_corrected": "Angaben einer Person korrigiert",
     "framework_activated": "Regelwerk aktiviert",
     "framework_deactivated": "Regelwerk deaktiviert",
+    "framework_level_chosen": "Stufe des Frameworks geändert",
     "framework_requirement_not_applicable": "Anforderung als nicht anwendbar markiert",
     "framework_requirement_applicable_again": "Anforderung wieder als anwendbar markiert",
     "people_person_added": "Person hinzugefügt",

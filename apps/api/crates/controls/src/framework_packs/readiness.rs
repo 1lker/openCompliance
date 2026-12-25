@@ -43,6 +43,8 @@
 //!   of Applicability ([`super::applicability`]), whatever is mapped to it, and when every control
 //!   mapped to it is excluded. It leaves the denominator and is never met. A control, a check, a
 //!   policy or an evidence document that only requirements decided so need leaves its part too.
+//! - It is **outside the level** when the workspace works towards a level of the framework that does
+//!   not include it ([`super::levels`]). It leaves everything one decided as not applicable leaves.
 //!
 //! The percentage is the met requirements out of those that apply, rounded down, so 100 means
 //! every one of them is met. It is never shown without its count.
@@ -65,6 +67,7 @@ use utoipa::ToSchema;
 use super::{
     Origin, PackPath, active_pack, applicability,
     catalogue::{self, PolicyNeed},
+    levels::{self, FrameworkLevel},
     packs, requirement_was_section,
 };
 use crate::{
@@ -108,17 +111,20 @@ pub enum RequirementReadiness {
     NotMet,
     /// Decided as not applicable, or every mapped control is excluded. Left out of the figure.
     NotApplicable,
+    /// Outside the level of the framework the workspace works towards. Left out of the figure.
+    OutsideLevel,
 }
 
 impl RequirementReadiness {
     /// Where a group of requirements stands: not met while one of them is not, and not applicable
-    /// only when every one is. `None` for an empty group.
+    /// or outside the level only when every one is. `None` for an empty group.
     pub fn of_group(states: impl IntoIterator<Item = Self>) -> Option<Self> {
         states.into_iter().max_by_key(|state| match state {
-            Self::NotApplicable => 0,
-            Self::Met => 1,
-            Self::DueSoon => 2,
-            Self::NotMet => 3,
+            Self::OutsideLevel => 0,
+            Self::NotApplicable => 1,
+            Self::Met => 2,
+            Self::DueSoon => 3,
+            Self::NotMet => 4,
         })
     }
 }
@@ -129,7 +135,8 @@ impl RequirementReadiness {
 pub struct ReadinessFigure {
     /// Requirements met, those due soon included.
     pub met: i64,
-    /// Requirements that apply: every requirement except sections and those not applicable.
+    /// Requirements that apply: every requirement except sections, those not applicable and those
+    /// outside the level.
     pub applicable: i64,
     /// `met` out of `applicable` as a whole percentage, rounded down; absent when none applies.
     #[schema(required = true)]
@@ -140,6 +147,18 @@ pub struct ReadinessFigure {
     /// Requirements left out of `applicable`: decided as not applicable, or with every control
     /// mapped to them excluded.
     pub not_applicable: i64,
+    /// Requirements left out of `applicable` because the level does not include them.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[schema(required = false)]
+    pub outside_level: i64,
+    /// The level of the framework the figure counts; absent when it counts every requirement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub level: Option<FrameworkLevel>,
+}
+
+fn is_zero(count: &i64) -> bool {
+    *count == 0
 }
 
 /// A mapped control's evidence today: its freshness, its pinned checks' outcomes and its
@@ -147,7 +166,7 @@ pub struct ReadinessFigure {
 #[derive(Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ControlEvidence {
-    /// Outside the figure: excluded, or mapped only to requirements decided as not applicable.
+    /// Outside the figure: excluded, or mapped only to requirements that do not count.
     #[serde(skip)]
     left_out: bool,
     freshness: Freshness,
@@ -899,6 +918,9 @@ async fn finish_batch(
     } = input;
     let workspace = &member.workspace_id;
     let left_out = applicability::left_out(connection, workspace, before).await?;
+    let outside_level = levels::outside(connection, workspace, before).await?;
+    let pack_ids: Vec<i64> = targets.iter().map(|target| target.id).collect();
+    let mut chosen_levels = levels::chosen(connection, workspace, &pack_ids, before).await?;
     let mapped_all: Vec<i64> = mappings_by_pack
         .values()
         .flat_map(|mappings| mappings.iter().map(|(_, control)| *control))
@@ -1247,9 +1269,19 @@ async fn finish_batch(
                 due_soon_days,
                 left_out: pack_requirements
                     .iter()
-                    .filter(|(id, _, _, section)| !section && left_out.contains(id))
-                    .map(|(id, ..)| *id)
+                    .filter(|(_, _, _, section)| !section)
+                    .filter_map(|(id, ..)| {
+                        // Somebody gave a reason for the one, so it is named first.
+                        if left_out.contains(id) {
+                            Some((*id, RequirementReadiness::NotApplicable))
+                        } else {
+                            outside_level
+                                .contains(id)
+                                .then_some((*id, RequirementReadiness::OutsideLevel))
+                        }
+                    })
                     .collect(),
+                level: chosen_levels.remove(&target.id).map(|chosen| chosen.level),
                 requirements: pack_requirements,
                 mappings: pack_mappings,
                 retired_controls: pack_retired_controls,
@@ -1301,8 +1333,9 @@ struct Reads {
     today: NaiveDate,
     due_soon_days: Option<u16>,
     requirements: Vec<(i64, String, String, bool)>,
-    /// The requirements decided as not applicable.
-    left_out: HashSet<i64>,
+    /// The requirements that do not count: decided as not applicable, or outside the level.
+    left_out: HashMap<i64, RequirementReadiness>,
+    level: Option<FrameworkLevel>,
     mappings: Vec<(i64, i64)>,
     retired_controls: HashMap<i64, i64>,
     controls: Vec<ControlRow>,
@@ -1331,6 +1364,7 @@ fn judge(reads: Reads) -> Judged {
         due_soon_days,
         requirements,
         left_out,
+        level,
         mappings,
         retired_controls,
         controls,
@@ -1352,14 +1386,14 @@ fn judge(reads: Reads) -> Judged {
     }
     let left_out_identifiers: HashSet<&str> = requirements
         .iter()
-        .filter(|(id, ..)| left_out.contains(id))
+        .filter(|(id, ..)| left_out.contains_key(id))
         .map(|(_, identifier, ..)| identifier.as_str())
         .collect();
     // The controls the figure counts: applicable, and mapped to a requirement that applies.
     let counted: HashSet<i64> = mappings
         .iter()
         .filter(|(requirement, control)| {
-            !left_out.contains(requirement)
+            !left_out.contains_key(requirement)
                 && controls
                     .get(control)
                     .is_some_and(|control| !control.excluded)
@@ -1524,6 +1558,8 @@ fn judge(reads: Reads) -> Judged {
         due_soon: 0,
         not_met: 0,
         not_applicable: 0,
+        outside_level: 0,
+        level,
     };
     let mut gaps = Vec::new();
     // Identifiers of the requirements each control is mapped to, in pack order.
@@ -1532,10 +1568,14 @@ fn judge(reads: Reads) -> Judged {
         if *section {
             continue;
         }
-        if left_out.contains(id) {
-            figure.not_applicable += 1;
-            states.insert(*id, RequirementReadiness::NotApplicable);
-            states_by_identifier.insert(identifier.clone(), RequirementReadiness::NotApplicable);
+        if let Some(state) = left_out.get(id) {
+            if *state == RequirementReadiness::OutsideLevel {
+                figure.outside_level += 1;
+            } else {
+                figure.not_applicable += 1;
+            }
+            states.insert(*id, *state);
+            states_by_identifier.insert(identifier.clone(), *state);
             continue;
         }
         let mapped = by_requirement.get(id).map(Vec::as_slice).unwrap_or(&[]);
@@ -1596,6 +1636,7 @@ fn judge(reads: Reads) -> Judged {
                 });
             }
             RequirementReadiness::NotApplicable => figure.not_applicable += 1,
+            RequirementReadiness::OutsideLevel => figure.outside_level += 1,
         }
         states.insert(*id, state);
         states_by_identifier.insert(identifier.clone(), state);

@@ -88,6 +88,7 @@ import {
   type SelectedControl,
   type SelectedDocumentVersion,
   type ReviewResponse,
+  type ChosenLevel,
   type NotApplicableRequirement,
   type ReviewSummary,
   type WithdrawnCheckResponse,
@@ -162,6 +163,15 @@ function isSelectedControl(value: unknown): value is SelectedControl {
     && isTimestamp(value.revisedAt)
     && isTimestamp(value.selectedAt)
     && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest);
+}
+
+function isChosenLevel(value: unknown): value is ChosenLevel {
+  return isRecord(value)
+    && isNonEmptyString(value.level)
+    && isNonEmptyString(value.name)
+    && (value.withPrivacy === undefined || typeof value.withPrivacy === "boolean")
+    && isTimestamp(value.chosenAt)
+    && isPersonRecord(value.chosenBy);
 }
 
 function isNotApplicableRequirement(value: unknown): value is NotApplicableRequirement {
@@ -622,6 +632,8 @@ export async function getAuditEngagement(
   if (frameworkReadiness !== undefined && frameworkReadiness !== null && !isEngagementFrameworkReadiness(frameworkReadiness)) {
     throw new Error("Invalid audit engagement detail");
   }
+  const frameworkLevel = payload.frameworkLevel;
+  if (frameworkLevel !== undefined && !isChosenLevel(frameworkLevel)) throw new Error("Invalid audit engagement detail");
   const requirementsNotApplicable = payload.requirementsNotApplicable;
   if (requirementsNotApplicable !== undefined
     && (!Array.isArray(requirementsNotApplicable) || !requirementsNotApplicable.every(isNotApplicableRequirement))) {
@@ -675,6 +687,7 @@ export async function getAuditEngagement(
     ...(managementReviews.length ? { managementReviews } : {}),
     ...(nonconformities.length ? { nonconformities } : {}),
     ...(frameworkReadiness != null ? { frameworkReadiness } : {}),
+    ...(frameworkLevel ? { frameworkLevel } : {}),
     ...(requirementsNotApplicable?.length ? { requirementsNotApplicable } : {}),
     ...(hasFeedback ? { hasFeedback: true } : {}),
     ...(feedbackCount !== undefined ? { feedbackCount } : {}),

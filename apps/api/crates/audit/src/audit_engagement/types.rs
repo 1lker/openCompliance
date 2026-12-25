@@ -23,6 +23,7 @@ use crate::{
     evidence_retention::{redactions::RedactionSummary, types::RestrictedExportClass},
     framework_packs::{
         applicability::{self, NotApplicableRequirement},
+        levels::{self, ChosenLevel},
         readiness::ReadinessFigure,
     },
     people::{NamesPeople, PersonRef},
@@ -454,6 +455,11 @@ pub struct AuditEngagementDetail {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub(super) requirements_not_applicable: Vec<NotApplicableRequirement>,
+    /// The level of the engagement's framework the workspace works towards, now or when the
+    /// engagement was closed. The requirements outside it do not count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(super) framework_level: Option<ChosenLevel>,
     /// Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,
     /// follow-ups, responses, and resolutions.
     pub(super) feedback_count: i64,
@@ -584,6 +590,25 @@ pub(super) async fn requirements_not_applicable(
         return Ok(Vec::new());
     };
     applicability::for_audit(
+        connection,
+        &engagement.workspace_id,
+        pack.origin,
+        &pack.framework,
+        &pack.edition,
+        engagement.completed_at.or(engagement.revoked_at),
+    )
+    .await
+}
+
+/// The level of the engagement's framework the workspace works towards, as the audit team reads it.
+pub(super) async fn framework_level(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<Option<ChosenLevel>, AppError> {
+    let Some(pack) = &engagement.framework_pack else {
+        return Ok(None);
+    };
+    levels::for_audit(
         connection,
         &engagement.workspace_id,
         pack.origin,

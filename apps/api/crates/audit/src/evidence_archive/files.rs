@@ -157,11 +157,19 @@ evidence that has expired; its note says so."
         ),
         Subject::Control { .. } => String::new(),
     };
+    let level = found.level.as_ref().map_or_else(String::new, |level| {
+        format!(
+            "Level: {}, chosen by {} on {}\n",
+            one_line(&level.name),
+            one_line(level.chosen_by.name_or_not_set()),
+            level.chosen_at.date_naive()
+        )
+    });
     let mut out = format!(
         "Evidence archive
 
 {what}: {}
-Period: {period}
+{level}Period: {period}
 Made at: {}
 Made by: {}
 

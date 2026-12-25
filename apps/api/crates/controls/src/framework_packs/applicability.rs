@@ -7,8 +7,9 @@
 //! approved version leaves out does not apply. The numbered clauses of the ISO management system
 //! standards always apply, because the standards let nobody leave them out.
 //!
-//! Every surface reads the same rule: `requirements_not_applicable` in the database, through
-//! [`REQUIREMENT_APPLIES`] or [`left_out`].
+//! Every surface reads the same rule: `requirements_left_out` in the database, through
+//! [`REQUIREMENT_APPLIES`] or [`left_out`]. It also leaves out the requirements outside the level
+//! chosen for their framework ([`super::levels`]), which nobody decided one by one.
 
 use std::collections::{HashMap, HashSet};
 
@@ -39,9 +40,9 @@ use crate::{
     validation,
 };
 
-/// SQL: the requirement aliased `r` applies to the workspace `$1` today.
+/// SQL: the requirement aliased `r` applies to the workspace `$1` today, at the level it chose.
 pub const REQUIREMENT_APPLIES: &str =
-    "r.id NOT IN (SELECT requirement_id FROM requirements_not_applicable($1, NULL))";
+    "r.id NOT IN (SELECT requirement_id FROM requirements_left_out($1, NULL))";
 
 /// The framework whose Annex A the Statement of Applicability decides.
 const ISO27001: &str = "iso-iec-27001";
@@ -75,8 +76,8 @@ pub struct Applicability {
     decisions: Vec<Decision>,
 }
 
-/// The requirements of a workspace that do not apply, from the records made before `before`.
-pub(crate) async fn left_out(
+/// The requirements decided as not applicable, from the records made before `before`.
+pub(super) async fn left_out(
     connection: &mut PgConnection,
     workspace: &str,
     before: Option<DateTime<Utc>>,
@@ -99,7 +100,7 @@ impl LeftOutOfShipped {
     pub async fn read(connection: &mut PgConnection, workspace: &str) -> Result<Self, AppError> {
         let rows: Vec<(String, String, String)> = sqlx::query_as(
             "SELECT p.framework, p.edition, r.identifier
-             FROM requirements_not_applicable($1, NULL) excluded
+             FROM requirements_left_out($1, NULL) excluded
              JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = ($1, excluded.requirement_id)
              JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
              WHERE p.origin = 'shipped'",

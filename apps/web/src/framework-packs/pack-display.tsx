@@ -7,10 +7,10 @@ import type { StatusTextSize } from "../ui/status/StatusMark";
 import { REQUIREMENT_FACETS, type RequirementFacetFilters } from "./requirementDetails";
 import { packKey, type PackKey, type PackSummary } from "./transport";
 
-export type GapFilter = "all" | "no_control" | "mapped" | "not_applicable";
+export type GapFilter = "all" | "no_control" | "mapped" | "not_applicable" | "outside_level";
 
 export function parseGapFilter(value: string | null): GapFilter {
-  return value === "no_control" || value === "mapped" || value === "not_applicable" ? value : "all";
+  return value === "no_control" || value === "mapped" || value === "not_applicable" || value === "outside_level" ? value : "all";
 }
 
 export type PackSearchFilters = {

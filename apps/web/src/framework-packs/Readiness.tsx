@@ -144,7 +144,7 @@ function PeriodSelector({ periods, period, onReadOn }: {
  * framework with closed audit periods reads the figure as of one of their last days, labelled with that date; nothing
  * recorded after it counts.
  */
-export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, onRetry, onReadOn }: {
+export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, onRetry, onReadOn, levelAction }: {
   pack: PackKey;
   /** This reading, never another period's that stands in while it is read. */
   reading: ReadinessReading | undefined;
@@ -160,6 +160,8 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   active?: MissingPart;
   onRetry: () => void;
   onReadOn: (period: string | null) => void;
+  /** Chooses the level the figure counts, on a framework that has levels. */
+  levelAction?: ReactNode;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const readiness = reading?.readiness;
@@ -200,6 +202,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           notMetHref={missingHref(pack, "requirements", period)}
           isNotMetOpen={active === "requirements"}
           isPastPeriod={Boolean(period)}
+          levelAction={levelAction}
         />
         <TileGrid maxColumns={4} aria-label={t("readinessParts")}>
           {parts.map(({ part, label, data }) => (

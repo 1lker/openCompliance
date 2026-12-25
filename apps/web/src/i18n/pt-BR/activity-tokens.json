@@ -662,6 +662,7 @@
     "people_person_corrected": "Dados de uma pessoa corrigidos",
     "framework_activated": "Referencial ativado",
     "framework_deactivated": "Referencial desativado",
+    "framework_level_chosen": "Nível do framework alterado",
     "framework_requirement_not_applicable": "Requisito marcado como não aplicável",
     "framework_requirement_applicable_again": "Requisito marcado novamente como aplicável",
     "people_person_added": "Pessoa adicionada",

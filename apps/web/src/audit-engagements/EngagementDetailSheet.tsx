@@ -136,6 +136,7 @@ import {
 } from "./ReviewerFeedbackForms";
 import EngagementResponsibilities from "./EngagementResponsibilities";
 import { RequirementsNotApplicable } from "./RequirementsNotApplicable";
+import { frameworkLevelName } from "../framework-packs/frameworkLevel";
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
@@ -1250,6 +1251,7 @@ export function EngagementDetailSheet({
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
               <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
             </Mark>
+            {detail.frameworkLevel && <Text type="supporting" color="secondary">{frameworkLevelName(detail.frameworkLevel)}</Text>}
             {detail.frameworkReadiness && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
                 {readinessWords(detail.frameworkReadiness.figure, "short")} {auditT("asOf2")}{" "}

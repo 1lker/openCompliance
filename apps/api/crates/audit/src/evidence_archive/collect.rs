@@ -31,7 +31,10 @@ use crate::{
     custom_tests::RULE_ID_PREFIX,
     errors::{database_unavailable, invalid},
     evidence_documents::readable_sql,
-    framework_packs::applicability::{self, NotApplicableRequirement},
+    framework_packs::{
+        applicability::{self, NotApplicableRequirement},
+        levels::{self, ChosenLevel},
+    },
     handoff_package::package::{PackageArtifact, PackageDocument, document_path, policy_path},
     people::person_json,
     route_guard::{READ_ISMS_APPROVALS, READ_POLICIES},
@@ -310,6 +313,8 @@ pub(super) struct Collected {
     pub(super) controls: Vec<Control>,
     /// The framework's requirements that do not apply; none in a single control's archive.
     pub(super) not_applicable: Vec<NotApplicableRequirement>,
+    /// The level of the framework the workspace works towards.
+    pub(super) level: Option<ChosenLevel>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) tests: Vec<TestResult>,
     pub(super) deleted_tests: Vec<DeletedResults>,
@@ -419,15 +424,21 @@ pub(super) async fn collect(
     let controls = controls(connection, member, subject).await?;
     let ids: Vec<i64> = controls.iter().map(|control| control.id).collect();
     let evidence = evidence(connection, member, &ids, window).await?;
-    let not_applicable = match subject {
+    let (not_applicable, level) = match subject {
         Subject::Framework(pack) => {
             // Those in force at the end of the period, as the framework's figure of that day counts them.
             let end = window
                 .and_then(|window| window.until.and_hms_opt(0, 0, 0))
                 .map(|end| end.and_utc());
-            applicability::listed(connection, &member.workspace_id, &[pack.id], end).await?
+            let workspace = &member.workspace_id;
+            (
+                applicability::listed(connection, workspace, &[pack.id], end).await?,
+                levels::chosen(connection, workspace, &[pack.id], end)
+                    .await?
+                    .remove(&pack.id),
+            )
         }
-        Subject::Control { .. } => Vec::new(),
+        Subject::Control { .. } => (Vec::new(), None),
     };
     let (tests, deleted_tests) = match window {
         None => (current_tests(connection, member, &ids).await?, Vec::new()),
@@ -466,6 +477,7 @@ pub(super) async fn collect(
     Ok(Collected {
         controls,
         not_applicable,
+        level,
         evidence,
         tests,
         deleted_tests,

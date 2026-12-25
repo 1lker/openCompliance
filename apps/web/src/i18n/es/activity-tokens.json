@@ -662,6 +662,7 @@
     "people_person_corrected": "Datos de una persona corregidos",
     "framework_activated": "Marco activado",
     "framework_deactivated": "Marco desactivado",
+    "framework_level_chosen": "Nivel del marco cambiado",
     "framework_requirement_not_applicable": "Requisito marcado como no aplicable",
     "framework_requirement_applicable_again": "Requisito marcado de nuevo como aplicable",
     "people_person_added": "Persona añadida",

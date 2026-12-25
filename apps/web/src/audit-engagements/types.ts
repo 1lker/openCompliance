@@ -62,6 +62,8 @@ export type AuditEngagementDetail =
     frameworkReadiness?: EngagementFrameworkReadiness | null;
     /** Requirements of the framework that do not apply; absent when every one does, and from older servers. */
     requirementsNotApplicable?: NotApplicableRequirement[];
+    /** The level of the framework the workspace works towards; absent when every requirement counts. */
+    frameworkLevel?: ChosenLevel;
     hasFeedback?: boolean;
     /** Every event the feedback ledger lists across its pages; absent from older servers. */
     feedbackCount?: number;
@@ -73,6 +75,7 @@ export type AuditEngagementDetail =
     managementReviews?: SelectedManagementReview[];
     nonconformities?: SelectedNonconformity[];
   };
+export type ChosenLevel = components["schemas"]["ChosenLevel"];
 export type NotApplicableRequirement = components["schemas"]["NotApplicableRequirement"];
 export type SelectedControl = components["schemas"]["SelectedControl"];
 export type PinnedControlApplicability = components["schemas"]["PinnedControlApplicability"];
