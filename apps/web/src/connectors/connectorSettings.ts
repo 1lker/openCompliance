@@ -221,6 +221,7 @@ export async function switchConnector(access: WorkspaceAccess, provider: Connect
 
 /** Certificates of a private authority: kept like a secret, but no credential that can be replaced on its own. */
 export const certificateSettings: ReadonlySet<string> = new Set([
+  "OPEN_COMPLIANCE_GITHUB_CA_FILE",
   "OPEN_COMPLIANCE_KUBERNETES_CA_FILE",
   "OPEN_COMPLIANCE_TERRAFORM_CA_FILE",
 ]);
