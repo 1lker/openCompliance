@@ -53,11 +53,11 @@ use source::CallError;
 /// Historical `@1` versions of the ten parameterized AWS Essential Eight rules kept for replay.
 pub const ESSENTIAL_EIGHT_V1: [RuleIdentity; 10] = rules::ESSENTIAL_EIGHT_V1;
 /// Per-workspace test parameters for the eighteen parameterized AWS rules.
-pub const PARAMETERS: [RuleParameters; 18] = essential_eight_settings::PARAMETERS;
+pub const PARAMETERS: [RuleParameters; 19] = essential_eight_settings::PARAMETERS;
 /// Input control metadata, bounds, and options for parameterized AWS settings.
 pub const PARAMETER_INPUTS: &[RuleParameterInput] = essential_eight_settings::PARAMETER_INPUTS;
 /// Offline replay judges for the eighteen judged AWS rules.
-pub const JUDGES: [Judge; 18] = essential_eight_settings::JUDGES;
+pub const JUDGES: [Judge; 19] = essential_eight_settings::JUDGES;
 
 /// Historical `@1` AWS Essential Eight rules kept replayable alongside `@2`.
 pub fn replayable_v1_rules() -> &'static [RuleIdentity] {
@@ -1114,6 +1114,8 @@ async fn record_account(
     } else {
         // A successful account read supersedes this account's failures and its stale warnings
         // outside the current selection. Other accounts keep theirs.
+        let mut listed_in = reading.regions.clone();
+        listed_in.push(sdk::inventory::GLOBAL.to_owned());
         sqlx::query(
             "DELETE FROM asset_syncs WHERE workspace_id = $1 AND provider = 'aws'
              AND kind = 'system' AND attempted_at <= $3
@@ -1124,7 +1126,7 @@ async fn record_account(
         .bind(&config.workspace)
         .bind(&config.account_id)
         .bind(started_at)
-        .bind(&reading.regions)
+        .bind(&listed_in)
         .execute(&mut *connection)
         .await?;
     }

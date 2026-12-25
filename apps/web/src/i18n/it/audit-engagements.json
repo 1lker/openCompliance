@@ -1598,6 +1598,11 @@
   "administratorAccounts": "Account amministratore",
   "acknowledgementRosterOfLabel": "Elenco delle conferme di presa visione di {{label}}",
   "administratorAccountsInLabel": "Account amministratore in {{label}}",
+  "administratorsReadInFull": "Letto per intero il {{date}}",
+  "administratorsNotReadInFull": "Lettura non completa. La connessione mostra che cosa manca.",
+  "administratorsNeedRun": "Nessuna lettura completa dall'inizio del periodo. Eseguire di nuovo la connessione.",
+  "openDirectoryConnection": "Apri {{name}}",
+  "noCompleteListOfAdministrators": "Nessun elenco completo degli amministratori. Controllare la connessione, poi eseguirla di nuovo.",
   "requestNumber": "Richiesta R-{{number}}",
   "opensOffboardingRecord": "apre la scheda di uscita",
   "plan": {

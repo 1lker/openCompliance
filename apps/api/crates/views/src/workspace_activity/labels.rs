@@ -443,6 +443,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "framework_requirement_unmapped",
         "Framework requirement unmapped from a control",
     ),
+    (
+        "control_suggestion_dismissed",
+        "Suggested control dismissed",
+    ),
     ("document_uploaded", "Document uploaded"),
     ("document_downloaded", "Document downloaded"),
     ("document_viewed", "Document viewed"),

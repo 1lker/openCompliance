@@ -1518,6 +1518,16 @@
               }
             }
           },
+          "409": {
+            "description": "`sign_in_again_required`: a passkey is removed within ten minutes of signing in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The passkey could not be removed",
             "content": {
@@ -1694,7 +1704,7 @@
             }
           },
           "409": {
-            "description": "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten",
+            "description": "`sign_in_method_unavailable`: this server signs in another way. `member_email_missing`: the member has no email to sign in with. `member_email_shared`: another member has the same email. `password_already_set`: change the password instead, or sign in by a new link to replace one that is forgotten. `sign_in_again_required`: a member with a passkey sets a password within ten minutes of signing in",
             "content": {
               "application/json": {
                 "schema": {
@@ -1806,7 +1816,7 @@
             }
           },
           "409": {
-            "description": "`sign_in_method_unavailable`, `member_email_missing` or `member_email_shared`, as when the password was started",
+            "description": "`sign_in_method_unavailable`, `member_email_missing`, `member_email_shared` or `sign_in_again_required`, as when the password was started",
             "content": {
               "application/json": {
                 "schema": {
@@ -8447,7 +8457,7 @@
             }
           },
           "409": {
-            "description": "The engagement is completed or revoked, its period has not started, the control is not in the engagement, or the population is too large",
+            "description": "The engagement is completed or revoked, its period has not started, the control is not in the engagement, the population is too large, or no complete list of administrators was read since the period started",
             "content": {
               "application/json": {
                 "schema": {
@@ -103623,6 +103633,230 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/vendors/dora-register": {
+      "get": {
+        "tags": [
+          "vendors::dora::register"
+        ],
+        "operationId": "getDoraRegister",
+        "responses": {
+          "200": {
+            "description": "The register of information of DORA Article 28(3) as far as the workspace holds it, and the facts it lacks. It says nothing about whether an authority would accept it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoraRegister"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/dora-register/entity": {
+      "put": {
+        "tags": [
+          "vendors::dora::entity"
+        ],
+        "operationId": "replaceDoraRegisterEntity",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceDoraEntity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Entity saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoraEntityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input or a wrong LEI",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision or reused request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/dora-register/export": {
+      "get": {
+        "tags": [
+          "vendors::dora::export"
+        ],
+        "operationId": "exportDoraRegister",
+        "parameters": [
+          {
+            "name": "separator",
+            "in": "query",
+            "description": "What stands between the cells: comma (default) or semicolon",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "What stands between the cells. Excel splits a file only at the separator of the computer's\nregion: a semicolon where the comma is the decimal mark, as in Turkish and German. A file that\nis kept as evidence or packed for an audit always has commas.",
+              "enum": [
+                "comma",
+                "semicolon"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A ZIP with one CSV file for each official template, the missing facts and a note. It is not an authority's submission package.",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown separator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/export": {
       "get": {
         "tags": [
@@ -104835,6 +105069,1179 @@
           }
         },
         "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/vendors/{id}/ict-contracts": {
+      "get": {
+        "tags": [
+          "vendors::dora::facts"
+        ],
+        "operationId": "listVendorIctContracts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Contracts for ICT services, as the DORA register of information asks for them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "One contract with the vendor for ICT services.",
+                        "required": [
+                          "reference",
+                          "arrangement",
+                          "services",
+                          "isOpenEnded",
+                          "serviceCountries",
+                          "storageCountries",
+                          "processingCountries"
+                        ],
+                        "properties": {
+                          "annualCost": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64",
+                            "description": "Cost of the past year, or its estimate, in whole units of the currency."
+                          },
+                          "arrangement": {
+                            "$ref": "#/components/schemas/IctArrangement"
+                          },
+                          "currency": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "ISO 4217 code."
+                          },
+                          "endReason": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctContractEnd"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endsOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "governingLaw": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "ISO 3166-1 alpha-2 code, as every country here."
+                          },
+                          "isOpenEnded": {
+                            "type": "boolean",
+                            "description": "True when the contract states no end."
+                          },
+                          "noticeDays": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int32",
+                            "description": "Days of notice the organisation has to give."
+                          },
+                          "overarchingReference": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The reference of the contract this one belongs to, for a subsequent arrangement."
+                          },
+                          "processingCountries": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 249
+                          },
+                          "providerNoticeDays": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int32",
+                            "description": "Days of notice the provider has to give."
+                          },
+                          "reference": {
+                            "type": "string",
+                            "description": "The organisation's own reference, the same over time."
+                          },
+                          "reliance": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctReliance"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sensitivity": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctDataSensitivity"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "serviceCountries": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 249
+                          },
+                          "services": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/IctServiceType"
+                            },
+                            "maxItems": 19
+                          },
+                          "startsOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "storageCountries": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 249
+                          },
+                          "storesData": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "supportsCritical": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether the service supports a critical or important function; null while nobody said."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::dora::facts"
+        ],
+        "operationId": "replaceVendorIctContracts",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "description": "One contract with the vendor for ICT services.",
+                          "required": [
+                            "reference",
+                            "arrangement",
+                            "services",
+                            "isOpenEnded",
+                            "serviceCountries",
+                            "storageCountries",
+                            "processingCountries"
+                          ],
+                          "properties": {
+                            "annualCost": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "format": "int64",
+                              "description": "Cost of the past year, or its estimate, in whole units of the currency."
+                            },
+                            "arrangement": {
+                              "$ref": "#/components/schemas/IctArrangement"
+                            },
+                            "currency": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "ISO 4217 code."
+                            },
+                            "endReason": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/IctContractEnd"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "endsOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "governingLaw": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "ISO 3166-1 alpha-2 code, as every country here."
+                            },
+                            "isOpenEnded": {
+                              "type": "boolean",
+                              "description": "True when the contract states no end."
+                            },
+                            "noticeDays": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "format": "int32",
+                              "description": "Days of notice the organisation has to give."
+                            },
+                            "overarchingReference": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The reference of the contract this one belongs to, for a subsequent arrangement."
+                            },
+                            "processingCountries": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 249
+                            },
+                            "providerNoticeDays": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "format": "int32",
+                              "description": "Days of notice the provider has to give."
+                            },
+                            "reference": {
+                              "type": "string",
+                              "description": "The organisation's own reference, the same over time."
+                            },
+                            "reliance": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/IctReliance"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "sensitivity": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/IctDataSensitivity"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "serviceCountries": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 249
+                            },
+                            "services": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/IctServiceType"
+                              },
+                              "maxItems": 19
+                            },
+                            "startsOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "storageCountries": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 249
+                            },
+                            "storesData": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "supportsCritical": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ],
+                              "description": "Whether the service supports a critical or important function; null while nobody said."
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "One contract with the vendor for ICT services.",
+                        "required": [
+                          "reference",
+                          "arrangement",
+                          "services",
+                          "isOpenEnded",
+                          "serviceCountries",
+                          "storageCountries",
+                          "processingCountries"
+                        ],
+                        "properties": {
+                          "annualCost": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int64",
+                            "description": "Cost of the past year, or its estimate, in whole units of the currency."
+                          },
+                          "arrangement": {
+                            "$ref": "#/components/schemas/IctArrangement"
+                          },
+                          "currency": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "ISO 4217 code."
+                          },
+                          "endReason": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctContractEnd"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endsOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "governingLaw": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "ISO 3166-1 alpha-2 code, as every country here."
+                          },
+                          "isOpenEnded": {
+                            "type": "boolean",
+                            "description": "True when the contract states no end."
+                          },
+                          "noticeDays": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int32",
+                            "description": "Days of notice the organisation has to give."
+                          },
+                          "overarchingReference": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The reference of the contract this one belongs to, for a subsequent arrangement."
+                          },
+                          "processingCountries": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 249
+                          },
+                          "providerNoticeDays": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int32",
+                            "description": "Days of notice the provider has to give."
+                          },
+                          "reference": {
+                            "type": "string",
+                            "description": "The organisation's own reference, the same over time."
+                          },
+                          "reliance": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctReliance"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "sensitivity": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctDataSensitivity"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "serviceCountries": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 249
+                          },
+                          "services": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/IctServiceType"
+                            },
+                            "maxItems": 19
+                          },
+                          "startsOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "storageCountries": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "maxItems": 249
+                          },
+                          "storesData": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "supportsCritical": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether the service supports a critical or important function; null while nobody said."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or two contracts with one reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request or ended vendor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/ict-provider": {
+      "get": {
+        "tags": [
+          "vendors::dora::facts"
+        ],
+        "operationId": "listVendorIctProvider",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who the vendor is as an ICT provider: one item, or none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "Who the vendor is as an ICT provider. Its registered name is the vendor's legal entity.",
+                        "properties": {
+                          "code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Never a passport or national number: revisions are kept, so nobody could erase it."
+                          },
+                          "codeType": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/ProviderCodeType"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "country": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Where the head office is."
+                          },
+                          "hasParent": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether another company is its ultimate parent; null while nobody said."
+                          },
+                          "latinName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The registered name in Latin letters, where it is written in others."
+                          },
+                          "parentCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentCodeType": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/ProviderCodeType",
+                                "description": "An LEI or a EUID, as the parent is a company."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "person": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/ProviderPerson"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::dora::facts"
+        ],
+        "operationId": "replaceVendorIctProvider",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "description": "Who the vendor is as an ICT provider. Its registered name is the vendor's legal entity.",
+                          "properties": {
+                            "code": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Never a passport or national number: revisions are kept, so nobody could erase it."
+                            },
+                            "codeType": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/ProviderCodeType"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "country": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Where the head office is."
+                            },
+                            "hasParent": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ],
+                              "description": "Whether another company is its ultimate parent; null while nobody said."
+                            },
+                            "latinName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The registered name in Latin letters, where it is written in others."
+                            },
+                            "parentCode": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "parentCodeType": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/ProviderCodeType",
+                                  "description": "An LEI or a EUID, as the parent is a company."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "person": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/ProviderPerson"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "Who the vendor is as an ICT provider. Its registered name is the vendor's legal entity.",
+                        "properties": {
+                          "code": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Never a passport or national number: revisions are kept, so nobody could erase it."
+                          },
+                          "codeType": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/ProviderCodeType"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "country": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Where the head office is."
+                          },
+                          "hasParent": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether another company is its ultimate parent; null while nobody said."
+                          },
+                          "latinName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The registered name in Latin letters, where it is written in others."
+                          },
+                          "parentCode": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentCodeType": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/ProviderCodeType",
+                                "description": "An LEI or a EUID, as the parent is a company."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "person": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/ProviderPerson"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a wrong LEI, a passport or national number, or more than one item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request or ended vendor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/vendors/{id}/offboarding": {
@@ -117198,6 +118605,15 @@
             "description": "Only requirements of active packs can be mapped when the update is applied."
           }
         }
+      },
+      "AdministratorDirectory": {
+        "type": "string",
+        "description": "A directory whose administrators a connector reads.",
+        "enum": [
+          "google_workspace",
+          "okta",
+          "entra"
+        ]
       },
       "AdoptStarterControls": {
         "allOf": [
@@ -148486,6 +149902,232 @@
           }
         }
       },
+      "DoraEntity": {
+        "type": "object",
+        "properties": {
+          "authority": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The authority the register is reported to. Only a report needs it."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 3166-1 alpha-2 code of the country that licensed or registered it."
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FinancialEntityKind"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lei": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Legal entity identifier (ISO 17442)."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "DoraEntityResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "revision",
+          "entity"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entity": {
+            "$ref": "#/components/schemas/DoraEntity"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pass it as expectedRevision on the next PUT; zero while nothing is recorded."
+          }
+        }
+      },
+      "DoraGap": {
+        "type": "string",
+        "description": "A fact the register misses.",
+        "enum": [
+          "entity_name",
+          "entity_lei",
+          "entity_country",
+          "entity_kind",
+          "legal_name",
+          "latin_name",
+          "provider_person",
+          "provider_code",
+          "provider_lei",
+          "provider_personal_number",
+          "provider_country",
+          "provider_parent",
+          "unique_reference",
+          "overarching_contract",
+          "services",
+          "start_date",
+          "end_date",
+          "end_reason",
+          "annual_cost",
+          "criticality",
+          "notice_period",
+          "provider_notice_period",
+          "governing_law",
+          "service_countries",
+          "data_storage",
+          "storage_countries",
+          "data_sensitivity",
+          "reliance"
+        ]
+      },
+      "DoraRegister": {
+        "type": "object",
+        "required": [
+          "access",
+          "entity",
+          "entityRevision",
+          "entityMissing",
+          "vendors",
+          "withoutContract",
+          "overarchingReferences",
+          "countries"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 3166-1 alpha-2 codes a country field takes."
+          },
+          "entity": {
+            "$ref": "#/components/schemas/DoraEntity"
+          },
+          "entityMissing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraGap"
+            }
+          },
+          "entityRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pass it as expectedRevision when the entity is replaced; zero while nothing is recorded."
+          },
+          "overarchingReferences": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "References of the overarching contracts, for a subsequent one to name.",
+            "uniqueItems": true
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraRegisterVendor"
+            },
+            "description": "Vendors with a contract for ICT services, by name."
+          },
+          "withoutContract": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraRegisterVendor"
+            },
+            "description": "Approved vendors and vendors in use without such a contract, by name. Some may provide no\nICT service at all."
+          }
+        }
+      },
+      "DoraRegisterContract": {
+        "type": "object",
+        "required": [
+          "reference",
+          "supportsCritical",
+          "missing"
+        ],
+        "properties": {
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraGap"
+            }
+          },
+          "reference": {
+            "type": "string"
+          },
+          "supportsCritical": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null while nobody said whether it supports a critical or important function."
+          }
+        }
+      },
+      "DoraRegisterVendor": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "catalogVendorId",
+          "missing",
+          "contracts"
+        ],
+        "properties": {
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contracts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraRegisterContract"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraGap"
+            },
+            "description": "What is missing about the provider itself; empty for a vendor without a contract."
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VendorStatus"
+          }
+        }
+      },
       "DownloadEvidenceArchive": {
         "type": "object",
         "required": [
@@ -152212,6 +153854,7 @@
           "objectId",
           "displayName",
           "userPrincipalName",
+          "enabled",
           "kind",
           "roles",
           "exclusion"
@@ -152222,6 +153865,13 @@
               "string",
               "null"
             ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Null for an application, for an account that could not be read, and on a run made before\nOpen Compliance kept it."
           },
           "exclusion": {
             "oneOf": [
@@ -152263,6 +153913,10 @@
         "properties": {
           "held": {
             "$ref": "#/components/schemas/EntraRoleHeld"
+          },
+          "onDemand": {
+            "type": "boolean",
+            "description": "Whether the role takes effect only once it is activated through Privileged Identity\nManagement; left out when it is active, and on a run made before Open Compliance kept it."
           },
           "role": {
             "type": "string"
@@ -152645,6 +154299,7 @@
           "access_window_too_long",
           "ai_assistant_access_off",
           "ai_assistant_token_limit",
+          "administrators_not_read_in_full",
           "already_accepted",
           "already_anonymised",
           "already_on_register",
@@ -157371,6 +159026,34 @@
           }
         }
       },
+      "FinancialEntityKind": {
+        "type": "string",
+        "description": "The kinds of financial entity of template B_01.01, column 0040.",
+        "enum": [
+          "credit_institution",
+          "payment_institution",
+          "account_information_service_provider",
+          "electronic_money_institution",
+          "investment_firm",
+          "crypto_asset_service_provider",
+          "asset_referenced_token_issuer",
+          "central_securities_depository",
+          "central_counterparty",
+          "trading_venue",
+          "trade_repository",
+          "alternative_investment_fund_manager",
+          "management_company",
+          "data_reporting_service_provider",
+          "insurance_undertaking",
+          "insurance_intermediary",
+          "occupational_retirement_institution",
+          "credit_rating_agency",
+          "critical_benchmark_administrator",
+          "crowdfunding_service_provider",
+          "securitisation_repository",
+          "other"
+        ]
+      },
       "FindGitHubAppInstallationsRequest": {
         "type": "object",
         "required": [
@@ -159808,6 +161491,17 @@
               "null"
             ],
             "description": "An engagement control the population tests."
+          },
+          "directory": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AdministratorDirectory",
+                "description": "The directory, for administrator account populations. Google Workspace when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "kind": {
             "$ref": "#/components/schemas/PopulationKind"
@@ -165917,6 +167611,70 @@
           "bamboohr",
           "deel",
           "other"
+        ]
+      },
+      "IctArrangement": {
+        "type": "string",
+        "description": "The kinds of arrangement of template B_02.01, column 0020.",
+        "enum": [
+          "standalone",
+          "overarching",
+          "subsequent"
+        ]
+      },
+      "IctContractEnd": {
+        "type": "string",
+        "description": "Why a contract ended (template B_02.02, column 0090).",
+        "enum": [
+          "not_renewed",
+          "provider_breach",
+          "impediments",
+          "data_weaknesses",
+          "authority_request",
+          "other"
+        ]
+      },
+      "IctDataSensitivity": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
+      },
+      "IctReliance": {
+        "type": "string",
+        "description": "How much the function relies on the service (template B_02.02, column 0180).",
+        "enum": [
+          "not_significant",
+          "low",
+          "material",
+          "full"
+        ]
+      },
+      "IctServiceType": {
+        "type": "string",
+        "description": "The types of ICT services of Annex III.",
+        "enum": [
+          "S01",
+          "S02",
+          "S03",
+          "S04",
+          "S05",
+          "S06",
+          "S07",
+          "S08",
+          "S09",
+          "S10",
+          "S11",
+          "S12",
+          "S13",
+          "S14",
+          "S15",
+          "S16",
+          "S17",
+          "S18",
+          "S19"
         ]
       },
       "IdentityProvider": {
@@ -199053,11 +200811,24 @@
           "label"
         ],
         "properties": {
+          "directory": {
+            "$ref": "#/components/schemas/AdministratorDirectory",
+            "description": "The directory, for administrator account populations."
+          },
           "kind": {
             "$ref": "#/components/schemas/PopulationKind"
           },
           "label": {
             "type": "string"
+          },
+          "needsRun": {
+            "type": "boolean",
+            "description": "Sent with true when `readAt` is left out although the last run missed nothing: running the\nconnection again is all it takes. Otherwise the connection shows what could not be read."
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "For administrator account populations, when the list the population would hold was read to\nits end. Left out when no read since the period started was complete: such a list is\nrefused."
           },
           "repositoryId": {
             "type": "string",
@@ -201787,6 +203558,25 @@
             }
           }
         }
+      },
+      "ProviderCodeType": {
+        "type": "string",
+        "description": "The codes that identify a provider (template B_05.01, column 0020).",
+        "enum": [
+          "lei",
+          "euid",
+          "crn",
+          "vat",
+          "pnr",
+          "nin"
+        ]
+      },
+      "ProviderPerson": {
+        "type": "string",
+        "enum": [
+          "legal",
+          "individual"
+        ]
       },
       "ProviderSignInRedirect": {
         "type": "object",
@@ -211188,6 +212978,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "ReplaceDoraEntity": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "entity"
+            ],
+            "properties": {
+              "entity": {
+                "$ref": "#/components/schemas/DoraEntity"
+              }
+            }
+          }
+        ]
       },
       "ReplayAcknowledgement": {
         "type": "object",

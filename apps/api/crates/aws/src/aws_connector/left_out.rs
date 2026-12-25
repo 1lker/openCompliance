@@ -13,7 +13,7 @@ use std::{
 
 use sqlx::{FromRow, PgConnection};
 
-use super::collect::Evaluation;
+use super::{collect::Evaluation, sdk::inventory::CLOUDFRONT};
 use crate::{
     asset_inventory,
     connector_contract::{Collection, RuleIdentity, store::LeftOutAsset},
@@ -70,7 +70,7 @@ pub(crate) struct Resource {
 }
 
 /// What the records of failed runs call a resource of each service, before its Region and ID.
-const FAILING_KINDS: [(&str, &[&str]); 7] = [
+const FAILING_KINDS: [(&str, &[&str]); 8] = [
     (SERVERS, &["ec2-instance", "managed-server"]),
     (KUBERNETES, &["EKS"]),
     (FUNCTIONS, &["lambda-function", "function"]),
@@ -78,6 +78,7 @@ const FAILING_KINDS: [(&str, &[&str]); 7] = [
     ("ElastiCache", &["elasticache-replication-group"]),
     ("OpenSearch", &["opensearch-domain"]),
     ("Redshift", &["redshift-cluster"]),
+    (CLOUDFRONT, &["cloudfront-distribution"]),
 ];
 
 impl Resource {

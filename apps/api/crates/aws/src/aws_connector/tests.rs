@@ -22,21 +22,22 @@ use super::{
         AgentBrowserSummary, AgentCodeInterpreterDetails, AgentCodeInterpreterSummary,
         AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary,
         AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
-        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch,
-        CodeBuildEnvVar, CodeBuildProject, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource,
-        DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget, ElbV2LoadBalancer,
-        ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary, EmrInstance,
-        EmrInstanceCollection, EmrPortRange, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
-        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
-        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
-        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
-        IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
-        IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
-        IdentityCenterUserStatus, InlinePolicy, InspectorAccountStatus, InspectorConfiguration,
-        InspectorCoveredResource, InspectorFinding, LaunchConfiguration, LogEventsPage, LogGroup,
-        LogMetricFilter, LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
+        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError, Certificate,
+        CertificateRoots, ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm,
+        CodeBuildBatch, CodeBuildEnvVar, CodeBuildProject, ConfigRecorder, ConfigState,
+        ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource,
+        Distribution, DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget,
+        ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
+        EmrClusterSummary, EmrInstance, EmrInstanceCollection, EmrPortRange, FileSystem, FlowLog,
+        FunctionUrl, GuardDutyAdditionalConfig, GuardDutyCoverageResource, GuardDutyDetector,
+        GuardDutyDetectorFeature, GuardDutyFinding, IdentityCenterAssignment,
+        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
+        IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterInstanceRegion,
+        IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
+        IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, InlinePolicy,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        KmsKey, LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter,
+        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
         MetricTransformation, MskCluster, NetworkInterface, Organization, OrganizationStatus, Page,
         PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
         PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService,
@@ -46,7 +47,7 @@ use super::{
         SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
         Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
-        UserCredentials, Volume, Workgroup,
+        UserCredentials, Volume, Vpc, Workgroup,
     },
 };
 
@@ -61,6 +62,7 @@ mod fixtures;
 mod guardduty_runtime;
 mod identity_center;
 mod inspector_hybrid;
+mod posture;
 mod resources;
 mod security_findings_triage;
 mod storage;
@@ -267,6 +269,13 @@ struct Fake {
     codebuild_project_names: HashMap<(String, Option<String>), Answer<Page<String>>>,
     codebuild_projects: HashMap<(String, Vec<String>), Answer<CodeBuildBatch>>,
     codebuild_batch_sizes: Arc<Mutex<Vec<usize>>>,
+    kms_key: HashMap<(String, String), Answer<KmsKey>>,
+    kms_key_rotation: HashMap<(String, String), Answer<bool>>,
+    vpcs: HashMap<(String, Option<String>), Answer<Page<Vpc>>>,
+    flow_logs: HashMap<(String, Option<String>), Answer<Page<FlowLog>>>,
+    vpc_interfaces: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    certificates: HashMap<(String, CertificateRoots, Option<String>), Answer<Page<Certificate>>>,
+    distributions: HashMap<Option<String>, Answer<RegionalService<Page<Distribution>>>>,
     dms_replication_instances:
         HashMap<(String, Option<String>), Answer<Page<DmsReplicationInstance>>>,
     emr_clusters: HashMap<(String, Option<String>), Answer<Page<EmrClusterSummary>>>,
@@ -735,6 +744,13 @@ fn healthy() -> Fake {
         codebuild_project_names: HashMap::new(),
         codebuild_projects: HashMap::new(),
         codebuild_batch_sizes: Arc::new(Mutex::new(Vec::new())),
+        kms_key: HashMap::new(),
+        kms_key_rotation: HashMap::new(),
+        vpcs: HashMap::new(),
+        flow_logs: HashMap::new(),
+        vpc_interfaces: HashMap::new(),
+        certificates: HashMap::new(),
+        distributions: HashMap::new(),
         dms_replication_instances: HashMap::new(),
         emr_clusters: HashMap::new(),
         emr_cluster: HashMap::new(),
@@ -888,6 +904,7 @@ fn healthy() -> Fake {
         storage::healthy_region(&mut fake, &region);
         essential_eight::healthy_region(&mut fake, &region);
         critical::healthy_region(&mut fake, &region);
+        posture::healthy_region(&mut fake, &region);
     }
     fake
 }
@@ -1843,6 +1860,43 @@ impl Source for Fake {
             &self.codebuild_projects,
             &(region.to_owned(), names.to_vec()),
         )
+    }
+    async fn kms_key(&self, region: &str, key: &str) -> Answer<KmsKey> {
+        get(&self.kms_key, &(region.to_owned(), key.to_owned()))
+    }
+    async fn kms_key_rotation(&self, region: &str, key: &str) -> Answer<bool> {
+        get(&self.kms_key_rotation, &(region.to_owned(), key.to_owned()))
+    }
+    async fn vpcs(&self, region: &str, token: Option<String>) -> Answer<Page<Vpc>> {
+        get(&self.vpcs, &(region.to_owned(), token))
+    }
+    async fn flow_logs(&self, region: &str, token: Option<String>) -> Answer<Page<FlowLog>> {
+        get(&self.flow_logs, &(region.to_owned(), token))
+    }
+    async fn vpc_interfaces(
+        &self,
+        region: &str,
+        vpc: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.vpc_interfaces,
+            &(region.to_owned(), vpc.to_owned(), token),
+        )
+    }
+    async fn certificates(
+        &self,
+        region: &str,
+        roots: CertificateRoots,
+        token: Option<String>,
+    ) -> Answer<Page<Certificate>> {
+        get(&self.certificates, &(region.to_owned(), roots, token))
+    }
+    async fn distributions(
+        &self,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<Distribution>>> {
+        get(&self.distributions, &token)
     }
     async fn dms_replication_instances(
         &self,
@@ -3556,6 +3610,40 @@ impl Source for Hanging {
     }
     async fn codebuild_projects(&self, region: &str, names: &[String]) -> Answer<CodeBuildBatch> {
         self.0.codebuild_projects(region, names).await
+    }
+    async fn kms_key(&self, region: &str, key: &str) -> Answer<KmsKey> {
+        self.0.kms_key(region, key).await
+    }
+    async fn kms_key_rotation(&self, region: &str, key: &str) -> Answer<bool> {
+        self.0.kms_key_rotation(region, key).await
+    }
+    async fn vpcs(&self, region: &str, token: Option<String>) -> Answer<Page<Vpc>> {
+        self.0.vpcs(region, token).await
+    }
+    async fn flow_logs(&self, region: &str, token: Option<String>) -> Answer<Page<FlowLog>> {
+        self.0.flow_logs(region, token).await
+    }
+    async fn vpc_interfaces(
+        &self,
+        region: &str,
+        vpc: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.vpc_interfaces(region, vpc, token).await
+    }
+    async fn certificates(
+        &self,
+        region: &str,
+        roots: CertificateRoots,
+        token: Option<String>,
+    ) -> Answer<Page<Certificate>> {
+        self.0.certificates(region, roots, token).await
+    }
+    async fn distributions(
+        &self,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<Distribution>>> {
+        self.0.distributions(token).await
     }
     async fn dms_replication_instances(
         &self,
