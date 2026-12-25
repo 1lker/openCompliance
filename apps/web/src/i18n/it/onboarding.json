@@ -179,6 +179,7 @@
   "resume": {
     "title": "Completa configurazione",
     "body": "Dati aziendali, framework, strumenti, prime bozze e team in pochi passaggi.",
+    "cutShort": "La configurazione si è interrotta prima di aggiungere tutto. Continuare per aggiungere il resto.",
     "start": "Avvia configurazione",
     "continue": "Continua configurazione",
     "hide": "Nascondi"

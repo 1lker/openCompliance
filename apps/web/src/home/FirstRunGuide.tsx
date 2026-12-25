@@ -155,7 +155,7 @@ export default function FirstRunGuide({ access, onOpen, isOfferShown = true, isC
       )}
     >
       <RowWithAction
-        summary={<Text color="secondary">{t("resume.body")}</Text>}
+        summary={<Text color="secondary">{t(isCutShort ? "resume.cutShort" : "resume.body")}</Text>}
         action={<Actions><ActionLink href={setupHref} label={t(untouched ? "resume.start" : "resume.continue")} /></Actions>}
       />
     </Region>

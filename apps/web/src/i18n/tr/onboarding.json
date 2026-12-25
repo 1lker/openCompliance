@@ -176,6 +176,7 @@
   "resume": {
     "title": "Kurulumu tamamlayın",
     "body": "Şirket bilgileri, çerçeveler, araçlar, ilk taslaklar ve ekibiniz tek kısa akışta.",
+    "cutShort": "Kurulum her şey eklenmeden durdu. Kalanları eklemek için devam edin.",
     "start": "Kurulumu başlat",
     "continue": "Kuruluma devam et",
     "hide": "Gizle"

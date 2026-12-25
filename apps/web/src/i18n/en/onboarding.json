@@ -176,6 +176,7 @@
   "resume": {
     "title": "Finish setting up",
     "body": "Company details, frameworks, tools, first drafts and your team, in one short flow.",
+    "cutShort": "Setup stopped before everything was added. Continue to add the rest.",
     "start": "Start setup",
     "continue": "Continue setup",
     "hide": "Hide"

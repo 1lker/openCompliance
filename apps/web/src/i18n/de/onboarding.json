@@ -176,6 +176,7 @@
   "resume": {
     "title": "Einrichtung abschließen",
     "body": "Unternehmensdaten, Regelwerke, Tools, erste Entwürfe und Team in wenigen Schritten.",
+    "cutShort": "Die Einrichtung wurde unterbrochen, bevor alles hinzugefügt war. Setzen Sie sie fort, um den Rest hinzuzufügen.",
     "start": "Einrichtung starten",
     "continue": "Einrichtung fortsetzen",
     "hide": "Ausblenden"

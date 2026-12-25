@@ -179,6 +179,7 @@
   "resume": {
     "title": "Terminer la configuration",
     "body": "Entreprise, référentiels, outils, premiers brouillons et équipe en quelques étapes.",
+    "cutShort": "La configuration s’est arrêtée avant que tout soit ajouté. Poursuivez-la pour ajouter le reste.",
     "start": "Commencer la configuration",
     "continue": "Poursuivre la configuration",
     "hide": "Masquer"

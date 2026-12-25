@@ -472,7 +472,9 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewI
           ? tVendor("reviewHint")
           : tVendor("reviewDescription")
         : canManage
-          ? tVendor(lacksDetails(detail.vendor) ? "opening.detailsWhy" : applicableTierQuestions(detail.vendor, detail.tiering).length > 0 ? "tierRequiredHint" : "tierScopeHint")
+          // The panel above already says what is missing.
+          ? lacksDetails(detail.vendor) ? undefined
+            : tVendor(applicableTierQuestions(detail.vendor, detail.tiering).length > 0 ? "tierRequiredHint" : "tierScopeHint")
           : tVendor("noTierAnswers");
     const action = !canManage || ended
       ? undefined

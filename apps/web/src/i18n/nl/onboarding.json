@@ -176,6 +176,7 @@
   "resume": {
     "title": "Instellen afronden",
     "body": "Stel je bedrijfsgegevens, normenkaders, tools, eerste concepten en team in een paar stappen in.",
+    "cutShort": "Het instellen stopte voordat alles was toegevoegd. Ga door om de rest toe te voegen.",
     "start": "Instellen",
     "continue": "Doorgaan met instellen",
     "hide": "Verbergen"

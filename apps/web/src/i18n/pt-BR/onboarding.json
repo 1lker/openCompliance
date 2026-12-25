@@ -179,6 +179,7 @@
   "resume": {
     "title": "Concluir configuração",
     "body": "Dados da empresa, referenciais, ferramentas, primeiros rascunhos e equipe em poucas etapas.",
+    "cutShort": "A configuração parou antes de adicionar tudo. Continue para adicionar o restante.",
     "start": "Iniciar configuração",
     "continue": "Continuar configuração",
     "hide": "Ocultar"

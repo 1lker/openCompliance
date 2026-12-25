@@ -179,6 +179,7 @@
   "resume": {
     "title": "Terminar la configuración",
     "body": "Datos de la empresa, marcos, herramientas, primeros borradores y equipo en pocos pasos.",
+    "cutShort": "La configuración se detuvo antes de añadirlo todo. Continúe para añadir el resto.",
     "start": "Iniciar configuración",
     "continue": "Continuar configuración",
     "hide": "Ocultar"
