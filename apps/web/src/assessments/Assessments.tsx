@@ -301,6 +301,11 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
               data={rows}
               idKey="id"
               isOneColumnList
+              factHeaders={[
+                { key: "owner", label: t("assessment.owner") },
+                { key: "review", label: t("assessment.reviewDate") },
+                { key: "status", label: t("assessment.status") },
+              ]}
               pagination={
                 <Pager
                   label={t("assessment.pages")}
