@@ -7,7 +7,8 @@ RUN_DIR holds artifacts/ (one file per crashing input, named <target>-<kind>-<ha
 (<target>.log and <target>.exit, the exit code). Each finding carries the crashing input itself,
 because the run's artifacts are public. Exits 1 when a target crashed, stopped early or hardly ran.
 The printed Markdown summary names no target and, on such a night, gives no number of inputs either:
-a crash cuts that number short, which would point at the parser. Stdlib only.
+a crash cuts that number short, which would point at the parser. Fuzzing is random, so a night
+without a crash closes no alert: a person does, once the fix is in. Stdlib only.
 """
 
 import base64
@@ -90,7 +91,7 @@ def main(argv):
         if target not in crashed and (code != "0" or count < LEAST_INPUTS):
             add(target, "stopped", f"exit code {code or 'missing'} after {count} inputs")
 
-    count = write_sarif(out, TOOL, KINDS, found)
+    count = write_sarif(out, TOOL, "parser-fuzzing", KINDS, found)
     lines = [f"- {len(targets)} fuzz targets"] + ([] if count else [f"- {inputs} inputs in all"])
     print(public_summary("Parser fuzzing", count, TOOL, lines))
     return 1 if count else 0

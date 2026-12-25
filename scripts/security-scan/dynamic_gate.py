@@ -19,7 +19,9 @@ Missing HSTS and similar headers are not findings: the target is plain-HTTP loop
 correctly leaves them out.
 
 With --sarif, the findings go to that file for code scanning and the printed summary only counts
-them, because job summaries are public. Without it, the summary lists them.
+them, because job summaries are public. Without it, the summary lists them. An alert closes by itself
+only when the script that raised it ran to its end again without it; panics and faults found by
+random input are closed by a person.
 """
 
 import argparse
@@ -48,6 +50,8 @@ LEAST_ADMINISTRATOR_READS = 150
 LEAST_LOGGED_REQUESTS = 10_000
 # "Not set up" is a rare answer in the example (2 of 25,000); a database or app in trouble gives it always.
 MOST_UNAVAILABLE = 0.05
+# Signed out and as each example role.
+ZAP_PASSES = ("unauth", "operator", "reviewer", "tester", "participant")
 # Share of the API's operations that malformed input has to reach.
 LEAST_OPERATIONS_TESTED = 0.9
 LOGGED_REQUEST = re.compile(r"HTTP request completed.* status=(\d{3})\b")
@@ -124,6 +128,10 @@ def dynamic_findings(dyn):
     return found
 
 
+def dynamic_lines(dyn):
+    return [f"- {dyn['openapi_operations_total']} API operations, each without a session and with every role that may not call it"]
+
+
 def dynamic_gaps(dyn):
     """Checks that did not run, so their silence proves nothing."""
     rbac = dyn["5.2_rbac_and_presets"]
@@ -150,8 +158,12 @@ def zap_findings(zap):
     ]
 
 
+def zap_lines(zap):
+    return [f"- {sum(p['total_messages'] for p in zap['passes'].values())} answers read by OWASP ZAP"]
+
+
 def zap_gaps(zap):
-    return [
+    return [f"ZAP as {label}" for label in ZAP_PASSES if label not in zap["passes"]] + [
         f"ZAP as {label}"
         for label, result in zap["passes"].items()
         if label != "unauth"
@@ -179,12 +191,32 @@ def api_findings(api):
     ]
 
 
+def attack_lines(attack):
+    counts = attack["counts"]
+    return [
+        f"- {counts.get('cross_workspace', 0)} routes with a record of another workspace, "
+        f"{counts.get('bodies_naming_records', 0)} request bodies naming one, {attack['tables_compared']} tables compared",
+        f"- {counts.get('beyond_own_list', 0)} tries to open a record that the role's own list leaves out",
+        f"- not reached for lack of an example record: {len(attack['uncovered'])} routes",
+    ]
+
+
 def attack_gaps(attack):
     counts = attack["counts"]
     gaps = [f"access attacks ({name})" for name, least in LEAST_ATTACKS.items() if counts.get(name, 0) < least]
     if attack["tables_compared"] < LEAST_TABLES or attack["tables_with_rows"] < LEAST_TABLES_WITH_ROWS:
         gaps.append("access attacks (tables)")
     return gaps
+
+
+def api_lines(api):
+    return [f"- {api['test_cases']['generated']} malformed or random requests to {api['operations']['tested']} operations"]
+
+
+def api_gaps(api, panics):
+    tested, selected = api["operations"]["tested"], api["operations"]["selected"]
+    is_short = not selected or tested < LEAST_OPERATIONS_TESTED * selected
+    return ["malformed input"] if is_short or (api["errors"] and not panics) else []
 
 
 def log_gaps(log):
@@ -214,59 +246,48 @@ def main():
     parser.add_argument("--app-log")
     parser.add_argument("--sarif", help="write the findings here and only count them in the summary")
     args = parser.parse_args()
-    found, gaps, did = [], [], []
+    found, gaps, did, finished = [], [], [], []
 
-    def load(path, name):
-        """The report, or None and a gap when the scan stopped before it wrote one."""
+    log = ""
+    if args.app_log and os.path.exists(args.app_log):
+        with open(args.app_log, encoding="utf-8", errors="replace") as handle:
+            log = handle.read()
+    panics = panic_findings(log)
+    found += panics
+    app_gaps = log_gaps(log) if args.app_log else []
+    gaps += app_gaps
+
+    def take(scan, path, name, findings_of, gaps_of, lines_of):
+        """Reads one script's report. Only a script without a gap is `finished`: its findings of
+        earlier nights that it no longer has are fixed."""
         try:
             with open(path, encoding="utf-8") as handle:
-                return json.load(handle)
-        except (OSError, ValueError):
-            gaps.append(f"{name} (no report)")
-            return None
+                report = json.load(handle)
+            found.extend({**item, "scan": scan} for item in findings_of(report))
+            missing, lines = gaps_of(report), lines_of(report)
+        except (OSError, ValueError, LookupError, TypeError, AttributeError):
+            gaps.append(f"{name} (no usable report)")
+            return
+        gaps.extend(missing)
+        did.extend(lines)
+        if not missing and not app_gaps and not report.get("unanswered"):
+            finished.append(scan)
+        # A panic leaves its request unanswered and is a finding already.
+        if report.get("unanswered") and not panics:
+            gaps.append(f"{name} (requests that got no answer)")
 
-    panics = []
-    if args.app_log:
-        log = ""
-        if os.path.exists(args.app_log):
-            with open(args.app_log, encoding="utf-8", errors="replace") as handle:
-                log = handle.read()
-        panics = panic_findings(log)
-        found += panics
-        gaps += log_gaps(log)
-    unanswered = 0
-    if dyn := load(args.dynamic, "session and role checks"):
-        found += dynamic_findings(dyn)
-        gaps += dynamic_gaps(dyn)
-        unanswered += dyn["unanswered"]
-        did.append(f"- {dyn['openapi_operations_total']} API operations, each without a session and with every role that may not call it")
-    if args.attack and (attack := load(args.attack, "access attacks")):
-        counts = attack["counts"]
-        found += attack_findings(attack)
-        gaps += attack_gaps(attack)
-        unanswered += attack["unanswered"]
-        did += [
-            f"- {counts.get('cross_workspace', 0)} routes with a record of another workspace, "
-            f"{counts.get('bodies_naming_records', 0)} request bodies naming one, {attack['tables_compared']} tables compared",
-            f"- {counts.get('beyond_own_list', 0)} tries to open a record that the role's own list leaves out",
-            f"- not reached for lack of an example record: {len(attack['uncovered'])} routes",
-        ]
-    # A panic leaves its request unanswered and is a finding already.
-    if unanswered and not panics:
-        gaps.append("requests that got no answer")
-    if args.api and (api := load(args.api, "malformed input")):
-        found += api_findings(api)
-        tested, selected = api["operations"]["tested"], api["operations"]["selected"]
-        if not selected or tested < LEAST_OPERATIONS_TESTED * selected or (api["errors"] and not panics):
-            gaps.append("malformed input")
-        did.append(f"- {api['test_cases']['generated']} malformed or random requests to {tested} operations")
-    if args.zap and (zap := load(args.zap, "OWASP ZAP")):
-        found += zap_findings(zap)
-        gaps += zap_gaps(zap)
-        did.append(f"- {sum(p['total_messages'] for p in zap['passes'].values())} answers read by OWASP ZAP")
+    take("checks", args.dynamic, "session and role checks", dynamic_findings, dynamic_gaps, dynamic_lines)
+    if args.attack:
+        take("access", args.attack, "access attacks", attack_findings, attack_gaps, attack_lines)
+    if args.api:
+        # Random input: a night that misses a fault does not show that it is gone.
+        take("input", args.api, "malformed input", api_findings, lambda api: api_gaps(api, panics), api_lines)
+        finished = [scan for scan in finished if scan != "input"]
+    if args.zap:
+        take("zap", args.zap, "OWASP ZAP", zap_findings, zap_gaps, zap_lines)
 
     if args.sarif:
-        count = write_sarif(args.sarif, TOOL, RULES, found)
+        count = write_sarif(args.sarif, TOOL, "running-app", RULES, found, finished)
     else:
         count = len(found)
         did += ["", *(f"- FINDING {item['rule']}: {item['subject']}: {item['detail']}" for item in found)]
