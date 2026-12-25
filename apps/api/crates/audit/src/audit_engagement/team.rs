@@ -247,6 +247,10 @@ pub(crate) async fn add_reviewer(
     .fetch_one(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
+    // A window that passed on its date ended their access without a change that could end this.
+    access_ended::end_sessions(&mut *tx, &actor.workspace_id, member)
+        .await
+        .map_err(errors::database_unavailable)?;
     let other_lead = sqlx::query_scalar::<_, bool>(
         "SELECT EXISTS (SELECT 1 FROM audit_engagement_reviewers
          WHERE workspace_id = $1 AND engagement_id = $2 AND lead AND removed_at IS NULL AND member_id <> $3)",
@@ -1007,6 +1011,10 @@ pub async fn extend(
         maximum.map(|Extension(window)| window),
     )
     .await?;
+    // Whoever's access ended with the old date signs in and connects again.
+    access_ended::end_team_sessions(&mut tx, &member.workspace_id, &id)
+        .await
+        .map_err(errors::database_unavailable)?;
     let change = sqlx::query_scalar::<_, i64>(
         "INSERT INTO audit_engagement_access_changes
              (workspace_id, engagement_id, kind, reason, previous_ends_on, ends_on, member_id)
@@ -1164,6 +1172,10 @@ pub async fn reopen(
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    // An audit completed before the server ended these with it.
+    access_ended::end_team_sessions(&mut tx, &member.workspace_id, &id)
+        .await
+        .map_err(errors::database_unavailable)?;
     sqlx::query(
         "UPDATE audit_engagements SET completed_at = NULL, completed_by_member_id = NULL
          WHERE workspace_id = $1 AND id = $2",

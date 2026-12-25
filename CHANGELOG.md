@@ -21,8 +21,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Offline verification](docs/offline-verification.md), [Access reviews](docs/access-reviews.md)).
 - Ending a membership also ends the API tokens and AI assistant connections the member made; service accounts stay.
   The update does the same for memberships that ended before it, also of members who were added again since. An
-  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Upgrade
-  applies migration `0671_end_api_tokens_of_removed_members`.
+  administrator who came back needs new tokens, the one for SCIM included, and connects their assistants again. Look
+  through the list of tokens once after the update: where the activity log no longer reaches back to a removal, older
+  tokens stay as they are. Undoing a departure does not bring tokens or connections back either. Upgrade applies
+  migration `0671_end_api_tokens_of_removed_members`.
 - `scripts/setup.sh --https compliance.example.com` serves a Docker Compose install over HTTPS with a free certificate
   from Let's Encrypt, which the bundled proxy gets and renews itself. It asks for no email address, and using it
   accepts the [terms of Let's Encrypt](https://letsencrypt.org/repository/). The name must lead to the server, and ports 80 and 443 must be open to the internet; with `--certificate` and `--key` it uses a

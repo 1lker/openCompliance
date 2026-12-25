@@ -257,9 +257,11 @@ async fn storable(
     Ok(!taken)
 }
 
+/// Writes one user or group. `local_sign_in` is as in [`store::change_email`].
 pub(super) async fn write(
     db: &mut PgConnection,
     token: &ApiToken,
+    local_sign_in: bool,
     kind: Kind,
     id: Option<i64>,
     action: Action,
@@ -410,6 +412,18 @@ pub(super) async fn write(
             verb = "reactivated";
         }
     } else if !deleting {
+        let before = old["emails"][0]["value"]
+            .as_str()
+            .unwrap_or_default()
+            .trim();
+        if !before.is_empty() && before.to_lowercase() != email.to_lowercase() {
+            store::end_what_address_opened(db, w, &member, local_sign_in).await?;
+            sqlx::query("DELETE FROM sessions WHERE workspace_id = $1 AND member_id = $2")
+                .bind(w)
+                .bind(&member)
+                .execute(&mut *db)
+                .await?;
+        }
         sqlx::query("UPDATE workspace_member_profiles SET display_name=$3,contact_email=$4 WHERE workspace_id=$1 AND member_id=$2")
             .bind(w).bind(&member).bind(&name).bind(&email).execute(&mut *db).await?;
     }

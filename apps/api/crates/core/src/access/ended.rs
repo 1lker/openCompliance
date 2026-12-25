@@ -1,5 +1,5 @@
 //! What a reviewer whose audit access has ended is told at sign-in, and the end of their
-//! remaining sessions.
+//! remaining sessions, API tokens and assistant connections.
 
 use axum::http::{HeaderValue, StatusCode, header};
 use chrono::NaiveDate;
@@ -148,7 +148,8 @@ pub(crate) async fn explanation(
     .await
 }
 
-/// Ends every session of a reviewer whose access has ended, each with its own sign-out record.
+/// Ends every session of a reviewer whose access has ended, each with its own sign-out record, and
+/// their API tokens and assistant connections, so that a later audit does not bring those back.
 pub async fn end_sessions(
     connection: &mut PgConnection,
     workspace: &str,
@@ -167,10 +168,55 @@ pub async fn end_sessions(
     for _ in ended {
         access::event(connection, workspace, member, "signed_out", None).await?;
     }
+    let held = sqlx::query_scalar::<_, i32>(sqlx::AssertSqlSafe(format!(
+        "SELECT 1 FROM workspace_members m
+         WHERE m.workspace_id = $1 AND m.member_id = $2 AND {ENDED} FOR NO KEY UPDATE OF m"
+    )))
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(&mut *connection)
+    .await?;
+    if held.is_none() {
+        return Ok(());
+    }
+    end_tokens(connection, workspace, member, None).await
+}
+
+/// Ends the API tokens and assistant connections a member made, and the unused sign-in codes that
+/// would open another, for good: getting access again does not bring them back. A service account
+/// outlives the person who made it. `actor` is who ended them, the server itself when none. The
+/// caller holds the member: every trade of a code and every refresh holds the member first, then
+/// the code, then the token.
+pub async fn end_tokens(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    actor: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM oauth_authorization_codes WHERE workspace_id = $1 AND member_id = $2")
+        .bind(workspace)
+        .bind(member)
+        .execute(&mut *connection)
+        .await?;
+    sqlx::query(
+        "WITH ended AS (
+             UPDATE api_tokens
+             SET revoked_at = statement_timestamp(), revoked_by_member_id = COALESCE($3, 'system')
+             WHERE workspace_id = $1 AND created_by_member_id = $2 AND service_account_id IS NULL
+               AND revoked_at IS NULL
+             RETURNING id)
+         INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
+         SELECT $1, COALESCE($3, 'system'), 'api_token_revoked', id FROM ended ORDER BY id",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(actor)
+    .execute(connection)
+    .await?;
     Ok(())
 }
 
-/// Ends the sessions of every reviewer of the engagement whose access has now ended.
+/// Ends the sessions, tokens and connections of every reviewer of the engagement whose access has now ended.
 pub async fn end_team_sessions(
     connection: &mut PgConnection,
     workspace: &str,

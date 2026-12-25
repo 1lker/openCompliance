@@ -419,7 +419,7 @@ pub async fn create(
 
     replace_links(
         &mut tx,
-        &member.workspace_id,
+        &member,
         incident_id,
         &scope_ids,
         &control_ids,
@@ -774,7 +774,7 @@ pub async fn update(
 
     replace_links(
         &mut tx,
-        &member.workspace_id,
+        &member,
         incident_id,
         &scope_ids,
         &control_ids,

@@ -170449,7 +170449,6 @@
           "name",
           "service",
           "region",
-          "reason",
           "decidedBy",
           "decidedAt"
         ],
@@ -170468,7 +170467,11 @@
             "type": "string"
           },
           "reason": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent beside a redacted copy of the check, because it can repeat what the copy masks."
           },
           "region": {
             "type": "string"

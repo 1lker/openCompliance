@@ -540,6 +540,38 @@ async fn access_ends_the_day_after_its_end_date_with_an_explanation() {
     }
     let row = team.listed(&team.operator, &id).await.unwrap();
     assert_eq!(row["state"], "access_ended");
+
+    // An assistant one of them had connected does not work again when the window is extended.
+    sqlx::query(
+        "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
+                                 created_by_member_id, expires_at, request_id)
+         VALUES ($1, substr(md5($1), 1, 16), decode(repeat('00', 32), 'hex'), 'Assistant',
+                 ARRAY['ai_assistant'], 'second', statement_timestamp() + interval '1 day',
+                 'assistant')",
+    )
+    .bind(&team.workspace)
+    .execute(&team.pool)
+    .await
+    .unwrap();
+    let later = (chrono::Utc::now() + chrono::Duration::days(7)).date_naive();
+    let (status, extended) = team
+        .post(
+            &team.operator,
+            &format!("{ENGAGEMENTS}/{id}/access"),
+            "operator",
+            json!({"accessEndsOn": later, "reason": "One more week of fieldwork."}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{extended}");
+    let revoked: bool = sqlx::query_scalar(
+        "SELECT revoked_at IS NOT NULL FROM api_tokens
+         WHERE workspace_id = $1 AND created_by_member_id = 'second'",
+    )
+    .bind(&team.workspace)
+    .fetch_one(&team.pool)
+    .await
+    .unwrap();
+    assert!(revoked);
 }
 
 #[tokio::test]

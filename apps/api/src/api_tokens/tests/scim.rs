@@ -168,13 +168,32 @@ pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_a
         vec![Some(Preset::Contributor), Some(Preset::Approver), None]
     );
     let path = format!("Users/{user}");
-    let email = json!({"Operations":[{"op":"replace","path":"emails","value":[{"value":"new@example.org"}]}]});
-    assert_eq!(
-        dir.call(&app, Method::PATCH, &path, Some(email))
-            .await
-            .status,
-        StatusCode::OK
-    );
+    // Another address ends the sessions and the unused sign-in link of the one before. The same
+    // address written differently ends nothing.
+    sqlx::query("INSERT INTO sessions(digest,workspace_id,member_id,expires_at) VALUES(sha256($1::bytea),$1,$2,statement_timestamp()+interval '1 day')")
+        .bind(&dir.workspace).bind(&member).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO access_codes(digest,workspace_id,member_id,expires_at) VALUES(sha256($1::bytea),$1,$2,statement_timestamp()+interval '1 day')")
+        .bind(&dir.workspace).bind(&member).execute(&pool).await.unwrap();
+    for (address, opened) in [("Person@example.org", 1), ("new@example.org", 0)] {
+        let email =
+            json!({"Operations":[{"op":"replace","path":"emails","value":[{"value":address}]}]});
+        assert_eq!(
+            dir.call(&app, Method::PATCH, &path, Some(email))
+                .await
+                .status,
+            StatusCode::OK
+        );
+        let left: (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM sessions WHERE workspace_id=$1 AND member_id=$2),
+                (SELECT count(*) FROM access_codes WHERE workspace_id=$1 AND member_id=$2)",
+        )
+        .bind(&dir.workspace)
+        .bind(&member)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(left, (opened, opened), "{address}");
+    }
     let other = json!({"userName":"other@example.org","externalId":"other"});
     assert_eq!(
         dir.call(&app, Method::POST, "Users", Some(other))
@@ -219,7 +238,12 @@ pub(super) async fn only_administrators_can_map_a_group_and_changes_keep_their_a
         .bind(&dir.workspace).bind(&dir.token_id).bind(member).fetch_all(&pool).await.unwrap();
     assert_eq!(
         actions,
-        ["member_added", "scim_contact_changed", "access_revoked"]
+        [
+            "member_added",
+            "scim_contact_changed",
+            "scim_contact_changed",
+            "access_revoked"
+        ]
     );
 }
 

@@ -814,6 +814,18 @@ pub async fn change_email(
     let Some(previous) = replaced else {
         return Ok(EmailChange::Written);
     };
+    end_what_address_opened(connection, workspace, member, local_sign_in).await?;
+    Ok(EmailChange::Replaced { previous })
+}
+
+/// Ends what was sent to an address the member no longer has, or started with it. The caller ends
+/// their sessions.
+pub(crate) async fn end_what_address_opened(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    local_sign_in: bool,
+) -> Result<(), sqlx::Error> {
     // Whoever reads the old mailbox may hold an unused link, and a sign-in may have been started
     // with the old address.
     for ended in [
@@ -839,7 +851,7 @@ pub async fn change_email(
             .execute(&mut *connection)
             .await?;
     }
-    Ok(EmailChange::Replaced { previous })
+    Ok(())
 }
 
 async fn has_password(
@@ -1123,29 +1135,7 @@ pub async fn end_access(
     .bind(actor)
     .execute(&mut *connection)
     .await?;
-    // A membership opened again must not bring back the tokens and connected assistants it had, nor
-    // a sign-in code that would open another. A service account outlives the person who made it.
-    // The codes go first: trading one holds the code before the token it bought.
-    sqlx::query("DELETE FROM oauth_authorization_codes WHERE workspace_id = $1 AND member_id = $2")
-        .bind(workspace)
-        .bind(member)
-        .execute(&mut *connection)
-        .await?;
-    sqlx::query(
-        "WITH ended AS (
-             UPDATE api_tokens
-             SET revoked_at = statement_timestamp(), revoked_by_member_id = COALESCE($3, $2)
-             WHERE workspace_id = $1 AND created_by_member_id = $2 AND service_account_id IS NULL
-               AND revoked_at IS NULL
-             RETURNING id)
-         INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
-         SELECT $1, COALESCE($3, $2), 'api_token_revoked', id FROM ended ORDER BY id",
-    )
-    .bind(workspace)
-    .bind(member)
-    .bind(actor)
-    .execute(&mut *connection)
-    .await?;
+    access::ended::end_tokens(&mut *connection, workspace, member, actor).await?;
     record(
         connection,
         Event {
