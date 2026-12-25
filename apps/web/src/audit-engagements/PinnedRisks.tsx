@@ -14,7 +14,7 @@ import { type PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
-import { AuditLifecycleText } from "./AuditStatus";
+import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { pinnedRiskLabel, riskSelectionKey, type TargetDispositionSummary } from "./helpers";
 import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
@@ -31,7 +31,7 @@ function AcceptanceState({ acceptance, ownerAcceptance }: {
   const { t: auditT } = useTranslation("audit-engagements");
   if (acceptance === null) {
     if (ownerAcceptance !== null) {
-      return <AuditLifecycleText kind="risk_acceptance" state="approved" detail={auditT("ownerSignOff")} />;
+      return <LifecycleText kind="risk_acceptance" state="approved" detail={auditT("ownerSignOff")} />;
     }
     return <Text color="secondary">{auditT("noAcceptanceRecorded")}</Text>;
   }
@@ -39,7 +39,7 @@ function AcceptanceState({ acceptance, ownerAcceptance }: {
     : acceptance.state === "review_due" ? auditT("reviewWasDue")
     : acceptance.state === "pending" || acceptance.state === "lapsed" ? auditT("requestedReviewOn") : null;
   const detail = dateLabel ? <>{dateLabel} <DateText value={acceptance.reviewOn} /></> : undefined;
-  return <AuditLifecycleText kind="risk_acceptance" state={acceptance.state} detail={detail} />;
+  return <LifecycleText kind="risk_acceptance" state={acceptance.state} detail={detail} />;
 }
 
 function OwnerAcceptance({ ownerAcceptance }: { ownerAcceptance: RiskOwnerAcceptance }) {

@@ -1506,48 +1506,6 @@
   "noLikelihood": "Eintrittswahrscheinlichkeit nicht beurteilt",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "Genehmigt",
-      "superseded": "Abgelöst"
-    },
-    "policy_acknowledgement": {
-      "pending": "Ausstehend",
-      "acknowledged": "Bestätigt",
-      "excluded": "Ausgeschlossen",
-      "not_required": "Nicht erforderlich"
-    },
-    "follow_up": {
-      "open": "Offen",
-      "responded": "Beantwortet",
-      "resolved": "Gelöst",
-      "superseded": "Abgelöst"
-    },
-    "risk_acceptance": {
-      "pending": "Genehmigung ausstehend",
-      "approved": "Angenommen",
-      "review_due": "Überprüfung fällig",
-      "rejected": "Nicht akzeptiert",
-      "withdrawn": "Zurückgezogen",
-      "lapsed": "Nicht rechtzeitig entschieden",
-      "superseded": "Frühere Version"
-    },
-    "treatment_item": {
-      "open": "Offen",
-      "in_progress": "In Bearbeitung",
-      "completed": "Abgeschlossen"
-    },
-    "retention": {
-      "withdrawn": "Zurückgezogen",
-      "tombstoned": "Als gelöscht markiert",
-      "redacted": "Geschwärzte Kopie"
-    },
-    "finding": {
-      "awaiting_report": "Warten auf Originalbericht",
-      "finding_confirmed": "Feststellung bestätigt",
-      "still_open": "Noch offen",
-      "inconclusive": "Nicht eindeutig",
-      "resolved": "Gelöst"
-    },
     "request": {
       "open": "Offen",
       "in_review": "Antwort versandbereit",
@@ -1572,9 +1530,6 @@
     "sample": {
       "held": "Nachweis vorhanden",
       "outstanding": "Nachweis ausstehend"
-    },
-    "prowler_verdict": {
-      "excepted": "Ausgenommen"
     }
   },
   "notSpecified": "keine",

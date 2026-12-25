@@ -4,6 +4,7 @@ import { i18n } from "../../i18n";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "../../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -187,13 +188,11 @@ export default function PublishedDocumentsSection({
               end={<FilterBar committedSearch={search.q} count={countText(filter, filtered.length)}>{search.input}</FilterBar>}
             />
             {filtered.length === 0 ? (
-              <EmptyState
-                isCompact
-                headingLevel={3}
-                title={t("documents.noMatch")}
-                description={search.q ? undefined : t("documents.filtered")}
-                actions={<Button label={t("documents.show")} variant="secondary" onClick={() => onFilterChange("all", "")} />}
-              />
+              <OcEmptyState variant="no-results"
+                hint={search.q ? undefined : t("documents.filtered")}
+                action={<Button label={t("documents.show")} variant="secondary" onClick={() => onFilterChange("all", "")} />}>
+                {t("documents.noMatch")}
+              </OcEmptyState>
             ) : (
               <RegisterTable
                 kind="records"

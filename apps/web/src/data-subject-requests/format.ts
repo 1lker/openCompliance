@@ -43,6 +43,8 @@ export function scopeKindLabel(kind: string): string {
 export const DSR_TITLE_MAX = TITLE_MAX;
 export const DSR_TEXT_MAX = TEXT_MAX;
 export const DSR_REF_MAX = EXTERNAL_CODE_MAX;
+/** What the server takes in a pseudonymous reference (`normalize_requester_ref`): no spaces and no accented letters. */
+export const DSR_REF_PATTERN = /^[A-Za-z0-9_-]+$/;
 export const DSR_EMAIL_MAX = EMAIL_MAX;
 export const DSR_MAX_AFFECTED_SYSTEMS = SELECTION_LIST_MAX;
 export const DSR_MIN_RETENTION_DAYS = 1;

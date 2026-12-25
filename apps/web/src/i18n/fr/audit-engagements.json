@@ -1548,48 +1548,6 @@
   "noLikelihood": "Vraisemblance non évaluée",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "Approuvé",
-      "superseded": "Remplacé"
-    },
-    "policy_acknowledgement": {
-      "pending": "En attente",
-      "acknowledged": "Lecture confirmée",
-      "excluded": "Exclu",
-      "not_required": "Non requis"
-    },
-    "follow_up": {
-      "open": "Ouverte",
-      "responded": "Réponse envoyée",
-      "resolved": "Résolue",
-      "superseded": "Remplacée"
-    },
-    "risk_acceptance": {
-      "pending": "En attente d’approbation",
-      "approved": "Acceptée",
-      "review_due": "Examen attendu",
-      "rejected": "Non acceptée",
-      "withdrawn": "Retirée",
-      "lapsed": "Délai de décision dépassé",
-      "superseded": "Révision antérieure"
-    },
-    "treatment_item": {
-      "open": "Ouvert",
-      "in_progress": "En cours",
-      "completed": "Terminé"
-    },
-    "retention": {
-      "withdrawn": "Retiré",
-      "tombstoned": "Marqué comme supprimé",
-      "redacted": "Copie expurgée"
-    },
-    "finding": {
-      "awaiting_report": "En attente du rapport initial",
-      "finding_confirmed": "Constat confirmé",
-      "still_open": "Toujours ouvert",
-      "inconclusive": "Non concluant",
-      "resolved": "Résolu"
-    },
     "request": {
       "open": "Ouverte",
       "in_review": "Réponse prête à envoyer",
@@ -1614,9 +1572,6 @@
     "sample": {
       "held": "Preuve conservée",
       "outstanding": "Preuve attendue"
-    },
-    "prowler_verdict": {
-      "excepted": "Sous dérogation"
     }
   },
   "notSpecified": "aucun",

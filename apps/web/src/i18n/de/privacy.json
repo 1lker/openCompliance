@@ -1497,6 +1497,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Verwenden Sie für die Zusammenfassung höchstens {{value}} Zeichen.",
     "referenceLimit": "Verwenden Sie für die pseudonyme Referenz höchstens {{value}} Zeichen.",
+    "referenceCharacters": "Verwenden Sie für die pseudonyme Referenz nur die Buchstaben A bis Z, Ziffern, Bindestriche und Unterstriche.",
     "methodLimit": "Verwenden Sie für die Verifizierungsmethode höchstens {{value}} Zeichen.",
     "nameLimit": "Verwenden Sie für den vollständigen Namen höchstens {{value}} Zeichen.",
     "emailLimit": "Verwenden Sie für die Kontakt-E-Mail-Adresse höchstens {{value}} Zeichen.",
