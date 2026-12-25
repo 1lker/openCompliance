@@ -145,6 +145,7 @@
     "roster": "Liste de démonstration (aperçu)",
     "linkPassword": "Lien de connexion ou mot de passe",
     "linkPasswordPasskey": "Lien de connexion, mot de passe ou clé d’accès",
+    "linkPasskey": "Lien de connexion ou clé d’accès",
     "identity": "Identité de l’espace de travail",
     "signInAndAccess": "Connexion et accès",
     "signInAdministratorsOnly": "Seuls les membres qui ont les autorisations Administrateur peuvent modifier les fournisseurs de connexion et SAML.",

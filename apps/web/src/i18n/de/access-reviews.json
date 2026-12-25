@@ -59,6 +59,7 @@
   "ticket": "Ticket oder Änderung",
   "nameRequired": "Geben Sie einen einzeiligen Namen für die Überprüfung ein.",
   "systemRequired": "Wählen Sie mindestens ein System aus.",
+  "systemsOrImport": "Verbinden Sie ein System oder importieren Sie Konten.",
   "connectionChanged": "Eine Verbindung hat sich geändert. Bestätigen Sie die einzubeziehenden Systeme.",
   "csvRequired": "Wählen Sie eine CSV-Datei mit mindestens einem Konto aus.",
   "csvLimit": "Wählen Sie eine CSV-Datei mit weniger als 240 KB aus.",

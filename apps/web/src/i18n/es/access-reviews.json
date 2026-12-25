@@ -59,6 +59,7 @@
   "ticket": "Ticket o cambio",
   "nameRequired": "Introduzca el nombre de la revisión en una sola línea.",
   "systemRequired": "Seleccione al menos un sistema.",
+  "systemsOrImport": "Conecte un sistema o importe cuentas.",
   "connectionChanged": "Ha cambiado una conexión. Confirme los sistemas que desea incluir.",
   "csvRequired": "Seleccione un archivo CSV con al menos una cuenta.",
   "csvLimit": "Seleccione un archivo CSV de menos de 240 KB.",

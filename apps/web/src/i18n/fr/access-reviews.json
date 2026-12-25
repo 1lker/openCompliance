@@ -59,6 +59,7 @@
   "ticket": "Ticket ou modification",
   "nameRequired": "Saisissez le nom de la revue sur une ligne.",
   "systemRequired": "Choisissez au moins un système.",
+  "systemsOrImport": "Connectez un système ou importez des comptes.",
   "connectionChanged": "Une connexion a changé. Confirmez les systèmes à inclure.",
   "csvRequired": "Choisissez un fichier CSV contenant au moins un compte.",
   "csvLimit": "Choisissez un fichier CSV de moins de 240 Ko.",

@@ -392,6 +392,28 @@ async fn a_replayed_revision_with_the_largest_expected_revision_is_refused() {
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "request_id_reused");
     assert_eq!(f.history(&control, &item).await.len(), 2);
+
+    // A workspace that works with SOC 2 alone owes no Statement of Applicability; ISO/IEC 27001 asks for one.
+    let control = f.adopt("adopt-risks", &["risk-assessment"]).await[0]
+        .1
+        .clone();
+    let asks_for_statement = async || {
+        let items = f.items(&control).await;
+        assert!(!items.is_empty());
+        items
+            .iter()
+            .any(|item| item["libraryItemId"] == "risk-assessment/statement-of-applicability")
+    };
+    assert!(!asks_for_statement().await);
+    let (status, activated) = call(
+        &f.app,
+        "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
+        Some(&f.operator),
+        Some(json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": "activate-iso", "active": true})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activated}");
+    assert!(asks_for_statement().await);
 }
 
 #[tokio::test]

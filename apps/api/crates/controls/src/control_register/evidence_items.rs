@@ -17,7 +17,7 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    ControlActivity, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
+    ControlActivity, PACK_ACTIVE, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
     evidence_links::{self, counted_link_join},
     evidence_schedule::{
         EvidenceInterval, OnDay, already_said, control_test_results, recorded_test_results,
@@ -41,7 +41,7 @@ use crate::{
 pub mod records;
 pub mod shipped;
 
-use records::{LinkedEvidenceRecord, MatchScope};
+use records::{LinkedEvidenceRecord, MatchScope, STATEMENT_ITEM};
 
 /// What kind of evidence an item is.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -651,6 +651,41 @@ fn covering_evidence_sql(
     )
 }
 
+/// The shipped frameworks that ask for a statement of applicability. HDS certifies on top of ISO/IEC 27001.
+pub const STATEMENT_FRAMEWORKS: [&str; 4] =
+    ["iso-iec-27001", "iso-iec-27701", "iso-iec-42001", "fr-hds"];
+
+/// SQL predicate: the program asks for the evidence item `item`. Every item is, except the
+/// Statement of Applicability while no active framework may ask for one: a workspace that works
+/// with SOC 2 alone owes none. As in the setup checklist, a custom framework may ask for it and a
+/// workspace that has chosen no framework yet is not judged. An item somebody changed or linked
+/// evidence to stays, and so does one in a workspace that keeps a statement already.
+pub fn item_asked_sql(item: &str) -> String {
+    let frameworks = STATEMENT_FRAMEWORKS
+        .map(|framework| format!("'{framework}'"))
+        .join(", ");
+    let active = format!(
+        "SELECT 1 FROM framework_packs pack
+              WHERE pack.workspace_id = {item}.workspace_id AND {PACK_ACTIVE}"
+    );
+    format!(
+        "({item}.library_item_id IS DISTINCT FROM '{STATEMENT_ITEM}'
+          OR NOT EXISTS ({active})
+          OR EXISTS ({active} AND (pack.origin = 'custom' OR pack.framework IN ({frameworks})))
+          OR EXISTS (SELECT 1 FROM iso27001_soa_versions statement
+              WHERE statement.workspace_id = {item}.workspace_id)
+          OR EXISTS (SELECT 1 FROM control_evidence_item_revisions changed
+              WHERE (changed.workspace_id, changed.item_id) = ({item}.workspace_id, {item}.id)
+                AND changed.revision > 1)
+          OR EXISTS (SELECT 1 FROM control_evidence_item_documents linked
+              WHERE (linked.workspace_id, linked.item_id) = ({item}.workspace_id, {item}.id))
+          OR EXISTS (SELECT 1 FROM control_evidence_item_checks linked
+              WHERE (linked.workspace_id, linked.item_id) = ({item}.workspace_id, {item}.id))
+          OR EXISTS (SELECT 1 FROM control_evidence_item_records linked
+              WHERE (linked.workspace_id, linked.item_id) = ({item}.workspace_id, {item}.id)))"
+    )
+}
+
 /// SQL predicate: a required active item of the control is missing or stale today, judged as
 /// [`item_state_with_fallback`] judges it. `interval` is the control's own collection interval.
 pub(super) fn required_item_lacking_sql(
@@ -660,6 +695,7 @@ pub(super) fn required_item_lacking_sql(
     interval: &str,
 ) -> String {
     let latest_on = latest_covering_evidence_on_sql("i", "item_latest.definition", revision, None);
+    let asked = item_asked_sql("i");
     let months: String = [
         EvidenceInterval::Monthly,
         EvidenceInterval::Quarterly,
@@ -680,6 +716,7 @@ pub(super) fn required_item_lacking_sql(
             CROSS JOIN LATERAL (SELECT {latest_on} AS latest_on) covered
             WHERE (i.workspace_id, i.control_id) = ({workspace}, {control})
               AND item_latest.status = 'active' AND item_latest.definition->>'need' = 'required'
+              AND {asked}
               AND (covered.latest_on IS NULL
                    OR (item_latest.definition->>'cadence' = 'periodic'
                        AND (covered.latest_on + make_interval(months =>
@@ -1082,7 +1119,10 @@ pub async fn list(
     require_control(&mut tx, &member, id, false).await?;
     let rows = sqlx::query_as::<_, ItemRow>(sqlx::AssertSqlSafe(format!(
         "{} ORDER BY i.id LIMIT $4",
-        item_query("latest.status <> 'retired' AND ($3::bigint IS NULL OR i.id > $3)")
+        item_query(&format!(
+            "latest.status <> 'retired' AND ($3::bigint IS NULL OR i.id > $3) AND {}",
+            item_asked_sql("i")
+        ))
     )))
     .bind(&member.workspace_id)
     .bind(id)

@@ -16,7 +16,7 @@ use crate::{
     },
     control_register::{
         CONTROL_OWNERS, TODAY_UTC, current_control_definitions,
-        evidence_items::latest_covering_evidence_on_sql,
+        evidence_items::{item_asked_sql, latest_covering_evidence_on_sql},
     },
     errors,
     framework_packs::{
@@ -155,6 +155,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
          WHERE c.definition->>'applicability' = 'applicable'{owner_clause}
            AND latest.status = 'active'
            AND latest.definition->>'need' = 'required'
+           AND {asked}
            AND EXISTS (
                SELECT 1
                FROM framework_requirement_mappings m
@@ -181,6 +182,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
                )
            )",
         controls = current_control_definitions(),
+        asked = item_asked_sql("i"),
         latest_on = latest_covering_evidence_on_sql("i", "latest.definition", "c.revision", None),
     )
 }

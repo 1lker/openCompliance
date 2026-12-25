@@ -145,6 +145,7 @@
     "roster": "Beispielmitglieder (Vorschau)",
     "linkPassword": "Anmeldelink oder Passwort",
     "linkPasswordPasskey": "Anmeldelink, Passwort oder Passkey",
+    "linkPasskey": "Anmeldelink oder Passkey",
     "identity": "Identität des Arbeitsbereichs",
     "signInAndAccess": "Anmeldung und Zugriff",
     "signInAdministratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können Anmeldeanbieter und SAML ändern.",

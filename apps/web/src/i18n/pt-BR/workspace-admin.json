@@ -145,6 +145,7 @@
     "roster": "Lista de exemplo (prévia)",
     "linkPassword": "Link de login ou senha",
     "linkPasswordPasskey": "Link de login, senha ou chave de acesso",
+    "linkPasskey": "Link de login ou chave de acesso",
     "identity": "Identidade do espaço de trabalho",
     "signInAndAccess": "Login e acesso",
     "signInAdministratorsOnly": "Somente membros com as permissões de Administrador podem alterar os provedores de login e o SAML.",

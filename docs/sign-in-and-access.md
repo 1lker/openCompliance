@@ -37,7 +37,7 @@ Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKi
 
 ## When somebody leaves
 
-**Mark left**, on the person's page and under **People > Groups & exclusions**, records a departure and asks, already ticked, whether the person's app membership ends too. The form names the account it closes. Closing it ends their sessions and takes them off audits, assigned reviews, risks and remediation tasks, like removing them under **Settings > Members**. Leaving the box unticked keeps the account open, and Activity shows who decided that. Four cases differ:
+**Mark left**, in the person's panel, on their page and under **People > Groups & exclusions**, records a departure and asks, already ticked, whether the person's app membership ends too. The form names the account it closes. Closing it ends their sessions and takes them off audits, assigned reviews, risks and remediation tasks, like removing them under **Settings > Members**. Leaving the box unticked keeps the account open, and Activity shows who decided that. Four cases differ:
 
 - Only an administrator can close a membership. When somebody else records the departure, or a connected directory reports it, the administrators find it in **My work**.
 - The last administrator, the SAML recovery account and the person recording the departure are never closed this way.

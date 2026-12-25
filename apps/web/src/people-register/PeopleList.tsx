@@ -14,7 +14,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -32,7 +32,9 @@ import {
   RegisterTable,
   RowSummary,
 } from "../ui/layout";
-import { listAudienceGroupsPage } from "../policy-acknowledgements/transport";
+import { listAudienceGroupsPage, type PolicyDirectoryPerson } from "../policy-acknowledgements/transport";
+import { isScopeFailure } from "../program-scope/useScopeRecords";
+import { useActionToast } from "../ui/feedback";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -41,7 +43,8 @@ import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
 import { contactLine, PersonDevices, PersonScreening, PersonStanding, PersonTrainingRecords } from "./PersonParts";
-import { peopleKeys, peoplePageQuery } from "./queries";
+import MarkLeftDialog from "./MarkLeftDialog";
+import { peopleKeys, peoplePageQuery, personRecordQuery } from "./queries";
 import { isPeopleStatus, peopleHref, personRecordHref, type PeopleRoute } from "./route";
 import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
@@ -372,7 +375,30 @@ function PersonPeek({
   trainingsHref: string;
 }) {
   const { t } = useTranslation("people");
+  const { t: policyText } = useTranslation("policies-risks-checks");
+  const client = useQueryClient();
+  const toast = useActionToast();
   const [editing, setEditing] = useState<PersonAction | null>(null);
+  const [leaver, setLeaver] = useState<PolicyDirectoryPerson | null>(null);
+
+  /** The form needs the person's app membership, which only their full record holds. */
+  async function markLeft(id: string) {
+    toast.clearFailures();
+    try {
+      const record = await client.fetchQuery({ ...personRecordQuery(access, id), staleTime: 0 });
+      setLeaver(record.directoryPerson);
+    } catch (failure) {
+      if (isScopeFailure(failure)) onScopeError(failure);
+      else toast.failed(t("personRecord.couldNotLoad"), { retry: () => void markLeft(id) });
+    }
+  }
+
+  const actions = person ? [
+    ...personActionItems(person, setEditing),
+    ...(person.active
+      ? [{ label: policyText("ack.markLeft"), variant: "destructive" as const, onClick: () => void markLeft(person.id) }]
+      : []),
+  ] : [];
   return (
     <PeekPanel
       title={person?.displayName ?? t("peopleList.person")}
@@ -384,9 +410,8 @@ function PersonPeek({
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={person?.id}
-      headerEndContent={person && personActionItems(person, setEditing).length > 0 && (
-        <MoreMenu label={t("peopleList.personActions")} alignment="end"
-          items={personActionItems(person, setEditing)} />
+      headerEndContent={actions.length > 0 && (
+        <MoreMenu label={t("peopleList.personActions")} alignment="end" items={actions} />
       )}
       footer={!loading && person && (
         <Button label={t("personRecord.openFullRecord")} variant="secondary" href={personRecordHref(person.id)} />
@@ -441,6 +466,12 @@ function PersonPeek({
           )}
           <PersonTrainingRecords access={access} personId={person.id} hasEmail={person.email !== null} />
           <PersonActionDialogs access={access} person={person} action={editing} onClose={() => setEditing(null)} onScopeError={onScopeError} />
+          <OverlayPresence value={leaver}>
+            {(leaving) => (
+              <MarkLeftDialog access={access} person={leaving} onClose={() => setLeaver(null)} onMarked={onClose}
+                onStale={() => void markLeft(leaving.id)} onScopeError={onScopeError} />
+            )}
+          </OverlayPresence>
         </>
       )}
     </PeekPanel>

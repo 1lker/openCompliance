@@ -74,7 +74,7 @@ use crate::{
         ORIGINAL_DEFINITION, TODAY_UTC,
         evidence_items::{
             EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
-            covering_evidence_recorded_sql, current_control_revision_join_sql,
+            covering_evidence_recorded_sql, current_control_revision_join_sql, item_asked_sql,
             item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_links::{counted_link_join, recorded_link_join},
@@ -1121,7 +1121,9 @@ async fn finish_batch(
              WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active' AND latest.definition->>'need' = 'required'
+               AND {asked}
              ORDER BY i.control_id, i.id",
+            asked = item_asked_sql("i"),
             tests = recorded_tests_cte("$4"),
         )))
         .bind(workspace)

@@ -4,6 +4,7 @@ import { translate } from "../i18n/accessReviews";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
+import { FieldStatus } from "@astryxdesign/core/FieldStatus";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -248,11 +249,10 @@ export default function StartAccessReviewDrawer({
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={() => {
         if (retryInventory) void inventory.refetch();
-        else if (empty) selectSource("csv");
         else submit();
       }}
       isSubmitDisabled={source === "connected" && inventory.isPending}
-      submitLabel={retryInventory ? t("retry") : empty ? t("importAccounts") : failed.length ? t("retry") : t("start")}
+      submitLabel={retryInventory ? t("retry") : failed.length ? t("retry") : t("start")}
       secondaryActions={failed.length > 0 && remaining.length > 0 ? (
         <Button label={t("startWith", { count: remaining.length, formattedCount: formatCount(remaining.length) })}
           variant="secondary" isDisabled={busy} onClick={() => submit(remaining)} />
@@ -328,8 +328,17 @@ export default function StartAccessReviewDrawer({
                 {retryInventory ? t("retryImport") : t("connectHint")}
               </Text>
             </TightStack>
-            {empty && !isRoleRestricted(access, "connectors") && (
-              <ActionLink href={workspaceHref("connectors")} label={t("setup")} isFlush />
+            {empty && (
+              <Actions align="start">
+                <Button type="button" variant="secondary" label={t("importAccounts")} isDisabled={busy}
+                  onClick={() => selectSource("csv")} />
+                {!isRoleRestricted(access, "connectors") && (
+                  <ActionLink href={workspaceHref("connectors")} label={t("setup")} />
+                )}
+              </Actions>
+            )}
+            {empty && problems.accounts && (
+              <FieldStatus type="error" variant="detached" message={t("systemsOrImport")} />
             )}
           </ContentStack>
         </Tile>

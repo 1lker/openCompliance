@@ -59,6 +59,7 @@
   "ticket": "Talep veya değişiklik",
   "nameRequired": "İnceleme adını tek satıra yazın.",
   "systemRequired": "En az bir sistem seçin.",
+  "systemsOrImport": "Bir sistem bağlayın veya hesapları içe aktarın.",
   "connectionChanged": "Bir bağlantı değişti. Dahil edilecek sistemleri doğrulayın.",
   "csvRequired": "En az bir hesap içeren bir CSV dosyası seçin.",
   "csvLimit": "240 KB’tan küçük bir CSV dosyası seçin.",

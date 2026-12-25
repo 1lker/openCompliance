@@ -145,6 +145,7 @@
     "roster": "Voorbeeldlijst (preview)",
     "linkPassword": "Aanmeldlink of wachtwoord",
     "linkPasswordPasskey": "Aanmeldlink, wachtwoord of passkey",
+    "linkPasskey": "Aanmeldlink of passkey",
     "identity": "Identiteit van de werkruimte",
     "signInAndAccess": "Aanmelden en toegang",
     "signInAdministratorsOnly": "Alleen leden met de rechten Beheerder kunnen aanmeldproviders en SAML wijzigen.",
