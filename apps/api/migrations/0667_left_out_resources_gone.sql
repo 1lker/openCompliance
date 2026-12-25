@@ -1,5 +1,6 @@
--- A resource left out of an earlier run of the test that this run's source no longer lists, such as a
--- deleted trial database. The run did not test it either, but it left nothing out.
+-- A resource left out of an earlier run of the test that this run did not list, such as a deleted
+-- trial database or one in a Region no longer read. The run did not test it either, but it left
+-- nothing out.
 ALTER TABLE connector_check_left_out ADD COLUMN gone boolean NOT NULL DEFAULT false;
 
 -- As in 0663. A resource that is gone was not left out of the run `later`, so a pass without it

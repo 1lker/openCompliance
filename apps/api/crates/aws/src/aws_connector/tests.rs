@@ -3822,8 +3822,9 @@ mod lease {
 
         // Another database that fails while the first is left out is a new failure, which the
         // exception accepted for the first does not cover and which is told although the task on
-        // the first is still open. That holds too once the first is deleted, unless its listing
-        // was not read. Once the first is tested again, its own failure was never over.
+        // the first is still open. That holds too once the first is deleted or its Region is no
+        // longer read, unless its listing failed. Once the first is tested again, its own failure
+        // was never over.
         fake.db_instances.insert(
             (region.clone(), None),
             page(vec![
@@ -3841,16 +3842,18 @@ mod lease {
             .insert((region.clone(), None), orders)
             .unwrap();
         let left_out = || Arc::new(LeftOut::new(left_out.clone()));
-        for (minutes, listing, now_left_out, over) in [
-            (4, Some(true), left_out(), true),
-            (5, Some(false), left_out(), false),
-            (6, None, left_out(), true),
-            (7, None, Arc::default(), false),
+        for (minutes, listing, exists, now_left_out, over) in [
+            (4, Some(true), false, left_out(), true),
+            (5, Some(false), false, left_out(), false),
+            (6, None, false, left_out(), true),
+            (7, None, true, left_out(), true),
+            (8, None, true, Arc::default(), false),
         ] {
             fake.left_out = now_left_out;
             if let Some(complete) = listing {
                 note_listing(pool, workspace, &region, minutes, complete).await;
-            } else {
+            }
+            if exists {
                 fake.db_instances
                     .insert((region.clone(), None), both.clone());
             }
@@ -3879,7 +3882,7 @@ mod lease {
             assert_eq!(closable, over);
         }
 
-        let proof = record_encryption(pool, config, &healthy(), 8).await;
+        let proof = record_encryption(pool, config, &healthy(), 9).await;
         assert_eq!(
             proof_of(pool, workspace, &failure.0, &proof.0).await,
             (Some(proof.0), false, 0)
@@ -3887,7 +3890,8 @@ mod lease {
     }
 
     /// Stands for the inventory's listing of the Region's databases in the run that begins `minutes`
-    /// from now: read in full it holds none the workspace knew, otherwise it was not read.
+    /// from now, a moment into that run: read in full it holds none the workspace knew, otherwise
+    /// it failed.
     async fn note_listing(
         pool: &PgPool,
         workspace: &str,
@@ -3905,7 +3909,7 @@ mod lease {
         .bind(workspace)
         .bind(ACCOUNT)
         .bind(region)
-        .bind(Utc::now() + chrono::Duration::minutes(minutes))
+        .bind(Utc::now() + chrono::Duration::minutes(minutes) + chrono::Duration::seconds(5))
         .bind(complete)
         .execute(pool)
         .await

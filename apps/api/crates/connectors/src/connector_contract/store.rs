@@ -95,13 +95,14 @@ pub async fn record_leaving_out(
     write(connection, workspace, result, None, Some(left_out)).await
 }
 
-/// Notes the resources that earlier runs of the check's test left out and that are gone: the last
-/// listing they belong to was read in full and did not hold them. A listing that failed notes
-/// nothing, because the resource may still be there.
+/// Notes the resources that earlier runs of the check's test left out and that the run which began
+/// at `started_at` did not list: they are deleted, or their Region is no longer read. When the run
+/// tried their listing and failed it notes nothing, because the resource may still be there.
 async fn note_gone(
     connection: &mut PgConnection,
     workspace: &str,
     check_id: &str,
+    started_at: chrono::DateTime<chrono::Utc>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO connector_check_left_out (workspace_id, check_id, asset_id, event_id, gone)
@@ -114,16 +115,18 @@ async fn note_gone(
            ON (skipped.workspace_id, skipped.check_id) = (earlier.workspace_id, earlier.check_id)
          JOIN assets asset
            ON (asset.workspace_id, asset.id) = (skipped.workspace_id, skipped.asset_id)
-         JOIN asset_syncs listing
+         LEFT JOIN asset_syncs listing
            ON (listing.workspace_id, listing.provider, listing.source, listing.kind)
             = (asset.workspace_id, asset.provider, asset.source, asset.kind)
          WHERE (run.workspace_id, run.check_id) = ($1, $2) AND NOT skipped.gone
-           AND listing.complete AND asset.last_seen_at < listing.completed_at
+           AND asset.last_seen_at < $3
+           AND NOT COALESCE(listing.attempted_at >= $3 AND NOT listing.complete, false)
          ORDER BY skipped.asset_id, skipped.event_id DESC
          ON CONFLICT DO NOTHING",
     )
     .bind(workspace)
     .bind(check_id)
+    .bind(started_at)
     .execute(connection)
     .await?;
     Ok(())
@@ -188,7 +191,7 @@ async fn write(
             .bind(events)
             .execute(&mut *write)
             .await?;
-            note_gone(&mut write, workspace, &check_id).await?;
+            note_gone(&mut write, workspace, &check_id, collection.run.started_at).await?;
         }
         let provider = collection.rule.provider;
         if provider.reads_one_account() && collection.target.id != provider.as_str() {
