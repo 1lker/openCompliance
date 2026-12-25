@@ -418,7 +418,7 @@ export function EmergencyChangesSection({
     const approval = row.retrospectiveApproval;
     if (!approval) return <Text color="secondary">{t("providers.common.noneRecorded")}</Text>;
     const givenId = approval.approverAdoId?.trim();
-    const approverId = givenId && !givenId.includes("@") ? givenId : approval.approverResolvedId || givenId;
+    const approverId = givenId && !givenId.includes("@") ? givenId : approval.approverResolvedId;
     return (
       <TightStack>
         <DateText value={approval.approvedAt} withTime />
