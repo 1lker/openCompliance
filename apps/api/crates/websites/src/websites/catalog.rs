@@ -89,7 +89,6 @@ pub const CATALOG: [CatalogRule; 4] = [
             passes_when: "The connection opens with a certificate that covers the host name, is within its dates and leads to an authority browsers trust.",
             fails_when: "The certificate has expired, is not valid yet, is for another name or is not publicly trusted, or the server refuses TLS 1.2 and TLS 1.3.",
             insufficient_when: "The website could not be reached, the connection broke off, or the name does not resolve or leads to an address that is not public, which is never contacted.",
-            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -105,7 +104,6 @@ pub const CATALOG: [CatalogRule; 4] = [
             passes_when: "The certificate stays valid for at least 14 more days. One issued for less than 56 days needs a quarter of its lifetime left instead.",
             fails_when: "Less time is left, or the certificate has expired.",
             insufficient_when: "The website could not be reached or served no certificate that could be read.",
-            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -121,7 +119,6 @@ pub const CATALOG: [CatalogRule; 4] = [
             passes_when: "The server ends both.",
             fails_when: "The server accepts either one. Both protocols were retired in 2021 (RFC 8996).",
             insufficient_when: "The website could not be reached, or an answer was neither an acceptance nor a refusal.",
-            ..RuleVersion::BASE
         }],
     },
     CatalogRule {
@@ -137,7 +134,6 @@ pub const CATALOG: [CatalogRule; 4] = [
             passes_when: "The answer redirects to an https:// address, or nothing listens on port 80.",
             fails_when: "The website answers with a page, or redirects to an address that is not encrypted.",
             insufficient_when: "The website could not be reached, or answered with an error that does not say what visitors get.",
-            ..RuleVersion::BASE
         }],
     },
 ];

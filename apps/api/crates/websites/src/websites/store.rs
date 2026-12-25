@@ -41,7 +41,7 @@ pub(crate) async fn websites(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Added {
-    Added,
+    Listed,
     AlreadyListed,
     /// The workspace lists [`MAX_WEBSITES`] already.
     LimitReached,
@@ -94,7 +94,7 @@ pub(crate) async fn add(
         },
     )
     .await?;
-    Ok(Added::Added)
+    Ok(Added::Listed)
 }
 
 /// Removes a website. Its recorded results stay in the checks. Returns false when it was not listed.

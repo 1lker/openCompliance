@@ -250,7 +250,7 @@ pub async fn add_website(
         .await
         .map_err(errors::database_input)?
     {
-        Added::Added => {}
+        Added::Listed => {}
         Added::AlreadyListed => return Err(errors::conflict(ErrorCode::WebsiteAlreadyListed)),
         Added::LimitReached => return Err(errors::conflict(ErrorCode::WebsiteLimitReached)),
     }
