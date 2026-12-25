@@ -101,9 +101,7 @@ pub(super) async fn command(
         return Ok(reply("This command was already received."));
     }
     let mapped = match s.users.get(field("user_id")) {
-        Some(id) => mapped_member(&mut tx, w, id, s.saved_by.as_deref())
-            .await
-            .ok(),
+        Some(id) => mapped_member(&mut tx, w, id, &s.authors).await.ok(),
         None => None,
     };
     let Some(m) = mapped else {

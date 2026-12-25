@@ -36,6 +36,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Slack, Teams and the webhook's summary, so one test with many failures no longer hides the others. The dates in policy
   emails and the opening day in an audit invitation read as in the app. The inbox shows overdue new hire steps in the
   reader's language too.
+- An administrator by custom role connects **Task sync** only for people who have no more permissions than they have. A
+  holder of the Administrator role still maps anyone. If only they have saved connection settings, nothing changes.
+  Otherwise an administrator may need to save the set-up again with its signing secret; the page says when. Migration
+  `0990_task_sync_saved_by`. See [Task sync](docs/task-sync.md).
 - **Import policies** names each Word file whose pictures, footnotes, text boxes or other parts are not in the draft
   ([Policies](docs/policies.md#import-policies-you-already-have)).
 - The summary in an audit package shows how much of its scope each scan covered and whether each population is complete, so
@@ -63,11 +67,6 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a PDF with any page whose text cannot be read, is not imported, and the app names the page. Text in doubt is imported,
   and the app names its pages to compare with the PDF
   ([Policies](docs/policies.md#import-policies-you-already-have)).
-- An administrator by custom role connects **Task sync** only for people who have no more permissions than they have. A
-  holder of the Administrator role still maps anyone. If one of them saved the set-up you have, nothing changes.
-  Otherwise the commands and changes of a mapped person with more permissions than whoever saved it are refused as a
-  sync conflict until an administrator saves the mapping again. Migration `0990_task_sync_saved_by`. See
-  [Task sync](docs/task-sync.md).
 - Connect HCP Terraform or Terraform Enterprise under **Connectors**. Three tests show whether production changes wait
   for approval, whether two-factor sign-in is required, and how many people own or administer the organization. The
   token must come from a team that can only read; one that can change something or read the variables or state of a

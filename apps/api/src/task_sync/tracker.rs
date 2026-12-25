@@ -307,7 +307,6 @@ async fn reconcile(
         if let (Some(e), Ok(target)) = (&event, &remote)
             && let Some(id) = t.users.get(e.user)
         {
-            actor = id;
             // Only accept the exact delta signed for this actor, never another field
             // which happened to change between delivery and the provider read.
             if !blocked
@@ -317,8 +316,9 @@ async fn reconcile(
                     .map(|u| t.users.get(u) == Some(&target.owner))
                     .unwrap_or(local.owner == target.owner)
                 && e.done.unwrap_or(local.done) == target.done
-                && let Ok(m) = mapped_member(&mut tx, w, id, t.saved_by.as_deref()).await
+                && let Ok(m) = mapped_member(&mut tx, w, id, &t.authors).await
             {
+                actor = id;
                 let mut write = tx.begin().await?;
                 if l.apply(&mut write, &m, &local, target, &e.key)
                     .await

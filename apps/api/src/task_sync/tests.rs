@@ -33,8 +33,8 @@ async fn fixture() -> (AppState, String, i64) {
 pub(crate) async fn tracker_cannot_reassign_as_contributor_or_close_without_review() {
     let (state, w, task) = fixture().await;
     let mut tx = state.pool.begin().await.unwrap();
-    let owner = member(&mut tx, &w, "owner").await.unwrap();
-    let other = member(&mut tx, &w, "other").await.unwrap();
+    let owner = mapped_member(&mut tx, &w, "owner", &[]).await.unwrap();
+    let other = mapped_member(&mut tx, &w, "other", &[]).await.unwrap();
     let l = Link {
         kind: "task".into(),
         id: task,
@@ -91,8 +91,25 @@ pub(crate) async fn tracker_cannot_reassign_as_contributor_or_close_without_revi
     .execute(&mut *tx)
     .await
     .unwrap();
-    let by_other = Some("other");
-    assert!(mapped_member(&mut tx, &w, "owner", by_other).await.is_ok());
+    let author = |member_id: Option<&str>, administrator| Author {
+        member_id: member_id.map(str::to_owned),
+        administrator,
+    };
+    let by_other = [author(Some("other"), false)];
+    assert!(mapped_member(&mut tx, &w, "owner", &by_other).await.is_ok());
+    // One who has left counts when they held the Administrator role, and an unknown one never.
+    for (left, counts) in [
+        (author(Some("departed"), true), true),
+        (author(Some("departed"), false), false),
+        (author(None, true), false),
+    ] {
+        let both = [by_other[0].clone(), left];
+        assert_eq!(
+            mapped_member(&mut tx, &w, "owner", &both).await.is_ok(),
+            counts,
+            "{both:?}"
+        );
+    }
     for change in [
         "UPDATE workspace_members SET presets = ARRAY['administrator']::member_preset[]
              WHERE workspace_id = $1 AND member_id = 'owner'",
@@ -106,7 +123,11 @@ pub(crate) async fn tracker_cannot_reassign_as_contributor_or_close_without_revi
             .execute(&mut *tx)
             .await
             .unwrap();
-        assert!(mapped_member(&mut tx, &w, "owner", by_other).await.is_err());
-        assert!(mapped_member(&mut tx, &w, "owner", None).await.is_ok());
+        assert!(
+            mapped_member(&mut tx, &w, "owner", &by_other)
+                .await
+                .is_err()
+        );
+        assert!(mapped_member(&mut tx, &w, "owner", &[]).await.is_ok());
     }
 }

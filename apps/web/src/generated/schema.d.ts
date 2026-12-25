@@ -49863,6 +49863,11 @@ export interface components {
         /** @description Slack commands as saved, without the signing secret. */
         TaskSyncSlack: {
             readable: boolean;
+            /**
+             * @description True when somebody mapped here is refused until an administrator who may manage them saves
+             *     this again with its signing secret.
+             */
+            saveAgain: boolean;
             team: string;
             /** Format: date-time */
             updatedAt?: string | null;
@@ -49882,6 +49887,11 @@ export interface components {
             openState?: string | null;
             /** @description False when the server could not open the saved secrets (another encryption secret). */
             readable: boolean;
+            /**
+             * @description True when somebody mapped here is refused until an administrator who may manage them saves
+             *     this again with its signing secret.
+             */
+            saveAgain: boolean;
             /**
              * Format: date-time
              * @description When it was last saved in the app; absent when the server's file sets it.
@@ -128270,7 +128280,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), or a mapped member has more permissions than the caller (member_has_more_rights) */
+            /** @description The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), a mapped member has more permissions than the caller (member_has_more_rights), or than whoever entered the signing secret this save would keep (connector_secret_required) */
             409: {
                 headers: {
                     [name: string]: unknown;

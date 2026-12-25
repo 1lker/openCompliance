@@ -26,9 +26,11 @@ use std::{
     time::Duration,
 };
 
+mod people;
 pub(crate) mod settings;
 mod slack;
 mod tracker;
+use people::{Author, mapped_member, refused_members};
 #[cfg(test)]
 pub(crate) use tracker::tests;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -49,7 +51,7 @@ struct Slack {
     secret: String,
     users: HashMap<String, String>,
     #[serde(skip)]
-    saved_by: Option<String>,
+    authors: Vec<Author>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -61,7 +63,7 @@ struct Tracker {
     open: Option<String>,
     done: Option<String>,
     #[serde(skip)]
-    saved_by: Option<String>,
+    authors: Vec<Author>,
 }
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -217,41 +219,6 @@ async fn begin(state: &AppState, workspace: &str) -> Result<Tx<'static>> {
     Ok(tx)
 }
 
-async fn member(db: &mut PgConnection, workspace: &str, id: &str) -> Result<Member> {
-    sqlx::query("SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND member_id=$2 FOR SHARE")
-        .bind(workspace)
-        .bind(id)
-        .fetch_one(&mut *db)
-        .await?;
-    let actor = sqlx::query_as::<_, Member>(
-        "SELECT * FROM effective_workspace_members WHERE workspace_id=$1 AND member_id=$2",
-    )
-    .bind(workspace)
-    .bind(id)
-    .fetch_one(&mut *db)
-    .await?;
-    if access::ended::has_ended(db, workspace, id).await? {
-        return Err("expired".into());
-    }
-    Ok(actor)
-}
-/// The member a provider user is mapped to. `saved_by` is the member who saved the mapping, unless
-/// the server's file or a holder of the Administrator preset set it: they map only members they may
-/// manage. Both are read as they are now, because either may have gained or lost rights since.
-async fn mapped_member(
-    db: &mut PgConnection,
-    workspace: &str,
-    id: &str,
-    saved_by: Option<&str>,
-) -> Result<Member> {
-    let mapped = member(db, workspace, id).await?;
-    if let Some(saved_by) = saved_by
-        && !member(db, workspace, saved_by).await?.may_manage(&mapped)
-    {
-        return Err("mapped member has more rights".into());
-    }
-    Ok(mapped)
-}
 async fn activity(
     db: &mut PgConnection,
     w: &str,

@@ -92614,7 +92614,7 @@
             }
           },
           "409": {
-            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), or a mapped member has more permissions than the caller (member_has_more_rights)",
+            "description": "The server's file sets task sync, the server has no encryption secret, this server cannot change it, somebody saved it since expectedUpdatedAt (revision_changed), a mapped member has more permissions than the caller (member_has_more_rights), or than whoever entered the signing secret this save would keep (connector_secret_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -223433,11 +223433,16 @@
         "required": [
           "team",
           "users",
-          "readable"
+          "readable",
+          "saveAgain"
         ],
         "properties": {
           "readable": {
             "type": "boolean"
+          },
+          "saveAgain": {
+            "type": "boolean",
+            "description": "True when somebody mapped here is refused until an administrator who may manage them saves\nthis again with its signing secret."
           },
           "team": {
             "type": "string"
@@ -223471,7 +223476,8 @@
         "required": [
           "users",
           "links",
-          "readable"
+          "readable",
+          "saveAgain"
         ],
         "properties": {
           "doneState": {
@@ -223497,6 +223503,10 @@
           "readable": {
             "type": "boolean",
             "description": "False when the server could not open the saved secrets (another encryption secret)."
+          },
+          "saveAgain": {
+            "type": "boolean",
+            "description": "True when somebody mapped here is refused until an administrator who may manage them saves\nthis again with its signing secret."
           },
           "updatedAt": {
             "type": [
