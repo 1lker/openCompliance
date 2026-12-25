@@ -11,8 +11,8 @@ const REGION: &str = "^[a-z]{2}(-[a-z]+)+-[0-9]+$";
 
 /// Stores what earlier runs of the test of the check `check_id`, a pass, failed on and this run did
 /// not test again: it is in `passed_over`, or in a Region that is not one of `regions`, those the run
-/// read (`None` for a source without AWS Regions). A failure that names no resource counts as not tested again when the run passed anything
-/// over or read fewer Regions than the failed one.
+/// read (`None` for a source without AWS Regions). A failure that names no resource counts as not
+/// tested again when the run passed anything over or read fewer Regions than the failed one.
 pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
@@ -61,8 +61,8 @@ pub async fn record(
 
 /// Follows the check `check_id` with the tasks on earlier failures of its test. While such a failure
 /// is over but not proven fixed, because the pass that ended it left resources out or did not test
-/// again what had failed ([`record`]), a member may close its task without proof, also when
-/// the test has failed on something else since.
+/// again what had failed ([`record`]), a member may close its task without proof, also when the test
+/// has failed on something else since.
 pub async fn follow(
     connection: &mut PgConnection,
     workspace: &str,
