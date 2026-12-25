@@ -21,7 +21,7 @@ const NON_PERSONAL: &[&str] = &[
     "aiAssistantTool", "algorithm", "alias", "aliasTarget", "annexACitations", "annexACode",
     "annexACodes", "annexATitle", "anonymisedAt", "answer", "answerLanguage", "answeredAt", "answeredOn", "apiTokenName",
     "apiTokenRefusal", "appMembership", "applicability", "applicabilityRationale", "applicabilityStatementId",
-    "appliesFrom", "approvalConditions", "approvalNote", "approvedAt", "approvedByMemberId", "approvedOn",
+    "appliesFrom", "approvalConditions", "approvalNote", "approvalReason", "approvedAt", "approvedByMemberId", "approvedOn",
     "approverMemberId", "archivedAt", "areasCovered", "art19NoticeStatus", "art19NotifiedOn",
     "art19RecipientsNote", "art33Checklist", "art34Checklist", "asOf", "asOfOn", "asked",
     "assessedOn", "assessmentState", "asset", "assetId", "assigned", "assignedAt", "assignedOn",
@@ -184,7 +184,7 @@ const NON_PERSONAL: &[&str] = &[
 const PERSONAL: &[&str] = &[
     "account", "acknowledgementLink", "affectedPeople", "appAccountEmail", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
     "codeExpiresAt", "contactDetails", "contactEmail", "contentName", "createdByDisplayName", "currentName", "department",
-    "displayName", "dpoContact", "email", "entraAdministrator", "failing", "fullName", "givenInFile", "givenTo", "googleAdministrator", "healthReason",
+    "displayName", "dpoContact", "email", "entraAdministrator", "exempt", "failing", "fullName", "givenInFile", "givenTo", "googleAdministrator", "healthReason",
     "identifyingNotes", "invitedByDisplayName", "itemLabels", "lastSignedInAt", "login", "managerName",
     "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "newHireName", "oktaAdministrator", "organisation", "owedTo",
     "participants", "personDisplayName", "personEmail", "personName", "phone", "previousName",
