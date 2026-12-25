@@ -2147,6 +2147,7 @@
       "back": "Return to {{clientName}}",
       "connect": "Connect {{clientName}}?",
       "redirect": "Returns to {{returnsTo}}",
+      "selfNamed": "Any app can call itself {{clientName}}. Allow it only if you started this connection yourself and know the address above.",
       "problem": "{{clientName}} sent a request this workspace cannot accept",
       "problemHint": "Return to {{clientName}} and connect again. ({{problem}})"
     }

@@ -2147,6 +2147,7 @@
       "back": "Zurück zu {{clientName}}",
       "connect": "{{clientName}} verbinden?",
       "redirect": "Rückkehr zu {{returnsTo}}",
+      "selfNamed": "Jede App kann sich {{clientName}} nennen. Erlauben Sie den Zugriff nur, wenn Sie die Verbindung selbst gestartet haben und die Adresse oben kennen.",
       "problem": "{{clientName}} hat eine Anfrage gesendet, die dieser Arbeitsbereich nicht annehmen kann",
       "problemHint": "Kehren Sie zu {{clientName}} zurück und stellen Sie die Verbindung erneut her. ({{problem}})"
     }

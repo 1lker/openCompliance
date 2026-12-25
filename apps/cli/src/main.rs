@@ -141,11 +141,15 @@ fn input(file: &str, max: u64) -> Result<Value> {
 
 async fn run(args: &[&str], token: &str) -> Result<Value> {
     let api = origin(&env::var("OPEN_COMPLIANCE_URL").map_err(|_| "url")?)?;
-    let client = Client::builder()
+    let mut client = Client::builder()
         .redirect(redirect::Policy::none())
-        .timeout(Duration::from_secs(300))
-        .build()
-        .map_err(|_| "network")?;
+        .timeout(Duration::from_secs(300));
+    if api.starts_with("http:") {
+        // `origin` takes plain HTTP for this machine only. A proxy named in the environment would
+        // read the token on the way.
+        client = client.no_proxy();
+    }
+    let client = client.build().map_err(|_| "network")?;
     let mut output = None;
     let (request, scope) = match args {
         ["list", kind, options @ ..] => {
