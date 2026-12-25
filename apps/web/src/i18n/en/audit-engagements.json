@@ -1740,5 +1740,6 @@
     "approved": "Approved",
     "count_one": "{{value}} exception",
     "count_other": "{{value}} exceptions"
-  }
+  },
+  "requirementsNotApplicable": "Requirements that do not apply"
 }

@@ -249,6 +249,7 @@ define_openapi! {
         framework_packs::gaps::map,
         framework_packs::gaps::unmap,
         framework_packs::gaps::for_control,
+        framework_packs::applicability::decide,
         framework_packs::control_tests::read,
         framework_packs::crosswalks::read,
         framework_packs::suggestions::list,

@@ -79,6 +79,9 @@ pub(super) async fn generate(
     };
     files.push("README.txt".to_owned(), readme(found, facts).into_bytes())?;
     files.push("controls.csv".to_owned(), controls(found)?)?;
+    if matches!(facts.subject, Subject::Framework(_)) {
+        files.push("not-applicable.csv".to_owned(), not_applicable(found)?)?;
+    }
     files.push("evidence.csv".to_owned(), evidence(found, facts)?)?;
     files.push("tests.csv".to_owned(), tests(found, facts)?)?;
     for document in &found.policy_documents {
@@ -145,6 +148,15 @@ them, are those of the day the archive was made."
         "Without a period the archive holds everything attached to the controls when it was made, also
 evidence that has expired; its note says so."
     };
+    let not_applicable = match facts.subject {
+        Subject::Framework(_) => format!(
+            "not-applicable.csv
+               {} requirements of the framework that do not apply, with who decided it, when and why
+",
+            found.not_applicable.len()
+        ),
+        Subject::Control { .. } => String::new(),
+    };
     let mut out = format!(
         "Evidence archive
 
@@ -160,7 +172,7 @@ Evidence and results can name people. Share the archive only with those who may 
 {meaning}
 
 controls.csv   {} controls{}
-evidence.csv   Each piece of evidence, the control it supports, its file here and its digest.
+{not_applicable}evidence.csv   Each piece of evidence, the control it supports, its file here and its digest.
                A stored file's digest is the SHA-256 of its bytes; that of any other row is the one
                the workspace recorded.
                A check that passed when it was attached reads failed once a later run on the same
@@ -261,6 +273,32 @@ fn controls(found: &Collected) -> Result<Vec<u8>, AppError> {
             &evidence.to_string(),
             &policies.to_string(),
             &tests.to_string(),
+        ])?;
+    }
+    Ok(csv.0)
+}
+
+fn not_applicable(found: &Collected) -> Result<Vec<u8>, AppError> {
+    let mut csv = Csv::new(&[
+        "Requirement",
+        "Title",
+        "Reason",
+        "Decided by",
+        "Decided on",
+        "Decided in",
+    ])?;
+    for requirement in &found.not_applicable {
+        csv.row(&[
+            &requirement.identifier,
+            &requirement.title,
+            requirement.reason.as_deref().unwrap_or_default(),
+            requirement.decided_by.name_or_not_set(),
+            &requirement.decided_at.date_naive().to_string(),
+            if requirement.in_statement {
+                "Statement of Applicability"
+            } else {
+                "Framework"
+            },
         ])?;
     }
     Ok(csv.0)

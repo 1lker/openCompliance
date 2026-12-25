@@ -17,7 +17,9 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    Origin, PackPath, PackRow, REQUIREMENT_IS_SECTION, WriteBinding, active_pack, catalogue,
+    Origin, PackPath, PackRow, REQUIREMENT_IS_SECTION, WriteBinding, active_pack,
+    applicability::REQUIREMENT_APPLIES,
+    catalogue,
     crosswalks::{self, PackRef},
     gaps::record_mapping_event,
 };
@@ -369,6 +371,7 @@ async fn compute(
         "SELECT r.id, r.identifier, r.title
          FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND NOT {REQUIREMENT_IS_SECTION}
+           AND {REQUIREMENT_APPLIES}
            AND NOT EXISTS (
                SELECT 1 FROM framework_requirement_mappings m
                JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)

@@ -585,6 +585,8 @@ pub async fn read(
     } else {
         None
     };
+    let mut requirements_not_applicable =
+        super::types::requirements_not_applicable(&mut tx, &engagement).await?;
     if selections.len()
         + vendor_ids.len()
         + manual_evidence_selections.len()
@@ -627,6 +629,7 @@ pub async fn read(
     people::as_seen_by(member.role, &mut management_reviews);
     people::as_seen_by(member.role, &mut nonconformities);
     people::as_seen_by(member.role, &mut iso27001_soa);
+    people::as_seen_by(member.role, &mut requirements_not_applicable);
     Ok(Json(AuditEngagementDetail {
         access: member,
         engagement,
@@ -650,6 +653,7 @@ pub async fn read(
         responsibilities_shared,
         risk_snapshots,
         framework_readiness,
+        requirements_not_applicable,
         feedback_count,
         has_feedback: feedback_count > 0,
         review_summary,

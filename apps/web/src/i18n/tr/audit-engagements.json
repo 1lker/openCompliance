@@ -1740,5 +1740,6 @@
     "approved": "Onaylandı",
     "count_one": "{{value}} istisna",
     "count_other": "{{value}} istisna"
-  }
+  },
+  "requirementsNotApplicable": "Uygulanamaz gereksinimler"
 }

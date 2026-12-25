@@ -121,7 +121,7 @@ A pack file states its `formatVersion`, a whole number: `1` or `2`. Version 1 ho
 
 Validation rejects the whole pack and names each problem: the rule (`code`), the `field` it is in, the requirement's `identifier`, and its position (`line`): the 1-based requirement position for JSON, the file line for CSV. A field that an object of the file names twice is refused first (`duplicate_field`), never read as one of its values. Then the version: a missing `formatVersion` is `missing_field`, one that is not a whole number is `invalid_field`, and a version the format does not have is `unsupported_format_version`. Then the fields: a field the format does not name (`unknown_field`), a field of a later version than the file states (`field_not_in_format_version`), a missing field (`missing_field`) and a value of the wrong shape (`invalid_field`). Once every field is right, the rules on the content follow: a duplicate identifier, a missing parent, a parent cycle, an empty or too long title, and the rest. A shipped pack with any problem stops the API at startup, with an error that names the pack's file and each problem; a unit test fails on it too.
 
-A section groups requirements, is not counted and cannot be mapped; every other requirement is either `No control` or `Mapped`. The framework list and the framework header show the same requirement count. Mapping a control to a section answers `409 requirement_is_section`.
+A section groups requirements, is not counted and cannot be mapped; every other requirement is `No control`, `Mapped` or `Not applicable`. The framework list and the framework header show the same requirement count. Mapping a control to a section answers `409 requirement_is_section`.
 
 When a release divides a requirement that controls were mapped to, as it did with ISO/IEC 27001 clauses 4 to 10, the requirement becomes a section. Controls adopted from the starter library move to the requirements the library names for them. Any other control stays on the section, counts for none of the requirements inside it, and is listed there with **Choose sub-clauses**. If someone removes it from the section, they can undo that. The days before the update, a closed audit period's last day included, are still judged on the requirements of that time.
 
@@ -158,6 +158,19 @@ A published edition can no longer change. To change it, start a new version from
 - A mapping links a control to a requirement and records the control revision current at the time, who mapped it and when. Mapping the same control again returns the existing mapping.
 - Deactivating a pack keeps its mappings and history; reactivating shows them again.
 - Existing free-text framework citations on controls are left as recorded. The gap view lists citations not yet mapped to the pack as `Unmapped citations`, with the matching requirement when there is one.
+
+## Requirements that do not apply
+
+An approver who also manages the program can leave out one requirement: open it and choose **Mark as not applicable**, then write the reason.
+
+- The requirement leaves the framework's figure, its counts and everything that asks for work on it, at once and everywhere. It never counts as met.
+- It stays in the list with its reason, who decided and when. The **Not applicable** status finds all of them. **Take back** makes it count again; every decision is kept.
+- A control or policy that also serves another requirement keeps its own state.
+- An audit against the framework lists these requirements with their reasons, for the auditor too, and so do its package, the SOC 2 drafts and the framework's evidence ZIP (`not-applicable.csv`). An audit that has ended shows the decisions in force when it ended.
+- A closed audit period and Trends use the decisions of that day.
+- The numbered clauses of ISO/IEC 27001, 27701 and 42001 and of ISO 22301 always apply, so they have no such button.
+- Annex A of ISO/IEC 27001 is decided in the Statement of Applicability. What its newest approved version excludes leaves the figure; a draft changes nothing.
+- A new edition of your own custom framework keeps the decision for a requirement whose identifier and title stay the same.
 
 ## Suggested controls
 

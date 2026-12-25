@@ -1740,5 +1740,6 @@
     "approved": "Genehmigt",
     "count_one": "{{value}} Ausnahme",
     "count_other": "{{value}} Ausnahmen"
-  }
+  },
+  "requirementsNotApplicable": "Nicht anwendbare Anforderungen"
 }

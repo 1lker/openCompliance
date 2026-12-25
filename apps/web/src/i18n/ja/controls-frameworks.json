@@ -2108,5 +2108,25 @@
   "suggestionsAccepted_one": "候補{{value}}件を承認しました",
   "suggestionsAccepted_other": "候補{{value}}件を承認しました",
   "suggestionsDismissed_one": "候補{{value}}件を見送りました",
-  "suggestionsDismissed_other": "候補{{value}}件を見送りました"
+  "suggestionsDismissed_other": "候補{{value}}件を見送りました",
+  "requirementApplicability": {
+    "mark": "適用外にする",
+    "markTitle": "{{value}}を適用外にする",
+    "marked": "適用外に設定",
+    "takenBack": "決定を取り消し",
+    "takeBack": "取り消す",
+    "leftOutInStatement": "適用宣言書で除外",
+    "openStatement": "適用宣言書を開く",
+    "noReason": "理由は記録されていません。",
+    "reason": "理由",
+    "placeholder": "例：カード決済を扱っていないため。",
+    "consequence": "集計から外れ、充足とは数えられません。理由は監査人にも表示されます。",
+    "reasonMissing": "適用外とする理由を入力してください。",
+    "takeBackTitle": "この決定を取り消しますか？",
+    "takeBackBody": "{{value}}は再び集計されます。決定は履歴に残ります。",
+    "saved": "{{value}}を適用外にしました。",
+    "savedBack": "{{value}}は再び適用されます。",
+    "couldNotSave": "決定を保存できませんでした。もう一度お試しください。",
+    "packChanged": "このフレームワークは変更されました。ページを再読み込みしてください。"
+  }
 }

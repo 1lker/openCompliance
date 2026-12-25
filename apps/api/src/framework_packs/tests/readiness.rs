@@ -361,6 +361,144 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     a_test_the_library_gains_checks_an_adopted_control_from_that_day().await;
     a_past_day_doubts_pull_requests_while_a_window_was_not_read().await;
     a_past_day_doubts_passes_while_another_account_was_not_read().await;
+    a_requirement_that_does_not_apply_leaves_every_figure_and_stays_listed().await;
+}
+
+impl Fixture {
+    /// Decides whether `requirement` of the pack at `pack` applies.
+    async fn decide(&self, pack: &str, requirement: &str, body: Value) -> (StatusCode, Value) {
+        let request = Request::put(format!("{pack}/requirements/{requirement}/applicability"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &self.operator)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = self.app.clone().oneshot(request).await.unwrap();
+        let status = response.status();
+        let answer = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+        (status, serde_json::from_slice(&answer).unwrap())
+    }
+
+    async fn get(&self, path: &str) -> Value {
+        let (status, view) = call(&self.app, path, Some(&self.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {view}");
+        view
+    }
+
+    /// The figure's requirements that apply and that do not, today or on a period's last day.
+    async fn applying(&self, period: Option<&str>) -> (Value, Value) {
+        let period = period.map_or_else(String::new, |id| format!("?period={id}"));
+        let view = self.get(&format!("{PACK}/readiness{period}")).await;
+        let figure = &view["readiness"]["figure"];
+        (
+            figure["applicable"].clone(),
+            figure["notApplicable"].clone(),
+        )
+    }
+}
+
+async fn a_requirement_that_does_not_apply_leaves_every_figure_and_stays_listed() {
+    const REASON: &str = "We take no card payments.";
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(3).await;
+    let control = f.control("Card data control", "R2").await;
+    let open = f
+        .engagement("open", today - Days::new(90), today + Days::new(5), true)
+        .await;
+    let closed = f
+        .engagement("closed", today - Days::new(90), today, true)
+        .await;
+    f.backdate("audit_engagements", "created_at", 60, "TRUE")
+        .await;
+    let leave_out = || json!({"applies":false,"reason":REASON});
+
+    let (status, _) = f
+        .decide(PACK, "R2", json!({"applies":false,"reason":" "}))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Another workspace's pack reads as one that does not exist.
+    let other = fixture().await;
+    assert_eq!(
+        other.decide(PACK, "R2", leave_out()).await,
+        other.decide(PACK, "missing", leave_out()).await
+    );
+    let (status, decided) = f.decide(PACK, "R2", leave_out()).await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    assert_eq!(decided["applicability"]["notApplicable"], true);
+
+    // Out of today's figure and the list's counts, in sight with its reason, and in the closed
+    // period as before: nobody had decided anything by then.
+    assert_eq!(f.applying(None).await, (json!(2), json!(1)));
+    assert_eq!(f.applying(Some(&closed)).await, (json!(3), json!(0)));
+    let gaps = f.get(&format!("{PACK}/requirements")).await;
+    assert_eq!(
+        gaps["counts"],
+        json!({"noControl":2,"mapped":0,"notApplicable":1})
+    );
+    assert_eq!(gaps["pack"]["requirementCount"], 2);
+    let shown = requirement(&gaps, "R2");
+    assert_eq!(shown["state"], "not_applicable");
+    assert_eq!(shown["readiness"], "not_applicable");
+    assert_eq!(shown["applicability"]["decisions"][0]["reason"], REASON);
+    let packs = f.get(PACKS).await;
+    let listed = packs["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|pack| pack["framework"] == "readiness-ops")
+        .unwrap();
+    assert_eq!(listed["requirementCount"], 2);
+    assert_eq!(listed["readiness"]["applicable"], 2);
+
+    // The audit names it with the reason; one closed before the decision does not.
+    let audited = f.get(&format!("/api/audit-engagements/{open}")).await;
+    assert_eq!(audited["requirementsNotApplicable"][0]["identifier"], "R2");
+    assert_eq!(audited["requirementsNotApplicable"][0]["reason"], REASON);
+    sqlx::query(
+        "UPDATE audit_engagements SET revoked_at = statement_timestamp() - interval '1 day',
+                revoked_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(&closed)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let before = f.get(&format!("/api/audit-engagements/{closed}")).await;
+    assert_eq!(before.get("requirementsNotApplicable"), None);
+    // The control itself still counts elsewhere.
+    assert!(
+        !f.exported(control, None)
+            .await
+            .contains("not-applicable.csv")
+    );
+
+    let (status, back) = f.decide(PACK, "R2", json!({"applies":true})).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert_eq!(
+        back["applicability"]["decisions"].as_array().unwrap().len(),
+        2
+    );
+    assert_eq!(f.applying(None).await, (json!(3), json!(0)));
+
+    // Nobody leaves out a clause of ISO/IEC 27001, and its Annex A is decided in the statement.
+    let iso = format!("{PACKS}/shipped/iso-iec-27001/2022");
+    let (status, active) = call(
+        &f.app,
+        &format!("{iso}/activation"),
+        Some(&f.operator),
+        Some(activation(&f.workspace, "iso-on", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{active}");
+    for (identifier, code) in [
+        ("5.2", "requirement_always_applies"),
+        ("A.5.1", "requirement_in_statement"),
+    ] {
+        let refused = f.decide(&iso, identifier, leave_out()).await;
+        assert_eq!(refused, (StatusCode::CONFLICT, json!({"error":code})));
+    }
 }
 
 /// The first of the days the Trends checks below read, counted back from today.

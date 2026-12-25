@@ -135,6 +135,7 @@ import {
   type FeedbackDrawerKind,
 } from "./ReviewerFeedbackForms";
 import EngagementResponsibilities from "./EngagementResponsibilities";
+import { RequirementsNotApplicable } from "./RequirementsNotApplicable";
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
@@ -963,6 +964,7 @@ export function EngagementDetailSheet({
     || engagement.assuranceType === "iso27001_surveillance"
     || engagement.frameworkPack?.framework === "iso-iec-27001";
   const canReviewSelections = access.role === "reviewer" && !locked;
+  const requirementsNotApplicable = canReadPinned ? detail.requirementsNotApplicable ?? [] : [];
   const pinnedPolicies = canReadPinned ? detail.policies ?? [] : [];
   const pinnedPolicyRosters = canReadPinned ? detail.policyRosters ?? [] : [];
   const pinnedControls = canReadPinned ? detail.controls ?? [] : [];
@@ -1670,6 +1672,7 @@ export function EngagementDetailSheet({
     || hasRiskSnapshotsSection
     || responsibilitiesShared
     || pinnedStatement
+    || requirementsNotApplicable.length > 0
     || Boolean(detail.githubWindowSample),
   );
   // A failed read is shown inside the tab, but does not create the tab on its own.
@@ -2365,6 +2368,8 @@ export function EngagementDetailSheet({
                 onAuthFailure={onAuthFailure}
               />
             )}
+
+            {requirementsNotApplicable.length > 0 && <RequirementsNotApplicable requirements={requirementsNotApplicable} />}
 
             {hasIsoSoaSection && (
               <SelectedIsoSoaSection

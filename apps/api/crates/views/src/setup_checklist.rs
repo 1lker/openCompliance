@@ -57,7 +57,9 @@ use crate::{
     },
     errors,
     framework_packs::{
-        Origin, REQUIREMENT_IS_SECTION, catalogue, families,
+        Origin, REQUIREMENT_IS_SECTION,
+        applicability::REQUIREMENT_APPLIES,
+        catalogue, families,
         readiness::{self, PolicyAndDocumentCounts},
     },
     test_catalog_routes::{
@@ -610,10 +612,10 @@ pub(crate) async fn count_records(
         "SELECT p.origin, p.framework, p.edition, p.name,
                 (SELECT count(*) FROM framework_pack_requirements r
                  WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
-                   AND NOT {REQUIREMENT_IS_SECTION}) AS requirements,
+                   AND NOT {REQUIREMENT_IS_SECTION} AND {REQUIREMENT_APPLIES}) AS requirements,
                 (SELECT count(*) FROM framework_pack_requirements r
                  WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
-                   AND NOT {REQUIREMENT_IS_SECTION}
+                   AND NOT {REQUIREMENT_IS_SECTION} AND {REQUIREMENT_APPLIES}
                    AND EXISTS (
                        SELECT 1 FROM framework_requirement_mappings m
                        WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)

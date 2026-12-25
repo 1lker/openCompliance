@@ -39,8 +39,10 @@
 //!   a closed audit period keeps its requirements and its figure.
 //! - A requirement that a later release divided (ISO/IEC 27001 clauses 4 to 10) is judged whole on
 //!   the days before.
-//! - It is **not applicable** when every control mapped to it is excluded, as the Statement of
-//!   Applicability records it. It leaves the denominator.
+//! - It is **not applicable** when the workspace decided so, on its own or in the approved Statement
+//!   of Applicability ([`super::applicability`]), whatever is mapped to it, and when every control
+//!   mapped to it is excluded. It leaves the denominator and is never met. A control, a check, a
+//!   policy or an evidence document that only requirements decided so need leaves its part too.
 //!
 //! The percentage is the met requirements out of those that apply, rounded down, so 100 means
 //! every one of them is met. It is never shown without its count.
@@ -61,7 +63,7 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    Origin, PackPath, active_pack,
+    Origin, PackPath, active_pack, applicability,
     catalogue::{self, PolicyNeed},
     packs, requirement_was_section,
 };
@@ -104,7 +106,7 @@ pub enum RequirementReadiness {
     /// pinned check failed or lacked evidence, a pinned check's custom rule is not reported, or a
     /// policy it needs is not in force.
     NotMet,
-    /// Every mapped control is excluded. Left out of the figure.
+    /// Decided as not applicable, or every mapped control is excluded. Left out of the figure.
     NotApplicable,
 }
 
@@ -135,7 +137,8 @@ pub struct ReadinessFigure {
     /// Met requirements whose evidence or a required document is due soon; part of `met`.
     pub due_soon: i64,
     pub not_met: i64,
-    /// Requirements left out of `applicable` because every control mapped to them is excluded.
+    /// Requirements left out of `applicable`: decided as not applicable, or with every control
+    /// mapped to them excluded.
     pub not_applicable: i64,
 }
 
@@ -144,8 +147,9 @@ pub struct ReadinessFigure {
 #[derive(Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ControlEvidence {
+    /// Outside the figure: excluded, or mapped only to requirements decided as not applicable.
     #[serde(skip)]
-    excluded: bool,
+    left_out: bool,
     freshness: Freshness,
     /// Checks pinned to the control's current revision, each once, by its worst saved outcome.
     checks: CheckCounts,
@@ -173,7 +177,7 @@ impl CheckCounts {
     /// Count a control once even if it maps to several packs in one family.
     pub(super) fn include(&mut self, judged: &Judged, seen: &mut HashSet<i64>) {
         for (id, (_, evidence)) in &judged.controls {
-            if !evidence.excluded && seen.insert(*id) {
+            if !evidence.left_out && seen.insert(*id) {
                 self.passed += evidence.checks.passed;
                 self.failed += evidence.checks.failed;
                 self.insufficient_evidence += evidence.checks.insufficient_evidence;
@@ -894,6 +898,7 @@ async fn finish_batch(
         control_reads,
     } = input;
     let workspace = &member.workspace_id;
+    let left_out = applicability::left_out(connection, workspace, before).await?;
     let mapped_all: Vec<i64> = mappings_by_pack
         .values()
         .flat_map(|mappings| mappings.iter().map(|(_, control)| *control))
@@ -1240,6 +1245,11 @@ async fn finish_batch(
                 as_of,
                 today,
                 due_soon_days,
+                left_out: pack_requirements
+                    .iter()
+                    .filter(|(id, _, _, section)| !section && left_out.contains(id))
+                    .map(|(id, ..)| *id)
+                    .collect(),
                 requirements: pack_requirements,
                 mappings: pack_mappings,
                 retired_controls: pack_retired_controls,
@@ -1291,6 +1301,8 @@ struct Reads {
     today: NaiveDate,
     due_soon_days: Option<u16>,
     requirements: Vec<(i64, String, String, bool)>,
+    /// The requirements decided as not applicable.
+    left_out: HashSet<i64>,
     mappings: Vec<(i64, i64)>,
     retired_controls: HashMap<i64, i64>,
     controls: Vec<ControlRow>,
@@ -1318,13 +1330,14 @@ fn judge(reads: Reads) -> Judged {
         today,
         due_soon_days,
         requirements,
+        left_out,
         mappings,
         retired_controls,
         controls,
         policies,
         items,
         active_item_counts,
-        required,
+        mut required,
     } = reads;
     let controls: HashMap<i64, ControlRow> = controls
         .into_iter()
@@ -1337,6 +1350,22 @@ fn judge(reads: Reads) -> Judged {
             .or_default()
             .push(*control);
     }
+    let left_out_identifiers: HashSet<&str> = requirements
+        .iter()
+        .filter(|(id, ..)| left_out.contains(id))
+        .map(|(_, identifier, ..)| identifier.as_str())
+        .collect();
+    // The controls the figure counts: applicable, and mapped to a requirement that applies.
+    let counted: HashSet<i64> = mappings
+        .iter()
+        .filter(|(requirement, control)| {
+            !left_out.contains(requirement)
+                && controls
+                    .get(control)
+                    .is_some_and(|control| !control.excluded)
+        })
+        .map(|(_, control)| *control)
+        .collect();
     let position: HashMap<&str, usize> = requirements
         .iter()
         .enumerate()
@@ -1417,9 +1446,16 @@ fn judge(reads: Reads) -> Judged {
 
     // The framework's required policies, each judged by the policies linked to its carrier.
     let mut carried: HashSet<i64> = HashSet::new();
-    let mut held: HashSet<&str> = HashSet::new();
+    let mut held: HashSet<String> = HashSet::new();
     let mut policy_units: Vec<(String, Option<PolicyGap>)> = Vec::new();
-    for need in &required {
+    for need in &mut required {
+        let listed = need.requirements.len();
+        need.requirements
+            .retain(|identifier| !left_out_identifiers.contains(identifier.as_str()));
+        // Only requirements that do not apply need it.
+        if need.requirements.is_empty() && listed > 0 {
+            continue;
+        }
         if need.need == PolicyNeed::RequiredWhenApplicable
             && need
                 .carrier
@@ -1443,7 +1479,7 @@ fn judge(reads: Reads) -> Judged {
             Some(_) => Some(PolicyGapState::NotInForce),
         };
         let gap = state.map(|state| {
-            held.extend(need.requirements.iter().map(String::as_str));
+            held.extend(need.requirements.iter().cloned());
             let mut requirements = need.requirements.clone();
             in_pack_order(&mut requirements);
             PolicyGap {
@@ -1494,6 +1530,12 @@ fn judge(reads: Reads) -> Judged {
     let mut cited: HashMap<i64, Vec<String>> = HashMap::new();
     for (id, identifier, title, section) in &requirements {
         if *section {
+            continue;
+        }
+        if left_out.contains(id) {
+            figure.not_applicable += 1;
+            states.insert(*id, RequirementReadiness::NotApplicable);
+            states_by_identifier.insert(identifier.clone(), RequirementReadiness::NotApplicable);
             continue;
         }
         let mapped = by_requirement.get(id).map(Vec::as_slice).unwrap_or(&[]);
@@ -1564,7 +1606,7 @@ fn judge(reads: Reads) -> Judged {
     let cites = |control: i64| cited.get(&control).cloned().unwrap_or_default();
     let mut applicable: Vec<&ControlRow> = controls
         .values()
-        .filter(|control| !control.excluded)
+        .filter(|control| counted.contains(&control.id))
         .collect();
     applicable.sort_by(|a, b| a.title.cmp(&b.title).then(a.id.cmp(&b.id)));
 
@@ -1683,6 +1725,9 @@ fn judge(reads: Reads) -> Judged {
         missing: Vec::new(),
     };
     for (control, item, state, due_on) in documents {
+        if !counted.contains(&control.id) {
+            continue;
+        }
         document_part.total += 1;
         if matches!(
             state,
@@ -1721,7 +1766,7 @@ fn judge(reads: Reads) -> Judged {
                 (
                     control.owner.clone(),
                     ControlEvidence {
-                        excluded: control.excluded,
+                        left_out: !counted.contains(id),
                         freshness: control.freshness.0.clone(),
                         checks: counts,
                         documents_not_collected: not_collected.get(id).copied().unwrap_or(0),
@@ -1882,7 +1927,9 @@ pub async fn compute_for_pack(
     let evidence_not_defined_controls: HashSet<i64> = judged
         .controls
         .iter()
-        .filter_map(|(&id, (_, evidence))| evidence.evidence_not_defined.then_some(id))
+        .filter_map(|(&id, (_, evidence))| {
+            (evidence.evidence_not_defined && !evidence.left_out).then_some(id)
+        })
         .collect();
     let evidence_not_defined_count = i64::try_from(
         judged

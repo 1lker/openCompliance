@@ -140,6 +140,18 @@ const TABLES: &[Table] = &[
         ],
     },
     Table {
+        key: "requirementsNotApplicable",
+        heading: "Requirements that do not apply",
+        columns: &[
+            ("Framework", Text("/framework")),
+            ("Requirement", Text("/identifier")),
+            ("Title", Text("/title")),
+            ("Reason", Text("/reason")),
+            ("Decided by", Text("/decidedBy/displayName")),
+            ("Decided on", Day("/decidedAt")),
+        ],
+    },
+    Table {
         key: "governanceRecords",
         heading: "Governance records",
         columns: &[

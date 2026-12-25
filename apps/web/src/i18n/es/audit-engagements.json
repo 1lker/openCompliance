@@ -1808,5 +1808,6 @@
     "count_one": "{{value}} excepción",
     "count_other": "{{value}} excepciones",
     "count_many": "{{value}} excepciones"
-  }
+  },
+  "requirementsNotApplicable": "Requisitos no aplicables"
 }

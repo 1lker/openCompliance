@@ -2108,5 +2108,25 @@
   "suggestionsAccepted_one": "{{value}} Vorschlag angenommen",
   "suggestionsAccepted_other": "{{value}} Vorschläge angenommen",
   "suggestionsDismissed_one": "{{value}} Vorschlag verworfen",
-  "suggestionsDismissed_other": "{{value}} Vorschläge verworfen"
+  "suggestionsDismissed_other": "{{value}} Vorschläge verworfen",
+  "requirementApplicability": {
+    "mark": "Als nicht anwendbar markieren",
+    "markTitle": "{{value}} als nicht anwendbar markieren",
+    "marked": "Als nicht anwendbar markiert",
+    "takenBack": "Entscheidung zurückgenommen",
+    "takeBack": "Zurücknehmen",
+    "leftOutInStatement": "In der Erklärung zur Anwendbarkeit ausgeschlossen",
+    "openStatement": "Erklärung öffnen",
+    "noReason": "Es wurde kein Grund erfasst.",
+    "reason": "Grund",
+    "placeholder": "Zum Beispiel: Wir verarbeiten keine Kartenzahlungen.",
+    "consequence": "Sie zählt nicht mehr mit und gilt nie als erfüllt. Prüfer sehen den Grund.",
+    "reasonMissing": "Geben Sie an, warum sie nicht anwendbar ist.",
+    "takeBackTitle": "Diese Entscheidung zurücknehmen?",
+    "takeBackBody": "{{value}} zählt wieder mit. Die Entscheidung bleibt im Verlauf.",
+    "saved": "{{value}} als nicht anwendbar markiert.",
+    "savedBack": "{{value}} ist wieder anwendbar.",
+    "couldNotSave": "Die Entscheidung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "packChanged": "Dieses Regelwerk wurde geändert. Laden Sie die Seite neu."
+  }
 }

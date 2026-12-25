@@ -88,6 +88,7 @@ import {
   type SelectedControl,
   type SelectedDocumentVersion,
   type ReviewResponse,
+  type NotApplicableRequirement,
   type ReviewSummary,
   type WithdrawnCheckResponse,
   type WithdrawnReportResponse,
@@ -161,6 +162,16 @@ function isSelectedControl(value: unknown): value is SelectedControl {
     && isTimestamp(value.revisedAt)
     && isTimestamp(value.selectedAt)
     && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest);
+}
+
+function isNotApplicableRequirement(value: unknown): value is NotApplicableRequirement {
+  return isRecord(value)
+    && isNonEmptyString(value.framework)
+    && isNonEmptyString(value.identifier)
+    && isNonEmptyString(value.title)
+    && isNullableString(value.reason)
+    && isTimestamp(value.decidedAt)
+    && isPersonRecord(value.decidedBy);
 }
 
 function isEngagementFrameworkReadiness(value: unknown): value is EngagementFrameworkReadiness {
@@ -611,6 +622,11 @@ export async function getAuditEngagement(
   if (frameworkReadiness !== undefined && frameworkReadiness !== null && !isEngagementFrameworkReadiness(frameworkReadiness)) {
     throw new Error("Invalid audit engagement detail");
   }
+  const requirementsNotApplicable = payload.requirementsNotApplicable;
+  if (requirementsNotApplicable !== undefined
+    && (!Array.isArray(requirementsNotApplicable) || !requirementsNotApplicable.every(isNotApplicableRequirement))) {
+    throw new Error("Invalid audit engagement detail");
+  }
   if (payload.hasFeedback !== undefined && typeof payload.hasFeedback !== "boolean") {
     throw new ControlScopeError();
   }
@@ -659,6 +675,7 @@ export async function getAuditEngagement(
     ...(managementReviews.length ? { managementReviews } : {}),
     ...(nonconformities.length ? { nonconformities } : {}),
     ...(frameworkReadiness != null ? { frameworkReadiness } : {}),
+    ...(requirementsNotApplicable?.length ? { requirementsNotApplicable } : {}),
     ...(hasFeedback ? { hasFeedback: true } : {}),
     ...(feedbackCount !== undefined ? { feedbackCount } : {}),
     ...(reviewSummary && { reviewSummary }),

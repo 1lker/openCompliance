@@ -55,6 +55,7 @@ use crate::{
         types::RestrictedExportClass,
     },
     external_findings::Report,
+    framework_packs::applicability::NotApplicableRequirement,
     handoff_package::{
         format::SUMMARY_FILE,
         manifest::{EngagementHeader, Exporter},
@@ -118,6 +119,8 @@ pub struct HandoffPreviewSections {
     pub scope_entries: u32,
     pub feedback: u32,
     pub audit_team: u32,
+    /// Requirements of the framework that do not apply to the workspace.
+    pub requirements_not_applicable: u32,
     /// Populations released to the audit team.
     pub populations: u32,
     /// Rows the audit team sampled from those populations.
@@ -201,6 +204,7 @@ struct CollectedHandoff {
     management_reviews: Vec<governance_records::SelectedManagementReview>,
     nonconformities: Vec<governance_records::SelectedNonconformity>,
     iso27001_soa: Option<Iso27001SoaExport>,
+    requirements_not_applicable: Vec<NotApplicableRequirement>,
     risk_snapshots: Vec<RiskAssessmentSnapshot>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
     checks: Vec<HandoffCheck>,
@@ -328,6 +332,11 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     iso27001_soa: Option<Iso27001SoaExport>,
+    /// Requirements of the engagement's framework that the workspace decided do not apply, with who
+    /// decided it, when and why. People are named without their membership status.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    requirements_not_applicable: Vec<NotApplicableRequirement>,
     /// Selected frozen Risk Assessment Snapshots, newest first. People are named without their
     /// membership status.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -542,6 +551,12 @@ async fn collect_handoff(
     crate::people::as_seen_by(crate::access::Role::Reviewer, &mut nonconformities);
 
     let iso27001_soa = iso27001_soa::export_for_handoff(tx, &engagement).await?;
+    let mut requirements_not_applicable =
+        super::types::requirements_not_applicable(tx, &engagement).await?;
+    crate::people::as_seen_by(
+        crate::access::Role::Reviewer,
+        &mut requirements_not_applicable,
+    );
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let populations = populations::released(tx, &engagement).await?;
     let requests = requests::for_handoff(tx, &engagement, due_soon_days).await?;
@@ -1110,6 +1125,7 @@ async fn collect_handoff(
     sections.scope_entries = count_u32(scope_entry_count);
     sections.feedback = count_u32(feedback.len());
     sections.audit_team = count_u32(audit_team.len());
+    sections.requirements_not_applicable = count_u32(requirements_not_applicable.len());
     sections.populations = count_u32(populations.len());
     sections.population_samples = u32::try_from(
         populations
@@ -1148,6 +1164,7 @@ async fn collect_handoff(
         management_reviews,
         nonconformities,
         iso27001_soa,
+        requirements_not_applicable,
         risk_snapshots,
         feedback,
         checks,
@@ -1220,6 +1237,7 @@ async fn assemble(
         management_reviews,
         nonconformities,
         iso27001_soa,
+        requirements_not_applicable,
         risk_snapshots,
         feedback,
         checks,
@@ -1438,6 +1456,7 @@ async fn assemble(
         management_reviews,
         nonconformities,
         iso27001_soa,
+        requirements_not_applicable,
         risk_snapshots,
         populations: handoff_populations,
         requests,

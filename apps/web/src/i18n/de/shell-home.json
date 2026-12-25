@@ -1596,6 +1596,8 @@
     "scope_entry_first_day_corrected": "hat den ersten Tag von <target/> korrigiert",
     "framework_activated": "hat <target/> aktiviert",
     "framework_deactivated": "hat <target/> deaktiviert",
+    "framework_requirement_not_applicable": "hat <target/> als nicht anwendbar markiert",
+    "framework_requirement_applicable_again": "hat <target/> wieder als anwendbar markiert",
     "people_person_added": "hat <target/> als Person hinzugefügt",
     "people_person_corrected": "hat die Angaben von <target/> korrigiert",
     "people_person_left": "hat <target/> als ausgeschieden markiert",

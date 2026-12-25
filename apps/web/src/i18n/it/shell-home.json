@@ -1636,6 +1636,8 @@
     "scope_entry_first_day_corrected": "ha corretto il primo giorno di una voce dell’ambito · <target/>",
     "framework_activated": "ha attivato il framework · <target/>",
     "framework_deactivated": "ha disattivato il framework · <target/>",
+    "framework_requirement_not_applicable": "ha contrassegnato un requisito come non applicabile · <target/>",
+    "framework_requirement_applicable_again": "ha contrassegnato di nuovo un requisito come applicabile · <target/>",
     "people_person_added": "ha aggiunto una persona · <target/>",
     "people_person_corrected": "ha corretto i dati di una persona · <target/>",
     "people_person_left": "ha registrato l’uscita di una persona · <target/>",

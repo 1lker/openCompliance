@@ -51025,6 +51025,135 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/applicability": {
+      "put": {
+        "tags": [
+          "framework_packs::applicability"
+        ],
+        "operationId": "decideRequirementApplicability",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "identifier",
+            "in": "path",
+            "description": "Requirement identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideRequirementApplicability"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; a requirement that does not apply leaves the framework's figure at once and never counts as met",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequirementApplicabilityResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The reason is missing or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management and approval capabilities, origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack or requirement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pack inactive or superseded, the requirement is a section, a clause of an ISO management system standard (`requirement_always_applies`), or an Annex A control of ISO/IEC 27001 (`requirement_in_statement`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The decision could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace & approval:workspace"
+      }
+    },
     "/api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/control-tests": {
       "get": {
         "tags": [
@@ -123254,6 +123383,13 @@
             "$ref": "#/components/schemas/RecordFeedback",
             "description": "Where each record stands with the reviewer. The ledger itself is read in pages."
           },
+          "requirementsNotApplicable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotApplicableRequirement"
+            },
+            "description": "Requirements of the engagement's framework that the workspace decided do not apply, with who\ndecided it, when and why: those in force now, or when the engagement was closed. The Statement\nof Applicability is a record of its own."
+          },
           "responsibilitiesShared": {
             "type": "boolean",
             "description": "Whether the engagement shows the program responsibilities (holders and holder changes for\nits period) to the audit team. Read them at `/api/audit-engagements/{id}/responsibilities`."
@@ -144759,6 +144895,27 @@
         },
         "additionalProperties": false
       },
+      "DecideRequirementApplicability": {
+        "type": "object",
+        "required": [
+          "applies"
+        ],
+        "properties": {
+          "applies": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the requirement does not apply. Needed unless `applies` is true.",
+            "maxLength": 2000,
+            "minLength": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "DecideRiskAcceptance": {
         "type": "object",
         "required": [
@@ -154923,6 +155080,8 @@
           "request_id_reused",
           "request_not_closed",
           "requester_ref_already_exists",
+          "requirement_always_applies",
+          "requirement_in_statement",
           "requirement_is_section",
           "requirement_unavailable",
           "resolver_unavailable",
@@ -165418,6 +165577,13 @@
             },
             "description": "The audit team's request list as the audit team sees it: each request with its sent\nanswers and decisions, and the shared thread. Internal owners, dates and notes stay out."
           },
+          "requirementsNotApplicable": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotApplicableRequirement"
+            },
+            "description": "Requirements of the engagement's framework that the workspace decided do not apply, with who\ndecided it, when and why. People are named without their membership status."
+          },
           "restrictedExportClasses": {
             "type": "array",
             "items": {
@@ -165860,6 +166026,7 @@
           "scopeEntries",
           "feedback",
           "auditTeam",
+          "requirementsNotApplicable",
           "populations",
           "populationSamples",
           "requests",
@@ -165985,6 +166152,12 @@
             "type": "integer",
             "format": "int32",
             "description": "Requests on the audit team's request list.",
+            "minimum": 0
+          },
+          "requirementsNotApplicable": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Requirements of the framework that do not apply to the workspace.",
             "minimum": 0
           },
           "riskSnapshots": {
@@ -187352,6 +187525,42 @@
           }
         }
       },
+      "NotApplicableRequirement": {
+        "type": "object",
+        "description": "A requirement that does not apply, as an export or an audit lists it.",
+        "required": [
+          "framework",
+          "identifier",
+          "title",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "framework": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "NotIncluded": {
         "type": "object",
         "description": "How many records of one kind were selected for the engagement and are not in the package.",
@@ -207376,7 +207585,7 @@
           "notApplicable": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements left out of `applicable` because every control mapped to them is excluded."
+            "description": "Requirements left out of `applicable`: decided as not applicable, or with every control\nmapped to them excluded."
           },
           "notMet": {
             "type": "integer",
@@ -213737,15 +213946,31 @@
           "state",
           "controls",
           "notAdopted",
-          "policies"
+          "policies",
+          "decidedHere"
         ],
         "properties": {
+          "applicability": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RequirementApplicability",
+                "description": "What was decided about whether it applies, if anything ever was."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "controls": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MappedControl"
             },
             "description": "The controls mapped to it. On a section, the ones mapped before a release divided it, which\ncount for none of the requirements inside it until the team maps them there."
+          },
+          "decidedHere": {
+            "type": "boolean",
+            "description": "Whether an approver may decide here that it does not apply. False on a section, an ISO\nmanagement system clause and an Annex A control of ISO/IEC 27001."
           },
           "description": {
             "type": [
@@ -213801,6 +214026,75 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "RequirementApplicability": {
+        "type": "object",
+        "description": "What was decided about a requirement, newest first.",
+        "required": [
+          "notApplicable",
+          "inStatement",
+          "decisions"
+        ],
+        "properties": {
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequirementApplicabilityDecision"
+            }
+          },
+          "inStatement": {
+            "type": "boolean",
+            "description": "Whether the approved Statement of Applicability decides it, and not this page."
+          },
+          "notApplicable": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RequirementApplicabilityDecision": {
+        "type": "object",
+        "description": "One decision about whether a requirement applies.",
+        "required": [
+          "applies",
+          "reason",
+          "decidedBy",
+          "decidedAt"
+        ],
+        "properties": {
+          "applies": {
+            "type": "boolean",
+            "description": "False when the requirement was marked as not applicable, true when that was taken back."
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why; absent when a decision was taken back, or the approved statement gives none."
+          }
+        }
+      },
+      "RequirementApplicabilityResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "applicability"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "applicability": {
+            "$ref": "#/components/schemas/RequirementApplicability"
           }
         }
       },
@@ -214090,6 +214384,7 @@
         "enum": [
           "no_control",
           "mapped",
+          "not_applicable",
           "section"
         ]
       },
@@ -227390,7 +227685,7 @@
             "items": {
               "$ref": "#/components/schemas/RequirementRef"
             },
-            "description": "Requirements of active shipped frameworks that a control the team wrote itself is mapped to,\ndirectly or through a section above them. A starter control for them could double that one."
+            "description": "Requirements of active shipped frameworks that need no starter control: a control the team\nwrote itself is mapped to them, directly or through a section above them, so another one\ncould double it, or they do not apply."
           },
           "packs": {
             "type": "array",
@@ -227471,7 +227766,8 @@
         "type": "object",
         "required": [
           "noControl",
-          "mapped"
+          "mapped",
+          "notApplicable"
         ],
         "properties": {
           "mapped": {
@@ -227479,6 +227775,10 @@
             "minimum": 0
           },
           "noControl": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "notApplicable": {
             "type": "integer",
             "minimum": 0
           }

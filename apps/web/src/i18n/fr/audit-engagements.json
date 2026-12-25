@@ -1808,5 +1808,6 @@
     "count_one": "{{value}} dérogation",
     "count_other": "{{value}} dérogations",
     "count_many": "{{value}} dérogations"
-  }
+  },
+  "requirementsNotApplicable": "Exigences non applicables"
 }

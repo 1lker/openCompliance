@@ -1740,5 +1740,6 @@
     "approved": "Goedgekeurd",
     "count_one": "{{value}} uitzondering",
     "count_other": "{{value}} uitzonderingen"
-  }
+  },
+  "requirementsNotApplicable": "Eisen die niet van toepassing zijn"
 }

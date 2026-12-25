@@ -21,6 +21,7 @@ use crate::{
     access::{self, Member},
     config::DueSoonWindow,
     errors::{database_unavailable, invalid, not_found},
+    framework_packs::applicability::REQUIREMENT_APPLIES,
     validation::positive_id,
 };
 
@@ -132,7 +133,7 @@ pub async fn list(
                JOIN framework_pack_requirements r
                  ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
                WHERE (m.workspace_id, m.control_id) = (i.workspace_id, i.control_id)
-                 AND m.unmapped_at IS NULL
+                 AND m.unmapped_at IS NULL AND {REQUIREMENT_APPLIES}
                  AND (SELECT a.active FROM framework_pack_activations a
                       WHERE (a.workspace_id, a.pack_id) = (r.workspace_id, r.pack_id)
                       ORDER BY a.id DESC LIMIT 1)
