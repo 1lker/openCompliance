@@ -2981,6 +2981,32 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     let left = list("left").await;
     assert_eq!(names(&left), ["tomas-berg"]);
     assert_eq!(left["accounts"][0]["person"]["displayName"], "Tomas Berg");
+    // Their own page lists that account and nobody else's.
+    let record = fixture.person_record("Tomas Berg").await;
+    assert_eq!(record["systemAccounts"], left["accounts"]);
+    // Once somebody else who left had the same address, it is neither's, and the page says why.
+    sqlx::query(
+        "INSERT INTO policy_directory_people
+             (workspace_id, display_name, email, active, left_on, left_at)
+         VALUES ($1, 'Tomas Berg again', 'tomas-berg', false, current_date, statement_timestamp())",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let record = fixture.person_record("Tomas Berg").await;
+    assert_eq!(
+        (&record["systemAccounts"], &record["sharedEmail"]),
+        (&json!([]), &json!(true))
+    );
+    sqlx::query(
+        "UPDATE policy_directory_people SET email = NULL
+         WHERE workspace_id = $1 AND display_name = 'Tomas Berg again'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
 
     // Settings that may name another account hide the earlier list, and what only it named did not
     // lose access.

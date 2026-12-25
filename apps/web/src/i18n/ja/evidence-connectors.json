@@ -3991,7 +3991,20 @@
       "viewTests": "テストを表示",
       "windowRange": "対象期間",
       "windowStatus": "期間の状態",
-      "workspaceID": "ワークスペースID"
+      "workspaceID": "ワークスペースID",
+      "emergencyChanges": "緊急変更",
+      "approvalWindowNotSet": "事後承認期間が未設定です",
+      "emergencyChangesHint": "独立した承認なしでマージされ、緊急ラベルが付いた変更です。作成者以外の人が承認するまで、変更承認テストの結果は保留されます。",
+      "latestApprovalsShown": "最新の承認 {{v0}} 件を表示しています。",
+      "approveBy": "承認期限",
+      "githubUsername": "GitHubユーザー名",
+      "enterTheApproverSGitHubUsername": "承認者のGitHubユーザー名を入力してください。",
+      "approverHasNoAccess": "GitHubによると、このユーザーにはリポジトリへのアクセス権がありません。",
+      "approverOpenedThePullRequest": "このユーザーはプルリクエストの作成者のため、承認できません。",
+      "noEmergencyChangeIsWaiting": "このプルリクエストには承認待ちの緊急変更がありません。緊急ラベル、変更承認テストの2つの緊急設定、期限を確認してください。",
+      "couldNotLoadEmergencyChanges": "緊急変更を読み込めませんでした",
+      "unlistedRepository": "一覧にないリポジトリ",
+      "recordedBy": "記録者"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "GitLabの収集はすでに実行中です。",
