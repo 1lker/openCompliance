@@ -91,8 +91,7 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
           <div role="columnheader">{t("framework")}</div>
           <div className="oc-readiness-caption" role="columnheader" aria-colspan={2}>{t("requirementsMet")}</div>
           <div role="columnheader">{t("controlsWithCurrentEvidence")}</div>
-          <div className="oc-readiness-row-action" role="columnheader"><VisuallyHidden>{t("actions")}</VisuallyHidden></div>
-          <div role="columnheader" />
+          <div className="oc-readiness-row-action" role="columnheader" aria-colspan={2}><VisuallyHidden>{t("actions")}</VisuallyHidden></div>
         </div>
         {rows.map((row) => (
           <div key={row.key} className="oc-readiness-group" role="rowgroup" aria-label={row.label}>

@@ -14,6 +14,7 @@ use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
     config::DueSoonWindow,
+    control_register::tests::export_csv,
     vulnerabilities::constants::{
         DEFAULT_CRITICAL_DAYS, DEFAULT_HIGH_DAYS, DEFAULT_LOW_DAYS, DEFAULT_MEDIUM_DAYS,
     },
@@ -636,6 +637,32 @@ async fn csv_import_preview_idempotent_reimport_and_complete_scan_closure_rule()
     assert_eq!(items[0]["status"], "fixed");
     assert_eq!(items[0]["affectedScope"]["name"], "Payments API");
     assert!(items[0]["closureScanBatchId"].as_str().is_some());
+
+    // A downloaded file holds the filtered list and is a file the import reads, owners by name.
+    let exported = "/api/vulnerabilities/export?separator=semicolon";
+    let some = export_csv(&app, &format!("{exported}&status=fixed"), &op).await;
+    assert_eq!(some.lines().count(), 2, "{some}");
+    let all = export_csv(&app, exported, &op).await;
+    assert!(all.contains(";Priya Shah;"), "{all}");
+    let (status, reread) = call(
+        &app,
+        Method::POST,
+        "/api/vulnerabilities/import/preview",
+        &op,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "op-a",
+            "source": "scanner_import",
+            "scannerName": "trivy-prod",
+            "scanComplete": true,
+            "csv": all,
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{reread}");
+    assert_eq!(reread["canApply"], true, "{reread}");
+    assert_eq!(reread["summary"]["newCount"], 0, "{reread}");
+    assert_eq!(reread["summary"]["missingFromScanCount"], 0, "{reread}");
 }
 
 #[tokio::test]
@@ -751,6 +778,9 @@ async fn reviewer_scoping_participant_403_and_cross_workspace_404_are_enforced()
     assert_eq!(rev_items[0]["id"], v1);
     assert_eq!(rev_list["summary"]["total"], 1);
     assert!(rev_items[0]["owner"].get("active").is_none());
+    let file = export_csv(&app, "/api/vulnerabilities/export", &reviewer).await;
+    assert_eq!(file.lines().count(), 2, "{file}");
+    assert!(file.contains(rev_items[0]["title"].as_str().unwrap()));
 
     // An engagement of another team selects v1 too, and v1 is closed with a document that no
     // engagement selects.

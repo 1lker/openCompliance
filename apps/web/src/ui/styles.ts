@@ -19,7 +19,6 @@ import "./layout/home-cards.css";
 import "./shell.css";
 import "./layout/public-portal.css";
 import "./appearance-picker.css";
-import "./layout/ring-stat-card.css";
 import "./layout/requirement-outline.css";
 import "./layout/readiness-rows.css";
 import "./layout/phase-plan.css";

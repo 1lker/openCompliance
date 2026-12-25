@@ -537,6 +537,8 @@ fn automation_cli_does_not_replay_bearer_credentials() {
                 Err(e) => panic!("{e}"),
             };
             requests += 1;
+            // On macOS an accepted connection is non-blocking like its listener.
+            stream.set_nonblocking(false).unwrap();
             stream
                 .set_read_timeout(Some(Duration::from_secs(3)))
                 .unwrap();
@@ -662,6 +664,8 @@ fn automation_cli_does_not_replay_bearer_credentials() {
                 Err(e) => panic!("{e}"),
             }
         };
+        // On macOS an accepted connection is non-blocking like its listener.
+        stream.set_nonblocking(false).unwrap();
         stream
             .set_read_timeout(Some(Duration::from_secs(3)))
             .unwrap();

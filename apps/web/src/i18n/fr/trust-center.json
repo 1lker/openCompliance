@@ -380,6 +380,8 @@
   },
   "ready": {
     "publish": "Publier le Trust Center",
+    "heading": "Un en-tête qui nomme votre entreprise",
+    "editHeading": "Modifier l’en-tête",
     "summary": "Un résumé sous l’en-tête",
     "addSummary": "Ajouter un résumé",
     "document": "Un document publié",

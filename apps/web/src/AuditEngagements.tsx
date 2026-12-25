@@ -6,12 +6,14 @@ import { AuditProgramme } from "./audit-engagements/AuditProgramme";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as OcEmptyState } from "./ui/states/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./routes/createButtons";
 import { useOwnPageHeader } from "./routes/workspaceRouteContext";
+import { captureExpandedMenuTrigger, restoreTriggerFocus } from "./shared/formFocus";
 import { useIsNarrow } from "./ui/breakpoints";
 import { useActionToast } from "./ui/feedback";
 import { useDebouncedSearch } from "./ui/forms/useDebouncedSearch";
@@ -97,6 +99,7 @@ export default function AuditEngagements({
   const toast = useActionToast();
   const narrow = useIsNarrow();
   const [creating, setCreating] = useState(false);
+  const [startFrom, setStartFrom] = useState<Pick<AuditEngagement, "id" | "title">>();
   const [hasSeenEngagements, setHasSeenEngagements] = useState(false);
   const [detailRefreshNonce, setDetailRefreshNonce] = useState(0);
   const [focusDetailOnLoad, setFocusDetailOnLoad] = useState(false);
@@ -124,6 +127,7 @@ export default function AuditEngagements({
   const hasActiveFilters = Boolean(committedQuery || searchBox.draft.trim() || stateFilter);
 
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const createTriggerRef = useRef<HTMLElement | null>(null);
   const focusedRecordIdRef = useRef<string | undefined>(undefined);
 
   const handleAfterChange = useCallback((nextAfter?: string) => {
@@ -176,6 +180,7 @@ export default function AuditEngagements({
   useEffect(() => {
     if (!createRequested) return;
     onCreateRequestHandled?.();
+    setStartFrom(undefined);
     if (access.role === "operator") setCreating(true);
   }, [access.role, createRequested, onCreateRequestHandled]);
 
@@ -241,54 +246,86 @@ export default function AuditEngagements({
     );
   }
 
+  const createDrawer = access.role === "operator" && (
+    <CreateEngagementDrawer
+      isOpen={creating}
+      access={access}
+      startFrom={startFrom}
+      onCreated={(created) => {
+        setCreating(false);
+        prependEngagement(created);
+        toast.done(auditT("engagementCreated"));
+        onNavigateSearch(buildEngagementsSearch({ engagementId: created.id }));
+        reloadEngagements();
+        setDetailRefreshNonce((value) => value + 1);
+      }}
+      onCancel={() => {
+        setCreating(false);
+        const trigger = createTriggerRef.current;
+        createTriggerRef.current = null;
+        if (trigger) restoreTriggerFocus(trigger);
+        else window.requestAnimationFrame(() => document.getElementById(CREATE_ENGAGEMENT_BUTTON_ID)?.focus());
+      }}
+      onAuthFailure={handleAuthFailure}
+    />
+  );
+
   if (recordEngagementId) {
     return (
-      <EngagementDetailSheet
-        key={`${access.workspaceId}:${access.memberId}:${access.role}:${recordEngagementId}`}
-        access={access}
-        register={register}
-        engagementId={recordEngagementId}
-        requestedItem={requestedItem}
-        requestedFollowUpId={requestedFollowUpId}
-        detailRefreshNonce={detailRefreshNonce}
-        focusHeadingOnLoad={focusDetailOnLoad}
-        onHeadingFocused={handleHeadingFocused}
-        focusSelectedEvidence={Boolean(
-          sampleFocusTarget
-          && sampleFocusTarget.engagementId === recordEngagementId
-          && requestedItem
-          && requestedItem !== "invalid"
-          && selectionKey(requestedItem) === sampleFocusTarget.itemKey,
-        )}
-        onSelectedEvidenceFocused={handleSelectedEvidenceFocused}
-        onSelectItem={selectItem}
-        onSelectSample={(selection) => selectItem(selection, true)}
-        onOpenFollowUp={(followUpId) => {
-          onNavigateSearch(
-            buildEngagementsSearch({
-              ...register,
-              engagementId: recordEngagementId,
-              section: "feedback",
-              followUpId,
-            }),
-            { settled: true },
-          );
-        }}
-        onCloseFollowUp={() => {
-          onNavigateSearch(
-            buildEngagementsSearch({
-              ...register,
-              engagementId: recordEngagementId,
-              section: "feedback",
-            }),
-            { replace: true, settled: true },
-          );
-        }}
-        onRevoked={reloadEngagements}
-        onEngagementMissing={() => removeStaleEngagement(recordEngagementId)}
-        onAuthFailure={handleAuthFailure}
-        headingRef={detailHeadingRef}
-      />
+      <>
+        <EngagementDetailSheet
+          key={`${access.workspaceId}:${access.memberId}:${access.role}:${recordEngagementId}`}
+          access={access}
+          register={register}
+          engagementId={recordEngagementId}
+          requestedItem={requestedItem}
+          requestedFollowUpId={requestedFollowUpId}
+          detailRefreshNonce={detailRefreshNonce}
+          focusHeadingOnLoad={focusDetailOnLoad}
+          onHeadingFocused={handleHeadingFocused}
+          focusSelectedEvidence={Boolean(
+            sampleFocusTarget
+            && sampleFocusTarget.engagementId === recordEngagementId
+            && requestedItem
+            && requestedItem !== "invalid"
+            && selectionKey(requestedItem) === sampleFocusTarget.itemKey,
+          )}
+          onSelectedEvidenceFocused={handleSelectedEvidenceFocused}
+          onSelectItem={selectItem}
+          onSelectSample={(selection) => selectItem(selection, true)}
+          onOpenFollowUp={(followUpId) => {
+            onNavigateSearch(
+              buildEngagementsSearch({
+                ...register,
+                engagementId: recordEngagementId,
+                section: "feedback",
+                followUpId,
+              }),
+              { settled: true },
+            );
+          }}
+          onCloseFollowUp={() => {
+            onNavigateSearch(
+              buildEngagementsSearch({
+                ...register,
+                engagementId: recordEngagementId,
+                section: "feedback",
+              }),
+              { replace: true, settled: true },
+            );
+          }}
+          onRevoked={reloadEngagements}
+          onStartNext={(engagement) => {
+            createTriggerRef.current = captureExpandedMenuTrigger();
+            setStartFrom({ id: engagement.id, title: engagement.title });
+            setCreating(true);
+          }}
+          onEngagementMissing={() => removeStaleEngagement(recordEngagementId)}
+          onAuthFailure={handleAuthFailure}
+          headingRef={detailHeadingRef}
+        />
+        {createDrawer}
+      </>
     );
   }
 
@@ -321,26 +358,6 @@ export default function AuditEngagements({
           : auditT("anOperatorOfThisWorkspaceInvitesYouToAn")
       }
       headingLevel={2}
-    />
-  );
-
-  const createDrawer = access.role === "operator" && (
-    <CreateEngagementDrawer
-      isOpen={creating}
-      access={access}
-      onCreated={(created) => {
-        setCreating(false);
-        prependEngagement(created);
-        toast.done(auditT("engagementCreated"));
-        onNavigateSearch(buildEngagementsSearch({ engagementId: created.id }));
-        reloadEngagements();
-        setDetailRefreshNonce((value) => value + 1);
-      }}
-      onCancel={() => {
-        setCreating(false);
-        window.requestAnimationFrame(() => document.getElementById(CREATE_ENGAGEMENT_BUTTON_ID)?.focus());
-      }}
-      onAuthFailure={handleAuthFailure}
     />
   );
 
@@ -525,13 +542,12 @@ export default function AuditEngagements({
   }
 
   const filteredEmptyState = (
-    <EmptyState
-      isCompact
+    <OcEmptyState variant="no-results"
       headingLevel={2}
-      title={auditT("noMatchingEngagements")}
-      description={auditT("noAuditEngagementsMatchYourCurrentSearchOrStatus")}
-      actions={<Button label={auditT("clearFilters")} variant="secondary" onClick={clearFilters} />}
-    />
+      hint={auditT("noAuditEngagementsMatchYourCurrentSearchOrStatus")}
+      action={<Button label={auditT("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+      {auditT("noMatchingEngagements")}
+    </OcEmptyState>
   );
 
   const closedEmptyState = (

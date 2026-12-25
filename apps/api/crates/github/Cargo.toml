@@ -23,6 +23,7 @@ utoipa.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
 open-compliance-github-client.workspace = true
+reqwest.workspace = true
 
 [dev-dependencies]
 open-compliance-core = { workspace = true, features = ["test-support"] }

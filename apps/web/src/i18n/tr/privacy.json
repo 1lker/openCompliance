@@ -1494,6 +1494,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Özet en fazla {{value}} karakter olabilir.",
     "referenceLimit": "Takma referans en fazla {{value}} karakter olabilir.",
+    "referenceCharacters": "Takma referansta yalnızca İngilizce harfler (A-Z), rakamlar, kısa çizgi ve alt çizgi kullanın.",
     "methodLimit": "Doğrulama yöntemi en fazla {{value}} karakter olabilir.",
     "nameLimit": "Ad ve soyad en fazla {{value}} karakter olabilir.",
     "emailLimit": "İletişim e-postası en fazla {{value}} karakter olabilir.",
@@ -2191,6 +2192,19 @@
           "description": "İndirilen bir dosyadan veya ekten yüklenen kötü amaçlı yazılım, verileri izler veya çalar."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{total}} önlemden {{value}} tanesi yanıtlanmadı.",
+      "safeguardsOpen_other": "{{total}} önlemden {{value}} tanesi yanıtlanmadı.",
+      "safeguardsDone": "Tüm önlemler yanıtlandı.",
+      "gaps_one": "{{value}} önlem kısmen uygulandı ya da uygulanmadı.",
+      "gaps_other": "{{value}} önlem kısmen uygulandı ya da uygulanmadı.",
+      "threatsOpen_one": "{{total}} tehditten {{value}} tanesi derecelendirilmedi.",
+      "threatsOpen_other": "{{total}} tehditten {{value}} tanesi derecelendirilmedi.",
+      "threatsDone": "Tüm tehditler derecelendirildi.",
+      "highRisks_one": "{{value}} tehdit yüksek risk olarak derecelendirildi.",
+      "highRisks_other": "{{value}} tehdit yüksek risk olarak derecelendirildi.",
+      "noHighRisks": "Derecelendirilen tehditler arasında yüksek risk yok."
     }
   },
   "questionnaires": {
@@ -2525,6 +2539,16 @@
     "fillFailed": "Müşterinin dosyası doldurulamadı. Yanıtları CSV olarak dışa aktarın.",
     "originalFile": "Müşterinin dosyası",
     "messageFile": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz.",
-    "messageBoth": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz. Dosyanızda yeri olmayanlar dahil tüm yanıtların tam metni ekteki CSV dosyasındadır."
+    "messageBoth": "Yanıtlarımızı dosyanızın ekteki kopyasında bulabilirsiniz. Dosyanızda yeri olmayanlar dahil tüm yanıtların tam metni ekteki CSV dosyasındadır.",
+    "opening": {
+      "late": "Yanıtların son tarihi {{date}} idi.",
+      "toReview_one": "{{value}} yanıt inceleme bekliyor.",
+      "toReview_other": "{{value}} yanıt inceleme bekliyor.",
+      "unanswered_one": "{{value}} soru yanıtsız.",
+      "unanswered_other": "{{value}} soru yanıtsız.",
+      "allApproved": "Tüm yanıtlar onaylandı.",
+      "notComplete": "Anket henüz tamamlandı olarak işaretlenmedi.",
+      "completedOn": "Anket {{date}} tarihinde tamamlandı."
+    }
   }
 }

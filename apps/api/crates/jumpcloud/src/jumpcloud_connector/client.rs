@@ -289,6 +289,8 @@ struct RawDirectoryInsightsPremium {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawAdministratorsPage {
+    #[serde(default)]
+    total_count: Option<usize>,
     results: Vec<RawAdministrator>,
 }
 
@@ -312,7 +314,10 @@ struct RawAdministrator {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawSystemUsersPage {
+    #[serde(default)]
+    total_count: Option<usize>,
     results: Vec<RawSystemUser>,
 }
 
@@ -848,6 +853,7 @@ impl JumpCloud {
         }
         let mut items = Vec::new();
         let mut seen = BTreeSet::new();
+        let mut expected_total: Option<usize> = None;
         let mut skip: usize = 0;
         loop {
             if Instant::now() >= deadline {
@@ -895,6 +901,9 @@ impl JumpCloud {
                         };
                     }
                 };
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(page.total_count);
             let count = page.results.len();
             let mut added = 0_usize;
             for raw in page.results {
@@ -933,6 +942,12 @@ impl JumpCloud {
                 }
             }
             if count < MAX_PAGE_LIMIT {
+                if expected_total.is_some_and(|total| seen.len() < total) {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
                 return Listing { items, error: None };
             }
             if added == 0 {
@@ -962,6 +977,7 @@ impl JumpCloud {
     ) -> Listing<SystemUser> {
         let mut items = Vec::new();
         let mut seen = BTreeSet::new();
+        let mut expected_total: Option<usize> = None;
         let mut skip: usize = 0;
         loop {
             if Instant::now() >= deadline {
@@ -1008,6 +1024,9 @@ impl JumpCloud {
                     };
                 }
             };
+            // The largest total stands: a record deleted between pages lowers the next one and
+            // moves a record not read yet onto a page already read.
+            expected_total = expected_total.max(page.total_count);
             let count = page.results.len();
             let mut added = 0_usize;
             for raw in page.results {
@@ -1055,6 +1074,12 @@ impl JumpCloud {
                 }
             }
             if count < MAX_PAGE_LIMIT {
+                if expected_total.is_some_and(|total| seen.len() < total) {
+                    return Listing {
+                        items,
+                        error: Some(SourceError::PaginationGap),
+                    };
+                }
                 return Listing { items, error: None };
             }
             if added == 0 {

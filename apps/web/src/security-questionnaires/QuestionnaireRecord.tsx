@@ -36,6 +36,7 @@ import { opensWith } from "./choice";
 import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
+import { QuestionnaireOutcome } from "./QuestionnaireOutcome";
 import { replyDraft } from "./reply";
 import { questionnairesHref } from "./route";
 import {
@@ -193,7 +194,7 @@ export default function QuestionnaireRecord({
       <Page type="record" hideHeader>
         <ContentStack>
           <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs(t("questionnaires.questionnaire"))} />
-          <PageSkeleton kind="record" label={t("questionnaires.loading")} />
+          <PageSkeleton kind="record" label={t("questionnaires.loading")} hasOutcome />
         </ContentStack>
       </Page>
     );
@@ -534,6 +535,7 @@ export default function QuestionnaireRecord({
       )}
     >
       <ContentStack>
+        <QuestionnaireOutcome questionnaire={questionnaire} toReview={counts.to_review} unanswered={counts.unanswered} />
         <ViewTabs
           label={t("questionnaires.questions")}
           tabs={[

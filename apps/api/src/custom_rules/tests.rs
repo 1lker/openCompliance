@@ -1247,6 +1247,7 @@ async fn connector_check(pool: &PgPool, workspace: &str, merged_at: &str) -> Str
         },
         NonZeroU64::new(1).unwrap(),
         Capture {
+            server: None,
             repository_id: NonZeroU64::new(800),
             snapshot: serde_json::from_value(json!({
                 "authorId": 1, "mergedAt": merged_at,

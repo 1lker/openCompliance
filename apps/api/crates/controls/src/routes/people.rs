@@ -136,6 +136,17 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), offboarding::detail),
         )
         .route(
+            "/program/offboarding/{id}/vendors",
+            route_guard::get(Members(MANAGE_PROGRAM), offboarding::vendors::offered)
+                .post(Members(MANAGE_PROGRAM), offboarding::vendors::add)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/program/offboarding/{id}/vendors/{vendor_id}/remove",
+            route_guard::post(Members(MANAGE_PROGRAM), offboarding::vendors::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/program/offboarding/{id}/confirmations",
             route_guard::post(Members(MANAGE_PROGRAM), offboarding::confirm)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),

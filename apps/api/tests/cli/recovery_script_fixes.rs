@@ -590,6 +590,7 @@ fn looks_like_secret_var(name: &str) -> bool {
         || name.contains("TLS_CERT")
         || name.ends_with("_PAT_FILE")
         || name.ends_with("_ADMIN_KEY_FILE")
+        || name.ends_with("_PLATFORM_KEY_FILE")
         || name.ends_with("_CA_FILE")
         || name.contains("ACCESS_KEY")
         || name.ends_with("_USERNAME_FILE")

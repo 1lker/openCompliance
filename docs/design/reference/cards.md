@@ -13,8 +13,8 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 
 ### Who draws a frame
 
-- Astryx `Card` / `ClickableCard` are imported only in `ui/layout/Grids.tsx`, `CatalogueCard.tsx` and
-  `RingStatCard.tsx`. Screens never import `Card` (layout lint) and never build a bordered box.
+- Astryx `Card` / `ClickableCard` are imported only in `ui/layout/Grids.tsx` and
+  `CatalogueCard.tsx`. Screens never import `Card` (layout lint) and never build a bordered box.
 - Record and connection pages: `Page` and `src/ui` CSS draw each titled top-level `Region` as a section on
   the page (18 px title, no band, frame or hairline) and the Properties panel as one soft surface (product owner, 22 Dec 2026). Use the result layout below when a finding has its own actions.
 - Register, overview, settings and form pages: regions are flat on the page, 32 px apart, no divider, no frame.
@@ -49,7 +49,7 @@ Follow [DESIGN §4.1](pages.md#result-cards-and-actions). Use `OutcomePanel` on 
   non-zero count. Never pass `<Text type|weight>` as label or value.
 - A percentage is never alone: `value="77%"` with `unit="24 of 31 met"` and the bar.
 - Empty register list: `Nothing recorded`; a tile whose answer is zero shows `0`. On a new screen prefer a fact to a tile for a count of artefacts (snapshots, versions). Never change the GDPR or ISO 27001 overview tiles' content without showing the product owner first.
-- `WideTile` for one fact across a row; `RingStatCard` is legacy (lint refuses it in screens).
+- `WideTile` for one fact across a row.
 - One share and the parts it is made of (ISO 27001 with Clauses 4–10 and Annex A): the share as the page's opening panel (`FrameworkOutcome`), each part a `StatTile` under it. On a phone an odd last stat tile takes the whole row.
 - Counts of one whole inside a record card (an engagement's review summary): `StackedBar` with `StatLegend`
   (`HomeCards.tsx`), every count kept, zero included; never a table of labels and numbers.

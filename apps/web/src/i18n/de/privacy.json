@@ -1494,6 +1494,7 @@
     "scopeOption": "{{name}} · {{kind}}",
     "summaryLimit": "Verwenden Sie für die Zusammenfassung höchstens {{value}} Zeichen.",
     "referenceLimit": "Verwenden Sie für die pseudonyme Referenz höchstens {{value}} Zeichen.",
+    "referenceCharacters": "Verwenden Sie für die pseudonyme Referenz nur die Buchstaben A bis Z, Ziffern, Bindestriche und Unterstriche.",
     "methodLimit": "Verwenden Sie für die Verifizierungsmethode höchstens {{value}} Zeichen.",
     "nameLimit": "Verwenden Sie für den vollständigen Namen höchstens {{value}} Zeichen.",
     "emailLimit": "Verwenden Sie für die Kontakt-E-Mail-Adresse höchstens {{value}} Zeichen.",
@@ -2191,6 +2192,19 @@
           "description": "Über einen Download oder Anhang installierte Schadsoftware späht Daten aus oder stiehlt sie."
         }
       }
+    },
+    "opening": {
+      "safeguardsOpen_one": "{{value}} von {{total}} Schutzmaßnahmen ist unbeantwortet.",
+      "safeguardsOpen_other": "{{value}} von {{total}} Schutzmaßnahmen sind unbeantwortet.",
+      "safeguardsDone": "Alle Schutzmaßnahmen sind beantwortet.",
+      "gaps_one": "{{value}} Schutzmaßnahme ist nur teilweise oder nicht umgesetzt.",
+      "gaps_other": "{{value}} Schutzmaßnahmen sind nur teilweise oder nicht umgesetzt.",
+      "threatsOpen_one": "{{value}} von {{total}} Bedrohungen ist nicht bewertet.",
+      "threatsOpen_other": "{{value}} von {{total}} Bedrohungen sind nicht bewertet.",
+      "threatsDone": "Alle Bedrohungen sind bewertet.",
+      "highRisks_one": "{{value}} Bedrohung ist als hohes Risiko bewertet.",
+      "highRisks_other": "{{value}} Bedrohungen sind als hohe Risiken bewertet.",
+      "noHighRisks": "Keine bewertete Bedrohung ist ein hohes Risiko."
     }
   },
   "questionnaires": {
@@ -2525,6 +2539,16 @@
     "fillFailed": "Die Kundendatei konnte nicht ausgefüllt werden. Exportieren Sie die Antworten stattdessen als CSV.",
     "originalFile": "Kundendatei",
     "messageFile": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei.",
-    "messageBoth": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei. Die CSV-Datei enthält alle Antworten vollständig, auch die, für die Ihre Datei keinen Platz hat."
+    "messageBoth": "Unsere Antworten finden Sie in der angehängten Kopie Ihrer Datei. Die CSV-Datei enthält alle Antworten vollständig, auch die, für die Ihre Datei keinen Platz hat.",
+    "opening": {
+      "late": "Die Antworten waren am {{date}} fällig.",
+      "toReview_one": "{{value}} Antwort muss noch überprüft werden.",
+      "toReview_other": "{{value}} Antworten müssen noch überprüft werden.",
+      "unanswered_one": "{{value}} Frage ist unbeantwortet.",
+      "unanswered_other": "{{value}} Fragen sind unbeantwortet.",
+      "allApproved": "Alle Antworten sind genehmigt.",
+      "notComplete": "Der Fragebogen ist noch nicht abgeschlossen.",
+      "completedOn": "Der Fragebogen wurde am {{date}} abgeschlossen."
+    }
   }
 }

@@ -1633,6 +1633,10 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
         let path = format!("/api/public/trust-center/{}", fx.workspace);
         let (_, page) = call_json(&fx.app, Method::GET, &path, None, None).await;
         assert_eq!(page["frameworks"][0]["name"], "Proven framework", "{page}");
+        assert_eq!(
+            page["updatedAt"], updated["document"]["updatedAt"],
+            "{page}"
+        );
         assert_eq!(page["frameworks"][0]["status"], status, "{page}");
         assert_eq!(page["frameworks"][0]["certificate"].is_null(), expired);
         told.push(kind.to_owned());

@@ -369,7 +369,7 @@
   "needsAttention": "À surveiller",
   "inProgress": "En cours",
   "reviewerNoLongerHasAccessToThisEngagement": "{{reviewer}} n’a plus accès à cette mission.",
-  "selectedEvidenceSelectedEvidenceCount": "Preuves sélectionnées ({{selectedEvidenceCount}})",
+  "selectedEvidenceHeading": "Preuves sélectionnées",
   "noEvidenceItemsSelected": "Aucun élément de preuve sélectionné",
   "noEvidenceSelectedYet": "Aucune preuve sélectionnée",
   "policiesRisksAndScopeRecordsForThisEngagementLive": "Les politiques, risques et fiches de périmètre de cette mission figurent sous Politiques et périmètre.",
@@ -965,12 +965,12 @@
   "reviewed": "Examen le",
   "reviewerValue": "Examinateur : {{value}}",
   "revisionNonconformityRevision": "Révision {{nonconformityRevision}}",
-  "internalAuditsManagementReviewsAndCorrectiveActionsTotal": "Audits internes, revues de direction et actions correctives ({{total}})",
-  "internalAuditsValue": "Audits internes ({{value}})",
+  "governanceRecordsHeading": "Audits internes, revues de direction et actions correctives",
+  "internalAuditsHeading": "Audits internes",
   "selectedInternalAudits": "Audits internes sélectionnés",
-  "managementReviewsValue": "Revues de direction ({{value}})",
+  "managementReviewsHeading": "Revues de direction",
   "selectedManagementReviews": "Revues de direction sélectionnées",
-  "correctiveActionsValue": "Actions correctives ({{value}})",
+  "correctiveActionsHeading": "Actions correctives",
   "selectedCorrectiveActions": "Actions correctives choisies",
   "theSelectedCustodyRecordDoesNotMatchThisFeedback": "La fiche de conservation sélectionnée ne correspond pas à ce commentaire.",
   "thisPinnedManualEvidenceIsUnavailable": "Cette preuve manuelle est indisponible.",
@@ -1007,7 +1007,7 @@
   "prowler": "Prowler",
   "ownerSignOff": "Signature du responsable",
   "noAcceptanceRecorded": "Aucune acceptation enregistrée",
-  "residualRiskAcceptance": "Acceptation du risque résiduel",
+  "residualRiskAcceptance": "Validation du risque résiduel par le responsable",
   "riskOwner": "Responsable du risque",
   "decisionApproved": "Décision : Approuvée",
   "decisionRejected": "Décision : Rejetée",
@@ -1146,6 +1146,8 @@
   "chooseADisposition": "Choisissez une décision.",
   "addARationaleBeforeRecordingADisposition": "Ajoutez une justification avant d’enregistrer une décision.",
   "followUpRequested": "Suivi demandé",
+  "followUpRequestedNext": "Vous envoyez ensuite votre question à l’équipe sous forme de suivi.",
+  "dispositionRecordedTeamNotTold": "Votre décision est enregistrée. L’équipe est prévenue lorsque vous ouvrez cette demande de suivi.",
   "exceptionNoted": "Exception relevée",
   "dispositionRationale": "Motif de la décision",
   "upToLimitCharacters": "Jusqu’à {{limit}} caractères.",
@@ -1500,7 +1502,11 @@
     "followUp_many": "{{value}} demandes de suivi",
     "redactedCopy_many": "{{value}} copies expurgées",
     "redactedCopy_one": "{{value}} copie expurgée",
-    "redactedCopy_other": "{{value}} copies expurgées"
+    "redactedCopy_other": "{{value}} copies expurgées",
+    "scopeEntry_one": "{{value}} élément du périmètre",
+    "scopeEntry_other": "{{value}} éléments du périmètre",
+    "vendor_one": "{{value}} fournisseur",
+    "vendor_other": "{{value}} fournisseurs"
   },
   "selectionCount": "Sélection : {{chosen}} sur {{total}}",
   "applicabilityCounts": "Applicables : {{applicable}} · Exclues : {{excluded}}",
@@ -1548,48 +1554,6 @@
   "noLikelihood": "Vraisemblance non évaluée",
   "filterCount": "{{label}} {{value}}",
   "states": {
-    "record": {
-      "approved": "Approuvé",
-      "superseded": "Remplacé"
-    },
-    "policy_acknowledgement": {
-      "pending": "En attente",
-      "acknowledged": "Lecture confirmée",
-      "excluded": "Exclu",
-      "not_required": "Non requis"
-    },
-    "follow_up": {
-      "open": "Ouverte",
-      "responded": "Réponse envoyée",
-      "resolved": "Résolue",
-      "superseded": "Remplacée"
-    },
-    "risk_acceptance": {
-      "pending": "En attente d’approbation",
-      "approved": "Acceptée",
-      "review_due": "Examen attendu",
-      "rejected": "Non acceptée",
-      "withdrawn": "Retirée",
-      "lapsed": "Délai de décision dépassé",
-      "superseded": "Révision antérieure"
-    },
-    "treatment_item": {
-      "open": "Ouvert",
-      "in_progress": "En cours",
-      "completed": "Terminé"
-    },
-    "retention": {
-      "withdrawn": "Retiré",
-      "tombstoned": "Marqué comme supprimé",
-      "redacted": "Copie expurgée"
-    },
-    "finding": {
-      "awaiting_report": "En attente du rapport initial",
-      "finding_confirmed": "Constat confirmé",
-      "still_open": "Toujours ouvert",
-      "inconclusive": "Non concluant",
-      "resolved": "Résolu"
-    },
     "request": {
       "open": "Ouverte",
       "in_review": "Réponse prête à envoyer",
@@ -1614,9 +1578,6 @@
     "sample": {
       "held": "Preuve conservée",
       "outstanding": "Preuve attendue"
-    },
-    "prowler_verdict": {
-      "excepted": "Sous dérogation"
     }
   },
   "notSpecified": "aucun",
@@ -1819,5 +1780,33 @@
     "left": "Pas de liste d’intégration : départ avant sa création",
     "not_workforce": "Pas de liste d’intégration : ne fait pas partie de l’effectif",
     "found_late": "Pas de liste d’intégration : ajout plus de 90 jours après l’arrivée"
-  }
+  },
+  "startFromAnEarlierAudit": "Partir d'un audit antérieur",
+  "fillsInItsScopeTeamAndRequests": "Reprend le périmètre, l'équipe et les demandes de cet audit, que vous pouvez modifier ici.",
+  "noEarlierAuditMatches": "Aucun audit ne correspond à cette recherche",
+  "searchByTitleToSeeMoreAudits": "Recherchez par titre pour voir d'autres audits.",
+  "earlierAuditsCouldNotBeLoaded": "Les audits n'ont pas pu être chargés",
+  "readingTheEarlierAudit": "Lecture de l'audit antérieur",
+  "theEarlierAuditCouldNotBeRead": "L'audit antérieur n'a pas pu être lu, rien n'a donc été repris",
+  "takenOver": "Repris",
+  "evidenceAnswersAndApprovalsStayBehind": "Les preuves, réponses, approbations et signatures restent dans l'audit antérieur.",
+  "notTakenOver": "Non repris",
+  "nameWasTakenOffTheEarlierAuditTeam": "{{name}} a été retiré de l'équipe de l'audit antérieur.",
+  "nameIsNoLongerAReviewer": "{{name}} n'est plus examinateur dans cet espace de travail.",
+  "nameCanNoLongerAnswerRequests": "{{name}} ne peut plus répondre aux demandes, les siennes commencent donc sans responsable.",
+  "titleEndedWithTheEarlierPeriod": "{{title}} a pris fin avant la fin de la période de l'audit antérieur.",
+  "otherReviewers": "Autres examinateurs",
+  "ownerName": "Responsable : {{name}}",
+  "chosenOfTotalAskedAgain": "{{chosen}} demandes sur {{total}} sont posées à nouveau, ouvertes et sans les réponses antérieures.",
+  "chooseRequests": "Choisir les demandes",
+  "hideRequests": "Masquer les demandes",
+  "startNextAudit": "Démarrer le prochain audit à partir de celui-ci",
+  "noEarlierAudits": "Il n'y a pas d'audit antérieur",
+  "keptAsYouEnteredFields": "Conservé tel que vous l’avez saisi : {{fields}}.",
+  "theAuditTeamSeesTheseOnceYouRelease": "Une fois l’audit publié, l’équipe d’audit verra ces demandes et leurs responsables les recevront dans « Mon travail ». Vous pouvez déjà les attribuer et préparer les réponses.",
+  "keptControls": "Mesures",
+  "chooseWhoLeadsTheAuditTeam": "Choisissez qui dirige l’équipe d’audit.",
+  "theEarlierLeadIsNotTakenOver": "L’examinateur principal précédent n’est pas repris. Choisissez qui dirige l’équipe d’audit.",
+  "theNewAuditTeamReadsTheirTextsAsTheyStand": "La nouvelle équipe d’audit lit les textes tels quels. Écartez ce qu’elle ne doit pas voir.",
+  "aReviewerRecordOrEarlierRequestIsUnavailable": "Un examinateur, un enregistrement sélectionné ou une demande de l’audit antérieur n’est plus disponible. Choisissez à nouveau l’audit antérieur."
 }
