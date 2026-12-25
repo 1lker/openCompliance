@@ -365,6 +365,7 @@
   "kandji-filevault-enabled": "FileVault-Festplattenverschlüsselung auf verwalteten Macs aktiviert",
   "fleet-disk-encryption-enabled": "Festplattenverschlüsselung auf Computern in Fleet aktiviert",
   "personio-roster-complete": "Personio-Personalliste ist vollständig",
+  "hibob-roster-complete": "HiBob-Personalliste ist vollständig",
   "auth0-mfa-required": "Auth0-Mandant verlangt immer mehrstufige Authentifizierung",
   "tailscale-device-key-expiry-enabled": "Tailscale-Benutzergeräte behalten den Schlüsselablauf aktiviert",
   "sentinelone-agent-protection-enabled": "SentinelOne-Agenten schützen und sind nicht deaktiviert",

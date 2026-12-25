@@ -103,7 +103,6 @@ export const hetznerScreen: ConnectorScreenDefinition<Connection> = {
     get connectedDescription() { return translate("connections.hetznerSetup"); },
     get refusedAdvice() { return translate("connections.hetznerRefused"); },
   },
-  get consequence() { return translate("connections.hetznerRequired"); },
   runResult: (run: Run | null, ruleId) => {
     const result = run?.results.find(({ assessment }) => assessment.ruleId === ruleId);
     if (!result) return null;

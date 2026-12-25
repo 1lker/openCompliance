@@ -264,11 +264,11 @@ fn without_name(text: &str) -> &str {
 /// headline stays short enough for a subject line.
 fn consequence(kind: NotificationEventKind) -> Option<&'static str> {
     match kind {
-        NotificationEventKind::TrustCenterProofExpiring => {
-            Some("After that day your Trust Center shows only the framework's name")
-        }
+        NotificationEventKind::TrustCenterProofExpiring => Some(
+            "After that day your Trust Center shows this framework by name only, without a status",
+        ),
         NotificationEventKind::TrustCenterProofExpired => {
-            Some("Your Trust Center now shows only the framework's name")
+            Some("Your Trust Center now shows this framework by name only, without a status")
         }
         NotificationEventKind::BackupOverdue => {
             Some("On the server, \"docker compose logs backup\" says why")
@@ -1669,7 +1669,15 @@ mod tests {
                 .into_iter()
                 .filter(|kind| *kind != NotificationEventKind::VendorSignalChanged)
                 .map(|kind| headline(kind.as_str()))
-                .chain(["check_undecided", "revoked", "engagement_invited"].map(headline))
+                .chain(
+                    [
+                        "check_undecided",
+                        "revoked",
+                        "engagement_invited",
+                        "returned_unassigned",
+                    ]
+                    .map(headline),
+                )
                 .chain(
                     [
                         "failed",

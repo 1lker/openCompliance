@@ -191,7 +191,6 @@ export default function ControlEvidence({
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint={t("linkARetainedCheckSnapshotToPinIts")}
         >
           {t("noLinkedChecks")}
         </EmptyState>
