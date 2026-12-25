@@ -11,9 +11,11 @@ test-support = []
 
 [dependencies]
 axum.workspace = true
+base64.workspace = true
 chrono.workspace = true
 csv.workspace = true
 flate2.workspace = true
+image.workspace = true
 open-compliance-core.workspace = true
 quick-xml.workspace = true
 serde.workspace = true
@@ -24,4 +26,5 @@ tar.workspace = true
 tracing.workspace = true
 url.workspace = true
 utoipa.workspace = true
+yaml-rust2.workspace = true
 zip.workspace = true
