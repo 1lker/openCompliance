@@ -11,7 +11,7 @@
     "closureNote": "Abschlussvermerk",
     "remediation": "Behebung",
     "readOnly": "Schreibgeschützt",
-    "managedByOperators": "Wird von den Operatoren des Arbeitsbereichs verwaltet.",
+    "managedByOperators": "Wird vom Team des Unternehmens verwaltet.",
     "loadingWorkflow": "Ablauf der Behebung wird geladen",
     "unavailable": "Die Behebung für GitHub ist in diesem Arbeitsbereich nicht verfügbar.",
     "lookupTimeout": "Zeitüberschreitung beim Abrufen der Behebung.",

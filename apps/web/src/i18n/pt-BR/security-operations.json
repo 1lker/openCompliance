@@ -11,7 +11,7 @@
     "closureNote": "Observação de encerramento",
     "remediation": "Correção",
     "readOnly": "Somente leitura",
-    "managedByOperators": "Gerenciada pelos operadores do espaço de trabalho.",
+    "managedByOperators": "Gerenciada pela equipe da empresa.",
     "loadingWorkflow": "Carregando fluxo de correção",
     "unavailable": "A correção do GitHub não está disponível neste espaço de trabalho.",
     "lookupTimeout": "A consulta à correção excedeu o tempo limite.",

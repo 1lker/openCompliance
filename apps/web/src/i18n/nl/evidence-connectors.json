@@ -1302,7 +1302,7 @@
     "sendBack": "Terugsturen",
     "remediation": "Herstel",
     "readOnly": "Alleen-lezen",
-    "managedByWorkspaceOperators": "Beheerd door de operators van de werkruimte.",
+    "managedByWorkspaceOperators": "Beheerd door het team van het bedrijf.",
     "couldNotLoadTheRemediationTask": "Kan de hersteltaak niet laden.",
     "loadingRemediation": "Herstel laden",
     "noOneOwnsTheFixYetAssign": "De oplossing heeft nog geen eigenaar. Wijs een eigenaar toe en stel een uiterste datum in.",

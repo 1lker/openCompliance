@@ -11,7 +11,7 @@
     "closureNote": "Note de clôture",
     "remediation": "Remédiation",
     "readOnly": "Lecture seule",
-    "managedByOperators": "Géré par les opérateurs de l’espace de travail.",
+    "managedByOperators": "Gérée par l’équipe de l’entreprise.",
     "loadingWorkflow": "Chargement du processus de remédiation",
     "unavailable": "La remédiation GitHub est indisponible dans cet espace de travail.",
     "lookupTimeout": "Délai de recherche de la remédiation dépassé.",

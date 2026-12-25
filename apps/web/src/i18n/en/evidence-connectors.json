@@ -1302,7 +1302,7 @@
     "sendBack": "Send back",
     "remediation": "Remediation",
     "readOnly": "Read-only",
-    "managedByWorkspaceOperators": "Managed by workspace operators.",
+    "managedByWorkspaceOperators": "Managed by the company's team.",
     "couldNotLoadTheRemediationTask": "Could not load the remediation task.",
     "loadingRemediation": "Loading remediation",
     "noOneOwnsTheFixYetAssign": "No one owns the fix yet. Assign an owner and a due date.",
