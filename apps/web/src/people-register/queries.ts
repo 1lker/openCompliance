@@ -15,7 +15,7 @@ import {
 import { listSystemAccounts, type SystemAccountsQuery } from "./accountsTransport";
 import { listDevices, listMyDevices, type DevicesQuery } from "./devicesTransport";
 import { listSourceAccounts, readPeopleSource, type SourceAccountsQuery } from "./sourceTransport";
-import { listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
+import { listLeaverVendors, listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
 import { listNewHires, readNewHire, type NewHirePage, type NewHireQuery, type NewHireRecord, type NewHireSteps } from "./newHiresTransport";
 import { STALE_TIME } from "../shared/queryTiming";
 
@@ -32,6 +32,7 @@ export const peopleKeys = {
   mine: (access: WorkspaceAccess) => ["my-trainings", ...sessionScopeKey(access)] as const,
   leavers: (access: WorkspaceAccess) => [...peopleKeys.all(access), "leavers"] as const,
   leaversPage: (access: WorkspaceAccess, query: OffboardingQuery) => [...peopleKeys.leavers(access), query] as const,
+  leaverVendors: (access: WorkspaceAccess, id: string) => [...peopleKeys.all(access), "leaver-vendors", id] as const,
   newHires: (access: WorkspaceAccess) => [...peopleKeys.all(access), "new-hires"] as const,
   newHiresPage: (access: WorkspaceAccess, query: NewHireQuery) => [...peopleKeys.newHires(access), query] as const,
   newHire: (access: WorkspaceAccess, id: string) => [...peopleKeys.all(access), "new-hire", id] as const,
@@ -87,6 +88,14 @@ export function leaversPageQuery(access: WorkspaceAccess, query: OffboardingQuer
     queryKey: peopleKeys.leaversPage(access, query),
     queryFn: ({ signal }) => listOffboarding(access, query, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** The recorded vendors a leaver's list does not name yet. */
+export function leaverVendorsQuery(access: WorkspaceAccess, id: string) {
+  return queryOptions({
+    queryKey: peopleKeys.leaverVendors(access, id),
+    queryFn: ({ signal }) => listLeaverVendors(access, id, withRequestTimeout(signal)),
   });
 }
 

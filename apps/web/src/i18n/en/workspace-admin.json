@@ -1745,7 +1745,7 @@
       "risk_acceptance_decision": "Risk acceptance",
       "risk_acceptance_review": "Risk acceptance review",
       "risk_review": "Risk review",
-      "risk_owner_acceptance": "Residual risk acceptance",
+      "risk_owner_acceptance": "Risk owner sign-off",
       "management_review": "Management review",
       "internal_audit": "Internal audit",
       "corrective_action": "Corrective action",

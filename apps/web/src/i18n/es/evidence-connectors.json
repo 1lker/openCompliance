@@ -1071,8 +1071,6 @@
     "permissionsItNeeds": "Permisos necesarios",
     "adminConnect": "Un administrador lo conecta aquí. Sus claves se cifran en el servidor y no se vuelven a mostrar.",
     "setItUpOnTheServerInstead": "Configurar en el servidor",
-    "degradedRateLimitedOrPartial": "Funcionamiento limitado por exceso de solicitudes o lectura parcial",
-    "failingAccessRefusedOrUnreachable": "Fallo por acceso denegado o fuente inaccesible",
     "noRepositorySelected": "Ningún repositorio seleccionado",
     "validatedOnly": "Solo validación de {{repositories}}",
     "collectedValidatedOnly": "Recopilación de {{repository}}, solo validación de {{others}}",
@@ -1633,6 +1631,14 @@
       "GITHUB_PRIVATE_KEY_FILE": {
         "label": "Clave privada",
         "hint": "Archivo .pem que le proporcionó GitHub"
+      },
+      "GITHUB_URL": {
+        "label": "Dirección de GitHub",
+        "hint": "Déjelo vacío para github.com; su GitHub Enterprise como https://github.example.com o https://example.ghe.com"
+      },
+      "GITHUB_CA_FILE": {
+        "label": "Autoridad de certificación",
+        "hint": "Solo si la autoridad propia de su empresa firmó el certificado de su GitHub: el certificado PEM de esa autoridad"
       },
       "GITLAB_TOKEN_FILE": {
         "label": "Token de acceso",
@@ -3950,6 +3956,7 @@
       "githubLimitedRequests": "GitHub limitó las solicitudes.",
       "githubNoLongerListsItSoItCannot": "GitHub ya no lo incluye en la lista y no se puede seleccionar.",
       "githubNoLongerListsThisRepositorySoIt": "GitHub ya no incluye este repositorio en la lista y no se puede seleccionar. Vuelva a verificar los repositorios o márquelo como fuera del alcance.",
+      "repositoryNumberUsedOnAnotherGitHub": "Este repositorio tiene el mismo número que otro de un GitHub distinto sobre el que ya decidió, por lo que no se puede seleccionar.",
       "githubNoLongerListsThisRepositorySoIt2": "GitHub ya no incluye este repositorio en la lista. Hasta que vuelva a aparecer, solo puede marcarlo como fuera del alcance.",
       "githubOpensWithThePermissionsFilledInReview": "GitHub se abrirá con los permisos ya indicados. Revíselos allí y cree la aplicación.",
       "githubRateLimitedTheRequestTryAgainLater": "GitHub limitó la frecuencia de solicitudes. Inténtelo más tarde.",
@@ -6557,6 +6564,8 @@
     "refusedCredential": "{{setting}} no contiene una credencial válida",
     "refusedMissing": "{{setting}} falta o no es válido",
     "refusedValue": "{{setting}} no es válido ({{detail}})",
+    "refusedOtherGithub": "{{setting}} es otro GitHub, distinto del que se usó con este ID de instalación. Introduzca el ID de instalación que la App tiene en este GitHub",
+    "refusedSecondGithubEnterprise": "{{setting}} es un segundo GitHub Enterprise. Este espacio de trabajo ya tiene resultados de otro y solo puede usar ese y github.com",
     "slackLeaversManyRosters": "No se pudieron evaluar las cuentas de Slack de las personas que se fueron en Slack {{team}}: varias fuentes de RR. HH. tienen listas de personas ({{sources}}). Desconecta las que ya no uses y vuelve a ejecutar la prueba.",
     "refusedOneOf": "Configura exactamente uno de estos ajustes: {{first}} o {{second}}",
     "refusedEitherFile": "{{first}} o {{second}} debe indicar el archivo de credenciales"

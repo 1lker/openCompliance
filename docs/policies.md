@@ -66,9 +66,11 @@ another approver is left. In a team where nobody else can approve, they may, and
 **No independent approver**.
 
 An exception ends by itself after its last day (UTC). The policy's owner gets a notice and an item in My work up to 30 days
-before. **Renew exception** proposes a new one for the same person or subject, which is decided again. The proposer can
-withdraw a proposal that waits, and a member who manages the program can end an approved exception early. Nothing is
-deleted: every exception stays on the tab with its decision.
+before. The arrow at the end of a row shows who proposed and decided it, and what you can do next. **Renew exception**
+proposes a new one for the same person or subject with a later last day, which is decided again. An exception for somebody
+who has left cannot be renewed. The proposer can withdraw a proposal that waits, and so can an administrator who manages
+the program. A member who manages the program can end an approved exception early. Nothing is deleted: every exception
+stays on the tab with its decision.
 
 An exception to a policy changes no test or control result. To accept a failed test, record an
 [exception to that test](tests.md) instead.

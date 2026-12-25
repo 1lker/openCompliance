@@ -10,9 +10,9 @@ use serde_json::json;
 use crate::github_source::has_required_facts;
 
 use super::{
-    AppCredentials, CaptureError, GRAPHQL_PATH, GitHubTransport, InstallationToken,
-    InstalledRepository, PAGE_SIZE, Repository, SourceError, TokenScope, WindowCaptures,
-    WindowSource, decode, next_page, rate_limit_wait,
+    AppCredentials, CaptureError, GitHubTransport, InstallationToken, InstalledRepository,
+    PAGE_SIZE, Repository, SourceError, TokenScope, WindowCaptures, WindowSource, decode,
+    next_page, rate_limit_wait,
 };
 
 const MAX_WINDOW_CAPTURES: usize = 50;
@@ -604,7 +604,7 @@ impl GitHubTransport {
         let first_page = after.is_none();
         let request = self
             .client
-            .post(self.url(&[GRAPHQL_PATH]))
+            .post(self.server.graphql.clone())
             .bearer_auth(token)
             .json(&json!({
                 "query": LISTING_QUERY,

@@ -178,7 +178,7 @@ export const LIFECYCLES = {
     get not_relevant() { return plain(adminText("lifecycle.task.not_relevant")); },
   },
   treatment_item: {
-    get open() { return progress(recordText("risks.open")); },
+    get open() { return progress(commonText("lifecycle.treatment_item.open")); },
     get in_progress() { return progress(recordText("risks.inProgress")); },
     get completed() { return done(recordText("risks.completed")); },
   },
