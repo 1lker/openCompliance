@@ -2238,6 +2238,7 @@
     "oidcSubjectHint": "Nur falls bekannt. Andernfalls wird das Konto bei der ersten Anmeldung verknüpft.",
     "operatorPermissions": "Operatorberechtigungen",
     "choosePermissions": "Wählen Sie mindestens eine Option aus.",
+    "administratorAlone": "Administrator allein öffnet keine Maßnahmen, Richtlinien oder Audits.",
     "copyFailure": "Link konnte nicht kopiert werden. Markieren und kopieren Sie ihn manuell.",
     "bulk": {
       "added_one": "{{value}} Mitglied hinzugefügt",

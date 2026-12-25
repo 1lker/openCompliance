@@ -66,7 +66,9 @@ impl SourceError {
     /// transport error (when earlier pages already returned items) as a failed page.
     pub fn from_graph(error: GraphError, partial_listing: bool) -> Self {
         match error {
-            GraphError::Refused => Self::MissingPermission,
+            GraphError::Refused | GraphError::NoPrivilegedIdentityManagement => {
+                Self::MissingPermission
+            }
             GraphError::Unauthorized | GraphError::NoToken => Self::ExpiredCredential,
             GraphError::RateLimited => Self::RateLimited,
             GraphError::PaginationGap => Self::FailedPage,

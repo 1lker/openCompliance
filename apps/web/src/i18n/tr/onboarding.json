@@ -123,6 +123,7 @@
     "role": "Şu rolle katılırlar",
     "contributor": "Katkıda bulunan",
     "administrator": "Yönetici",
+    "administratorAlone": "Kontrolleri ve politikaları açmak için Üyeler’den Uyum yöneticisi izni de gerekir.",
     "emailed": "Bitirdiğinizde her kişiye oturum açma bağlantısı e-postayla gönderilir.",
     "links": "Bitirdiğinizde her kişi için iletmeniz gereken bir oturum açma bağlantısı alırsınız.",
     "localLinks": "Bitirdiğinizde her kişi için bir giriş bağlantısı alırsınız. Sunucunun başkalarının ulaşabileceği bir adresi olana kadar bağlantılar yalnızca bu bilgisayarda açılır.",

@@ -1,4 +1,8 @@
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use chrono::{DateTime, Utc};
 use futures_util::{StreamExt, stream::FuturesUnordered};
@@ -12,7 +16,7 @@ use super::{
     fanout, inbox,
     message::Message,
     notice_mail, still_open,
-    store::{self, Claimed, EMAIL, NewDelivery, SLACK, TEAMS, WEBHOOK},
+    store::{self, Claimed, EMAIL, NewDelivery, Recent, SLACK, TEAMS, WEBHOOK},
     transport::{self, AttemptOutcome, DestinationSend, Failure},
     unsubscribe,
 };
@@ -35,6 +39,11 @@ use crate::{
 
 /// Workspaces whose messages are sent at the same time.
 const WORKSPACES_AT_ONCE: usize = 4;
+/// How long the messages of one workspace may take within [`SENDING_WINDOW`] before those of the
+/// others go first.
+const SENDING_SHARE: Duration = Duration::from_secs(1);
+/// How long a message that was sent counts towards the share of its workspace.
+const SENDING_WINDOW: Duration = Duration::from_secs(60);
 
 /// Prepares digests and alerts every poll interval and delivers what is due. Always spawned at
 /// server startup so workspace-configured destinations deliver without server env vars, while
@@ -105,8 +114,48 @@ async fn deliver_all_due(
     config: &Config,
     seal: Option<&NotificationSeal>,
 ) -> Result<(), sqlx::Error> {
-    while deliver_due_with_seal(pool, config, seal, None).await? > 0 {}
+    let mut times = SendingTimes::default();
+    while deliver_page(pool, config, seal, None, None, &mut times).await? > 0 {}
     Ok(())
+}
+
+/// What was sent since the worker last had nothing to do.
+#[derive(Default)]
+struct SendingTimes {
+    /// The messages within [`SENDING_WINDOW`]: when each ended, its workspace and how long it took.
+    messages: Vec<(Instant, String, Duration)>,
+    /// When each workspace was served last.
+    served: HashMap<String, Instant>,
+}
+
+impl SendingTimes {
+    fn add(&mut self, workspace: String, took: Duration) {
+        let now = Instant::now();
+        self.messages
+            .retain(|(ended, ..)| ended.elapsed() < SENDING_WINDOW);
+        self.served.insert(workspace.clone(), now);
+        self.messages.push((now, workspace, took));
+    }
+
+    /// The workspaces within their [share](SENDING_SHARE), the one served longest ago first, then
+    /// the others, the one that used the least first.
+    fn recent(&self) -> Recent<'_> {
+        let mut used: HashMap<&str, Duration> = HashMap::new();
+        for (_, workspace, took) in &self.messages {
+            *used.entry(workspace).or_default() += *took;
+        }
+        used.retain(|_, took| *took > SENDING_SHARE);
+        let mut turns: Vec<_> = self
+            .served
+            .iter()
+            .map(|(workspace, served)| (used.get(workspace.as_str()), served, workspace.as_str()))
+            .collect();
+        turns.sort_unstable();
+        Recent {
+            over_share: turns.iter().map(|(over, ..)| over.is_some()).collect(),
+            workspaces: turns.into_iter().map(|(.., workspace)| workspace).collect(),
+        }
+    }
 }
 
 /// Policies named in one mail; a person with more gets the rest in the next one.
@@ -966,10 +1015,11 @@ async fn attempt(
 }
 
 /// Sends up to one page of the deliveries that are due, in one workspace or all, and returns
-/// how many it attempted. Several workspaces are served at once and each gets one message at a
-/// time, so a destination that does not answer holds up its own workspace only. Each delivery is
-/// leased just before its own attempt, so the webhook timestamp is the time of sending and a slow
-/// message never lets another worker take the next.
+/// how many it attempted. Several workspaces are served at once, each gets one message at a time
+/// and those whose messages took long come last, so a destination that answers late or not at all
+/// holds up its own workspace only. Each delivery is leased just before its own attempt, so the
+/// webhook timestamp is the time of sending and a slow message never lets another worker take the
+/// next.
 pub async fn deliver_due(
     pool: &PgPool,
     config: &Config,
@@ -997,6 +1047,18 @@ pub async fn deliver_due_with_hooks(
     workspace: Option<&str>,
     test_hooks: Option<&DestinationTestHooks>,
 ) -> Result<usize, sqlx::Error> {
+    let mut times = SendingTimes::default();
+    deliver_page(pool, config, seal, workspace, test_hooks, &mut times).await
+}
+
+async fn deliver_page(
+    pool: &PgPool,
+    config: &Config,
+    seal: Option<&NotificationSeal>,
+    workspace: Option<&str>,
+    test_hooks: Option<&DestinationTestHooks>,
+    times: &mut SendingTimes,
+) -> Result<usize, sqlx::Error> {
     if open_compliance_core::installation_identity::is_paused(pool).await? {
         return Ok(0);
     }
@@ -1007,7 +1069,7 @@ pub async fn deliver_due_with_hooks(
     loop {
         // After a failure nothing more is claimed, and what is under way still ends and is recorded.
         while result.is_ok() && attempted < PAGE_SIZE && busy.len() < WORKSPACES_AT_ONCE {
-            match claim_next(pool, workspace, &busy).await {
+            match claim_next(pool, workspace, &busy, &times.recent()).await {
                 Ok(Some(delivery)) => {
                     attempted += 1;
                     busy.push(delivery.workspace_id.clone());
@@ -1017,10 +1079,11 @@ pub async fn deliver_due_with_hooks(
                 Err(error) => result = Err(error),
             }
         }
-        let Some((served, sent)) = under_way.next().await else {
+        let Some((served, took, sent)) = under_way.next().await else {
             break;
         };
         busy.retain(|workspace| *workspace != served);
+        times.add(served, took);
         result = result.and(sent);
     }
     result.map(|()| attempted)
@@ -1030,20 +1093,24 @@ async fn claim_next(
     pool: &PgPool,
     workspace: Option<&str>,
     busy: &[String],
+    recent: &Recent<'_>,
 ) -> Result<Option<Claimed>, sqlx::Error> {
     let mut connection = pool.acquire().await?;
-    store::claim_next(&mut connection, workspace, busy, LEASE_SECONDS).await
+    store::claim_next(&mut connection, workspace, busy, recent, LEASE_SECONDS).await
 }
 
-/// Sends one claimed delivery and records how it ended. Returns the workspace it was for.
+/// Sends one claimed delivery and records how it ended. Returns the workspace it was for and how
+/// long the sending took.
 async fn send(
     pool: &PgPool,
     config: &Config,
     seal: Option<&NotificationSeal>,
     delivery: Claimed,
     test_hooks: Option<&DestinationTestHooks>,
-) -> (String, Result<(), sqlx::Error>) {
+) -> (String, Duration, Result<(), sqlx::Error>) {
+    let started = Instant::now();
     let outcome = attempt(pool, config, seal, &delivery, test_hooks).await;
+    let took = started.elapsed();
     let recorded = async {
         let mut connection = pool.acquire().await?;
         store::finish(
@@ -1056,5 +1123,5 @@ async fn send(
         .await
     }
     .await;
-    (delivery.workspace_id, recorded)
+    (delivery.workspace_id, took, recorded)
 }
