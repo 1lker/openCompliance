@@ -1,6 +1,6 @@
 //! What members decided that a check's result stands on: a confirmation of the people list kept by
-//! hand that it was judged by, and whether its test applies to the workspace. Everyone who may read
-//! the check reads both, with their history, also an auditor.
+//! hand that it was judged by, whether its test applies to the workspace, and the resources left
+//! out of it. Everyone who may read the check reads them, with their history, also an auditor.
 
 use axum::{
     Json,
@@ -18,6 +18,7 @@ use crate::{
     ApiError, AppError, AppState,
     access::Member,
     check_review, errors,
+    left_out_resources::{self, LeftOutResource},
     test_applicability::{self, Applicability},
     test_catalog,
 };
@@ -46,13 +47,16 @@ pub struct Basis {
     /// Null when nothing was ever decided about the check's test.
     #[schema(required = true)]
     applicability: Option<Applicability>,
+    /// The resources a member had left out of the tests when the check ran, by name. None of them
+    /// counts as passed.
+    left_out: Vec<LeftOutResource>,
 }
 
 impl Basis {
     /// The decisions as an audit handoff carries them: the people they name without whether they
     /// still belong to the workspace, which only operators see. None when nothing was decided.
     pub fn for_handoff(mut self) -> Option<Self> {
-        if self.people_list.is_none() && self.applicability.is_none() {
+        if self.people_list.is_none() && self.applicability.is_none() && self.left_out.is_empty() {
             return None;
         }
         for person in self.people() {
@@ -74,7 +78,8 @@ impl NamesPeople for Basis {
             .iter_mut()
             .flat_map(|applicability| &mut applicability.decisions)
             .flat_map(NamesPeople::people);
-        confirmations.chain(decisions).collect()
+        let left_out = self.left_out.iter_mut().flat_map(NamesPeople::people);
+        confirmations.chain(decisions).chain(left_out).collect()
     }
 }
 
@@ -127,6 +132,9 @@ pub async fn of_check(
             .map(|known| known.rule.id),
         people_list: None,
         applicability: None,
+        left_out: left_out_resources::of_checks(&mut *connection, workspace, &[id])
+            .await
+            .map_err(errors::database_unavailable)?,
     };
     if let Some((rule, checked_at)) = record {
         if people_list::used_by_check(&mut *connection, workspace, id)

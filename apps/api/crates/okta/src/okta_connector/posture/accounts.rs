@@ -147,8 +147,8 @@ const MAX_LOGIN_CHARS: usize = 256;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct User {
-    id: String,
-    status: String,
+    pub(super) id: String,
+    pub(super) status: String,
     #[serde(default)]
     created: Option<DateTime<Utc>>,
     #[serde(default)]
@@ -163,10 +163,22 @@ pub struct User {
 struct Profile {
     #[serde(default)]
     login: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
+}
+
+impl User {
+    pub(super) fn login(&self) -> Option<&str> {
+        self.profile.as_ref()?.login.as_deref()
+    }
+
+    pub(super) fn email(&self) -> Option<&str> {
+        self.profile.as_ref()?.email.as_deref()
+    }
 }
 
 /// Whether an account of one status can sign in; `None` for a status this release does not know.
-fn can_sign_in(status: &str) -> Option<bool> {
+pub(super) fn can_sign_in(status: &str) -> Option<bool> {
     match status {
         "ACTIVE" | "LOCKED_OUT" | "PASSWORD_EXPIRED" | "RECOVERY" => Some(true),
         "STAGED" | "PROVISIONED" | "ACTIVATING" | "SUSPENDED" | "DEPROVISIONED" => Some(false),
@@ -197,7 +209,7 @@ impl Okta {
     }
 }
 
-fn shown_login(login: Option<&str>, id: &str) -> String {
+pub(super) fn shown_login(login: Option<&str>, id: &str) -> String {
     login
         .map(str::trim)
         .filter(|login| !login.is_empty())
@@ -313,15 +325,11 @@ pub(super) fn inactive_result(
             ));
         }
         facts.extend(unused.iter().take(kept).map(|(since, user)| {
-            let login = user
-                .profile
-                .as_ref()
-                .and_then(|profile| profile.login.as_deref());
             let idle = days_text((run.finished_at - *since).num_days());
             let date: NaiveDate = since.date_naive();
             run.fact(
                 format!("account-{}", user.id),
-                shown_login(login, &user.id),
+                shown_login(user.login(), &user.id),
                 match user.last_login {
                     Some(last) if last < *since => format!(
                         "Last signed in on {}. Activated again on {date}, {idle} ago.",
@@ -349,13 +357,9 @@ pub(super) fn inactive_result(
             unused
                 .iter()
                 .map(|(_, user)| {
-                    let login = user
-                        .profile
-                        .as_ref()
-                        .and_then(|profile| profile.login.as_deref());
                     FailingResource::new(
                         format!("okta-user/{}", user.id),
-                        shown_login(login, &user.id),
+                        shown_login(user.login(), &user.id),
                     )
                 })
                 .collect()

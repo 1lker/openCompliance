@@ -25,6 +25,7 @@ const reasonText: Record<CoverageReason, string> = {
   get not_in_use() { return connectorText("connectors.notInUse"); },
   get too_early() { return connectorText("connectors.tooEarly"); },
   get contradictory() { return connectorText("connectors.contradictory"); },
+  get everything_left_out() { return connectorText("connectors.everythingLeftOut"); },
 };
 
 /** What a settings run recorded beside a result, in the words the person acts on. */

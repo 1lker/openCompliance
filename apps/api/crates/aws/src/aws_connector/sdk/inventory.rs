@@ -432,8 +432,13 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                         .map_err(|_| INVALID)?;
                 for cluster in page.clusters() {
                     let name = plain_name(named(cluster.cluster_identifier())?)?;
+                    // A cluster made again under the name has another namespace.
+                    let namespace = cluster
+                        .cluster_namespace_arn()
+                        .and_then(|arn| arn.rsplit_once(":namespace:"))
+                        .map_or(name.as_str(), |(_, id)| id);
                     rows.push(resource(
-                        name.clone(),
+                        namespace.to_owned(),
                         name,
                         tags(cluster.tags().iter().map(|t| (t.key(), t.value()))),
                     )?);
@@ -467,7 +472,10 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                 format!("arn:{partition}:elasticache:{region}:{account}:replicationgroup:{id}")
             }
             "OpenSearch" => format!("arn:{partition}:es:{region}:{account}:domain/{id}"),
-            "Redshift" => format!("arn:{partition}:redshift:{region}:{account}:cluster:{id}"),
+            "Redshift" => format!(
+                "arn:{partition}:redshift:{region}:{account}:cluster:{}",
+                row.name
+            ),
             _ => return Err(INVALID),
         };
         if arn.len() > 256

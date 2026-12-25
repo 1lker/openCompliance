@@ -21,10 +21,13 @@ use super::{
     Evaluation, Failure, Gap, RegionVerdict, account_findings, all_pages, by, cached_s3_buckets,
     empty_or, rds::counted, regional, storage,
 };
-use crate::aws_connector::source::{
-    CallError, EmrInstanceCollection, Page, PublicAccessBlock, RegionalService, S3Bucket,
-    S3BucketAclGrant, S3BucketAclRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
-    Source,
+use crate::aws_connector::{
+    rules,
+    source::{
+        CallError, EmrInstanceCollection, Page, PublicAccessBlock, RegionalService, S3Bucket,
+        S3BucketAclGrant, S3BucketAclRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
+        Source,
+    },
 };
 
 const ACCOUNT_BPA_CALL: &str = "S3 Control GetPublicAccessBlock";
@@ -219,7 +222,12 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
     let buckets = match cached_s3_buckets(source, s3_buckets_cache, deadline).await {
         Ok(buckets) => {
             read_any = true;
-            buckets.clone()
+            source.left_out().keep(
+                &[rules::S3_BUCKETS_NOT_PUBLIC],
+                ("S3", ""),
+                buckets.clone(),
+                |bucket| &bucket.name,
+            )
         }
         Err(error) => {
             gaps.push(Gap::call(S3_LIST_BUCKETS_CALL, *error));

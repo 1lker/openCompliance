@@ -23,8 +23,9 @@ use open_compliance_connectors::people_source::{AccountState, ReadFailure};
 use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, FailingResource, Outcome as ContractOutcome,
-        health::HealthState, portable,
+        Provider, health::HealthState, portable,
     },
+    hr_roster::{Latest, Recorded, Roster},
     test_settings::{Settings, TestParameterValue},
 };
 
@@ -266,11 +267,36 @@ async fn sound_org() -> FakeOkta {
     fake.set(DASHBOARD_RULES, Page::ok(app_rule("2FA")));
     fake.set(
         USERS,
-        Page::ok(json!([{"id": PRIYA, "status": "ACTIVE", "lastLogin": chrono::Utc::now()}]))
-            .then("/api/v1/users?after=1"),
+        Page::ok(json!([
+            {"id": PRIYA, "status": "ACTIVE", "lastLogin": chrono::Utc::now(),
+                "profile": {"login": "priya@northwind.example", "email": "priya@northwind.example"}},
+            {"id": MARCUS, "status": "SUSPENDED", "lastLogin": null,
+                "profile": {"login": "marcus.lee", "email": "Marcus@northwind.example"}},
+        ]))
+        .then("/api/v1/users?after=1"),
     );
     fake.set("/api/v1/users?after=1", Page::ok(json!([])));
     fake
+}
+
+/// A people list that was read in full, on which Marcus left long ago.
+fn marcus_left() -> Latest {
+    let person = serde_json::from_value(json!({
+        "id": "p-marcus", "status": "leaver", "sourceStatus": "TERMINATED",
+        "startDate": null, "endDate": "2020-01-31", "workEmail": "marcus@northwind.example",
+        "managerId": null, "department": null, "title": null,
+    }))
+    .unwrap();
+    Latest::One(Recorded {
+        provider: Provider::Rippling,
+        roster: Roster {
+            as_of: chrono::Utc::now(),
+            complete: true,
+            people: vec![person],
+            sources: Vec::new(),
+            conflicts: Vec::new(),
+        },
+    })
 }
 
 /// Adds a password policy for the accounts of an Active Directory, as strong as the one for Okta's.
@@ -298,6 +324,7 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
     let session = posture::policies::SESSION.id;
     let inactive = posture::accounts::INACTIVE.id;
     let super_admins = posture::accounts::SUPER_ADMINS.id;
+    let leavers = posture::leavers::LEAVERS.id;
     let cases: [(&str, Change, Expected<'_>); 34] = [
         ("sound", |_| {}, &[]),
         (
@@ -312,7 +339,11 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
         (
             "no user scope",
             |fake| fake.revoke_scope(rules::USERS_SCOPE),
-            &[(inactive, Unread, ""), (super_admins, Unread, "")],
+            &[
+                (inactive, Unread, ""),
+                (super_admins, Unread, ""),
+                (leavers, Unread, ""),
+            ],
         ),
         (
             "Everyone group not found",
@@ -326,7 +357,7 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
         (
             "last page of accounts missing",
             |fake| fake.remove("/api/v1/users?after=1"),
-            &[(inactive, Unread, "")],
+            &[(inactive, Unread, ""), (leavers, Unread, "")],
         ),
         (
             "an account nobody uses",
@@ -335,11 +366,17 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
                     USERS,
                     Page::ok(
                         json!([{"id": MARCUS, "status": "LOCKED_OUT", "lastLogin": null,
-                        "activated": "2020-01-01T00:00:00.000Z"}]),
+                        "activated": "2020-01-01T00:00:00.000Z",
+                        "profile": {"login": "marcus@northwind.example",
+                            "email": "marcus@northwind.example"}}]),
                     ),
                 );
             },
-            &[(inactive, Failed, "okta-user/00umarcus0lee0000002")],
+            // Marcus left, and a locked account can be used again.
+            &[
+                (inactive, Failed, "okta-user/00umarcus0lee0000002"),
+                (leavers, Failed, "okta-user/00umarcus0lee0000002"),
+            ],
         ),
         (
             "an account activated again since its last sign-in",
@@ -347,10 +384,12 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
                 fake.set(
                     USERS,
                     Page::ok(json!([{"id": MARCUS, "status": "ACTIVE",
-                        "lastLogin": "2020-01-01T00:00:00.000Z", "activated": chrono::Utc::now()}])),
+                        "lastLogin": "2020-01-01T00:00:00.000Z", "activated": chrono::Utc::now(),
+                        "profile": {"login": "m.lee@example.com"}}])),
                 );
             },
-            &[],
+            // An open account whose email Okta left out could be the leaver's.
+            &[(leavers, Unread, "")],
         ),
         (
             "an account status not known",
@@ -363,7 +402,7 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
                     ])),
                 );
             },
-            &[(inactive, Unread, "")],
+            &[(inactive, Unread, ""), (leavers, Unread, "")],
         ),
         (
             "common passwords allowed",
@@ -664,6 +703,11 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
         posture::accounts::SUPER_ADMIN_RANGE.key,
         TestParameterValue::Range { min: 1, max: 2 },
     );
+    settings.posture.leavers = settings.posture.leavers.with(
+        posture::leavers::LEAVERS_PARAMETERS.parameters[0].key,
+        TestParameterValue::Days { days: 0 },
+    );
+    settings.people = marcus_left();
     for (label, change, expected) in cases {
         let fake = sound_org().await;
         change(&fake);
@@ -720,6 +764,17 @@ async fn org_checks_fail_on_weak_policies_and_never_pass_on_unread_ones(key: &st
         .find(|check| check.collection().rule.id == super_admins)
         .unwrap();
     assert_eq!(unset.outcome(), Unread);
+    // Without a people list nobody who left is known, which is no pass.
+    let no_people = collected
+        .posture_checks
+        .iter()
+        .find(|check| check.collection().rule.id == leavers)
+        .unwrap();
+    assert_eq!(no_people.outcome(), Unread);
+    assert_eq!(
+        no_people.collection().coverage.reasons(),
+        [CoverageReason::NoPeopleRoster]
+    );
 
     // Okta does not report the directory's own password length. Until an operator enters it the
     // check waits for it, and a pass that rests on it says so.

@@ -326,6 +326,17 @@ async fn end_to_end_hr_roster_to_onepassword_passes_replays_covers_and_pins() {
         .unwrap()
         .to_owned();
 
+    // The test counts for the adopted control, so its page names the control and calls none lost.
+    let (status, after_adopt) = get(
+        &deployment,
+        &format!("/api/test-catalog/{}", RULE.id),
+        &operator,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{after_adopt}");
+    assert_eq!(after_adopt["intendedControls"][0]["controlId"], control_id);
+    assert_eq!(after_adopt["detachedControls"], json!([]));
+
     // Set leaver_grace_days = 7.
     let (status, saved) = put(
         &deployment,

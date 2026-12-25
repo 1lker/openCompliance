@@ -2,9 +2,10 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { readAgainAfterConnectorReload } from "../connectors/connectorSettings";
 import { setConnected } from "../connectors/transport";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
-import { ApiError } from "../shared/apiError";
+import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { azureConnectionKeys } from "./queries";
@@ -18,6 +19,10 @@ import {
   type AzureVerification,
 } from "./transport";
 import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
+
+/** How long the page waits for the server to load the connector with the added subscriptions, and how often it asks. */
+const ADDED_WAIT_MS = 30_000;
+const ADDED_ASK_MS = 1_000;
 
 export type AzureViewState =
   | { kind: "loading" }
@@ -39,6 +44,9 @@ export function useAzureConnection(access: WorkspaceAccess) {
   const [verification, setVerification] = useState<AzureVerificationState>({ kind: "idle" });
   const lifetime = useRef<AbortController | null>(null);
   const busy = useRef(false);
+  /** The connection the page keeps showing while the server loads the connector again and answers as if none were set up. */
+  const [held, setHeld] = useState<AzureConnection | null>(null);
+  const waitForAdded = useRef<AbortController | null>(null);
   const toast = useActionToast();
 
   const query = useQuery({
@@ -60,7 +68,10 @@ export function useAzureConnection(access: WorkspaceAccess) {
   useLayoutEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      setHeld(null);
+    };
   }, [access]);
 
   /** A refused scope ends the screen; 401 and 403 go through the shared query scope handler. */
@@ -86,7 +97,7 @@ export function useAzureConnection(access: WorkspaceAccess) {
     [queryClient],
   );
 
-  const data = unavailable ? undefined : query.data;
+  const data = unavailable ? undefined : held && !query.data?.configured ? held : query.data;
   const viewState: AzureViewState = unavailable
     ? { kind: "unavailable" }
     : data
@@ -181,6 +192,42 @@ export function useAzureConnection(access: WorkspaceAccess) {
     }
   }, [connectionMutation, refresh, rejectScope, toast]);
 
+  /** After subscriptions were added: reads the connection until it lists them or the wait ran out. */
+  const showAdded = useCallback(async (subscriptionIds: readonly string[]) => {
+    readAgainAfterConnectorReload(queryClient);
+    waitForAdded.current?.abort();
+    const wait = new AbortController();
+    waitForAdded.current = wait;
+    const key = keyRef.current;
+    const shown = queryClient.getQueryData<AzureConnection>(key);
+    if (!lifetime.current || lifetime.current.signal.aborted) return;
+    const signal = AbortSignal.any([lifetime.current.signal, wait.signal]);
+    if (shown?.configured) setHeld(shown);
+    const until = Date.now() + ADDED_WAIT_MS;
+    while (Date.now() < until) {
+      await new Promise((resolve) => window.setTimeout(resolve, ADDED_ASK_MS));
+      if (signal.aborted) return;
+      try {
+        const connection = await loadAzureConnection(access, withRequestTimeout(signal));
+        if (signal.aborted) return;
+        if (connection.configured && subscriptionIds.every((id) => connection.subscriptions.includes(id))) {
+          // A read that started before the server was ready must not replace this answer.
+          await queryClient.cancelQueries({ queryKey: key, exact: true });
+          if (signal.aborted) return;
+          queryClient.setQueryData(key, connection);
+          setHeld(null);
+          return;
+        }
+      } catch (failure) {
+        if (signal.aborted) return;
+        // The read below takes an ended session to its one path; any other failure passes with the reload.
+        if (isAuthError(failure)) break;
+      }
+    }
+    await refresh();
+    if (!signal.aborted) setHeld(null);
+  }, [access, queryClient, refresh]);
+
   return {
     viewState,
     verification,
@@ -192,5 +239,6 @@ export function useAzureConnection(access: WorkspaceAccess) {
     runNow,
     saveSchedule,
     setConnectionState,
+    showAdded,
   };
 }

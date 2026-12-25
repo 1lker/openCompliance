@@ -170,6 +170,17 @@ export default function TestPeek({
         target={isResultSaid && namesTarget(test) && <ScopeTarget scope={single} />}
         ticketAction={isResultSaid && <OpenTicketAction access={access} ruleId={test.ruleId} failing={result === "failed"} />} />
       {isResultSaid && <TestTicketLine access={access} ruleId={test.ruleId} failing={result === "failed"} />}
+      {loaded && loaded.leftOut.length > 0 && (
+        <PeekBlock isFramed>
+          <Rows aria-label={t("applicability.leftOut")}>
+            <ListRow
+              title={t("applicability.leftOut")}
+              href={testRecordHref(test.ruleId, "runs", filters)}
+              status={<RowGoEnd count={formatInlineCount(loaded.leftOut.length)} />}
+            />
+          </Rows>
+        </PeekBlock>
+      )}
       {why && <PeekBand title={t("tests.peekWhy")}>{why}</PeekBand>}
       <PeekGuidance entry={test} result={result} mayRun={mayRunFromPeek(access, test)} />
       {current.passesWhen.trim() && (

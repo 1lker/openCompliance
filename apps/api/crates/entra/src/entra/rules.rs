@@ -28,7 +28,7 @@ use crate::connector_contract::{
     portable, settle,
 };
 
-const COLLECTOR_VERSION: &str = "microsoft-graph-collector@1";
+pub(super) const COLLECTOR_VERSION: &str = "microsoft-graph-collector@1";
 const SOURCE: &str = "Microsoft Graph";
 
 pub use super::constants::{
@@ -48,6 +48,9 @@ pub use super::essential_eight::{
     ESSENTIAL_EIGHT_RULES, EssentialEightSettings, HISTORICAL_JUDGES, HISTORICAL_RULES, JUDGES,
     M365_BACKUP_POLICIES, M365_BACKUP_RESTORE_SESSIONS, PARAMETER_INPUTS, PARAMETERS,
     results as essential_eight_results,
+};
+pub use super::leavers::{
+    CATALOG_LEAVERS_DISABLED, LEAVERS_DISABLED, LEAVERS_JUDGE, LEAVERS_PARAMETERS,
 };
 pub use super::m365::{
     CATALOG_M365_AUDIT_LOG_ACTIVITY, CATALOG_M365_SECURE_SCORE_CONTROLS,
@@ -119,7 +122,7 @@ pub const PERMISSIONS: [Permission; 19] = [
     },
     Permission {
         permission: USERS,
-        unlocks: "Whether each account is enabled and whether it is a guest",
+        unlocks: "Whether each account is enabled and whether it is a guest, and the addresses that match accounts to people who left",
         licence: None,
     },
     Permission {
@@ -195,8 +198,9 @@ pub const PERMISSIONS: [Permission; 19] = [
 ];
 
 /// Every shipped Microsoft Entra ID rule: Administrator MFA followed by the five Essential Eight
-/// rules, the shipped Microsoft 365 rules, and the Entra ID Protection risk detections rule.
-pub const RULES: [RuleIdentity; 11] = [
+/// rules, the shipped Microsoft 365 rules, the Entra ID Protection risk detections rule and the
+/// rule on people who left.
+pub const RULES: [RuleIdentity; 12] = [
     RULE,
     BACKUP_ROLE_ASSIGNMENT_CONTROLS,
     DEVICE_OS_VERSION_INVENTORY,
@@ -208,6 +212,7 @@ pub const RULES: [RuleIdentity; 11] = [
     M365_SECURE_SCORE_CONTROLS,
     M365_AUDIT_LOG_ACTIVITY,
     RISK_DETECTIONS_TRIAGED,
+    LEAVERS_DISABLED,
 ];
 
 pub const RULE: RuleIdentity = RuleIdentity {

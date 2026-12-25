@@ -26584,6 +26584,116 @@
       ]
     },
     {
+      "rule": "microsoft-entra-id-leavers-disabled",
+      "source": {
+        "file": "docs/connectors/microsoft-entra-id-setup.md#people-who-left",
+        "test": "microsoft-entra-id-leavers-disabled"
+      },
+      "review": "Evidences that the Microsoft Entra ID account of every person the people list records as having left is disabled or deleted once the grace days after their end date have passed, so their access rights are revoked when they leave. Returning equipment and duties after leaving are not read. For the EU and UK packs, disabling leavers' accounts promptly directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4, not CIR-12.5 custodial asset return), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and Cyber Essentials disabling unneeded accounts (CE-4.3). For the HIPAA Security Rule, ending the accounts of people who left evidences terminating their access (164.308(a)(3)(ii)(C)). For NIST, ending the accounts of people who left shows that access is withdrawn (NIST CSF 2.0 PR.AA-01, PR.AA-05; NIST SP 800-53 AC-2(3), PS-4; NIST SP 800-171 03.01.01, 03.09.02). For CMMC, ending the accounts of people who left shows that only authorized users keep access (AC.L1-b.1.i, AC.L2-3.1.1, PS.L2-3.9.2). For NYDFS Part 500, ending the accounts of people who left shows that access ends after departures (500.7(a)(6)). For the FTC Safeguards Rule, ending the accounts of people who left shows that only authorized users keep access (314.4(c)(1)(i)).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(3)(ii)(C)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-01",
+            "PR.AA-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-2(3)",
+            "PS-4"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.01",
+            "03.09.02"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L1-b.1.i",
+            "AC.L2-3.1.1",
+            "PS.L2-3.9.2"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(6)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(i)"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-intune.antimalware-policy",
       "source": {
         "file": "tests-microsoft-intune.json",
@@ -30931,6 +31041,116 @@
           "edition": "2.0-32cfr170",
           "requirements": [
             "IA.L2-3.5.6"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "okta.leavers-deactivated",
+      "source": {
+        "file": "docs/connectors/okta-setup.md#what-a-run-decides",
+        "test": "okta-leavers-deactivated"
+      },
+      "review": "Evidences that the Okta account of every person the people list records as having left is deactivated or suspended once the grace days after their end date have passed, so their access rights are revoked when they leave. Returning equipment and duties after leaving are not read. For the EU and UK packs, disabling leavers' accounts promptly directly evidences NIS2 access revocation and identity deactivation (CIR-11.2.2, CIR-11.5.4, not CIR-12.5 custodial asset return), DORA identity lifecycle and access withdrawal (RTS-1774-ART-20, RTS-1774-ART-21, RTS-1774-ART-33) and Cyber Essentials disabling unneeded accounts (CE-4.3). For the HIPAA Security Rule, ending the accounts of people who left evidences terminating their access (164.308(a)(3)(ii)(C)). For NIST, ending the accounts of people who left shows that access is withdrawn (NIST CSF 2.0 PR.AA-01, PR.AA-05; NIST SP 800-53 AC-2(3), PS-4; NIST SP 800-171 03.01.01, 03.09.02). For CMMC, ending the accounts of people who left shows that only authorized users keep access (AC.L1-b.1.i, AC.L2-3.1.1, PS.L2-3.9.2). For NYDFS Part 500, ending the accounts of people who left shows that access ends after departures (500.7(a)(6)). For the FTC Safeguards Rule, ending the accounts of people who left shows that only authorized users keep access (314.4(c)(1)(i)).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.2",
+            "CC6.3"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.5.18"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "3.1.12.8"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-11.2.2",
+            "CIR-11.5.4"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-20",
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.3"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.308(a)(3)(ii)(C)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-01",
+            "PR.AA-05"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "AC-2(3)",
+            "PS-4"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.01.01",
+            "03.09.02"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "AC.L1-b.1.i",
+            "AC.L2-3.1.1",
+            "PS.L2-3.9.2"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.7(a)(6)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(i)"
           ]
         }
       ]

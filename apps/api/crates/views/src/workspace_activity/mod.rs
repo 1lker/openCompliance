@@ -260,6 +260,15 @@ pub(crate) struct ActivityEvent {
     /// The reason the operator gave for the roster decision.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) google_roster_reason: Option<String>,
+    /// The project or folder left out of the Google Cloud connection, or read again: its name and
+    /// its resource name (`projects/<project ID>` or `folders/<folder number>`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) google_cloud_resource: Option<String>,
+    /// Why that project or folder was left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) google_cloud_exclusion_reason: Option<String>,
     /// The Okta administrator a roster decision is about: the login, else the user ID.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -781,6 +790,8 @@ impl ActivityEvent {
             google_administrator: None,
             google_roster_decision: None,
             google_roster_reason: None,
+            google_cloud_resource: None,
+            google_cloud_exclusion_reason: None,
             okta_administrator: None,
             okta_roster_decision: None,
             okta_roster_reason: None,
@@ -1138,6 +1149,9 @@ fn select_prefix() -> String {
                     AS google_administrator,
                 roster_decision.decision AS google_roster_decision,
                 roster_decision.reason AS google_roster_reason,
+                cloud_exclusion.name || ' (' || cloud_exclusion.resource || ')'
+                    AS google_cloud_resource,
+                cloud_exclusion.reason AS google_cloud_exclusion_reason,
                 COALESCE(okta_account.login, okta_decision.user_id)
                     AS okta_administrator,
                 okta_decision.decision AS okta_roster_decision,
@@ -1267,6 +1281,10 @@ fn select_prefix() -> String {
          LEFT JOIN google_admin_accounts google_account
            ON (google_account.workspace_id, google_account.user_id)
             = (roster_decision.workspace_id, roster_decision.user_id)
+         LEFT JOIN google_cloud_exclusions cloud_exclusion
+           ON a.kind IN ('google_cloud_exclusion_added', 'google_cloud_exclusion_removed')
+          AND (cloud_exclusion.workspace_id, cloud_exclusion.id::text)
+            = (a.workspace_id, a.audit_item_id)
          LEFT JOIN okta_roster_decisions okta_decision
            ON a.kind = 'okta_roster_changed'
           AND (okta_decision.workspace_id, okta_decision.id::text)
