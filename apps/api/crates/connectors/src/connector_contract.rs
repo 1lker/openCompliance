@@ -21,7 +21,7 @@ pub mod store;
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use open_compliance_core::canonical_json::hex_lower;
+use open_compliance_core::{canonical_json::hex_lower, validation::hides_or_reorders};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
@@ -270,19 +270,6 @@ pub struct Target {
 /// The longest target name a record keeps (`connector_check_records.target_name`).
 pub const TARGET_NAME_MAX: usize = 256;
 
-/// Characters that change how text around them reads without showing themselves: zero-width
-/// characters, bidirectional embeddings, overrides and isolates, and the byte-order mark.
-fn hides_or_reorders(c: char) -> bool {
-    matches!(
-        c,
-        '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2064}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-    )
-}
-
 impl Target {
     /// A target under the name its source reported for it (an organization's name), so people
     /// can tell which account it is, or under `fallback` when the source reported no name that
@@ -293,7 +280,8 @@ impl Target {
             .filter(|name| {
                 !name.is_empty()
                     && name.chars().count() <= TARGET_NAME_MAX
-                    && !name.chars().any(|c| c.is_control() || hides_or_reorders(c))
+                    && !name.chars().any(char::is_control)
+                    && !hides_or_reorders(name)
             })
             .map_or(fallback, str::to_owned);
         Self { id, name }

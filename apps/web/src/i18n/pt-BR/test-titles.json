@@ -144,6 +144,8 @@
   "aws-acm-certificates-not-expiring": "Os certificados do ACM em uso não estão perto de expirar",
   "aws-cloudfront-https-only": "As distribuições do CloudFront exigem HTTPS",
   "aws-cloudfront-waf-enabled": "As distribuições do CloudFront têm um firewall de aplicações web",
+  "aws-ec2-imdsv2-required": "As instâncias EC2 exigem IMDSv2",
+  "aws-s3-buckets-https-only": "Os buckets do S3 exigem HTTPS",
   "aws-rds-snapshots-not-public": "Nenhum snapshot público do RDS ou Aurora",
   "aws-rds-snapshots-encrypted": "Snapshots do RDS e do Aurora criptografados",
   "aws-documentdb-cluster-encrypted-at-rest": "Clusters do DocumentDB criptografados em repouso",
