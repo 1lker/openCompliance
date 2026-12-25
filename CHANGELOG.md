@@ -14,10 +14,31 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after the first complete run that follows the update. Migration `1060_administrator_populations`
   ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
+- The first setup can start the program with ready drafts. From the company's answers it ticks the starter controls of
+  the chosen frameworks, the policies those frameworks ask for, a short list of common risks and the vendors behind the
+  tools. The controls come as one set; the other lists can be changed, and each can be left out before anything is
+  saved. Policies start as drafts with the company's details filled in. Risks start as drafts with suggested ratings
+  and count as assessed once someone reassesses them. Vendors start as proposed: the data they receive, their role and
+  their country stay open until someone states them, which their tier and approval need
+  ([Installation](docs/install.md)). In the API, `dataShared`, `processingRole` and `country` of a vendor can be null
+  while it is proposed. Upgrade applies migration `0686_drafts_from_setup`.
+- A risk that the first setup added as a draft reads as not assessed and without a treatment until someone reassesses it:
+  in new risk snapshots, the risk assessment report, audit packages, past ratings, the ISO 27001 page and the filters,
+  rating bar and matrix of the risk register, which shows its rating and treatment as suggested. The API marks it with
+  `suggested`, and the downloaded CSV file marks it in the **Draft** column. Risks added before this update read as they did.
+- The summary of an audit package names each risk's treatment. The column was always empty.
+- In the API, creating a policy or vendor takes `onlyIfNew`, which answers `409 already_on_register` when the register
+  holds a policy from the same template or a vendor linked to the same catalog vendor. Editing a vendor answers
+  `400 vendor_details_required` when the request leaves out data shared, processing role or country although the vendor
+  has it.
 - **People > Accounts** and access reviews now cover Google Cloud and Azure: everyone who holds a role in the connected
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
   ([People](docs/people.md#see-every-account-in-one-list)).
+- The other CSV downloads open as columns in Excel in Turkish and German too: leavers, new hires, processing activities,
+  policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. All
+  CSV files now guard a formula inside a cell as well as at its start. A security questionnaire in a CSV file separated by
+  semicolons or tabs is read also below a title row.
 - **Import policies** keeps the pictures of a Word file. They show wherever the policy is read, edited, approved or signed,
   and are in its PDF and in the audit package. Pictures in tables, linked pictures and kinds other than PNG, JPEG and WebP
   are left out and named. Migration `0681_policy_pictures`

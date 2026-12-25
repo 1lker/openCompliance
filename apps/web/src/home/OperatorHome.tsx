@@ -8,7 +8,7 @@ import { HomeBoard, HomeFocus, Page } from "../ui/layout";
 import { RecentChecks } from "../WorkspaceOverview";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import HomeAudit, { HomeOpening } from "./HomeAudit";
-import FirstRunGuide, { guidesFirstRun } from "./FirstRunGuide";
+import FirstRunGuide, { guidesFirstRun, wasCutShort } from "./FirstRunGuide";
 import { HomeChecks, HomeFrameworks } from "./HomeCounts";
 import { HomeReads, HomeReadsBanner } from "./homeReads";
 import HomeQueue from "./HomeQueue";
@@ -43,6 +43,11 @@ export default function OperatorHome({
   const embedded = useShellPageContext()?.embedded;
   const isDemoWorkspace = access.workspaceId === "demo";
   const showsSetupChecklist = !isDemoWorkspace && reachesSection(access, "setupChecklist");
+  // The setup checklist card names the same steps, so the "Finish setting up" notice shows without it, or for a setup that was cut short.
+  const guide = !embedded && guidesFirstRun(access) && (
+    <FirstRunGuide key={`first-run:${sessionKey}`} access={access} onOpen={onOpenSetup} isOfferShown={!showsSetupChecklist}
+      isCutShort={wasCutShort(access)} />
+  );
   return (
     <HomeReads>
       <Page
@@ -56,6 +61,7 @@ export default function OperatorHome({
               />
             )}
             <HomeReadsBanner />
+            {guide}
           </>
         )}
       >
@@ -89,10 +95,6 @@ export default function OperatorHome({
               <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
             )}
           />
-        )}
-        {/* The setup checklist card names the same steps, so the "Finish setting up" row shows only without it. */}
-        {!embedded && guidesFirstRun(access) && (
-          <FirstRunGuide key={`first-run:${sessionKey}`} access={access} onOpen={onOpenSetup} isOfferShown={!showsSetupChecklist} />
         )}
         {!isDemoWorkspace && reachesSection(access, "githubCoverage") && lacksViewCapability(access, "github") && (
           <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />

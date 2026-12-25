@@ -51,7 +51,8 @@ pub(super) struct Responsibility {
 pub(super) struct Vendor {
     pub(super) name: String,
     pub(super) service: String,
-    pub(super) country: String,
+    /// Not stated yet for a proposed vendor.
+    pub(super) country: Option<String>,
     pub(super) in_use: bool,
 }
 
