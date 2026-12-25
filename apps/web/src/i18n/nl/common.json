@@ -536,7 +536,7 @@
     "sheetPicker": "Blad",
     "sheetOf": "Blad {{name}}, 1 van {{total}}",
     "noText": "Geen tekst",
-    "textOnlyWord": "Alleen tekst. Kop- en voetteksten, voetnoten, opmerkingen, opmaak en afbeeldingen staan in het gedownloade bestand.",
+    "textOnlyWord": "Alleen tekst. Kop- en voetteksten, noten, opmerkingen, opmaak en afbeeldingen: download.",
     "textOnlySlides": "Alleen tekst. Notities van de spreker, opmaak en afbeeldingen staan in het gedownloade bestand.",
     "startOnly": "Alleen het begin van dit bestand wordt getoond. Download het om de rest te lezen.",
     "tooLarge": "Dit bestand is te groot voor een voorbeeld. Download het om het te openen.",
