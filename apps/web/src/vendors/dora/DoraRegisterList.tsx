@@ -1,47 +1,61 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Link } from "@astryxdesign/core/Link";
+import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
 import { isAuthError, type ApiError } from "../../shared/apiError";
 import { useActionToast } from "../../ui/feedback";
-import { ContentStack, FoldedRows, InlineFacts, ListRow, Page, PageFailure, Rows, RowSection, RowSections, TightStack } from "../../ui/layout";
+import { ContentStack, FoldedRows, InlineFacts, ListRow, Page, PageFailure, RegisterTable, Rows, RowSection, RowSections, RowSummary } from "../../ui/layout";
 import { Mark } from "../../ui/marks/Mark";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { EmptyState } from "../../ui/states/EmptyState";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
+import { MissingFactsText } from "../../ui/status/MissingFactsText";
 import { vendorMark } from "../catalog";
 import { formatInlineCount } from "../labels";
-import { vendorHref } from "../route";
+import { vendorHref, vendorPeekHref, type VendorRoute } from "../route";
 import { countryName } from "./choices";
+import { DoraVendorPeek, missingCount } from "./DoraVendorPeek";
 import { EntityDrawer } from "./EntityDrawer";
 import { MissingFacts } from "./MissingFacts";
 import { doraRegisterQuery } from "./queries";
 import { downloadDoraRegister, type DoraRegister, type DoraRegisterVendor } from "./transport";
 
-const missingContracts = ({ contracts }: DoraRegisterVendor) => contracts.filter(({ missing }) => missing.length > 0);
-const lacksFacts = (vendor: DoraRegisterVendor) => vendor.missing.length > 0 || missingContracts(vendor).length > 0;
-
-/** One vendor, open at the part of its record that lacks something. */
-function VendorRow({ vendor }: { vendor: DoraRegisterVendor }) {
-  const { t } = useTranslation("dora-register");
+/** A vendor's name with its mark, as every list of vendors shows it. */
+function VendorName({ vendor, children }: { vendor: DoraRegisterVendor; children: ReactNode }) {
   const mark = vendorMark(vendor.catalogVendorId);
-  const contracts = missingContracts(vendor);
-  const count = vendor.contracts.length;
-  return (
-    <ListRow
-      title={<Mark kind={mark?.kind ?? "vendor"} id={mark?.id ?? null} lazy placeholder>{vendor.name}</Mark>}
-      href={vendorHref(vendor.id, null, contracts.length === 0 && vendor.missing.length > 0 ? "ictProvider" : "ictContracts")}
-      meta={count > 0 ? <InlineFacts items={[t("contracts", { count, number: formatInlineCount(count) })]} /> : undefined}
-      body={lacksFacts(vendor) ? (
-        <TightStack>
-          {vendor.missing.length > 0 && <MissingFacts gaps={vendor.missing} of={t("provider")} />}
-          {contracts.map(({ reference, missing }) => <MissingFacts key={reference} gaps={missing} of={reference} />)}
-        </TightStack>
-      ) : undefined}
-    />
-  );
+  return <Mark kind={mark?.kind ?? "vendor"} id={mark?.id ?? null} lazy placeholder>{children}</Mark>;
+}
+
+/** The vendors with an ICT contract, those that lack most first. A row opens what its vendor lacks. */
+function ProviderTable({ vendors, route }: { vendors: DoraRegisterVendor[]; route: VendorRoute }) {
+  const { t } = useTranslation("dora-register");
+  const { t: tVendor } = useTranslation("vendors");
+  const contracts = ({ contracts: { length: count } }: DoraRegisterVendor) => t("contracts", { count, number: formatInlineCount(count) });
+  const columns: TableColumn<DoraRegisterVendor>[] = [{
+    key: "vendor",
+    header: tVendor("vendor"),
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (vendor) => (
+      <RowSummary
+        title={(
+          <VendorName vendor={vendor}>
+            <Link href={vendorPeekHref(route, vendor.id)} aria-current={route.peekId === vendor.id ? "true" : undefined}>{vendor.name}</Link>
+          </VendorName>
+        )}
+        meta={<InlineFacts items={[contracts(vendor)]} />}
+        columns={[{ key: "contracts", size: "text", namesItself: true, content: contracts(vendor) }]}
+        statusSize="long"
+        status={missingCount(vendor) > 0
+          ? <MissingFactsText count={missingCount(vendor)} />
+          : <Text type="supporting" color="secondary">{t("nothingMissing")}</Text>}
+      />
+    ),
+  }];
+  return <RegisterTable aria-label={tVendor("vendors")} data={vendors} idKey="id" columns={columns} isOneColumnList />;
 }
 
 function EntityRow({ register, onOpen }: { register: DoraRegister; onOpen: () => void }) {
@@ -54,6 +68,7 @@ function EntityRow({ register, onOpen }: { register: DoraRegister; onOpen: () =>
   ];
   return (
     <ListRow title={entity.name ?? t("unnamedEntity")} onActivate={onOpen} wrapMeta
+      status={<MissingFactsText count={entityMissing.length} />}
       meta={facts.length > 0 ? <InlineFacts items={facts} /> : undefined}
       body={entityMissing.length > 0 ? <MissingFacts gaps={entityMissing} /> : undefined} />
   );
@@ -63,15 +78,20 @@ function EntityRow({ register, onOpen }: { register: DoraRegister; onOpen: () =>
  * The register of information DORA asks for: the entity that keeps it, the vendors with a contract for ICT services
  * and what each still lacks. It states what is missing, never whether the register would be accepted.
  */
-export function DoraRegisterList({ access, tabs, primaryAction, secondaryActions, overlays, onAccessChange }: {
+export function DoraRegisterList({ access, route, tabs, primaryAction, secondaryActions, overlays, onStep, onClosePeek, onNavigate, onAccessChange }: {
   access: WorkspaceAccess;
+  route: VendorRoute;
   tabs: ReactNode;
   primaryAction?: ReactNode;
   secondaryActions?: ReactNode;
   overlays?: ReactNode;
+  onStep: (vendorId: string) => void;
+  onClosePeek: () => void;
+  onNavigate?: (event: MouseEvent) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("dora-register");
+  const { t: tVendor } = useTranslation("vendors");
   const toast = useActionToast();
   const query = useQuery(doraRegisterQuery(access));
   const { data } = query;
@@ -84,13 +104,8 @@ export function DoraRegisterList({ access, tabs, primaryAction, secondaryActions
       else toast.failed(t("downloadFailed"), { retry: () => download.mutate() });
     },
   });
-  const incomplete = data?.vendors.filter(lacksFacts) ?? [];
-  const filled = data?.vendors.filter((vendor) => !lacksFacts(vendor)) ?? [];
-  const group = (label: string, vendors: readonly DoraRegisterVendor[]) => vendors.length > 0 && (
-    <RowSection label={label} count={vendors.length}>
-      <Rows aria-label={label}>{vendors.map((vendor) => <VendorRow key={vendor.id} vendor={vendor} />)}</Rows>
-    </RowSection>
-  );
+  const vendors = useMemo(() => [...data?.vendors ?? []].sort((left, right) => missingCount(right) - missingCount(left)), [data]);
+  const open = vendors.findIndex(({ id }) => id === route.peekId);
   return (
     <Page
       type="register"
@@ -115,6 +130,12 @@ export function DoraRegisterList({ access, tabs, primaryAction, secondaryActions
               <EntityDrawer access={access} register={register} onAccessChange={onAccessChange} onClose={() => setIsEditing(false)} />
             )}
           </OverlayPresence>
+          <OverlayPresence value={vendors[open] ?? null}>
+            {(vendor) => (
+              <DoraVendorPeek vendor={vendor} previousId={vendors[open - 1]?.id} nextId={open < 0 ? undefined : vendors[open + 1]?.id}
+                onStep={onStep} onClose={onClosePeek} onNavigate={onNavigate} />
+            )}
+          </OverlayPresence>
         </>
       )}
     >
@@ -126,14 +147,17 @@ export function DoraRegisterList({ access, tabs, primaryAction, secondaryActions
               <RowSection label={t("entity")}>
                 <Rows aria-label={t("entity")}><EntityRow register={data} onOpen={() => setIsEditing(true)} /></Rows>
               </RowSection>
-              {group(t("factsMissing"), incomplete)}
-              {group(t("nothingMissing"), filled)}
+              {vendors.length > 0 && (
+                <RowSection label={tVendor("vendors")} count={vendors.length}><ProviderTable vendors={vendors} route={route} /></RowSection>
+              )}
             </RowSections>
             {data.vendors.length === 0 && <EmptyState variant="first-use" headingLevel={2}>{t("empty")}</EmptyState>}
             {data.withoutContract.length > 0 && (
               <FoldedRows label={t("withoutContract", { count: data.withoutContract.length, number: formatInlineCount(data.withoutContract.length) })}
                 defaultIsOpen={data.vendors.length === 0}>
-                <Rows aria-label={t("withoutContractList")}>{data.withoutContract.map((vendor) => <VendorRow key={vendor.id} vendor={vendor} />)}</Rows>
+                <Rows aria-label={t("withoutContractList")}>{data.withoutContract.map((vendor) => (
+                  <ListRow key={vendor.id} title={<VendorName vendor={vendor}>{vendor.name}</VendorName>} href={vendorHref(vendor.id, null, "ictContracts")} />
+                ))}</Rows>
               </FoldedRows>
             )}
             {data.vendors.length > 0 && <Text as="p" type="supporting" color="secondary">{t("limit")}</Text>}

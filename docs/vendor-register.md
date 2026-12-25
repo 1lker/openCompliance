@@ -132,7 +132,7 @@ The vendor's trust or security page, from Details, is the fourth signal. The reg
 
 DORA (Regulation (EU) 2022/2554, Article 28(3)) asks financial entities to keep a register of their contracts with ICT service providers, in the tables of Implementing Regulation (EU) 2024/2956. When DORA is one of the workspace's active frameworks, members who manage vendors see:
 
-- **Vendors > DORA register**: the financial entity, every vendor with an ICT contract, and what each still lacks. Approved vendors and vendors in use without such a contract are listed at the end, because some of them may provide ICT services too.
+- **Vendors > DORA register**: the financial entity and every vendor with an ICT contract, with the number of facts each still lacks, most first. Open a vendor to read which facts are missing, for the provider and for each contract. Approved vendors and vendors in use without such a contract are listed at the end, because some of them may provide ICT services too.
 - **ICT contracts** and **ICT provider** on a vendor's Details tab. The provider's registered name is the vendor's legal entity.
 
 Other workspaces see none of this. Turning DORA off hides the facts and keeps them.

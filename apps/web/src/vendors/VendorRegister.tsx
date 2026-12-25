@@ -154,8 +154,8 @@ export default function VendorRegister({
   function saved(message: string, vendorId?: string, openIn: "peek" | "record" = "record") {
     setTask(null);
     void queryClient.invalidateQueries({ queryKey: vendorKeys.suggestions(access), exact: true });
-    if (showsSuggestions && vendorId) {
-      // The rest of the suggestions stay in front of whoever works through them; the new vendor is one press away.
+    if ((showsSuggestions || showsDoraRegister) && vendorId) {
+      // The list being worked through stays in front, and does not hold the new vendor: it is one press away.
       toast.done(message, { href: vendorHref(vendorId) });
       return;
     }
@@ -271,7 +271,8 @@ export default function VendorRegister({
   const previousPeekId = peekIndex > 0 ? vendors[peekIndex - 1]!.id : null;
   const nextPeekId = peekIndex >= 0 && peekIndex + 1 < vendors.length ? vendors[peekIndex + 1]!.id : null;
 
-  const activePeek = route.peekId !== null && !task
+  // The register of information has its own preview.
+  const activePeek = route.peekId !== null && !showsDoraRegister && !task
     ? { route, summary: peekSummary, state: vm.detail, previousId: previousPeekId, nextId: nextPeekId }
     : null;
 
@@ -345,10 +346,14 @@ export default function VendorRegister({
     return (
       <DoraRegisterList
         access={access}
+        route={route}
         tabs={<VendorTabs access={access} route={route} onRoute={(next) => navigate(next, true)} />}
         primaryAction={primaryAction}
         secondaryActions={secondaryActions}
         overlays={overlays}
+        onStep={stepPeek}
+        onClosePeek={closePeek}
+        onNavigate={onNavigate}
         onAccessChange={onAccessChange}
       />
     );

@@ -25,7 +25,7 @@ import { SectionDrawer, Stakeholder } from "./SectionDrawer";
 import { formatInlineCount } from "./labels";
 import { vendorKeys, vendorSectionQuery } from "./queries";
 import { IctDrawer } from "./dora/IctDrawer";
-import { IctContractFacts, IctProviderFacts } from "./dora/IctFacts";
+import { IctContractFacts, IctMissing, IctProviderFacts } from "./dora/IctFacts";
 import { doraRegisterKey } from "./dora/queries";
 import { findSavedItem, isIctSection, itemKey, stakeholderRoles, vendorSection, type Agreement, type Item, type Section, type SectionName } from "./sections";
 import { dataSharedLabels, reasonMessages, type Vendor } from "./transport";
@@ -35,8 +35,14 @@ function rowFacts(row: Item, access: WorkspaceAccess, vendor: Vendor) {
     meta: dataSharedLabels[row.dataShared], body: <WrittenText>{row.description}</WrittenText>,
   };
   if ("purpose" in row) return { meta: row.country, body: <WrittenText>{row.purpose}</WrittenText> };
-  if ("reference" in row) return { body: <IctContractFacts row={row} access={access} vendorId={vendor.id} /> };
-  if ("hasParent" in row || "person" in row) return { body: <IctProviderFacts row={row} access={access} vendorId={vendor.id} /> };
+  if ("reference" in row) return {
+    status: <IctMissing reference={row.reference} access={access} vendorId={vendor.id} />,
+    body: <IctContractFacts row={row} access={access} vendorId={vendor.id} />,
+  };
+  if ("hasParent" in row || "person" in row) return {
+    status: <IctMissing access={access} vendorId={vendor.id} />,
+    body: <IctProviderFacts row={row} access={access} vendorId={vendor.id} />,
+  };
   if ("memberId" in row) return { body: <Stakeholder vendor={vendor} access={access} id={row.memberId} /> };
   return { body: "kind" in row ? <AgreementFacts row={row} access={access} /> : undefined };
 }
