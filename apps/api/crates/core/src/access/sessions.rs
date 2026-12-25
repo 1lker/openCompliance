@@ -103,32 +103,29 @@ pub async fn sign_in(
     let source_ip = throttle
         .as_ref()
         .map(|throttle| throttle.source_ip(peer, &headers));
-    if let (Some(throttle), Some(source)) = (throttle.as_ref(), source_ip)
-        && let Some(retry_after) = throttle.check_source(source)
-    {
-        return Err(ended::rate_limited_error(retry_after));
-    }
 
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     let explicit_target = payload.explicit_target()?;
-    if let (Some(throttle), Some(target)) = (throttle.as_ref(), explicit_target.as_ref())
-        && let Some(retry_after) = throttle.check_member(target)
-    {
-        return Err(ended::rate_limited_error(retry_after));
-    }
-
-    let record_failure = |target: Option<&MemberTarget>| {
-        throttle
-            .as_ref()
-            .zip(source_ip)
-            .and_then(|(throttle, source)| throttle.record_failure(source, target))
+    // Only refused codes are counted and limited, for the address they came from and the member
+    // they name. A valid code is 256 random bits, so no count has to protect it.
+    let refuse = async |target: Option<&MemberTarget>| -> AppError {
+        let Some((throttle, source)) = throttle.as_ref().zip(source_ip) else {
+            return unauthorized();
+        };
+        let limited = throttle
+            .check_source(source)
+            .or_else(|| target.and_then(|target| throttle.check_member(target)));
+        if let Some(retry_after) = limited {
+            return ended::rate_limited_error(retry_after);
+        }
+        if let Some(summary) = throttle.record_failure(source, target) {
+            signin_throttle::record_throttled_event(&state, &summary).await;
+        }
+        unauthorized()
     };
 
     let Some(code) = digest_token(&payload.code) else {
-        if let Some(summary) = record_failure(explicit_target.as_ref()) {
-            signin_throttle::record_throttled_event(&state, &summary).await;
-        }
-        return Err(unauthorized());
+        return Err(refuse(explicit_target.as_ref()).await);
     };
     let token = random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     let digest = digest_token(&token).expect("Generated token is valid");
@@ -165,10 +162,7 @@ pub async fn sign_in(
             .rollback()
             .await
             .map_err(errors::database_unavailable)?;
-        if let Some(summary) = record_failure(explicit_target.as_ref()) {
-            signin_throttle::record_throttled_event(&state, &summary).await;
-        }
-        return Err(unauthorized());
+        return Err(refuse(explicit_target.as_ref()).await);
     };
 
     // Only shared deployments can suspend a company. Keep single-mode code
@@ -190,22 +184,7 @@ pub async fn sign_in(
             .rollback()
             .await
             .map_err(errors::database_unavailable)?;
-        if let Some(summary) = record_failure(Some(claimed)) {
-            signin_throttle::record_throttled_event(&state, &summary).await;
-        }
-        return Err(unauthorized());
-    }
-
-    // Check the per-member limit before consuming a valid code (or rejecting an expired one),
-    // so a legitimate code still works once the throttle window expires.
-    if let Some(throttle) = throttle.as_ref()
-        && let Some(retry_after) = throttle.check_member(&matched_target)
-    {
-        transaction
-            .rollback()
-            .await
-            .map_err(errors::database_unavailable)?;
-        return Err(ended::rate_limited_error(retry_after));
+        return Err(refuse(Some(claimed)).await);
     }
 
     if !active {
@@ -213,10 +192,7 @@ pub async fn sign_in(
             .rollback()
             .await
             .map_err(errors::database_unavailable)?;
-        if let Some(summary) = record_failure(Some(&matched_target)) {
-            signin_throttle::record_throttled_event(&state, &summary).await;
-        }
-        return Err(unauthorized());
+        return Err(refuse(Some(&matched_target)).await);
     }
 
     super::saml::check_fallback(
@@ -245,10 +221,7 @@ pub async fn sign_in(
             .rollback()
             .await
             .map_err(errors::database_unavailable)?;
-        if let Some(summary) = record_failure(Some(&matched_target)) {
-            signin_throttle::record_throttled_event(&state, &summary).await;
-        }
-        return Err(unauthorized());
+        return Err(refuse(Some(&matched_target)).await);
     };
 
     if let Some(explanation) = ended::explanation(&mut transaction, &member.0, &member.1)
@@ -259,9 +232,8 @@ pub async fn sign_in(
             .rollback()
             .await
             .map_err(errors::database_unavailable)?;
-        if let Some(summary) = record_failure(Some(&matched_target)) {
-            signin_throttle::record_throttled_event(&state, &summary).await;
-        }
+        // Counted like any refused code; the answer is the explanation.
+        let _ = refuse(Some(&matched_target)).await;
         return Err(ended::access_ended_error(explanation));
     }
     end_browser_sessions(&mut transaction, &state.access, &headers).await?;

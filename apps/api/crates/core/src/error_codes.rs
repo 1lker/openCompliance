@@ -786,6 +786,7 @@ define_error_codes! {
     TierRequired => "tier_required",
     TokenSealFailed => "token_seal_failed",
     TokenUnavailable => "token_unavailable",
+    TooManyAnswers => "too_many_answers",
     TooManyControls => "too_many_controls",
     TrackerIssueRefused => "tracker_issue_refused",
     TrackerKeyRefused => "tracker_key_refused",
