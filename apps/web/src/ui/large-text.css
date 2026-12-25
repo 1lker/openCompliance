@@ -581,6 +581,37 @@
     flex-basis: 100%;
   }
 
+  /* A form's two or three choices stand under each other, each with its whole name. */
+  .oc-form-section-fields .astryx-segmented-control {
+    flex-direction: column;
+    block-size: auto;
+    border-radius: 1.25rem;
+  }
+
+  .oc-form-section-fields .astryx-segmented-control-item {
+    inline-size: 100%;
+    min-block-size: 44px;
+  }
+
+  /* A person's name is read whole, and the role follows under it. */
+  .oc-person-text.oc-person-lead {
+    flex-wrap: wrap;
+  }
+
+  .oc-person-lead > .oc-person-name {
+    white-space: normal;
+  }
+
+  /* A word longer than the line breaks at a syllable. */
+  .astryx-drawer-header-title-block > .astryx-heading {
+    hyphens: auto;
+  }
+
+  /* A requirement's name that does not fit beside its code goes under it. */
+  .oc-outline-row .oc-outline-title {
+    display: inline-block;
+  }
+
   .oc-filter-bar-item .astryx-segmented-control-item {
     flex: 1 1 auto;
     padding-inline: var(--spacing-1);
