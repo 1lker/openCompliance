@@ -137,6 +137,9 @@ impl AppError {
     ///   (`datetime_field_overflow`), `22P02` (`invalid_text_representation`) return `400 Bad
     ///   Request` with [`ErrorCode::InvalidRequest`].
     ///
+    /// `22021` (`character_not_in_repertoire`, a NUL character in text) returns `400 Bad Request`
+    /// too, here and in [`Self::database_unavailable`].
+    ///
     /// `23502` (`not_null_violation`) is excluded: required request fields are rejected while JSON
     /// is decoded, so a `23502` indicates a server query, binding, or migration defect rather than
     /// client input. It falls through to `500` with `fallback` and logs via `tracing::error!`, as
@@ -144,6 +147,7 @@ impl AppError {
     /// [`ErrorCode::ServerBusy`], and a connection lost on the way is `504` with `fallback`.
     pub fn database_write(error: sqlx::Error, fallback: ErrorCode) -> Self {
         if let Some(mapped) = map_input_constraint_error(&error)
+            .or_else(|| unstorable_text(&error))
             .or_else(|| server_busy(&error))
             .or_else(|| answer_lost(&error, fallback))
         {
@@ -154,10 +158,13 @@ impl AppError {
     }
 
     /// Maps an internal server-write or read-side database error to `500` with `fallback` and logs
-    /// via `tracing::error!`. No free connection in the pool is `503` with
+    /// via `tracing::error!`. Text PostgreSQL cannot take (a NUL character) is `400`. No free connection in the pool is `503` with
     /// [`ErrorCode::ServerBusy`], and a connection lost on the way is `504` with `fallback`.
     pub fn database_unavailable(error: sqlx::Error, fallback: ErrorCode) -> Self {
-        if let Some(mapped) = server_busy(&error).or_else(|| answer_lost(&error, fallback)) {
+        if let Some(mapped) = unstorable_text(&error)
+            .or_else(|| server_busy(&error))
+            .or_else(|| answer_lost(&error, fallback))
+        {
             return mapped;
         }
         tracing::error!(code = fallback.as_str(), "Database operation failed");
@@ -192,6 +199,17 @@ pub fn map_input_sqlstate(sqlstate: &str) -> Option<AppError> {
 fn map_input_constraint_error(error: &sqlx::Error) -> Option<AppError> {
     let sqlstate = error.as_database_error()?.code()?;
     map_input_sqlstate(sqlstate.as_ref())
+}
+
+/// The SQLSTATE `character_not_in_repertoire`: PostgreSQL refuses text that holds a NUL character.
+const TEXT_NOT_STORABLE: &str = "22021";
+
+/// `400 invalid_request` when a value of the request holds a NUL character, which PostgreSQL
+/// cannot take as text, in a search as well as in a write. Only the request can bring one: a Rust
+/// string is valid UTF-8, and nothing stored holds a NUL. `None` for every other error.
+fn unstorable_text(error: &sqlx::Error) -> Option<AppError> {
+    let code = error.as_database_error()?.code()?;
+    (code.as_ref() == TEXT_NOT_STORABLE).then(AppError::invalid)
 }
 
 /// Seconds a client waits before it asks again after [`ErrorCode::ServerBusy`].
