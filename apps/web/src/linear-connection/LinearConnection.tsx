@@ -304,7 +304,6 @@ export default function LinearConnection({ access }: {
         provider="linear"
         setup={{
           access,
-          consequence: t("providers.linear.changeAndAccessApprovalChecksCannotRunUntil2"),
           permissions: (
             <LinearAccessRegion
               scopes={connection.scopes}

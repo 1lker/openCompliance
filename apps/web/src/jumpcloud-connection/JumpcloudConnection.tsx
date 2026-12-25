@@ -479,7 +479,6 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
         provider="jumpcloud"
         setup={{
           access,
-          consequence: t("providers.jumpcloud.jumpcloudTestsCannotRunUntilAnAdministratorConfigures"),
           permissions: connection.scopes.length > 0 && (
             <Region
               title={t("providers.common.access")}

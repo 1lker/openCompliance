@@ -331,7 +331,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
     return (
       <ConnectorScreen
         provider="snyk"
-        setup={{ access, consequence: t("providers.snyk.repositoryScanCoverageAndCriticalOrHighRemediation") }}
+        setup={{ access }}
       />
     );
   }
@@ -427,7 +427,6 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={t("providers.snyk.scheduledRunsReadSnykAtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />

@@ -304,7 +304,6 @@ export default function JiraConnection({ access }: {
         provider="jira"
         setup={{
           access,
-          consequence: t("providers.jira.changeAndAccessApprovalChecksCannotRunUntil"),
           permissions: (
             <JiraAccessRegion
               scopes={connection.scopes}

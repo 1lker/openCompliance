@@ -65,7 +65,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
 - Connector pages explain less: the pages of Linear, Jira Cloud and JumpCloud say what is missing in a few words and link
-  to the test it concerns.
+  to the test it concerns. The setup page of every connector starts with its steps, and the schedule form is one field.
 
 ## 0.4.0 (2026-12-25)
 

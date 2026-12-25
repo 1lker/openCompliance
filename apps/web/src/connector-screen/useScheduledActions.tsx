@@ -27,7 +27,6 @@ type Labels = {
   connected: string;
   reconnectFailed: string;
   menu: string;
-  subtitle?: string;
   confirm: string;
   hint: string;
   runAgain: string;
@@ -195,7 +194,6 @@ export function useScheduledActions<C extends Scheduled>({
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={text.subtitle}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
