@@ -240,6 +240,7 @@
     "clerk": "Accedi per visualizzare Clerk",
     "doppler": "Accedi per vedere Doppler",
     "hetzner": "Accedi per vedere Hetzner",
+    "terraform": "Accedi per vedere Terraform",
     "kubernetes": "Accedi per visualizzare Kubernetes",
     "sentry": "Accedi per visualizzare Sentry",
     "posthog": "Accedi per visualizzare PostHog",

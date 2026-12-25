@@ -1765,6 +1765,7 @@
   "clerkInstance": "Clerk-Instanz",
   "dopplerWorkplace": "Doppler-Workplace",
   "hetznerSource": "Hetzner Cloud",
+  "terraformOrganization": "Terraform-Organisation",
   "kubernetesCluster": "Kubernetes-Cluster",
   "sentryOrganization": "Sentry-Organisation",
   "notionWorkspace": "Notion-Workspace",

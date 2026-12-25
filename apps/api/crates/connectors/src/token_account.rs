@@ -1,0 +1,408 @@
+//! Connectors that keep no connection of their own: every run reads one account with a token and
+//! the settings as they stand. In `single` mode these are the installation's settings, in `multi`
+//! mode the ones each workspace saved for itself.
+
+use std::{
+    future::Future,
+    io,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+use axum::Extension;
+use open_compliance_core::{installation_identity, server_secret::EncryptionSecret};
+use sqlx::{AssertSqlSafe, PgConnection, PgPool};
+use tokio::time::Instant;
+use url::Url;
+
+use crate::{
+    connector_contract::{
+        Provider,
+        health::provider_display_name,
+        schedule::{self, LEASE_SECONDS, POLL_INTERVAL},
+    },
+    connector_inventory::SecretReference,
+    saved_settings::{self, Candidate, Change, Current, WorkspaceSecrets},
+};
+
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
+
+/// Where a run reads the token of its account.
+pub enum TokenSource {
+    /// The file the settings name, or the secret an administrator of the installation saved.
+    File(PathBuf),
+    /// The secret the workspace saved for itself.
+    Saved {
+        pool: PgPool,
+        secrets: Arc<WorkspaceSecrets>,
+    },
+}
+
+/// The account one workspace reads, as each connector's crate implements it.
+pub trait TokenAccount: Sized + Send + Sync + 'static {
+    /// The provider's API at one origin.
+    type Client: Clone + Send + Sync + 'static;
+
+    const PROVIDER: Provider;
+    /// The setting that names the account, and the one that holds its token.
+    const ACCOUNT: &'static str;
+    const TOKEN: &'static str;
+    /// Where the provider serves its API.
+    const ORIGIN: &'static str;
+
+    fn client(origin: Url) -> Option<Self::Client>;
+
+    /// Whether `account` can name an account of the provider.
+    fn valid_account(account: &str) -> bool;
+
+    fn new(workspace: String, account: String, token: TokenSource, client: Self::Client) -> Self;
+
+    fn workspace(&self) -> &str;
+
+    fn target(&self) -> &str;
+
+    fn token(&self) -> &TokenSource;
+
+    /// Makes the scheduled run that `claim` stands for. Returns whether the database took what the
+    /// run had to say.
+    fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: Instant,
+    ) -> impl Future<Output = bool> + Send;
+
+    /// The provider's own API.
+    fn production() -> io::Result<Self::Client> {
+        let origin = Url::parse(Self::ORIGIN).map_err(io::Error::other)?;
+        Self::client(origin).ok_or_else(|| {
+            let name = provider_display_name(Self::PROVIDER);
+            io::Error::other(format!("no HTTPS client for {name}"))
+        })
+    }
+
+    /// The file the token is read from; none when the workspace saved the token itself.
+    fn token_file(&self) -> Option<&Path> {
+        match self.token() {
+            TokenSource::File(path) => Some(path),
+            TokenSource::Saved { .. } => None,
+        }
+    }
+
+    /// Where the token is kept; the token itself stays in memory only.
+    fn secret_reference(&self) -> SecretReference {
+        match self.token_file() {
+            Some(path) => SecretReference::file(path.display().to_string()),
+            None => SecretReference::setting(Self::TOKEN),
+        }
+    }
+
+    /// The token as it stands now, if it can be read.
+    fn read_token<T: Send>(
+        &self,
+        parse: fn(&str) -> Option<T>,
+    ) -> impl Future<Output = Option<T>> + Send {
+        async move {
+            match self.token() {
+                TokenSource::File(path) => {
+                    saved_settings::credential(Self::PROVIDER, Self::TOKEN, path, parse).await
+                }
+                TokenSource::Saved { pool, secrets } => secrets
+                    .read(pool, self.workspace(), Self::PROVIDER, Self::TOKEN, parse)
+                    .await
+                    .ok()?,
+            }
+        }
+    }
+
+    /// Whether the workspace still reads this account: it did not remove its own settings, save
+    /// another account or turn the connector off. The installation's settings change with a
+    /// restart or a reload, which replaces this account.
+    fn still_set_up(
+        &self,
+        connection: &mut PgConnection,
+    ) -> impl Future<Output = Result<bool, sqlx::Error>> + Send {
+        async move {
+            match self.token() {
+                TokenSource::File(_) => Ok(true),
+                TokenSource::Saved { .. } => Ok(own_account::<Self>(connection, self.workspace())
+                    .await?
+                    .as_deref()
+                    == Some(self.target())),
+            }
+        }
+    }
+}
+
+/// The account `workspace` saved for itself, while its own settings are in use.
+async fn own_account<A: TokenAccount>(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<String>, sqlx::Error> {
+    if !saved_settings::in_use(&mut *connection, workspace, A::PROVIDER, A::TOKEN).await? {
+        return Ok(None);
+    }
+    saved_settings::own_value(connection, workspace, A::PROVIDER, A::ACCOUNT).await
+}
+
+/// Whether a workspace can connect with its own settings once `changes` are saved over `fields`.
+/// No start of the server would report that the account cannot be one, or that a token has none.
+pub fn valid_setup<A: TokenAccount>(fields: &[Current], changes: &[(String, Change)]) -> bool {
+    let set = |key| saved_settings::set_after(fields, changes, key);
+    Candidate(changes)
+        .get(A::ACCOUNT)
+        .is_none_or(A::valid_account)
+        && (!set(A::TOKEN) || set(A::ACCOUNT))
+}
+
+/// One such connector of this server.
+pub enum Connector<A: TokenAccount> {
+    /// `single` mode: the account the connector's settings name, for the workspace they name.
+    Workspace(Arc<A>),
+    /// `multi` mode: every workspace that saved an account and a token of its own.
+    EachWorkspace {
+        pool: PgPool,
+        secrets: Arc<WorkspaceSecrets>,
+        client: A::Client,
+    },
+}
+
+impl<A: TokenAccount> Connector<A> {
+    /// The connector of a server in `single` mode.
+    pub fn of(account: Arc<A>) -> Arc<Self> {
+        Arc::new(Self::Workspace(account))
+    }
+
+    /// The connector of a server in `multi` mode: each workspace's administrator saves that
+    /// workspace's own account and token, and no environment setting or file is read.
+    pub fn for_each_workspace(secret: &EncryptionSecret, pool: PgPool) -> io::Result<Arc<Self>> {
+        Ok(Self::each_workspace(secret, pool, A::production()?))
+    }
+
+    fn each_workspace(secret: &EncryptionSecret, pool: PgPool, client: A::Client) -> Arc<Self> {
+        Arc::new(Self::EachWorkspace {
+            pool,
+            secrets: Arc::new(WorkspaceSecrets::new(secret)),
+            client,
+        })
+    }
+
+    /// The one workspace a server in `single` mode collects for; none in `multi` mode.
+    pub fn workspace(&self) -> Option<&str> {
+        match self {
+            Self::Workspace(account) => Some(account.workspace()),
+            Self::EachWorkspace { .. } => None,
+        }
+    }
+
+    /// The account `workspace` reads now; none when the settings name another workspace, or when it
+    /// saved no account and token of its own or turned the connector off.
+    pub async fn for_workspace(
+        &self,
+        connection: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Option<Arc<A>>, sqlx::Error> {
+        match self {
+            Self::Workspace(account) => {
+                Ok((account.workspace() == workspace).then(|| account.clone()))
+            }
+            Self::EachWorkspace {
+                pool,
+                secrets,
+                client,
+            } => {
+                let account = own_account::<A>(connection, workspace).await?;
+                Ok(account.map(|account| {
+                    let token = TokenSource::Saved {
+                        pool: pool.clone(),
+                        secrets: secrets.clone(),
+                    };
+                    Arc::new(A::new(workspace.to_owned(), account, token, client.clone()))
+                }))
+            }
+        }
+    }
+}
+
+/// What a request's own workspace reads its account with; any other workspace sees none.
+pub async fn configured_for<A: TokenAccount>(
+    connector: &Option<Extension<Arc<Connector<A>>>>,
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Arc<A>>, sqlx::Error> {
+    match connector {
+        Some(Extension(connector)) => connector.for_workspace(connection, workspace).await,
+        None => Ok(None),
+    }
+}
+
+/// A run's hold on its workspace's schedule row: only the newest claim may record.
+#[derive(Clone, Debug)]
+pub struct Claim {
+    pub workspace: String,
+    fence: i64,
+}
+
+fn schedules<A: TokenAccount>() -> String {
+    format!("{}_check_schedules", A::PROVIDER.as_str())
+}
+
+/// Claims a schedule that an operator enabled, when its run is due and no run holds the lease. A
+/// workspace whose schedule was never enabled is never due. `only` is the one workspace the server
+/// serves. Without it, the claim takes the schedule due longest among the workspaces that connect
+/// with a token of their own.
+pub async fn claim_due<A: TokenAccount>(
+    pool: &PgPool,
+    only: Option<&str>,
+) -> Result<Option<Claim>, sqlx::Error> {
+    let table = schedules::<A>();
+    // The same conditions pick a schedule among several and guard the update. A disconnected
+    // connector keeps its due time, so its read starts at the next poll after it is reconnected.
+    let provider = A::PROVIDER.as_str();
+    let due = |schedule: &str| {
+        format!(
+            "{schedule}.enabled AND {schedule}.next_due_at <= statement_timestamp()
+           AND ({schedule}.lease_until IS NULL OR {schedule}.lease_until <= statement_timestamp())
+           AND NOT EXISTS (SELECT 1 FROM connector_inventory i
+                           WHERE i.workspace_id = {schedule}.workspace_id
+                             AND i.provider = '{provider}' AND i.disconnected_at IS NOT NULL)"
+        )
+    };
+    let workspace = match only {
+        Some(_) => "$2".to_owned(),
+        None => format!(
+            "(SELECT s.workspace_id FROM {table} s
+              WHERE {} AND {}
+              ORDER BY s.next_due_at, s.workspace_id LIMIT 1 FOR UPDATE OF s SKIP LOCKED)",
+            due("s"),
+            saved_settings::in_use_sql("s.workspace_id", A::PROVIDER, A::TOKEN),
+        ),
+    };
+    let mut tx = pool.begin().await?;
+    if installation_identity::is_paused_held(&mut tx).await? {
+        return Ok(None);
+    }
+    let statement = format!(
+        "UPDATE {table}
+         SET claim_fence = {table}.claim_fence + 1,
+             lease_until = statement_timestamp() + make_interval(secs => $1),
+             next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
+         WHERE workspace_id = {workspace} AND {}
+         RETURNING workspace_id, claim_fence",
+        due(&table),
+    );
+    let mut query =
+        sqlx::query_as::<_, (String, i64)>(AssertSqlSafe(statement)).bind(f64::from(LEASE_SECONDS));
+    if let Some(only) = only {
+        query = query.bind(only);
+    }
+    let claim = query
+        .fetch_optional(&mut *tx)
+        .await?
+        .map(|(workspace, fence)| Claim { workspace, fence });
+    tx.commit().await?;
+    Ok(claim)
+}
+
+/// Takes the lease for a run the operator asked for, with or without a saved schedule, in the
+/// caller's transaction. None while another run holds it.
+pub async fn claim_now<A: TokenAccount>(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Claim>, sqlx::Error> {
+    let fence = schedule::claim_manual(connection, A::PROVIDER, workspace).await?;
+    Ok(fence.map(|fence| Claim {
+        workspace: workspace.to_owned(),
+        fence,
+    }))
+}
+
+/// Whether `claim` is still the newest, held for the rest of the caller's transaction.
+pub async fn lock_claim<A: TokenAccount>(
+    connection: &mut PgConnection,
+    claim: &Claim,
+) -> Result<bool, sqlx::Error> {
+    let held: Option<bool> = sqlx::query_scalar(AssertSqlSafe(format!(
+        "SELECT true FROM {} WHERE workspace_id = $1 AND claim_fence = $2 FOR UPDATE",
+        schedules::<A>()
+    )))
+    .bind(&claim.workspace)
+    .bind(claim.fence)
+    .fetch_optional(connection)
+    .await?;
+    Ok(held.is_some())
+}
+
+/// Ends the lease of `claim`, and no later one's.
+pub async fn release<A: TokenAccount>(
+    connection: &mut PgConnection,
+    claim: &Claim,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(AssertSqlSafe(format!(
+        "UPDATE {} SET lease_until = NULL WHERE workspace_id = $1 AND claim_fence = $2",
+        schedules::<A>()
+    )))
+    .bind(&claim.workspace)
+    .bind(claim.fence)
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
+/// Ends the lease of a run that recorded nothing and makes the next read due soon; see
+/// [`schedule::release_unrecorded`].
+pub async fn release_unrecorded<A: TokenAccount>(pool: &PgPool, claim: &Claim) {
+    schedule::release_unrecorded(pool, A::PROVIDER, &claim.workspace, claim.fence).await;
+}
+
+/// Runs one schedule that is due, with several workspaces the one due longest. Returns whether
+/// another one may be due. A failure to record says no: the next claim would meet the same database.
+async fn run_due<A: TokenAccount>(
+    pool: &PgPool,
+    connector: &Connector<A>,
+) -> Result<bool, sqlx::Error> {
+    // A claimed run has to end within its lease.
+    let deadline = Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()));
+    let Some(claim) = claim_due::<A>(pool, connector.workspace()).await? else {
+        return Ok(false);
+    };
+    let account = {
+        let mut connection = pool.acquire().await?;
+        let account = connector
+            .for_workspace(&mut connection, &claim.workspace)
+            .await?;
+        if account.is_none() {
+            // Removed or turned off since the claim.
+            release::<A>(&mut connection, &claim).await?;
+        }
+        account
+    };
+    let recorded = match account {
+        Some(account) => account.run_scheduled(pool, &claim, deadline).await,
+        None => true,
+    };
+    Ok(recorded && connector.workspace().is_none())
+}
+
+/// Runs the checks whenever an operator's schedule is due, each workspace's with its own account. A
+/// failed run is recorded and the schedule carries on; only an operator turns it off.
+pub async fn schedule<A: TokenAccount>(pool: PgPool, connector: Arc<Connector<A>>) {
+    let mut tick = tokio::time::interval(POLL_INTERVAL);
+    let mut more = false;
+    loop {
+        // A claim moves its schedule on, so every workspace that is due gets its turn before the
+        // next wait.
+        if !more {
+            tick.tick().await;
+        }
+        more = run_due(&pool, &connector).await.unwrap_or_else(|_| {
+            tracing::error!(
+                "{} schedule could not be read",
+                provider_display_name(A::PROVIDER)
+            );
+            false
+        });
+    }
+}

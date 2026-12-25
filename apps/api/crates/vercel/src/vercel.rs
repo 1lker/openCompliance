@@ -33,10 +33,11 @@ use crate::{
     connector_contract::{
         CoverageReason, CoverageState, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
+        schedule::LEASE_SECONDS,
         store,
     },
     connector_inventory, hr_roster,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_VERCEL_WORKSPACE";
@@ -57,12 +58,12 @@ pub(crate) fn valid_team_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
-/// The Vercel connection settings of this installation. The Access Token is read from its file
-/// when each run starts, so rotating the token needs no restart; it never prints.
+/// The Vercel team of one workspace. The Access Token is read when each run starts, so rotating it
+/// needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     team_id: String,
-    token_file: PathBuf,
+    token: TokenSource,
     vercel: Vercel,
 }
 
@@ -76,6 +77,56 @@ impl fmt::Debug for Config {
     }
 }
 
+/// The Vercel connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Vercel;
+
+    const PROVIDER: Provider = Provider::Vercel;
+    const ACCOUNT: &'static str = TEAM_ID;
+    const TOKEN: &'static str = TOKEN_FILE;
+    const ORIGIN: &'static str = client::API_ORIGIN;
+
+    fn client(origin: Url) -> Option<Vercel> {
+        Vercel::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        valid_team_id(account)
+    }
+
+    fn new(workspace: String, team_id: String, token: TokenSource, vercel: Vercel) -> Self {
+        Self {
+            workspace,
+            team_id,
+            token,
+            vercel,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    fn target(&self) -> &str {
+        &self.team_id
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Probe only the configured target. This read does not record a run or health event.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
@@ -86,20 +137,6 @@ impl Config {
             .team(self.target(), &token, deadline())
             .await
             .is_ok_and(|team| team.id == self.target())
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The Vercel team ID this connection reads.
-    pub fn target(&self) -> &str {
-        &self.team_id
-    }
-
-    /// Where the Access Token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Vercel setting is present. Refuses to start
@@ -147,14 +184,11 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(TOKEN_FILE, "must name the API token file on the server")
             })?;
-        let origin = Url::parse(client::API_ORIGIN).map_err(io::Error::other)?;
-        let vercel =
-            Vercel::new(origin).map_err(|_| io::Error::other("no HTTPS client for Vercel"))?;
         Ok(Some(Arc::new(Self {
             workspace,
             team_id,
-            token_file,
-            vercel,
+            token: TokenSource::File(token_file),
+            vercel: Self::production()?,
         })))
     }
 
@@ -164,7 +198,7 @@ impl Config {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             team_id: target.to_owned(),
-            token_file,
+            token: TokenSource::File(token_file),
             vercel: Vercel::new(origin).unwrap(),
         })
     }
@@ -180,7 +214,7 @@ impl Config {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             team_id: target.to_owned(),
-            token_file,
+            token: TokenSource::File(token_file),
             vercel: Vercel::new(origin).unwrap().with_backoff_unit(backoff_unit),
         })
     }
@@ -345,13 +379,7 @@ pub async fn observe_latest<'a>(
         shared_envs: Vec::new(),
         shared_envs_error: None,
     };
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Vercel,
-        TOKEN_FILE,
-        &config.token_file,
-        Token::new,
-    )
-    .await;
+    let token = config.read_token(Token::new).await;
     let failure = match token {
         None => {
             inputs.team_error = Some(SourceError::Authentication);
@@ -525,13 +553,6 @@ pub fn deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
-/// A run's hold on the workspace's schedule row: only the newest claim may record.
-#[derive(Clone, Debug)]
-pub struct Claim {
-    pub(crate) workspace: String,
-    pub(crate) fence: i64,
-}
-
 /// Stores a run in the caller's transaction: all ten checks through the connector contract,
 /// health, the receipt and, for an operator's run, its Activity event. Refused when the
 /// connector was disconnected while the run read.
@@ -544,6 +565,7 @@ pub async fn store_run(
 ) -> Result<i64, RunError> {
     if connector_inventory::disconnected_held(connection, &config.workspace, Provider::Vercel)
         .await?
+        || !config.still_set_up(connection).await?
     {
         return Err(RunError::Disconnected);
     }
@@ -673,17 +695,17 @@ pub async fn run(
         drop(connection);
         let collected = observe_latest(config, &settings, &roster, deadline).await;
         let mut tx = pool.begin().await?;
-        if !lock_claim(&mut tx, claim).await? {
+        if !token_account::lock_claim::<Config>(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
         let id = store_run(&mut tx, config, trigger, member, collected).await?;
-        release(&mut tx, claim).await?;
+        token_account::release::<Config>(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(id)
     }
     .await;
     if recorded.is_err() {
-        release_unrecorded(pool, Provider::Vercel, &claim.workspace, claim.fence).await;
+        token_account::release_unrecorded::<Config>(pool, claim).await;
     }
     recorded
 }
@@ -696,103 +718,22 @@ pub async fn run_logged(
     deadline: tokio::time::Instant,
     trigger: Trigger,
     member: Option<&str>,
-) {
+) -> bool {
     match run(pool, config, claim, deadline, trigger, member).await {
-        Ok(_) | Err(RunError::Disconnected) => {}
+        Ok(_) | Err(RunError::Disconnected) => true,
         Err(RunError::Superseded) => {
             tracing::warn!(
+                workspace = %claim.workspace,
                 "Vercel run outlived its lease and a later run took it; it recorded nothing"
             );
+            true
         }
-        Err(RunError::Store) => tracing::error!("Vercel run could not be recorded"),
-    }
-}
-
-/// Takes the claim and a fresh lease; `$1` is the lease in seconds.
-const TAKE: &str = "claim_fence = vercel_check_schedules.claim_fence + 1,
-     lease_until = statement_timestamp() + make_interval(secs => $1)";
-
-/// Claims the workspace's schedule when an operator enabled it, a run is due and no run holds the
-/// lease. A workspace whose schedule was never enabled is never due.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
-        return Ok(None);
-    }
-    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "UPDATE vercel_check_schedules
-         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-    });
-    tx.commit().await?;
-    Ok(claim)
-}
-
-/// Takes the lease for a run the operator asked for, with or without a saved schedule, in the
-/// caller's transaction. None while another run holds it.
-pub async fn claim_now(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(crate::connector_contract::schedule::claim_manual(
-        connection,
-        crate::connector_contract::Provider::Vercel,
-        workspace,
-    )
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-    }))
-}
-
-async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM vercel_check_schedules
-         WHERE workspace_id = $1 AND claim_fence = $2
-         FOR UPDATE",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .fetch_optional(connection)
-    .await?
-    .is_some())
-}
-
-async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE vercel_check_schedules SET lease_until = NULL
-         WHERE workspace_id = $1 AND claim_fence = $2",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
-/// Runs the Vercel checks whenever the operator's schedule is due.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    loop {
-        tick.tick().await;
-        let deadline = deadline();
-        match claim_due(&pool, &config.workspace).await {
-            Ok(Some(claim)) => {
-                run_logged(&pool, &config, &claim, deadline, Trigger::Scheduled, None).await;
-            }
-            Ok(None) => {}
-            Err(_) => tracing::error!("Vercel schedule could not be read"),
+        Err(RunError::Store) => {
+            tracing::error!(
+                workspace = %claim.workspace,
+                "Vercel run could not be recorded"
+            );
+            false
         }
     }
 }

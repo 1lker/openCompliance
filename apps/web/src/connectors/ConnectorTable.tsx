@@ -162,6 +162,7 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
   clerk: ({ resourceName }) => resourceName ?? providerDisplay.clerk.resources,
   doppler: ({ resources }) => resources[0] ?? providerDisplay.doppler.resources,
   hetzner: () => providerDisplay.hetzner.resources,
+  terraform: ({ resources }) => resources[0] ?? providerDisplay.terraform.resources,
   kubernetes: ({ resources }) => resources[0] ?? providerDisplay.kubernetes.resources,
   sentry: ({ resources }) => resources[0] ?? providerDisplay.sentry.resources,
   posthog: ({ resources }) => resources[0] ?? providerDisplay.posthog.resources,

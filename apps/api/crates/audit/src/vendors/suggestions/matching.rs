@@ -55,6 +55,7 @@ pub(super) fn connected_vendor(provider: Provider) -> Option<&'static str> {
         Provider::Clerk => "clerk",
         Provider::Doppler => "doppler",
         Provider::Hetzner => "hetzner",
+        Provider::Terraform => "hcp-terraform",
         Provider::Sentry => "sentry",
         Provider::Posthog => "posthog",
         Provider::Notion => "notion",

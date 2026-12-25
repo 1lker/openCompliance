@@ -12,7 +12,15 @@ use std::{
 };
 
 use axum::http::StatusCode;
+use open_compliance_cloudflare::cloudflare::{self, test_support::FakeCloudflare};
+use open_compliance_connectors::token_account::{
+    Connector, TokenAccount,
+    test_support::{OwnAccounts, run_due_once},
+};
 use open_compliance_core::scratch_database::ScratchDatabase;
+use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
+use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
+use open_compliance_vercel::vercel::{self, test_support::FakeVercel};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -517,6 +525,12 @@ impl Admin {
     async fn on_settings(&self, method: &str, action: &str, body: Value) -> (StatusCode, Value) {
         let action = format!("{}/{action}", self.connector.replace('-', "_"));
         self.call(method, &action, body).await
+    }
+
+    /// Disconnects or reconnects the connector, as the Connectors screen does.
+    async fn on_inventory(&self, action: &str) -> (StatusCode, Value) {
+        let action = format!("inventory/{}/{action}", self.connector.replace('-', "_"));
+        self.call("POST", &action, json!({})).await
     }
 
     async fn read(&self) -> Value {
@@ -1505,88 +1519,94 @@ async fn workspaces_connect_mongodb_atlas_with_their_own_service_account(pool: &
     assert_eq!(left, 0);
 }
 
-/// The same on Cloudflare, which keeps no connection of its own: every run reads the account a
-/// workspace saved with the token it saved. Leaves no saved setting.
-async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
-    use open_compliance_cloudflare::cloudflare::{
-        Connector,
-        test_support::{FakeCloudflare, run_due_once},
-    };
+/// A connector that keeps no connection of its own: every run reads the account a workspace saved
+/// with the token it saved. Two workspaces each connect one, and neither can read, replace or stop
+/// the other's. `origin` is a synthetic provider and `accounts` those it adds. Leaves no saved
+/// setting.
+async fn workspaces_read_with_their_own_token<A: TokenAccount>(
+    pool: &sqlx::PgPool,
+    origin: &Url,
+    accounts: OwnAccounts,
+) {
     use open_compliance_connectors::saved_settings;
     use open_compliance_core::{access, server_secret::EncryptionSecret};
+    use sqlx::AssertSqlSafe;
 
-    const ACCOUNT: &str = "OPEN_COMPLIANCE_CLOUDFLARE_ACCOUNT_ID";
-    const TOKEN: &str = "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE";
-
-    let token = || access::random_token().unwrap();
-    let (north_token, north_next, south_token) = (token(), token(), token());
-    let fake = FakeCloudflare::start().await;
-    fake.add_account(&north_token, "account-north");
-    fake.add_account(&north_next, "account-north");
-    fake.add_account(&south_token, "account-south");
     let secret = std::sync::Arc::new(EncryptionSecret::from_bytes(&[7; 32]));
     let connector =
-        Connector::fixture_for_each_workspace(fake.origin.clone(), &secret, pool.clone());
-    let app = shared_server(pool, |app| {
+        Connector::<A>::fixture_for_each_workspace(origin.clone(), &secret, pool.clone());
+    let app = &shared_server(pool, |app| {
         app.layer(axum::Extension(connector.clone()))
             .layer(axum::Extension(secret.clone()))
     });
-    let north = Admin::sign_in(pool, &app, "cloudflare", "north", "nora").await;
-    let south = Admin::sign_in(pool, &app, "cloudflare", "south", "sam").await;
+    let (provider, account_setting, token_setting) = (A::PROVIDER.as_str(), A::ACCOUNT, A::TOKEN);
+    let token = || access::random_token().unwrap();
+    let (north_token, north_next, south_token) = (token(), token(), token());
+    let moved_token = token();
+    accounts.add(&north_token, "account-north");
+    accounts.add(&north_next, "account-north");
+    accounts.add(&moved_token, "account-moved");
+    accounts.add(&south_token, "account-south");
+    let north = Admin::sign_in(pool, app, provider, "north", "nora").await;
+    let south = Admin::sign_in(pool, app, provider, "south", "sam").await;
     let run_now = |workspace: &'static str, member: &'static str| {
         let admin = if workspace == "north" { &north } else { &south };
         let body = json!({"workspaceId": workspace, "memberId": member});
         admin.on_connector("POST", "runs", body)
     };
     let all_due = || async {
-        sqlx::query(
-            "UPDATE cloudflare_check_schedules
+        sqlx::query(AssertSqlSafe(format!(
+            "UPDATE {provider}_check_schedules
                 SET next_due_at = statement_timestamp() - interval '1 hour', lease_until = NULL
               WHERE enabled",
-        )
+        )))
         .execute(pool)
         .await
         .unwrap();
     };
     // Runs everything due. Returns each workspace with the account its new run read.
     let collect = || async {
-        let last: i64 = sqlx::query_scalar("SELECT coalesce(max(id), 0) FROM cloudflare_runs")
-            .fetch_one(pool)
-            .await
-            .unwrap();
+        let last: i64 = sqlx::query_scalar(AssertSqlSafe(format!(
+            "SELECT coalesce(max(id), 0) FROM {provider}_runs"
+        )))
+        .fetch_one(pool)
+        .await
+        .unwrap();
         while run_due_once(pool, &connector).await.unwrap() {}
-        sqlx::query_as::<_, (String, String)>(
-            "SELECT workspace_id, target FROM cloudflare_runs
+        sqlx::query_as::<_, (String, String)>(AssertSqlSafe(format!(
+            "SELECT workspace_id, target FROM {provider}_runs
               WHERE id > $1 AND trigger = 'scheduled' AND failure IS NULL ORDER BY workspace_id",
-        )
+        )))
         .bind(last)
         .fetch_all(pool)
         .await
         .unwrap()
     };
     let run = |workspace: &str| (workspace.to_owned(), format!("account-{workspace}"));
-    let tokens_used = || std::collections::BTreeSet::from_iter(fake.take_tokens());
     let of = |workspace: &'static str| async move {
-        sqlx::query_scalar::<_, Value>(
+        sqlx::query_scalar::<_, Value>(AssertSqlSafe(format!(
             "SELECT jsonb_build_array(
                 (SELECT jsonb_agg(s ORDER BY s.setting) FROM connector_settings s
                   WHERE workspace_id = $1),
-                (SELECT jsonb_agg(s) FROM cloudflare_check_schedules s WHERE workspace_id = $1))",
-        )
+                (SELECT jsonb_agg(s) FROM {provider}_check_schedules s WHERE workspace_id = $1))",
+        )))
         .bind(workspace)
         .fetch_one(pool)
         .await
         .unwrap()
     };
 
-    // An account ID that cannot be one, or a token without an account, is not saved: no start of
-    // the server would report it.
+    // An account that cannot be one, or a token without an account, is not saved: no start of the
+    // server would report it.
     let mut reloads = saved_settings::reloads();
     reloads.mark_unchanged();
     let missing = run_now("north", "nora").await;
     assert_eq!(missing.0, StatusCode::NOT_FOUND);
-    let own = (TOKEN, Some(north_token.as_str()));
-    for wrong in [&[(ACCOUNT, Some("account/north")), own][..], &[own][..]] {
+    let own = (token_setting, Some(north_token.as_str()));
+    for wrong in [
+        &[(account_setting, Some("account/north")), own][..],
+        &[own][..],
+    ] {
         let (status, body) = north.save(wrong, false).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }
@@ -1594,7 +1614,7 @@ async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
 
     // A workspace that saved its account is read at once. One that did not has no connector,
     // whatever another one saved.
-    let changes = [(ACCOUNT, Some("account-north")), own];
+    let changes = [(account_setting, Some("account-north")), own];
     let (status, saved) = north.save(&changes, false).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     let shown = north.read().await;
@@ -1607,21 +1627,21 @@ async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
     assert_eq!(run_now("south", "sam").await, missing);
     assert_eq!(collect().await, [run("north")]);
     let of_south = [
-        (ACCOUNT, Some("account-south")),
-        (TOKEN, Some(south_token.as_str())),
+        (account_setting, Some("account-south")),
+        (token_setting, Some(south_token.as_str())),
     ];
     assert_eq!(south.save(&of_south, false).await.0, StatusCode::OK);
     let (_, inventory) = south.call("GET", "inventory", json!({})).await;
     let listed = inventory["connectors"].as_array().unwrap();
-    assert!(listed.iter().any(|row| row["provider"] == "cloudflare"));
+    assert!(listed.iter().any(|row| row["provider"] == provider));
 
     // One pass of the scheduler serves both, each with the token of the workspace it records for.
     all_due().await;
-    tokens_used();
+    accounts.take_used();
     assert_eq!(collect().await, [run("north"), run("south")]);
     // Compared without printing: a failure message would show the secrets.
     assert!(
-        tokens_used() == [north_token.clone(), south_token.clone()].into(),
+        accounts.take_used() == [north_token.clone(), south_token.clone()].into(),
         "each workspace's run used its own secret"
     );
     assert_eq!(collect().await, []);
@@ -1631,7 +1651,7 @@ async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
     assert_eq!(south.read().await["configured"], false);
     assert_eq!(run_now("south", "sam").await, missing);
     all_due().await;
-    let (arrived, release) = fake.gate_path("/client/v4/accounts/account-north");
+    let (arrived, release) = accounts.hold("account-north");
     let (runs, _) = tokio::join!(collect(), async {
         arrived.notified().await;
         north.switch(false).await;
@@ -1642,28 +1662,52 @@ async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
     south.switch(true).await;
     assert_eq!(collect().await, [run("south")]);
 
+    // A disconnected connector is not claimed either and keeps its due time, so it is read as soon
+    // as it is connected again.
+    all_due().await;
+    let (disconnected, body) = south.on_inventory("disconnect").await;
+    assert_eq!(disconnected, StatusCode::OK, "{body}");
+    let waiting = of("south").await;
+    assert_eq!(collect().await, [run("north")]);
+    assert!(of("south").await == waiting);
+    let (connected, body) = south.on_inventory("reconnect").await;
+    assert_eq!(connected, StatusCode::OK, "{body}");
+    assert_eq!(collect().await, [run("south")]);
+
     // A replacement has to open the same account.
     let (before, other) = (of("north").await, of("south").await);
-    let next = (TOKEN, Some(north_next.as_str()));
+    let next = (token_setting, Some(north_next.as_str()));
     let (refused, body) = north.save(&of_south[1..], true).await;
     assert_eq!(refused, StatusCode::CONFLICT, "{body}");
     assert!(of("north").await == before);
     let (status, replaced) = north.save(&[next], true).await;
     assert_eq!(status, StatusCode::OK, "{replaced}");
     assert!(of("north").await != before && of("south").await == other);
-    tokens_used();
+    accounts.take_used();
     all_due().await;
     assert_eq!(collect().await, [run("north"), run("south")]);
     // Compared without printing: a failure message would show the secrets.
     assert!(
-        tokens_used() == [north_next.clone(), south_token.clone()].into(),
+        accounts.take_used() == [north_next.clone(), south_token.clone()].into(),
         "each workspace's run used its own secret"
     );
 
+    // Another account is saved in place and read at once, and the other workspace keeps its own.
+    let moved = [
+        (account_setting, Some("account-moved")),
+        (token_setting, Some(moved_token.as_str())),
+    ];
+    let (status, body) = north.save(&moved, true).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        collect().await,
+        [("north".to_owned(), "account-moved".to_owned())]
+    );
+
     // A run whose workspace removes its settings while the account is being read is not recorded.
-    let removal = [(ACCOUNT, None), (TOKEN, None)];
+    let removal = [(account_setting, None), (token_setting, None)];
     all_due().await;
-    let (arrived, release) = fake.gate_path("/client/v4/accounts/account-north");
+    let (arrived, release) = accounts.hold("account-moved");
     let (runs, _) = tokio::join!(collect(), async {
         arrived.notified().await;
         let (status, body) = north.save(&removal, false).await;
@@ -1680,8 +1724,9 @@ async fn workspaces_read_cloudflare_with_their_own_token(pool: &sqlx::PgPool) {
     // None of it loaded the server's connectors again, which would have interrupted every workspace.
     assert!(!reloads.has_changed().unwrap());
     let left: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM connector_settings WHERE provider = 'cloudflare' AND workspace_id IS NOT NULL",
+        "SELECT count(*) FROM connector_settings WHERE provider = $1 AND workspace_id IS NOT NULL",
     )
+    .bind(provider)
     .fetch_one(pool)
     .await
     .unwrap();
@@ -1992,7 +2037,18 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     workspaces_connect_jumpcloud_in_their_own_region(pool).await;
     workspaces_connect_render_with_their_own_keys(pool).await;
     workspaces_connect_mongodb_atlas_with_their_own_service_account(pool).await;
-    workspaces_read_cloudflare_with_their_own_token(pool).await;
+    let fake = FakeCloudflare::start().await;
+    workspaces_read_with_their_own_token::<cloudflare::Config>(pool, &fake.origin, fake.accounts())
+        .await;
+    let fake = FakeNetlify::start().await;
+    workspaces_read_with_their_own_token::<netlify::Config>(pool, &fake.origin, fake.accounts())
+        .await;
+    let fake = FakeSupabase::start().await;
+    workspaces_read_with_their_own_token::<supabase::Config>(pool, &fake.origin, fake.accounts())
+        .await;
+    let fake = FakeVercel::start().await;
+    workspaces_read_with_their_own_token::<vercel::Config>(pool, &fake.origin, fake.accounts())
+        .await;
     a_gitlab_token_saved_in_the_app_stays_with_its_address(pool).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
@@ -2318,7 +2374,7 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
             assert!(seen.len() > calls && seen[start..].iter().all(|value| value == &next));
 
             // A run started immediately after a replacement must not use the old runtime file.
-            use open_compliance_cloudflare::cloudflare::{self, test_support as cf};
+            use open_compliance_cloudflare::cloudflare::test_support as cf;
             let cloud = cf::FakeCloudflare::start().await;
             let runtime = dir.path().join("runtime");
             let key = "OPEN_COMPLIANCE_CLOUDFLARE_TOKEN_FILE";
