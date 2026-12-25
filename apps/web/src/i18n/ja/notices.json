@@ -32,6 +32,7 @@
     "trust_center_proof_expired": "{{title}}の有効期限は{{date}}でした",
     "requested_task_finished": "依頼したタスクが完了しました: {{title}}",
     "returned_for_changes": "{{title}}が修正のため差し戻されました",
+    "returned_unassigned": "{{title}}が差し戻されました。新しい担当者を割り当ててください",
     "retest_ready": "修正が検証されました。再テストできます: {{title}}"
   },
   "consequence": {

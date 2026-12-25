@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection, PgPool, types::Json as DbJson};
 
-use open_compliance_core::{email_page::RowIcon, outcome::Outcome};
+use open_compliance_core::{email_page::RowIcon, notices::UNASSIGNED, outcome::Outcome};
 
 use super::{
     choices,
@@ -328,6 +328,11 @@ fn payload_text<'a>(event: &'a EventRow, key: &str) -> Option<&'a str> {
     event.payload.0.get(key).and_then(Value::as_str)
 }
 
+/// Whether the work came back while the member who was asked for it has left.
+fn is_unassigned(event: &EventRow) -> bool {
+    event.payload.0.get(UNASSIGNED) == Some(&Value::Bool(true))
+}
+
 /// A day an event carries under `key`, as its headline reads it.
 fn day_in_words(event: &EventRow, key: &str) -> Option<String> {
     let day = payload_text(event, key)?;
@@ -447,6 +452,7 @@ fn event_said(kind: NotificationEventKind, event: &EventRow) -> Option<Said> {
         K::ConnectorAttention if payload_text(event, "state") == Some("revoked") => {
             about("revoked")
         }
+        K::ReturnedForChanges if is_unassigned(event) => about("returned_unassigned"),
         K::EngagementAccess if payload_text(event, "opensOn").is_some() => Said {
             date: day("opensOn"),
             ..Said::new("headline.engagement_invited")
@@ -641,6 +647,9 @@ fn message_for(
                 format!("There is a new message on the audit request {title}")
             }
             K::RequestedTaskFinished => format!("The task you asked for is done: {title}"),
+            K::ReturnedForChanges if is_unassigned(first) => {
+                format!("{title} was sent back and needs a new assignee")
+            }
             K::ReturnedForChanges => format!("{title} was sent back to you for changes"),
             K::RetestReady => format!("The fix is verified and ready for your retest: {title}"),
             K::WorkDigest => format!("Your work digest: {title}"),

@@ -32,6 +32,7 @@
     "trust_center_proof_expired": "{{title}} fue válido hasta el {{date}}",
     "requested_task_finished": "La tarea que solicitó está terminada: {{title}}",
     "returned_for_changes": "{{title}} se le devolvió para hacer cambios",
+    "returned_unassigned": "{{title}} se devolvió y necesita otra persona asignada",
     "retest_ready": "La corrección está verificada, lista para su nueva prueba: {{title}}"
   },
   "consequence": {
