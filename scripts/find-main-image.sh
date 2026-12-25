@@ -34,7 +34,9 @@ for commit in $(git rev-list --first-parent "$start"); do
     fi
     # The oldest commit of a shallow checkout has no parent to compare with.
     git rev-parse --quiet --verify "$commit^" >/dev/null || break
-    ! git diff --no-renames --name-only "$commit^" "$commit" | grep -Eqv "$not_in_image" || break
+    # Not grep -q: it stops reading early, git then fails, and pipefail would hide the match.
+    changed="$(git diff --no-renames --name-only "$commit^" "$commit")"
+    ! grep -Ev "$not_in_image" <<<"$changed" >/dev/null || break
 done
 [ -n "$digest" ] || echo "No image of main holds this code." >&2
 echo "digest=$digest"

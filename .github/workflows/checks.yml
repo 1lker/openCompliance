@@ -268,8 +268,8 @@ jobs:
           pnpm --dir apps/web exec playwright test $ARGS --workers=4
 
   # Build the release image once. The smoke test and the demo browser test load this image
-  # instead of each building it from scratch. Main writes the layer cache; other runs read it,
-  # so a change outside Cargo.toml and Cargo.lock rebuilds only the application crates.
+  # instead of each building it from scratch. The compiled dependencies come from the cache the image
+  # workflow writes on main, so a change outside Cargo.toml and Cargo.lock rebuilds only our crates.
   image:
     needs: changes
     if: needs.changes.outputs.image == 'true' || needs.changes.outputs.full == 'true'
@@ -293,8 +293,7 @@ jobs:
           context: .
           tags: open-compliance:ci
           outputs: type=docker,dest=${{ runner.temp }}/image.tar
-          cache-from: type=gha,scope=checks-image
-          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=checks-image,mode=max' || '' }}
+          cache-from: type=gha,scope=image-dependencies-linux-amd64
           provenance: false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
