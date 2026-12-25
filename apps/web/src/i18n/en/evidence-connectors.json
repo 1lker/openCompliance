@@ -6304,6 +6304,7 @@
     "refusedMissing": "{{setting}} is missing or not valid",
     "refusedValue": "{{setting}} is not valid ({{detail}})",
     "refusedOtherGithub": "{{setting}} is another GitHub than the one this installation ID was used with. Enter the installation ID the App has on this GitHub",
+    "refusedSecondGithubEnterprise": "{{setting}} is a second GitHub Enterprise. This workspace already holds results of another one and can use only that one and github.com",
     "slackLeaversManyRosters": "The Slack accounts of the people who left could not be judged in Slack {{team}}: several HR sources have people rosters ({{sources}}). Disconnect the ones you no longer use and run the test again.",
     "refusedOneOf": "Set exactly one of {{first}} and {{second}}",
     "refusedEitherFile": "{{first}} or {{second}} must name the credential file"

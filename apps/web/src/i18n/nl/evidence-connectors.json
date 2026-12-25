@@ -6304,6 +6304,7 @@
     "refusedMissing": "{{setting}} ontbreekt of is ongeldig",
     "refusedValue": "{{setting}} is ongeldig ({{detail}})",
     "refusedOtherGithub": "{{setting}} is een andere GitHub dan die waarmee deze installatie-ID is gebruikt. Voer de installatie-ID in die de App op deze GitHub heeft",
+    "refusedSecondGithubEnterprise": "{{setting}} is een tweede GitHub Enterprise. Deze werkruimte bevat al resultaten van een andere en kan alleen die en github.com gebruiken",
     "slackLeaversManyRosters": "De Slack-accounts van vertrokken personen in Slack {{team}} konden niet worden beoordeeld: meerdere HR-bronnen hebben personenlijsten ({{sources}}). Verbreek de verbinding met bronnen die je niet meer gebruikt en voer de test opnieuw uit.",
     "refusedOneOf": "Stel precies één van {{first}} en {{second}} in",
     "refusedEitherFile": "{{first}} of {{second}} moet het bestand met inloggegevens aangeven"

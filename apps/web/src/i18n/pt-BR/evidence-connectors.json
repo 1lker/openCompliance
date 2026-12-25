@@ -6430,6 +6430,7 @@
     "refusedMissing": "{{setting}} está ausente ou não é válido",
     "refusedValue": "{{setting}} não é válido ({{detail}})",
     "refusedOtherGithub": "{{setting}} é outro GitHub, diferente do usado com este ID da instalação. Insira o ID da instalação que o App tem neste GitHub",
+    "refusedSecondGithubEnterprise": "{{setting}} é um segundo GitHub Enterprise. Este espaço de trabalho já tem resultados de outro e só pode usar esse e o github.com",
     "slackLeaversManyRosters": "Não foi possível avaliar as contas do Slack das pessoas que saíram em Slack {{team}}: várias fontes de RH têm listas de pessoas ({{sources}}). Desconecte as que não usa mais e execute o teste novamente.",
     "refusedOneOf": "Defina exatamente uma das configurações {{first}} e {{second}}",
     "refusedEitherFile": "{{first}} ou {{second}} deve indicar o arquivo de credenciais"

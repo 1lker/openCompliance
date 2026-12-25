@@ -6304,6 +6304,7 @@
     "refusedMissing": "{{setting}}がないか、無効です",
     "refusedValue": "{{setting}}は無効です（{{detail}}）",
     "refusedOtherGithub": "{{setting}}は、このインストールIDを使用していたGitHubとは別のGitHubです。このGitHubでのAppのインストールIDを入力してください",
+    "refusedSecondGithubEnterprise": "{{setting}}は2つ目のGitHub Enterpriseです。このワークスペースには別のGitHub Enterpriseの結果が既にあり、使用できるのはそれとgithub.comだけです",
     "slackLeaversManyRosters": "Slack {{team}}で退職者のSlackアカウントを判定できませんでした。複数の人事ソースに人員リストがあります（{{sources}}）。使わなくなったソースの接続を解除し、テストを再実行してください。",
     "refusedOneOf": "{{first}}と{{second}}のどちらか一方だけを設定してください",
     "refusedEitherFile": "{{first}}または{{second}}で認証情報ファイルを指定してください"

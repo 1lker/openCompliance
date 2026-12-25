@@ -3,7 +3,7 @@ use sqlx::PgPool;
 use crate::{
     access::AccessPolicy,
     connector_inventory::SecretProblem,
-    github_inventory::{installed_on_another_server, key_in_force},
+    github_inventory::{ServerConflict, key_in_force, server_conflict},
     github_routes::{self, Connection},
     github_transport::{AppCredentials, GitHubTransport, Repository, SourceError},
 };
@@ -85,12 +85,19 @@ pub(super) async fn probes(
             if paused {
                 return vec![paused_probe(ProbeId::GithubApp)];
             }
-            if on_another_server(pool, connection).await {
-                return vec![Probe::failed(
-                    ProbeId::GithubApp,
-                    "installation_on_another_server",
-                    "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID was used with another GitHub than OPEN_COMPLIANCE_GITHUB_URL names. Enter the installation ID the App has on this GitHub.",
-                )];
+            if let Some(conflict) = conflict(pool, connection).await {
+                return vec![match conflict {
+                    ServerConflict::Installation => Probe::failed(
+                        ProbeId::GithubApp,
+                        "installation_on_another_server",
+                        "OPEN_COMPLIANCE_GITHUB_INSTALLATION_ID was used with another GitHub than OPEN_COMPLIANCE_GITHUB_URL names. Enter the installation ID the App has on this GitHub.",
+                    ),
+                    ServerConflict::SecondEnterprise => Probe::failed(
+                        ProbeId::GithubApp,
+                        "second_github_enterprise",
+                        "The workspace already holds results of another GitHub Enterprise than OPEN_COMPLIANCE_GITHUB_URL names. It can use only that one and github.com.",
+                    ),
+                }];
             }
             let (transport, repository) = connection.verification_parts();
             let probe = match key_in_force(connection, pool).await.credentials {
@@ -117,16 +124,14 @@ pub(super) async fn probes(
     }
 }
 
-/// Whether the server would refuse this installation number at its next start. False when the
-/// database cannot be read, which its own check reports.
-async fn on_another_server(pool: Option<&PgPool>, connection: &Connection) -> bool {
-    let Some(pool) = pool else { return false };
-    let Ok(mut database) = pool.acquire().await else {
-        return false;
-    };
-    installed_on_another_server(&mut database, connection)
+/// Why the server would refuse this connection at its next start. `None` when the database cannot be
+/// read, which its own check reports.
+async fn conflict(pool: Option<&PgPool>, connection: &Connection) -> Option<ServerConflict> {
+    let mut database = pool?.acquire().await.ok()?;
+    server_conflict(&mut database, connection)
         .await
-        .unwrap_or(false)
+        .ok()
+        .flatten()
 }
 
 /// Names the refused setting and what it must hold, never its value.
@@ -237,7 +242,7 @@ pub(super) async fn app(
         Err(_) => Probe::failed(
             ProbeId::GithubApp,
             "github_unreachable",
-            "GitHub did not answer as expected. Check outbound HTTPS access to api.github.com from this host and GitHub's status page.",
+            "GitHub did not answer as expected. Check outbound HTTPS access from this host to api.github.com, or to the address in OPEN_COMPLIANCE_GITHUB_URL when it is set, and GitHub's status page.",
         ),
     }
 }

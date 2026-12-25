@@ -296,7 +296,8 @@ pub(crate) async fn record_listing(
 /// organization, and its repositories the installation does not list. An installation lists the
 /// repositories of one account, so their owner tells the two apart. A repository of the same account
 /// that is not listed stays, because lost access looks the same. On another GitHub every account is
-/// another one, also under the same name; a repository number selected here is this GitHub's.
+/// another one, also under the same name, and leaves even when this one lists nothing; a repository
+/// number selected here is this GitHub's.
 async fn note_former_account(
     database: &mut PgConnection,
     workspace: &str,
@@ -308,9 +309,6 @@ async fn note_former_account(
         .filter_map(|repository| repository.full_name.split_once('/'))
         .map(|(owner, _)| owner.to_lowercase())
         .collect();
-    if owners.is_empty() {
-        return Ok(());
-    }
     let ids: Vec<String> = listed.iter().map(|item| item.id.to_string()).collect();
     let host: String = sqlx::query_scalar(
         "SELECT COALESCE((SELECT host FROM github_installation_servers
@@ -329,7 +327,7 @@ async fn note_former_account(
               = ($1, $2::text::numeric, former.repository_id)
          WHERE former.workspace_id = $1 AND former.installation_id <> $2::text::numeric
            AND CASE WHEN COALESCE(server.host, 'github.com') <> $5 THEN known.decision IS NULL
-               ELSE known.repository_id IS NULL
+               ELSE cardinality($4) > 0 AND known.repository_id IS NULL
                     AND former.repository_id::text <> ALL($3)
                     AND lower(split_part(former.full_name, '/', 1)) <> ALL($4) END
          UNION
@@ -342,7 +340,13 @@ async fn note_former_account(
          WHERE head.workspace_id = $1 AND head.provider = 'github'
            AND read.installation_id <> $2::text::numeric
            AND (COALESCE(server.host, 'github.com') <> $5
-                OR lower(record.target_name) <> ALL($4))",
+                OR (cardinality($4) > 0 AND lower(record.target_name) <> ALL($4)))
+           AND NOT EXISTS (
+               SELECT 1 FROM live_connector_heads present
+               JOIN github_organization_reads by USING (workspace_id, check_id)
+               WHERE (present.workspace_id, present.provider, present.target_id)
+                     = (head.workspace_id, head.provider, head.target_id)
+                 AND by.installation_id = $2::text::numeric)",
     )
     .bind(workspace)
     .bind(installation.to_string())

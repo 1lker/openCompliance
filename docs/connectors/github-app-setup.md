@@ -42,6 +42,8 @@ What to know:
 - The private key belongs to the address it was entered for. Changing **GitHub address** or replacing **Certificate authority** asks for the private key again. While the server's environment sets `OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY`, set both there too: the app does not accept them.
 - Another installation has repositories of its own: after a change of **Installation ID**, verify and select them again. What the former installation brought stays as evidence.
 - GitHub numbers installations and repositories separately on each address. Each installation is recorded with the GitHub it belongs to, and the same number from another GitHub is refused rather than mixed with the earlier results. After a move to another address, results already recorded stay in the history.
+- A workspace can move from `github.com` to one GitHub Enterprise address and back. Once results of that address are recorded, a second, different GitHub Enterprise address is refused, because both servers count from 1 and their records would be mixed up.
+- The address also identifies the server. A GitHub Enterprise Server that gets a new host name therefore counts as a second one and is refused. Keep the old name working for Open Compliance when you rename the server.
 - A test whose data your GitHub Enterprise Server version or license does not offer never passes. It shows insufficient evidence, or a failure when GitHub answers that the feature is off.
 
 ## Create the GitHub App in one step

@@ -71,6 +71,7 @@ const REFUSALS: readonly ServerSentence[] = [
   [new RegExp(`^${SETTING} does not (?:hold|contain) a .+$`), ([setting]) => connectorText("serverText.refusedCredential", { setting })],
   [new RegExp(`^${SETTING} (?:is (?:missing or (?:invalid|has the wrong shape)|required(?: (?:when|to|for|with) .+)?))$`), ([setting]) => connectorText("serverText.refusedMissing", { setting })],
   [new RegExp(`^${SETTING} is another GitHub than .+$`), ([setting]) => connectorText("serverText.refusedOtherGithub", { setting })],
+  [new RegExp(`^${SETTING} is a second GitHub Enterprise; .+$`), ([setting]) => connectorText("serverText.refusedSecondGithubEnterprise", { setting })],
   // What the value must look like names the provider's own terms and examples, so it stays in the server's words.
   [new RegExp(`^${SETTING} ((?:must|is|cannot) .+)$`), ([setting, detail]) =>
     connectorText("serverText.refusedValue", { setting, detail })],

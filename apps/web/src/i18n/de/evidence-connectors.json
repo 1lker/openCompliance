@@ -6304,6 +6304,7 @@
     "refusedMissing": "{{setting}} fehlt oder ist ungültig",
     "refusedValue": "{{setting}} ist ungültig ({{detail}})",
     "refusedOtherGithub": "{{setting}} ist ein anderes GitHub als das, mit dem diese Installations-ID verwendet wurde. Geben Sie die Installations-ID ein, die die App auf diesem GitHub hat",
+    "refusedSecondGithubEnterprise": "{{setting}} ist ein zweites GitHub Enterprise. Dieser Arbeitsbereich enthält bereits Ergebnisse eines anderen und kann nur dieses und github.com verwenden",
     "slackLeaversManyRosters": "Die Slack-Konten der ausgeschiedenen Personen in Slack {{team}} konnten nicht beurteilt werden: Mehrere HR-Quellen haben Personenlisten ({{sources}}). Trennen Sie die nicht mehr genutzten und führen Sie den Test erneut aus.",
     "refusedOneOf": "Legen Sie genau eine der Einstellungen {{first}} und {{second}} fest",
     "refusedEitherFile": "{{first}} oder {{second}} muss die Datei mit den Zugangsdaten angeben"
