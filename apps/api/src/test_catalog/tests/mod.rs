@@ -167,6 +167,7 @@ pub(crate) async fn record_github(
         NonZeroU64::new(number).unwrap(),
         Coverage::complete(),
         time(at),
+        github_approval::RULE_VERSION_V1,
     );
     keep(
         pool,

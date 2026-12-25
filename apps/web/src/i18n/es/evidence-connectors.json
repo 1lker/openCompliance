@@ -4075,7 +4075,20 @@
       "viewTests": "Ver pruebas",
       "windowRange": "Límites del intervalo",
       "windowStatus": "Estado del intervalo",
-      "workspaceID": "ID del espacio de trabajo"
+      "workspaceID": "ID del espacio de trabajo",
+      "emergencyChanges": "Cambios de emergencia",
+      "approvalWindowNotSet": "Aún no se ha definido el plazo de aprobación retrospectiva",
+      "emergencyChangesHint": "Fusionados sin una aprobación independiente y marcados con la etiqueta de emergencia. La prueba de aprobación de cambios espera hasta que alguien distinto del autor apruebe el cambio.",
+      "latestApprovalsShown": "Se muestran las {{v0}} aprobaciones más recientes.",
+      "approveBy": "Aprobar antes del",
+      "githubUsername": "Nombre de usuario de GitHub",
+      "enterTheApproverSGitHubUsername": "Introduzca el nombre de usuario de GitHub de quien aprueba.",
+      "approverHasNoAccess": "GitHub indica que este usuario no tiene acceso al repositorio.",
+      "approverOpenedThePullRequest": "Este usuario abrió la pull request, así que no puede aprobarla.",
+      "noEmergencyChangeIsWaiting": "Esta pull request no tiene ningún cambio de emergencia pendiente de aprobación. Compruebe la etiqueta de emergencia, los dos ajustes de emergencia de la prueba de aprobación de cambios y la fecha límite.",
+      "couldNotLoadEmergencyChanges": "No se pudieron cargar los cambios de emergencia",
+      "unlistedRepository": "Repositorio no listado",
+      "recordedBy": "Registrado por"
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Ya hay una recopilación de GitLab en curso.",
