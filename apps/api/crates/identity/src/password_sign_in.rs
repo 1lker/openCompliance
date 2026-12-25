@@ -871,14 +871,26 @@ async fn setup_allowed(
     {
         return Err(errors::conflict(ErrorCode::PasswordAlreadySet));
     }
-    // Beside a passkey, as for another passkey, the member must have signed in a moment ago.
-    if !replaces
-        && passkeys::any(connection, member).await?
-        && !access::signed_in_within(connection, state, headers, passkeys::ADD_MINUTES).await?
+    if !replaces {
+        recent_beside_passkey(connection, state, headers, member).await?;
+    }
+    Ok(Setup { email, replaces })
+}
+
+/// Beside a passkey, as for another passkey, a password is added only by a member who signed in
+/// a moment ago.
+async fn recent_beside_passkey(
+    connection: &mut PgConnection,
+    state: &AppState,
+    headers: &HeaderMap,
+    member: &Member,
+) -> Result<(), AppError> {
+    if passkeys::any(connection, member).await?
+        && !access::signed_in_within(connection, state, headers, passkeys::RECENT_MINUTES).await?
     {
         return Err(errors::conflict(ErrorCode::SignInAgainRequired));
     }
-    Ok(Setup { email, replaces })
+    Ok(())
 }
 
 /// Starts setting a password: keeps it unconfirmed and answers the authenticator secret. Nobody
@@ -1058,7 +1070,7 @@ pub struct RecoveryCodes {
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "The request origin is not allowed, or the session is not the member's own", body = ApiError),
         (status = 404, description = "No password is waiting to be confirmed", body = ApiError),
-        (status = 409, description = "`sign_in_method_unavailable`, `member_email_missing` or `member_email_shared`, as when the password was started", body = ApiError),
+        (status = 409, description = "`sign_in_method_unavailable`, `member_email_missing`, `member_email_shared` or `sign_in_again_required`, as when the password was started", body = ApiError),
         (status = 422, description = "`credentials_invalid`: the code is not the app's current one", body = ApiError),
         (status = 429, description = "Too many wrong codes; Retry-After says when to try again", body = ApiError),
         (status = 500, description = "The password could not be confirmed", body = ApiError)
@@ -1080,6 +1092,8 @@ pub async fn confirm(
     // Asked again: the member's email may have changed, or gone to another member too, since
     // the password was started.
     sign_in_email(&mut tx, &member).await?;
+    // The code is held to the same ten minutes as the password it confirms.
+    recent_beside_passkey(&mut tx, &state, &headers, &member).await?;
     let attempt = Attempt::new(throttle, peer, &headers);
     let counted = proof_count(&member.workspace_id, &member.member_id);
     attempt.admit(&counted)?;
