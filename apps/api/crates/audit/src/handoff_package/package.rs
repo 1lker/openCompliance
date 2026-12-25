@@ -174,9 +174,74 @@ pub struct SignedPackage {
     /// Lowercase hexadecimal SHA-256 of the signed manifest bytes.
     pub(crate) digest: String,
     pub length: u64,
+    archive: Archive,
+}
+
+impl SignedPackage {
+    /// See [`Archive::into_stream`].
+    pub fn into_stream(
+        self,
+        store: Option<EvidenceStore>,
+    ) -> impl Stream<Item = io::Result<Bytes>> + Send + 'static {
+        self.archive.into_stream(store)
+    }
+}
+
+/// A ZIP archive whose generated files are laid out and whose stored documents still stream. It
+/// carries no signature of its own: [`sign`] adds one, an evidence archive has none.
+pub(crate) struct Archive {
+    pub(crate) length: u64,
     prefix: Vec<u8>,
     writer: zip::Writer,
     documents: Vec<PackageDocument>,
+}
+
+impl Archive {
+    /// Lays out the `generated` files, then the stored `documents`, in this order. Refuses invalid
+    /// or duplicate paths.
+    pub(crate) fn new(
+        written_at: DateTime<Utc>,
+        generated: &[(&str, &[u8])],
+        documents: Vec<PackageDocument>,
+    ) -> Result<Self, PackageError> {
+        let mut seen = BTreeSet::new();
+        for path in generated
+            .iter()
+            .map(|(path, _)| *path)
+            .chain(documents.iter().map(|document| document.path.as_str()))
+        {
+            if !valid_path(path) || !seen.insert(path) {
+                return Err(PackageError::Unavailable);
+            }
+        }
+        let length = zip::archive_len(
+            generated
+                .iter()
+                .map(|(path, bytes)| (*path, bytes.len() as u64))
+                .chain(
+                    documents
+                        .iter()
+                        .map(|document| (document.path.as_str(), document.size)),
+                ),
+        )
+        .map_err(|_| PackageError::TooLarge)?;
+        let mut writer = zip::Writer::new(written_at);
+        let mut prefix = Vec::new();
+        for (path, bytes) in generated {
+            prefix.extend(
+                writer
+                    .entry(path, bytes)
+                    .map_err(|_| PackageError::TooLarge)?,
+            );
+            prefix.extend_from_slice(bytes);
+        }
+        Ok(Self {
+            length,
+            prefix,
+            writer,
+            documents,
+        })
+    }
 }
 
 pub struct Signer<'a> {
@@ -313,55 +378,22 @@ pub fn sign(
         .key
         .sign_ml_dsa(signer.secret, signer.workspace, &manifest)
         .map_err(PackageError::Signing)?;
-    let length = zip::archive_len(
-        [
-            (MANIFEST_FILE, manifest.len() as u64),
-            (SIGNATURE_FILE, signature.len() as u64),
-            (ML_SIGNATURE_FILE, ml_signature.len() as u64),
-            (HANDOFF_FILE, handoff.len() as u64),
-        ]
-        .into_iter()
-        .chain(
-            artifacts
-                .iter()
-                .map(|artifact| (artifact.path.as_str(), artifact.bytes.len() as u64)),
-        )
-        .chain(
-            documents
-                .iter()
-                .map(|document| (document.path.as_str(), document.size)),
-        ),
-    )
-    .map_err(|_| PackageError::TooLarge)?;
-    let mut writer = zip::Writer::new(header.exported_at);
-    let mut prefix = Vec::new();
-    for (name, bytes) in [
-        (MANIFEST_FILE, manifest.as_slice()),
+    let mut generated: Vec<(&str, &[u8])> = vec![
+        (MANIFEST_FILE, &manifest),
         (SIGNATURE_FILE, signature.as_slice()),
         (ML_SIGNATURE_FILE, ml_signature.as_slice()),
-        (HANDOFF_FILE, handoff.as_slice()),
-    ] {
-        prefix.extend(
-            writer
-                .entry(name, bytes)
-                .map_err(|_| PackageError::TooLarge)?,
-        );
-        prefix.extend_from_slice(bytes);
-    }
-    for artifact in &artifacts {
-        prefix.extend(
-            writer
-                .entry(&artifact.path, &artifact.bytes)
-                .map_err(|_| PackageError::TooLarge)?,
-        );
-        prefix.extend_from_slice(&artifact.bytes);
-    }
+        (HANDOFF_FILE, &handoff),
+    ];
+    generated.extend(
+        artifacts
+            .iter()
+            .map(|artifact| (artifact.path.as_str(), artifact.bytes.as_slice())),
+    );
+    let archive = Archive::new(header.exported_at, &generated, documents)?;
     Ok(SignedPackage {
         digest: sha256_hex(&manifest),
-        length,
-        prefix,
-        writer,
-        documents,
+        length: archive.length,
+        archive,
     })
 }
 
@@ -372,10 +404,10 @@ struct Streaming {
     store: Option<EvidenceStore>,
 }
 
-impl SignedPackage {
+impl Archive {
     /// The archive bytes. A document that can no longer be read with its digest and size ends
     /// the body early, short of its declared length.
-    pub fn into_stream(
+    pub(crate) fn into_stream(
         self,
         store: Option<EvidenceStore>,
     ) -> impl Stream<Item = io::Result<Bytes>> + Send + 'static {

@@ -273,6 +273,7 @@
   "recordReview": "Überprüfung erfassen",
   "startReview": "Überprüfung starten",
   "editDetails": "Details bearbeiten",
+  "addDetails": "Details ergänzen",
   "assessRisk": "Risiko bewerten",
   "reopenVendor": "Anbieter wiedereröffnen",
   "offboard": "Zusammenarbeit beenden",
@@ -332,12 +333,9 @@
   "signalsLoadFailed": "Öffentliche Signale konnten nicht geladen werden.",
   "addDomain": "Domain hinzufügen",
   "readAgain": "Erneut abrufen",
-  "signalsHint": "Diese Informationen sind ohne Rückfrage beim Anbieter öffentlich zugänglich. Sie zeigen Fakten mit dem Zeitpunkt des Abrufs und stellen keine Sicherheitsbewertung dar.",
+  "signalsHint": "Öffentliche Fakten, keine Sicherheitsbewertung",
   "noDomainsListed": "Keine Domains aufgeführt",
   "endedWithoutDomain": "Vor Ende der Zusammenarbeit war keine Domain aufgeführt.",
-  "addDomainHint": "Fügen Sie die Domain des Anbieters hinzu, um E-Mail-Schutz, TLS der Website und security.txt abzurufen.",
-  "openTheVendorSTrustPage": "Vertrauensseite des Anbieters öffnen",
-  "trustPageHint": "Keine erfasst. Bearbeiten Sie die Anbieterdetails, um eine Vertrauens- oder Sicherheitsseite hinzuzufügen.",
   "addDomainFailed": "Domain konnte nicht hinzugefügt werden. Versuchen Sie es erneut.",
   "addAndRead": "Hinzufügen und abrufen",
   "enterADomain": "Geben Sie eine Domain ein.",
@@ -422,6 +420,7 @@
   "vendor_not_proposed": "Über die Genehmigung dieses Anbieters wurde bereits entschieden.",
   "approval_required": "Genehmigen Sie den Anbieter, bevor Sie ihn als im Einsatz markieren.",
   "tier_required": "Beantworten Sie vor der Erfassung einer Überprüfung die Fragen zur Einstufung.",
+  "vendor_details_required": "Geben Sie zuerst an, welche Daten dieser Anbieter erhält, seine Rolle bei der Verarbeitung und sein Land.",
   "role_not_allowed": "Ihre Rolle darf Anbieter nicht ändern.",
   "review_date_in_future": "Das Überprüfungsdatum darf nicht in der Zukunft liegen.",
   "review_evidence_required": "Die Überprüfung muss die für diese Stufe erforderlichen Punkte abdecken.",
@@ -482,7 +481,6 @@
   "unknown": "Unbekannt",
   "tls": "TLS",
   "securityTxt": "security.txt",
-  "checkSummary": "{{title}}: {{summary}}",
   "printTitle": "{{name}} – Prüffragebogen für Anbieter",
   "printAnswer": "Antworttyp: {{type}}",
   "printChoices": "Antworttyp: {{type}} · Optionen: {{choices}}",
@@ -678,7 +676,9 @@
     "overdueFindings": "Überfällige Feststellungen",
     "openFindings": "Offene Feststellungen",
     "closedFindings": "Geschlossene Feststellungen",
-    "late": "War fällig"
+    "late": "War fällig",
+    "noDetails": "Zu diesem Anbieter fehlen noch Angaben.",
+    "detailsWhy": "Für Stufe und Genehmigung werden die weitergegebenen Daten, die Rolle bei der Verarbeitung und das Land benötigt."
   },
   "signalChanges": {
     "title": "Was sich geändert hat",
@@ -692,10 +692,9 @@
     "showAll": "Alle {{value}} anzeigen",
     "noneSince": "Keine bestätigte Änderung seit",
     "lastRead": "Letzter Abruf am",
-    "someUnread": "Einige Signale wurden nicht abgerufen.",
     "securityTxtNotCompared": "Die security.txt von {{domain}} wurde nicht verglichen.",
     "pageUnread": "Nicht abgerufene Sicherheitsseite:",
-    "notCompared": "Noch liegt nicht für jedes Signal ein früherer Abruf zum Vergleich vor.",
+    "notCompared": "Für einige Signale fehlt ein früherer Abruf zum Vergleich.",
     "breachOn": "Datenleck am",
     "expiredOn": "Abgelaufen am",
     "found": "Gefunden",
@@ -747,5 +746,9 @@
       "failed": "Die Apps in {{provider}} konnten beim letzten Lauf nicht gelesen werden. Der nächste Lauf versucht es erneut.",
       "not_read_yet": "Der nächste Lauf von {{provider}} liest die App-Liste."
     }
-  }
+  },
+  "signalsMetLead": "{{met}} von {{total}} Signalen sind erfüllt.",
+  "signalsNotMet": "Nicht erfüllt: {{names}}.",
+  "signalsPartlyUnread": "Einige Signale nicht abgerufen",
+  "signalNotRead": "Nicht abgerufen"
 }

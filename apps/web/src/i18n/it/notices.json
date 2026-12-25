@@ -29,6 +29,9 @@
     "audit_completed": "L’auditor ha completato l’audit {{title}}",
     "trust_center_proof_expiring": "{{title}} è valido fino al {{date}}",
     "backup_overdue": "Nessun backup notturno è stato completato dal {{date}}",
+    "policy_exception_ending": "Un’eccezione a {{title}} termina dopo il {{date}}",
+    "policy_exception_asked": "È richiesta la sua approvazione per un’eccezione a {{title}}",
+    "policy_exception_decided": "È stata registrata una decisione su un’eccezione a {{title}}",
     "trust_center_proof_expired": "{{title}} era valido fino al {{date}}",
     "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}",
     "returned_for_changes": "{{title}} le è stato rinviato per modifiche",
@@ -36,8 +39,8 @@
     "retest_ready": "La correzione è verificata, può ripetere il test: {{title}}"
   },
   "consequence": {
-    "trust_center_proof_expiring": "Dopo, il suo Trust Center mostra solo il nome del framework.",
-    "trust_center_proof_expired": "Il suo Trust Center ora mostra solo il nome del framework.",
+    "trust_center_proof_expiring": "Dopo, il suo Trust Center mostra questo framework solo con il nome, senza stato.",
+    "trust_center_proof_expired": "Il suo Trust Center ora mostra questo framework solo con il nome, senza stato.",
     "backup_overdue": "Sul server, «docker compose logs backup» ne mostra il motivo."
   },
   "mention": {

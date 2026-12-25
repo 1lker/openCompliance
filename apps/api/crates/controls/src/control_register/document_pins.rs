@@ -61,7 +61,7 @@ const PIN_JOINS: &str = "JOIN evidence_documents d
 /// SQL: the current revision of the control of pin `pin` when what the control says (its title, objective or scope)
 /// changed since the document was pinned or last confirmed; null otherwise, and for a retired control. A new owner,
 /// review date or schedule does not change what a document has to show.
-pub(super) fn changed_control_revision(pin: &str) -> String {
+pub fn changed_control_revision(pin: &str) -> String {
     let says = |definition: &str| {
         format!("ARRAY[{definition}->>'title', {definition}->>'objective', {definition}->>'scope']")
     };

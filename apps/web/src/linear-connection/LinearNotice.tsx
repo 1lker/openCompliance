@@ -2,7 +2,6 @@ import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
-import { testRecordHref } from "../test-catalog/route";
 import type { CoverageReason } from "../test-catalog/transport";
 import { DateText } from "../ui/DateText";
 import { PageFailure } from "../ui/layout";
@@ -16,8 +15,8 @@ import {
   type LinearParameters,
   type LinearRunFailure,
 } from "./transport";
-import { TextLink } from "../ui/layout/TextLink";
 import { sourceNotRead } from "../connectors/connectionState";
+import { SettingsNoticeBody, type AffectedTest } from "../connectors/SettingsNoticeBody";
 
 export type DataFailure = {
   connectionRefetchFailed: boolean;
@@ -166,6 +165,51 @@ function settingsState(assessment: LinearAssessment | null, overlapping: string[
   };
 }
 
+function isEmergencyOnly({ missingParameters, hasOverlap }: CheckSettingsState): boolean {
+  return !hasOverlap && missingParameters.length > 0
+    && missingParameters.every((name) => name === "emergency_label" || name === "retrospective_approval_days");
+}
+
+/** What one or both tests' settings need; the links under it lead to the settings themselves. */
+function settingsTitle(change: CheckSettingsState | null, accessRequests: CheckSettingsState | null): string {
+  if (change && accessRequests) {
+    if (change.overlapOnly && accessRequests.overlapOnly) return connectorText("providers.linear.approvedWorkflowStatesOverlapOnBothLinearChecks");
+    return change.hasOverlap || accessRequests.hasOverlap || change.overlapOnly || accessRequests.overlapOnly
+      ? connectorText("providers.linear.updateLinearChangeAndAccessRequestTestSettings")
+      : connectorText("providers.linear.setLinearChangeAndAccessRequestTestSettings");
+  }
+  if (change) {
+    if (change.overlapOnly) {
+      return change.overlapping.length > 0
+        ? connectorText("providers.linear.approvedAndImplementedWorkflowStatesOverlap")
+        : connectorText("providers.linear.approvedAndImplementedWorkflowStatesOverlappedInThe");
+    }
+    return connectorText("providers.linear.setBeforeDecidingIssueApprovals", {
+      v0: change.missingParameters.length > 0
+        ? missingParameterNames(change.missingParameters, PARAMETER_LABELS)
+        : connectorText("providers.common.testSettings3"),
+    });
+  }
+  if (!accessRequests) return "";
+  if (accessRequests.overlapOnly) {
+    return accessRequests.overlapping.length > 0
+      ? connectorText("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlap")
+      : connectorText("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlappedIn");
+  }
+  return connectorText("providers.common.setBeforeDecidingAccessRequestApprovals", {
+    v0: accessRequests.missingParameters.length > 0
+      ? missingParameterNames(accessRequests.missingParameters, ACCESS_PARAMETER_LABELS)
+      : connectorText("providers.common.accessRequestTestSettings"),
+  });
+}
+
+function accessAdvice(authMode: LinearAuthMode | null, scopes: readonly string[]): string {
+  const v0 = listFormat().format(scopes);
+  return authMode === "oauth_app"
+    ? connectorText("providers.linear.confirmTheLinearOAuthAppHasTheRead", { v0 })
+    : connectorText("providers.linear.confirmTheOAuthTokenHasTheReadScope", { v0 });
+}
+
 /**
  * The tests whose settings the page's one notice names (unset or overlapping), so the rows and regions below say it
  * no more. Follows the notice's own order: a failure, a disconnection, a refused scope or an incomplete read is
@@ -285,9 +329,7 @@ export default function LinearNotice({ connection, dataFailure }: {
         status="warning"
         role="alert"
         title={t("providers.linear.linearRefusedRequiredReadAccess")}
-        description={connection.authMode === "oauth_app"
-          ? t("providers.linear.confirmTheLinearOAuthAppCarriesNoWrite", { v0: listFormat().format(missingScopes) })
-          : t("providers.linear.confirmTheOAuthTokenCarriesNoWriteScope", { v0: listFormat().format(missingScopes) })}
+        description={accessAdvice(connection.authMode, missingScopes)}
       />
     );
   }
@@ -315,7 +357,7 @@ export default function LinearNotice({ connection, dataFailure }: {
           status="warning"
           role="status"
           title={t("providers.linear.linearRateLimitedIssueCollection")}
-          description={t("providers.linear.theRunStoppedBeforeEveryTeamIssueAnd")}
+          description={t("providers.common.notEverythingWasReadRunAgainLater")}
         />
       );
     }
@@ -325,7 +367,7 @@ export default function LinearNotice({ connection, dataFailure }: {
           status="warning"
           role="status"
           title={t("providers.linear.theLinearIssueListingEndedEarly")}
-          description={t("providers.linear.aPaginationGapPreventedReadingEveryTeamIssue")}
+          description={t("providers.common.notEverythingWasReadRunAgain")}
         />
       );
     }
@@ -338,9 +380,7 @@ export default function LinearNotice({ connection, dataFailure }: {
           status="warning"
           role="alert"
           title={t("providers.linear.linearCouldNotReadOneOrMoreConfigured")}
-          description={connection.authMode === "oauth_app"
-            ? t("providers.linear.confirmTheLinearOAuthAppHasTheRead")
-            : t("providers.linear.confirmTheOAuthTokenHasTheReadScope")}
+          description={accessAdvice(connection.authMode, ["read"])}
         />
       );
     }
@@ -350,7 +390,7 @@ export default function LinearNotice({ connection, dataFailure }: {
           status="warning"
           role="status"
           title={t("providers.linear.linearIssuesCouldNotBeReadCompletely")}
-          description={t("providers.linear.linearDidNotReturnACompleteIssueOr")}
+          description={t("providers.common.notEverythingWasReadRunAgain")}
         />
       );
     }
@@ -361,144 +401,35 @@ export default function LinearNotice({ connection, dataFailure }: {
     accessAssessment,
     overlappingLinearAccessStates(connection.accessRequestParameters),
   );
-
-  if (changeSettings && accessSettings) {
-    if (changeSettings.overlapOnly && accessSettings.overlapOnly) {
-      return (
-        <Banner
-          status="warning"
-          role="status"
-          title={t("providers.linear.approvedWorkflowStatesOverlapOnBothLinearChecks")}
-          description={(
-            <>
-              {t("providers.linear.makeApprovedWorkflowStatesDisjointFromImplementedWorkflow")}{" "}
-              <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.changeApprovalSettings")}</TextLink>{" "}
-              {t("providers.linear.andFromAccessGrantedWorkflowStatesOn")}{" "}
-              <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>{t("providers.common.accessRequestSettings")}</TextLink>{t("providers.common.thenRunAgain")}
-            </>
-          )}
-        />
-      );
+  if (changeSettings || accessSettings) {
+    const tests: AffectedTest[] = [];
+    if (changeSettings) {
+      tests.push({
+        ruleId: LINEAR_RULE_ID,
+        title: t("providers.linear.linearChangeApprovals"),
+        missing: changeSettings.missingParameters,
+        overlapping: changeSettings.overlapping,
+      });
     }
-    const anyOverlap = changeSettings.hasOverlap || accessSettings.hasOverlap
-      || changeSettings.overlapOnly || accessSettings.overlapOnly;
+    if (accessSettings) {
+      tests.push({
+        ruleId: LINEAR_ACCESS_RULE_ID,
+        title: t("providers.linear.linearAccessRequestApprovals"),
+        missing: accessSettings.missingParameters,
+        overlapping: accessSettings.overlapping,
+      });
+    }
     return (
       <Banner
         status="warning"
         role="status"
-        title={anyOverlap
-          ? t("providers.linear.updateLinearChangeAndAccessRequestTestSettings")
-          : t("providers.linear.setLinearChangeAndAccessRequestTestSettings")}
+        title={settingsTitle(changeSettings, accessSettings)}
         description={(
-          <>
-            {t("providers.common.bothChecksRecordInsufficientEvidenceUntilAnOperator")}{" "}
-            {anyOverlap
-              ? t("providers.linear.configuresMissingSettingsAndMakesApprovedWorkflowStates")
-              : t("providers.common.setsTheRequiredParameters")}{" "}
-            {t("providers.common.on")} <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.changeApprovalSettings")}</TextLink>{" "}
-            {t("providers.common.and3")}{" "}
-            <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>{t("providers.common.accessRequestSettings")}</TextLink>{t("providers.common.thenRunsAgain")}
-          </>
-        )}
-      />
-    );
-  }
-
-  if (changeSettings) {
-    if (changeSettings.overlapOnly) {
-      return (
-        <Banner
-          status="warning"
-          role="status"
-          title={changeSettings.overlapping.length > 0
-            ? t("providers.linear.approvedAndImplementedWorkflowStatesOverlap")
-            : t("providers.linear.approvedAndImplementedWorkflowStatesOverlappedInThe")}
-          description={changeSettings.overlapping.length > 0 ? (
-            <>
-              {listFormat().format(changeSettings.overlapping)}{" "}
-              {t("providers.linear.inBothApprovedAndImplementedWorkflowStatesMake", { count: changeSettings.overlapping.length })}{" "}
-              <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
-            </>
-          ) : (
-            <>
-              {t("providers.linear.approvedAndImplementedWorkflowStatesOverlappedDuringThe")}{" "}
-              <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
-            </>
-          )}
-        />
-      );
-    }
-    const labelText = changeSettings.missingParameters.length > 0
-      ? missingParameterNames(changeSettings.missingParameters, PARAMETER_LABELS)
-      : t("providers.common.testSettings3");
-    const emergencyOnly = changeSettings.missingParameters.length > 0
-      && changeSettings.missingParameters.every(
-        (param) => param === "emergency_label" || param === "retrospective_approval_days",
-      );
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.linear.setBeforeDecidingIssueApprovals", { v0: labelText })}
-        description={emergencyOnly && !changeSettings.hasOverlap ? (
-          <>
-            {t("providers.common.setBothTheEmergencyChangeLabelAndRetrospective")}{" "}
-            <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
-          </>
-        ) : (
-          <>
-            {t("providers.linear.configureTheLinearTeamsIssueLabelsApprovedWorkflow")}{changeSettings.hasOverlap ? t("providers.linear.andMakeApprovedAndImplementedWorkflowStatesDisjoint") : ""} {t("providers.common.on")}{" "}
-            <TextLink href={testRecordHref(LINEAR_RULE_ID, "settings")}>{t("providers.common.theTestAposSSettingsPage")}</TextLink>{t("providers.common.thenRunAgain")}
-          </>
-        )}
-      />
-    );
-  }
-
-  if (accessSettings) {
-    if (accessSettings.overlapOnly) {
-      return (
-        <Banner
-          status="warning"
-          role="status"
-          title={accessSettings.overlapping.length > 0
-            ? t("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlap")
-            : t("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlappedIn")}
-          description={accessSettings.overlapping.length > 0 ? (
-            <>
-              {listFormat().format(accessSettings.overlapping)}{" "}
-              {t("providers.linear.inBothApprovedAndAccessGrantedWorkflowStates", { count: accessSettings.overlapping.length })}{" "}
-              <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>
-                {t("providers.common.theAccessRequestTestAposSSettingsPage")}
-              </TextLink>{t("providers.common.thenRunAgain")}
-            </>
-          ) : (
-            <>
-              {t("providers.linear.approvedAndAccessGrantedWorkflowStatesOverlappedDuring")}{" "}
-              <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>
-                {t("providers.common.theAccessRequestTestAposSSettingsPage")}
-              </TextLink>{t("providers.common.thenRunAgain")}
-            </>
-          )}
-        />
-      );
-    }
-    const labelText = accessSettings.missingParameters.length > 0
-      ? missingParameterNames(accessSettings.missingParameters, ACCESS_PARAMETER_LABELS)
-      : t("providers.common.accessRequestTestSettings");
-    return (
-      <Banner
-        status="warning"
-        role="status"
-        title={t("providers.common.setBeforeDecidingAccessRequestApprovals", { v0: labelText })}
-        description={(
-          <>
-            {t("providers.linear.configureTheLinearAccessRequestTeamsIssueLabels")}
-            {accessSettings.hasOverlap ? t("providers.linear.andMakeApprovedAndAccessGrantedWorkflowStates") : ""} {t("providers.common.on")}{" "}
-            <TextLink href={testRecordHref(LINEAR_ACCESS_RULE_ID, "settings")}>
-              {t("providers.common.theAccessRequestTestAposSSettingsPage")}
-            </TextLink>{t("providers.common.thenRunAgain")}
-          </>
+          <SettingsNoticeBody tests={tests}>
+            {!accessSettings && changeSettings && isEmergencyOnly(changeSettings)
+              ? t("providers.common.setBothTheEmergencyChangeLabelAndRetrospective")
+              : null}
+          </SettingsNoticeBody>
         )}
       />
     );

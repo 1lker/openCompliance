@@ -458,8 +458,10 @@ pub async fn run(
         }
         let settings =
             test_settings::resolve(&mut connection, &config.workspace, &rules::PARAMETERS).await?;
+        let started_at = hr_roster::run_start(&mut connection).await?;
         drop(connection);
-        let collected = observe(config, &settings, deadline).await;
+        let mut collected = observe(config, &settings, deadline).await;
+        collected.started_at = started_at;
         let mut tx = pool.begin().await?;
         device_roster::lock(&mut tx, &config.workspace, Provider::Rippling).await?;
         if !hr_roster::lock_connected_since(

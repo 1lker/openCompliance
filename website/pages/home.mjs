@@ -13,16 +13,16 @@ const pullRequests = [
 ];
 
 const program = [
-  ["Policies", `${facts.policyTemplates} templates, versioned revisions, and a signature list for each person.`],
+  ["Policies", `${facts.policyTemplates} templates or your own Word and PDF files, versioned revisions, and a signature list for each person.`],
   ["Risks", `A register with ${facts.starterRisks} starter risks, treatment plans and review dates.`],
   ["Vendors", "Security reviews, documents and renewal dates for each supplier."],
   ["Access reviews", "Who has access to what, with each decision to keep or remove it on record. You make the change in the source system."],
   ["Vulnerabilities", "Findings from scanners and penetration tests, each with an owner and a date to fix it by."],
-  ["Incidents and changes", "A record of what happened, who approved it and what was fixed."],
+  ["Incidents and changes", "A record of what happened, who approved it and what was fixed, with the NIS2 and DORA reporting deadlines."],
   ["Audits", "Your auditor signs in to a scoped view, asks for evidence and leaves findings."],
   ["Privacy", "Processing activities, impact assessments, requests from people and a cookie banner."],
   ["Questionnaires", "Answers to customer security questions from your own library, filled into the customer's file."],
-  ["Trust Center", "A public security page for customers, on your own domain."],
+  ["Trust Center", "A public security page for customers, on your own domain, with the policies you choose to publish."],
   ["My work", "Each person sees only what is overdue, due soon and waiting on them."],
   ["API and AI assistants", "Scoped tokens, a command line tool and an MCP server."],
 ];

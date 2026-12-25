@@ -123,6 +123,10 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     const count = Number(/^(\d+) new access requests in the Trust Center$/.exec(title)?.[1] ?? 1);
     return notice("batch.trustAccess", { count, value: formatCount(count) });
   }
+  if ((event === "approval_requested" || event === "approval_decided") && /^\/policies\/\d+\?tab=exceptions$/.test(linkPath)) {
+    const exception = headline(event === "approval_requested" ? "policy_exception_asked" : "policy_exception_decided", title);
+    if (exception) return exception;
+  }
   if (event === "approval_requested" || event === "policy_approval_requested") {
     const match = /^Your approval is asked for (\d+) items$/.exec(title);
     if (match) return notice("batch.approvals", { value: formatCount(Number(match[1])) });
@@ -140,6 +144,10 @@ export function inboxTitle({ event, title, linkPath, accessEnded }: InboxItem): 
     if (vendors) return notice("batch.vendorSignals", { value: formatCount(Number(vendors[1])) });
     const change = title.lastIndexOf(": ");
     return change < 0 ? title : `${title.slice(0, change)}: ${vendorSignalSummary(title.slice(change + 2))}`;
+  }
+  if (event === "policy_exception_ending") {
+    const match = /^An exception to (.+) ends after (\d+ \w+ \d{4})$/.exec(title);
+    if (match) return notice(`headline.${event}`, { title: match[1], date: formatDate(isoDay(match[2]!)) });
   }
   if (event === "work_digest") {
     const match = /^(\d+) items? due soon or overdue(?: and (\d+) updates?)? in your workspace\.$/.exec(title);

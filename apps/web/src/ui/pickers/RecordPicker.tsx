@@ -154,7 +154,6 @@ export function RecordPicker({
   onToggleAll,
   search,
   onSearch,
-  liveSearch = false,
   searchLabel,
   searchDescription,
   filters = [],
@@ -187,9 +186,8 @@ export function RecordPicker({
   onToggle: (record: PickerRecord, checked: boolean) => void;
   onToggleAll: (records: PickerRecord[], checked: boolean) => void;
   search: string;
+  /** Called while the user types, once typing settles, and at once on Enter or when the box is cleared. */
   onSearch: (search: string) => void;
-  /** Filter as the user types using the shared search debounce instead of waiting for Enter. */
-  liveSearch?: boolean;
   searchLabel: string;
   searchDescription?: string;
   filters?: readonly PickerFilter[];
@@ -204,17 +202,26 @@ export function RecordPicker({
   noMatchText: string;
 }) {
   const [draft, setDraft] = useState(search);
-  const onSearchRef = useRef(onSearch);
-  onSearchRef.current = onSearch;
+  const lastSent = useRef(search);
+  const send = (text: string) => {
+    lastSent.current = text;
+    onSearch(text);
+  };
+  const sendRef = useRef(send);
+  sendRef.current = send;
   const isNarrow = useMediaQuery(NARROW_QUERY);
-  useEffect(() => setDraft(search), [search]);
+  // The host's answer to what was typed here is not written back: it is trimmed, and more may have been typed since.
   useEffect(() => {
-    if (!liveSearch) return;
+    if (search === lastSent.current) return;
+    lastSent.current = search;
+    setDraft(search);
+  }, [search]);
+  useEffect(() => {
     const trimmed = draft.trim();
     if (trimmed === search) return;
-    const timer = window.setTimeout(() => onSearchRef.current(trimmed), SEARCH_DEBOUNCE_MS);
+    const timer = window.setTimeout(() => sendRef.current(trimmed), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(timer);
-  }, [draft, liveSearch, search]);
+  }, [draft, search]);
   const noun = label.toLowerCase();
   const atLimit = limit !== undefined && count >= limit;
   // A row the server is still confirming reads as ticked, so a tick never seems to be lost.
@@ -323,9 +330,9 @@ export function RecordPicker({
       isDisabled={isDisabled}
       onChange={(text) => {
         setDraft(text);
-        if (text === "") onSearch("");
+        if (text === "") send("");
       }}
-      onEnter={() => onSearch(draft.trim())}
+      onEnter={() => send(draft.trim())}
       onKeyDown={(event) => {
         // The picker sits inside its host's form: Enter searches and never submits that form.
         if (event.key === "Enter") event.preventDefault();
@@ -353,7 +360,7 @@ export function RecordPicker({
       data-has-query={compactFilters && draft.length > 0 ? "true" : undefined}
     >
       {compactFilters ? (
-        <FilterBar label={label} committedSearch={liveSearch ? "" : undefined}>{searchField}{facets}</FilterBar>
+        <FilterBar label={label} committedSearch="">{searchField}{facets}</FilterBar>
       ) : (
         <>
           {searchField}
@@ -434,7 +441,7 @@ export function RecordPicker({
           </div>
         </>
       )}
-      {atLimit && limit !== undefined && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
+      {atLimit && limit !== undefined && limit > 1 && <Text as="p" type="supporting" color="secondary">{limitReason(limit)}</Text>}
       {hasMore && !loading && (
         <Button
           label={translate("moreRecordsToLoad", { noun })}

@@ -27,7 +27,7 @@ use crate::{
     github_tests::rules::ORGANIZATION_RULES,
     gitlab,
     google_cloud::Scope,
-    google_routes, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
+    google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
     microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector, onepassword,
     pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
     snyk, sophos_central, tailscale, tenable_vm,
@@ -186,6 +186,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Kandji => ScopeKind::Tenant,
         Provider::Fleet => ScopeKind::Server,
         Provider::Personio => ScopeKind::Company,
+        Provider::Hibob => ScopeKind::Company,
         Provider::Auth0 => ScopeKind::Tenant,
         Provider::Tailscale => ScopeKind::Organization,
         Provider::Sentinelone => ScopeKind::Server,
@@ -245,6 +246,7 @@ pub(super) struct Configured {
     kandji_decided: BTreeSet<&'static str>,
     fleet_decided: BTreeSet<&'static str>,
     personio_decided: BTreeSet<&'static str>,
+    hibob_decided: BTreeSet<&'static str>,
     auth0_decided: BTreeSet<&'static str>,
     tailscale_decided: BTreeSet<&'static str>,
     sentinelone_decided: BTreeSet<&'static str>,
@@ -486,6 +488,19 @@ impl Configured {
             }
         }
         listed.push((Provider::Personio, Listed::Only(personio_scopes)));
+        let mut hibob_scopes = BTreeSet::new();
+        let mut hibob_decided = BTreeSet::new();
+        if let Some(config) = hibob::routes::configured_for(&platforms.hibob, workspace) {
+            hibob_scopes.insert(config.scope_id().to_owned());
+            for rule in hibob::rules::RULES {
+                if hibob::rule_scope_decided(connection, workspace, config.scope_id(), rule.id)
+                    .await?
+                {
+                    hibob_decided.insert(rule.id);
+                }
+            }
+        }
+        listed.push((Provider::Hibob, Listed::Only(hibob_scopes)));
         let mut auth0_scopes = BTreeSet::new();
         let mut auth0_decided = BTreeSet::new();
         if let Some(config) = auth0::routes::configured_for(&platforms.auth0, workspace) {
@@ -1216,6 +1231,7 @@ impl Configured {
             kandji_decided,
             fleet_decided,
             personio_decided,
+            hibob_decided,
             auth0_decided,
             tailscale_decided,
             sentinelone_decided,
@@ -1302,6 +1318,7 @@ impl Configured {
             Provider::Kandji => self.kandji_decided.contains(rule_id),
             Provider::Fleet => self.fleet_decided.contains(rule_id),
             Provider::Personio => self.personio_decided.contains(rule_id),
+            Provider::Hibob => self.hibob_decided.contains(rule_id),
             Provider::Auth0 => self.auth0_decided.contains(rule_id),
             Provider::Tailscale => self.tailscale_decided.contains(rule_id),
             Provider::Sentinelone => self.sentinelone_decided.contains(rule_id),

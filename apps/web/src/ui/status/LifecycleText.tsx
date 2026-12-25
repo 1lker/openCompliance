@@ -190,6 +190,7 @@ export const LIFECYCLES = {
     get expired() { return attention(recordText("status.expired")); },
     get lapsed() { return plain(recordText("status.lapsed")); },
     get undecidable() { return plain(recordText("status.undecidable")); },
+    get ended() { return plain(recordText("policyExceptions.ended")); },
   },
   risk_acceptance: {
     get pending() { return progress(recordText("risks.awaitingApproval")); },
@@ -494,6 +495,14 @@ export const LIFECYCLES = {
     get missing_email() { return attention(adminText("lifecycle.personio_roster.missing_email")); },
     get status_unknown() { return attention(adminText("lifecycle.personio_roster.status_unknown")); },
     get out_of_scope() { return plain(adminText("lifecycle.personio_roster.out_of_scope")); },
+  },
+  hibob_roster: {
+    get complete() { return done(adminText("lifecycle.hibob_roster.complete")); },
+    get missing_email() { return attention(adminText("lifecycle.hibob_roster.missing_email")); },
+    get email_hidden() { return attention(adminText("lifecycle.hibob_roster.email_hidden")); },
+    get status_unknown() { return attention(adminText("lifecycle.hibob_roster.status_unknown")); },
+    get not_started() { return plain(adminText("lifecycle.hibob_roster.not_started")); },
+    get left() { return plain(adminText("lifecycle.hibob_roster.left")); },
   },
   auth0_factor: {
     get enabled() { return done(adminText("lifecycle.auth0_factor.enabled")); },

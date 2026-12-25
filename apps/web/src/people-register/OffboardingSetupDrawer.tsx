@@ -161,7 +161,7 @@ export default function OffboardingSetupDrawer({
             </Text>
           ) : <Text color="secondary">{t("offboardingSetupDrawer.loading")}</Text>}
         </PeekBlock>
-        <PeekBlock title={t("offboardingSetupDrawer.connectedCount", { value: inlineCount(connectors.length) })}>
+        <PeekBlock title={t("offboardingSetupDrawer.connectedCount")} count={connectors.length}>
           {connectors.length === 0 ? (
             <Text color="secondary">
               {t("offboardingSetupDrawer.noConnectedSystems")}
@@ -184,7 +184,8 @@ export default function OffboardingSetupDrawer({
           )}
         </PeekBlock>
         <PeekBlock
-          title={t("offboardingSetupDrawer.manualCount", { value: inlineCount(active.length) })}
+          title={t("offboardingSetupDrawer.manualCount")}
+          count={active.length}
           actions={(
             <>
               <Button label={t("offboardingSetupDrawer.addSystem")} variant="secondary" onClick={() => startAdd("system")} />
@@ -262,7 +263,7 @@ export default function OffboardingSetupDrawer({
                 label={t("offboardingSetupDrawer.owner")} status={missingStatus("owner")} value={ownerMemberId} onChange={setOwner} onAuthFailure={onScopeError} isRequired isDisabled={busy} />
               <TextInput label={t("offboardingSetupDrawer.daysAfterTheEndDate")} status={missingStatus("days")} inputMode="numeric" value={offset} onChange={setOffset}
                 labelTooltip={t("offboardingSetupDrawer.enter0ForTheEndDateItself")} isDisabled={busy} />
-              <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")} description={t("offboardingSetupDrawer.requireATicketLinkOrOtherReference")}
+              <CheckboxInput label={t("offboardingSetupDrawer.requireEvidence")}
                 value={required} onChange={setRequired} isDisabled={busy} />
               <Text color="secondary">{t("offboardingSetupDrawer.newDepartureHint")}</Text>
             </>

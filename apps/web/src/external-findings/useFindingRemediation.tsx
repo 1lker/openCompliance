@@ -49,7 +49,6 @@ export interface FindingRemediation {
   isOpen: boolean;
   isVerified: boolean;
   sentBackAt: string | null;
-  canAssign: boolean;
   isResolved: boolean;
   /** The state's one primary step: Assign remediation, Record fix or Verify fix. */
   primary?: ReactNode;
@@ -399,7 +398,6 @@ export function useFindingRemediation({
     isOpen,
     isVerified,
     sentBackAt,
-    canAssign,
     isResolved,
     primary,
     secondary,

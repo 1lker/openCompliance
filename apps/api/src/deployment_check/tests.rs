@@ -40,6 +40,7 @@ fn base_report() -> Report {
         kandji: OptionalConfiguration::Disabled,
         fleet: OptionalConfiguration::Disabled,
         personio: OptionalConfiguration::Disabled,
+        hibob: OptionalConfiguration::Disabled,
         auth0: OptionalConfiguration::Disabled,
         tailscale: OptionalConfiguration::Disabled,
         sentinelone: OptionalConfiguration::Disabled,

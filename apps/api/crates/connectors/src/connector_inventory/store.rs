@@ -889,6 +889,19 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM personio_check_schedules
                  WHERE workspace_id = $1 AND enabled) AS next_run_at"
         }
+        Provider::Hibob => {
+            "SELECT
+                (SELECT max(finished_at) FROM hibob_runs
+                 WHERE workspace_id = $1 AND scope_id = ANY($2)) AS last_attempt_at,
+                (SELECT max(finished_at) FROM hibob_runs
+                 WHERE workspace_id = $1 AND scope_id = ANY($2) AND complete)
+                    AS last_complete_run_at,
+                (SELECT complete FROM hibob_runs
+                 WHERE workspace_id = $1 AND scope_id = ANY($2)
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM hibob_check_schedules
+                 WHERE workspace_id = $1 AND enabled) AS next_run_at"
+        }
         Provider::Auth0 => {
             "SELECT
                 (SELECT max(finished_at) FROM auth0_runs
@@ -1126,6 +1139,7 @@ pub(crate) async fn run_times(
         | Provider::Tailscale
         | Provider::Auth0
         | Provider::Personio
+        | Provider::Hibob
         | Provider::Fleet
         | Provider::Oci
         | Provider::Anthropic
