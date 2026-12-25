@@ -1147,6 +1147,7 @@
   "addARationaleBeforeRecordingADisposition": "Begründen Sie die Bewertung vor dem Erfassen.",
   "followUpRequested": "Rückfrage gestellt",
   "followUpRequestedNext": "Danach senden Sie Ihre Frage als Rückfrage an das Team.",
+  "dispositionRecordedTeamNotTold": "Ihre Bewertung ist erfasst. Das Team wird benachrichtigt, wenn Sie diese Rückfrage öffnen.",
   "exceptionNoted": "Ausnahme vermerkt",
   "dispositionRationale": "Begründung der Bewertung",
   "upToLimitCharacters": "Höchstens {{limit}} Zeichen.",

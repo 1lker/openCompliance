@@ -1147,6 +1147,7 @@
   "addARationaleBeforeRecordingADisposition": "Ajoutez une justification avant d’enregistrer une décision.",
   "followUpRequested": "Suivi demandé",
   "followUpRequestedNext": "Vous envoyez ensuite votre question à l’équipe sous forme de suivi.",
+  "dispositionRecordedTeamNotTold": "Votre décision est enregistrée. L’équipe est prévenue lorsque vous ouvrez cette demande de suivi.",
   "exceptionNoted": "Exception relevée",
   "dispositionRationale": "Motif de la décision",
   "upToLimitCharacters": "Jusqu’à {{limit}} caractères.",

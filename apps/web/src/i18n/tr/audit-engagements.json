@@ -1154,6 +1154,7 @@
   "addARationaleBeforeRecordingADisposition": "Karar kaydetmeden önce gerekçe ekleyin.",
   "followUpRequested": "Takip istendi",
   "followUpRequestedNext": "Ardından sorunuzu ekibe takip olarak gönderirsiniz.",
+  "dispositionRecordedTeamNotTold": "Kararınız kaydedildi. Bu takibi başlattığınızda ekibe haber verilir.",
   "exceptionNoted": "İstisna kaydedildi",
   "dispositionRationale": "Karar gerekçesi",
   "upToLimitCharacters": "En fazla {{limit}} karakter.",

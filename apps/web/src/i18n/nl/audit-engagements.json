@@ -1147,6 +1147,7 @@
   "addARationaleBeforeRecordingADisposition": "Geef een onderbouwing voordat je een oordeel vastlegt.",
   "followUpRequested": "Vervolgvraag gesteld",
   "followUpRequestedNext": "Daarna stuur je je vraag als vervolgvraag naar het team.",
+  "dispositionRecordedTeamNotTold": "Je oordeel is vastgelegd. Het team krijgt bericht wanneer je deze vervolgvraag opent.",
   "exceptionNoted": "Uitzondering vastgelegd",
   "dispositionRationale": "Onderbouwing van oordeel",
   "upToLimitCharacters": "Maximaal {{limit}} tekens.",

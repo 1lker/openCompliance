@@ -1154,6 +1154,7 @@
   "addARationaleBeforeRecordingADisposition": "Add a rationale before recording a disposition.",
   "followUpRequested": "Follow-up requested",
   "followUpRequestedNext": "Next, you send your question to the team as a follow-up.",
+  "dispositionRecordedTeamNotTold": "Your disposition is recorded. The team is told when you open this follow-up.",
   "exceptionNoted": "Exception noted",
   "dispositionRationale": "Disposition rationale",
   "upToLimitCharacters": "Up to {{limit}} characters.",

@@ -35,7 +35,8 @@ export function SubmittedBy({ submission }: { submission: Submission }) {
 
 /**
  * The request's due, submitted, decided or covered state, plus any returned or inactive-assignee notice. A decided
- * submission waits for nobody, so it shows the decision and no due date; who decided stands with the review.
+ * submission waits for nobody, so its due date stands beside the decision without a late mark; who decided stands with
+ * the review.
  */
 export function EvidenceRequestStatus({ request }: { request: EvidenceRequest }) {
   const { t } = useTranslation("controls-frameworks");
@@ -43,7 +44,10 @@ export function EvidenceRequestStatus({ request }: { request: EvidenceRequest })
   return (
     <InlineRow>
       {request.status === "submitted" && request.review
-        ? <ReviewDecision decision={request.review.decision} />
+        ? <>
+          <ReviewDecision decision={request.review.decision} />
+          <DueText date={request.dueOn} state="none" prefix={t("due")} />
+        </>
         : request.status === "submitted"
         ? <LifecycleText kind="evidence_request" state="submitted" detail={<>{t("dueText")} <DateText value={request.dueOn} /></>} />
         : coveredBeforeAnswer(request)

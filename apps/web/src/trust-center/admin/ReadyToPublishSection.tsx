@@ -8,7 +8,7 @@ import { SetupStageText } from "../../ui/status/SetupStageText";
 import type { TrustCenterOverview } from "../types";
 
 /** The heading a Trust Center starts with (`DEFAULT_TITLE` on the server). It does not say whose page it is. */
-const STARTING_HEADING = "Trust Center";
+export const STARTING_HEADING = "Trust Center";
 
 export type ReadyStep = "heading" | "summary" | "document" | "contact" | "privacy";
 

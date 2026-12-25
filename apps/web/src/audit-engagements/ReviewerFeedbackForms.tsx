@@ -1,5 +1,6 @@
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -67,6 +68,8 @@ export function ReviewerFeedbackDrawers({
   const [dispositionError, setDispositionError] = useState("");
 
   const [prompt, setPrompt] = useState("");
+  // The follow-up form opened by a recorded "Follow-up requested", which nobody on the team has seen yet.
+  const [followsDisposition, setFollowsDisposition] = useState(false);
   const [followUpBusy, setFollowUpBusy] = useState(false);
   const [followUpError, setFollowUpError] = useState("");
 
@@ -81,6 +84,7 @@ export function ReviewerFeedbackDrawers({
     setRationale("");
     setDispositionError("");
     setPrompt("");
+    setFollowsDisposition(false);
     setFollowUpError("");
     const controller = new AbortController();
     controllerRef.current = controller;
@@ -130,6 +134,7 @@ export function ReviewerFeedbackDrawers({
 
   function closeFollowUp() {
     setPrompt("");
+    setFollowsDisposition(false);
     setFollowUpError("");
     onClose();
   }
@@ -163,6 +168,7 @@ export function ReviewerFeedbackDrawers({
       closeDisposition();
       if (disposition === "follow_up_requested") {
         setPrompt(rationale.trim());
+        setFollowsDisposition(true);
         onAskFollowUp();
       }
       toast.done(auditT("dispositionRecorded"));
@@ -318,6 +324,7 @@ export function ReviewerFeedbackDrawers({
 
       <FormDrawer
         title={auditT("openFollowUpQuestion")}
+        subtitle={selectionLabel ? dispositionSubtitle : undefined}
         size="wide"
         isOpen={activeDrawer === "follow_up"}
         onClose={closeFollowUp}
@@ -328,6 +335,7 @@ export function ReviewerFeedbackDrawers({
         onMissing={showMissingPrompt}
         error={followUpError || undefined}
       >
+        {followsDisposition && <Banner status="info" title={auditT("dispositionRecordedTeamNotTold")} />}
         <TextArea
           label={auditT("followUpPrompt")} status={promptStatus("prompt")}
           labelTooltip={followUpSubtitle}

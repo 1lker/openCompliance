@@ -1147,6 +1147,7 @@
   "addARationaleBeforeRecordingADisposition": "Inclua uma justificativa antes de registrar uma decisão.",
   "followUpRequested": "Acompanhamento solicitado",
   "followUpRequestedNext": "Em seguida, você envia sua pergunta à equipe como acompanhamento.",
+  "dispositionRecordedTeamNotTold": "Sua decisão foi registrada. A equipe é avisada quando você abre este acompanhamento.",
   "exceptionNoted": "Exceção registrada",
   "dispositionRationale": "Justificativa da decisão",
   "upToLimitCharacters": "Até {{limit}} caracteres.",
