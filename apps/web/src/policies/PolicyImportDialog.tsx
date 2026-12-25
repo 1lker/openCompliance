@@ -8,7 +8,6 @@ import { ControlScopeError } from "../controls/transport";
 import { isOutcomeUnknown } from "../data/queryClient";
 import { POLICY_IMPORT_BODY_BYTES } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
-import { withRequestTimeout } from "../shared/timeouts";
 import { FilesField } from "../ui/forms/FilesField";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { Rows } from "../ui/layout";
@@ -225,7 +224,8 @@ export default function PolicyImportDialog({
       }
       try {
         const requestId = createRequestId("policy-import");
-        const { draft, picturesLeftOut } = await importPolicyFile(access, file, requestId, withRequestTimeout(controller.signal));
+        // No time limit, as for an evidence upload: a file with pictures can take minutes on a slow line, and Stop ends it.
+        const { draft, picturesLeftOut } = await importPolicyFile(access, file, requestId, controller.signal);
         outcome.drafts.push(draft);
         if (isWord(chosen)) doubts = await lostFrom(chosen, picturesLeftOut);
         if (controller.signal.aborted) return;

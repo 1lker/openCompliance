@@ -105,6 +105,34 @@ fn named(text: &str) -> BTreeSet<&str> {
         .collect()
 }
 
+/// `text` with each of its pictures as its description in brackets, for a reader that takes text
+/// only, such as an AI provider.
+pub(crate) fn described(text: &str) -> String {
+    let mut written = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("![") {
+        let (before, image) = rest.split_at(start);
+        written.push_str(before);
+        let picture = image
+            .split_once("](")
+            .filter(|(description, _)| !description.contains('\n'))
+            .and_then(|(description, after)| {
+                let (address, after) = after.split_once(')')?;
+                Reference::parse(address)?;
+                Some((&description["![".len()..], after))
+            });
+        if let Some((description, after)) = picture {
+            written.extend(["[", description, "]"]);
+            rest = after;
+        } else {
+            written.push_str("![");
+            rest = &image["![".len()..];
+        }
+    }
+    written.push_str(rest);
+    written
+}
+
 /// A stored picture: a PNG or JPEG file the server wrote.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Picture {
@@ -175,13 +203,16 @@ pub(super) fn prepare(file: &[u8], shown: &Shown) -> Option<(Reference, Picture)
     if kept_width <= 0.0 || kept_height <= 0.0 {
         return None;
     }
-    // Rounded inwards, so that no pixel that was cut off is left.
-    picture = picture.crop_imm(
-        (width * left).ceil() as u32,
-        (height * top).ceil() as u32,
-        ((width * kept_width).floor() as u32).max(1),
-        ((height * kept_height).floor() as u32).max(1),
-    );
+    // A crop is a copy, so one that cuts nothing off is not made.
+    if [left, top, right, bottom].iter().any(|share| *share > 0.0) {
+        // Rounded inwards, so that no pixel that was cut off is left.
+        picture = picture.crop_imm(
+            (width * left).ceil() as u32,
+            (height * top).ceil() as u32,
+            ((width * kept_width).floor() as u32).max(1),
+            ((height * kept_height).floor() as u32).max(1),
+        );
+    }
     if shown.is_flipped_across {
         picture = picture.fliph();
     }
@@ -266,6 +297,11 @@ pub struct Pictures(BTreeMap<String, Arc<Picture>>);
 impl Pictures {
     pub(super) fn insert(&mut self, digest: String, picture: Picture) {
         self.0.insert(digest, Arc::new(picture));
+    }
+
+    /// Lets go of the pictures `digests` does not name.
+    pub(super) fn keep_only(&mut self, digests: &BTreeSet<String>) {
+        self.0.retain(|digest, _| digests.contains(digest));
     }
 
     pub(super) fn size(&self) -> usize {

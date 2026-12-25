@@ -15,7 +15,7 @@
 //! character written is counted.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeSet, HashMap},
     io::{Cursor, Read},
 };
 
@@ -558,8 +558,8 @@ struct Paragraph<'a> {
     num_id: Option<ListId>,
     level: Option<u8>,
     segments: Vec<Segment<'a>>,
-    /// Its pictures as Markdown images.
-    pictures: Vec<String>,
+    /// Its pictures: the digest and the Markdown image of each.
+    pictures: Vec<(String, String)>,
 }
 
 /// A drawing being read: the picture it shows and how.
@@ -758,6 +758,21 @@ fn line_start(line: &str) -> String {
     }
 }
 
+/// What stands between two blocks of the text.
+const BLOCK_BREAK: &str = "\n\n";
+/// What each level of a list is set in by.
+const LIST_INDENT: &str = "    ";
+
+/// A picture and its place in the text.
+struct Placed {
+    /// The bytes of text written before it.
+    at: usize,
+    digest: String,
+    image: String,
+    /// How far the text of the list item written last is set in.
+    item_indent: usize,
+}
+
 struct Converter<'a, 'p> {
     package: &'a mut Package<'p>,
     /// The part each relationship of a picture names. One outside the file is not among them.
@@ -766,6 +781,7 @@ struct Converter<'a, 'p> {
     /// The pictures tried so far, kept or not.
     pictures_tried: usize,
     pictures_left_out: usize,
+    placed: Vec<Placed>,
     drawing: Option<Drawing>,
     styles: &'a Styles,
     numbering: &'a Numbering,
@@ -775,6 +791,8 @@ struct Converter<'a, 'p> {
     used: usize,
     /// The depth of the list item written last, while the text written last is a list item.
     list_depth: Option<usize>,
+    /// How far the text of that item is set in.
+    item_indent: usize,
     counters: HashMap<ListId, [u32; 9]>,
     paragraph: Option<Paragraph<'a>>,
     tables: Vec<Table>,
@@ -993,8 +1011,8 @@ impl Converter<'_, '_> {
         }
     }
 
-    /// The Markdown image of the picture `drawing` shows, which is kept with the text.
-    fn picture(&mut self, drawing: &Drawing) -> Option<String> {
+    /// The digest and the Markdown image of the picture `drawing` shows, which is kept with the text.
+    fn picture(&mut self, drawing: &Drawing) -> Option<(String, String)> {
         if !self.tables.is_empty() || drawing.is_hidden || drawing.is_cut_out || drawing.is_askew {
             return None;
         }
@@ -1016,7 +1034,8 @@ impl Converter<'_, '_> {
             self.pictures.insert(reference.digest.clone(), picture);
         }
         let description = description(drawing.description.as_deref().unwrap_or_default());
-        Some(format!("![{description}]({})", reference.address()))
+        let image = format!("![{description}]({})", reference.address());
+        Some((reference.digest, image))
     }
 
     /// How many more characters the output may take.
@@ -1118,10 +1137,69 @@ impl Converter<'_, '_> {
         };
         let pictures = std::mem::take(&mut paragraph.pictures);
         self.write_paragraph(paragraph)?;
-        for picture in pictures {
-            self.block(&picture)?;
+        for (digest, image) in pictures {
+            self.placed.push(Placed {
+                at: self.out.len(),
+                digest,
+                image,
+                item_indent: self.item_indent,
+            });
         }
         Ok(())
+    }
+
+    /// The text with its pictures in their places. A picture whose name no longer fits beside the
+    /// text is left out and counted: the text itself always stays.
+    fn finish(mut self) -> Taken {
+        let mut room = CONTENT_MAX.saturating_sub(self.out.chars().count());
+        let mut markdown = String::with_capacity(self.out.len());
+        let mut written = 0;
+        let mut kept = BTreeSet::new();
+        for placed in self.placed {
+            let Placed { at, digest, .. } = placed;
+            // Before a nested item a picture belongs to the item it follows, or that item would start a
+            // list of its own. Anywhere else it stands between two lists, which reads the same.
+            let rest = &self.out[at..];
+            let is_before_nested_item = rest
+                .strip_prefix('\n')
+                .is_some_and(|next| next.starts_with(LIST_INDENT));
+            let is_before_item = rest.starts_with('\n') && !rest.starts_with(BLOCK_BREAK);
+            let indent = if is_before_nested_item {
+                placed.item_indent
+            } else {
+                0
+            };
+            let after = if is_before_item && indent == 0 {
+                "\n"
+            } else {
+                ""
+            };
+            let image = format!("{}{}{after}", " ".repeat(indent), placed.image);
+            let count = image.chars().count() + BLOCK_BREAK.len();
+            if count > room {
+                self.pictures_left_out += 1;
+                continue;
+            }
+            room -= count;
+            markdown.push_str(&self.out[written..at]);
+            written = at;
+            // Before the first text the break comes after the picture.
+            if at == 0 {
+                markdown.push_str(&image);
+                markdown.push_str(BLOCK_BREAK);
+            } else {
+                markdown.push_str(BLOCK_BREAK);
+                markdown.push_str(&image);
+            }
+            kept.insert(digest);
+        }
+        markdown.push_str(&self.out[written..]);
+        self.pictures.keep_only(&kept);
+        Taken {
+            markdown,
+            pictures: self.pictures,
+            pictures_left_out: self.pictures_left_out,
+        }
     }
 
     fn write_paragraph(&mut self, paragraph: Paragraph<'_>) -> Result<(), DocxError> {
@@ -1271,11 +1349,12 @@ impl Converter<'_, '_> {
             None if self.out.is_empty() => "",
             None => "\n\n",
         };
-        let indent = "    ".repeat(depth);
+        let indent = LIST_INDENT.repeat(depth);
         for piece in [separator, indent.as_str(), marker, " ", text.as_str()] {
             self.charge(piece.chars().count())?;
             self.out.push_str(piece);
         }
+        self.item_indent = indent.len() + marker.len() + 1;
         self.list_depth = Some(depth);
         Ok(())
     }
@@ -1361,6 +1440,7 @@ pub(super) fn read(bytes: &[u8]) -> Result<Taken, DocxError> {
         pictures: Pictures::default(),
         pictures_tried: 0,
         pictures_left_out: 0,
+        placed: Vec::new(),
         drawing: None,
         styles: &styles,
         numbering: &numbering,
@@ -1368,6 +1448,7 @@ pub(super) fn read(bytes: &[u8]) -> Result<Taken, DocxError> {
         out: String::new(),
         used: 0,
         list_depth: None,
+        item_indent: 0,
         counters: HashMap::new(),
         paragraph: None,
         tables: Vec::new(),
@@ -1381,11 +1462,7 @@ pub(super) fn read(bytes: &[u8]) -> Result<Taken, DocxError> {
         links: Vec::new(),
     };
     read_xml(&document, |event| converter.event(event))?;
-    Ok(Taken {
-        markdown: converter.out,
-        pictures: converter.pictures,
-        pictures_left_out: converter.pictures_left_out,
-    })
+    Ok(converter.finish())
 }
 
 #[cfg(test)]

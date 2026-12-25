@@ -1309,7 +1309,9 @@ async fn assemble(
         for (digest, picture) in pictures.iter() {
             picture_bytes += picture.bytes().len();
             if picture_bytes > MAX_PICTURE_BYTES {
-                return Err(too_large());
+                return Err(errors::unprocessable(
+                    ErrorCode::AuditHandoffPicturesTooLarge,
+                ));
             }
             picture_artifacts.push(PackageArtifact {
                 path: package::policy_picture_path(

@@ -8,7 +8,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use crate::{control_register::policy_templates, security_questionnaires::topics};
+use crate::{
+    control_register::{policies::pictures::described, policy_templates},
+    security_questionnaires::topics,
+};
 
 /// A record a draft was written from.
 #[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
@@ -158,7 +161,7 @@ pub(super) async fn answers(
                         id.clone(),
                         title.clone(),
                         Some(*revision),
-                        content.clone(),
+                        described(content),
                     )
                 }),
         );

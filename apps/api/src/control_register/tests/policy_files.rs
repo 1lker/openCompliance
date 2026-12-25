@@ -107,7 +107,7 @@ async fn assign(
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAEklEQVR4nGM8ISfHAANMDEgAABlYAQijcLdOAAAAAElFTkSuQmCC";
 
 /// A Word document with a heading, a picture it holds and a picture it only links to.
-fn word_with_pictures() -> Vec<u8> {
+fn word_with_pictures(text: &str) -> Vec<u8> {
     use std::io::Write;
     const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     let drawing = |blip: &str| {
@@ -116,7 +116,7 @@ fn word_with_pictures() -> Vec<u8> {
         )
     };
     let document = format!(
-        r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="{OFFICE}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body><w:p><w:r><w:t>Access is reviewed.</w:t></w:r></w:p>{}{}</w:body></w:document>"#,
+        r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="{OFFICE}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p>{}{}</w:body></w:document>"#,
         drawing(r#"r:embed="rId1""#),
         drawing(r#"r:link="rId2""#),
     );
@@ -278,8 +278,9 @@ async fn policy_pdfs_and_pictures_reach_only_the_members_who_may_read_the_text()
     // A picture of an imported file reaches those who may read the text, and nobody else.
     let mut import = binding(&workspace, "operator", "import-pictures");
     import["fileName"] = json!("Access.docx");
-    import["fileContent"] =
-        json!(base64::engine::general_purpose::STANDARD.encode(word_with_pictures()));
+    import["fileContent"] = json!(
+        base64::engine::general_purpose::STANDARD.encode(word_with_pictures("Access is reviewed."))
+    );
     let (status, imported) = call(
         &app,
         &format!("{POLICIES}/import"),
@@ -289,6 +290,17 @@ async fn policy_pdfs_and_pictures_reach_only_the_members_who_may_read_the_text()
     .await;
     assert_eq!(status, StatusCode::CREATED, "{imported}");
     assert_eq!(imported["picturesLeftOut"], 1, "the linked picture");
+    // A text that leaves no room for the names of its pictures is kept whole without them.
+    let long = "Reviewed. ".repeat(1_599);
+    let mut import = binding(&workspace, "operator", "import-long");
+    import["fileName"] = json!("Long.docx");
+    import["fileContent"] =
+        json!(base64::engine::general_purpose::STANDARD.encode(word_with_pictures(&long)));
+    let path = format!("{POLICIES}/import");
+    let (status, without) = call(&app, &path, Some(&operator), Some(import)).await;
+    assert_eq!(status, StatusCode::CREATED, "{without}");
+    assert_eq!(without["picturesLeftOut"], 2);
+    assert_eq!(without["revision"]["content"], long.trim());
     let content = imported["revision"]["content"].as_str().unwrap();
     let (_, address) = content.split_once("![Access flow](picture:").unwrap();
     let (digest, size) = address.split_once('/').unwrap();

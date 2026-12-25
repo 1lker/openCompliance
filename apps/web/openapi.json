@@ -71996,6 +71996,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Another Word file is being read (server_busy); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -149933,6 +149943,7 @@
           "assessment_version_open",
           "assurance_type_dates_mismatch",
           "audit_completion_fields_required",
+          "audit_handoff_pictures_too_large",
           "audit_handoff_too_large",
           "audit_handoff_unavailable",
           "audit_period_unavailable",
@@ -163084,7 +163095,7 @@
           },
           "picturesLeftOut": {
             "type": "integer",
-            "description": "How many pictures of a Word file its draft does not hold: one in a table, outside the file,\nof a kind that is not kept, too large, or cut out or turned in a way that is not drawn.",
+            "description": "How many pictures of a Word file its draft does not hold: one in a table, outside the file,\nof a kind that is not kept, too large, cut out or turned in a way that is not drawn, or one\nwhose name no longer fits beside the text within the length of a policy.",
             "minimum": 0
           },
           "revision": {

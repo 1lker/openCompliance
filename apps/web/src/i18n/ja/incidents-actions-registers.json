@@ -356,6 +356,7 @@
   "signingIsNotSetUpOnThis": "サーバーで署名が未設定のため、パッケージをエクスポートできません。",
   "theSigningKeyCannotBeOpenedWith": "このサーバーのシークレットでは署名鍵を開けません。運用担当者がワークスペース設定で鍵を更新できます。",
   "handoffTooLarge": "監査引き継ぎ資料がエクスポートの最大サイズを超えています。",
+  "handoffPicturesTooLarge": "この監査案件のポリシーに含まれる画像が、1回のエクスポートの上限である32 MBを超えています。ポリシーに不要な画像を削除するか、ポリシーを2つの監査案件に分けてから、もう一度エクスポートしてください。",
   "redactedCopiesAreRequiredBeforeExportingThis": "この制限付き監査引き継ぎ資料をエクスポートするにはマスキング済みのコピーが必要です。",
   "couldNotExportThePackageTryAgain": "パッケージをエクスポートできませんでした。もう一度お試しください。",
   "useUpToCharacters": "{{limit}}文字以内で入力してください。",

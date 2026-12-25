@@ -358,6 +358,7 @@
   "signingIsNotSetUpOnThis": "La signature n’est pas configurée sur ce serveur. Aucun dossier ne peut être exporté.",
   "theSigningKeyCannotBeOpenedWith": "Le secret de ce serveur ne permet pas d’ouvrir la clé de signature. Un opérateur peut renouveler la clé dans les paramètres de l’espace de travail.",
   "handoffTooLarge": "Ce dossier de transmission dépasse la taille maximale de l’export.",
+  "handoffPicturesTooLarge": "Les images des politiques de cette mission dépassent les 32 Mo qu’un export peut contenir. Supprimez les images dont les politiques n’ont pas besoin ou répartissez les politiques sur deux missions, puis relancez l’export.",
   "redactedCopiesAreRequiredBeforeExportingThis": "Des copies expurgées sont requises avant l’export de ce dossier restreint.",
   "couldNotExportThePackageTryAgain": "Impossible d’exporter le dossier. Réessayez.",
   "useUpToCharacters": "Utilisez au maximum {{limit}} caractères.",

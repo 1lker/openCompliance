@@ -1,7 +1,7 @@
 import { createContext, use, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { components } from "../../generated/schema";
-import { pictureNamed } from "./pictureAddress";
+import { pictureNamed, readPicture } from "./pictureAddress";
 
 /** The pictures the server sent with a text, by the digest the text names them by. */
 type SentPictures = ReadonlyMap<string, string>;
@@ -33,10 +33,28 @@ export function TextImage({ src, alt }: { src: string; alt: string }) {
   const { t } = useTranslation("policies-risks-checks");
   const sent = use(SentPicturesContext);
   const [failed, setFailed] = useState(false);
+  const [read, setRead] = useState<string>();
   const picture = useMemo(() => pictureNamed(src), [src]);
+  const wanted = sent === undefined ? picture?.digest : undefined;
+  useEffect(() => {
+    if (!wanted) return;
+    const reading = new AbortController();
+    let made: string | undefined;
+    setFailed(false);
+    setRead(undefined);
+    readPicture(wanted, reading.signal).then((address) => {
+      if (reading.signal.aborted) return URL.revokeObjectURL(address);
+      made = address;
+      setRead(address);
+    }).catch(() => { if (!reading.signal.aborted) setFailed(true); });
+    return () => {
+      reading.abort();
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [wanted]);
   if (!picture) return <span>[{alt}]</span>;
   const description = alt || t("policies.pictureWithoutDescription");
-  const address = sent === undefined ? picture.address : sent?.get(picture.digest);
+  const address = sent === undefined ? read : sent?.get(picture.digest);
   if (failed || (sent && !address)) return <span>[{t("policies.pictureNotShown", { description })}]</span>;
   return (
     <img className="oc-text-picture" src={address} alt={description} width={picture.width} height={picture.height}

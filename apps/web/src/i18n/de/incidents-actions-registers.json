@@ -356,6 +356,7 @@
   "signingIsNotSetUpOnThis": "Auf diesem Server ist keine Signierung eingerichtet. Ein Paketexport ist daher nicht möglich.",
   "theSigningKeyCannotBeOpenedWith": "Der Signaturschlüssel kann mit dem Geheimnis dieses Servers nicht geöffnet werden. Ein Operator kann den Schlüssel in den Einstellungen des Arbeitsbereichs wechseln.",
   "handoffTooLarge": "Diese Übergabe überschreitet die maximale Exportgröße.",
+  "handoffPicturesTooLarge": "Die Bilder in den Richtlinien dieses Audits überschreiten die 32 MB, die ein Export enthalten darf. Löschen Sie Bilder, die die Richtlinien nicht benötigen, oder verteilen Sie die Richtlinien auf zwei Auditaufträge, und exportieren Sie dann erneut.",
   "redactedCopiesAreRequiredBeforeExportingThis": "Für den Export dieser eingeschränkten Übergabe sind geschwärzte Kopien erforderlich.",
   "couldNotExportThePackageTryAgain": "Paket konnte nicht exportiert werden. Versuchen Sie es erneut.",
   "useUpToCharacters": "Verwenden Sie höchstens {{limit}} Zeichen.",

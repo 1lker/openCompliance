@@ -22,6 +22,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access::Member, control_register::invalid, errors,
+    file_turns,
 };
 
 /// The leading bytes of every ZIP archive, and so of every Word document.
@@ -46,7 +47,8 @@ pub struct ImportedPolicyResponse {
     access: Member,
     revision: PolicyRevision,
     /// How many pictures of a Word file its draft does not hold: one in a table, outside the file,
-    /// of a kind that is not kept, too large, or cut out or turned in a way that is not drawn.
+    /// of a kind that is not kept, too large, cut out or turned in a way that is not drawn, or one
+    /// whose name no longer fits beside the text within the length of a policy.
     pictures_left_out: usize,
 }
 
@@ -191,7 +193,8 @@ fn draft(file_name: &str, file_content: &str) -> Result<(String, Taken), AppErro
         (status=413,description="The text is longer than a policy may be, or a part of the Word file unpacks past its limit (document_too_large)",body=ApiError),
         (status=415,description="Not a .md, .markdown or .docx file, Markdown that is not UTF-8, or a .docx that is not a ZIP archive (document_type_not_allowed)",body=ApiError),
         (status=422,description="A Word file that cannot be read (archive_invalid)",body=ApiError),
-        (status=500,description="Policy could not be saved",body=ApiError)
+        (status=500,description="Policy could not be saved",body=ApiError),
+        (status=503,description="Another Word file is being read (server_busy); try again shortly",body=ApiError)
     )
 )]
 pub async fn import(
@@ -215,9 +218,16 @@ pub async fn import(
         file_content,
         ..
     } = input;
-    let (title, taken) = tokio::task::spawn_blocking(move || draft(&file_name, &file_content))
-        .await
-        .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))??;
+    let turn = match format(&file_name) {
+        Some(Format::Word) => Some(file_turns::word_policy().await?),
+        _ => None,
+    };
+    let (title, taken) = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        draft(&file_name, &file_content)
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))??;
     let mut tx = state
         .pool
         .begin()

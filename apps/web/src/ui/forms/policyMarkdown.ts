@@ -5,7 +5,7 @@ import type { Node } from "@tiptap/pm/model";
 import { Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import { markdownSections } from "./markdownSource";
-import { pictureNamed, withoutPictures } from "./pictureAddress";
+import { pictureNamed, readPicture, withoutPictures } from "./pictureAddress";
 
 export function safeLink(href: string) {
   return /^(https?:\/\/|mailto:)\S+$/i.test(href);
@@ -54,8 +54,23 @@ const picture = DocumentNode.create({
     const { address, description } = node.attrs as { address: string; description: string };
     const named = pictureNamed(address);
     return ["img", {
-      class: "oc-text-picture", "data-picture": address, alt: description, src: named?.address, width: named?.width, height: named?.height,
+      class: "oc-text-picture", "data-picture": address, alt: description, width: named?.width, height: named?.height,
     }];
+  },
+  addNodeView: () => ({ node, HTMLAttributes }) => {
+    const { address, description } = node.attrs as { address: string; description: string };
+    const named = pictureNamed(address);
+    const dom = document.createElement("img");
+    Object.entries({ ...HTMLAttributes, class: "oc-text-picture", "data-picture": address, alt: description, width: named?.width, height: named?.height })
+      .forEach(([name, value]) => { if (value !== undefined) dom.setAttribute(name, String(value)); });
+    const reading = new AbortController();
+    if (named) {
+      readPicture(named.digest, reading.signal).then((shown) => {
+        if (reading.signal.aborted) URL.revokeObjectURL(shown);
+        else dom.src = shown;
+      }).catch(() => undefined); // The description shows in its place.
+    }
+    return { dom, destroy: () => { reading.abort(); URL.revokeObjectURL(dom.src); } };
   },
   markdownTokenName: "image",
   parseMarkdown: (token, helpers) => helpers.createNode("picture", { address: token.href, description: token.text }),

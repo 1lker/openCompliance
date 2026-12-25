@@ -20,7 +20,7 @@ A Word file keeps its headings, lists, tables, links, and bold and italic text. 
 The pictures of a Word file are kept with the policy. You see them wherever you read, edit, approve or sign the text, and they are part of its PDF, of its Markdown export and of the audit package. A picture stands in a paragraph of its own after the paragraph that held it. In the editor you can move or delete it; you cannot add one there. A revision, its approval and its signatures cover the pictures: another picture is another text.
 
 - **Kept:** PNG, JPEG and WebP pictures, up to 20 from one file and 4 MB together. The app writes each again at up to 1,600 pixels a side, on white, without the parts that were cropped away in Word and without hidden data such as the place a photo was taken.
-- **Left out, and named after the import:** pictures in tables, pictures of other kinds (such as SVG, EMF or GIF), pictures cut to a shape or set at an angle, and pictures that are too large. A picture that the Word file only links to is left out too: the app never loads anything from outside the file.
+- **Left out, and named after the import:** pictures in tables, pictures of other kinds (such as SVG, EMF or GIF), pictures cut to a shape or set at an angle, pictures that are too large, and pictures that no longer fit beside a long text: each counts with about 90 characters and its description towards the 16,000 of a policy. A picture that the Word file only links to is left out too: the app never loads anything from outside the file.
 
 A Word file may be up to about 6 MB.
 
