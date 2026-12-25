@@ -143,7 +143,7 @@ jobs:
         if: ${{ !cancelled() && steps.cut.outcome == 'success' && !github.event.repository.private }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/security-scan/findings.py upload "$RUNNER_TEMP/dast/findings.sarif" running-app
+        run: python3 scripts/security-scan/findings.py upload "$RUNNER_TEMP/dast/findings.sarif"
       - name: Stop
         if: always()
         run: |

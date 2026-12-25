@@ -87,9 +87,10 @@ jobs:
           run_target() {
             mkdir -p "corpus/$1"
             local code=0
-            "target/$triple/release/$1" "corpus/$1" -artifact_prefix="artifacts/$1-" \
+            # The outer redirection hides what bash itself says about a target that a signal ended.
+            { "target/$triple/release/$1" "corpus/$1" -artifact_prefix="artifacts/$1-" \
               -max_total_time="$FUZZ_SECONDS" -max_len=65536 -rss_limit_mb=2048 -timeout=10 \
-              -print_final_stats=1 >"logs/$1.log" 2>&1 || code=$?
+              -print_final_stats=1 >"logs/$1.log" 2>&1 || code=$?; } 2>/dev/null
             echo "$code" >"logs/$1.exit"
           }
           running=0
@@ -114,7 +115,7 @@ jobs:
         if: ${{ !cancelled() && steps.fuzz.outcome != 'skipped' && !github.event.repository.private }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 scripts/security-scan/findings.py upload "$RUNNER_TEMP/fuzz/findings.sarif" parser-fuzzing
+        run: python3 scripts/security-scan/findings.py upload "$RUNNER_TEMP/fuzz/findings.sarif"
       - name: Save the corpus for the next night
         # Only after a clean night: artifacts are public, and the corpus of a target that crashed stops
         # short and holds inputs close to the crash. The next night then starts from the last clean one.
