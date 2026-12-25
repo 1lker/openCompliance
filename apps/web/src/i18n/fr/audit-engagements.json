@@ -715,6 +715,7 @@
   "toReview": "À examiner",
   "closedClosed": "Closes ({{closed}})",
   "allAll": "Toutes ({{all}})",
+  "requestColumn": "Demande",
   "requests": "Demandes",
   "whatTheAuditTeamAskedForAssignEachRequest": "Demandes de l’équipe d’audit. Attribuez chaque demande, préparez la réponse et faites-la envoyer par une autre personne.",
   "whatYouAskedTheOrganizationForAcceptAnAnswer": "Vos demandes à l’organisme. Acceptez la réponse ou renvoyez-la en indiquant ce qui manque.",

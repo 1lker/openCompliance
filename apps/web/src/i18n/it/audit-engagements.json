@@ -715,6 +715,7 @@
   "toReview": "Da riesaminare",
   "closedClosed": "Chiuse {{closed}}",
   "allAll": "Tutte {{all}}",
+  "requestColumn": "Richiesta",
   "requests": "Richieste",
   "whatTheAuditTeamAskedForAssignEachRequest": "Richieste del gruppo di audit. Assegnare ogni richiesta, preparare la risposta e farla inviare da un’altra persona.",
   "whatYouAskedTheOrganizationForAcceptAnAnswer": "Richieste presentate all’organizzazione. Accettare la risposta o restituirla indicando cosa manca.",

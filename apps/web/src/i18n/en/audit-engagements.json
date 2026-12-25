@@ -722,6 +722,7 @@
   "toReview": "To review",
   "closedClosed": "Closed {{closed}}",
   "allAll": "All {{all}}",
+  "requestColumn": "Request",
   "requests": "Requests",
   "whatTheAuditTeamAskedForAssignEachRequest": "What the audit team asked for. Assign each request, prepare the answer, and have someone else send it.",
   "whatYouAskedTheOrganizationForAcceptAnAnswer": "What you asked the organization for. Accept an answer or return it with what is missing.",

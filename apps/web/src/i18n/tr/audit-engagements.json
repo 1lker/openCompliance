@@ -722,6 +722,7 @@
   "toReview": "İncelenecekler",
   "closedClosed": "Kapalı {{closed}}",
   "allAll": "Tümü {{all}}",
+  "requestColumn": "Talep",
   "requests": "Talepler",
   "whatTheAuditTeamAskedForAssignEachRequest": "Denetim ekibinin talepleri. Her talebi atayın, yanıtı hazırlayın ve başka birinin göndermesini sağlayın.",
   "whatYouAskedTheOrganizationForAcceptAnAnswer": "Kuruluştan talepleriniz. Yanıtı kabul edin veya eksikleri belirterek geri gönderin.",
