@@ -147,7 +147,7 @@ fn account(user: &Value) -> Option<DirectoryAccount> {
 
 fn unread(error: SourceError) -> Unread {
     let why = match error {
-        SourceError::Refused => {
+        SourceError::Refused | SourceError::NoPrivilegedIdentityManagement => {
             return Unread {
                 reason: error.reason(),
                 detail: format!(

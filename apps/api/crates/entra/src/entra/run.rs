@@ -762,6 +762,9 @@ async fn finish(
     stored: Option<(String, &Evidence)>,
     sign_in: Option<AuthError>,
 ) -> Result<(), sqlx::Error> {
+    let administrators_read_at = stored
+        .as_ref()
+        .and_then(|(_, evidence)| evidence.administrators_read_at);
     let (check_id, evidence) = match stored {
         Some((check_id, evidence)) => (
             Some(check_id),
@@ -775,7 +778,7 @@ async fn finish(
     sqlx::query(
         "UPDATE entra_runs
          SET finished_at = statement_timestamp(), complete = $3, evidence = $4, check_id = $5,
-             sign_in_failure = $6
+             sign_in_failure = $6, administrators_read_at = $7
          WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&config.workspace)
@@ -784,6 +787,7 @@ async fn finish(
     .bind(evidence)
     .bind(check_id)
     .bind(sign_in.map(AuthError::as_str))
+    .bind(administrators_read_at)
     .execute(&mut *tx)
     .await?;
     if !summary.disconnected {

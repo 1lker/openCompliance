@@ -82,6 +82,16 @@ Each run reads who holds an admin role: users with a role assigned directly (`/a
 
 An administrator outside the roster with no exclusion in force, and a roster account that no longer holds a role, are differences: coverage stays incomplete and the run is insufficient evidence until an operator decides. Every decision is an Activity entry.
 
+## Administrators as an audit population
+
+In an audit, **Samples** > **Generate population** offers **Administrator accounts in Okta**. The population is the list of one run, frozen, and its rule names the org and when the run finished. The audit team sees it after you choose **Share with audit team**.
+
+- **Which run:** the last run in the audit period that read every administrator and their account. If there is none, the first such run after the period ended. When there is neither, the list is refused instead of shortened: the **Okta** page shows what is missing. Once it is granted, choose **Run now** and generate again.
+- **Who is listed:** every user with a standard or custom administrator role, assigned directly or through a group. The download gives each role, the ID of the group it comes through, and the status of the account. Suspended and deactivated accounts are listed. Applications that hold a role are not.
+- **What it does not show:** who held a role at other times in the period. The population therefore reads **Incomplete**, with the period named as a gap.
+
+It needs no scope beyond the four above.
+
 ## What a run decides
 
 For each active roster account:

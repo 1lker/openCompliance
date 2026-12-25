@@ -7,6 +7,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
+  population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
+  which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
+  that was not read to its end is refused, never shortened. No new permission is needed. An Entra ID list is offered
+  after the first complete run that follows the update, also in a tenant without a licence for Privileged Identity
+  Management, where no role can be activated on demand. Migration `0695_administrator_populations`
+  ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
+  [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
   rest are shorter.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
@@ -92,7 +100,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
   again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
-  So do the AI notes on new evidence.
+  Workspaces whose destinations take long to answer come after the others. AI notes on new evidence go out for several
+  workspaces at the same time too.
 - A test on Fleet hosts, JumpCloud disk encryption, Microsoft Defender machines or Azure DevOps projects no longer passes
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
