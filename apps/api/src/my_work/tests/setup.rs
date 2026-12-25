@@ -375,6 +375,18 @@ async fn setup_steps_match_role_capabilities_and_leave_as_each_step_completes() 
     let draft = adopted["adoption"]["created"][0]["riskId"]
         .as_str()
         .unwrap();
+    // The register's rating filter does not count it as high either.
+    for (rating, listed) in [("high", false), ("not_assessed", true)] {
+        let path = format!("/api/program/risks?rating={rating}&sort=rating_desc");
+        let (status, page) = call(&app, &path, Some(&manager), None).await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        let risks = page["risks"].as_array().unwrap();
+        assert_eq!(
+            risks.iter().any(|risk| risk["id"] == draft),
+            listed,
+            "{rating}: {page}"
+        );
+    }
     // Nor does a frozen risk assessment, which auditors read, state that rating or treatment.
     let (status, frozen) = call(
         &app,
