@@ -979,12 +979,10 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             .await
             .unwrap();
     };
-    execute(
-        "INSERT INTO connector_inventory (workspace_id,provider,resources,updated_by_member_id,
-                                          disconnected_by_member_id,disconnected_at)
-         VALUES ($1,'aws','{northwind-production}','operator','operator',statement_timestamp())",
-    )
-    .await;
+    const DISCONNECT: &str = "INSERT INTO connector_inventory
+             (workspace_id,provider,resources,updated_by_member_id,disconnected_by_member_id,disconnected_at)
+         VALUES ($1,'aws','{northwind-production}','operator','operator',statement_timestamp())";
+    execute(DISCONNECT).await;
     counted("disconnected", [0, 1, 0]).await;
     execute("DELETE FROM connector_inventory WHERE workspace_id=$1").await;
     execute(
@@ -1020,6 +1018,14 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     .await;
     assert_eq!(read["health"]["failedChecks"], 0, "{read}");
     assert_eq!(read["health"]["passedChecks"], 0, "{read}");
+    // Nobody reads a disconnected source any more, so it no longer says that all is left out.
+    execute(DISCONNECT).await;
+    counted("disconnected after the end", [0, 1, 0]).await;
+    let zip = f.exported(control, None).await;
+    assert!(
+        zip.contains("all that failed was left out of the tests, but its source is disconnected")
+    );
+    execute("DELETE FROM connector_inventory WHERE workspace_id=$1").await;
     // An unreadable run is no failure, and a pass since then speaks for what is still tested.
     f.next_run_on("pinned", "unread-last", "insufficient_evidence", 0)
         .await;

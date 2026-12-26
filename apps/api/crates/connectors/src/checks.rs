@@ -302,7 +302,7 @@ pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> Stri
         "COALESCE((SELECT jsonb_build_object('result', 'failed', 'checkedAt', failure.checked_at, 'replacesPass', TRUE)
           FROM ({failure}) failure
           WHERE NOT EXISTS (SELECT 1 FROM linked_failures_ended({workspace}, {check}, 'passed', NULL) ended
-                            WHERE ended.stands)),
+                            WHERE ended.result IS NOT NULL)),
          (SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at, 'replacesPass', FALSE)
           FROM (
               SELECT run.id, run.status, run.checked_at

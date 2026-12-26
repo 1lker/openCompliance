@@ -63,7 +63,8 @@ const LINK_SELECT: &str = concat!(
 /// - one that was not applicable tested nothing, so the latest failure or pass before it still
 ///   speaks. It takes the place of a failure only when it ended every failure since the linked check,
 ///   because all that failed is left out of the tests (`linked_failures_ended`). The link then
-///   counts as not applicable, never as passed. It read everything, though, so after a failure proven
+///   counts as not applicable, never as passed, and as insufficient evidence once its source is
+///   disconnected. It read everything, though, so after a failure proven
 ///   fixed an insufficient result before it counts no longer.
 ///
 /// A failure proven fixed never speaks again. When no later result counts, for example because the
@@ -121,8 +122,8 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
                         OR (fixed.check_id IS NOT NULL
                             AND (answer.status = 'failed' AND {answer_counts}) IS NOT TRUE))
                  UNION ALL
-                 SELECT 2, ended.check_id, 'not_applicable', ended.checked_at
-                 WHERE ended.stands
+                 SELECT 2, ended.check_id, ended.result, ended.checked_at
+                 WHERE ended.result IS NOT NULL
                  UNION ALL
                  SELECT 3, answer.check_id, answer.status, answer.checked_at
                  WHERE answer.check_id IS NOT NULL AND {answer_counts}
@@ -158,7 +159,7 @@ fn linked_failures_ended(link: &str, before: Option<&str>) -> String {
 pub(crate) fn link_is_evidence(link: &str, before: Option<&str>) -> String {
     format!(
         "({link}.result <> 'not_applicable'
-          AND NOT EXISTS (SELECT 1 FROM {} ended WHERE ended.stands))",
+          AND NOT EXISTS (SELECT 1 FROM {} ended WHERE ended.result = 'not_applicable'))",
         linked_failures_ended(link, before)
     )
 }
