@@ -136546,6 +136546,15 @@ export interface operations {
                     "application/zip": number[];
                 };
             };
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidFieldError"];
+                };
+            };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
@@ -136566,6 +136575,15 @@ export interface operations {
             };
             /** @description Engagement not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The body is too large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -136618,13 +136636,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordedAutomationChange"];
                 };
             };
-            /** @description Missing, repeated or invalid Idempotency-Key, or invalid change payload */
+            /** @description Missing, repeated or invalid Idempotency-Key, or an invalid change, whose field `field` and `problem` name */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -136723,6 +136741,15 @@ export interface operations {
                     "application/json": Record<string, never>;
                 };
             };
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidFieldError"];
+                };
+            };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
@@ -136743,6 +136770,15 @@ export interface operations {
             };
             /** @description Collection is paused until an administrator confirms this restored installation (collection_paused) */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The body is too large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -136900,13 +136936,13 @@ export interface operations {
                     "application/json": components["schemas"]["UploadedEvidence"];
                 };
             };
-            /** @description Missing, repeated or invalid idempotency key, invalid metadata or file name, an empty file, or the declared hash does not match the bytes */
+            /** @description Missing, repeated or invalid idempotency key, invalid metadata (which `field` and `problem` name) or file name, an empty file, or the declared hash does not match the bytes */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -137213,13 +137249,13 @@ export interface operations {
                     "application/json": components["schemas"]["PushedResult"];
                 };
             };
-            /** @description Missing, repeated or invalid idempotency key, or an invalid result */
+            /** @description Missing, repeated or invalid idempotency key, or an invalid result, whose field `field` and `problem` name */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -137427,6 +137463,15 @@ export interface operations {
                     "application/json": Record<string, never>;
                 };
             };
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidFieldError"];
+                };
+            };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
             401: {
                 headers: {
@@ -137447,6 +137492,15 @@ export interface operations {
             };
             /** @description Revision or request conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The body is too large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -137518,13 +137572,13 @@ export interface operations {
                     "application/json": components["schemas"]["UploadedEvidence"];
                 };
             };
-            /** @description Missing, repeated or invalid idempotency key, invalid metadata, period or file name, an empty file, the declared hash does not match the bytes, or an evidence date outside the period the request asks for (evidence_date_outside_period) */
+            /** @description Missing, repeated or invalid idempotency key, invalid metadata (which `field` and `problem` name), period or file name, an empty file, the declared hash does not match the bytes, or an evidence date outside the period the request asks for (evidence_date_outside_period) */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -139539,13 +139593,13 @@ export interface operations {
                     "application/json": components["schemas"]["ServiceCredential"];
                 };
             };
-            /** @description Invalid expiry or request ID */
+            /** @description Invalid expiry, or a field that `field` and `problem` name */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description Invalid or expired credential; or a current api token is required: the token is missing, unknown, expired or revoked */
@@ -140470,13 +140524,13 @@ export interface operations {
                     "application/json": components["schemas"]["CreatedWebhook"];
                 };
             };
-            /** @description Invalid subscription or URL */
+            /** @description Invalid subscription, which `field` and `problem` name, or URL */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -140530,6 +140584,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationDestination"];
+                };
+            };
+            /** @description Invalid subscription, which `field` and `problem` name, or URL */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */

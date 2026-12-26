@@ -977,19 +977,23 @@ async fn manual_evidence_is_scoped_metadata_and_replays_its_original_control_rev
             json!({"error":"session_binding_mismatch"})
         )
     );
-    for (field, value) in [
-        ("documentReference", json!("bad\nref")),
+    for (field, value, problem) in [
+        ("documentReference", json!("bad\nref"), "invalid"),
         (
             "documentDigest",
             json!(format!("sha256:{}", "B".repeat(64))),
+            "invalid",
         ),
-        ("bytes", json!("AA==")),
+        ("bytes", json!("AA=="), "unknown"),
     ] {
         let mut invalid = body.clone();
         invalid[field] = value;
         assert_eq!(
             call(&app, &path, Some(&operator), Some(invalid)).await,
-            (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+            (
+                StatusCode::BAD_REQUEST,
+                json!({"error":"invalid_request","field":field,"problem":problem})
+            )
         );
     }
     let (_, empty) = call(&app, &path, Some(&operator), None).await;
