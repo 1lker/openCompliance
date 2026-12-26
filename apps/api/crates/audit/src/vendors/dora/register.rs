@@ -14,6 +14,7 @@ use super::{
     facts::{IctArrangement, VendorIctContract, VendorIctProvider, countries},
     functions::{self, DoraFunction, FunctionCriticality, Functions},
     gaps::{self, DoraGap, Links},
+    subcontractors::VendorIctSubcontractor,
 };
 use crate::{
     ApiError, AppError, AppState,
@@ -30,6 +31,7 @@ pub(super) struct Provider {
     pub(super) legal_name: Option<String>,
     pub(super) facts: Option<VendorIctProvider>,
     pub(super) contracts: Vec<VendorIctContract>,
+    pub(super) subcontractors: Vec<VendorIctSubcontractor>,
 }
 
 pub(super) struct Register {
@@ -52,6 +54,7 @@ type VendorRow = (
     Option<String>,
     Option<DbJson<Vec<VendorIctContract>>>,
     Option<DbJson<Vec<VendorIctProvider>>>,
+    Option<DbJson<Vec<VendorIctSubcontractor>>>,
 );
 
 impl Register {
@@ -60,7 +63,7 @@ impl Register {
         let functions = functions::latest(db, workspace_id).await?;
         let vendors: Vec<_> = sqlx::query_as::<_, VendorRow>(
             "SELECT v.vendor_id, v.name, v.status, created.catalog_vendor_id, v.legal_entity,
-                    contracts.items, provider.items
+                    contracts.items, provider.items, subcontractors.items
              FROM vendor_current v
              JOIN vendors created
                ON (created.workspace_id, created.id) = (v.workspace_id, v.vendor_id)
@@ -74,18 +77,33 @@ impl Register {
                  WHERE s.workspace_id=v.workspace_id AND s.vendor_id=v.vendor_id AND s.section=$3
                  ORDER BY s.revision DESC LIMIT 1
              ) provider ON true
+             LEFT JOIN LATERAL (
+                 SELECT s.items FROM vendor_section_revisions s
+                 WHERE s.workspace_id=v.workspace_id AND s.vendor_id=v.vendor_id AND s.section=$4
+                 ORDER BY s.revision DESC LIMIT 1
+             ) subcontractors ON true
              WHERE v.workspace_id=$1
              ORDER BY lower(v.name), v.vendor_id",
         )
         .bind(workspace_id)
         .bind(VendorIctContract::NAME)
         .bind(VendorIctProvider::NAME)
+        .bind(VendorIctSubcontractor::NAME)
         .fetch_all(&mut *db)
         .await
         .map_err(errors::database_unavailable)?
         .into_iter()
         .map(
-            |(id, name, status, catalog_vendor_id, legal_name, contracts, facts)| Provider {
+            |(
+                id,
+                name,
+                status,
+                catalog_vendor_id,
+                legal_name,
+                contracts,
+                facts,
+                subcontractors,
+            )| Provider {
                 id,
                 name,
                 status,
@@ -93,6 +111,9 @@ impl Register {
                 legal_name,
                 facts: facts.and_then(|DbJson(items)| items.into_iter().next()),
                 contracts: contracts.map(|DbJson(items)| items).unwrap_or_default(),
+                subcontractors: subcontractors
+                    .map(|DbJson(items)| items)
+                    .unwrap_or_default(),
             },
         )
         .collect();
@@ -160,7 +181,12 @@ impl Register {
         }
     }
 
-    pub(super) fn contract_gaps(&self, contract: &VendorIctContract) -> Vec<DoraGap> {
+    /// What the vendor's contract lacks.
+    pub(super) fn contract_gaps(
+        &self,
+        vendor: &Provider,
+        contract: &VendorIctContract,
+    ) -> Vec<DoraGap> {
         gaps::of_contract(
             contract,
             self.today,
@@ -175,6 +201,10 @@ impl Register {
                     contract,
                     self.vendors.iter().flat_map(|vendor| &vendor.contracts),
                 ),
+                has_subcontractor: vendor
+                    .subcontractors
+                    .iter()
+                    .any(|subcontractor| subcontractor.contracts.contains(&contract.reference)),
             },
         )
     }
@@ -183,6 +213,13 @@ impl Register {
 impl Provider {
     pub(super) fn gaps(&self) -> Vec<DoraGap> {
         gaps::of_provider(self.legal_name.as_deref(), self.facts.as_ref())
+    }
+
+    pub(super) fn subcontractor_gaps(
+        &self,
+        subcontractor: &VendorIctSubcontractor,
+    ) -> Vec<DoraGap> {
+        gaps::of_subcontractor(subcontractor, &self.subcontractors, &self.contracts)
     }
 }
 
@@ -193,6 +230,13 @@ struct DoraRegisterContract {
     /// What its functions say, or the answer on the contract; null while that is not known.
     #[schema(required = true)]
     supports_critical: Option<bool>,
+    missing: Vec<DoraGap>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct DoraRegisterSubcontractor {
+    name: String,
     missing: Vec<DoraGap>,
 }
 
@@ -216,6 +260,8 @@ struct DoraRegisterVendor {
     /// What is missing about the provider itself; empty for a vendor without a contract.
     missing: Vec<DoraGap>,
     contracts: Vec<DoraRegisterContract>,
+    /// Its subcontractors; empty for a vendor without a contract.
+    subcontractors: Vec<DoraRegisterSubcontractor>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -272,9 +318,21 @@ pub async fn read(
             .map(|contract| DoraRegisterContract {
                 reference: contract.reference.clone(),
                 supports_critical: register.is_critical(contract),
-                missing: register.contract_gaps(contract),
+                missing: register.contract_gaps(vendor, contract),
             })
             .collect(),
+        subcontractors: if vendor.contracts.is_empty() {
+            Vec::new()
+        } else {
+            vendor
+                .subcontractors
+                .iter()
+                .map(|subcontractor| DoraRegisterSubcontractor {
+                    name: subcontractor.name.clone(),
+                    missing: vendor.subcontractor_gaps(subcontractor),
+                })
+                .collect()
+        },
     };
     let functions = register
         .functions

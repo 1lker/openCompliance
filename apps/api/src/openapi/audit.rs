@@ -102,6 +102,8 @@ define_openapi! {
         vendors::dora::facts::replace_contracts,
         vendors::dora::facts::provider,
         vendors::dora::facts::replace_provider,
+        vendors::dora::subcontractors::list,
+        vendors::dora::subcontractors::replace,
         vendors::dora::register::read,
         vendors::dora::entity::replace,
         vendors::dora::functions::replace,

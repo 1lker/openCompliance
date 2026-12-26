@@ -219,7 +219,21 @@
     "function_assessed": "Zuletzt bewertet",
     "recovery_time": "Wiederherstellungszeitziel (RTO)",
     "recovery_point": "Wiederherstellungspunktziel (RPO)",
-    "function_impact": "Auswirkung bei Einstellung der Funktion"
+    "function_impact": "Auswirkung bei Einstellung der Funktion",
+    "subcontractors": "Unterauftragnehmer",
+    "subcontractor_contract": "Zugehörige Verträge",
+    "subcontractor_services": "Unterstützte Dienste des Vertrags",
+    "subcontractor_recipient": "ein Empfänger mit demselben Vertrag und denselben Diensten"
   },
-  "supportsCritical": "Unterstützt eine kritische oder wichtige Funktion"
+  "supportsCritical": "Unterstützt eine kritische oder wichtige Funktion",
+  "subcontractor": "Unterauftragnehmer",
+  "subcontractorName": "Eingetragener Name",
+  "subcontractorTaken": "Ein anderer Unterauftragnehmer dieses Anbieters hat diesen Namen.",
+  "subcontractorInUse": "Ein anderer Unterauftragnehmer erbringt seine Leistungen für diesen. Ändern Sie das zuerst.",
+  "recipientGone": "Der Empfänger ist nicht mehr erfasst. Wählen Sie einen anderen.",
+  "recipient": "Erbringt Leistungen für",
+  "goneContract": "{{reference}} (nicht mehr erfasst)",
+  "hasSubcontractors": "Hängt von Unterauftragnehmern ab",
+  "subcontractorsElsewhere": "Fügen Sie sie unter „IKT-Unterauftragnehmer“ hinzu.",
+  "identification": "Identifikation"
 }

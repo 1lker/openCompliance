@@ -1,4 +1,4 @@
-import type { DoraEntity, DoraFunction, IctContract, IctProvider } from "./transport";
+import type { DoraEntity, DoraFunction, IctContract, IctProvider, IctSubcontractor } from "./transport";
 
 /** Every value a field takes, checked against the API's own list by the type. */
 function every<T extends string>(values: Record<T, true>): readonly T[] {
@@ -54,6 +54,7 @@ export const EMPTY_CONTRACT: IctContract = {
   providerNoticeDays: null, governingLaw: null, serviceCountries: [], storesData: null, storageCountries: [],
   processingCountries: [], sensitivity: null, reliance: null, substitutability: null, substitutionBarrier: null,
   isAudited: null, lastAuditOn: null, hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null,
+  hasSubcontractors: null,
 };
 
 export const EMPTY_FUNCTION: DoraFunction = {
@@ -65,6 +66,8 @@ export const EMPTY_PROVIDER: IctProvider = {
   person: null, codeType: null, code: null, latinName: null, country: null, hasParent: null, parentCodeType: null,
   parentCode: null,
 };
+
+export const EMPTY_SUBCONTRACTOR: IctSubcontractor = { name: "", provider: EMPTY_PROVIDER, contracts: [], services: [], recipient: null };
 
 const LEI_FORM = /^[0-9A-Z]{20}$/;
 
@@ -128,7 +131,7 @@ export function contractToSave(contract: IctContract): IctContract {
     ...(!isCritical && {
       noticeDays: null, providerNoticeDays: null, governingLaw: null, serviceCountries: [], storesData: null,
       processingCountries: [], reliance: null, substitutability: null, substitutionBarrier: null, isAudited: null, lastAuditOn: null,
-      hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null,
+      hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null, hasSubcontractors: null,
     }),
     ...(!stores && { storageCountries: [], sensitivity: null }),
   };
@@ -144,3 +147,24 @@ export function providerToSave(provider: IctProvider): IctProvider {
     parentCodeType: hasParent && provider.parentCode?.trim() ? provider.parentCodeType : null,
   };
 }
+
+export const subcontractorToSave = (row: IctSubcontractor): IctSubcontractor =>
+  ({ ...row, name: row.name.trim(), provider: providerToSave(row.provider) });
+
+/** The subcontractors that `name` can serve: the others, without those that serve it, directly or through one another. */
+export function possibleRecipients(name: string | undefined, all: readonly IctSubcontractor[]): string[] {
+  const servedBy = new Map(all.map((row) => [row.name, row.recipient]));
+  const reaches = (from: string) => {
+    let at: string | null | undefined = from;
+    for (let step = 0; at && step <= all.length; step += 1) {
+      if (at === name) return true;
+      at = servedBy.get(at);
+    }
+    return false;
+  };
+  return all.map((row) => row.name).filter((other) => !reaches(other));
+}
+
+/** The list with one row renamed, so that the subcontractors that serve it still name it. */
+export const withRecipientRenamed = (rows: readonly IctSubcontractor[], from: string, to: string): IctSubcontractor[] =>
+  rows.map((row) => row.recipient === from ? { ...row, recipient: to } : row);

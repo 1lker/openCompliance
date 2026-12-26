@@ -27,10 +27,12 @@ type Props = {
   overarching: readonly string[];
   /** The financial entity's functions. */
   functions: readonly DoraFunction[];
+  /** A subcontractor is recorded for the contract, which answers whether it depends on any. */
+  hasRecordedSubcontractor: boolean;
 };
 
 /** A contract's facts. Those only a critical or important function needs show once the contract supports one. */
-export function ContractFields({ row, change, isDisabled, missingStatus, countries, overarching, functions }: Props) {
+export function ContractFields({ row, change, isDisabled, missingStatus, countries, overarching, functions, hasRecordedSubcontractor }: Props) {
   const { t } = useTranslation("dora-register");
   const countryOptions = useMemo(() => countryChoices(countries), [countries]);
   const currencyOptions = useMemo(() => currencyChoices(row.currency), [row.currency]);
@@ -110,6 +112,10 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
               <OpenChoice label={t("fact.governing_law")} value={row.governingLaw} options={countryOptions} hasSearch isDisabled={isDisabled}
                 onChange={(governingLaw) => change({ governingLaw })} />
               {places("serviceCountries", t("fact.service_countries"))}
+              {!hasRecordedSubcontractor && (
+                <YesNoChoice label={t("hasSubcontractors")} description={row.hasSubcontractors ? t("subcontractorsElsewhere") : undefined}
+                  value={row.hasSubcontractors} isDisabled={isDisabled} onChange={(hasSubcontractors) => change({ hasSubcontractors })} />
+              )}
             </>
           )}
         </FormSection>

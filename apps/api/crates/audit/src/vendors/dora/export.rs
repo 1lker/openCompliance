@@ -53,7 +53,11 @@ them against those rules.
   not know which service supports which function.
 - B_07.01 has contracts that support a critical or important function. A contract is assessed as a
   whole, so each of its types of service repeats the same assessment.
-- B_05.02 holds direct providers only, no subcontractors.
+- B_05.02 holds the subcontractors recorded on each vendor. Nobody checked that none is missing.
+  A subcontractor has one recipient, so one that serves several keeps only that row here.
+- B_05.01.0090 and B_05.01.0100 are empty for a subcontractor: only a direct provider has a cost.
+- B_05.01 names a company once when its code is recorded for several vendors, and then holds the
+  facts of the direct provider, or else those of the first vendor.
 - Where a contract has several countries, each takes a row. The countries in one row do not
   belong together.
 ";
@@ -135,7 +139,12 @@ fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppE
     }
     let mut file = RegisterCsv::new(
         separator,
-        &["Vendor", "Contract or function", "Column", "Missing"],
+        &[
+            "Vendor",
+            "Contract, subcontractor or function",
+            "Column",
+            "Missing",
+        ],
     );
     let mut name = |vendor: &str, subject: &str, gaps: Vec<DoraGap>| {
         gaps.into_iter().try_for_each(|gap| {
@@ -153,7 +162,14 @@ fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppE
             name(
                 &vendor.name,
                 &contract.reference,
-                register.contract_gaps(contract),
+                register.contract_gaps(vendor, contract),
+            )?;
+        }
+        for subcontractor in &vendor.subcontractors {
+            name(
+                &vendor.name,
+                &subcontractor.name,
+                vendor.subcontractor_gaps(subcontractor),
             )?;
         }
     }

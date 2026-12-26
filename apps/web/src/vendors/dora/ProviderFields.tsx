@@ -8,7 +8,7 @@ import { countryChoices } from "./choices";
 import { codeTypes, companyCodeTypes, isLatin, isPersonalNumber, people } from "./facts";
 import type { IctProvider } from "./transport";
 
-export function ProviderFields({ row, change, isDisabled, missingStatus, countries, legalName }: {
+export function ProviderFields({ row, change, isDisabled, missingStatus, countries, legalName, title }: {
   row: IctProvider;
   change: (next: Partial<IctProvider>) => void;
   isDisabled: boolean;
@@ -16,6 +16,8 @@ export function ProviderFields({ row, change, isDisabled, missingStatus, countri
   countries: readonly string[];
   /** The vendor's legal entity: a name in Latin letters is asked for only where this one is written in others. */
   legalName: string;
+  /** The heading of its first section, where that is not the vendor itself. */
+  title?: string;
 }) {
   const { t } = useTranslation("dora-register");
   const countryOptions = useMemo(() => countryChoices(countries), [countries]);
@@ -25,7 +27,7 @@ export function ProviderFields({ row, change, isDisabled, missingStatus, countri
   const isPersonal = isPersonalNumber(row.codeType);
   return (
     <OpenFacts>
-      <FormSection title={t("provider")}>
+      <FormSection title={title ?? t("provider")}>
         <OpenChoice label={t("fact.provider_person")} value={row.person} isDisabled={isDisabled}
           options={people.map((value) => ({ value, label: t(`people.${value}`) }))} onChange={(person) => change({ person })} />
         <FieldPair>

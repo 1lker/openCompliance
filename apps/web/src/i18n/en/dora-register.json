@@ -219,7 +219,21 @@
     "function_assessed": "Last assessed",
     "recovery_time": "Recovery time objective",
     "recovery_point": "Recovery point objective",
-    "function_impact": "Impact if the function stops"
+    "function_impact": "Impact if the function stops",
+    "subcontractors": "Subcontractors",
+    "subcontractor_contract": "Contracts it works under",
+    "subcontractor_services": "Contract services it supports",
+    "subcontractor_recipient": "a recipient with the same contract and services"
   },
-  "supportsCritical": "Supports a critical or important function"
+  "supportsCritical": "Supports a critical or important function",
+  "subcontractor": "Subcontractor",
+  "subcontractorName": "Legal name",
+  "subcontractorTaken": "Another subcontractor of this vendor has this name.",
+  "subcontractorInUse": "Another subcontractor provides its services to this one. Change that first.",
+  "recipientGone": "The recipient is no longer recorded. Choose another.",
+  "recipient": "Provides its services to",
+  "goneContract": "{{reference}} (no longer recorded)",
+  "hasSubcontractors": "Depends on subcontractors",
+  "subcontractorsElsewhere": "Add them under ICT subcontractors.",
+  "identification": "Identification"
 }

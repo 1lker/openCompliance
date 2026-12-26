@@ -144,7 +144,10 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     assert_eq!(row["missing"], json!(["legal_name"]));
     // The function answers whether the contract supports a critical one, not the contract.
     assert_eq!(row["contracts"][0]["supportsCritical"], true);
-    assert_eq!(row["contracts"][0]["missing"], json!(["data_sensitivity"]));
+    assert_eq!(
+        row["contracts"][0]["missing"],
+        json!(["data_sensitivity", "subcontractors"])
+    );
     assert_eq!(register["functions"][0]["missing"], json!([]));
     assert_eq!(register["functions"][0]["contracts"], 1);
     // The cost stands on the contract that belongs to it.
@@ -166,7 +169,45 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
         // The archive stores its files as they are, so their rows read as text.
         String::from_utf8_lossy(&bytes).into_owned()
     };
+    // A subcontractor stands in the chain of its contract, and its recipient cannot leave the list.
+    let path = format!("{VENDORS}/{id}/ict-subcontractors");
+    let subcontractor = |name: &str, code: Value, recipient: Value| {
+        json!({
+            "name":name,"contracts":["=MSA-1"],"services":["S19"],"recipient":recipient,
+            "provider":{"person":"legal","codeType":"euid","code":code,"country":"IE","hasParent":false}
+        })
+    };
+    let hosting = |recipient: Value| subcontractor("Hosting", json!("IE1"), recipient);
+    let cooling = subcontractor("Cooling", json!("IE2"), json!("Hosting"));
+    for (items, expected) in [
+        (json!([cooling.clone()]), StatusCode::CONFLICT),
+        (
+            json!([hosting(json!("Cooling")), cooling.clone()]),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let body = write(&fx.workspace, "dora-chain", json!({"items":items}));
+        let (status, refused) = put(&fx.app, &path, &fx.operator, body).await;
+        assert_eq!(status, expected, "{refused}");
+    }
+    let body = write(other, "dora-foreign-chain", json!({"items":[]}));
+    let hidden = put(&fx.app, &path, foreign, body.clone()).await;
+    assert_eq!(hidden.0, StatusCode::NOT_FOUND);
+    let absent = format!("{VENDORS}/999999999/ict-subcontractors");
+    assert_eq!(hidden, put(&fx.app, &absent, foreign, body).await);
+    let items = json!({"items":[cooling, hosting(Value::Null)]});
+    let body = write(&fx.workspace, "dora-chain", items);
+    let (status, saved) = put(&fx.app, &path, &fx.operator, body).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
     let own = archive(fx.operator.clone()).await;
+    for row in [
+        "'=MSA-1,S19,5493001KJTIIGC8Y1R12,LEI,1,,",
+        "'=MSA-1,S19,IE1,EUID,2,5493001KJTIIGC8Y1R12,LEI",
+        "'=MSA-1,S19,IE2,EUID,3,IE1,EUID",
+    ] {
+        assert_eq!(own.matches(row).count(), 1, "{row}");
+    }
     // One row for each country of provision; the reference is no formula.
     for country in ["DE", "IE"] {
         let row = format!(

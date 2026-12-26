@@ -219,7 +219,21 @@
     "function_assessed": "Laatst beoordeeld",
     "recovery_time": "Hersteltijddoel",
     "recovery_point": "Herstelpuntdoel",
-    "function_impact": "Impact als de functie stopt"
+    "function_impact": "Impact als de functie stopt",
+    "subcontractors": "Onderaannemers",
+    "subcontractor_contract": "Contracten waaronder deze werkt",
+    "subcontractor_services": "Contractdiensten die deze ondersteunt",
+    "subcontractor_recipient": "een ontvanger met hetzelfde contract en dezelfde diensten"
   },
-  "supportsCritical": "Ondersteunt een kritieke of belangrijke functie"
+  "supportsCritical": "Ondersteunt een kritieke of belangrijke functie",
+  "subcontractor": "Onderaannemer",
+  "subcontractorName": "Statutaire naam",
+  "subcontractorTaken": "Een andere onderaannemer van deze leverancier heeft deze naam.",
+  "subcontractorInUse": "Een andere onderaannemer levert zijn diensten aan deze. Wijzig dat eerst.",
+  "recipientGone": "De ontvanger is niet meer vastgelegd. Kies een andere.",
+  "recipient": "Levert diensten aan",
+  "goneContract": "{{reference}} (niet meer vastgelegd)",
+  "hasSubcontractors": "Hangt af van onderaannemers",
+  "subcontractorsElsewhere": "Voeg ze toe onder ICT-onderaannemers.",
+  "identification": "Identificatie"
 }

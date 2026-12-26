@@ -222,7 +222,21 @@
     "function_assessed": "Dernière évaluation",
     "recovery_time": "Objectif de délai de reprise",
     "recovery_point": "Objectif de point de reprise",
-    "function_impact": "Impact si la fonction s’arrête"
+    "function_impact": "Impact si la fonction s’arrête",
+    "subcontractors": "Sous-traitants",
+    "subcontractor_contract": "Contrats concernés",
+    "subcontractor_services": "Services du contrat qu’il soutient",
+    "subcontractor_recipient": "un destinataire avec le même contrat et les mêmes services"
   },
-  "supportsCritical": "Soutient une fonction critique ou importante"
+  "supportsCritical": "Soutient une fonction critique ou importante",
+  "subcontractor": "Sous-traitant",
+  "subcontractorName": "Dénomination sociale",
+  "subcontractorTaken": "Un autre sous-traitant de ce fournisseur porte ce nom.",
+  "subcontractorInUse": "Un autre sous-traitant fournit ses services à celui-ci. Modifiez-le d’abord.",
+  "recipientGone": "Le destinataire n’est plus enregistré. Choisissez-en un autre.",
+  "recipient": "Fournit ses services à",
+  "goneContract": "{{reference}} (n’est plus enregistré)",
+  "hasSubcontractors": "Dépend de sous-traitants",
+  "subcontractorsElsewhere": "Ajoutez-les sous Sous-traitants TIC.",
+  "identification": "Identification"
 }

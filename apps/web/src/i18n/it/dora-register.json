@@ -222,7 +222,21 @@
     "function_assessed": "Ultima valutazione",
     "recovery_time": "Obiettivo di tempo di ripristino",
     "recovery_point": "Obiettivo di punto di ripristino",
-    "function_impact": "Impatto se la funzione cessa"
+    "function_impact": "Impatto se la funzione cessa",
+    "subcontractors": "Subappaltatori",
+    "subcontractor_contract": "Contratti in cui opera",
+    "subcontractor_services": "Servizi del contratto che supporta",
+    "subcontractor_recipient": "un destinatario con lo stesso contratto e gli stessi servizi"
   },
-  "supportsCritical": "Supporta una funzione essenziale o importante"
+  "supportsCritical": "Supporta una funzione essenziale o importante",
+  "subcontractor": "Subappaltatore",
+  "subcontractorName": "Ragione sociale",
+  "subcontractorTaken": "Un altro subappaltatore di questo fornitore ha questo nome.",
+  "subcontractorInUse": "Un altro subappaltatore fornisce i suoi servizi a questo. Modificalo prima.",
+  "recipientGone": "Il destinatario non è più registrato. Scegline un altro.",
+  "recipient": "Fornisce i servizi a",
+  "goneContract": "{{reference}} (non più registrato)",
+  "hasSubcontractors": "Dipende da subappaltatori",
+  "subcontractorsElsewhere": "Aggiungili in Subappaltatori TIC.",
+  "identification": "Identificazione"
 }

@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 318] {
+fn writers() -> [Writer; 319] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -329,6 +329,13 @@ fn writers() -> [Writer; 318] {
             name: "replace vendor ICT provider",
             method: Method::PUT,
             path: "/api/vendors/1/ict-provider",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor ICT subcontractors",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-subcontractors",
             body: vendor_section_body,
             event: None,
         },

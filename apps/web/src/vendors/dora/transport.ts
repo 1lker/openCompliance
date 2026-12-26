@@ -14,17 +14,20 @@ export type DoraFunction = Schemas["DoraFunction"];
 /** The functions with the revision a save builds on. */
 export type DoraFunctions = { revision: number; items: DoraFunction[] };
 export type DoraGap = Schemas["DoraGap"];
-type Rows<Name extends "listVendorIctContracts" | "listVendorIctProvider"> =
+type Rows<Name extends "listVendorIctContracts" | "listVendorIctProvider" | "listVendorIctSubcontractors"> =
   operations[Name]["responses"][200]["content"]["application/json"]["items"][number];
 export type IctContract = Rows<"listVendorIctContracts">;
 export type IctProvider = Rows<"listVendorIctProvider">;
+export type IctSubcontractor = Rows<"listVendorIctSubcontractors">;
 
 const REGISTER_PATH = "/api/vendors/dora-register";
 
 function isVendor(row: unknown): row is DoraRegisterVendor {
   return isRecord(row) && isNonEmptyString(row.id) && isNonEmptyString(row.name) && Array.isArray(row.missing)
     && Array.isArray(row.contracts)
-    && row.contracts.every((contract) => isRecord(contract) && isNonEmptyString(contract.reference) && Array.isArray(contract.missing));
+    && row.contracts.every((contract) => isRecord(contract) && isNonEmptyString(contract.reference) && Array.isArray(contract.missing))
+    && Array.isArray(row.subcontractors)
+    && row.subcontractors.every((entry) => isRecord(entry) && isNonEmptyString(entry.name) && Array.isArray(entry.missing));
 }
 
 function isFunction(row: unknown): row is DoraFunction {

@@ -1,5 +1,5 @@
 //! What a vendor carries for the register: its ICT contracts and who it is as a provider. Both are
-//! sections of the vendor. A fact nobody knows yet stays empty and is named as missing.
+//! sections of the vendor, as are its `subcontractors`. A fact nobody knows yet stays empty and is named as missing.
 
 use std::collections::BTreeSet;
 
@@ -242,6 +242,9 @@ pub struct VendorIctContract {
     pub(super) alternatives: Option<IctAlternatives>,
     /// Who could take over, where alternatives were identified.
     pub(super) alternative_provider: Option<String>,
+    /// Whether a critical or important function depends on subcontractors of the provider; null
+    /// while nobody said. Those recorded for the contract answer it too.
+    pub(super) has_subcontractors: Option<bool>,
 }
 
 /// Who the vendor is as an ICT provider. Its registered name is the vendor's legal entity.
@@ -276,6 +279,24 @@ impl ProviderCodeType {
 }
 
 impl VendorIctProvider {
+    pub(super) fn check(&mut self) -> Result<(), AppError> {
+        code(self.code_type, &mut self.code)?;
+        code(self.parent_code_type, &mut self.parent_code)?;
+        optional_line(&mut self.latin_name)?;
+        if self
+            .country
+            .as_deref()
+            .is_some_and(|code| !valid_country(code))
+            || (self.has_parent != Some(true) && self.parent_code.is_some())
+            || self
+                .parent_code_type
+                .is_some_and(|kind| !kind.is_for_companies())
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
     /// Whether only an LEI identifies it: a company established outside the Union.
     pub(super) fn needs_lei(&self) -> bool {
         self.person == Some(ProviderPerson::Legal)
@@ -421,20 +442,7 @@ impl Section for VendorIctProvider {
             return Err(invalid());
         }
         for item in items {
-            code(item.code_type, &mut item.code)?;
-            code(item.parent_code_type, &mut item.parent_code)?;
-            optional_line(&mut item.latin_name)?;
-            if item
-                .country
-                .as_deref()
-                .is_some_and(|code| !valid_country(code))
-                || (item.has_parent != Some(true) && item.parent_code.is_some())
-                || item
-                    .parent_code_type
-                    .is_some_and(|kind| !kind.is_for_companies())
-            {
-                return Err(invalid());
-            }
+            item.check()?;
         }
         Ok(())
     }

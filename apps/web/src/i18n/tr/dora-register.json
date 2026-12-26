@@ -219,7 +219,21 @@
     "function_assessed": "Son değerlendirme",
     "recovery_time": "Kurtarma süresi hedefi",
     "recovery_point": "Kurtarma noktası hedefi",
-    "function_impact": "İşlev durursa etkisi"
+    "function_impact": "İşlev durursa etkisi",
+    "subcontractors": "Alt yükleniciler",
+    "subcontractor_contract": "Çalıştığı sözleşmeler",
+    "subcontractor_services": "Sözleşmede desteklediği hizmetler",
+    "subcontractor_recipient": "aynı sözleşme ve hizmetlerde yer alan bir hizmet alıcısı"
   },
-  "supportsCritical": "Kritik veya önemli bir işlevi destekliyor"
+  "supportsCritical": "Kritik veya önemli bir işlevi destekliyor",
+  "subcontractor": "Alt yüklenici",
+  "subcontractorName": "Resmi ad",
+  "subcontractorTaken": "Bu tedarikçinin başka bir alt yüklenicisi bu adı taşıyor.",
+  "subcontractorInUse": "Başka bir alt yüklenici hizmetini buna veriyor. Önce onu değiştirin.",
+  "recipientGone": "Hizmeti alan artık kayıtlı değil. Başka birini seçin.",
+  "recipient": "Hizmetini verdiği firma",
+  "goneContract": "{{reference}} (artık kayıtlı değil)",
+  "hasSubcontractors": "Alt yüklenicilere bağlı",
+  "subcontractorsElsewhere": "Onları BİT alt yüklenicileri altında ekleyin.",
+  "identification": "Kimlik bilgileri"
 }

@@ -11,6 +11,7 @@ use super::{
         IctArrangement, ProviderCodeType, ProviderPerson, VendorIctContract, VendorIctProvider,
     },
     functions::{DoraFunction, FunctionCriticality},
+    subcontractors::VendorIctSubcontractor,
 };
 
 /// A fact the register misses.
@@ -56,6 +57,14 @@ pub enum DoraGap {
     Reintegration,
     ServiceImpact,
     Alternatives,
+    /// The subcontractors a critical function depends on, or that there are none.
+    Subcontractors,
+    /// The contract a subcontractor works under.
+    SubcontractorContract,
+    /// The services it supports, among those of its contract.
+    SubcontractorServices,
+    /// The one it serves has no part in the same contract and service.
+    SubcontractorRecipient,
     FunctionActivity,
     FunctionCriticality,
     FunctionAssessed,
@@ -115,6 +124,22 @@ impl DoraGap {
             Self::Reintegration => ("B_07.01.0090", "Possibility of reintegration"),
             Self::ServiceImpact => ("B_07.01.0100", "Impact of discontinuing the services"),
             Self::Alternatives => ("B_07.01.0110", "Whether alternatives were identified"),
+            Self::Subcontractors => (
+                "B_05.02.0030",
+                "Subcontractors a critical function depends on, or that there are none",
+            ),
+            Self::SubcontractorContract => (
+                "B_05.02.0010",
+                "Contract the subcontractor works under, as the register has it",
+            ),
+            Self::SubcontractorServices => (
+                "B_05.02.0020",
+                "Type of ICT services it supports, among those of its contract",
+            ),
+            Self::SubcontractorRecipient => (
+                "B_05.02.0060",
+                "Recipient with a part in the same contract and type of services",
+            ),
             Self::FunctionActivity => ("B_06.01.0020", "Licensed activity, or support function"),
             Self::FunctionCriticality => ("B_06.01.0050", "Whether it is critical or important"),
             Self::FunctionAssessed => ("B_06.01.0070", "Date of the last assessment"),
@@ -190,6 +215,52 @@ pub(super) fn of_provider(
     ])
 }
 
+/// What a subcontractor lacks: who it is, and its place in the supply chain of `contracts`, those of
+/// the vendor.
+pub(super) fn of_subcontractor(
+    subcontractor: &VendorIctSubcontractor,
+    all: &[VendorIctSubcontractor],
+    contracts: &[VendorIctContract],
+) -> Vec<DoraGap> {
+    let own: Vec<_> = contracts
+        .iter()
+        .filter(|contract| subcontractor.contracts.contains(&contract.reference))
+        .collect();
+    let recipient = subcontractor
+        .recipient
+        .as_ref()
+        .and_then(|name| all.iter().find(|other| other.name == *name));
+    let mut gaps = of_provider(Some(&subcontractor.name), Some(&subcontractor.provider));
+    gaps.extend(missing(&[
+        (
+            // One of them may have been renamed or removed since.
+            own.is_empty() || own.len() < subcontractor.contracts.len(),
+            DoraGap::SubcontractorContract,
+        ),
+        (
+            subcontractor.services.is_empty()
+                || own.iter().any(|contract| {
+                    !contract.services.is_empty() && subcontractor.shared(contract).is_empty()
+                }),
+            DoraGap::SubcontractorServices,
+        ),
+        (
+            recipient.is_some_and(|recipient| {
+                own.iter().any(|contract| {
+                    let services = recipient.shared(contract);
+                    !recipient.contracts.contains(&contract.reference)
+                        || subcontractor
+                            .shared(contract)
+                            .iter()
+                            .any(|service| !services.contains(service))
+                })
+            }),
+            DoraGap::SubcontractorRecipient,
+        ),
+    ]));
+    gaps
+}
+
 pub(super) fn of_function(function: &DoraFunction) -> Vec<DoraGap> {
     let is_assessed = matches!(
         function.criticality,
@@ -225,6 +296,8 @@ pub(super) struct Links {
     pub(super) has_overarching: bool,
     /// Its cost stands on the other level of the overarching arrangement.
     pub(super) is_priced_elsewhere: bool,
+    /// The vendor has a subcontractor recorded for it.
+    pub(super) has_subcontractor: bool,
 }
 
 /// Whether the cost of a contract that states none stands on the other level of its overarching
@@ -342,6 +415,10 @@ pub(super) fn of_contract(
         (
             is_critical && contract.alternatives.is_none(),
             DoraGap::Alternatives,
+        ),
+        (
+            is_critical && contract.has_subcontractors != Some(false) && !links.has_subcontractor,
+            DoraGap::Subcontractors,
         ),
     ])
 }
