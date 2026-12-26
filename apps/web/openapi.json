@@ -184721,6 +184721,25 @@
           }
         }
       },
+      "NewHireQuestionsPassed": {
+        "type": "object",
+        "description": "A training the person completed by answering its questions right.",
+        "required": [
+          "training",
+          "questionVersion"
+        ],
+        "properties": {
+          "questionVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version of the questions they passed."
+          },
+          "training": {
+            "type": "string",
+            "description": "The training's title."
+          }
+        }
+      },
       "NewHireRecord": {
         "type": "object",
         "description": "One new hire with their checklist.",
@@ -184927,6 +184946,7 @@
           "done",
           "total",
           "detail",
+          "questionsPassed",
           "confirmable",
           "evidenceRequired",
           "confirmation",
@@ -185005,6 +185025,13 @@
               "null"
             ],
             "description": "Whether the named owner still has program management access."
+          },
+          "questionsPassed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NewHireQuestionsPassed"
+            },
+            "description": "The trainings done by answering their questions right, by title."
           },
           "removal": {
             "oneOf": [
@@ -233803,6 +233830,7 @@
           "kind",
           "by",
           "personName",
+          "questionVersion",
           "occurredAt"
         ],
         "properties": {
@@ -233826,6 +233854,14 @@
               "null"
             ],
             "description": "Whose completion it was; null for a change to the training itself."
+          },
+          "questionVersion": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The version of the questions that was passed or that the training asks since; null when the\nquestions were removed or have no part in it."
           }
         }
       },
@@ -233835,8 +233871,10 @@
         "enum": [
           "created",
           "changed",
+          "questions_changed",
           "archived",
           "completion_recorded",
+          "questions_passed",
           "completion_proof_added",
           "completion_withdrawn"
         ]

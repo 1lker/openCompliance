@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Questions at the end of a training.** A training can ask up to ten questions, each with one right answer. The person
+  completes it once every answer is right and may try as often as they need. The right answers never reach their browser.
+  Changed questions become a new version, and each completion names the version that was passed, also in the checklist of
+  a new hire that an audit samples. A training without questions works as before ([People](docs/people.md#assign-trainings)).
+  Migration `0707_training_questions`.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

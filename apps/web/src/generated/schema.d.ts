@@ -38030,6 +38030,16 @@ export interface components {
             /** @description The directory person's ID. */
             id: string;
         };
+        /** @description A training the person completed by answering its questions right. */
+        NewHireQuestionsPassed: {
+            /**
+             * Format: int32
+             * @description The version of the questions they passed.
+             */
+            questionVersion: number;
+            /** @description The training's title. */
+            training: string;
+        };
         /** @description One new hire with their checklist. */
         NewHireRecord: {
             addedBy: components["schemas"]["PersonRef"] | null;
@@ -38138,6 +38148,8 @@ export interface components {
             owner: components["schemas"]["PersonRef"] | null;
             /** @description Whether the named owner still has program management access. */
             ownerEligible: boolean | null;
+            /** @description The trainings done by answering their questions right, by title. */
+            questionsPassed: components["schemas"]["NewHireQuestionsPassed"][];
             removal: components["schemas"]["NewHireStepRemoval"] | null;
             state: components["schemas"]["NewHireStepState"];
             /** Format: int64 */
@@ -52721,12 +52733,18 @@ export interface components {
             occurredAt: string;
             /** @description Whose completion it was; null for a change to the training itself. */
             personName: string | null;
+            /**
+             * Format: int32
+             * @description The version of the questions that was passed or that the training asks since; null when the
+             *     questions were removed or have no part in it.
+             */
+            questionVersion: number | null;
         };
         /**
          * @description What happened to a training.
          * @enum {string}
          */
-        TrainingEventKind: "created" | "changed" | "archived" | "completion_recorded" | "completion_proof_added" | "completion_withdrawn";
+        TrainingEventKind: "created" | "changed" | "questions_changed" | "archived" | "completion_recorded" | "questions_passed" | "completion_proof_added" | "completion_withdrawn";
         /** @description A group of the people directory a training is assigned to. */
         TrainingGroupTarget: {
             id: string;

@@ -559,6 +559,89 @@ async fn a_training_with_questions_is_complete_once_every_answer_is_right(fixtur
         .unwrap();
     assert_eq!(sam["completion"]["questionVersion"], 2);
     assert_eq!(sam["completion"]["selfAttested"], true);
+
+    // A manager's record of the same day keeps what it says and names the version passed after it.
+    let person = sam["personId"].as_str().unwrap();
+    let completion = sam["completion"]["id"].as_str().unwrap();
+    let path = format!("{TRAININGS}/{id}/completions/{completion}/withdraw");
+    let (status, withdrawn) = fixture
+        .post(&path, &fixture.priya, "priya", json!({}))
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{withdrawn}");
+    let asked = save(removed.clone(), Some(questions.clone())).await;
+    assert_eq!(asked["training"]["questionVersion"], 3);
+    let (status, recorded) = fixture
+        .post(
+            &format!("{TRAININGS}/{id}/completions"),
+            &fixture.priya,
+            "priya",
+            json!({ "personId": person, "completedOn": Utc::now().date_naive(), "reference": "CERT-7" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{recorded}");
+    assert_eq!(answer(3, json!([1, 0])).await.0, StatusCode::OK);
+    assert_eq!(answer(3, json!([1, 0])).await.0, StatusCode::OK);
+    let (_, detail) = fixture
+        .get(&format!("{TRAININGS}/{id}"), &fixture.priya)
+        .await;
+    let sam = detail["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["personId"] == person)
+        .unwrap();
+    assert_eq!(sam["completion"]["questionVersion"], 3);
+    assert_eq!(sam["completion"]["selfAttested"], false);
+    assert_eq!(sam["completion"]["reference"], "CERT-7");
+    let activity: Vec<_> = detail["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| {
+            (
+                event["kind"].as_str().unwrap(),
+                event["questionVersion"].as_i64(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        activity,
+        [
+            ("questions_passed", Some(3)),
+            ("completion_recorded", None),
+            ("questions_changed", Some(3)),
+            ("completion_withdrawn", None),
+            ("questions_changed", None),
+            ("completion_recorded", Some(2)),
+            ("questions_changed", Some(2)),
+            ("changed", None),
+            ("created", None),
+        ]
+    );
+
+    // The new hire checklist, which an audit samples, names the version too.
+    sqlx::query(
+        "INSERT INTO new_hires (workspace_id, person_id, start_on, added_by_member_id)
+         VALUES ($1, $2, $3, 'priya')",
+    )
+    .bind(&fixture.workspace)
+    .bind(person.parse::<i64>().unwrap())
+    .bind(Utc::now().date_naive())
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let (status, hires) = fixture.get("/api/program/new-hires", &fixture.priya).await;
+    assert_eq!(status, StatusCode::OK, "{hires}");
+    let trainings = hires["records"][0]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|step| step["key"] == "trainings")
+        .unwrap();
+    assert_eq!(
+        trainings["questionsPassed"],
+        json!([{ "training": "Asked", "questionVersion": 3 }])
+    );
 }
 
 #[tokio::test]

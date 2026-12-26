@@ -2676,7 +2676,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(training_events, Export(Workspace),
         Export(Portable) => [workspace_id, id, training_id, kind, member_id, person_id,
-            occurred_at],
+            occurred_at, question_version],
     ),
     table!(training_material_files, Export(Workspace),
         Export(Portable) => [workspace_id, id, size_bytes, content_type, file_name,

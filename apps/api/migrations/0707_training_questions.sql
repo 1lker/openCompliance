@@ -20,11 +20,32 @@ ALTER TABLE trainings
     ADD CONSTRAINT trainings_question_version_fkey FOREIGN KEY (workspace_id, id, question_version)
         REFERENCES training_question_versions (workspace_id, training_id, version);
 
--- The version the person answered with every answer right; null for a completion without questions.
+-- The version the person answered with every answer right; null for a completion without questions. The person may
+-- pass on a day somebody else already recorded a completion of theirs for: it then names the version too.
 ALTER TABLE training_completions
     ADD COLUMN question_version integer,
     ADD CONSTRAINT training_completions_question_version_fkey
         FOREIGN KEY (workspace_id, training_id, question_version)
+        REFERENCES training_question_versions (workspace_id, training_id, version);
+
+-- The activity says that the questions changed (null when they were removed) and which version a person passed.
+ALTER TABLE training_events
+    ADD COLUMN question_version integer,
+    ADD CONSTRAINT training_events_question_version_fkey
+        FOREIGN KEY (workspace_id, training_id, question_version)
         REFERENCES training_question_versions (workspace_id, training_id, version),
-    ADD CONSTRAINT training_completions_question_version_check
-        CHECK (question_version IS NULL OR self_attested);
+    DROP CONSTRAINT training_events_kind_check,
+    DROP CONSTRAINT training_events_check,
+    ADD CONSTRAINT training_events_kind_check CHECK (kind IN (
+        'created', 'changed', 'questions_changed', 'archived', 'completion_recorded', 'questions_passed',
+        'completion_proof_added', 'completion_withdrawn'
+    )),
+    ADD CONSTRAINT training_events_check CHECK ((person_id IS NOT NULL) = (kind IN (
+        'completion_recorded', 'questions_passed', 'completion_proof_added', 'completion_withdrawn'
+    ))),
+    ADD CONSTRAINT training_events_question_version_check CHECK (
+        kind IN ('questions_changed', 'completion_recorded', 'questions_passed') OR question_version IS NULL
+    ),
+    ADD CONSTRAINT training_events_questions_passed_check CHECK (
+        kind <> 'questions_passed' OR question_version IS NOT NULL
+    );

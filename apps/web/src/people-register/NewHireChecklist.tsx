@@ -72,6 +72,15 @@ function proof(step: NewHireStep, linksDocuments: boolean): ReactNode[] {
   }
 }
 
+/** The trainings of the step whose questions were passed, each with the version, which an auditor asks for. */
+function questionsPassed(step: NewHireStep): ReactNode[] {
+  return step.questionsPassed.map(({ training, questionVersion }) => (
+    <Fragment key={`questions-${training}`}>
+      {translate("newHires.questionsPassed", { training, version: inlineCount(questionVersion) })}
+    </Fragment>
+  ));
+}
+
 /** Who is asked for the step: its owner, the person themself for policies and trainings, else nobody yet. */
 function askedOf(step: NewHireStep): ReactNode {
   if (step.removal) return null;
@@ -114,8 +123,8 @@ export default function NewHireChecklist({ record, readOnly = false, onConfirm, 
             status={<PeopleStatus kind="new_hire_step" state={step.state} />}
             wrapMeta
             meta={<InlineFacts items={done
-              ? proof(step, !readOnly)
-              : [(step.state !== "not_required" || step.removal) && <Fragment key="due">{t("leaverPeek.due")} <DateText value={step.deadlineOn} /></Fragment>, askedOf(step), ...proof(step, !readOnly)]} />}
+              ? [...proof(step, !readOnly), ...questionsPassed(step)]
+              : [(step.state !== "not_required" || step.removal) && <Fragment key="due">{t("leaverPeek.due")} <DateText value={step.deadlineOn} /></Fragment>, askedOf(step), ...proof(step, !readOnly), ...questionsPassed(step)]} />}
             date={step.completedOn ? <DateText value={step.completedOn} /> : undefined}
             {...(confirm ? { onActivate: confirm, activateHint: t("newHires.markDone") } : {})}
             menu={confirm

@@ -188,6 +188,20 @@ pub struct Training {
     pub question_version: Option<i32>,
 }
 
+impl Training {
+    /// Whether nothing a member can set differs, the questions aside.
+    fn reads_like(&self, other: &Self) -> bool {
+        self.title == other.title
+            && self.description == other.description
+            && self.material_kind == other.material_kind
+            && self.material_url == other.material_url
+            && self.material_file == other.material_file
+            && self.due_days == other.due_days
+            && self.renewal_months == other.renewal_months
+            && self.audience == other.audience
+    }
+}
+
 impl NamesPeople for Training {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         vec![&mut self.created_by]
@@ -236,8 +250,12 @@ impl NamesDocuments for TrainingPersonStatus {
 pub enum TrainingEventKind {
     Created,
     Changed,
+    /// Its questions became another version, or were removed.
+    QuestionsChanged,
     Archived,
     CompletionRecorded,
+    /// The person answered every question right on a day that already had a completion of theirs.
+    QuestionsPassed,
     /// A proof document was added to a completion that had none.
     CompletionProofAdded,
     CompletionWithdrawn,
@@ -255,6 +273,10 @@ pub struct TrainingEvent {
     /// Whose completion it was; null for a change to the training itself.
     #[schema(required = true)]
     pub person_name: Option<String>,
+    /// The version of the questions that was passed or that the training asks since; null when the
+    /// questions were removed or have no part in it.
+    #[schema(required = true)]
+    pub question_version: Option<i32>,
     pub occurred_at: DateTime<Utc>,
 }
 
@@ -1195,8 +1217,36 @@ async fn insert_completion(
             training,
             TrainingEventKind::CompletionRecorded,
             Some(person),
+            question_version,
         )
         .await?;
+    } else if let Some(version) = question_version {
+        // A completion of that day already stands, for example one that somebody else recorded. It
+        // keeps what it says and names the version that was passed.
+        let named = sqlx::query(
+            "UPDATE training_completions SET question_version = $5
+             WHERE workspace_id = $1 AND training_id = $2 AND person_id = $3 AND completed_on = $4
+               AND withdrawn_at IS NULL AND question_version IS DISTINCT FROM $5",
+        )
+        .bind(&member.workspace_id)
+        .bind(training)
+        .bind(person)
+        .bind(completed_on)
+        .bind(version)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if named.rows_affected() > 0 {
+            record_event(
+                connection,
+                member,
+                training,
+                TrainingEventKind::QuestionsPassed,
+                Some(person),
+                Some(version),
+            )
+            .await?;
+        }
     } else if let Some(document) = document {
         // A completion of that day already stands. Its proof is added when it has none, with an
         // entry in the activity; the same proof again changes nothing, and another proof is
@@ -1234,6 +1284,7 @@ async fn insert_completion(
                     training,
                     TrainingEventKind::CompletionProofAdded,
                     Some(person),
+                    None,
                 )
                 .await?;
             }
@@ -1249,16 +1300,19 @@ async fn record_event(
     training: i64,
     kind: TrainingEventKind,
     person: Option<i64>,
+    question_version: Option<i32>,
 ) -> Result<(), AppError> {
     sqlx::query(
-        "INSERT INTO training_events (workspace_id, training_id, kind, member_id, person_id)
-         VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO training_events
+             (workspace_id, training_id, kind, member_id, person_id, question_version)
+         VALUES ($1, $2, $3, $4, $5, $6)",
     )
     .bind(&member.workspace_id)
     .bind(training)
     .bind(kind)
     .bind(&member.member_id)
     .bind(person)
+    .bind(question_version)
     .execute(connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1273,7 +1327,8 @@ async fn read_activity(
     let mut events = sqlx::query_as::<_, TrainingEvent>(concat!(
         "SELECT event.id::text AS id, event.kind, ",
         person_sql!("event.workspace_id", "event.member_id"),
-        " AS by, person.display_name AS person_name, event.occurred_at
+        " AS by, person.display_name AS person_name, event.question_version,
+                event.occurred_at
          FROM training_events event
          LEFT JOIN policy_directory_people person
            ON (person.workspace_id, person.id) = (event.workspace_id, event.person_id)
@@ -1470,7 +1525,7 @@ pub async fn create(
     questions::replace(&mut tx, &member, id, questions).await?;
     replace_audience(&mut tx, &member, id, &valid).await?;
     tell_assigned(&mut tx, &member, AssignedIn::Training(id), &BTreeSet::new()).await?;
-    record_event(&mut tx, &member, id, TrainingEventKind::Created, None).await?;
+    record_event(&mut tx, &member, id, TrainingEventKind::Created, None, None).await?;
     let detail = read_detail(&mut tx, member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(detail)))
@@ -1538,6 +1593,7 @@ pub async fn update(
     }
     check_targets(&mut tx, &member.workspace_id, &valid).await?;
     check_material_file(&mut tx, &member.workspace_id, valid.material_file_id).await?;
+    let read = read_training(&mut tx, &member, id).await?;
     sqlx::query(
         "UPDATE trainings
          SET title = $3, description = $4, material_kind = $5, material_url = $6,
@@ -1564,7 +1620,15 @@ pub async fn update(
     let before = assigned(&mut tx, &member.workspace_id, AssignedIn::Training(id)).await?;
     replace_audience(&mut tx, &member, id, &valid).await?;
     tell_assigned(&mut tx, &member, AssignedIn::Training(id), &before).await?;
-    record_event(&mut tx, &member, id, TrainingEventKind::Changed, None).await?;
+    let saved = read_training(&mut tx, &member, id).await?;
+    let asks_others = saved.question_version != read.question_version;
+    if asks_others {
+        let kind = TrainingEventKind::QuestionsChanged;
+        record_event(&mut tx, &member, id, kind, None, saved.question_version).await?;
+    }
+    if !asks_others || !saved.reads_like(&read) {
+        record_event(&mut tx, &member, id, TrainingEventKind::Changed, None, None).await?;
+    }
     let detail = read_detail(&mut tx, member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
@@ -1607,7 +1671,15 @@ pub async fn archive(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    record_event(&mut tx, &member, id, TrainingEventKind::Archived, None).await?;
+    record_event(
+        &mut tx,
+        &member,
+        id,
+        TrainingEventKind::Archived,
+        None,
+        None,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1729,6 +1801,7 @@ pub async fn withdraw_completion(
         id,
         TrainingEventKind::CompletionWithdrawn,
         Some(person),
+        None,
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
