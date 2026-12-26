@@ -43,8 +43,75 @@ const BLOCKS: [&str; 11] = [
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Step {
     pub name: String,
-    /// The key as the plan writes it, quotes included: `0` or `"eu"`.
-    pub key: Option<String>,
+    pub key: Option<Key>,
+}
+
+/// The key of an instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Key {
+    /// `0` or `"eu"`. A text of the plan is written as in JSON, one of the code as it stands there.
+    pub text: String,
+    /// Whether it is the plan's, which holds each key as Terraform reads it. In the code the same
+    /// key can be written in more than one way.
+    pub planned: bool,
+}
+
+impl Key {
+    /// The key at the end of an address, where a text is written as in the code, always in the
+    /// same way.
+    /// https://github.com/hashicorp/terraform/blob/main/internal/addrs/instance_key.go
+    fn of_address(self) -> Self {
+        let Some(quoted) = self.text.strip_prefix('"') else {
+            let planned = self.text.bytes().all(|byte| byte.is_ascii_digit());
+            return Self { planned, ..self };
+        };
+        match quoted.strip_suffix('"').and_then(unescaped) {
+            Some(text) => Self {
+                text: Value::from(text).to_string(),
+                planned: true,
+            },
+            None => self,
+        }
+    }
+}
+
+fn unescaped(quoted: &str) -> Option<String> {
+    let mut text = String::new();
+    let mut rest = quoted;
+    while let Some(first) = rest.chars().next() {
+        rest = &rest[first.len_utf8()..];
+        if matches!(first, '$' | '%')
+            && let Some(after) = rest.strip_prefix(first)
+            && after.starts_with('{')
+        {
+            // The sign stands twice so that no expression begins there.
+            rest = after;
+        }
+        if first != '\\' {
+            text.push(first);
+            continue;
+        }
+        let kind = rest.chars().next()?;
+        rest = &rest[kind.len_utf8()..];
+        let digits = match kind {
+            'n' | 'r' | 't' | '"' | '\\' => {
+                text.push(match kind {
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    same => same,
+                });
+                continue;
+            }
+            'u' => 4,
+            'U' => 8,
+            _ => return None,
+        };
+        let code = u32::from_str_radix(rest.get(..digits)?, 16).ok()?;
+        text.push(char::from_u32(code)?);
+        rest = &rest[digits..];
+    }
+    Some(text)
 }
 
 /// What the plan says about one setting.
@@ -135,8 +202,8 @@ pub struct Resource<'a> {
     pub data: bool,
     pub kind: &'a str,
     pub name: &'a str,
-    /// Its own `count` or `for_each` key, written as in a [`Step`].
-    pub key: Option<String>,
+    /// Its own `count` or `for_each` key.
+    pub key: Option<Key>,
     /// Whether the plan creates or changes it.
     pub changes: bool,
     /// Whether it is new, or replaced by a new one.
@@ -217,7 +284,10 @@ pub fn steps(text: &str) -> Option<Vec<Step>> {
         let mut key = None;
         if let Some(inside) = rest.strip_prefix('[') {
             let end = closing(inside)?;
-            key = Some(inside[..end].to_owned());
+            key = Some(Key {
+                text: inside[..end].to_owned(),
+                planned: false,
+            });
             rest = &inside[end + 1..];
         }
         found.push(Step { name, key });
@@ -252,7 +322,10 @@ pub fn module_steps(address: &str) -> Option<Vec<Step>> {
     let all = steps(address)?;
     all.chunks(2)
         .map(|pair| match pair {
-            [word, module] if word.name == "module" && word.key.is_none() => Some(module.clone()),
+            [word, module] if word.name == "module" && word.key.is_none() => Some(Step {
+                name: module.name.clone(),
+                key: module.key.clone().map(Key::of_address),
+            }),
             _ => None,
         })
         .collect()
@@ -507,7 +580,10 @@ impl<'a> Plan<'a> {
             name,
             key: match &entry["index"] {
                 Value::Null => None,
-                key => Some(key.to_string()),
+                key => Some(Key {
+                    text: key.to_string(),
+                    planned: true,
+                }),
             },
             changes: actions != ["no-op"],
             created: state == State::After && actions.contains(&"create"),

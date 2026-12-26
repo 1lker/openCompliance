@@ -198,9 +198,11 @@ fn is_identifier(name: &str) -> bool {
 fn access_block(bucket: &Resource) -> Option<String> {
     let name = bucket.name;
     let every = format!("aws_s3_bucket.{name}");
-    let (repeat, own) = match bucket.key.as_deref() {
+    let (repeat, own) = match bucket.key.as_ref() {
         None => (None, every),
-        Some(key) if key.starts_with('"') => (Some(("for_each", every)), "each.value".to_owned()),
+        Some(key) if key.text.starts_with('"') => {
+            (Some(("for_each", every)), "each.value".to_owned())
+        }
         Some(_) => (
             Some(("count", format!("length({every})"))),
             format!("{every}[count.index]"),

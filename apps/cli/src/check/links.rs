@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use super::{
     hcl::{answers, arguments, template},
-    plan::{Plan, Resource, Setting, Step, module_code, references, steps},
+    plan::{Key, Plan, Resource, Setting, Step, module_code, references, steps},
     source::{Sources, Written},
 };
 
@@ -54,7 +54,7 @@ struct Wanted<'w> {
 struct Place<'x> {
     module: &'x [Step],
     /// Its `count` or `for_each` key.
-    key: Option<&'x String>,
+    key: Option<&'x Key>,
     words: &'x [&'x str],
 }
 
@@ -232,9 +232,7 @@ fn expression<'p, 'a>(
     }
     if let Some([list]) = arguments(text, "one").as_deref() {
         return match steps(list) {
-            Some(steps) if steps.iter().any(|step| step.key.as_deref() == Some(EVERY)) => {
-                again(list)
-            }
+            Some(steps) if steps.iter().any(every) => again(list),
             _ => Found::Unclear,
         };
     }
@@ -267,7 +265,8 @@ fn reference<'p, 'a>(
         matches!(list, Written::Text(list) if arguments(&list, "toset").is_some())
     };
     for step in &mut path {
-        match step.key.as_deref() {
+        let written = step.key.as_ref().filter(|key| !key.planned);
+        match written.map(|key| key.text.as_str()) {
             Some("each.key" | "count.index") => step.key = place.key.cloned(),
             Some("each.value") if in_set() => step.key = place.key.cloned(),
             Some(EVERY) | None => continue,
@@ -387,22 +386,36 @@ fn instance<'p, 'a>(
         return Found::Unclear;
     }
     let key = path[0].key.as_ref();
-    let every = key.is_some_and(|key| key == EVERY);
+    let any_key = key.is_some_and(|key| key.text == EVERY);
+    let instances: Vec<_> = plan
+        .resources
+        .iter()
+        .filter(|resource| {
+            resource.data == data
+                && !resource.left_running
+                && resource.kind == kind
+                && resource.name == name
+                && resource.module.len() == module.len()
+                && names(&resource.module).eq(names(module))
+        })
+        .collect();
+    let module_keys: Vec<_> = module
+        .iter()
+        .enumerate()
+        .map(|(at, step)| {
+            let own = instances.iter().map(|one| one.module[at].key.as_ref());
+            as_planned(step.key.as_ref(), own)
+        })
+        .collect();
+    let key = as_planned(key, instances.iter().map(|one| one.key.as_ref()));
     let mut found = None;
-    for resource in plan.resources.iter().filter(|resource| {
-        resource.data == data
-            && !resource.left_running
-            && resource.kind == kind
-            && resource.name == name
-            && resource.module.len() == module.len()
-            && names(&resource.module).eq(names(module))
-    }) {
-        let steps = resource.module.iter().zip(module);
+    for resource in instances {
+        let steps = resource.module.iter().zip(&module_keys);
         let same = steps
-            .map(|(own, step)| same_key(own.key.as_ref(), step.key.as_ref()))
-            .chain([every
+            .map(|(own, key)| same_key(own.key.as_ref(), key.as_ref()))
+            .chain([any_key
                 .then_some(true)
-                .or_else(|| same_key(resource.key.as_ref(), key))])
+                .or_else(|| same_key(resource.key.as_ref(), key.as_ref()))])
             .try_fold(true, |all, same| Some(all && same?));
         match same {
             Some(false) => {}
@@ -420,8 +433,8 @@ fn instance<'p, 'a>(
             .any(|block| {
                 block["mode"] == "managed" && block["type"] == kind && block["name"] == name
             });
-        let every_module = module.iter().any(|step| step.key.as_deref() == Some(EVERY));
-        return if !data && written && !every && !every_module {
+        let every_module = module.iter().any(every);
+        return if !data && written && !any_key && !every_module {
             Found::Nothing
         } else {
             Found::Unclear
@@ -443,27 +456,51 @@ fn instance<'p, 'a>(
     Found::Unclear
 }
 
+fn every(step: &Step) -> bool {
+    step.key.as_ref().is_some_and(|key| key.text == EVERY)
+}
+
 fn names(module: &[Step]) -> impl Iterator<Item = &str> {
     module.iter().map(|step| step.name.as_str())
 }
 
+/// A key of the code that one of the plan's keys repeats letter for letter is written the way
+/// Terraform reads it, so it is that one and no other.
+fn as_planned<'k>(
+    key: Option<&Key>,
+    mut own: impl Iterator<Item = Option<&'k Key>>,
+) -> Option<Key> {
+    let key = key?;
+    let repeated = own.any(|own| own.is_some_and(|own| own.planned && own.text == key.text));
+    Some(Key {
+        text: key.text.clone(),
+        planned: key.planned || repeated,
+    })
+}
+
 /// Whether a key in the code picks the instance with the key `own`. None when that cannot be
 /// told: Terraform also takes `"0"` and `"00"` for the number 0.
-fn same_key(own: Option<&String>, key: Option<&String>) -> Option<bool> {
+fn same_key(own: Option<&Key>, key: Option<&Key>) -> Option<bool> {
     let (own, key) = match (own, key) {
         (None, None) => return Some(true),
         (Some(own), Some(key)) => (own, key),
         _ => return None,
     };
-    if own == key {
+    if own.text == key.text {
         return Some(true);
     }
-    // Terraform may write another letter than ASCII, or an escape, in another way.
-    let plain = |key: &str| key.is_ascii() && !key.contains('\\');
+    let texts = [own, key].map(|key| key.text.as_str());
+    if own.planned && key.planned && texts.iter().all(|text| text.starts_with('"')) {
+        return Some(false);
+    }
+    // The plan may write any other sign than these in another way than the code: a letter outside
+    // ASCII, an escape, a tab.
+    let same_sign = |char: char| matches!(char, ' '..='~') && char != '\\';
+    let plain = |key: &Key| key.planned || key.text.chars().all(same_sign);
     if !plain(own) || !plain(key) {
         return None;
     }
-    let [own, key] = [own, key].map(|key| key.trim_matches('"'));
+    let [own, key] = texts.map(|key| key.trim_matches('"'));
     // Any other text that reads as a number may be the same number.
     let counted = |text: &str| {
         text.parse::<u64>()
