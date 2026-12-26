@@ -23,7 +23,7 @@ use crate::{
     check_review, check_review_store as reviews,
     checks::{
         CheckStatus, LaterResults, NewerResult, SelfReportedSource, later_result,
-        later_result_counts, newer_result_json,
+        later_result_counts, left_failing, newer_result_json,
     },
     errors,
     people::{PersonRef, person_sql},
@@ -66,6 +66,9 @@ const LINK_SELECT: &str = concat!(
 ///   counts as not applicable, never as passed, and as insufficient evidence once its source or
 ///   target is gone or its test does not count. It read everything, though, so after a failure proven
 ///   fixed an insufficient result before it counts no longer.
+///
+/// - a later failure whose target is no longer read does not count itself, but nobody showed it fixed, so
+///   the linked pass counts as insufficient evidence.
 ///
 /// A failure proven fixed never speaks again. When no later result counts, for example because the
 /// pass is too old or its source is disconnected, the link counts as insufficient evidence.
@@ -129,7 +132,10 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
                  WHERE answer.check_id IS NOT NULL AND {answer_counts}
                    AND ({link}.result <> 'failed' OR answer.status = 'failed' OR fixed.check_id IS NOT NULL)
                  UNION ALL
-                 SELECT 4, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
+                 SELECT 4, answer.check_id, 'insufficient_evidence', answer.checked_at
+                 WHERE {link}.result = 'passed' AND {left_failing}
+                 UNION ALL
+                 SELECT 5, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
                         COALESCE(pass.checked_at, fixed.checked_at)
                  WHERE fixed.check_id IS NOT NULL
                  ORDER BY 1 LIMIT 1
@@ -140,6 +146,7 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
         pass = later(LaterResults::Passes),
         ended = linked_failures_ended(link, before),
         answer_counts = later_result_counts(&workspace, "answer", before),
+        left_failing = left_failing(&workspace, "answer", before),
     )
 }
 

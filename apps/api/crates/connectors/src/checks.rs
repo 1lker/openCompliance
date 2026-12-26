@@ -371,17 +371,15 @@ pub fn later_result(
 ) -> String {
     let newest_read = results.predicate("newest.status");
     let run_read = results.predicate("run.status");
-    // Today's heads leave out an account removed since; a past moment reads its runs themselves.
-    let (heads, newer_head) = before.map_or_else(
-        || ("JOIN", format!("head.checked_at > {checked_at}")),
-        |before| {
-            (
-                "LEFT JOIN",
-                format!(
-                    "CASE WHEN head.check_id IS NULL THEN {before} IS NOT NULL ELSE head.checked_at > {checked_at} END"
-                ),
-            )
-        },
+    // Today's heads leave out an account removed since, so its runs are read themselves, as those of a
+    // past moment are. `before` may be NULL, which is today too.
+    let removed = left_by_aws_account(workspace, "own.provider", "own.target_id", checked_at);
+    let without_head = before.map_or_else(
+        || removed.clone(),
+        |before| format!("({before} IS NOT NULL OR {removed})"),
+    );
+    let newer_head = format!(
+        "CASE WHEN head.check_id IS NULL THEN {without_head} ELSE head.checked_at > {checked_at} END"
     );
     let (head_known, earlier, received) = before.map_or_else(
         || ("TRUE".to_owned(), "TRUE".to_owned(), "TRUE".to_owned()),
@@ -398,12 +396,12 @@ pub fn later_result(
          FROM (
              SELECT later.id AS check_id, later.status, later.checked_at, own.provider, own.rule_id, own.target_id
              FROM connector_check_records own
-             {heads} live_connector_heads head
+             LEFT JOIN live_connector_heads head
                ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
                 = (own.workspace_id, own.provider, own.rule_id, own.target_id, live_connector_scope(own))
               -- Follows from the same target; it lets `live_connector_heads_repository` find the row directly.
               AND split_part(head.target_id, '#', 1) = split_part(own.target_id, '#', 1)
-             {heads} checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
+             LEFT JOIN checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
              CROSS JOIN LATERAL (SELECT COALESCE({head_known} AND {newest_read}, FALSE) AS value) answered
              CROSS JOIN LATERAL (
                  SELECT newest.id, newest.status, newest.checked_at WHERE answered.value
@@ -445,6 +443,18 @@ pub fn later_result(
 /// `before` as there: not while its repository is out of scope, its account is no longer read or the
 /// workspace does not count its test (`test_rule_needed`), and a pass not once it is too old.
 pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -> String {
+    let moment = before.unwrap_or("NULL");
+    format!(
+        "({later}.provider IS NULL
+          OR ({read}
+              AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id, {moment}::timestamptz)))",
+        read = later_result_still_read(workspace, later, before),
+    )
+}
+
+/// SQL: whether the [`later_result`] row `later` of a connector says something about what the
+/// workspace reads at the moment `before` as there, whether or not the workspace counts its test.
+fn later_result_still_read(workspace: &str, later: &str, before: Option<&str>) -> String {
     let provider = format!("{later}.provider");
     let target = format!("{later}.target_id");
     let checked_at = format!("{later}.checked_at");
@@ -452,7 +462,6 @@ pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -
         || "statement_timestamp()".to_owned(),
         |before| format!("COALESCE({before}, statement_timestamp())"),
     );
-    let moment = before.unwrap_or("NULL");
     let counts = result_counts_at(
         workspace,
         &provider,
@@ -461,15 +470,18 @@ pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -
         &checked_at,
         &at,
     );
-    // Today's heads leave out a removed account already ([`later_result`]).
-    let account_left = before.map_or_else(
-        || "FALSE".to_owned(),
-        |_| left_by_aws_account_at(workspace, &provider, &target, &checked_at, &at),
-    );
+    let account_left = left_by_aws_account_at(workspace, &provider, &target, &checked_at, &at);
+    format!("({counts} AND NOT {account_left})")
+}
+
+/// SQL: whether the [`later_result`] row `later` is a failure of a target that is no longer read at the
+/// moment `before` as there: its repository, project, subscription or domain is out of scope or its
+/// account is no longer read. Nobody showed it fixed, so it does not count, but a pass before it says
+/// nothing any more either.
+pub fn left_failing(workspace: &str, later: &str, before: Option<&str>) -> String {
     format!(
-        "({later}.provider IS NULL
-          OR ({counts} AND NOT {account_left}
-              AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id, {moment}::timestamptz)))"
+        "({later}.status = 'failed' AND {later}.provider IS NOT NULL AND NOT {read})",
+        read = later_result_still_read(workspace, later, before),
     )
 }
 
@@ -489,6 +501,24 @@ pub fn standing_failure(
          WHERE later.status = 'failed' AND {counts}",
         answer = later_result(workspace, check, checked_at, before, LaterResults::Answers),
         counts = later_result_counts(workspace, "later", before),
+    )
+}
+
+/// SQL: whether the check `check` of `workspace`, recorded at `checked_at` (all expressions), was
+/// followed by a failure at the moment `before` that stands ([`standing_failure`]) or whose target is
+/// no longer read ([`left_failing`]).
+pub fn failed_since(
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: Option<&str>,
+) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM ({answer}) later
+                 WHERE (later.status = 'failed' AND {counts}) OR {left})",
+        answer = later_result(workspace, check, checked_at, before, LaterResults::Answers),
+        counts = later_result_counts(workspace, "later", before),
+        left = left_failing(workspace, "later", before),
     )
 }
 

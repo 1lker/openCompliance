@@ -28,6 +28,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   back. What the approved ISO/IEC 27001 Statement of Applicability excludes now leaves the figure too, so the figure of a
   workspace with exclusions can change, also for past days in Trends ([Framework packs](docs/framework-packs.md#requirements-that-do-not-apply)).
   Migration `0704_requirement_applicability`.
+- **Fixed: taking a failing target out of scope could turn a control green.** When a passed test result linked to a
+  control failed later, and the AWS account was then removed or the repository, project, subscription or email domain
+  was taken out of scope, the linked result read passed again. It now counts as insufficient evidence until the test
+  reads the target again. Trends reads past days the same way, so earlier days can change after the update.
 - **Fixed: a linked result could stay failed after its resource was left out of the tests.** When a test result linked
   to a control failed later and everything that failed was then left out of the tests, the control read failed until a
   run passed, which might never happen. The linked result now counts as not applicable from that run on, as the task on
