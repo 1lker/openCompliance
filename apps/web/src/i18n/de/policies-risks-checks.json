@@ -2493,6 +2493,8 @@
     "linkedEvent": "Asset verknüpft",
     "unlinkedEvent": "Asset-Verknüpfung aufgehoben",
     "already": "Bereits verknüpft",
+    "assetsAlready": "Alle ausgewählten Assets sind bereits verknüpft.",
+    "risksAlready": "Alle ausgewählten Risiken sind bereits verknüpft.",
     "unlinked": "Verknüpfung zwischen Asset und Risiko aufgehoben.",
     "unlinkFailed": "Verknüpfung konnte nicht aufgehoben werden. Versuchen Sie es erneut.",
     "closed": "Das Risiko ist geschlossen. Öffnen Sie es erneut, um seine Assets zu ändern.",

@@ -1,4 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
+import { Token } from "@astryxdesign/core/Token";
 import { Tokenizer, type TokenizerHandle } from "@astryxdesign/core/Tokenizer";
 import {
   Typeahead,
@@ -199,6 +200,11 @@ export function SearchPicker<T>(props: SearchPickerProps<T>) {
           {...shared}
           handleRef={many}
           presentation="popover"
+          // A chosen record says as much as its option did, so two of one name stay apart.
+          renderToken={(item, onRemove) => (
+            <Token className="oc-record-token" isDisabled={isDisabled} onRemove={isDisabled ? undefined : onRemove}
+              label={[item.label, supportingLine(item)].filter(Boolean).join(" · ")} />
+          )}
           value={[...props.value]}
           onChange={(items) => {
             const chosen = items.filter(({ id }) => unavailable(id) === undefined);

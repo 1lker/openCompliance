@@ -2493,6 +2493,8 @@
     "linkedEvent": "Asset linked",
     "unlinkedEvent": "Asset unlinked",
     "already": "Already linked",
+    "assetsAlready": "All chosen assets are already linked.",
+    "risksAlready": "All chosen risks are already linked.",
     "unlinked": "Asset unlinked from the risk.",
     "unlinkFailed": "Could not unlink. Try again.",
     "closed": "The risk is closed. Reopen it to change its assets.",

@@ -2493,6 +2493,8 @@
     "linkedEvent": "Bedrijfsmiddel gekoppeld",
     "unlinkedEvent": "Bedrijfsmiddel ontkoppeld",
     "already": "Al gekoppeld",
+    "assetsAlready": "Alle gekozen bedrijfsmiddelen zijn al gekoppeld.",
+    "risksAlready": "Alle gekozen risico’s zijn al gekoppeld.",
     "unlinked": "Bedrijfsmiddel ontkoppeld van het risico.",
     "unlinkFailed": "Kan niet ontkoppelen. Probeer het opnieuw.",
     "closed": "Het risico is gesloten. Heropen het om de bedrijfsmiddelen te wijzigen.",

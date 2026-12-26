@@ -2596,6 +2596,8 @@
     "linkedEvent": "Risorsa collegata",
     "unlinkedEvent": "Risorsa scollegata",
     "already": "Già collegato",
+    "assetsAlready": "Tutte le risorse scelte sono già collegate.",
+    "risksAlready": "Tutti i rischi scelti sono già collegati.",
     "unlinked": "Risorsa scollegata dal rischio.",
     "unlinkFailed": "Impossibile scollegare. Riprovare.",
     "closed": "Rischio chiuso. Riaprirlo per modificarne le risorse.",

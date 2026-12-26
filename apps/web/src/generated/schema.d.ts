@@ -47610,6 +47610,8 @@ export interface components {
         };
         /** @description An asset linked to a risk. */
         RiskAsset: {
+            account?: string | null;
+            accountName?: string | null;
             assetId: string;
             id: string;
             kind: components["schemas"]["AssetKind"];
@@ -47619,6 +47621,11 @@ export interface components {
             name: string;
             /** @description The connector that lists it; absent for an asset recorded by hand. */
             provider?: string | null;
+            /**
+             * @description The region, account and account name a cloud connector reports for a system: they tell two
+             *     systems of one name apart. Absent for every other asset, whose details stay in the inventory.
+             */
+            region?: string | null;
             state: components["schemas"]["AssetState"];
         };
         RiskAssetChange: {
@@ -47628,15 +47635,26 @@ export interface components {
         };
         /** @description An asset linked to the risk, or unlinked from it. */
         RiskAssetLinkEvent: {
+            account?: string | null;
+            accountName?: string | null;
             assetId: string;
             id: string;
+            /** @description What the asset is: `repository`, `account`, `device` or `system`. */
+            kind: string;
             /** @description False when the link was ended. */
             linked: boolean;
             /** @description The asset's name today. */
             name: string;
+            /** @description The connector that lists it; absent for an asset recorded by hand. */
+            provider?: string | null;
             /** Format: date-time */
             recordedAt: string;
             recordedBy: components["schemas"]["PersonRef"];
+            /**
+             * @description The region, account and account name a cloud connector reports for a system: they tell two
+             *     systems of one name apart. Absent for every other asset, whose details stay in the inventory.
+             */
+            region?: string | null;
         };
         RiskAssetPage: {
             access: components["schemas"]["Member"];

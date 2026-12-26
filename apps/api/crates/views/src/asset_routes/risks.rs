@@ -3,7 +3,7 @@
 //! Only program management reaches them: it alone reads both the whole asset inventory and every
 //! risk. A risk's owner, an approver or an auditor who opens the risk is never told that it has
 //! assets, and an administrator without program management never learns the title of a risk from an
-//! asset. A link says what an asset is and where it stands, never what its provider reports about it.
+//! asset. A link says what an asset is and where it stands, never what else its provider reports about it.
 
 use axum::{
     Json,
@@ -62,6 +62,11 @@ pub struct RiskAsset {
     kind: String,
     /// The connector that lists it; absent for an asset recorded by hand.
     provider: Option<String>,
+    /// The region, account and account name a cloud connector reports for a system: they tell two
+    /// systems of one name apart. Absent for every other asset, whose details stay in the inventory.
+    region: Option<String>,
+    account: Option<String>,
+    account_name: Option<String>,
     #[schema(value_type = AssetState)]
     state: String,
     linked_at: DateTime<Utc>,
@@ -301,11 +306,16 @@ pub async fn of_risk(
     require_readable_risk(&mut tx, &member.workspace_id, risk).await?;
     let mut links = sqlx::query_as::<_, RiskAsset>(concat!(
         "SELECT link.id::text AS id, asset.id::text AS asset_id, asset.name, asset.kind,
-                asset.provider, asset.state, link.linked_at, ",
+                asset.provider, asset.state, cloud.region, cloud.account, cloud.account_name,
+                link.linked_at, ",
         person_sql!("link.workspace_id", "link.linked_by_member_id"),
         " AS linked_by
          FROM risk_assets link
          JOIN assets asset ON (asset.workspace_id, asset.id) = (link.workspace_id, link.asset_id)
+         LEFT JOIN LATERAL (
+             SELECT asset.details->>'region' AS region, asset.details->>'accountName' AS account_name,
+                    NULLIF(split_part(asset.source, '/', 1), '') AS account
+             WHERE asset.kind = 'system' AND asset.provider IS NOT NULL) cloud ON true
          WHERE link.workspace_id = $1 AND link.risk_id = $2 AND ($3::bigint IS NULL OR link.id < $3)
          ORDER BY link.id DESC LIMIT $4"
     ))

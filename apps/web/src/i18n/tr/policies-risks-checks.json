@@ -2493,6 +2493,8 @@
     "linkedEvent": "Varlık bağlandı",
     "unlinkedEvent": "Varlığın bağı kaldırıldı",
     "already": "Zaten bağlı",
+    "assetsAlready": "Seçilen varlıkların hepsi zaten bağlı.",
+    "risksAlready": "Seçilen risklerin hepsi zaten bağlı.",
     "unlinked": "Varlığın riskle bağlantısı kaldırıldı.",
     "unlinkFailed": "Bağlantı kaldırılamadı. Tekrar deneyin.",
     "closed": "Risk kapalı. Varlıklarını değiştirmek için riski yeniden açın.",

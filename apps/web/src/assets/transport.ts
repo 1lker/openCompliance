@@ -134,6 +134,16 @@ export function assetKindText(asset: Pick<Asset, "kind" | "provider">): string {
   return source ? translate(`source_${asset.kind}`, { source }) : kindLabels[asset.kind];
 }
 
+/**
+ * What tells two assets of one name apart: the kind, and for a cloud system also its region and account. The
+ * inventory holds those in `details`; a link to an asset says them itself.
+ */
+export function assetLine(asset: Pick<Asset, "kind" | "provider"> & { region?: unknown; account?: unknown; accountName?: unknown }): string {
+  const { region, account, accountName } = isCloudSystem(asset) ? asset : {};
+  return [assetKindText(asset), region, accountName ?? account]
+    .filter((part) => typeof part === "string" && part.trim() !== "").join(" · ");
+}
+
 /** A connector's display name. */
 export function providerLabel(provider: string): string {
   return providerDisplay[provider as ConnectorProvider]?.label ?? provider;

@@ -218130,6 +218130,18 @@
           "linkedBy"
         ],
         "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "assetId": {
             "type": "string"
           },
@@ -218155,6 +218167,13 @@
               "null"
             ],
             "description": "The connector that lists it; absent for an asset recorded by hand."
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The region, account and account name a cloud connector reports for a system: they tell two\nsystems of one name apart. Absent for every other asset, whose details stay in the inventory."
           },
           "state": {
             "$ref": "#/components/schemas/AssetState"
@@ -218186,15 +218205,32 @@
           "linked",
           "assetId",
           "name",
+          "kind",
           "recordedAt",
           "recordedBy"
         ],
         "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accountName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "assetId": {
             "type": "string"
           },
           "id": {
             "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "What the asset is: `repository`, `account`, `device` or `system`."
           },
           "linked": {
             "type": "boolean",
@@ -218204,12 +218240,26 @@
             "type": "string",
             "description": "The asset's name today."
           },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connector that lists it; absent for an asset recorded by hand."
+          },
           "recordedAt": {
             "type": "string",
             "format": "date-time"
           },
           "recordedBy": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "region": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The region, account and account name a cloud connector reports for a system: they tell two\nsystems of one name apart. Absent for every other asset, whose details stay in the inventory."
           }
         }
       },

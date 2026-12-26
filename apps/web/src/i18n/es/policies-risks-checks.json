@@ -2596,6 +2596,8 @@
     "linkedEvent": "Activo vinculado",
     "unlinkedEvent": "Activo desvinculado",
     "already": "Ya vinculado",
+    "assetsAlready": "Todos los activos elegidos ya están vinculados.",
+    "risksAlready": "Todos los riesgos elegidos ya están vinculados.",
     "unlinked": "Activo desvinculado del riesgo.",
     "unlinkFailed": "No se pudo desvincular. Inténtelo de nuevo.",
     "closed": "El riesgo está cerrado. Vuelva a abrirlo para cambiar sus activos.",
