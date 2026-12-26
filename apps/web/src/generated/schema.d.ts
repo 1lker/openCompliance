@@ -20188,7 +20188,8 @@ export interface components {
             engagementId: string;
             /**
              * Format: date
-             * @description The period's last day (UTC), or a point-in-time engagement's as-of date.
+             * @description The period's last day (UTC), or a point-in-time engagement's as-of date; the day the
+             *     engagement was closed when that came first.
              */
             lastDay: string;
             /**
@@ -28840,9 +28841,15 @@ export interface components {
             figure: components["schemas"]["ReadinessFigure"];
             /**
              * Format: date
-             * @description UTC day the readiness figure was judged on: the last day of a closed period or today.
+             * @description UTC day the readiness figure was judged on: today, or the last day of a period that is over,
+             *     or the day the engagement was closed when that came first.
              */
             judgedOn: string;
+            /**
+             * @description Whether a test result that counted on that day has been deleted since: the figure can read
+             *     too low without it, and too high where it was a failure.
+             */
+            resultsDeleted: boolean;
         };
         EngagementIso27001SoaResponse: {
             access: components["schemas"]["Member"];
@@ -30971,6 +30978,11 @@ export interface components {
             policies: components["schemas"]["PolicyPart"];
             /** @description Requirements that apply and are not met, in pack order. */
             requirements: components["schemas"]["RequirementGap"][];
+            /**
+             * @description Whether a test result that counted on that past day has been deleted since: the figure can
+             *     read too low without it, and too high where it was a failure.
+             */
+            resultsDeleted: boolean;
         };
         FrameworkReceipt: {
             enabled: boolean;

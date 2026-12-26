@@ -24,7 +24,7 @@
 //! the workspace followed on a past day is not recorded, so today's choice counts throughout.
 //! There is no figure across frameworks and none for the workspace.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use axum::{
     Extension, Json,
@@ -46,10 +46,10 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    checks::{CheckStatus, PASS_COUNTS_DAYS, result_counts_at, source_gone},
+    checks::{CheckStatus, source_gone},
     config::DueSoonWindow,
     connector_contract::Provider,
-    control_register::{evidence_schedule::unread_github_window, policies::pdf::MissingCharacters},
+    control_register::policies::pdf::MissingCharacters,
     errors::{database_unavailable, invalid},
     framework_packs::{
         Origin,

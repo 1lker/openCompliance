@@ -2112,6 +2112,8 @@
   "suggestionsAccepted_other": "{{value}} suggestions accepted",
   "suggestionsDismissed_one": "{{value}} suggestion dismissed",
   "suggestionsDismissed_other": "{{value}} suggestions dismissed",
+  "figureMissing": "No figure for this day: some test results were deleted.",
+  "figureMissingShort": "No figure: some test results deleted",
   "frameworkLevel": {
     "choose": "Choose level",
     "change": "Change level",

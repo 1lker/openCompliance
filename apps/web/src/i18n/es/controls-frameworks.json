@@ -2171,6 +2171,8 @@
   "suggestionsDismissed_one": "{{value}} sugerencia descartada",
   "suggestionsDismissed_many": "{{value}} sugerencias descartadas",
   "suggestionsDismissed_other": "{{value}} sugerencias descartadas",
+  "figureMissing": "No hay cifra para este día: se eliminaron algunos resultados de pruebas.",
+  "figureMissingShort": "Sin cifra: algunos resultados de pruebas eliminados",
   "frameworkLevel": {
     "choose": "Elegir nivel",
     "change": "Cambiar nivel",

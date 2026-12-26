@@ -80,6 +80,11 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
   return translate("readinessSummary", { value: figure.percent, second: figure.met, third: figure.applicable, fourth: dueSoon });
 }
 
+/** An audit's figure as words, or why there is none: a test result of the day it is judged on has been deleted since. */
+export function auditReadinessWords({ figure, resultsDeleted }: { figure: ReadinessFigure; resultsDeleted: boolean }) {
+  return resultsDeleted ? translate("figureMissingShort") : readinessWords(figure, "short");
+}
+
 /**
  * An active framework's readiness as one labelled bar with its percentage and count ("0% · 0 of 33"): Home's framework
  * tile, the framework list's cards and the framework peek all draw it through this, so the figure reads alike everywhere.
@@ -215,6 +220,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           notMetHref={missingHref(pack, "requirements", period)}
           isNotMetOpen={active === "requirements"}
           isPastPeriod={Boolean(period)}
+          isFigureMissing={readiness.resultsDeleted}
           levelAction={levelAction}
         />
         <TileGrid maxColumns={4} aria-label={t("readinessParts")}>

@@ -2112,6 +2112,8 @@
   "suggestionsAccepted_other": "{{value}} öneri kabul edildi",
   "suggestionsDismissed_one": "{{value}} öneri yok sayıldı",
   "suggestionsDismissed_other": "{{value}} öneri yok sayıldı",
+  "figureMissing": "Bu gün için sayı yok: bazı test sonuçları silindi.",
+  "figureMissingShort": "Sayı yok: bazı test sonuçları silindi",
   "frameworkLevel": {
     "choose": "Düzey seç",
     "change": "Düzeyi değiştir",

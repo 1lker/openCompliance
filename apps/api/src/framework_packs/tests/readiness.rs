@@ -821,6 +821,25 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
         .await;
     f.connector_run("run", RULE, "passed", RUN_DAYS_AGO).await;
     assert_eq!(f.met_by_day().await, [Some(1); 4]);
+    // The framework page and the audit read a period that ended yesterday as Trends reads that day.
+    let today = f.today().await;
+    let ended = f
+        .engagement("ended", today - Days::new(90), today, true)
+        .await;
+    let as_of_yesterday = async || {
+        let (status, then) = f.read_period(&ended).await;
+        assert_eq!(status, StatusCode::OK, "{then}");
+        let audited = f.get(&format!("/api/audit-engagements/{ended}")).await;
+        let audited = &audited["frameworkReadiness"];
+        assert_eq!(audited["figure"], then["readiness"]["figure"]);
+        assert_eq!(
+            audited["resultsDeleted"],
+            then["readiness"]["resultsDeleted"]
+        );
+        let deleted = audited["resultsDeleted"].as_bool().unwrap();
+        (!deleted).then(|| audited["figure"]["met"].as_i64().unwrap())
+    };
+    assert_eq!(as_of_yesterday().await, Some(1));
 
     // A pass counts until a member disconnects its source, on a past day as today.
     assert_eq!(f.tests_this_week().await, [Some(0), Some(1), Some(0)]);
@@ -836,6 +855,7 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     .unwrap();
     assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
     assert_eq!(f.tests_this_week().await, [Some(0), Some(0), Some(1)]);
+    assert_eq!(as_of_yesterday().await, Some(0));
 
     // Connecting it again leaves the days without it as they were, and the old pass gone.
     for sql in [
@@ -857,6 +877,7 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     // Once retention has deleted the result, the days it counted on are a gap, never a figure.
     f.delete_result("run").await;
     assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
+    assert_eq!(as_of_yesterday().await, None);
 }
 
 /// A failed result somebody attaches today still held its control back on the days before.
@@ -1008,7 +1029,7 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     }
 
     // A linked pass stops counting from the day a later run on its target failed, and a run that
-    // gives no answer does not bring it back. A closed audit period keeps what was linked.
+    // gives no answer does not bring it back. A closed audit period reads its last day the same way.
     let f = fixture().await;
     let control = f.evidenced_control("synthetic-rule-without-runs").await;
     let today = f.today().await;
@@ -1088,8 +1109,30 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         }
         let (status, then) = f.read_period(&closed).await;
         assert_eq!(status, StatusCode::OK, "{then}");
-        assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
+        let yesterday = met[met.len() - 2];
+        let figure = &then["readiness"]["figure"];
+        assert_eq!(figure["met"].as_i64(), yesterday, "{run}: {then}");
     }
+    // Closing an audit changes nothing in its figure, and neither does a failure after that.
+    let audit = f
+        .engagement("open", today - Days::new(90), today + Days::new(5), true)
+        .await;
+    let audit = format!("/api/audit-engagements/{audit}");
+    let open = f.get(&audit).await["frameworkReadiness"].clone();
+    assert_eq!(open["figure"]["met"], 1, "{open}");
+    sqlx::query(
+        "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND period_until > $2",
+    )
+    .bind(&f.workspace)
+    .bind(today)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.get(&audit).await["frameworkReadiness"], open);
+    f.next_run_on("pinned", "after-closing", "failed", 0).await;
+    assert_eq!(f.met_by_day().await.last(), Some(&Some(0)));
+    assert_eq!(f.get(&audit).await["frameworkReadiness"], open);
 
     // A linked failure and the later runs on its target are one result of the control's own test,
     // wherever they are counted: the failure stands until a run proves it fixed.

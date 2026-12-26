@@ -123959,7 +123959,7 @@
           "lastDay": {
             "type": "string",
             "format": "date",
-            "description": "The period's last day (UTC), or a point-in-time engagement's as-of date."
+            "description": "The period's last day (UTC), or a point-in-time engagement's as-of date; the day the\nengagement was closed when that came first."
           },
           "startsOn": {
             "type": [
@@ -153361,6 +153361,7 @@
         "description": "Framework readiness figure attached to an engagement detail for operators.",
         "required": [
           "judgedOn",
+          "resultsDeleted",
           "figure"
         ],
         "properties": {
@@ -153370,7 +153371,11 @@
           "judgedOn": {
             "type": "string",
             "format": "date",
-            "description": "UTC day the readiness figure was judged on: the last day of a closed period or today."
+            "description": "UTC day the readiness figure was judged on: today, or the last day of a period that is over,\nor the day the engagement was closed when that came first."
+          },
+          "resultsDeleted": {
+            "type": "boolean",
+            "description": "Whether a test result that counted on that day has been deleted since: the figure can read\ntoo low without it, and too high where it was a failure."
           }
         }
       },
@@ -160907,6 +160912,7 @@
         "required": [
           "asOf",
           "judgedOn",
+          "resultsDeleted",
           "figure",
           "controls",
           "checks",
@@ -160946,6 +160952,10 @@
               "$ref": "#/components/schemas/RequirementGap"
             },
             "description": "Requirements that apply and are not met, in pack order."
+          },
+          "resultsDeleted": {
+            "type": "boolean",
+            "description": "Whether a test result that counted on that past day has been deleted since: the figure can\nread too low without it, and too high where it was a failure."
           }
         }
       },

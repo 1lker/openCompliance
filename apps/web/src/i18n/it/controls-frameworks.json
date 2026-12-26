@@ -2171,6 +2171,8 @@
   "suggestionsDismissed_one": "{{value}} suggerimento scartato",
   "suggestionsDismissed_many": "{{value}} suggerimenti scartati",
   "suggestionsDismissed_other": "{{value}} suggerimenti scartati",
+  "figureMissing": "Nessun dato per questo giorno: alcuni risultati dei test sono stati eliminati.",
+  "figureMissingShort": "Nessun dato: alcuni risultati dei test eliminati",
   "frameworkLevel": {
     "choose": "Scegli livello",
     "change": "Cambia livello",
