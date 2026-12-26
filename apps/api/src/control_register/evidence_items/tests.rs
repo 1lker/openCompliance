@@ -392,6 +392,46 @@ async fn a_replayed_revision_with_the_largest_expected_revision_is_refused() {
     assert_eq!(status, StatusCode::CONFLICT, "{refused}");
     assert_eq!(refused["error"], "request_id_reused");
     assert_eq!(f.history(&control, &item).await.len(), 2);
+
+    // A workspace that works with SOC 2 alone owes no Statement of Applicability; ISO/IEC 27001 asks for one.
+    let control = f.adopt("adopt-risks", &["risk-assessment"]).await[0]
+        .1
+        .clone();
+    let asks_for_statement = async || {
+        let items = f.items(&control).await;
+        assert!(!items.is_empty());
+        items
+            .iter()
+            .any(|item| item["libraryItemId"] == "risk-assessment/statement-of-applicability")
+    };
+    assert!(!asks_for_statement().await);
+    let activate_iso = async |request: &str, active: bool| {
+        let (status, body) = call(
+            &f.app,
+            "/api/framework-packs/shipped/iso-iec-27001/2022/activation",
+            Some(&f.operator),
+            Some(json!({"workspaceId": f.workspace, "memberId": "operator", "requestId": request, "active": active})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    };
+    activate_iso("activate-iso", true).await;
+    assert!(asks_for_statement().await);
+    // A control without its items is offered the statement only while the program asks for one.
+    f.forget_items(&control).await;
+    let offers_statement = async || {
+        let path = format!("/api/controls/{control}/evidence-items/library-changes");
+        let (status, offered) = call(&f.app, &path, Some(&f.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{offered}");
+        let changes = offered["changes"].as_array().unwrap();
+        assert!(!changes.is_empty());
+        changes
+            .iter()
+            .any(|change| change["libraryItemId"] == "risk-assessment/statement-of-applicability")
+    };
+    assert!(offers_statement().await);
+    activate_iso("deactivate-iso", false).await;
+    assert!(!offers_statement().await);
 }
 
 #[tokio::test]

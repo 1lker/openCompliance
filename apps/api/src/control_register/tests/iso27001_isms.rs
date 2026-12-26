@@ -1262,6 +1262,9 @@ async fn iso27001_security_concurrency_and_isolation() {
             "author",
             json!({ "entries": [{
                 "annexACode": "A.5.1", "applicable": true, "implementationStatus": "implemented"
+            }, {
+                "annexACode": "A.8.30", "applicable": false,
+                "justification": "No development is outsourced."
             }] }),
         ),
         (2, &cm, "cm", json!({ "title": "Retitled", "entries": [] })),
@@ -1281,12 +1284,29 @@ async fn iso27001_security_concurrency_and_isolation() {
         })
     };
     let path = format!("{ISO_SOA}/{soa_id}/approve");
+    let left_out = async || {
+        let path = format!("{ISO_PACK}/requirements");
+        let (st, view) = req_json(&app, Method::GET, &path, &author, None).await;
+        assert_eq!(st, StatusCode::OK, "{view}");
+        let requirements = view["requirements"].as_array().unwrap().iter();
+        requirements
+            .filter(|requirement| requirement["state"] == "not_applicable")
+            .map(|requirement| {
+                assert_eq!(requirement["applicability"]["inStatement"], true);
+                requirement["identifier"].clone()
+            })
+            .collect::<Value>()
+    };
+    activate_iso_pack(&app, &author, &workspace, "author").await;
+    assert_eq!(left_out().await, json!([]));
     let (st, res) = req_json(&app, Method::POST, &path, &author, Some(approve(false))).await;
     assert_eq!(st, StatusCode::FORBIDDEN, "{res}");
     assert_eq!(res["error"], "independent_approver_required");
     let (st, res) = req_json(&app, Method::POST, &path, &author, Some(approve(true))).await;
     assert_eq!(st, StatusCode::OK, "{res}");
     assert_eq!(res["version"]["singleOperator"], true);
+    // The approved statement, and not its draft, takes the control it leaves out of the figure.
+    assert_eq!(left_out().await, json!(["A.8.30"]));
 }
 
 #[tokio::test]

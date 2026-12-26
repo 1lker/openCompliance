@@ -31,6 +31,9 @@ const LABEL: &str = "S3 bucket transport";
 /// True for a request over HTTPS, false for one over plain HTTP. Every request carries it.
 /// https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html
 const SECURE_TRANSPORT: &str = "aws:SecureTransport";
+/// The TLS version of a request. A request over plain HTTP carries none.
+/// https://docs.aws.amazon.com/AmazonS3/latest/userguide/amazon-s3-policy-keys.html
+const TLS_VERSION: &str = "s3:TlsVersion";
 /// The prefix of every S3 action, in lower case.
 const S3_ACTIONS: &str = "s3:";
 /// How many bucket policies are read at the same time.
@@ -70,6 +73,12 @@ fn transport(statement: &Map<String, Value>) -> Option<Transport> {
     for (operator, keys) in condition.as_object()? {
         for (key, values) in keys.as_object()? {
             if !key.eq_ignore_ascii_case(SECURE_TRANSPORT) {
+                // Both forms also match a request that carries no TLS version.
+                if key.eq_ignore_ascii_case(TLS_VERSION)
+                    && (operator.ends_with("IfExists") || operator == "Null")
+                {
+                    unjudged = true;
+                }
                 others = true;
                 continue;
             }

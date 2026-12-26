@@ -63,7 +63,7 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
   const populationSamples = value.populationSamples === undefined ? 0 : value.populationSamples;
   const requests = value.requests === undefined ? 0 : value.requests;
   // An older server sends no counts for these, because its packages do not carry them.
-  const { vendors = 0, incidents = 0, changes = 0, vulnerabilities = 0 } = value;
+  const { vendors = 0, incidents = 0, changes = 0, vulnerabilities = 0, requirementsNotApplicable = 0 } = value;
   if (
     !isNonNegativeSafeInteger(value.checks)
     || !isNonNegativeSafeInteger(value.reports)
@@ -93,6 +93,7 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
     || !isNonNegativeSafeInteger(incidents)
     || !isNonNegativeSafeInteger(changes)
     || !isNonNegativeSafeInteger(vulnerabilities)
+    || !isNonNegativeSafeInteger(requirementsNotApplicable)
   ) {
     return null;
   }
@@ -125,6 +126,7 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
     incidents,
     changes,
     vulnerabilities,
+    requirementsNotApplicable,
   };
 }
 

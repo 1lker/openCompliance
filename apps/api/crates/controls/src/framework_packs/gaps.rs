@@ -17,6 +17,7 @@ use utoipa::ToSchema;
 
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack,
+    applicability::{self, Applicability},
     format::RequirementDetails,
     packs,
     readiness::{self, ControlEvidence, PreloadedPack, RequirementReadiness},
@@ -53,6 +54,8 @@ pub(crate) enum RequirementState {
     NoControl,
     /// At least one control is mapped.
     Mapped,
+    /// Decided as not applicable, whatever is mapped to it.
+    NotApplicable,
     /// Groups other requirements; its children carry the state.
     Section,
 }
@@ -128,6 +131,13 @@ pub(crate) struct Requirement {
     not_adopted: Vec<NotAdoptedEntry>,
     /// Policies currently linked to the mapped controls, each once.
     policies: Vec<PolicyStanding>,
+    /// What was decided about whether it applies, if anything ever was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    applicability: Option<Applicability>,
+    /// Whether an approver may decide here that it does not apply. False on a section, an ISO
+    /// management system clause and an Annex A control of ISO/IEC 27001.
+    decided_here: bool,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -135,6 +145,7 @@ pub(crate) struct Requirement {
 pub(crate) struct StateCounts {
     no_control: usize,
     mapped: usize,
+    not_applicable: usize,
 }
 
 /// A free-text citation on a control that is not yet mapped to this pack.
@@ -352,6 +363,7 @@ pub async fn requirements(
     } else {
         HashMap::new()
     };
+    let mut decided = applicability::of_pack(&mut tx, &member.workspace_id, pack.id).await?;
     tx.commit().await.map_err(database_unavailable)?;
 
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
@@ -373,8 +385,15 @@ pub async fn requirements(
     let mut requirements = Vec::with_capacity(rows.len());
     for row in &rows {
         let controls = by_requirement.remove(&row.id).unwrap_or_default();
+        let applicability = decided.remove(&row.id);
         let state = if row.section {
             RequirementState::Section
+        } else if applicability
+            .as_ref()
+            .is_some_and(|decided| decided.not_applicable)
+        {
+            counts.not_applicable += 1;
+            RequirementState::NotApplicable
         } else if controls.is_empty() {
             counts.no_control += 1;
             RequirementState::NoControl
@@ -425,6 +444,8 @@ pub async fn requirements(
             retired_control_count,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
             policies,
+            applicability,
+            decided_here: !row.section && applicability::refusal(&path, &row.identifier).is_none(),
         });
     }
     let summary = pack
@@ -493,6 +514,8 @@ fn preview_response(
             retired_control_count: 0,
             not_adopted: Vec::new(),
             policies: Vec::new(),
+            applicability: None,
+            decided_here: false,
         });
     }
     let summary = summary.with_counts(counts.no_control as i64, 0);

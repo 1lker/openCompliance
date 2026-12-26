@@ -48,7 +48,7 @@ import {
   ChangeReviewIntervalDialog,
   MarkReviewedDialog,
 } from "./ActivityReviewDialog";
-import DpiaRecordDrawer from "./DpiaRecordDrawer";
+import { ActivityDpiaDrawer } from "./ActivityDpiaDrawer";
 import DpiaScreeningDrawer from "./DpiaScreeningDrawer";
 import ProcessingActivityExportDialog from "./ProcessingActivityExportDialog";
 import SavedProcessingExportsDrawer from "./SavedProcessingExportsDrawer";
@@ -636,7 +636,7 @@ export default function ProcessingActivitiesPage({
 
       <OverlayPresence value={overlay?.kind === "dpia" ? overlay : null}>
         {(active) => (
-          <DpiaRecordDrawer
+          <ActivityDpiaDrawer
             access={access}
             activity={active.detail?.activity ?? active.activity}
             latestDpia={

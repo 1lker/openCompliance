@@ -31,6 +31,7 @@ import { PackLicenceDrawer, PackLicenceTrigger } from "./PackLicence";
 import { ControlSuggestionsNotice, RequirementSuggestions, useControlSuggestions } from "./ControlSuggestions";
 import RequirementControlTests from "./RequirementControlTests";
 import RequirementCrosswalks from "./RequirementCrosswalks";
+import { MarkRequirementNotApplicable, RequirementApplicability, mayDecideRequirement } from "./RequirementApplicability";
 import RequirementLevels from "./RequirementLevels";
 import {
   REQUIREMENT_FACETS,
@@ -96,6 +97,7 @@ const PEEK_CONTROL_PREFIX = "control:";
 const STATUS_OPTIONS: { value: Exclude<GapFilter, "all">; label: string }[] = [
   { value: "no_control", get label() { return translate("noControl"); } },
   { value: "mapped", get label() { return translate("mapped"); } },
+  { value: "not_applicable", get label() { return translate("notApplicableText"); } },
 ];
 
 const EMPTY_LINKED_POLICIES: ReadonlySet<string> = new Set();
@@ -147,12 +149,14 @@ function treeNotMetDetail(requirement: Requirement, policyGaps: PolicyGaps): str
 
 /** True when a non-section requirement matches the active state, metadata facet, and search filters. */
 function matchesFilter(
-  requirement: Pick<Requirement, "identifier" | "title" | "state" | "details">,
+  requirement: Pick<Requirement, "identifier" | "title" | "state" | "readiness" | "details">,
   filters: PackSearchFilters,
 ): boolean {
   if (requirement.state === "section") return false;
   const state = filters.state ?? "all";
-  if (state !== "all" && requirement.state !== state) return false;
+  // One whose mapped controls are all excluded does not apply either, and the figure above counts it so.
+  const isInState = requirement.state === state || (state === "not_applicable" && requirement.readiness === "not_applicable");
+  if (state !== "all" && !isInState) return false;
   if (!matchesFacetFilters(requirement, filters)) return false;
   const needle = (filters.q ?? "").trim().toLowerCase();
   return !needle || `${requirement.identifier} ${requirement.title}`.toLowerCase().includes(needle);
@@ -214,6 +218,8 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     const toPlaceLabel = translate("controlsToPlace", { count: controlCount, value: formatInlineCount(controlCount) });
     const status = requirement.state === "no_control"
       ? <CoverageText coverage="no_control" />
+      : requirement.state === "not_applicable"
+        ? <ReadinessText state="not_applicable" />
       : requirement.state === "section" && requirement.readiness
         ? <ReadinessText state={requirement.readiness} detail={controlCount > 0 ? toPlaceLabel : undefined} />
       : requirement.state === "mapped" && requirement.readiness
@@ -625,7 +631,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const isFiltering = Object.values(filters).some((value) => Boolean(value) && value !== "all");
   const ancestors = selected ? requirementAncestors(requirements, selected) : [];
-  const total = view.counts.noControl + view.counts.mapped;
+  const total = view.counts.noControl + view.counts.mapped + view.counts.notApplicable;
   const startMapping = (start: MapStart) => { setMapStart(start); setMapOpen(true); };
 
   const readinessFailed = readiness.isError && !periodUnavailable;
@@ -868,11 +874,17 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </Region>
   ) : undefined;
 
+  const deciding = selected && {
+    access, pack, requirement: selected, onAccessChange,
+    onDecided: () => { void gaps.load(); readAgain(); },
+  };
+  const canMark = selected && selected.state !== "not_applicable" && !view.superseded && mayDecideRequirement(access, selected);
   const requirementBody = selected && !missingList ? (
     <ContentStack>
       {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
       {selected.description && <RequirementSummary>{selected.description}</RequirementSummary>}
       <RequirementLevels requirement={selected} />
+      {deciding && selected.state === "not_applicable" && <RequirementApplicability {...deciding} />}
       {selected.state === "section" && selected.controls.length > 0
         ? (
           <>
@@ -919,6 +931,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         <RequirementCrosswalks access={access} pack={pack} identifier={selected.identifier}
           controlIds={selected.controls.map((control) => control.controlId)} onAccessChange={onAccessChange} />
       )}
+      {deciding && selected.state !== "not_applicable" && <RequirementApplicability {...deciding} />}
     </ContentStack>
   ) : undefined;
 
@@ -936,6 +949,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         )}
         focusKey={selectedId}
+        footer={deciding && canMark ? <MarkRequirementNotApplicable key={selectedId} {...deciding} /> : undefined}
         onClose={() => open(null)}
       >
         {requirementBody}

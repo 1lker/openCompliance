@@ -28,7 +28,7 @@ use super::{
 use crate::{
     connector_contract::{
         CheckResult, CoverageReason, CoverageState, FailingResource, Outcome, health::HealthState,
-        portable,
+        portable, untested::passes_once_stopped,
     },
     hr_roster::Recorded,
     test_settings::{Settings, Value as SettingValue},
@@ -121,6 +121,43 @@ async fn pro_passing_workspace_passes_all_ten_rules_replays_offline_and_leaks_no
     }
 
     let mut inputs = collected.receipt.inputs;
+
+    // Disabling a site is no proof that what failed on it was fixed.
+    let mut in_use = inputs.clone();
+    let mut old = in_use.sites[0].clone();
+    old.id = "site-old".to_owned();
+    old.force_ssl = Some(false);
+    in_use.sites.push(old);
+    in_use
+        .site_certificates
+        .insert("site-old".to_owned(), rules::CertificateRead::Missing);
+    in_use.site_databases.insert(
+        "site-old".to_owned(),
+        rules::DatabaseRead::Provisioned { snapshots: vec![] },
+    );
+    let mut env = in_use.site_env[SITE_APP_ID].clone();
+    env.vars.push(rules::EnvVar {
+        key: "STRIPE_API_TOKEN".to_owned(),
+        is_secret: false,
+        scopes: Vec::new(),
+        contexts: vec![rules::EnvContext {
+            context: "all".to_owned(),
+            context_parameter: None,
+            value_id: None,
+        }],
+        updated_at: None,
+        updated_by_email: None,
+    });
+    env.scan_overrides.scan_disabled_contexts = vec!["production".to_owned()];
+    in_use.site_env.insert("site-old".to_owned(), env);
+    let mut disabled = in_use.clone();
+    disabled.sites.last_mut().unwrap().state = Some("disabled".to_owned());
+    let stopped = passes_once_stopped(
+        &rules::results(WORKSPACE, &in_use, collected.started_at),
+        &rules::results(WORKSPACE, &disabled, collected.started_at),
+    );
+    assert_eq!(stopped.len(), 6, "{stopped:?}");
+
     let owner = inputs
         .members
         .iter_mut()

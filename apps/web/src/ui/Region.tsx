@@ -4,6 +4,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { VStack } from "@astryxdesign/core/VStack";
 import { createContext, useContext, useId, type ReactNode } from "react";
 import { useIsNarrow } from "./breakpoints";
+import { EmptyStateHeadingLevel } from "./headingLevel";
 import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
@@ -190,7 +191,7 @@ export function Region({
       {(bodyDescription || hasBody) && (
         <VStack gap={4}>
           {bodyDescription && <div className="oc-region-body-description">{bodyDescription}</div>}
-          {children}
+          <EmptyStateHeadingLevel.Provider value={3}>{children}</EmptyStateHeadingLevel.Provider>
         </VStack>
       )}
     </VStack>

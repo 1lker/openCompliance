@@ -1,8 +1,8 @@
 import { i18n } from "../i18n";
 import { translate } from "../i18n/accessReviews";
 import { formatCount, formatDate } from "../ui/format";
-import { personFact } from "../ui/Person";
-import { listText, systemName } from "./accountText";
+import { personFact, personName } from "../ui/Person";
+import { listText, orText, systemName } from "./accountText";
 import type { AccessReviewDetail } from "./transport";
 
 /** The most people a sentence names; more are counted. */
@@ -19,6 +19,16 @@ export function formerManagersText({ formerManagers }: AccessReviewDetail): stri
   return translate("formerManagers", {
     people: listText(formerManagers.map(({ person, endedAt }) =>
       translate("formerManager", { person: personFact(person), date: formatDate(endedAt) }))),
+  });
+}
+
+/** Whose sign-off the review waits for, once its accounts are finished. */
+export function nextSignersText({ nextSigners }: AccessReviewDetail): string | null {
+  if (nextSigners.length === 0) return null;
+  const more = nextSigners.length - NAMED_PEOPLE;
+  const people = nextSigners.slice(0, NAMED_PEOPLE).map((person) => personName(person));
+  return translate("nextSigners", {
+    people: orText(more > 0 ? [...people, counted("moreSigners", more)] : people),
   });
 }
 

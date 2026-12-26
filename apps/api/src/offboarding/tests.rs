@@ -750,9 +750,9 @@ async fn a_recorded_vendor_joins_only_the_list_it_is_put_on(
         let items = record["items"].as_array().unwrap().clone();
         items.into_iter().find(|item| item["vendorId"] == *ids[0])
     };
-    // Added twice, it stands there once.
-    for _ in 0..2 {
-        let (status, body) = add(&ids[0]).await;
+    // Added twice, it stands there once, and one its connector follows by now is not added at all.
+    for vendor in [&ids[0], &ids[0], &ids[3]] {
+        let (status, body) = add(vendor).await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
         assert_eq!(body["record"]["counts"]["systems"], 2, "{body}");
     }
@@ -790,6 +790,20 @@ async fn a_recorded_vendor_joins_only_the_list_it_is_put_on(
     let (status, body) = post(&take_off).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(vendor_item(&body["record"]).is_none());
+    // It leaves a trace of who put it there and who took it off.
+    let changes: Vec<_> = body["record"]["vendorChanges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|change| json!([change["name"], change["added"], change["by"]["id"]]))
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            json!(["Figma", false, "priya"]),
+            json!(["Figma", true, "priya"])
+        ]
+    );
     assert_eq!(offered().await, ["Figma", "Trial tool"]);
 }
 

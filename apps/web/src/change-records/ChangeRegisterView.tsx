@@ -41,6 +41,7 @@ import { canApproveChanges, canCreateChange, canManageChanges, type ChangeAction
 import {
   ApproveChangeDialog,
   CloseChangeDialog,
+  NotCarriedOutDialog,
   EmergencyWindowSettingDialog,
   RejectChangeDialog,
   ReturnToDraftDialog,
@@ -504,6 +505,14 @@ export default function ChangeRegisterView({
         access={access}
         record={activeAction?.kind === "reject" ? activeAction.record : null}
         onStale={invalidateListAndRecord}
+        onClose={() => setActiveAction(null)}
+        onSaved={handleRecordSaved}
+        onAccessChange={onAccessChange}
+      />
+      <NotCarriedOutDialog
+        isOpen={activeAction?.kind === "not_carried_out"}
+        access={access}
+        record={activeAction?.kind === "not_carried_out" ? activeAction.record : null}
         onClose={() => setActiveAction(null)}
         onSaved={handleRecordSaved}
         onAccessChange={onAccessChange}
