@@ -79,7 +79,7 @@ oc --json create tasks - --idempotency-key accounts-1 <<'JSON'
 JSON
 ```
 
-The receipt contains `id` and `version`. Retry the same payload with the same key within 30 days. See [record writes](api.md#create-and-update-records) for key format and permissions. The token API creates no evidence request and no standalone document. You can upload to an existing control or request.
+The receipt contains `id` and `version`. Retry the same payload with the same key within 30 days. See [record writes](api.md#create-and-update-records) for key format and permissions. When a field does not fit, the error on stderr names it: `"error":"invalid_request","field":"nextReviewOn","problem":"invalid"`. The token API creates no evidence request and no standalone document. You can upload to an existing control or request.
 
 ## Submit evidence
 

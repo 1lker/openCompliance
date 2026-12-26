@@ -4,10 +4,12 @@ use super::{
     rules::{Inputs, SourceError},
 };
 use open_compliance_connectors::secret_file;
-use open_compliance_core::connector_response_limit::read_response_body;
+use open_compliance_core::{
+    connector_response_limit::read_response_body, net_guard::is_forbidden_server_ip,
+};
 use reqwest::{Certificate, Client, StatusCode, header, redirect::Policy};
 use serde_json::Value;
-use std::{collections::BTreeSet, fmt, net::IpAddr, path::Path, time::Duration};
+use std::{collections::BTreeSet, fmt, path::Path, time::Duration};
 use tokio::time::Instant;
 use url::Url;
 /// Kubernetes auth token held in memory only for one run; never prints and is wiped on drop.
@@ -56,30 +58,6 @@ pub async fn ca(path: &Path) -> Option<Vec<Certificate>> {
         .filter(|v| !v.is_empty())
 }
 
-// As for self-managed GitLab, private cluster networks are permitted. Reject
-// local, metadata and IPv4 translation destinations before pinning every answer.
-fn forbidden(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v) => {
-            v.octets()[0] == 0
-                || v.is_loopback()
-                || v.is_link_local()
-                || v.is_multicast()
-                || v.is_broadcast()
-        }
-        IpAddr::V6(v) => {
-            let s = v.segments();
-            v.is_unspecified()
-                || v.is_loopback()
-                || v.is_multicast()
-                || v.is_unicast_link_local()
-                || v.to_ipv4().is_some()
-                || s[..2] == [0x64, 0xff9b]
-                || s[..6] == [0, 0, 0, 0, 0xffff, 0]
-        }
-    }
-}
-
 pub(super) async fn connect(config: &Config) -> Result<Client, SourceError> {
     let roots = ca(&config.ca_file)
         .await
@@ -89,7 +67,8 @@ pub(super) async fn connect(config: &Config) -> Result<Client, SourceError> {
         .await
         .map_err(|_| SourceError::Unavailable)?
         .collect();
-    if addresses.is_empty() || addresses.iter().any(|a| forbidden(a.ip())) {
+    // As for self-managed GitLab, private cluster networks are permitted.
+    if addresses.is_empty() || addresses.iter().any(|a| is_forbidden_server_ip(a.ip())) {
         return Err(SourceError::Unavailable);
     }
     let mut builder = Client::builder()

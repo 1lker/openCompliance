@@ -50,7 +50,7 @@ export function FrameworkOutcome({ figure, notMetHref, isNotMetOpen = false, isP
       <SegmentedBar isLead tone="solid" total={figure.applicable} segments={readinessSegments(figure).filter((segment) => segment.count > 0)} />
       <OutcomeAttention items={figure.notMet > 0 ? [{
         key: "notMet",
-        label: t("frameworkNotMetLink", { count: figure.notMet, total: formatInlineCount(figure.notMet) }),
+        label: t("frameworkNotMetLink", { count: figure.notMet }),
         target: { href: notMetHref, isCurrent: isNotMetOpen },
       }] : []} />
       <OutcomeDetails>

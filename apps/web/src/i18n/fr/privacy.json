@@ -611,6 +611,9 @@
       "completed": "DPIA terminée"
     },
     "noDpiaYet": "Aucune DPIA consignée pour le moment",
+    "dpiaDraft": "Brouillon de la DPIA",
+    "continueDraft": "Continuer le brouillon",
+    "continueDpiaDraft": "Continuer le brouillon de la DPIA",
     "loadingEvents": "Chargement de l’activité",
     "eventsFailed": "Certains événements d’activité n’ont pas pu être chargés.",
     "loadingOlderEvents": "Chargement d’une activité plus ancienne",
@@ -721,7 +724,8 @@
       "independent_approver_required": "Choisissez un autre opérateur actif ; vous ne pouvez pas approuver votre propre soumission.",
       "engagement_closed": "Cette mission d’audit est terminée et ne peut plus être modifiée.",
       "role_not_allowed": "Votre rôle ne permet pas cette action.",
-      "not_found": "L’enregistrement ou l’élément lié n’a pas pu être trouvé dans cet espace de travail."
+      "not_found": "L’enregistrement ou l’élément lié n’a pas pu être trouvé dans cet espace de travail.",
+      "dpia_already_exists": "Cette activité a un brouillon de DPIA. Fermez ce formulaire et continuez le brouillon."
     },
     "days": "jours",
     "download": "télécharger",
@@ -1740,10 +1744,6 @@
     "progress": "{{done}} sur {{total}}",
     "answeredProgress": "{{done}} réponses sur {{total}}",
     "ratedProgress": "{{done}} évaluations sur {{total}}",
-    "safeguards_one": "{{total}} garantie",
-    "safeguards_other": "{{total}} garanties",
-    "threats_one": "{{total}} menace",
-    "threats_other": "{{total}} menaces",
     "safeguardMatches_one": "{{done}} sur {{total}} garantie",
     "safeguardMatches_other": "{{done}} sur {{total}} garanties",
     "threatMatches_one": "{{done}} sur {{total}} menace",
@@ -2217,8 +2217,6 @@
     },
     "unanswered_many": "{{value}} garanties sans réponse",
     "unrated_many": "{{value}} menaces non évaluées",
-    "safeguards_many": "{{total}} garanties",
-    "threats_many": "{{total}} menaces",
     "safeguardMatches_many": "{{done}} sur {{total}} garanties",
     "threatMatches_many": "{{done}} sur {{total}} menaces",
     "opening": {

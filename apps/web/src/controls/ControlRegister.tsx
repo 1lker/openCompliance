@@ -1223,7 +1223,7 @@ export default function ControlRegister({
                     {rows.length < section.rows.length && (
                       <Actions isFlush>
                         <ActionLink
-                          label={t("showAll1", { value: formatCount(section.rows.length) })}
+                          label={t("showMoreRows", { ns: "shell-home", value: formatCount(section.rows.length - rows.length) })}
                           onClick={() => {
                             focusAfterShowAll.current = section.key;
                             setShownInFull((current) => new Set(current).add(section.key));

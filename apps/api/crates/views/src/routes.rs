@@ -495,6 +495,18 @@ pub fn routes(registry: Registry) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/notifications/slack-messages",
+            route_guard::get(Members(ADMINISTER), notifications::slack_direct::read)
+                .put(DirectMembers(ADMINISTER), notifications::slack_direct::save)
+                .delete(DirectMembers(ADMINISTER), notifications::slack_direct::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/notifications/slack-messages/test",
+            route_guard::post_collecting(DirectMembers(ADMINISTER), notifications::slack_direct::test)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/email-settings",
             route_guard::get(Members(ADMINISTER), notifications::email_settings::read)
                 .put(DirectMembers(MANAGE_SIGN_IN), notifications::email_settings::save)

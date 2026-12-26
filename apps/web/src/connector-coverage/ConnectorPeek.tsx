@@ -14,7 +14,7 @@ import { serverHealthHref } from "../settings/links";
 import { testHref } from "../test-catalog/display";
 import { titleWithoutProvider } from "../connectors/catalogueRow";
 import { DateText } from "../ui/DateText";
-import { CommaList, DividerRows, Facts, InlineFacts, InlineRow, ItemLines, TightStack } from "../ui/layout";
+import { CommaList, DividerRows, Facts, InlineRow, ItemLines, TightStack } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -120,30 +120,23 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownA
   controlsShownAbove: boolean;
 }) {
   const omitControls = controlsShownAbove && namedByNoControl(test);
-  const controls = omitControls ? [] : [<TestControls test={test} />];
-  const showUnreadScopes = !test.covers
-    && !CONNECTOR_STATES[connector.state].notCounted
-    && test.unreadScopes.length > 0;
+  const unreadScopes = !test.covers && !CONNECTOR_STATES[connector.state].notCounted ? test.unreadScopes : [];
+  const hasRequirementsLine = test.requirements.length > 0 || !requirementsShownAbove;
+  const coverage = !reasonShownAbove && (
+    <Text type="supporting" color="secondary">
+      <TestCoverage connector={connector} test={test} />
+    </Text>
+  );
   return (
     <ItemLines
       lead={<Link href={testHref(test.ruleId)}>{titleWithoutProvider(testTitle(test.title), providerDisplay[connector.provider].label)}</Link>}
-      supporting={showUnreadScopes ? (
+      supporting={unreadScopes.length > 0 ? (
         <TightStack>
-          {!reasonShownAbove && (
-            <Text type="supporting" color="secondary">
-              <TestCoverage connector={connector} test={test} />
-            </Text>
-          )}
-          <UnreadScopes scopes={test.unreadScopes} ruleId={test.ruleId} />
+          {coverage}
+          <UnreadScopes scopes={unreadScopes} ruleId={test.ruleId} />
         </TightStack>
-      ) : (
-        <InlineFacts
-          items={reasonShownAbove
-            ? controls
-            : [<TestCoverage connector={connector} test={test} />, ...controls]}
-        />
-      )}
-      body={showUnreadScopes ? (
+      ) : coverage}
+      body={(!omitControls || hasRequirementsLine) && (
         <TightStack>
           {!omitControls && (
             <Text type="supporting" color="secondary">
@@ -152,8 +145,6 @@ function Test({ connector, test, hasFrameworks, reasonShownAbove, controlsShownA
           )}
           <TestRequirements test={test} hasFrameworks={hasFrameworks} isSaidAbove={requirementsShownAbove} />
         </TightStack>
-      ) : (
-        <TestRequirements test={test} hasFrameworks={hasFrameworks} isSaidAbove={requirementsShownAbove} />
       )}
     />
   );
@@ -220,7 +211,7 @@ export default function ConnectorPeek({ access, connector, hasFrameworks, onClos
             <Link href={setupGuide(connector.provider).site} isExternalLink>{t("connectors.setupGuide")}</Link>
             <Link href={setupGuide(connector.provider).source} isExternalLink>{shell("states.guideOnGitHub")}</Link>
             {!lacksViewCapability(access, "setup-check") && (
-              <Link href={serverHealthHref}>{t("connectors.openWorkspaceSettings")}</Link>
+              <Link href={serverHealthHref}>{t("connectors.openServerHealth")}</Link>
             )}
           </InlineRow>
         </MetadataListItem>

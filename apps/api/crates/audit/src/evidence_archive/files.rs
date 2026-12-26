@@ -11,7 +11,7 @@ use super::{
     Subject,
     collect::{
         Collected, Control, DeletedResults, Evidence, Kind, Lapse, Place, TestResult, check_path,
-        policy_file,
+        exceptions_when, policy_file,
     },
     too_large, unavailable,
 };
@@ -174,7 +174,8 @@ tests.csv      {} automated test results: {tests}.
                Resources left out were not tested because a member decided so
 documents/     {} stored files, each version once
 checks/        {} check results attached to a control, with the facts they were read from
-policies/      {} policy revisions in force, each with the pictures its text shows
+policies/      {} policy revisions in force, each with the pictures its text shows and the
+               approved exceptions to it that were in force
 statements/    {} approved Statement of Applicability
 ",
         one_line(facts.subject.title()),
@@ -442,11 +443,19 @@ fn evidence(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
         }
         for policy in found.policies_of(control.id) {
             let file = policy_file(policy);
-            let note = found
+            let exceptions = (policy.exception_count > 0).then(|| {
+                format!(
+                    "Exceptions to it in force {}: {}. The file names them",
+                    exceptions_when(facts.window),
+                    policy.exception_count
+                )
+            });
+            let pictures = found
                 .pictures_left_out
                 .get(&file)
-                .map(|pictures| pictures_note(pictures))
-                .unwrap_or_default();
+                .map(|pictures| pictures_note(pictures));
+            let note: Vec<String> = exceptions.into_iter().chain(pictures).collect();
+            let note = note.join(". ");
             write(&Row {
                 kind: "Policy",
                 title: &policy.title,

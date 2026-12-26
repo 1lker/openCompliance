@@ -831,6 +831,16 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
                      now() + interval '1 day', now() + interval '3 days', NULL),
                     ('{workspace}', 'slack', 'early', 'hire.new', 'secret.hire@example.test', 'usual',
                      now() + interval '1 day', now() + interval '1 day', now() + interval '2 days');
+         INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
+                 blocked, first_read_at, last_read_at, unlisted_since, closed_at)
+             SELECT workspace_id, provider, repeat('0', 64), account_key, account, email, '{{admin}}', 'high', false,
+                    first_listed_at, last_listed_at, closed_at - interval '1 hour', closed_at
+             FROM system_accounts WHERE workspace_id = '{workspace}';
+         -- The closed account under an older address, and before that somebody else's.
+         INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
+                 blocked, first_read_at, last_read_at)
+             VALUES ('{workspace}', 'slack', repeat('0', 64), 'closed', 'old', 'secret.maiden@example.test', '{{admin}}', 'high', false, now() - interval '3 days', now() - interval '3 days'),
+                    ('{workspace}', 'slack', repeat('0', 64), 'closed', 'namesake', 'namesake@example.test', '{{admin}}', 'high', false, now() - interval '5 days', now() - interval '5 days');
          INSERT INTO okta_admin_accounts (workspace_id, user_id, login)
              VALUES ('{workspace}', 'o1', 'secret.admin@example.test');
          INSERT INTO entra_admin_accounts (workspace_id, object_id, display_name)
@@ -882,8 +892,8 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     // Notices about their departure and first weeks, beside one about somebody else with the same name.
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         r#"WITH namesake AS (
-             INSERT INTO policy_directory_people (workspace_id, external_ref, display_name, active)
-             VALUES ('{workspace}', 'bamboohr:hire-2', 'Secret Hire', true) RETURNING id),
+             INSERT INTO policy_directory_people (workspace_id, external_ref, display_name, email, active)
+             VALUES ('{workspace}', 'bamboohr:hire-2', 'Secret Hire', 'namesake@example.test', true) RETURNING id),
          hires AS (
              INSERT INTO new_hires (workspace_id, person_id, start_on)
              SELECT '{workspace}', id, current_date FROM namesake
@@ -946,6 +956,17 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     let left: i64 = sqlx::query_scalar(
         "SELECT (SELECT count(*) FROM people_source_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
               + (SELECT count(*) FROM system_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
+              -- That somebody had high access stays, without who it was.
+              + (SELECT 2 - count(*) FROM system_account_history
+                 WHERE workspace_id = $1 AND account IS NULL AND email IS NULL AND roles = '{}' AND reach = 'high')
+              + (SELECT count(*) FROM system_account_history
+                 WHERE workspace_id = $1 AND account_key = 'closed' AND account <> 'namesake')
+              -- What may be the later holder's keeps its history too.
+              + (SELECT 2 - count(*) FROM system_account_history
+                 WHERE workspace_id = $1 AND account_key IN ('open', 'early') AND account IS NOT NULL
+                   AND erased_person_id IS NULL)
+              + (SELECT 1 - count(*) FROM system_account_history
+                 WHERE workspace_id = $1 AND account = 'namesake' AND erased_person_id IS NULL)
               + (SELECT count(*) FROM okta_admin_accounts WHERE workspace_id = $1)
               + (SELECT count(*) FROM entra_admin_accounts WHERE workspace_id = $1)
               + (SELECT count(*) FROM policy_distribution_requests
@@ -1138,7 +1159,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
                 ("erased-person".to_owned(), true),
                 (format!("Person {person}"), true),
                 ("New Holder".to_owned(), false),
-                ("Secret Hire".to_owned(), true),
+                ("Secret Hire".to_owned(), false),
                 (skipped.to_owned(), skipped == "skipped"),
             ],
             "{step}"
