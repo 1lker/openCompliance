@@ -459,6 +459,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("document_downloaded", "Document downloaded"),
     ("document_viewed", "Document viewed"),
     ("document_access_denied", "Document access refused"),
+    ("malware_refused", "File refused: malware found"),
     ("custom_rule_created", "Custom rule defined"),
     ("custom_rule_revised", "Custom rule edited"),
     ("custom_rule_retired", "Custom rule retired"),

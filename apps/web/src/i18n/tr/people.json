@@ -1040,6 +1040,7 @@
     "wrongType": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Bu dosya türü kabul edilmiyor.",
     "tooLarge": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Yükleme sınırı aşıldı.",
     "noStorage": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Bu sunucuda dosya depolama alanı yok.",
+    "scanRefused": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. {{reason}}",
     "attachFailed": "Yorumunuz eklendi ancak şu ekler yüklenemedi: {{files}}. Tekrar denemek için yorumu silip yeniden ekleyin.",
     "evidenceRequest": "kanıt talebi",
     "aMember": "bir üye",

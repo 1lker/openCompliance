@@ -454,8 +454,9 @@ fn target_from(
         (status = 409, description = "The idempotency key was sent before with a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
         (status = 500, description = "The file could not be stored", body = ApiError),
-        (status = 503, description = "Private document storage is not configured", body = ApiError)
+        (status = 503, description = "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn upload_to_control(
@@ -501,9 +502,9 @@ pub async fn upload_to_control(
         (status = 409, description = "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when passing evidence for its period came first)", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
-        (status = 422, description = "The evidence date or the declared period ends after the upload (evidence_date_after_upload)", body = ApiError),
+        (status = 422, description = "The evidence date or the declared period ends after the upload (evidence_date_after_upload), or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
         (status = 500, description = "The file could not be stored", body = ApiError),
-        (status = 503, description = "Private document storage is not configured", body = ApiError)
+        (status = 503, description = "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn upload_to_evidence_request(
@@ -576,7 +577,7 @@ async fn upload(
     // The body streams with no pooled connection held: the token, its scope and its creator's
     // upload right are checked before it is read and again, in the transaction that stores it,
     // after it arrived.
-    let (tx, _, _) = admitted(state, headers, kind, target, false).await?;
+    let (tx, token, _) = admitted(state, headers, kind, target, false).await?;
     tx.commit().await.map_err(database_unavailable)?;
     let Some(target) = target else {
         return Err(database_unavailable(sqlx::Error::RowNotFound));
@@ -587,6 +588,8 @@ async fn upload(
     evidence_documents::storage(state)?;
     let limits = evidence_documents::configured(limits);
     let received = evidence_documents::receive(
+        state,
+        &token.creator,
         &limits,
         headers,
         &input.file_name,

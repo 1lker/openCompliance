@@ -17,6 +17,9 @@ export const FILE_PROBLEMS = {
   pdf_encrypted: "questionnaires.filePdfLocked",
   pdf_unreadable: "questionnaires.filePdfUnreadable",
   pdf_too_large: "questionnaires.fileTooLarge",
+  file_malware_found: "common:fileScan.found",
+  file_not_scannable: "common:fileScan.notScannable",
+  malware_scanner_unavailable: "common:fileScan.unavailable",
 };
 
 export function fileProblem(code: string) {

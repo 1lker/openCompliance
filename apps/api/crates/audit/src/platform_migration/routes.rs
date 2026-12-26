@@ -502,8 +502,9 @@ pub async fn preview(
         (status = 404, description = "Workspace or migrations unavailable in this scope, or staged uploadId not found", body = ApiError),
         (status = 409, description = "Request ID reused with different inputs, or archive digest differs from preview", body = ApiError),
         (status = 413, description = "Archive exceeds the upload or bounded decompression size limit", body = ApiError),
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
         (status = 500, description = "Migration could not be recorded", body = ApiError),
-        (status = 503, description = "Private document storage is required for evidence files in this archive", body = ApiError)
+        (status = 503, description = "Private document storage is required for evidence files in this archive, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn run(
@@ -570,6 +571,8 @@ pub async fn run(
     {
         return Err(conflict(ErrorCode::ArchiveDigestMismatch));
     }
+
+    source.check_files(&state, &initial_member).await?;
 
     let doc_limits = evidence_documents::configured(limits);
     // Re-acquire guard + sign-in policy lock for the full atomic write transaction.

@@ -757,6 +757,7 @@
       "tls_certificate": "Certificado HTTPS",
       "evidence_directory": "Armazenamento de documentos",
       "nightly_backup": "Backup noturno",
+      "malware_scanner": "Verificação de malware",
       "clock_skew": "Relógio do banco de dados",
       "database_role": "Permissões no banco de dados"
     },
@@ -2763,6 +2764,9 @@
     "backup_failed": "O último backup falhou e será repetido. Consulte docker compose logs backup.",
     "backup_pending": "O primeiro backup ainda não foi concluído.",
     "backup_unreadable": "Não é possível ler o estado do backup. Execute docker compose up -d e depois docker compose restart backup.",
+    "scanner_answering": "O verificador de malware responde.",
+    "scanner_unreachable": "O verificador de malware não está respondendo, por isso todo envio é recusado. Verifique se ele está em execução e se OPEN_COMPLIANCE_MALWARE_SCANNER contém o endereço dele.",
+    "scanner_setting_invalid": "OPEN_COMPLIANCE_MALWARE_SCANNER deve ser um host e uma porta, como clamav:3310, ou o caminho completo de um socket.",
     "directory_writable": "Não há mínimo definido. O espaço livre é apenas informativo.",
     "database_unavailable": "Não foi possível ler o banco de dados. Corrija primeiro a conexão com o banco de dados.",
     "clock_skew_invalid_setting": "Defina OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS como um número inteiro de segundos.",

@@ -757,6 +757,7 @@
       "tls_certificate": "Certificat HTTPS",
       "evidence_directory": "Stockage des documents",
       "nightly_backup": "Sauvegarde nocturne",
+      "malware_scanner": "Analyse antimalware",
       "clock_skew": "Horloge de la base de données",
       "database_role": "Droits sur la base de données"
     },
@@ -2763,6 +2764,9 @@
     "backup_failed": "La dernière sauvegarde a échoué et sera retentée. Consultez docker compose logs backup.",
     "backup_pending": "La première sauvegarde n’est pas encore terminée.",
     "backup_unreadable": "L’état de la sauvegarde est illisible. Exécutez docker compose up -d, puis docker compose restart backup.",
+    "scanner_answering": "L’analyseur antimalware répond.",
+    "scanner_unreachable": "L’analyseur antimalware ne répond pas, chaque fichier importé est donc refusé. Vérifiez qu’il fonctionne et que OPEN_COMPLIANCE_MALWARE_SCANNER contient son adresse.",
+    "scanner_setting_invalid": "OPEN_COMPLIANCE_MALWARE_SCANNER doit être un hôte et un port, comme clamav:3310, ou le chemin complet d’un socket.",
     "directory_writable": "Aucun minimum défini. L’espace libre est affiché à titre indicatif.",
     "database_unavailable": "Impossible de lire la base de données. Rétablissez d’abord la connexion à la base.",
     "clock_skew_invalid_setting": "Définissez OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS sur un nombre entier de secondes.",

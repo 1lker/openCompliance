@@ -1069,6 +1069,7 @@
     "wrongType": "Votre commentaire a été ajouté, mais impossible de joindre {{files}} : format non accepté.",
     "tooLarge": "Votre commentaire a été ajouté, mais impossible de joindre {{files}} : taille maximale dépassée.",
     "noStorage": "Votre commentaire a été ajouté, mais impossible de joindre {{files}} : aucun stockage de fichiers sur ce serveur.",
+    "scanRefused": "Votre commentaire a été ajouté, mais impossible de joindre {{files}}. {{reason}}",
     "attachFailed": "Votre commentaire a été ajouté, mais impossible de joindre {{files}}. Supprimez le commentaire puis ajoutez-le à nouveau pour réessayer.",
     "evidenceRequest": "demande de preuve",
     "aMember": "un membre",

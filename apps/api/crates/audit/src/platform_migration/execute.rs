@@ -18,11 +18,14 @@ use crate::{
     errors::{self, conflict, not_found},
     evidence_documents::{self, Classification, settings::DocumentLimits},
     framework_packs::{Origin, packs},
+    malware_scan,
     people::{PersonRef, person_sql},
 };
 
 use super::{
-    archive::{ParsedArchive, sanitize_json_value, sanitize_single_line, truncate_chars},
+    archive::{
+        AttachmentPayload, ParsedArchive, sanitize_json_value, sanitize_single_line, truncate_chars,
+    },
     constants::{
         DEFAULT_REPORT_PAGE_SIZE, EXTERNAL_CODE_MAX, MIGRATION_REQUEST_PREFIX, SOURCE_ID_MAX,
         TEXT_MAX,
@@ -330,6 +333,33 @@ impl ParsedMigrationSource {
             Self::CisoAssistant(archive) => &archive.archive_digest,
             Self::Drata(snapshot) => &snapshot.archive_digest,
         }
+    }
+
+    /// Has the operator's malware scanner look at every evidence file of the source. One it does not
+    /// find clean refuses the whole import; the entry in Activity names the file.
+    pub(crate) async fn check_files(
+        &self,
+        state: &AppState,
+        member: &Member,
+    ) -> Result<(), AppError> {
+        let files: Vec<(&str, &AttachmentPayload)> = match self {
+            Self::CisoAssistant(archive) => archive
+                .attachments_by_path
+                .values()
+                .map(|file| (file.file_name.as_str(), &file.payload))
+                .collect(),
+            Self::Drata(snapshot) => snapshot
+                .bundled_files
+                .values()
+                .map(|file| (file.file_name.as_str(), &file.payload))
+                .collect(),
+        };
+        for (name, payload) in files {
+            if let AttachmentPayload::Bytes(bytes) = payload {
+                malware_scan::check(&state.pool, member, name, bytes).await?;
+            }
+        }
+        Ok(())
     }
 
     fn source_workspace_id(&self) -> &str {

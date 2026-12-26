@@ -747,6 +747,7 @@
       "tls_certificate": "HTTPS sertifikası",
       "evidence_directory": "Belge depolama",
       "nightly_backup": "Gece yedeği",
+      "malware_scanner": "Zararlı yazılım taraması",
       "clock_skew": "Veritabanı saati",
       "database_role": "Veritabanı yetkileri"
     },
@@ -2705,6 +2706,9 @@
     "backup_failed": "Son yedek başarısız oldu, yeniden denenecek. docker compose logs backup çıktısına bakın.",
     "backup_pending": "İlk yedek henüz tamamlanmadı.",
     "backup_unreadable": "Yedeğin durumu okunamıyor. Önce docker compose up -d, sonra docker compose restart backup komutunu çalıştırın.",
+    "scanner_answering": "Zararlı yazılım tarayıcısı yanıt veriyor.",
+    "scanner_unreachable": "Zararlı yazılım tarayıcısı yanıt vermiyor, bu yüzden her yükleme reddediliyor. Çalıştığını ve OPEN_COMPLIANCE_MALWARE_SCANNER ayarında adresinin yazdığını kontrol edin.",
+    "scanner_setting_invalid": "OPEN_COMPLIANCE_MALWARE_SCANNER, clamav:3310 gibi bir sunucu ve port ya da bir soketin tam yolu olmalıdır.",
     "directory_writable": "Alt sınır belirlenmediği için boş alan bilgi amaçlı gösteriliyor.",
     "database_unavailable": "Veritabanı okunamadı. Önce veritabanı bağlantısını düzeltin.",
     "clock_skew_invalid_setting": "OPEN_COMPLIANCE_PREFLIGHT_CLOCK_SKEW_SECONDS için saniye sayısını tam sayı olarak girin.",

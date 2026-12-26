@@ -1070,6 +1070,7 @@
     "wrongType": "Se añadió su comentario, pero no se pudo adjuntar {{files}} porque el tipo de archivo no se admite.",
     "tooLarge": "Se añadió su comentario, pero no se pudo adjuntar {{files}} porque supera el límite de carga.",
     "noStorage": "Se añadió su comentario, pero no se pudo adjuntar {{files}} porque este servidor no almacena archivos.",
+    "scanRefused": "Se añadió su comentario, pero no se pudo adjuntar {{files}}. {{reason}}",
     "attachFailed": "Se añadió su comentario, pero no se pudo adjuntar {{files}}. Elimine el comentario y vuelva a añadirlo para reintentarlo.",
     "evidenceRequest": "solicitud de evidencia",
     "aMember": "un miembro",

@@ -38,6 +38,7 @@ import {
 } from "./recordLinks";
 import {
   ACCESS_DEADLINE,
+  REFUSED_FILE,
   auditPolicyEventLabels,
   auditStatementRead,
   checkExceptionEventLabels,
@@ -80,6 +81,7 @@ const labels = new Map<string, () => string>([
   ...vendorReadEventLabels,
   ...recordCommentEventLabels,
   ["access_issued", () => translate("events.access_issued")],
+  ["malware_refused", () => translate("events.malware_refused")],
   ["finding_template_created", () => translate("events.finding_template_created")],
   ["finding_template_updated", () => translate("events.finding_template_updated")],
   ["finding_template_deleted", () => translate("events.finding_template_deleted")],
@@ -899,6 +901,7 @@ const personDetailLabels: Record<components["schemas"]["PersonDetail"], string> 
 export function personChangeLines(event: ActivityEvent): string[] {
   const record = event.programRecord;
   if (record) {
+    if (record.id === REFUSED_FILE) return [];
     if (record.previousName === null && record.currentName === null) return [];
     return [translate("settingChange", {
       before: record.previousName ?? translate("personNoValue"), after: record.currentName ?? translate("personNoValue"),
@@ -1154,7 +1157,12 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   }
   if (event.programRecord && event.programRecord.id !== ACCESS_DEADLINE) {
     const { id, displayName: name } = event.programRecord;
-    if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
+    if (id === REFUSED_FILE) {
+      if (name !== null) named.push({ label: translate("refusedFile"), value: name });
+      if (event.programRecord.currentName !== null) {
+        named.push({ label: translate("scanFinding"), value: event.programRecord.currentName, machine: true });
+      }
+    } else if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
       named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });
     } else if (event.kind.startsWith("asset_")) {
       named.push({
