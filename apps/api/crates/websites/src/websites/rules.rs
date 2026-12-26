@@ -114,7 +114,7 @@ fn unread_text(host: &str, unread: Unread, port: u16) -> String {
             | NetGuardError::NoResolvedAddresses,
         ) => {
             format!(
-                "No public address was found for {host}, so it was not contacted. Only websites on the public internet can be tested."
+                "{host} could not be looked up or leads to an address that is not public, so it was not contacted. Only websites on the public internet can be tested."
             )
         }
         Unread::Guard(_) => format!("{host} is not a public host name, so it was not contacted."),
