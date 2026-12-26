@@ -153367,6 +153367,7 @@
         "required": [
           "judgedOn",
           "resultsDeleted",
+          "wasActive",
           "figure"
         ],
         "properties": {
@@ -153381,6 +153382,10 @@
           "resultsDeleted": {
             "type": "boolean",
             "description": "Whether a test result that counted on that day has been deleted since: the figure can read\ntoo low without it, and too high where it was a failure."
+          },
+          "wasActive": {
+            "type": "boolean",
+            "description": "Whether the framework was active on that day: before it was added there is no figure."
           }
         }
       },
@@ -160918,6 +160923,7 @@
           "asOf",
           "judgedOn",
           "resultsDeleted",
+          "wasActive",
           "figure",
           "controls",
           "checks",
@@ -160961,6 +160967,10 @@
           "resultsDeleted": {
             "type": "boolean",
             "description": "Whether a test result that counted on that past day has been deleted since: the figure can\nread too low without it, and too high where it was a failure."
+          },
+          "wasActive": {
+            "type": "boolean",
+            "description": "Whether the framework was active on the day the figure is judged on: before it was added\nthere is no figure, as in Trends."
           }
         }
       },

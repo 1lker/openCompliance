@@ -28855,6 +28855,8 @@ export interface components {
              *     too low without it, and too high where it was a failure.
              */
             resultsDeleted: boolean;
+            /** @description Whether the framework was active on that day: before it was added there is no figure. */
+            wasActive: boolean;
         };
         EngagementIso27001SoaResponse: {
             access: components["schemas"]["Member"];
@@ -30988,6 +30990,11 @@ export interface components {
              *     read too low without it, and too high where it was a failure.
              */
             resultsDeleted: boolean;
+            /**
+             * @description Whether the framework was active on the day the figure is judged on: before it was added
+             *     there is no figure, as in Trends.
+             */
+            wasActive: boolean;
         };
         FrameworkReceipt: {
             enabled: boolean;
