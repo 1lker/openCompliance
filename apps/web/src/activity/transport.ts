@@ -754,10 +754,13 @@ function isPersonDetail(value: unknown): value is components["schemas"]["PersonD
 /** The record of an event about the days in which a leaver's access has to end: a setting, so it has no number. */
 export const ACCESS_DEADLINE = "removal_days";
 
+/** Stands where a program record has its number: the event names a file the malware scan refused, and what it found. */
+export const REFUSED_FILE = "refused_file";
+
 function decodeProgramRecord(value: unknown): components["schemas"]["ProgramRecord"] | null {
   if (value === undefined || value === null) return null;
   if (
-    !isRecord(value) || !(isPositiveId(value.id) || value.id === ACCESS_DEADLINE)
+    !isRecord(value) || !(isPositiveId(value.id) || value.id === ACCESS_DEADLINE || value.id === REFUSED_FILE)
     || !(value.displayName === null || isNonBlankString(value.displayName))
     || !(value.previousName === null || isNonBlankString(value.previousName))
     || !(value.currentName === null || isNonBlankString(value.currentName))

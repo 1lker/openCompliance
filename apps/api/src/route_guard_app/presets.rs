@@ -3773,6 +3773,7 @@ async fn an_approver_reaches_and_approves_queue_items_and_vendors_without_editin
             "risk_owner_acceptance",
             "incident_follow_up",
             "training",
+            "device_statement",
             "mention",
             "access_review",
             "change_approval",

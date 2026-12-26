@@ -510,6 +510,11 @@ mod microsoft {
             ))
         {
             json!({ "isMfaCapable": true, "isMfaRegistered": true, "methodsRegistered": ["fido2"] })
+        } else if path == graph("reports/authenticationMethods/userRegistrationDetails") {
+            json!({ "value": [
+                { "id": PRIYA, "isMfaCapable": true, "isMfaRegistered": true },
+                { "id": MEI, "isMfaCapable": false, "isMfaRegistered": false },
+            ] })
         } else if path == graph("policies/identitySecurityDefaultsEnforcementPolicy") {
             return (
                 429,
@@ -790,6 +795,7 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
     tx.commit().await.unwrap();
     let sink = microsoft::Sink::default();
     let mut leavers = Vec::new();
+    let mut users_mfa = Vec::new();
     let secret_credentials = || Credentials::ClientSecret {
         client_id: CLIENT.into(),
         file: secret_file.clone(),
@@ -847,7 +853,8 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
             "{view}"
         );
         assert_eq!(view["health"], "degraded");
-        leavers.push(leaver_record(&pool, &workspace).await);
+        leavers.push(newest_record(&pool, &workspace, entra_rules::LEAVERS_DISABLED.id).await);
+        users_mfa.push(newest_record(&pool, &workspace, entra_rules::USERS_MFA.id).await);
         if let Some(page) = last_pages.next() {
             *microsoft.last_users_page.lock().unwrap() = page;
         }
@@ -861,6 +868,19 @@ async fn no_client_secret_certificate_key_assertion_or_token_reaches_a_log_respo
     for (outcome, record) in &leavers[1..] {
         assert_eq!(outcome, "insufficient_evidence", "{record}");
     }
+    // Mei has no second factor. As a guest she is left out, and so are Kofi, who is disabled, and
+    // the other guests. A user list that was not read in full never passes.
+    let outcomes: Vec<&str> = users_mfa
+        .iter()
+        .map(|(outcome, _)| outcome.as_str())
+        .collect();
+    assert_eq!(outcomes, ["failed", "passed", "insufficient_evidence"]);
+    assert_eq!(
+        users_mfa[0].1["failingResources"],
+        serde_json::json!([
+            { "id": format!("user/{}", microsoft::MEI), "name": "mei@northwind.example" }
+        ])
+    );
     // Of the tenant's apps, only another company's that is in use is kept.
     let apps: Vec<String> =
         sqlx::query_scalar("SELECT name FROM vendor_app_sightings WHERE workspace_id = $1")
@@ -1076,8 +1096,8 @@ async fn kofi_and_mei_left(connection: &mut sqlx::PgConnection, workspace: &str)
     .unwrap();
 }
 
-/// The outcome and the record of the newest check on people who left.
-async fn leaver_record(pool: &PgPool, workspace: &str) -> (String, serde_json::Value) {
+/// The outcome and the record of the newest check of `rule`.
+async fn newest_record(pool: &PgPool, workspace: &str, rule: &str) -> (String, serde_json::Value) {
     sqlx::query_as(
         "SELECT item.status::text, record.record
          FROM connector_check_records record
@@ -1086,7 +1106,7 @@ async fn leaver_record(pool: &PgPool, workspace: &str) -> (String, serde_json::V
          ORDER BY item.checked_at DESC LIMIT 1",
     )
     .bind(workspace)
-    .bind(entra_rules::LEAVERS_DISABLED.id)
+    .bind(rule)
     .fetch_one(pool)
     .await
     .unwrap()

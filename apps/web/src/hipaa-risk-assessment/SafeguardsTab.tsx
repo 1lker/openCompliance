@@ -110,7 +110,7 @@ export function SafeguardsTab({ safeguards, answers, filter, openId, hrefFor, on
           >
             {isFolded ? (
               <FoldedRows
-                label={t("hipaa.safeguards", { count: rows.length, total: formatInlineCount(rows.length) })}
+                label={t("hipaa.tabs.safeguards")}
                 defaultIsOpen={rows.some(({ safeguard }) => safeguard.id === openId)}
               >
                 {table}

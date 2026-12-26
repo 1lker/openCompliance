@@ -46,7 +46,8 @@ import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { FrameworkOutcome } from "./FrameworkOutcome";
-import { packHref } from "./pack-display";
+import { frameworkLevelName } from "./frameworkLevel";
+import { leftOutWords, outsideLevelWords, packHref } from "./pack-display";
 import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading, Requirement } from "./transport";
 
 /** The lists a readiness part opens, by their `missing` search value. */
@@ -57,14 +58,24 @@ export function parseMissingPart(value: string | null): MissingPart | undefined 
   return MISSING_PARTS.find((part) => part === value);
 }
 
+/** The level a figure counts and what it leaves out: "Level 1 · 134 outside the level · 3 not applicable". */
+function notCountedWords(figure: ReadinessFigure): string | undefined {
+  return [figure.level && frameworkLevelName(figure.level), outsideLevelWords(figure), leftOutWords(figure)].filter(Boolean).join(" · ") || undefined;
+}
+
 /**
  * The readiness figure as words, never a percentage without its count: `77% · 24 of 31` where a bar does not fit (the
  * audit's peek), and `77% ready · 24 of 31 requirements met · 5 due soon` as the accessible
  * name of a tile that draws the bar (Home).
  */
 export function readinessWords(figure: ReadinessFigure, length: "long" | "short") {
-  if (figure.percent === null || figure.percent === undefined) return translate("noRequirementApplies");
-  if (length === "short") return translate("percentageOfTotal", { value: figure.percent, second: figure.met, third: figure.applicable });
+  if (figure.percent === null || figure.percent === undefined) {
+    return [translate("noRequirementApplies"), length === "short" && notCountedWords(figure)].filter(Boolean).join(" · ");
+  }
+  if (length === "short") {
+    return [translate("percentageOfTotal", { value: figure.percent, second: figure.met, third: figure.applicable }), notCountedWords(figure)]
+      .filter(Boolean).join(" · ");
+  }
   const dueSoon = figure.dueSoon > 0 ? translate("dueSoonSuffix", { value: figure.dueSoon }) : "";
   return translate("readinessSummary", { value: figure.percent, second: figure.met, third: figure.applicable, fourth: dueSoon });
 }
@@ -90,7 +101,9 @@ export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFi
 /** The fact under a readiness bar: the count it draws. The bar shows the share, so no percentage repeats it. */
 function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode] {
   return [
-    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: figure.met, second: figure.applicable })}</Text>,
+    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>
+      {[translate("partOfTotal", { value: figure.met, second: figure.applicable }), notCountedWords(figure)].filter(Boolean).join(" · ")}
+    </Text>,
   ];
 }
 
@@ -144,7 +157,7 @@ function PeriodSelector({ periods, period, onReadOn }: {
  * framework with closed audit periods reads the figure as of one of their last days, labelled with that date; nothing
  * recorded after it counts.
  */
-export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, onRetry, onReadOn }: {
+export function ReadinessSummary({ pack, reading, periods, period, periodUnavailable, failed, active, onRetry, onReadOn, levelAction }: {
   pack: PackKey;
   /** This reading, never another period's that stands in while it is read. */
   reading: ReadinessReading | undefined;
@@ -160,6 +173,8 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
   active?: MissingPart;
   onRetry: () => void;
   onReadOn: (period: string | null) => void;
+  /** Chooses the level the figure counts, on a framework that has levels. */
+  levelAction?: ReactNode;
 }) {
   const { t } = useTranslation("controls-frameworks");
   const readiness = reading?.readiness;
@@ -200,6 +215,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           notMetHref={missingHref(pack, "requirements", period)}
           isNotMetOpen={active === "requirements"}
           isPastPeriod={Boolean(period)}
+          levelAction={levelAction}
         />
         <TileGrid maxColumns={4} aria-label={t("readinessParts")}>
           {parts.map(({ part, label, data }) => (

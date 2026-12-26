@@ -1,23 +1,34 @@
 //! The templates of Annex I to Implementing Regulation (EU) 2024/2956 with the column codes the
 //! corrigendum of 19 September 2025 left, and the rows this workspace can fill.
 
+use std::iter;
+
 use super::{
+    companies::{Companies, Company, Cost, Parent},
     entity::FinancialEntityKind,
     facts::{
-        IctArrangement, IctContractEnd, IctDataSensitivity, IctReliance, IctServiceType,
-        ProviderCodeType, ProviderPerson, VendorIctContract,
+        IctAlternatives, IctArrangement, IctContractEnd, IctDataSensitivity, IctReintegration,
+        IctReliance, IctServiceType, IctSubstitutability, IctSubstitutionBarrier, ProviderCodeType,
+        ProviderPerson, VendorIctContract, VendorIctProvider,
     },
-    gaps::{is_latin, is_priced_elsewhere},
+    functions::{DiscontinuationImpact, FunctionCriticality},
+    gaps::is_latin,
     register::{Provider, Register},
+    subcontractors::{Recipient, chain},
 };
 
-/// What the instructions ask for where a contract states no end.
-const NO_END: &str = "9999-12-31";
+/// What the instructions ask for where a contract states no end, and where there was no assessment
+/// or audit.
+const NO_DATE: &str = "9999-12-31";
+/// What a key column takes that has nothing to say (EBA FAQ, Q26): a file with an empty key is refused.
+const NOT_APPLICABLE: &str = "Not Applicable";
 /// The rank of a direct provider in a supply chain.
-const DIRECT_RANK: &str = "1";
+const DIRECT_RANK: usize = 1;
 
+/// A table's rows, each made when it is asked for: a contract's lists multiply into very many.
+type Rows<'a> = Box<dyn Iterator<Item = Vec<String>> + 'a>;
 /// Reads a table's rows from the register.
-type Fill = fn(&Register) -> Vec<Vec<String>>;
+type Fill = fn(&Register) -> Rows<'_>;
 
 pub(super) struct Template {
     pub(super) code: &'static str,
@@ -313,7 +324,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
             ("0090", "Recovery point objective of the function"),
             ("0100", "Impact of discontinuing the function"),
         ],
-        fill: None,
+        fill: Some(functions),
     },
     Template {
         code: "B_07.01",
@@ -353,7 +364,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
             ),
             ("0120", "Identification of alternative ICT TPP"),
         ],
-        fill: None,
+        fill: Some(assessments),
     },
     Template {
         code: "B_99.01",
@@ -477,6 +488,69 @@ fn reliance(level: IctReliance) -> &'static str {
     }
 }
 
+fn function_id(number: i32) -> String {
+    format!("F{number}")
+}
+
+fn yes_no(answer: bool) -> &'static str {
+    if answer { "Yes" } else { "No" }
+}
+
+fn criticality(answer: FunctionCriticality) -> &'static str {
+    match answer {
+        FunctionCriticality::Yes => "Yes",
+        FunctionCriticality::No => "No",
+        FunctionCriticality::NotAssessed => "Assessment not performed",
+    }
+}
+
+fn impact(level: DiscontinuationImpact) -> &'static str {
+    match level {
+        DiscontinuationImpact::Low => "Low",
+        DiscontinuationImpact::Medium => "Medium",
+        DiscontinuationImpact::High => "High",
+        DiscontinuationImpact::NotAssessed => "Assessment not performed",
+    }
+}
+
+fn substitutability(level: IctSubstitutability) -> &'static str {
+    match level {
+        IctSubstitutability::NotSubstitutable => "Not substitutable",
+        IctSubstitutability::HighlyComplex => "Highly complex substitutability",
+        IctSubstitutability::MediumComplexity => "Medium complexity in terms of substitutability",
+        IctSubstitutability::Easy => "Easily substitutable",
+    }
+}
+
+/// The reasons of the closed list, in short: the regulation words them longer.
+fn barrier(reason: IctSubstitutionBarrier) -> &'static str {
+    match reason {
+        IctSubstitutionBarrier::NoAlternatives => "Lack of real alternatives",
+        IctSubstitutionBarrier::Migration => {
+            "Difficulties in migrating or reintegrating data and workloads"
+        }
+        IctSubstitutionBarrier::Both => {
+            "Lack of real alternatives, and difficulties in migrating or reintegrating"
+        }
+    }
+}
+
+fn reintegration(level: IctReintegration) -> &'static str {
+    match level {
+        IctReintegration::Easy => "Easy",
+        IctReintegration::Difficult => "Difficult",
+        IctReintegration::HighlyComplex => "Highly complex",
+    }
+}
+
+fn alternatives(answer: IctAlternatives) -> &'static str {
+    match answer {
+        IctAlternatives::Yes => "Yes",
+        IctAlternatives::No => "No",
+        IctAlternatives::NotAssessed => "Assessment not performed",
+    }
+}
+
 /// The identifier of the service in Annex III, which the instructions want without its name.
 fn service(kind: IctServiceType) -> &'static str {
     use IctServiceType as Service;
@@ -516,53 +590,24 @@ fn services(contract: &VendorIctContract) -> Vec<String> {
     }
 }
 
+impl VendorIctProvider {
+    /// The identification code and its type.
+    fn code_cells(&self) -> [String; 2] {
+        // A type without its code says nothing, except that a personal number is left out.
+        if self.code.is_none() && !self.code_type.is_some_and(ProviderCodeType::is_personal) {
+            return Default::default();
+        }
+        [text(self.code.as_ref()), option(self.code_type, code_type)]
+    }
+}
+
 impl Provider {
     /// The provider's identification code and its type.
     fn code(&self) -> [String; 2] {
-        // A type without its code says nothing, except that a personal number is left out.
-        let facts = self.facts.as_ref().filter(|facts| {
-            facts.code.is_some() || facts.code_type.is_some_and(ProviderCodeType::is_personal)
-        });
-        [
-            text(facts.and_then(|facts| facts.code.as_ref())),
-            option(facts.and_then(|facts| facts.code_type), code_type),
-        ]
-    }
-
-    /// The parent's code and its type: the provider's own where it has no parent.
-    fn parent(&self) -> [String; 2] {
-        let Some(facts) = &self.facts else {
-            return Default::default();
-        };
-        match facts.has_parent {
-            None => Default::default(),
-            Some(false) => self.code(),
-            Some(true) => [
-                text(facts.parent_code.as_ref()),
-                option(facts.parent_code_type, code_type),
-            ],
-        }
-    }
-
-    /// The yearly cost of all its contracts in one currency. It stays empty while one states no cost,
-    /// unless that cost stands on the other level of an overarching arrangement with the provider.
-    fn cost(&self) -> [String; 2] {
-        let mut total = 0_i64;
-        let mut currency = None;
-        for contract in &self.contracts {
-            let (Some(cost), Some(code)) = (contract.annual_cost, &contract.currency) else {
-                if is_priced_elsewhere(contract, self.contracts.iter()) {
-                    continue;
-                }
-                return Default::default();
-            };
-            if *currency.get_or_insert(code) != code {
-                return Default::default();
-            }
-            total = total.saturating_add(cost);
-        }
-        // Every cost can stand on contracts of another provider.
-        [text(currency), number(currency.map(|_| total))]
+        self.facts
+            .as_ref()
+            .map(VendorIctProvider::code_cells)
+            .unwrap_or_default()
     }
 }
 
@@ -575,9 +620,9 @@ fn each(register: &Register) -> impl Iterator<Item = (&Provider, &VendorIctContr
     })
 }
 
-fn entity(register: &Register) -> Vec<Vec<String>> {
+fn entity(register: &Register) -> Rows<'_> {
     let entity = &register.entity;
-    vec![vec![
+    Box::new(iter::once(vec![
         text(entity.lei.as_ref()),
         text(entity.name.as_ref()),
         text(entity.country.as_ref()),
@@ -585,30 +630,32 @@ fn entity(register: &Register) -> Vec<Vec<String>> {
         text(entity.authority.as_ref()),
         // Only a report has a date.
         String::new(),
-    ]]
+    ]))
 }
 
-fn contracts(register: &Register) -> Vec<Vec<String>> {
-    each(register)
-        .map(|(_, contract)| {
-            vec![
-                contract.reference.clone(),
-                arrangement(contract.arrangement).to_owned(),
-                text(contract.overarching_reference.as_ref()),
-                text(contract.currency.as_ref()),
-                number(contract.annual_cost),
-            ]
-        })
-        .collect()
+fn contracts(register: &Register) -> Rows<'_> {
+    Box::new(each(register).map(move |(_, contract)| {
+        vec![
+            contract.reference.clone(),
+            arrangement(contract.arrangement).to_owned(),
+            if contract.arrangement == IctArrangement::Subsequent {
+                text(contract.overarching_reference.as_ref())
+            } else {
+                NOT_APPLICABLE.to_owned()
+            },
+            text(contract.currency.as_ref()),
+            number(contract.annual_cost),
+        ]
+    }))
 }
 
-/// One row per type of service. More countries than one take further rows, as the instructions
+/// One row for each function and type of service. More countries than one take further rows, as the instructions
 /// say: a shorter list repeats its last country there, so every row holds true for the contract.
-fn contract_details(register: &Register) -> Vec<Vec<String>> {
+fn contract_details(register: &Register) -> Rows<'_> {
     let lei = text(register.entity.lei.as_ref());
-    let mut rows = Vec::new();
-    for (vendor, contract) in each(register) {
+    Box::new(each(register).flat_map(move |(vendor, contract)| {
         let [code, kind] = vendor.code();
+        let lei = lei.clone();
         let lists = [
             &contract.service_countries,
             &contract.storage_countries,
@@ -620,122 +667,247 @@ fn contract_details(register: &Register) -> Vec<Vec<String>> {
             .max()
             .unwrap_or(0)
             .max(1);
-        for service in services(contract) {
-            for place in 0..depth {
-                let [provision, storage, processing] =
-                    lists.map(|list| text(list.get(place).or(list.last())));
-                rows.push(vec![
-                    contract.reference.clone(),
-                    lei.clone(),
-                    code.clone(),
-                    kind.clone(),
-                    // The register holds no functions.
-                    String::new(),
-                    service.clone(),
-                    number(contract.starts_on),
-                    if contract.is_open_ended {
-                        NO_END.to_owned()
-                    } else {
-                        number(contract.ends_on)
-                    },
-                    option(contract.end_reason, end_reason),
-                    number(contract.notice_days),
-                    number(contract.provider_notice_days),
-                    text(contract.governing_law.as_ref()),
-                    provision,
-                    option(
-                        contract.stores_data,
-                        |stores| if stores { "Yes" } else { "No" },
-                    ),
-                    storage,
-                    processing,
-                    option(contract.sensitivity, sensitivity),
-                    option(contract.reliance, reliance),
-                ]);
-            }
-        }
-    }
-    rows
-}
-
-fn signing_entities(register: &Register) -> Vec<Vec<String>> {
-    let lei = text(register.entity.lei.as_ref());
-    each(register)
-        .map(|(_, contract)| vec![contract.reference.clone(), lei.clone()])
-        .collect()
-}
-
-fn signing_providers(register: &Register) -> Vec<Vec<String>> {
-    each(register)
-        .map(|(vendor, contract)| {
-            let [code, kind] = vendor.code();
-            vec![contract.reference.clone(), code, kind]
-        })
-        .collect()
-}
-
-fn users(register: &Register) -> Vec<Vec<String>> {
-    let lei = text(register.entity.lei.as_ref());
-    each(register)
-        .map(|(_, contract)| {
+        let functions = if contract.functions.is_empty() {
+            vec![String::new()]
+        } else {
+            contract
+                .functions
+                .iter()
+                .copied()
+                .map(function_id)
+                .collect()
+        };
+        let services = services(contract);
+        // Only a critical or important function needs these countries.
+        let is_minor = register.is_critical(contract) == Some(false);
+        let is_unasked = [
+            is_minor,
+            is_minor || contract.stores_data == Some(false),
+            is_minor || contract.processes() == Some(false),
+        ];
+        (0..functions.len() * services.len() * depth).map(move |row| {
+            let mut place = 0;
+            let [provision, storage, processing] = lists.map(|list| {
+                let is_unasked = is_unasked[place];
+                place += 1;
+                match list.get(row % depth).or(list.last()) {
+                    Some(country) => country.clone(),
+                    None if is_unasked => NOT_APPLICABLE.to_owned(),
+                    None => String::new(),
+                }
+            });
+            let pair = row / depth;
             vec![
                 contract.reference.clone(),
                 lei.clone(),
-                "The financial entity making use of the ICT service(s) is not a branch".to_owned(),
-                String::new(),
+                code.clone(),
+                kind.clone(),
+                functions[pair / services.len()].clone(),
+                services[pair % services.len()].clone(),
+                number(contract.starts_on),
+                if contract.is_open_ended {
+                    NO_DATE.to_owned()
+                } else {
+                    number(contract.ends_on)
+                },
+                option(contract.end_reason, end_reason),
+                number(contract.notice_days),
+                number(contract.provider_notice_days),
+                text(contract.governing_law.as_ref()),
+                provision,
+                option(contract.stores_data, yes_no),
+                storage,
+                processing,
+                option(contract.sensitivity, sensitivity),
+                option(contract.reliance, reliance),
             ]
         })
-        .collect()
+    }))
 }
 
-fn providers(register: &Register) -> Vec<Vec<String>> {
-    register
-        .providers()
-        .map(|vendor| {
-            let [code, kind] = vendor.code();
-            let [currency, cost] = vendor.cost();
-            let [parent, parent_kind] = vendor.parent();
-            let facts = vendor.facts.as_ref();
-            let legal_name = text(vendor.legal_name.as_ref());
-            let latin_name = if is_latin(&legal_name) {
-                legal_name.clone()
-            } else {
-                text(facts.and_then(|facts| facts.latin_name.as_ref()))
-            };
-            vec![
-                code,
-                kind,
-                String::new(),
-                String::new(),
-                legal_name,
-                latin_name,
-                option(facts.and_then(|facts| facts.person), person),
-                text(facts.and_then(|facts| facts.country.as_ref())),
-                currency,
-                cost,
-                parent,
-                parent_kind,
-            ]
-        })
-        .collect()
+fn signing_entities(register: &Register) -> Rows<'_> {
+    let lei = text(register.entity.lei.as_ref());
+    Box::new(each(register).map(move |(_, contract)| vec![contract.reference.clone(), lei.clone()]))
 }
 
-/// Direct providers only: the register holds no subcontractors.
-fn supply_chain(register: &Register) -> Vec<Vec<String>> {
-    each(register)
-        .flat_map(|(vendor, contract)| {
-            let [code, kind] = vendor.code();
-            services(contract).into_iter().map(move |service| {
-                vec![
-                    contract.reference.clone(),
-                    service,
-                    code.clone(),
-                    kind.clone(),
-                    DIRECT_RANK.to_owned(),
-                    String::new(),
-                    String::new(),
-                ]
+fn signing_providers(register: &Register) -> Rows<'_> {
+    Box::new(each(register).map(move |(vendor, contract)| {
+        let [code, kind] = vendor.code();
+        vec![contract.reference.clone(), code, kind]
+    }))
+}
+
+fn users(register: &Register) -> Rows<'_> {
+    let lei = text(register.entity.lei.as_ref());
+    Box::new(each(register).map(move |(_, contract)| {
+        vec![
+            contract.reference.clone(),
+            lei.clone(),
+            "The financial entity making use of the ICT service(s) is not a branch".to_owned(),
+            NOT_APPLICABLE.to_owned(),
+        ]
+    }))
+}
+
+impl Company<'_> {
+    /// Its row in B_05.01.
+    fn row(&self) -> Vec<String> {
+        let code = self.code.unwrap_or_default().to_owned();
+        let kind = option(self.code_type.known(), code_type);
+        let (parent, parent_kind) = match self.parent.known() {
+            None => Default::default(),
+            Some(Parent::Itself) => (code.clone(), kind.clone()),
+            Some(Parent::Other(code, kind)) => (code.to_owned(), option(kind, code_type)),
+        };
+        let name = self.name.known().unwrap_or_default();
+        let latin_name = if is_latin(name) {
+            name
+        } else {
+            self.latin_name.known().unwrap_or_default()
+        };
+        let (currency, cost) = match self.cost() {
+            Cost::Total(currency, cost) => (currency.to_owned(), cost.to_string()),
+            Cost::Unknown | Cost::SeveralCurrencies => Default::default(),
+        };
+        vec![
+            code,
+            kind,
+            String::new(),
+            String::new(),
+            name.to_owned(),
+            latin_name.to_owned(),
+            option(self.person.known(), person),
+            self.country.known().unwrap_or_default().to_owned(),
+            currency,
+            cost,
+            parent,
+            parent_kind,
+        ]
+    }
+}
+
+/// The direct providers, their subcontractors and the ultimate parents of both, each once.
+fn providers(register: &Register) -> Rows<'_> {
+    let companies = Companies::of(register).into_list();
+    Box::new(companies.into_iter().map(|company| company.row()))
+}
+
+/// For each contract and type of service the direct provider, then its subcontractors by rank.
+fn supply_chain(register: &Register) -> Rows<'_> {
+    Box::new(each(register).flat_map(|(vendor, contract)| {
+        let mut kinds: Vec<_> = contract.services.iter().copied().map(Some).collect();
+        if kinds.is_empty() {
+            // The contract keeps its rows while nobody named its services.
+            kinds.push(None);
+        }
+        // One that names none of the contract's services keeps a row without a service.
+        let unplaced = vendor
+            .subcontractors
+            .iter()
+            .filter(|subcontractor| {
+                subcontractor.contracts.contains(&contract.reference)
+                    && !contract.services.is_empty()
+                    && subcontractor.shared(contract).is_empty()
             })
-        })
-        .collect()
+            .map(|subcontractor| {
+                let code = subcontractor.provider.code_cells();
+                chain_row(contract, None, code, None, Default::default())
+            });
+        kinds
+            .into_iter()
+            .flat_map(move |kind| {
+                let own = vendor.code();
+                // The recipient is part of the key, so the direct provider repeats its own code there.
+                let to = [own[0].clone(), String::new()];
+                let direct = chain_row(contract, kind, own, Some(DIRECT_RANK), to);
+                let links = chain(&vendor.subcontractors, &contract.reference, kind);
+                iter::once(direct).chain(links.into_iter().map(move |link| {
+                    let to = match link.recipient {
+                        Recipient::Vendor => vendor.code(),
+                        Recipient::Subcontractor(to) => to.provider.code_cells(),
+                        Recipient::Unknown => Default::default(),
+                    };
+                    let rank = link.depth.map(|depth| DIRECT_RANK + depth);
+                    let code = link.subcontractor.provider.code_cells();
+                    chain_row(contract, kind, code, rank, to)
+                }))
+            })
+            .chain(unplaced)
+    }))
+}
+
+fn chain_row(
+    contract: &VendorIctContract,
+    kind: Option<IctServiceType>,
+    [code, code_kind]: [String; 2],
+    rank: Option<usize>,
+    [recipient, recipient_kind]: [String; 2],
+) -> Vec<String> {
+    vec![
+        contract.reference.clone(),
+        option(kind, service),
+        code,
+        code_kind,
+        number(rank),
+        recipient,
+        recipient_kind,
+    ]
+}
+
+fn functions(register: &Register) -> Rows<'_> {
+    let lei = text(register.entity.lei.as_ref());
+    Box::new(register.functions.items.iter().map(move |function| {
+        vec![
+            function.number.map(function_id).unwrap_or_default(),
+            if function.is_support {
+                "support functions".to_owned()
+            } else {
+                text(function.activity.as_ref())
+            },
+            function.name.clone(),
+            lei.clone(),
+            option(function.criticality, criticality),
+            text(function.reasons.as_ref()),
+            if function.criticality == Some(FunctionCriticality::NotAssessed) {
+                NO_DATE.to_owned()
+            } else {
+                number(function.assessed_on)
+            },
+            number(function.recovery_time_hours),
+            number(function.recovery_point_hours),
+            option(function.impact, impact),
+        ]
+    }))
+}
+
+/// Only contracts that support a critical or important function have a place in this table. A
+/// contract is assessed as a whole, so each of its types of service repeats the assessment.
+fn assessments(register: &Register) -> Rows<'_> {
+    Box::new(
+        each(register)
+            .filter(|(_, contract)| register.is_critical(contract) == Some(true))
+            .flat_map(|(vendor, contract)| {
+                let [code, kind] = vendor.code();
+                services(contract).into_iter().map(move |service| {
+                    vec![
+                        contract.reference.clone(),
+                        code.clone(),
+                        kind.clone(),
+                        service,
+                        option(contract.substitutability, substitutability),
+                        option(contract.substitution_barrier, barrier),
+                        if contract.is_audited == Some(false) {
+                            NO_DATE.to_owned()
+                        } else {
+                            number(contract.last_audit_on)
+                        },
+                        option(contract.has_exit_plan, yes_no),
+                        option(contract.reintegration, reintegration),
+                        option(contract.impact, impact),
+                        option(contract.alternatives, alternatives),
+                        text(contract.alternative_provider.as_ref()),
+                    ]
+                })
+            }),
+    )
 }

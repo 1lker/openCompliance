@@ -127,7 +127,10 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     extra["approval"] = json!("accepted");
     assert_eq!(
         call(&app, &path, Some(&recorder), Some(extra)).await,
-        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error":"invalid_request","field":"approval","problem":"unknown"})
+        )
     );
 
     let mut normalized = update.clone();

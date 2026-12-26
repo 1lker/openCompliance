@@ -190,6 +190,16 @@ function PublishedDocumentPeekBody({
                   <InlineFact>{formatBytes(activeDocument.sizeBytes)}</InlineFact>
                 </InlineFacts>
               </MetadataListItem>
+              {published && (
+                <MetadataListItem label={t("document.who")}>
+                  <TightStack>
+                    <Text>{t(activeDocument.access === "public" ? "document.anyone" : "document.request")}</Text>
+                    {!publicVisible && activeDocument.access === "public" && (
+                      <Text type="supporting" color="secondary">{t("document.whileVisible")}</Text>
+                    )}
+                  </TightStack>
+                </MetadataListItem>
+              )}
               {activeDocument.unstamped && (
                 <MetadataListItem label={t("document.requester")}>
                   <Text>{t("document.unstamped")}</Text>

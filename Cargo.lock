@@ -3708,6 +3708,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "socket2",
  "sqlx",
  "tar",
  "tempfile",
@@ -3820,6 +3821,7 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-migrations",
+ "open-compliance-posture",
  "reqwest",
  "serde",
  "serde_json",
@@ -4094,6 +4096,7 @@ dependencies = [
  "chrono",
  "ctor-lite",
  "getrandom 0.4.4",
+ "http-body",
  "idna",
  "image",
  "open-compliance-migrations",
@@ -4103,6 +4106,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "sha2 0.11.3",
  "sqlx",
  "tar",
@@ -4265,6 +4269,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "futures-util",
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-github-client",
@@ -4884,6 +4889,13 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+]
+
+[[package]]
+name = "open-compliance-posture"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
