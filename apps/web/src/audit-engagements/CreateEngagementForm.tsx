@@ -15,7 +15,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { parsePackKey } from "../framework-packs/transport";
-import { memberLabel, memberOptionDescription } from "../people/personRecord";
+import { memberInSentence, memberOptionDescription } from "../people/personRecord";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { ENGAGEMENT_RECORDS_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
@@ -27,7 +27,6 @@ import { Actions, ContentStack, FormRow, InlineRow, PageFailure, TightStack } fr
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { scrollDrawerToTop } from "../ui/overlay/scrollDrawerToTop";
-import { personName } from "../ui/personName";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import type { TrayItem } from "../ui/pickers/RecordPicker";
 import { CarriedRequestsSection } from "./CarriedRequestsSection";
@@ -612,7 +611,7 @@ function CreateEngagementForm({
     ? reviewerDirectory.reviewers.filter((member) => member.memberId !== access.memberId)
       .map((member): PickerPerson => ({
         memberId: member.memberId,
-        displayName: memberLabel(member),
+        displayName: member.displayName ?? "",
         detail: memberOptionDescription(member, member.contactEmail),
       }))
     : [];
@@ -622,7 +621,7 @@ function CreateEngagementForm({
       && !listedReviewers.some(({ memberId }) => memberId === person.id))
     .map(({ person }): PickerPerson => ({
       memberId: person.id,
-      displayName: personName(person),
+      displayName: person.displayName,
       detail: memberOptionDescription({ memberId: person.id, displayName: person.displayName }),
     }))];
   const titleValid = isValidTitle(normalizedTitle);
@@ -1299,7 +1298,7 @@ function CreateEngagementForm({
               label={auditT("otherReviewers")}
               placeholder={auditT("searchByName")}
               options={reviewerOptions.filter(({ memberId }) => memberId !== leadMemberId)
-                .map(({ memberId, displayName }) => ({ value: memberId, label: displayName }))}
+                .map((member) => ({ value: member.memberId, label: memberInSentence(member) }))}
               value={sortedOtherReviewerIds}
               onChange={setOtherReviewerIds}
               isOptional

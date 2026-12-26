@@ -2349,7 +2349,7 @@
     "uploadFailed": "Fragebogen konnte nicht hochgeladen werden. Versuchen Sie es erneut.",
     "upload": "Hochladen",
     "file": "Datei",
-    "fileHint": "Eine CSV-, Excel- (.xlsx), Word- (.docx) oder PDF-Datei. Jedes Blatt und jede Tabelle mit einer Spalte namens „Frage“ wird gelesen, und nach der Dateiauswahl können Sie die Spalten ändern. Gelesen werden auch Fragen im Text eines Dokuments oder einer PDF-Datei ohne Formularfelder und PDF-Formularfelder, die ihre Frage nennen.",
+    "fileHint": "Eine CSV-, Excel- (.xlsx), Word- (.docx) oder PDF-Datei. Jedes Blatt und jede Tabelle mit einer Spalte namens „Frage“, in jeder Sprache der App, wird gelesen, und nach der Dateiauswahl können Sie die Spalten ändern. Gelesen werden auch Fragen im Text eines Dokuments oder einer PDF-Datei ohne Formularfelder und PDF-Formularfelder, die ihre Frage nennen.",
     "name": "Name",
     "senderHint": "Der Kunde oder Interessent, der den Fragebogen angefordert hat.",
     "dueDate": "Fällig am (UTC)",
