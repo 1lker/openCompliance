@@ -508,7 +508,7 @@ pub async fn download_source(
         .evidence_store
         .as_ref()
         .ok_or_else(|| AppError::service_unavailable(ErrorCode::ProwlerStorageUnavailable))?;
-    let bytes = crate::evidence_documents::read_stored_or_tombstoned(
+    let file = crate::evidence_documents::stored_pieces_or_tombstoned(
         &mut *tx,
         evidence_store,
         crate::evidence_documents::StoredBlobRow::ProwlerScanImport {
@@ -522,7 +522,7 @@ pub async fn download_source(
     store::record_source_download_event(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let mut response = attachment("application/json", &file_name, bytes);
+    let mut response = attachment("application/json", &file_name, file);
     if let Ok(digest_header) = HeaderValue::from_str(&format!("sha256:{source_sha256}")) {
         response
             .headers_mut()

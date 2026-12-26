@@ -28,7 +28,7 @@ pub use ingest::{
 pub use storage::{
     attachment, deny, discard_unreferenced_object, documents_operator, lock_evidence_object_shared,
     read_stored, read_stored_or_tombstoned, record_download, record_engagement_download, storage,
-    stored_pieces, version_exists,
+    stored_pieces, stored_pieces_or_tombstoned, version_exists,
 };
 pub use types::{
     Classification, Document, DocumentDetail, DocumentPage, DocumentUpload, DocumentVersion,
@@ -259,7 +259,7 @@ pub async fn download(
         return Err(conflict(ErrorCode::EvidenceTombstoned));
     }
     let store = storage(&state)?;
-    let bytes = read_stored_or_tombstoned(
+    let file = stored_pieces_or_tombstoned(
         &mut *tx,
         store,
         StoredBlobRow::DocumentVersion {
@@ -277,5 +277,5 @@ pub async fn download(
     };
     record(&mut tx, &member, kind, Some(id), Some(version)).await?;
     tx.commit().await.map_err(database_unavailable)?;
-    Ok(attachment(&stored.content_type, &stored.file_name, bytes))
+    Ok(attachment(&stored.content_type, &stored.file_name, file))
 }

@@ -272,7 +272,7 @@ pub async fn stored(
         .map_err(database_unavailable)?
         .ok_or_else(not_found)?;
     let store = evidence_documents::storage(state)?;
-    let bytes = evidence_documents::read_stored(store, &digest).await?;
+    let file = evidence_documents::stored_pieces(store, &digest).await?;
     sqlx::query(
         "INSERT INTO access_events
              (workspace_id, member_id, kind, audit_engagement_id, external_finding_id, audit_item_id,
@@ -291,6 +291,6 @@ pub async fn stored(
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,
-        bytes,
+        file,
     ))
 }

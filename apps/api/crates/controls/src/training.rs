@@ -2052,11 +2052,11 @@ async fn material_download(
     .map_err(errors::database_unavailable)?
     .ok_or_else(errors::not_found)?;
     let store = evidence_documents::storage(state)?;
-    let bytes = evidence_documents::read_stored(store, &digest).await?;
+    let file = evidence_documents::stored_pieces(store, &digest).await?;
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,
-        bytes,
+        file,
     ))
 }
 
