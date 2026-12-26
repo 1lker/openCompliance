@@ -142,7 +142,7 @@ pub(super) async fn read(
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Standing {
-    NotCapable { registered: bool },
+    NotCapable { registered: Option<bool> },
     Undecided(&'static str),
     NotInReport,
     Excluded,
@@ -235,7 +235,7 @@ fn standing(
             capable: Some(false),
             registered,
         }) => Standing::NotCapable {
-            registered: *registered == Some(true),
+            registered: *registered,
         },
         Some(_) => {
             Standing::Undecided("Microsoft did not state whether the account is MFA capable")
@@ -254,15 +254,26 @@ impl Account<'_> {
     fn observation(&self, observed_at: DateTime<Utc>) -> Option<Observation> {
         let name = self.name;
         let (kind, label, detail) = match self.standing {
-            Standing::NotCapable { registered: true } => (
+            Standing::NotCapable {
+                registered: Some(true),
+            } => (
                 "failing",
                 "MFA not usable",
                 format!("{name} registered a method, but the tenant's policy does not allow it."),
             ),
-            Standing::NotCapable { registered: false } => (
+            Standing::NotCapable {
+                registered: Some(false),
+            } => (
                 "failing",
                 "MFA not set up",
                 format!("{name} has registered no method for MFA."),
+            ),
+            Standing::NotCapable { registered: None } => (
+                "failing",
+                "Not MFA capable",
+                format!(
+                    "{name} is not MFA capable. Microsoft did not state whether it registered a method."
+                ),
             ),
             Standing::Undecided(why) => (
                 "undecided",
@@ -349,6 +360,11 @@ pub fn result(
     ] {
         if let Some(error) = listing.gap {
             coverage = coverage.and(observed_any, error.reason());
+            // Microsoft Graph refuses the report the same way without the permission and without
+            // the licence, so a refusal names both.
+            if source == REGISTRATION_SOURCE && error == SourceError::Refused {
+                coverage = coverage.and(observed_any, CoverageReason::OutOfLicence);
+            }
             facts.push(fact(
                 key,
                 "Evidence gap",

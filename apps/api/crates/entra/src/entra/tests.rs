@@ -411,6 +411,13 @@ fn every_user_passes_only_on_what_microsoft_states() {
             undecided,
         ),
         (
+            "no permission for the user list",
+            refused(),
+            capable(),
+            nobody(),
+            undecided,
+        ),
+        (
             "a report cut short",
             listing(vec![member(PRIYA)], None),
             listing(vec![row(PRIYA, true)], Some(SourceError::PaginationGap)),
@@ -450,6 +457,17 @@ fn every_user_passes_only_on_what_microsoft_states() {
             assert!(said.detail.contains(rules::AUDIT_LOG));
             assert!(said.detail.contains(rules::REGISTRATION_LICENCE));
         }
+        // Only a refused report may be the licence, which lets a member mark the test as not
+        // applicable. A refused user list is a missing permission.
+        assert_eq!(
+            result
+                .collection()
+                .coverage
+                .reasons()
+                .contains(&CoverageReason::OutOfLicence),
+            report.gap == Some(SourceError::Refused),
+            "{case}"
+        );
     }
 }
 

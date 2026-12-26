@@ -133,19 +133,19 @@ The result is also shown per person under **People** > **Offboarding**.
 The check **Every Entra ID user has MFA set up** (`microsoft-entra-id-users-mfa`) lists every user of the tenant and Microsoft's [registration report](https://learn.microsoft.com/en-us/graph/api/authenticationmethodsroot-list-userregistrationdetails?view=graph-rest-1.0). It passes when every enabled member account is **MFA capable**: it registered a strong method that the tenant's policy allows. An account that registered only a method the policy does not allow fails.
 
 - **Permissions:** `User.Read.All` and `AuditLog.Read.All`, both with admin consent. The administrator MFA check already uses them, so an app set up for it needs nothing more. Without one of them, this check alone reads insufficient evidence and names what is missing; the connection and the other checks carry on.
-- **Licence:** Microsoft gives the report only to a tenant with [Microsoft Entra ID P1 or P2](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-authentication-methods-activity). In a tenant without it, such as one on Microsoft Entra ID Free, this check stays at insufficient evidence. You can stop counting it under **Settings** > **Workspace** > **Which tests count**.
+- **Licence:** Microsoft gives the report only to a tenant with [Microsoft Entra ID P1 or P2](https://learn.microsoft.com/en-us/entra/identity/authentication/howto-authentication-methods-activity). In a tenant without it, such as one on Microsoft Entra ID Free, this check stays at insufficient evidence. A member who may approve can then choose **Mark as not applicable** on the test and write why, or you can stop counting it under **Settings** > **Workspace** > **Which tests count**.
 
 Left out, and counted in every result:
 
 | Accounts | Why |
 | --- | --- |
 | Disabled accounts, such as most shared mailboxes | Nobody can sign in with them, and Microsoft's report does not list them |
-| Guests, and accounts from another tenant (`#EXT#` in the user principal name) | They normally sign in, and set up MFA, in their own organization, which the report does not show |
+| Guests, and accounts from another tenant (`#EXT#` in the user principal name) | Most sign in, and set up MFA, in their own organization, which the report does not show. A guest whose password is kept in your tenant is left out too, so review those yourself |
 | Accounts under **Excluded accounts** in the test's settings, by object ID | Your decision, for emergency accounts and service accounts that cannot register a method. Every result names them |
 
 Microsoft [recommends a passkey for emergency accounts](https://learn.microsoft.com/en-us/entra/identity/role-based-access-control/security-emergency-access) too, so exclude one only if it cannot have a method. The administrator MFA check does not read this list.
 
-What Microsoft does not state never passes: an account without a stated status, type or MFA capability, and an account the report does not list, leave the check as insufficient evidence. The report can be up to 36 hours behind, so a new account, or a method registered today, may show only in a later run.
+What Microsoft does not state never passes: an account without a stated status, type or MFA capability, and an account the report does not list, leave the check as insufficient evidence. The report can be up to 36 hours behind, and in rare cases longer for a few users, so a new account, or a method registered today, may show only in a later run.
 
 MFA at another identity provider is not in the report. If your tenant signs in through one, such as Okta, its accounts can fail here: use that provider's test and stop counting this one.
 

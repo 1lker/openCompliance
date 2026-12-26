@@ -11,7 +11,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   account that is not MFA capable. Guests and disabled accounts are left out and counted; emergency and service accounts
   can be excluded in the test's settings. What Microsoft does not state never passes. It uses two permissions the
   administrator MFA test already needs, and the tenant needs Microsoft Entra ID P1 or P2. The test counts for the starter
-  control **Authentication standard** ([guide](docs/connectors/microsoft-entra-id-setup.md#mfa-for-every-user)).
+  control **Authentication standard**, so a control that passes today can change after the update: to insufficient evidence
+  in a tenant without P1 or P2, where the test can be marked as not applicable, and to failed where people use MFA at
+  another identity provider, such as Okta ([guide](docs/connectors/microsoft-entra-id-setup.md#mfa-for-every-user)).
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
