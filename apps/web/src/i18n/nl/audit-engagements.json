@@ -695,7 +695,6 @@
   "withAuditor": "Bij auditor",
   "toReview": "Te beoordelen",
   "closedClosed": "Gesloten {{closed}}",
-  "allAll": "Alle {{all}}",
   "requestColumn": "Verzoek",
   "requests": "Verzoeken",
   "whatTheAuditTeamAskedForAssignEachRequest": "Bereid elk antwoord voor en laat iemand anders het versturen.",

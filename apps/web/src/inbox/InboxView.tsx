@@ -221,7 +221,7 @@ export default function InboxView({ access, search: routeSearch, onNavigateSearc
       showAll: isWhole ? undefined : (
         <InboxShowAll
           key={`${key}:all`}
-          label={t("inbox.showAllChecks", { value: formatCount(runCheckCount(entry)) })}
+          label={t("showMoreRows", { value: formatCount(rest.reduce((sum, item) => sum + checkCount(item), 0)) })}
           name={runTitle(entry)}
           isRow={place === "list"}
           onClick={() => {

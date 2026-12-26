@@ -695,7 +695,6 @@
   "withAuditor": "Con el auditor",
   "toReview": "Por revisar",
   "closedClosed": "Cerradas {{closed}}",
-  "allAll": "Todas {{all}}",
   "requestColumn": "Solicitud",
   "requests": "Solicitudes",
   "whatTheAuditTeamAskedForAssignEachRequest": "Prepare cada respuesta y pida a otra persona que la envíe.",

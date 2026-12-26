@@ -809,7 +809,6 @@
     "couldNotMarkTheNotificationAs": "Kan de melding niet als gelezen markeren. Probeer het opnieuw.",
     "hideChecks": "Controles verbergen",
     "showChecks": "Controles tonen",
-    "showAllChecks": "Alle {{value}} tonen",
     "markAllAsRead": "Alles als gelezen markeren",
     "inboxMarkedAsRead": "Postvak als gelezen gemarkeerd",
     "couldNotMarkTheInboxAs": "Kan het postvak niet als gelezen markeren. Probeer het opnieuw.",

@@ -809,7 +809,6 @@
     "couldNotMarkTheNotificationAs": "通知を既読にできませんでした。再試行してください。",
     "hideChecks": "チェックを隠す",
     "showChecks": "チェックを表示",
-    "showAllChecks": "{{value}}件をすべて表示",
     "markAllAsRead": "すべて既読にする",
     "inboxMarkedAsRead": "受信トレイを既読にしました",
     "couldNotMarkTheInboxAs": "受信トレイを既読にできませんでした。再試行してください。",

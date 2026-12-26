@@ -410,7 +410,7 @@ export default function GoogleCloudConnection({ access, onAccessChange }: {
       {projects.length > 1 && projects.some((project) => project.tests.length > 0) && <ConnectorFindingScope rows={projects.flatMap((project) => project.tests)}>
         <Region
           title={t("providers.googleCloud.projects2")}
-          meta={t("providers.googleCloud.projectsCount", { count: projects.length, amount: connectorCount(projects.length) })}
+          meta={connectorCount(projects.length)}
         >
           <ContentStack>
             {projects.map((project) => (

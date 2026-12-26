@@ -600,6 +600,8 @@
     "byOperatorOrigin": "Ingesteld door operator",
     "defaultValue": "Standaard ({{source}}, {{version}})",
     "ran": "Uitgevoerd <date/>",
+    "count_one": "{{total}} test",
+    "count_other": "{{total}} tests",
     "filtered_one": "{{shown}} van {{total}} test",
     "filtered_other": "{{shown}} van {{total}} tests",
     "showing_one": "{{start}}–{{end}} van {{total}} test",

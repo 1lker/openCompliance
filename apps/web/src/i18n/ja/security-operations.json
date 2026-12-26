@@ -600,6 +600,8 @@
     "byOperatorOrigin": "運用担当者が設定",
     "defaultValue": "既定値（{{source}}、{{version}}）",
     "ran": "実行 <date/>",
+    "count_one": "テスト{{total}}件",
+    "count_other": "テスト{{total}}件",
     "filtered_one": "テスト全{{total}}件中{{shown}}件",
     "filtered_other": "テスト全{{total}}件中{{shown}}件",
     "showing_one": "テスト全{{total}}件中{{start}}～{{end}}件を表示",
