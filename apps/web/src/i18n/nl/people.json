@@ -228,6 +228,7 @@
     "takeOff": "Van deze lijst halen",
     "takenOff": "Leverancier van de lijst gehaald.",
     "takeOffFailed": "De leverancier kon niet van de lijst worden gehaald. Probeer het opnieuw.",
+    "ownList": "U kunt geen leverancier van uw eigen lijst halen. Vraag iemand anders.",
     "vendors": "Leveranciers",
     "vendor": "Leverancier",
     "status": "Status",
@@ -238,7 +239,10 @@
     "addFailed": "De leveranciers konden niet worden toegevoegd. Probeer het opnieuw.",
     "readFailed": "De leveranciers konden niet worden geladen.",
     "none": "Alle vastgelegde leveranciers staan op deze lijst.",
-    "noMatch": "Geen leverancier komt overeen met uw zoekopdracht."
+    "noMatch": "Geen leverancier komt overeen met uw zoekopdracht.",
+    "history": "Leveranciersgeschiedenis",
+    "added": "{{name}} toegevoegd",
+    "takenOffTitle": "{{name}} verwijderd"
   },
   "newHires": {
     "title": "Nieuwe medewerkers",
@@ -473,6 +477,7 @@
     "saveDeadline": "Termijn opslaan",
     "daysAfterTheEndDate": "Dagen na de einddatum",
     "zeroDaysHint": "0 betekent uiterlijk aan het einde van de einddatum zelf. Meestal schrijft het toegangsbeleid 1 dag voor.",
+    "deadlineEffect": "De nieuwe termijn geldt ook voor wie al eerder vertrok.",
     "addASystem": "Een systeem toevoegen",
     "checklistItemAdded": "Checklistpunt toegevoegd.",
     "systemAdded": "Systeem toegevoegd.",
@@ -1171,14 +1176,14 @@
       "late": "Te laat verwijderd",
       "open": "Open",
       "overdue": "Te laat",
-      "nothing_to_check": "Niets te controleren"
+      "nothing_to_check": "Niets bijgehouden"
     },
     "offboarding_checklist": {
       "on_time": "Op tijd",
       "late": "Na de termijn",
       "open": "Open",
       "overdue": "Te laat",
-      "nothing_to_check": "Niets te controleren"
+      "nothing_to_check": "Niets bijgehouden"
     },
     "new_hire": {
       "in_progress": "Bezig",
@@ -1507,5 +1512,48 @@
     "endedUnclear": "Onduidelijk: een groep of een rol op een hoger niveau kan nog toegang geven",
     "missing": "Dit account staat niet op deze pagina van de lijst.",
     "leftOn": "Vertrokken"
+  },
+  "accountHistory": {
+    "history": "Geschiedenis",
+    "loading": "Geschiedenis laden",
+    "couldNotLoad": "De geschiedenis kon niet worden geladen.",
+    "couldNotRefresh": "De geschiedenis kon niet worden vernieuwd.",
+    "time": "Periode",
+    "now": "Nu",
+    "showNow": "Huidige stand tonen",
+    "everyAccount": "Alle accounts",
+    "entries_one": "{{value}} vermelding",
+    "entries_other": "{{value}} vermeldingen",
+    "seen": "Gezien",
+    "seenSince": "Gezien sinds {{from}}",
+    "seenOn": "Gezien op {{date}}",
+    "seenBetween": "Gezien {{from}} – {{until}}",
+    "inMonth": "Accounts in {{month}}",
+    "partlyKnown_one": "{{value}} systeem is niet heel {{month}} gelezen.",
+    "partlyKnown_other": "{{value}} systemen zijn niet heel {{month}} gelezen.",
+    "showDetails": "Details tonen",
+    "access": "Toegang",
+    "awsAccount": "AWS-account {{id}}",
+    "knownFrom": "Bekend vanaf {{date}}: {{systems}}.",
+    "notRead": "Niet gelezen tussen {{from}} en {{until}}: {{systems}}.",
+    "notReadSince": "Niet gelezen sinds {{from}}: {{systems}}.",
+    "nothingKnown": "Over accounts in {{month}} is niets bekend.",
+    "erased": "Gewiste persoon",
+    "erasedHint": "De gegevens van de persoon zijn gewist",
+    "rolesErased": "Rollen gewist",
+    "firstRead": "Eerste keer gelezen. Daarvoor is niets bekend.",
+    "changedAfter": "Gewijzigd na de lezing van {{from}}.",
+    "accountsUnread_one": "{{value}} account wordt sinds {{date}} niet meer gelezen: {{systems}}.",
+    "accountsUnread_other": "{{value}} accounts worden sinds {{date}} niet meer gelezen: {{systems}}.",
+    "noLongerRead": "Niet meer gelezen",
+    "accountsUnlisted_one": "{{value}} account wordt sinds {{date}} niet meer vermeld, maar kan nog toegang hebben: {{systems}}.",
+    "accountsUnlisted_other": "{{value}} accounts worden sinds {{date}} niet meer vermeld, maar kunnen nog toegang hebben: {{systems}}.",
+    "changedOrClosed": "Gewijzigd of gesloten",
+    "renamedAfter": "Naam of login gewijzigd na de lezing van {{from}}.",
+    "readAgain": "Opnieuw gelezen. De tijd ervoor is niet bekend.",
+    "connectionChanged": "Verbinding gewijzigd na deze lezing",
+    "gap": "Niet gelezen",
+    "gapNote": "Wijzigingen in die tijd hebben geen datum.",
+    "gapSince": "Sinds {{date}}"
   }
 }

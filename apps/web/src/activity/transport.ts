@@ -424,6 +424,7 @@ export const policyEventLabelResolvers = new Map([
   ["policy_distribution_round_created", () => translate("events.policy_distribution_round_created")],
   ["policy_acknowledgement_reassigned", () => translate("events.policy_acknowledgement_reassigned")],
   ["policy_acknowledgement_reminded", () => translate("events.policy_acknowledgement_reminded")],
+  ["people_acknowledgement_link_issued", () => translate("events.people_acknowledgement_link_issued")],
   ["policy_directory_exclusion_recorded", () => translate("events.policy_directory_exclusion_recorded")],
   ["policy_control_linked", () => translate("events.policy_control_linked")],
   ["policy_control_unlinked", () => translate("events.policy_control_unlinked")],
@@ -750,10 +751,14 @@ function isPersonDetail(value: unknown): value is components["schemas"]["PersonD
   return value === "displayName" || value === "email" || value === "department";
 }
 
+/** The record of an event about the days in which a leaver's access has to end: a setting, so it has no number. */
+export const ACCESS_DEADLINE = "removal_days";
+
 function decodeProgramRecord(value: unknown): components["schemas"]["ProgramRecord"] | null {
   if (value === undefined || value === null) return null;
   if (
-    !isRecord(value) || !isPositiveId(value.id) || !(value.displayName === null || isNonBlankString(value.displayName))
+    !isRecord(value) || !(isPositiveId(value.id) || value.id === ACCESS_DEADLINE)
+    || !(value.displayName === null || isNonBlankString(value.displayName))
     || !(value.previousName === null || isNonBlankString(value.previousName))
     || !(value.currentName === null || isNonBlankString(value.currentName))
   ) throw new Error("Invalid activity program record");

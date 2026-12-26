@@ -239,7 +239,7 @@ function NotConfigured({ connection, access }: {
       setup={{ access }}
     >
       {/* The example workspace shows Azure as connected, with a result for each of these tests. */}
-      {settled && !isExampleWorkspace && <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
+      {settled && !isExampleWorkspace && <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={connectorCount(connection.tests.length)}>
         <Rows aria-label={t("providers.azure.azureTests")}>
           {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{testTitle(test.title)}</Text>} />)}
         </Rows>

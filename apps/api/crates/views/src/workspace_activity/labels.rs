@@ -116,6 +116,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("people_person_left", "Person marked as left"),
     ("people_departure_undone", "Departure undone"),
     (
+        "offboarding_removal_days_changed",
+        "Days to remove a leaver's access changed",
+    ),
+    (
         "people_membership_kept",
         "App membership kept after a departure",
     ),
@@ -142,6 +146,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "people_source_decided",
         "Accounts in the source of people reviewed",
     ),
+    ("slack_messages_connected", "Direct Slack messages set up"),
+    ("slack_messages_removed", "Direct Slack messages removed"),
     ("email_settings_saved", "Email sending set up"),
     ("email_settings_removed", "Email sending removed"),
     ("password_reset_requested", "Password reset link requested"),
@@ -404,6 +410,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "Policy acknowledgement reminder sent",
     ),
     (
+        "people_acknowledgement_link_issued",
+        "Personal link to acknowledge a policy copied",
+    ),
+    (
         "policy_audience_group_updated",
         "Policy audience group updated",
     ),
@@ -442,6 +452,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "framework_requirement_unmapped",
         "Framework requirement unmapped from a control",
+    ),
+    (
+        "control_suggestion_dismissed",
+        "Suggested control dismissed",
     ),
     ("document_uploaded", "Document uploaded"),
     ("document_downloaded", "Document downloaded"),
@@ -582,6 +596,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("change_record_rejected", "Change record rejected"),
     ("change_record_implemented", "Change record implemented"),
     ("change_record_closed", "Change record closed"),
+    (
+        "change_record_not_carried_out",
+        "Change record ended as not carried out",
+    ),
     ("change_record_imported", "Change records imported"),
     (
         "change_record_settings_updated",

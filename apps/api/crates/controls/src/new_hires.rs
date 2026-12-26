@@ -745,7 +745,7 @@ fn left_between_sql(known: &str, start: &str) -> String {
 
 /// SQL: the first day of `person`: the one their source gives, else a day recorded here that is
 /// known. Null when neither is.
-pub(crate) fn known_start_sql(person: &str) -> String {
+pub fn known_start_sql(person: &str) -> String {
     format!(
         "COALESCE({person}.source_start_on,
                   CASE WHEN {person}.joined_on_known THEN {person}.joined_on END)"

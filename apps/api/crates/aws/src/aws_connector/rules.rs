@@ -173,7 +173,7 @@ pub(crate) const CONSOLE_USERS_MFA: RuleIdentity = identity(
 
 pub(crate) const ADMIN_USERS_MFA: RuleIdentity = identity(
     "aws-iam-admin-users-mfa",
-    "aws-iam-admin-users-mfa@1",
+    "aws-iam-admin-users-mfa@2",
     "aws-iam-admin-users-mfa",
     &[
         "iam:GetAccountAuthorizationDetails",
@@ -183,15 +183,25 @@ pub(crate) const ADMIN_USERS_MFA: RuleIdentity = identity(
     "MFA for IAM administrators",
     "Every IAM user with administrator rights, directly or through a group, has MFA.",
 );
+/// Historical receipts passed a policy that allows all but a few actions or resources.
+const ADMIN_USERS_MFA_V1: RuleIdentity = RuleIdentity {
+    version: "aws-iam-admin-users-mfa@1",
+    ..ADMIN_USERS_MFA
+};
 
 pub(crate) const FULL_ADMIN_POLICIES: RuleIdentity = identity(
     "aws-iam-no-full-admin-custom-policies",
-    "aws-iam-no-full-admin-custom-policies@1",
+    "aws-iam-no-full-admin-custom-policies@2",
     "aws-iam-no-full-admin-custom-policies",
     &["iam:GetAccountAuthorizationDetails"],
     "No custom policy grants full administrator access",
     "No customer managed policy in use and no inline policy allows every action on every resource.",
 );
+/// Historical receipts passed a policy that allows all but a few actions or resources.
+const FULL_ADMIN_POLICIES_V1: RuleIdentity = RuleIdentity {
+    version: "aws-iam-no-full-admin-custom-policies@1",
+    ..FULL_ADMIN_POLICIES
+};
 
 pub(crate) const ADMIN_PORTS: RuleIdentity = identity(
     "aws-ec2-no-admin-ports-open",
@@ -292,6 +302,79 @@ pub(crate) const ACCESS_KEYS_ROTATED: RuleIdentity = identity(
     &["iam:GenerateCredentialReport", "iam:GetCredentialReport"],
     "IAM access keys replaced on time",
     "Every active access key of an IAM user was created or replaced within the set number of days.",
+);
+
+pub(crate) const KMS_KEY_ROTATION: RuleIdentity = identity(
+    "aws-kms-key-rotation-enabled",
+    "aws-kms-key-rotation-enabled@1",
+    "aws-kms-key-rotation-enabled",
+    &[
+        "ec2:DescribeRegions",
+        "kms:ListKeys",
+        "kms:DescribeKey",
+        "kms:GetKeyRotationStatus",
+    ],
+    "KMS keys rotate automatically",
+    "Every active customer managed KMS key that AWS can rotate automatically has automatic rotation on in every selected Region.",
+);
+
+pub(crate) const VPC_FLOW_LOGS: RuleIdentity = identity(
+    "aws-vpc-flow-logs-enabled",
+    "aws-vpc-flow-logs-enabled@1",
+    "aws-vpc-flow-logs-enabled",
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeVpcs",
+        "ec2:DescribeFlowLogs",
+        "ec2:DescribeNetworkInterfaces",
+    ],
+    "VPCs have flow logs",
+    "Every VPC of the account that holds a network interface has an active flow log that is delivered and records at least rejected traffic, in every selected Region.",
+);
+
+pub(crate) const ACM_CERTIFICATES: RuleIdentity = identity(
+    "aws-acm-certificates-not-expiring",
+    "aws-acm-certificates-not-expiring@1",
+    "aws-acm-certificates-not-expiring",
+    &["ec2:DescribeRegions", "acm:ListCertificates"],
+    "ACM certificates in use are not about to expire",
+    "Every ACM certificate in use stays valid for at least the set number of days and is not revoked, in every selected Region.",
+);
+
+pub(crate) const CLOUDFRONT_HTTPS: RuleIdentity = identity(
+    "aws-cloudfront-https-only",
+    "aws-cloudfront-https-only@1",
+    "aws-cloudfront-https-only",
+    &["cloudfront:ListDistributions"],
+    "CloudFront distributions require HTTPS",
+    "Every enabled CloudFront distribution redirects or refuses plain HTTP requests in each of its cache behaviors.",
+);
+
+pub(crate) const CLOUDFRONT_WAF: RuleIdentity = identity(
+    "aws-cloudfront-waf-enabled",
+    "aws-cloudfront-waf-enabled@1",
+    "aws-cloudfront-waf-enabled",
+    &["cloudfront:ListDistributions"],
+    "CloudFront distributions have a web application firewall",
+    "Every enabled CloudFront distribution has an AWS WAF web ACL.",
+);
+
+pub(crate) const EC2_IMDSV2: RuleIdentity = identity(
+    "aws-ec2-imdsv2-required",
+    "aws-ec2-imdsv2-required@1",
+    "aws-ec2-imdsv2-required",
+    &["ec2:DescribeRegions", "ec2:DescribeInstances"],
+    "EC2 instances require IMDSv2",
+    "Every EC2 instance answers metadata requests only with a session token (IMDSv2) or not at all, in every selected Region.",
+);
+
+pub(crate) const S3_HTTPS_ONLY: RuleIdentity = identity(
+    "aws-s3-buckets-https-only",
+    "aws-s3-buckets-https-only@1",
+    "aws-s3-buckets-https-only",
+    &["s3:ListAllMyBuckets", "s3:GetBucketPolicy"],
+    "S3 buckets require HTTPS",
+    "The policy of every general purpose S3 bucket refuses all requests over plain HTTP.",
 );
 
 pub(crate) const RDS_SNAPSHOTS_NOT_PUBLIC: RuleIdentity = identity(
@@ -1016,15 +1099,15 @@ pub(crate) const DESCRIBE_ORGANIZATION: &str = "organizations:DescribeOrganizati
 // Portable records bind the ordered permissions as well as the version. Keep the
 // earlier lists available only for replay, never for collection or verification probes.
 macro_rules! identity_center_rule {
-    ($rule:ident, $history:ident, $id:literal, [$($read:literal),+ $(,)?], $title:literal, $statement:literal $(,)?) => {
+    ($rule:ident, $history:ident, $id:literal, $version:literal, [$($read:literal),+ $(,)?], $title:literal, $statement:literal $(,)?) => {
         pub(crate) const $rule: RuleIdentity = identity(
-            $id, concat!($id, "@1"), $id,
+            $id, concat!($id, "@", $version), $id,
             &["ec2:DescribeRegions", DESCRIBE_ORGANIZATION, LIST_ROLES, $($read),+],
             $title, $statement,
         );
         const $history: [RuleIdentity; 2] = [
-            RuleIdentity { permissions: &["ec2:DescribeRegions", $($read),+], ..$rule },
-            RuleIdentity { permissions: &["ec2:DescribeRegions", DESCRIBE_ORGANIZATION, $($read),+], ..$rule },
+            RuleIdentity { version: concat!($id, "@1"), permissions: &["ec2:DescribeRegions", $($read),+], ..$rule },
+            RuleIdentity { version: concat!($id, "@1"), permissions: &["ec2:DescribeRegions", DESCRIBE_ORGANIZATION, $($read),+], ..$rule },
         ];
     };
 }
@@ -1033,6 +1116,7 @@ identity_center_rule!(
     IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
     PRIVILEGED_HISTORY,
     "aws-identity-center-privileged-access-approved",
+    "2",
     [
         "sso:ListInstances",
         "sso:DescribeInstance",
@@ -1051,10 +1135,17 @@ identity_center_rule!(
     "Every principal assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list.",
 );
 
+/// Historical receipts passed a permission set that allows all but a few actions or resources.
+pub(crate) const PRIVILEGED_ACCESS_V1: RuleIdentity = RuleIdentity {
+    version: "aws-identity-center-privileged-access-approved@1",
+    ..IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED
+};
+
 identity_center_rule!(
     IDENTITY_CENTER_LEAVERS_DEACTIVATED,
     LEAVERS_HISTORY,
     "aws-identity-center-leavers-deactivated",
+    "1",
     ["sso:ListInstances", "identitystore:ListUsers",],
     "AWS IAM Identity Center accounts disabled or removed for leavers",
     "Every person the HR people roster records as having left has no enabled AWS IAM Identity Center account past the grace period.",
@@ -1064,6 +1155,7 @@ identity_center_rule!(
     IDENTITY_CENTER_SESSION_DURATION,
     SESSION_HISTORY,
     "aws-identity-center-session-duration",
+    "1",
     [
         "sso:ListInstances",
         "sso:DescribeInstance",
@@ -1076,7 +1168,12 @@ identity_center_rule!(
 
 /// Rules with a prior permission list, for offline receipt verification.
 pub fn permission_history() -> impl Iterator<Item = RuleIdentity> {
-    identity_center_history().chain([INSPECTOR_VULNERABILITY_SLA_WITHOUT_COVERAGE])
+    identity_center_history().chain([
+        INSPECTOR_VULNERABILITY_SLA_WITHOUT_COVERAGE,
+        ADMIN_USERS_MFA_V1,
+        FULL_ADMIN_POLICIES_V1,
+        PRIVILEGED_ACCESS_V1,
+    ])
 }
 
 /// Prior Identity Center permission lists.
@@ -1250,7 +1347,7 @@ pub(crate) const SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET: RuleIdentity = identity(
 );
 
 /// Every AWS rule, in the order a run records them.
-pub const ALL: [RuleIdentity; 80] = [
+pub const ALL: [RuleIdentity; 87] = [
     S3_PUBLIC_ACCESS,
     CLOUDTRAIL,
     ROOT_MFA,
@@ -1331,6 +1428,13 @@ pub const ALL: [RuleIdentity; 80] = [
     SAGEMAKER_NOTEBOOK_NO_DIRECT_INTERNET,
     RDS_BACKUPS,
     ACCESS_KEYS_ROTATED,
+    KMS_KEY_ROTATION,
+    VPC_FLOW_LOGS,
+    ACM_CERTIFICATES,
+    CLOUDFRONT_HTTPS,
+    CLOUDFRONT_WAF,
+    EC2_IMDSV2,
+    S3_HTTPS_ONLY,
 ];
 
 /// Historical `@1` versions of the ten parameterized AWS Essential Eight rules, kept so older
@@ -1526,6 +1630,7 @@ pub const CATALOG_SECURITY_HUB: CatalogRule = catalog(
 const REPORT_FAILURE: &str = "The credential report could not be read or parsed, for example because the role lacks a permission or a service control policy denies it, or IAM was still generating the report when the run's time ran out. A user's row that could not be read leaves the result unproven unless another user already fails.";
 /// When the account's authorization details cannot settle a test.
 const AUTHORIZATION_FAILURE: &str = "The account's authorization details could not be read to the last page, for example because the role lacks a permission or a service control policy denies it, or a policy document could not be parsed. A policy that could not be read leaves the result unproven unless another one already fails.";
+const FULL_ADMIN_FAILURE: &str = "The account's authorization details could not be read to the last page, for example because the role lacks a permission or a service control policy denies it, or a policy document could not be parsed. A policy that could not be read leaves the result unproven unless another one already fails. A policy allows all but some actions or resources, and whether its holder can give out permissions with IAM depends on a condition or on resources that the policy names only in part.";
 
 pub const CATALOG_CONSOLE_USERS_MFA: CatalogRule = catalog(
     CONSOLE_USERS_MFA,
@@ -1547,32 +1652,56 @@ pub const CATALOG_ADMIN_USERS_MFA: CatalogRule = catalog(
     ADMIN_USERS_MFA,
     "Every IAM user of the connected AWS account with administrator rights, directly or through a group.",
     "Require MFA for every administrator, or replace administrator IAM users with IAM Identity Center permission sets.",
-    &[RuleVersion {
-        version: "aws-iam-admin-users-mfa@1",
-        why_it_matters: Some(
-            "A stolen password alone should not let someone sign in as an administrator.",
-        ),
-        checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each.",
-        passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
-        fails_when: "An administrator user has no active MFA device; the result names the user and the policy that makes them an administrator.",
-        insufficient_when: "The authorization details or the credential report could not be read or parsed, a policy that may make a user an administrator could not be read, or an administrator user is not in the credential report yet. IAM regenerates the report at most once every four hours.",
-    }],
+    &[
+        RuleVersion {
+            version: "aws-iam-admin-users-mfa@2",
+            why_it_matters: Some(
+                "A stolen password alone should not let someone sign in as an administrator.",
+            ),
+            checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each. A statement that allows all but the actions or resources it names (NotAction, NotResource) counts too when the policy as a whole leaves IAM open, because its holder can use IAM to get the rest.",
+            passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
+            fails_when: "An administrator user has no active MFA device; the result names the user and the policy that makes them an administrator.",
+            insufficient_when: "The authorization details or the credential report could not be read or parsed, a policy that may make a user an administrator could not be read or judged, for example because it allows all but some actions or resources under a condition, or an administrator user is not in the credential report yet. IAM regenerates the report at most once every four hours.",
+        },
+        RuleVersion {
+            version: "aws-iam-admin-users-mfa@1",
+            why_it_matters: Some(
+                "A stolen password alone should not let someone sign in as an administrator.",
+            ),
+            checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each.",
+            passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
+            fails_when: "An administrator user has no active MFA device; the result names the user and the policy that makes them an administrator.",
+            insufficient_when: "The authorization details or the credential report could not be read or parsed, a policy that may make a user an administrator could not be read, or an administrator user is not in the credential report yet. IAM regenerates the report at most once every four hours.",
+        },
+    ],
 );
 
 pub const CATALOG_FULL_ADMIN_POLICIES: CatalogRule = catalog(
     FULL_ADMIN_POLICIES,
     "The customer managed policies attached to an IAM user, group or role of the connected AWS account, and every inline policy.",
     "Replace full-administrator custom policies with policies scoped to what each principal needs, and keep administrator access in a few named roles.",
-    &[RuleVersion {
-        version: "aws-iam-no-full-admin-custom-policies@1",
-        why_it_matters: Some(
-            "One overly broad policy can let an attacker take over the entire account.",
-        ),
-        checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. AWS managed AdministratorAccess is not counted here.",
-        passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *.",
-        fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
-        insufficient_when: AUTHORIZATION_FAILURE,
-    }],
+    &[
+        RuleVersion {
+            version: "aws-iam-no-full-admin-custom-policies@2",
+            why_it_matters: Some(
+                "One overly broad policy can let an attacker take over the entire account.",
+            ),
+            checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. A statement that allows all but the actions or resources it names (NotAction, NotResource) counts too when the policy as a whole leaves IAM open, because its holder can use IAM to get the rest. AWS managed AdministratorAccess is not counted here.",
+            passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *, or one that allows all but some actions or resources and leaves IAM open.",
+            fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
+            insufficient_when: FULL_ADMIN_FAILURE,
+        },
+        RuleVersion {
+            version: "aws-iam-no-full-admin-custom-policies@1",
+            why_it_matters: Some(
+                "One overly broad policy can let an attacker take over the entire account.",
+            ),
+            checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. AWS managed AdministratorAccess is not counted here.",
+            passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *.",
+            fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
+            insufficient_when: AUTHORIZATION_FAILURE,
+        },
+    ],
 );
 
 pub const CATALOG_ADMIN_PORTS: CatalogRule = catalog(
@@ -1715,6 +1844,121 @@ pub const CATALOG_ACCESS_KEYS_ROTATED: CatalogRule = catalog(
         passes_when: "Every active access key was created or replaced within the set number of days. Not applicable when no IAM user has an active access key.",
         fails_when: "An active access key is older than the set number of days; the result names the user, the key's place and its age.",
         insufficient_when: "The credential report could not be read or parsed, for example because the role lacks a permission or a service control policy denies it, or IAM was still generating the report when the run's time ran out. Also when a user's row could not be read, or the report does not say whether a key is active or since when, unless another key already fails.",
+    }],
+);
+
+/// Where the CloudFront tests look: CloudFront is one service for all Regions.
+const CLOUDFRONT_SCOPE: &str = "Every enabled CloudFront distribution of the connected AWS account, whatever Regions are selected. CloudFront has no Regions of its own.";
+
+pub const CATALOG_KMS_KEY_ROTATION: CatalogRule = catalog(
+    KMS_KEY_ROTATION,
+    REGION_SCOPE,
+    "In the AWS KMS console open each key named here, choose Key rotation and turn on automatic rotation. Data already encrypted stays readable.",
+    &[RuleVersion {
+        version: KMS_KEY_ROTATION.version,
+        why_it_matters: Some(
+            "The longer one key protects your data, the more a leak of that key exposes.",
+        ),
+        checks: "Whether automatic rotation is on for every customer managed key in each selected Region, as Security Hub CSPM KMS.4 does. AWS managed keys, disabled keys and keys that wait for their deletion or key material are left out. So are keys AWS cannot rotate automatically: asymmetric and HMAC keys, imported key material and custom key stores; the result counts them, and you rotate them yourself.",
+        passes_when: "Automatic rotation is on for every key judged, in every selected Region. Not applicable when there is no key to judge in any selected Region.",
+        fails_when: "Automatic rotation is off for a key; the result names it.",
+        insufficient_when: "KMS reported a manager, state, origin or type of key this test does not know, or left one out. Also when a call was denied, for example because the role lacks a permission or the key's own policy blocks it, AWS limited requests, or AWS did not answer. The result names the call and the key.",
+    }],
+);
+
+pub const CATALOG_VPC_FLOW_LOGS: CatalogRule = catalog(
+    VPC_FLOW_LOGS,
+    REGION_SCOPE,
+    "In the Amazon VPC console open each VPC named here and create a flow log with the filter Reject or All. If its delivery fails, correct the log destination or its permissions.",
+    &[RuleVersion {
+        version: VPC_FLOW_LOGS.version,
+        why_it_matters: Some(
+            "Without a record of network traffic, nobody can tell afterwards who tried to reach your servers.",
+        ),
+        checks: "The flow logs of every VPC the account owns in each selected Region (Security Hub CSPM EC2.6). A flow log counts when it belongs to the VPC itself, is active, records rejected or all traffic, and its last delivery succeeded. One of a single subnet or network interface does not count. VPCs that hold no network interface, such as an unused default VPC, and VPCs another account shares are left out and counted.",
+        passes_when: "Every VPC judged has such a flow log in every selected Region. Not applicable when there is no VPC to judge in any selected Region.",
+        fails_when: "A VPC has no flow log, or only ones that record accepted traffic alone or are not delivered in full; the result names it and why.",
+        insufficient_when: "EC2 did not report what a flow log records, its state or its delivery, or did not report who owns a VPC. Also when a call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer. The result names the call.",
+    }],
+);
+
+pub const CATALOG_ACM_CERTIFICATES: CatalogRule = catalog(
+    ACM_CERTIFICATES,
+    REGION_SCOPE,
+    "Renew or replace each certificate named here. For one AWS issued, check that the validation record is still in your DNS, so that AWS can renew it. Import a new version of one you brought yourself.",
+    &[RuleVersion {
+        version: ACM_CERTIFICATES.version,
+        why_it_matters: Some(
+            "An expired certificate stops customers from reaching your service safely.",
+        ),
+        checks: "The expiry date and status of every AWS Certificate Manager certificate that an AWS resource uses, or that may be exported, in each selected Region, imported ones included (Security Hub CSPM ACM.1). Certificates of CloudFront are in us-east-1, so select that Region to include them. Certificates not in use are left out and counted. Certificates an ACME client requests are not read, because that client renews them. The limit is Minimum days before expiry, 30 days unless you change it.",
+        passes_when: "Every certificate judged stays valid for at least the set number of days in every selected Region. Not applicable when no certificate is in use in any selected Region.",
+        fails_when: "A certificate has expired, expires within the set number of days or was revoked; the result names it and its date.",
+        insufficient_when: "ACM did not say whether a certificate is in use or when it expires, or reported a status this test cannot judge. Also when the call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",
+    }],
+);
+
+pub const CATALOG_CLOUDFRONT_HTTPS: CatalogRule = catalog(
+    CLOUDFRONT_HTTPS,
+    CLOUDFRONT_SCOPE,
+    "In the CloudFront console open each distribution named here and set Viewer protocol policy to Redirect HTTP to HTTPS or HTTPS only, in every behavior named.",
+    &[RuleVersion {
+        version: CLOUDFRONT_HTTPS.version,
+        why_it_matters: Some(
+            "Someone on the same network can read or change what a visitor sends over plain HTTP.",
+        ),
+        checks: "The viewer protocol policy of the default cache behavior and every other cache behavior of each enabled distribution, as Security Hub CSPM CloudFront.3 does. Disabled distributions are left out and counted.",
+        passes_when: "Every cache behavior redirects plain HTTP to HTTPS or refuses it. Not applicable when the account has no enabled distribution.",
+        fails_when: "A cache behavior allows plain HTTP; the result names the distribution and the path.",
+        insufficient_when: "CloudFront did not report a policy, or reported one this test does not know. Also when the call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",
+    }],
+);
+
+pub const CATALOG_CLOUDFRONT_WAF: CatalogRule = catalog(
+    CLOUDFRONT_WAF,
+    CLOUDFRONT_SCOPE,
+    "In the CloudFront console open each distribution named here and turn on AWS WAF under Security. If one needs no firewall, such as a site of static files, leave it out of the tests with the reason.",
+    &[RuleVersion {
+        version: CLOUDFRONT_WAF.version,
+        why_it_matters: Some(
+            "A web application firewall stops common attacks before they reach your application.",
+        ),
+        checks: "Whether each enabled distribution has an AWS WAF web ACL, as Security Hub CSPM CloudFront.6 does. It does not read the rules in the web ACL. Disabled distributions are left out and counted.",
+        passes_when: "Every enabled distribution has a web ACL. Not applicable when the account has no enabled distribution.",
+        fails_when: "An enabled distribution has no web ACL; the result names it.",
+        insufficient_when: "A distribution with a web ACL serves several tenants, each of which may turn the web ACL off, or CloudFront did not report the web ACL. Also when the call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",
+    }],
+);
+
+pub const CATALOG_EC2_IMDSV2: CatalogRule = catalog(
+    EC2_IMDSV2,
+    REGION_SCOPE,
+    "First update the software on each instance named here that still uses IMDSv1. Then choose Actions, Instance settings, Modify instance metadata options in the EC2 console and set IMDSv2 to Required. Set it in the launch template too, or a new instance brings the fault back.",
+    &[RuleVersion {
+        version: EC2_IMDSV2.version,
+        why_it_matters: Some(
+            "Through a flaw in a web application, an attacker can fetch the server's AWS credentials when no token is needed.",
+        ),
+        checks: "The metadata options of every EC2 instance in each selected Region, stopped ones included, as Security Hub CSPM EC2.8 does. An instance whose metadata service is off meets the test too. Terminated instances are skipped.",
+        passes_when: "Every instance requires IMDSv2 or has its metadata service off, in every selected Region. Not applicable when there is no instance in any selected Region.",
+        fails_when: "An instance also answers without a token (IMDSv1); the result names it.",
+        insufficient_when: "EC2 did not report the metadata options of an instance, or is still applying a change to them. Also when the call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",
+    }],
+);
+
+pub const CATALOG_S3_HTTPS_ONLY: CatalogRule = catalog(
+    S3_HTTPS_ONLY,
+    "Every general purpose S3 bucket of the connected AWS account, whatever Regions are selected.",
+    "Add a statement to the policy of each bucket named here that denies s3:* to everyone, on the bucket and its objects, when aws:SecureTransport is false. A bucket that serves a website from its S3 website address works only over HTTP: put CloudFront in front of it, or leave it out of the tests with the reason.",
+    &[RuleVersion {
+        version: S3_HTTPS_ONLY.version,
+        why_it_matters: Some(
+            "Over plain HTTP, others on the network can read or change the files on their way.",
+        ),
+        checks: "The policy of every general purpose bucket, as Security Hub CSPM S3.5 does: whether it denies every action to everyone over plain HTTP (aws:SecureTransport false), on the bucket and all its objects.",
+        passes_when: "Every bucket has such a policy. Not applicable when the account has no bucket.",
+        fails_when: "A bucket has no policy, or its policy refuses no or only some requests over plain HTTP; the result names it.",
+        insufficient_when: "A policy limits plain HTTP in a form this test cannot judge, or could not be parsed. Also when a call was denied, for example because the role lacks a permission or the bucket's own policy blocks it, AWS limited requests, or AWS did not answer. The result names the bucket.",
     }],
 );
 
@@ -2568,16 +2812,28 @@ pub const CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: CatalogRule = cata
     IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
     REGION_SCOPE,
     "Set Approved administrator principals (or confirm none) in Settings, remove unapproved user or group assignments from administrator permission sets in AWS IAM Identity Center, and avoid cross-account customer-managed policies on assigned permission sets.",
-    &[RuleVersion {
-        version: "aws-identity-center-privileged-access-approved@1",
-        why_it_matters: Some(
-            "An unapproved administrator could change access for everyone in the account.",
-        ),
-        checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access.",
-        passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an unreadable inline policy, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
-        fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
-        insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, any permission set has an unreadable inline policy, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full. Returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
-    }],
+    &[
+        RuleVersion {
+            version: "aws-identity-center-privileged-access-approved@2",
+            why_it_matters: Some(
+                "An unapproved administrator could change access for everyone in the account.",
+            ),
+            checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access: AWS managed AdministratorAccess, or an inline policy that allows every action on every resource. A statement that allows all but the actions or resources it names (NotAction, NotResource) counts too when the policy as a whole leaves IAM open, because its holder can use IAM to get the rest.",
+            passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an inline policy that cannot be read or judged, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
+            fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
+            insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, a permission set has an inline policy that cannot be read, or somebody who is not approved holds one whose inline policy cannot be judged, for example because it allows all but some actions or resources (NotAction, NotResource) and leaves IAM open only under a condition or in part, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full. Returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
+        },
+        RuleVersion {
+            version: "aws-identity-center-privileged-access-approved@1",
+            why_it_matters: Some(
+                "An unapproved administrator could change access for everyone in the account.",
+            ),
+            checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access.",
+            passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an unreadable inline policy, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
+            fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
+            insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, any permission set has an unreadable inline policy, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full. Returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
+        },
+    ],
 );
 
 pub const CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED: CatalogRule = catalog(

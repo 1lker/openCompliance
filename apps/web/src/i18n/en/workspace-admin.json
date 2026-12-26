@@ -145,6 +145,7 @@
     "roster": "Example roster (preview)",
     "linkPassword": "Sign-in link or password",
     "linkPasswordPasskey": "Sign-in link, password or passkey",
+    "linkPasskey": "Sign-in link or passkey",
     "identity": "Workspace identity",
     "signInAndAccess": "Sign-in and access",
     "signInAdministratorsOnly": "Only members with the Administrator permissions can change sign-in providers and SAML.",
@@ -1845,6 +1846,7 @@
       "upload_evidence": "Upload evidence",
       "record_report": "Record original report",
       "record_retest": "Record retest",
+      "implement_change": "Record implementation",
       "assign_remediation": "Assign remediation",
       "review_control": "Review control",
       "open_check": "Open check",
@@ -1863,6 +1865,8 @@
       "management_review": "Scheduled management review",
       "internal_audit": "Scheduled internal audit"
     },
+    "carryOutChanges_one": "Carry out {{value}} approved change",
+    "carryOutChanges_other": "Carry out {{value}} approved changes",
     "reviewControls_one": "Review {{value}} control",
     "reviewControls_other": "Review {{value}} controls",
     "checks": {
@@ -2137,6 +2141,7 @@
       "back": "Return to {{clientName}}",
       "connect": "Connect {{clientName}}?",
       "redirect": "Returns to {{returnsTo}}",
+      "selfNamed": "Any app can call itself {{clientName}}. Allow it only if you started this connection yourself and know the address above.",
       "problem": "{{clientName}} sent a request this workspace cannot accept",
       "problemHint": "Return to {{clientName}} and connect again. ({{problem}})"
     }
@@ -2238,6 +2243,7 @@
     "oidcSubjectHint": "Only when you know it. Without it, their first sign-in links their account.",
     "operatorPermissions": "Operator permissions",
     "choosePermissions": "Choose one or more.",
+    "administratorAlone": "Administrator alone can’t open controls, policies or audits.",
     "copyFailure": "Could not copy the link. Select it and copy it manually.",
     "bulk": {
       "added_one": "{{value}} member added",
@@ -2956,7 +2962,7 @@
       "classes": "Retention rules by evidence class",
       "due": "Next due <date/>",
       "updated": "Updated <date/>",
-      "updatedBy": "Updated <date/> by <person/>"
+      "updatedBy": "Updated <date/> <by><word>by</word> <person/></by>"
     },
     "page": {
       "run": "Run retention now",

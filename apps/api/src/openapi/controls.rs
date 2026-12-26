@@ -277,6 +277,7 @@ define_openapi! {
         change_records::routes::reject,
         change_records::routes::implement,
         change_records::routes::close,
+        change_records::routes::not_carried_out,
         change_records::csv_import::preview,
         change_records::csv_import::commit,
         change_records::automation::record,

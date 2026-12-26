@@ -138,3 +138,5 @@ export const INBOX_MARK_LIMIT = 100;
 export const PRECHECKS_PER_DAY = 100;
 /** Most answers, and most questions without one, that an import into the answer library reads (`apps/api/crates/controls/src/security_questionnaires/library_import.rs` `ANSWERS_MAX = 2_000`, `LEFT_OUT_MAX = 2_000`). */
 export const IMPORTED_ANSWERS_MAX = 2000;
+/** Most unconfirmed Trust Center requests kept behind a full list; beyond it the server drops the oldest (`apps/api/crates/audit/src/trust_center/access_requests.rs` `MAX_KEPT_REQUESTS = 1000`). */
+export const KEPT_REQUESTS_MAX = 1000;

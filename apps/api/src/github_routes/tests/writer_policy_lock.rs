@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 314] {
+fn writers() -> [Writer; 318] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -315,6 +315,34 @@ fn writers() -> [Writer; 314] {
             name: "replace vendor stakeholders",
             method: Method::PUT,
             path: "/api/vendors/1/stakeholders",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor ICT contracts",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-contracts",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor ICT provider",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-provider",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's entity",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/entity",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"requestId":"dora-lock","expectedRevision":0,"entity":{}}),
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's functions",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/functions",
             body: vendor_section_body,
             event: None,
         },

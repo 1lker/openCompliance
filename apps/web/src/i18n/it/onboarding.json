@@ -125,6 +125,7 @@
     "role": "Ruolo all’ingresso",
     "contributor": "Collaboratore",
     "administrator": "Amministratore",
+    "administratorAlone": "Per aprire controlli e politiche serve anche Responsabile della conformità in Membri.",
     "emailed": "Al termine ogni persona riceverà via email un link di accesso.",
     "links": "Al termine sarà disponibile un link di accesso da inoltrare a ciascuna persona.",
     "localLinks": "Al termine si ottiene un link di accesso per ogni persona. I link si aprono solo su questo computer finché il server non ha un indirizzo raggiungibile dagli altri.",

@@ -34,6 +34,20 @@
       "hint": "Identify who handles business, technical and security questions about this vendor.",
       "saved": "Stakeholders updated"
     },
+    "ictContracts": {
+      "title": "ICT contracts",
+      "add": "Add ICT contract",
+      "edit": "Edit ICT contract",
+      "empty": "No ICT contracts recorded",
+      "saved": "ICT contracts updated"
+    },
+    "ictProvider": {
+      "title": "ICT provider",
+      "add": "Add provider details",
+      "edit": "Edit provider details",
+      "empty": "No provider details recorded",
+      "saved": "Provider details updated"
+    },
     "role": "Role",
     "member": "Workspace member",
     "responsibility": "Responsibility",
@@ -742,5 +756,6 @@
   "signalsMetLead": "{{met}} of {{total}} signals are met.",
   "signalsNotMet": "Not met: {{names}}.",
   "signalsPartlyUnread": "Some signals not read",
-  "signalNotRead": "Not read"
+  "signalNotRead": "Not read",
+  "doraRegister": "DORA register"
 }

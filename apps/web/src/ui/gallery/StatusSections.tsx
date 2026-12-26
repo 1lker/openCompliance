@@ -1,6 +1,7 @@
 import { AUDIT_REQUEST_READINESS_FORMS, AuditRequestReadinessText, type AuditRequestReadiness } from "../status/AuditRequestReadinessText";
 import { AUDIT_REQUEST_STATE_FORMS, AuditRequestStateText, type AuditRequestState } from "../status/AuditRequestStateText";
 import { DocumentsNotCollectedText } from "../status/DocumentsNotCollectedText";
+import { MissingFactsText } from "../status/MissingFactsText";
 import { EvidenceItemStateText, type EvidenceItemState } from "../status/EvidenceItemStateText";
 import { EVIDENCE_REQUEST_STATE_LABELS, EvidenceRequestStateText, type EvidenceRequestState } from "../status/EvidenceRequestStateText";
 import { ExceptionStateText, type ExceptionState } from "../status/ExceptionStateText";
@@ -70,6 +71,7 @@ export function MoreStatusGroups() {
         <Specimen id="sample-held" label="sample: held"><SampleEvidenceText evidence="held" /></Specimen>
         <Specimen id="sample-outstanding" label="sample: outstanding"><SampleEvidenceText evidence="outstanding" /></Specimen>
         <Specimen id="documents-not-collected" label="documents not collected"><DocumentsNotCollectedText count={3} /></Specimen>
+        <Specimen id="missing-facts" label="missing facts"><MissingFactsText count={9} /></Specimen>
       </Group>
 
       <Group id="gallery-decisions-status" title="Exceptions and remediation">

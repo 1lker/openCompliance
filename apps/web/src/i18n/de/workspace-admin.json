@@ -145,6 +145,7 @@
     "roster": "Beispielmitglieder (Vorschau)",
     "linkPassword": "Anmeldelink oder Passwort",
     "linkPasswordPasskey": "Anmeldelink, Passwort oder Passkey",
+    "linkPasskey": "Anmeldelink oder Passkey",
     "identity": "Identität des Arbeitsbereichs",
     "signInAndAccess": "Anmeldung und Zugriff",
     "signInAdministratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können Anmeldeanbieter und SAML ändern.",
@@ -1845,6 +1846,7 @@
       "upload_evidence": "Nachweis hochladen",
       "record_report": "Originalbericht erfassen",
       "record_retest": "Wiederholungstest erfassen",
+      "implement_change": "Umsetzung erfassen",
       "assign_remediation": "Behebung zuweisen",
       "review_control": "Maßnahme prüfen",
       "open_check": "Prüfung öffnen",
@@ -1863,6 +1865,8 @@
       "management_review": "Geplante Managementbewertung",
       "internal_audit": "Geplantes internes Audit"
     },
+    "carryOutChanges_one": "{{value}} genehmigte Änderung umsetzen",
+    "carryOutChanges_other": "{{value}} genehmigte Änderungen umsetzen",
     "reviewControls_one": "{{value}} Maßnahme überprüfen",
     "reviewControls_other": "{{value}} Maßnahmen überprüfen",
     "checks": {
@@ -2137,6 +2141,7 @@
       "back": "Zurück zu {{clientName}}",
       "connect": "{{clientName}} verbinden?",
       "redirect": "Rückkehr zu {{returnsTo}}",
+      "selfNamed": "Jede App kann sich {{clientName}} nennen. Erlauben Sie den Zugriff nur, wenn Sie die Verbindung selbst gestartet haben und die Adresse oben kennen.",
       "problem": "{{clientName}} hat eine Anfrage gesendet, die dieser Arbeitsbereich nicht annehmen kann",
       "problemHint": "Kehren Sie zu {{clientName}} zurück und stellen Sie die Verbindung erneut her. ({{problem}})"
     }
@@ -2238,6 +2243,7 @@
     "oidcSubjectHint": "Nur falls bekannt. Andernfalls wird das Konto bei der ersten Anmeldung verknüpft.",
     "operatorPermissions": "Operatorberechtigungen",
     "choosePermissions": "Wählen Sie mindestens eine Option aus.",
+    "administratorAlone": "Administrator allein öffnet keine Maßnahmen, Richtlinien oder Audits.",
     "copyFailure": "Link konnte nicht kopiert werden. Markieren und kopieren Sie ihn manuell.",
     "bulk": {
       "added_one": "{{value}} Mitglied hinzugefügt",
@@ -2956,7 +2962,7 @@
       "classes": "Aufbewahrungsregeln nach Nachweisklasse",
       "due": "Nächste Fälligkeit am <date/>",
       "updated": "Aktualisiert am <date/>",
-      "updatedBy": "Aktualisiert am <date/> von <person/>"
+      "updatedBy": "Aktualisiert am <date/> <by><word>von</word> <person/></by>"
     },
     "page": {
       "run": "Aufbewahrungsregeln jetzt anwenden",

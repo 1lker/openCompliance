@@ -155,6 +155,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
                 private_ips: vec!["10.0.1.10".to_owned()],
                 is_windows: false,
                 left_out: false,
+                metadata: super::MetadataService::TokensRequired,
             },
             Ec2Instance {
                 id: WIN_INSTANCE_ID.to_owned(),
@@ -163,6 +164,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
                 private_ips: vec!["10.0.1.20".to_owned()],
                 is_windows: true,
                 left_out: false,
+                metadata: super::MetadataService::TokensRequired,
             },
         ]),
     );
