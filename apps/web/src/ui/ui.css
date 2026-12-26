@@ -3754,7 +3754,7 @@ a:has(.oc-break-at-separators) {
 }
 
 @media (width < 40rem), (pointer: coarse) {
-  /* The line is lower than the link's body text was, so an unseen edge keeps its 24 px touch target. */
+  /* The line is lower than the link's body text was, so an unseen edge keeps its touch target at 20 px or more. */
   .oc-facts-line .oc-text-link {
     position: relative;
   }
