@@ -787,7 +787,7 @@
     "testRetry": "Controllare le impostazioni del provider di identità e riprovare.",
     "testNotFinished": "Il test non è stato completato",
     "testNotFinishedHint": "La connessione è invariata. Controllare le impostazioni del provider di identità e riprovare.",
-    "testServerBusyHint": "La connessione è invariata. Il server era occupato o si è verificato un errore durante il test. Riprovare tra un momento.",
+    "testServerBusyHint": "Nessuna modifica. Server occupato o in errore. Riprovare tra poco.",
     "delete": "Elimina connessione",
     "deleteTitle": "Eliminare la connessione SAML?",
     "deleteWarning": "Tutte le sessioni SAML verranno chiuse, gli accessi in sospeso annullati e l’obbligo di usare SAML per i domini rimosso. I membri potranno usare il metodo di accesso già configurato sul server.",

@@ -254,7 +254,7 @@
   "theAuditTeamKeepsAccessToTitleUntilThe": "Het auditteam houdt toegang tot {{title}} tot de nieuwe datum.",
   "reopenTitle": "{{title}} heropenen?",
   "reopen": "Heropenen",
-  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Je kunt selecties en oordelen weer wijzigen. Verleng de toegang als dat nodig is. Een beheerder van de werkruimte maakt nieuwe inloglinks aan in de lijst van het auditteam.",
+  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Selecties en oordelen zijn weer te wijzigen. Beheerders maken nieuwe inloglinks.",
   "completeTitle": "{{title}} voltooien?",
   "completeEngagement": "Opdracht voltooien",
   "revokeTitle": "{{title}} intrekken?",

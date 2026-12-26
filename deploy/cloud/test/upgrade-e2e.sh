@@ -96,8 +96,9 @@ count_rows() {
 
 # Sign-in state that a backup leaves out on purpose, migration bookkeeping, and the frameworks
 # of the test catalogue and the tests of the starter controls, which every start writes again from
-# the release's own lists.
-transient='^(sessions|access_codes|oidc_login_attempts|identity_invitations|first_setup_token|_sqlx_migrations|shipped_starter_control_tests|shipped_test_rule_frameworks)$'
+# the release's own lists. So are the EPSS scores, but in the background once the app is ready: a
+# backup taken before that is done holds none of them.
+transient='^(sessions|access_codes|oidc_login_attempts|identity_invitations|first_setup_token|_sqlx_migrations|shipped_starter_control_tests|shipped_test_rule_frameworks|exploit_likelihoods)$'
 
 # Every table of BEFORE still exists in AFTER with at least as many rows ("same": exactly as many).
 compare_counts() {
