@@ -2465,5 +2465,37 @@
       "unread": "Verilerin tamamı okunamadı, bu yüzden test karar veremiyor.",
       "outdated": "Veriler testin karar vermesi için çok eski."
     }
+  },
+  "riskAssets": {
+    "assets": "Varlıklar",
+    "noAssets": "Bağlı varlık yok",
+    "linkAssets": "Varlık bağla",
+    "loadingAssets": "Varlıklar yükleniyor",
+    "assetsFailed": "Varlıklar yüklenemedi.",
+    "moreAssetsFailed": "Diğer varlıklar yüklenemedi.",
+    "assetPages": "Varlık sayfaları",
+    "assetsLinked": "Varlıklar bağlandı.",
+    "chooseAsset": "Bağlanacak bir varlık seçin.",
+    "linkAssetsFailed": "Varlıklar bağlanamadı. Tekrar deneyin.",
+    "risks": "Riskler",
+    "noRisks": "Bağlı risk yok",
+    "linkRisks": "Risk bağla",
+    "loadingRisks": "Riskler yükleniyor",
+    "risksFailed": "Riskler yüklenemedi.",
+    "moreRisksFailed": "Diğer riskler yüklenemedi.",
+    "riskPages": "Risk sayfaları",
+    "risksLinked": "Riskler bağlandı.",
+    "chooseRisk": "Bağlanacak bir risk seçin.",
+    "linkRisksFailed": "Riskler bağlanamadı. Tekrar deneyin.",
+    "linkedSome": "{{chosen}} kayıttan {{changed}} tanesi bağlandı. Kalanı zaten bağlıydı.",
+    "linkedEvent": "Varlık bağlandı",
+    "unlinkedEvent": "Varlığın bağı kaldırıldı",
+    "already": "Zaten bağlı",
+    "assetsAlready": "Seçilen varlıkların hepsi zaten bağlı.",
+    "risksAlready": "Seçilen risklerin hepsi zaten bağlı.",
+    "unlinked": "Varlığın riskle bağlantısı kaldırıldı.",
+    "unlinkFailed": "Bağlantı kaldırılamadı. Tekrar deneyin.",
+    "closed": "Risk kapalı. Varlıklarını değiştirmek için riski yeniden açın.",
+    "retired": "Kullanımdan kaldırılan bir varlık bağlanamaz."
   }
 }

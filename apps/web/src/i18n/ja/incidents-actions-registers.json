@@ -2319,5 +2319,7 @@
   "notifications": "通知",
   "notRecorded": "未記録",
   "closedOrOwnedStayUnchanged": "終了済みと、すでにこのメンバーが担当するものは変更されません。",
+  "riskLinked": "リスクに関連付けました",
+  "riskUnlinked": "リスクとの関連付けを解除しました",
   "requirementsNotApplicable": "適用外の要求事項"
 }

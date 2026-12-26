@@ -11,6 +11,8 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { canOpenProviderSetup, providerDisplay } from "../connectors/providerDisplay";
 import type { ConnectorProvider } from "../connectors/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
+import RiskAssetLinks from "../risk-register/RiskAssetLinks";
+import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
 import { mergeSavedChanges, RecordChangedError, type SavedChange, type SavedField } from "../shared/savedChanges";
@@ -41,20 +43,22 @@ import { OwnerField } from "../ui/people/OwnerField";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { WrittenText } from "../ui/WrittenText";
-import { lacksViewCapability } from "../workspace-session/capabilities";
+import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { AssetOutcome } from "./AssetOutcome";
 import { AssetTestsDialog, canLeaveOut, canTestAgain, TestsFact } from "./AssetTests";
 import { ClassificationField, ScopeEntryField, useAssetWrite } from "./AssetFields";
-import { assetKindText, AssetStateText } from "./AssetsPage";
+import { AssetStateText } from "./AssetsPage";
 import { useAssetCacheSync, useAssetDetail } from "./queries";
 import {
   assetsBackHref,
   buildAssetRecordSearch,
   parseAssetRecordRoute,
+  type AssetRecordRoute,
   type AssetTab,
 } from "./route";
 import {
+  assetKindText,
   eventLabel,
   eventSign,
   isCloudSystem,
@@ -194,6 +198,7 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
           by={[event.member ? personInSentence(event.member) : source]}
           changes={eventChanges(event)}
         >
+          {event.risk && <TextLink href={riskRecordHref(event.risk.id)}>{event.risk.title}</TextLink>}
           {event.event === "left_out_of_tests" && <WrittenText as="p">{String(field(event.after, "reason") ?? "")}</WrittenText>}
         </TimelineEntry>
       ))}
@@ -420,8 +425,8 @@ function RetireDialog({ asset, access, onClose, onSaved, onStale, onAccessChange
 
 /**
  * One asset's record page (`/connectors/assets/<id>`): DESIGN.md pattern 1, record page. Its facts with the owner
- * changed in place, the other decisions in the header's "..." menu, each in a one-field dialog, and the history and
- * the provider's details as tabs.
+ * changed in place, the other decisions in the header's "..." menu, each in a one-field dialog, and the history,
+ * the linked risks and the provider's details as tabs.
  */
 function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -431,7 +436,10 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
-  const route = parseAssetRecordRoute(search);
+  const { t: risksText } = useTranslation("policies-risks-checks");
+  const canReadRisks = reachesSection(access, "riskAssets");
+  const requested = parseAssetRecordRoute(search);
+  const route: AssetRecordRoute = requested.tab === "risks" && !canReadRisks ? { ...requested, tab: "history" } : requested;
   const detail = useAssetDetail(access, assetId, onAccessChange);
   const sync = useAssetCacheSync(access);
   const toast = useActionToast();
@@ -543,12 +551,13 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
       role="tablist"
       value={route.tab}
       onChange={(value) => onNavigateSearch(
-        buildAssetRecordSearch(asset.id, { ...route, tab: value === "details" ? "details" : "history" }),
+        buildAssetRecordSearch(asset.id, { ...route, tab: value as AssetTab }),
         { replace: true },
       )}
       aria-label={t("assetSections")}
     >
       <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("history")} />
+      {canReadRisks && <Tab id={tabId("risks")} panelId={panelId("risks")} value="risks" label={risksText("riskAssets.risks")} />}
       <Tab id={tabId("details")} panelId={panelId("details")} value="details" label={t("details")} />
     </TabList>
   );
@@ -595,14 +604,18 @@ function AssetRecordPage({ access, assetId, search, onNavigateSearch, onAccessCh
       isBusy={detail.isFetching}
       overlays={overlay}
     >
-      {route.tab === "history"
-        ? (
-          <>
-            <AssetOutcome asset={asset} history={detail.data?.history ?? []} />
-            <History asset={asset} history={detail.data?.history ?? []} />
-          </>
-        )
-        : <Details access={access} asset={asset} history={detail.data?.history ?? []} />}
+      {route.tab === "history" && (
+        <>
+          <AssetOutcome asset={asset} history={detail.data?.history ?? []} />
+          <History asset={asset} history={detail.data?.history ?? []} />
+        </>
+      )}
+      {route.tab === "risks" && (
+        <RiskAssetLinks key={asset.id} access={access} of="asset" recordId={asset.id} isTitleHidden
+          canChange={{ link: !retired, unlink: true }}
+          onAccessError={(failure) => onAccessChange(failure instanceof ApiError ? failure : undefined)} />
+      )}
+      {route.tab === "details" && <Details access={access} asset={asset} history={detail.data?.history ?? []} />}
     </Page>
   );
 }

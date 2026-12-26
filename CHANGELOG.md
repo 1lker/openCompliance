@@ -343,6 +343,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   back. What the approved ISO/IEC 27001 Statement of Applicability excludes now leaves the figure too, so the figure of a
   workspace with exclusions can change, also for past days in Trends ([Framework packs](docs/framework-packs.md#requirements-that-do-not-apply)).
   Migration `0704_requirement_applicability`.
+- **Risks and assets are linked.** A risk lists the assets it is about, and an asset has a **Risks** tab; a link can be
+  added or removed on either page by members who manage the program, and both histories keep the change ([Risks](docs/risks.md#link-the-assets-at-risk)).
+  Migration `0709_risk_assets`.
 
 ## 0.4.0 (2026-12-25)
 

@@ -180,7 +180,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `prowler_framework_tag_suggestions`, `prowler_import_settings`, `prowler_scan_findings`, `prowler_scan_imports`, `prowler_scan_scope_assessments`, `qualys_vmdr_check_schedules`, `qualys_vmdr_runs`, `questionnaire_answer_imports`, `questionnaire_answer_replacements`, `questionnaire_answers` |
 | Export · workspace_id | `record_comment_files`, `record_comment_mentions`, `record_comments`, `remediation_task_history`, `remediation_tasks`, `removed_connector_check_records`, `render_check_schedules`, `render_connections` |
 | Export · workspace_id | `render_runs`, `requirement_applicability_decisions`, `restore_drills`, `review_dispositions`, `review_evidence_receipts`, `review_follow_up_responses`, `review_follow_ups`, `rippling_check_schedules`, `rippling_runs` |
-| Export · workspace_id | `risk_assessment_methods`, `risk_treatment_controls`, `scim_events`, `scim_groups`, `scim_mapping_history`, `scim_memberships`, `scim_users`, `security_questionnaire_questions` |
+| Export · workspace_id | `risk_assessment_methods`, `risk_assets`, `risk_treatment_controls`, `scim_events`, `scim_groups`, `scim_mapping_history`, `scim_memberships`, `scim_users`, `security_questionnaire_questions` |
 | Export · workspace_id | `security_questionnaires`, `sentinelone_check_schedules`, `sentinelone_runs`, `sentry_check_schedules`, `sentry_runs`, `service_accounts`, `signing_confirmations`, `signing_outcomes` |
 | Export · workspace_id | `signing_recipients`, `signing_requests`, `signing_views`, `slack_connections`, `slack_runs`, `snowflake_check_schedules`, `snowflake_runs`, `snyk_check_schedules` |
 | Export · workspace_id | `snyk_runs` |

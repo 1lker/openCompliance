@@ -3045,6 +3045,24 @@ a:has(.oc-break-at-separators) {
   inline-size: 100%;
 }
 
+/* A record's name wraps in the list: two names may differ only in their last word. */
+.oc-person-picker-option.oc-record-option span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* So does a chosen record's, in its token. */
+.oc-record-token {
+  block-size: auto;
+  min-block-size: var(--size-element-sm);
+  white-space: normal;
+}
+
+.oc-record-token > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /*
  * Plain, non-live visual mirror of Astryx FieldStatus detached error styling (FieldStatus.tsx)
  * shown aria-hidden at the top of an open PersonPicker menu while the one attached FieldStatus

@@ -237,6 +237,7 @@ export const sectionRequirements = {
   },
   manageRisks: { route: "POST /api/program/risks", requires: "program_management:workspace" },
   riskVendorFindings: { route: "GET /api/program/risks/{id}/vendor-findings", requires: "program_management:workspace" },
+  riskAssets: { route: "GET /api/program/risks/{id}/assets", requires: "program_management:workspace" },
   riskHistory: { route: "GET /api/program/risks/{id}/revisions", requires: "program_management:workspace" },
   manageVulnerabilities: { route: "POST /api/vulnerabilities", requires: "program_management:workspace" },
   decideVulnerabilityAcceptance: {
