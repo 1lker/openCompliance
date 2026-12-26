@@ -146143,7 +146143,7 @@
               "null"
             ],
             "format": "date-time",
-            "description": "Since when the source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected."
+            "description": "Since when a source of a test on connected data is disconnected, so that its results are\nfrom before then; null while it is connected."
           }
         }
       },
@@ -146223,7 +146223,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CustomTestEvaluation",
-                "description": "What a test on connected data found; null for a pushed result. Only the newest result lists\nits resources."
+                "description": "What a test on connected data found; null for a pushed result. Only the newest result lists\nits resources, and only for a viewer who may read the check: they may name people."
               },
               {
                 "type": "null"
@@ -146282,6 +146282,92 @@
           "retired"
         ]
       },
+      "CustomTestComparedSource": {
+        "type": "object",
+        "description": "The second source of a test as it was read. It decides nothing unless it was collected whole,\nrecently, and lists something.",
+        "required": [
+          "collectedAt",
+          "complete",
+          "outdated",
+          "listed",
+          "unmatchable"
+        ],
+        "properties": {
+          "collectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last collected; null when it is not connected or was never collected."
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Whether that collection read the whole source."
+          },
+          "listed": {
+            "type": "integer",
+            "description": "The records it lists.",
+            "minimum": 0
+          },
+          "outdated": {
+            "type": "boolean",
+            "description": "Whether that collection was too long ago to count."
+          },
+          "sameSystem": {
+            "type": "boolean",
+            "description": "Whether the people come from the very system they are compared with. Each of its accounts\nis then also a person, so a match proves nothing."
+          },
+          "shared": {
+            "type": "integer",
+            "description": "The records of either source that share what they are matched by with another record of\ntheir source. It tells none of them apart, so whatever it matches stays undecided.",
+            "minimum": 0
+          },
+          "unmatchable": {
+            "type": "integer",
+            "description": "Those that do not state what they are matched by. While one of them may count, no resource\nis said to have no match.",
+            "minimum": 0
+          },
+          "unreadAccounts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The AWS accounts that collection did not read whole; empty for another source."
+          }
+        }
+      },
+      "CustomTestComparison": {
+        "type": "object",
+        "description": "A second source and the record it must, or must not, hold for a resource to pass.",
+        "required": [
+          "source",
+          "matchBy",
+          "expected",
+          "having"
+        ],
+        "properties": {
+          "expected": {
+            "$ref": "#/components/schemas/CustomTestExpected"
+          },
+          "having": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestCondition"
+            },
+            "description": "Only a record that meets all of these counts; any matching one when empty."
+          },
+          "matchBy": {
+            "$ref": "#/components/schemas/CustomTestMatchKey",
+            "description": "Which both sources have."
+          },
+          "source": {
+            "$ref": "#/components/schemas/CustomTestSource",
+            "description": "Another source than the one the test judges."
+          }
+        },
+        "additionalProperties": false
+      },
       "CustomTestCondition": {
         "type": "object",
         "required": [
@@ -146329,6 +146415,17 @@
             },
             "description": "The test applies to the resources that meet all of these; to every resource when empty."
           },
+          "comparedWith": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomTestComparison",
+                "description": "What another source has to say about the same resource, besides `passesWhen`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "match": {
             "$ref": "#/components/schemas/CustomTestMatch"
           },
@@ -146337,7 +146434,7 @@
             "items": {
               "$ref": "#/components/schemas/CustomTestCondition"
             },
-            "description": "What a resource the test applies to needs to pass: at least one condition."
+            "description": "What a resource the test applies to needs to pass: at least one condition, unless the test\ncompares with another source."
           },
           "source": {
             "$ref": "#/components/schemas/CustomTestSource"
@@ -146387,6 +146484,17 @@
             "format": "date-time",
             "description": "When the source was last collected."
           },
+          "compared": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomTestComparedSource",
+                "description": "The second source of a test that compares with one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "complete": {
             "type": "boolean",
             "description": "Whether that collection read the whole source. If not, the result is insufficient evidence."
@@ -146407,6 +146515,13 @@
             "type": "integer",
             "description": "Resources the source lists.",
             "minimum": 0
+          },
+          "openDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A digest of every resource that failed or stays undecided, also of those beyond the ones\nlisted, so that one taking another's place is a new result."
           },
           "outdated": {
             "type": "boolean",
@@ -146436,6 +146551,14 @@
           }
         }
       },
+      "CustomTestExpected": {
+        "type": "string",
+        "description": "Whether the other source has to hold a matching record.",
+        "enum": [
+          "present",
+          "absent"
+        ]
+      },
       "CustomTestField": {
         "type": "string",
         "description": "A fact about a resource. `owner`, `scope_entry` and `classification` are what a member\nrecorded in the asset inventory; the others come from the source.",
@@ -146456,7 +146579,10 @@
           "platform",
           "disk_encrypted",
           "os_version",
-          "last_seen_days"
+          "last_seen_days",
+          "employment_status",
+          "department",
+          "email"
         ]
       },
       "CustomTestFieldChoice": {
@@ -146496,6 +146622,15 @@
         "enum": [
           "all",
           "any"
+        ]
+      },
+      "CustomTestMatchKey": {
+        "type": "string",
+        "description": "What tells that a record of one source and a record of another are about the same thing. Case\nand spaces around it do not count, nor do doubled spaces, a final dot and how an accent is\nencoded. An alias of an email address is another address.",
+        "enum": [
+          "email",
+          "name",
+          "serial_number"
         ]
       },
       "CustomTestOperator": {
@@ -146552,7 +146687,11 @@
           },
           "assetId": {
             "type": "string",
-            "description": "The resource's record in the asset inventory."
+            "description": "The resource's record in the asset inventory; for a person, their ID in the source of people."
+          },
+          "comparison": {
+            "type": "boolean",
+            "description": "Whether the comparison with the other source is also not met, or open."
           },
           "conditions": {
             "type": "array",
@@ -146586,7 +146725,8 @@
           "jumpcloud_devices",
           "kandji_devices",
           "fleet_devices",
-          "rippling_devices"
+          "rippling_devices",
+          "people"
         ]
       },
       "CustomTestSourceChoice": {
@@ -146597,7 +146737,8 @@
           "resources",
           "collectedAt",
           "complete",
-          "fields"
+          "fields",
+          "matchKeys"
         ],
         "properties": {
           "collectedAt": {
@@ -146613,6 +146754,13 @@
             "items": {
               "$ref": "#/components/schemas/CustomTestFieldChoice"
             }
+          },
+          "matchKeys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestMatchKey"
+            },
+            "description": "What its records can be matched to those of another source by."
           },
           "resources": {
             "type": "integer",

@@ -2356,7 +2356,7 @@
     "outdated": "最後の収集が古すぎるため、証拠不足です。",
     "passes": "合格",
     "notMet": "未達成: {{conditions}}",
-    "notReported": "ソースから報告なし: {{conditions}}",
+    "notReported": "判定できない条件: {{conditions}}",
     "more_one": "ほか {{value}} 件",
     "more_other": "ほか {{value}} 件",
     "responsibility": "担当",
@@ -2424,14 +2424,20 @@
       "platform": "プラットフォーム",
       "disk_encrypted": "ディスク暗号化",
       "os_version": "OS のバージョン",
-      "last_seen_days": "最終接続からの日数"
+      "last_seen_days": "最終接続からの日数",
+      "employment_status": "在籍状況",
+      "department": "部署",
+      "email": "勤務先メール"
     },
     "options": {
       "private": "非公開",
       "internal": "社内",
       "public": "公開",
       "administrator": "管理者",
-      "user": "ユーザー"
+      "user": "ユーザー",
+      "active": "在籍中",
+      "not_started": "入社前",
+      "leaver": "退職済み"
     },
     "sources": {
       "github_repositories": "GitHub リポジトリ",
@@ -2447,7 +2453,8 @@
       "jumpcloud_devices": "JumpCloud デバイス",
       "kandji_devices": "Kandji デバイス",
       "fleet_devices": "Fleet デバイス",
-      "rippling_devices": "Rippling デバイス"
+      "rippling_devices": "Rippling デバイス",
+      "people": "従業員"
     },
     "ticket": "チケット",
     "say": {
@@ -2467,7 +2474,39 @@
       "waits": "テストは最初の実行を待っています。",
       "unread": "すべてのデータを読み取れていないため、テストは判定できません。",
       "outdated": "データが古いため、テストは判定できません。"
-    }
+    },
+    "compare": {
+      "with": "比較対象",
+      "title": "別のソースと比較",
+      "add": "比較",
+      "remove": "比較を削除",
+      "none": "比較なし",
+      "only": "比較のみで判定",
+      "source": "ソース",
+      "matchBy": "照合する項目",
+      "expected": "リソースが合格する条件（一致する記録）",
+      "present": "ある",
+      "absent": "ない",
+      "having": "対象とする一致の条件",
+      "presentText": "{{source}}にあり（{{key}}）",
+      "absentText": "{{source}}になし（{{key}}）",
+      "where": "{{match}}、条件：{{conditions}}",
+      "missing": "テストは判定できません：{{source}}の一覧がありません。",
+      "incomplete": "テストは判定できません：{{source}}をすべて読み取れていません。",
+      "outdated": "テストは判定できません：{{source}}の読み取りが古すぎます。",
+      "empty": "テストは判定できません：{{source}}に記録がありません。",
+      "sameSystem": "テストは判定できません：「従業員」は比較対象と同じシステムのデータです。",
+      "keys": {
+        "email": "勤務先メール",
+        "name": "名前",
+        "serial_number": "シリアル番号"
+      },
+      "unmatchable_one": "{{key}}なし：{{value}}件",
+      "unmatchable_other": "{{key}}なし：{{value}}件",
+      "shared_one": "{{key}}の重複：{{value}}件",
+      "shared_other": "{{key}}の重複：{{value}}件"
+    },
+    "namesHidden": "名前は、結果を開ける人にのみ表示されます。"
   },
   "riskAssets": {
     "assets": "資産",

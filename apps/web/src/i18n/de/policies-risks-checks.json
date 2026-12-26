@@ -2356,7 +2356,7 @@
     "outdated": "Die letzte Erfassung ist zu alt, daher reichen die Nachweise nicht aus.",
     "passes": "Besteht",
     "notMet": "Nicht erfüllt: {{conditions}}",
-    "notReported": "Von der Quelle nicht gemeldet: {{conditions}}",
+    "notReported": "Nicht entschieden: {{conditions}}",
     "more_one": "Und {{value}} weitere",
     "more_other": "Und {{value}} weitere",
     "responsibility": "Zuständigkeit",
@@ -2424,14 +2424,20 @@
       "platform": "Plattform",
       "disk_encrypted": "Festplatte verschlüsselt",
       "os_version": "Betriebssystemversion",
-      "last_seen_days": "Tage seit letzter Meldung"
+      "last_seen_days": "Tage seit letzter Meldung",
+      "employment_status": "Beschäftigungsstatus",
+      "department": "Abteilung",
+      "email": "Geschäftliche E-Mail"
     },
     "options": {
       "private": "Privat",
       "internal": "Intern",
       "public": "Öffentlich",
       "administrator": "Administrator",
-      "user": "Benutzer"
+      "user": "Benutzer",
+      "active": "Beschäftigt",
+      "not_started": "Noch nicht begonnen",
+      "leaver": "Ausgeschieden"
     },
     "sources": {
       "github_repositories": "GitHub-Repositorys",
@@ -2447,7 +2453,8 @@
       "jumpcloud_devices": "JumpCloud-Geräte",
       "kandji_devices": "Kandji-Geräte",
       "fleet_devices": "Fleet-Geräte",
-      "rippling_devices": "Rippling-Geräte"
+      "rippling_devices": "Rippling-Geräte",
+      "people": "Personen"
     },
     "ticket": "Ticket",
     "say": {
@@ -2467,7 +2474,39 @@
       "waits": "Der Test wartet auf seinen ersten Lauf.",
       "unread": "Nicht alle Daten wurden gelesen, daher kann der Test nicht entscheiden.",
       "outdated": "Die Daten sind zu alt, der Test kann nicht entscheiden."
-    }
+    },
+    "compare": {
+      "with": "Verglichen mit",
+      "title": "Mit einer anderen Quelle vergleichen",
+      "add": "Vergleichen",
+      "remove": "Vergleich entfernen",
+      "none": "Kein Vergleich",
+      "only": "Nur der Vergleich entscheidet",
+      "source": "Quelle",
+      "matchBy": "Abgleichen nach",
+      "expected": "Eine Ressource besteht, wenn ein Treffer",
+      "present": "Vorhanden ist",
+      "absent": "Nicht vorhanden ist",
+      "having": "Nur Treffer mit",
+      "presentText": "Gefunden in {{source}} ({{key}})",
+      "absentText": "Nicht gefunden in {{source}} ({{key}})",
+      "where": "{{match}}, wobei {{conditions}}",
+      "missing": "Der Test kann nicht entscheiden: keine Liste für {{source}}.",
+      "incomplete": "Der Test kann nicht entscheiden: {{source}} nicht vollständig gelesen.",
+      "outdated": "Der Test kann nicht entscheiden: {{source}} vor zu langer Zeit gelesen.",
+      "empty": "Der Test kann nicht entscheiden: {{source}} ohne Einträge.",
+      "sameSystem": "Der Test kann nicht entscheiden: Personen stammen aus dem System, mit dem verglichen wird.",
+      "keys": {
+        "email": "Geschäftliche E-Mail",
+        "name": "Name",
+        "serial_number": "Seriennummer"
+      },
+      "unmatchable_one": "{{value}} ohne Angabe: {{key}}",
+      "unmatchable_other": "{{value}} ohne Angabe: {{key}}",
+      "shared_one": "{{value}} mit mehrfach vergebener Angabe: {{key}}",
+      "shared_other": "{{value}} mit mehrfach vergebener Angabe: {{key}}"
+    },
+    "namesHidden": "Die Namen sieht nur, wer das Ergebnis öffnen darf."
   },
   "riskAssets": {
     "assets": "Assets",

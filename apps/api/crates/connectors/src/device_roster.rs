@@ -60,6 +60,30 @@ pub fn reported_before(
     observed_at - contact > Duration::days(i64::from(days))
 }
 
+/// What firmware states in place of a serial number nobody set, in lowercase.
+const PLACEHOLDER_SERIALS: [&str; 9] = [
+    "none",
+    "n/a",
+    "default string",
+    "system serial number",
+    "to be filled by o.e.m.",
+    "not specified",
+    "not applicable",
+    "unknown",
+    "123456789",
+];
+
+/// The hardware serial number that identifies one machine, or `None` for a blank and for what
+/// firmware states on many machines: a known placeholder, or one character repeated, such as `0`.
+pub fn real_serial(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let mut characters = text.chars();
+    let first = characters.next()?;
+    let repeated = characters.all(|character| character == first);
+    let lower = text.to_ascii_lowercase();
+    (!repeated && !PLACEHOLDER_SERIALS.contains(&lower.as_str())).then_some(text)
+}
+
 /// Joins two statements about one setting of one device: one that says it is off wins.
 pub fn stricter(a: Option<bool>, b: Option<bool>) -> Option<bool> {
     match (a, b) {

@@ -2455,7 +2455,7 @@
     "outdated": "La dernière collecte est trop ancienne : les preuves sont insuffisantes.",
     "passes": "Réussit",
     "notMet": "Non rempli : {{conditions}}",
-    "notReported": "Non communiqué par la source : {{conditions}}",
+    "notReported": "Indécis : {{conditions}}",
     "more_one": "Et {{value}} autre",
     "more_other": "Et {{value}} autres",
     "responsibility": "Responsabilité",
@@ -2523,14 +2523,20 @@
       "platform": "Plateforme",
       "disk_encrypted": "Disque chiffré",
       "os_version": "Version du système d’exploitation",
-      "last_seen_days": "Jours depuis la dernière connexion"
+      "last_seen_days": "Jours depuis la dernière connexion",
+      "employment_status": "Situation d’emploi",
+      "department": "Service",
+      "email": "E-mail professionnel"
     },
     "options": {
       "private": "Privé",
       "internal": "Interne",
       "public": "Public",
       "administrator": "Administrateur",
-      "user": "Utilisateur"
+      "user": "Utilisateur",
+      "active": "En poste",
+      "not_started": "Pas encore arrivé",
+      "leaver": "Parti"
     },
     "sources": {
       "github_repositories": "Dépôts GitHub",
@@ -2546,7 +2552,8 @@
       "jumpcloud_devices": "Appareils JumpCloud",
       "kandji_devices": "Appareils Kandji",
       "fleet_devices": "Appareils Fleet",
-      "rippling_devices": "Appareils Rippling"
+      "rippling_devices": "Appareils Rippling",
+      "people": "Personnes"
     },
     "ticket": "Ticket",
     "say": {
@@ -2570,7 +2577,39 @@
       "waits": "Le test attend sa première exécution.",
       "unread": "Toutes les données n’ont pas été lues : le test ne peut pas conclure.",
       "outdated": "Les données sont trop anciennes pour que le test puisse conclure."
-    }
+    },
+    "compare": {
+      "with": "Comparé à",
+      "title": "Comparer avec une autre source",
+      "add": "Comparer",
+      "remove": "Retirer la comparaison",
+      "none": "Aucune comparaison",
+      "only": "Seule la comparaison décide",
+      "source": "Source",
+      "matchBy": "Faire correspondre par",
+      "expected": "Une ressource réussit quand une correspondance",
+      "present": "Existe",
+      "absent": "N’existe pas",
+      "having": "Seulement les correspondances où",
+      "presentText": "Trouvé dans {{source}} ({{key}})",
+      "absentText": "Introuvable dans {{source}} ({{key}})",
+      "where": "{{match}}, où {{conditions}}",
+      "missing": "Le test ne peut pas conclure : aucune liste pour {{source}}.",
+      "incomplete": "Le test ne peut pas conclure : lecture incomplète de {{source}}.",
+      "outdated": "Le test ne peut pas conclure : lecture trop ancienne de {{source}}.",
+      "empty": "Le test ne peut pas conclure : aucun élément dans {{source}}.",
+      "sameSystem": "Le test ne peut pas conclure : Personnes provient du système comparé.",
+      "keys": {
+        "email": "E-mail professionnel",
+        "name": "Nom",
+        "serial_number": "Numéro de série"
+      },
+      "unmatchable_one": "{{value}} sans {{key}}",
+      "unmatchable_other": "{{value}} sans {{key}}",
+      "shared_one": "{{value}} avec une valeur répétée : {{key}}",
+      "shared_other": "{{value}} avec une valeur répétée : {{key}}"
+    },
+    "namesHidden": "Seules les personnes pouvant ouvrir le résultat voient les noms."
   },
   "riskAssets": {
     "assets": "Actifs",

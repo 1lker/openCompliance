@@ -26,7 +26,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CONNECTOR_HEALTH_FORMS } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
-import { sourceLabel } from "./conditions";
+import { sourcesLabel } from "./conditions";
 import type { useCustomCatalog } from "./queries";
 import {
   isConnectedTest, type CustomCatalogEntry, type CustomCatalogPage, type CustomResultCounts,
@@ -99,7 +99,7 @@ function subjectCount(affected: number, total: number) {
 
 /** Where the results come from: the connected source a test judges, or the workspace's own script. */
 function sourceFact({ rule }: CustomCatalogEntry): string {
-  return isConnectedTest(rule) ? sourceLabel(rule.conditions.source) : translate("rules.selfReported");
+  return isConnectedTest(rule) ? sourcesLabel(rule.conditions) : translate("rules.selfReported");
 }
 
 /** Why a test on connected data is disabled, or its last result stays old: its source is not connected. */
