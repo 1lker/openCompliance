@@ -688,6 +688,8 @@
     "google_cloud_exclusion_removed": "Lecture d’un projet ou dossier Google Cloud reprise",
     "people_list_confirmed": "Liste des personnes tenue à la main confirmée",
     "people_list_confirmation_withdrawn": "Confirmation de la liste des personnes retirée",
+    "device_statements_requested": "Questions aux personnes sur leur ordinateur activées",
+    "device_statements_stopped": "Questions aux personnes sur leur ordinateur arrêtées",
     "test_not_applicable": "Test marqué comme non applicable",
     "test_applicable_again": "Test marqué à nouveau comme applicable"
   },

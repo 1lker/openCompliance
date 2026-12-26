@@ -687,6 +687,8 @@
     "google_cloud_exclusion_removed": "Google Cloud-project of -map wordt weer uitgelezen",
     "people_list_confirmed": "Met de hand bijgehouden personenlijst bevestigd",
     "people_list_confirmation_withdrawn": "Bevestiging van de personenlijst ingetrokken",
+    "device_statements_requested": "Begonnen met vragen naar eigen computers",
+    "device_statements_stopped": "Gestopt met vragen naar eigen computers",
     "test_not_applicable": "Test gemarkeerd als niet van toepassing",
     "test_applicable_again": "Test weer gemarkeerd als van toepassing"
   },

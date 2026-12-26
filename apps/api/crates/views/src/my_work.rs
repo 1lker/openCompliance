@@ -134,10 +134,12 @@ pub enum WorkKind {
     TransferAssessmentReview,
     /// An open action a management review decided.
     ManagementReviewAction,
+    /// The member states the settings of their own work computer.
+    DeviceStatement,
 }
 
 impl WorkKind {
-    const ALL: [Self; 63] = [
+    const ALL: [Self; 64] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -201,6 +203,7 @@ impl WorkKind {
         Self::DpiaReview,
         Self::TransferAssessmentReview,
         Self::ManagementReviewAction,
+        Self::DeviceStatement,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -268,6 +271,7 @@ impl WorkKind {
             Self::DpiaReview => "dpia_review",
             Self::TransferAssessmentReview => "transfer_assessment_review",
             Self::ManagementReviewAction => "management_review_action",
+            Self::DeviceStatement => "device_statement",
         }
     }
 
@@ -367,6 +371,7 @@ pub(crate) enum WorkAction {
     ReviewPrivacyAssessment,
     ApprovePrivacyAssessment,
     CompleteManagementReviewAction,
+    StateOwnComputer,
 }
 
 impl WorkAction {
@@ -432,6 +437,7 @@ impl WorkAction {
             Self::ReviewPrivacyAssessment => "review_privacy_assessment",
             Self::ApprovePrivacyAssessment => "approve_privacy_assessment",
             Self::CompleteManagementReviewAction => "complete_management_review_action",
+            Self::StateOwnComputer => "state_own_computer",
         }
     }
 }

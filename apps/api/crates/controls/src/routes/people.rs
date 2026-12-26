@@ -210,6 +210,23 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(ANY_MEMBER), devices::list_mine),
         )
         .route(
+            "/devices/mine/statement",
+            route_guard::put(
+                Members(devices::statements::STAFF),
+                devices::statements::state_own,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/device-statements",
+            route_guard::get(Members(MANAGE_PROGRAM), devices::statements::list),
+        )
+        .route(
+            "/program/device-statements/asking",
+            route_guard::put(Members(MANAGE_PROGRAM), devices::statements::ask)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/trainings/mine",
             route_guard::get(Members(ANY_MEMBER), training::list_mine),
         )
