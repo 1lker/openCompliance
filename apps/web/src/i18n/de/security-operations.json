@@ -816,6 +816,18 @@
       "count": "{{number}} offen, bekannt ausgenutzt",
       "sort": "Bekannt ausgenutzte zuerst"
     },
+    "likelihood": {
+      "label": "Ausnutzungswahrscheinlichkeit",
+      "value": "Geschätzt {{percent}} binnen 30 Tagen",
+      "partlyScored_one": "{{value}} von {{total}} CVEs hat einen Wert",
+      "partlyScored_other": "{{value}} von {{total}} CVEs haben einen Wert",
+      "row": "Ausnutzungswahrscheinlichkeit {{percent}}",
+      "noScore": "Kein Wert",
+      "rowNoScore": "Ausnutzungswahrscheinlichkeit: kein Wert",
+      "list": "EPSS vom <date/>",
+      "oldList": "EPSS vom <date/>, möglicherweise veraltet",
+      "sort": "Höchste Ausnutzungswahrscheinlichkeit zuerst"
+    },
     "selectionUnavailable": "Eine ausgewählte Schwachstelle ist nicht mehr verfügbar. Laden Sie die Seite neu und versuchen Sie es erneut.",
     "statusRequestReused": "Diese Anfrage-ID wurde bereits für eine andere Statusänderung verwendet. Schließen Sie den Dialog und versuchen Sie es erneut.",
     "statusChangeFailed": "Der Status der ausgewählten Schwachstellen konnte nicht geändert werden. Es wurde nichts geändert. Versuchen Sie es erneut.",

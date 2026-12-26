@@ -829,6 +829,18 @@
       "count": "{{number}} ouvertes, exploitation connue",
       "sort": "Exploitation connue d’abord"
     },
+    "likelihood": {
+      "label": "Probabilité d’exploitation",
+      "value": "{{percent}} estimés sous 30 jours",
+      "partlyScored_one": "{{value}} CVE sur {{total}} a un score",
+      "partlyScored_other": "{{value}} CVE sur {{total}} ont un score",
+      "row": "Probabilité d’exploitation : {{percent}}",
+      "noScore": "Aucun score",
+      "rowNoScore": "Probabilité d’exploitation : aucun score",
+      "list": "EPSS du <date/>",
+      "oldList": "EPSS du <date/>, peut-être obsolète",
+      "sort": "Probabilité d’exploitation la plus élevée d’abord"
+    },
     "selectionUnavailable": "L’une des vulnérabilités sélectionnées n’est plus disponible. Rechargez et réessayez.",
     "statusRequestReused": "Cet ID de requête a déjà été utilisé pour un autre changement de statut. Fermez et réessayez.",
     "statusChangeFailed": "Impossible de modifier l’état des vulnérabilités sélectionnées. Rien n’a été changé ; réessayez.",

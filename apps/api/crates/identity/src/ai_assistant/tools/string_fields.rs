@@ -152,7 +152,7 @@ const NON_PERSONAL: &[&str] = &[
     "roleId", "roleTitle", "rollbackPlan", "rootCause", "rosterDigest", "rosterId", "roundId",
     "rule", "ruleId", "ruleTitle", "ruleVersion", "runReason", "safeguardId", "safeguards",
     "sampledAt", "scanId", "scannerName", "scannerVersion", "scenario", "scope", "scopeEntryId",
-    "scopeEntryIds", "scopeEntryName", "scopeFirstDayReason", "scopes", "screenedAt", "screenedByMemberId",
+    "scopeEntryIds", "scopeEntryName", "scopeFirstDayReason", "scopes", "scoredAt", "screenedAt", "screenedByMemberId",
     "screeningId", "second", "secondTitle", "section", "sectionOutline", "securityPageUrl", "seed", "seen_at", "selectedAt",
     "selectedByMemberId", "selectedEngagementIds", "sentAt", "serialNumber", "service",
     "serviceAccountEnd", "serviceAccountId", "serviceGrant", "setAt", "severity", "severityScale", "sheet", "shippedPrimaryStarterControl",

@@ -110115,7 +110115,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency\nor exploited_first.",
+            "description": "Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency,\nexploited_first or likelihood_first.",
             "required": false,
             "schema": {
               "type": "string",
@@ -110127,7 +110127,8 @@
                 "due_asc",
                 "due_desc",
                 "urgency",
-                "exploited_first"
+                "exploited_first",
+                "likelihood_first"
               ]
             }
           },
@@ -110541,7 +110542,8 @@
                 "due_asc",
                 "due_desc",
                 "urgency",
-                "exploited_first"
+                "exploited_first",
+                "likelihood_first"
               ]
             }
           },
@@ -159625,6 +159627,36 @@
         },
         "additionalProperties": false
       },
+      "ExploitLikelihood": {
+        "type": "object",
+        "description": "The EPSS score of a CVE.",
+        "required": [
+          "cveId",
+          "probability",
+          "scoredAt",
+          "scoredCves"
+        ],
+        "properties": {
+          "cveId": {
+            "type": "string"
+          },
+          "probability": {
+            "type": "number",
+            "format": "double",
+            "description": "The estimated chance, from 0 to 1, that it is exploited in the 30 days after `scoredAt`."
+          },
+          "scoredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "scoredCves": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of the vulnerability's CVEs have a score. The others are not known to be less likely.",
+            "minimum": 0
+          }
+        }
+      },
       "ExploitedList": {
         "type": "object",
         "description": "Which list of known exploited vulnerabilities the register is compared with.",
@@ -179383,6 +179415,28 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "LikelihoodList": {
+        "type": "object",
+        "description": "Which EPSS scores the register is compared with.",
+        "required": [
+          "scoredAt",
+          "isOld"
+        ],
+        "properties": {
+          "isOld": {
+            "type": "boolean",
+            "description": "They are over two weeks old, so newer CVEs have none and others may have changed."
+          },
+          "scoredAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When they were computed; null when this server has none, and nothing was compared."
           }
         }
       },
@@ -243837,6 +243891,7 @@
           "references",
           "cveIds",
           "knownExploited",
+          "exploitLikelihood",
           "scannerName",
           "externalKey",
           "importBatchId",
@@ -243982,6 +244037,17 @@
           },
           "everClosedLate": {
             "type": "boolean"
+          },
+          "exploitLikelihood": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExploitLikelihood",
+                "description": "The highest EPSS score of those CVEs; null when none has one, which is not a score of zero."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "externalKey": {
             "type": [
@@ -244159,7 +244225,8 @@
           "history",
           "historyNextBefore",
           "reviewerSelections",
-          "exploitedList"
+          "exploitedList",
+          "likelihoodList"
         ],
         "properties": {
           "acceptances": {
@@ -244193,6 +244260,9 @@
               "null"
             ],
             "description": "Pass to `GET /api/vulnerabilities/{id}/history` for older entries; null when there are none."
+          },
+          "likelihoodList": {
+            "$ref": "#/components/schemas/LikelihoodList"
           },
           "reviewerSelections": {
             "type": "array",
@@ -244588,7 +244658,8 @@
           "nextBefore",
           "hasMore",
           "summary",
-          "exploitedList"
+          "exploitedList",
+          "likelihoodList"
         ],
         "properties": {
           "access": {
@@ -244600,6 +244671,9 @@
           "hasMore": {
             "type": "boolean",
             "description": "Whether another page follows under the active search, filters and sort."
+          },
+          "likelihoodList": {
+            "$ref": "#/components/schemas/LikelihoodList"
           },
           "nextBefore": {
             "type": [

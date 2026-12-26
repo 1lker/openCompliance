@@ -816,6 +816,18 @@
       "count": "{{number}} open, known exploited",
       "sort": "Known exploited first"
     },
+    "likelihood": {
+      "label": "Exploit likelihood",
+      "value": "Estimated {{percent}} within 30 days",
+      "partlyScored_one": "{{value}} of {{total}} CVEs has a score",
+      "partlyScored_other": "{{value}} of {{total}} CVEs have a score",
+      "row": "Exploit likelihood {{percent}}",
+      "noScore": "No score",
+      "rowNoScore": "Exploit likelihood: no score",
+      "list": "EPSS of <date/>",
+      "oldList": "EPSS of <date/>, may be out of date",
+      "sort": "Most likely exploited first"
+    },
     "selectionUnavailable": "One of the selected vulnerabilities is no longer available. Reload and try again.",
     "statusRequestReused": "This request ID was already used for another status change. Close and try again.",
     "statusChangeFailed": "Could not change the status of the selected vulnerabilities. Nothing was changed; try again.",

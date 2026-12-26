@@ -199,6 +199,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   due date stay as recorded. The list ships with each release, and the server reads the whole of it once a day from
   CISA's repository on GitHub. Nothing about the installation is sent. `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` turns
   the reading off. Migration `0693` adds a column to the vulnerabilities table, which takes a moment on a large register.
+- **How likely a vulnerability is to be exploited.** A vulnerability that names a CVE shows its EPSS score, the estimated
+  chance that it is exploited in the next 30 days, with the date. Sort by it on **Vulnerabilities**; the CSV download has
+  it too. A CVE without a score says so. The scores ship with the server, take about 40 MB in the database, and are read
+  once a day from their publisher's repository on GitHub, under the same setting as the CISA list. Upgrade applies
+  migration `0706_exploit_likelihood`.
 - **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
   form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
   address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
