@@ -145,6 +145,7 @@
     "roster": "Elenco di esempio (anteprima)",
     "linkPassword": "Link di accesso o password",
     "linkPasswordPasskey": "Link di accesso, password o passkey",
+    "linkPasskey": "Link di accesso o passkey",
     "identity": "Identità dell’area di lavoro",
     "signInAndAccess": "Accesso e autorizzazioni",
     "signInAdministratorsOnly": "Solo i membri con le autorizzazioni Amministratore possono modificare i provider di accesso e SAML.",
@@ -1831,6 +1832,7 @@
       "policy_acknowledgements_overdue": "Richieste di presa visione in ritardo",
       "policy_acknowledgement_renewal": "Rinnovo della presa visione",
       "training": "Formazione",
+      "device_statement": "Dispositivo",
       "mention": "Menzione",
       "ad_hoc_task": "Attività",
       "offboarding_overdue": "Uscita in ritardo",
@@ -1876,10 +1878,12 @@
     "step": {
       "acknowledge_policy": "Leggi e conferma la presa visione",
       "complete_training": "Completa formazione",
+      "state_own_computer": "Rispondi",
       "complete_task": "Completa attività",
       "upload_evidence": "Carica evidenze",
       "record_report": "Registra rapporto originale",
       "record_retest": "Registra nuovo test",
+      "implement_change": "Registra attuazione",
       "assign_remediation": "Assegna intervento correttivo",
       "review_control": "Riesamina controllo",
       "open_check": "Apri verifica",
@@ -1894,10 +1898,14 @@
       "send_reminders": "Invia promemoria",
       "review_access": "Riesamina accessi"
     },
+    "stateComputer": "Dichiarare le impostazioni del proprio computer",
     "scheduled": {
       "management_review": "Riesame di direzione pianificato",
       "internal_audit": "Audit interno pianificato"
     },
+    "carryOutChanges_one": "Attua {{value}} modifica approvata",
+    "carryOutChanges_other": "Attua {{value}} modifiche approvate",
+    "carryOutChanges_many": "Attua {{value}} modifiche approvate",
     "reviewControls_one": "Riesamina {{value}} controllo",
     "reviewControls_many": "Riesamina {{value}} controlli",
     "reviewControls_other": "Riesamina {{value}} controlli",
@@ -2181,6 +2189,7 @@
       "back": "Torna a {{clientName}}",
       "connect": "Connettere {{clientName}}?",
       "redirect": "Ritorno a {{returnsTo}}",
+      "selfNamed": "Qualsiasi app può chiamarsi {{clientName}}. Consenta l’accesso solo se ha avviato Lei la connessione e conosce l’indirizzo qui sopra.",
       "problem": "{{clientName}} ha inviato una richiesta che questa area di lavoro non può accettare",
       "problemHint": "Tornare a {{clientName}} e riconnettersi. ({{problem}})"
     }
@@ -2284,6 +2293,7 @@
     "oidcSubjectHint": "Solo se noto. In caso contrario, l’account sarà collegato al primo accesso.",
     "operatorPermissions": "Autorizzazioni dell’operatore",
     "choosePermissions": "Scegliere una o più opzioni.",
+    "administratorAlone": "Amministratore da solo non apre controlli, politiche o audit.",
     "copyFailure": "Impossibile copiare il link. Selezionarlo e copiarlo manualmente.",
     "bulk": {
       "added_one": "{{value}} membro aggiunto",
@@ -3036,7 +3046,7 @@
       "classes": "Regole di conservazione per classe di evidenze",
       "due": "Prossima scadenza <date/>",
       "updated": "Aggiornato il <date/>",
-      "updatedBy": "Aggiornato il <date/> da <person/>"
+      "updatedBy": "Aggiornato il <date/> <by><word>da</word> <person/></by>"
     },
     "page": {
       "run": "Applica ora le regole di conservazione",

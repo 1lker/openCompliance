@@ -1,3 +1,4 @@
+use open_compliance_core::invalid_field::invalid_field;
 use std::{future::poll_fn, pin::Pin};
 
 use axum::{
@@ -19,7 +20,7 @@ use crate::{
     access::Member,
     errors::{self, database_input, database_unavailable, forbidden, invalid, not_found},
     evidence_store::{self, EvidenceStore},
-    valid_id,
+    malware_scan, valid_id,
     validation::positive_id,
 };
 pub use open_compliance_parsers::evidence_documents::{
@@ -70,21 +71,24 @@ pub fn bind_request(
 }
 
 /// Checks name, type, size, content and, when the client declares one, its hash before anything
-/// is stored. The digest kept is always the one the server computes over the bytes it received.
+/// is stored, and last has the operator's malware scanner look at the file `member` uploads. The
+/// digest kept is always the one the server computes over the bytes it received.
 pub async fn receive(
+    state: &AppState,
+    member: &Member,
     limits: &DocumentLimits,
     headers: &HeaderMap,
     file_name: &str,
     declared: Option<&str>,
     body: Body,
 ) -> Result<Received, AppError> {
-    let file_name = validate_file_name(file_name).map_err(|_| invalid())?;
+    let file_name = validate_file_name(file_name).map_err(|_| invalid_field("fileName"))?;
     let declared = declared
         .map(|declared| {
             declared
                 .strip_prefix(DIGEST_PREFIX)
                 .filter(|digest| evidence_store::validate_digest(digest).is_ok())
-                .ok_or_else(invalid)
+                .ok_or_else(|| invalid_field("sha256"))
         })
         .transpose()?;
     let type_not_allowed = || {
@@ -115,6 +119,9 @@ pub async fn receive(
     if declared.is_some_and(|declared| declared != digest) {
         return Err(errors::invalid_code(ErrorCode::DocumentHashMismatch));
     }
+    malware_scan::check(&state.pool, member, &file_name, &bytes).await?;
+    // Neither did the caller wait for a connection while the file was scanned.
+    open_compliance_core::connection_wait::restart();
     Ok(Received {
         digest,
         content_type,

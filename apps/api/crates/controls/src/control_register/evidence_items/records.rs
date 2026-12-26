@@ -33,7 +33,7 @@ use crate::{
 };
 
 /// The shipped item that asks for the Statement of Applicability itself.
-const STATEMENT_ITEM: &str = "risk-assessment/statement-of-applicability";
+pub(super) const STATEMENT_ITEM: &str = "risk-assessment/statement-of-applicability";
 
 /// What kind of record stands behind an item.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]

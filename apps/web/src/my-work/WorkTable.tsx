@@ -46,17 +46,18 @@ export function workKindLabel(kind: WorkKind): string {
 }
 
 const participantSteps = new Set<WorkAction>([
-  "acknowledge_policy", "complete_training", "complete_task", "upload_evidence",
+  "acknowledge_policy", "complete_training", "state_own_computer", "complete_task", "upload_evidence",
 ]);
 
-/** A finding needs the next action, since the kind alone does not say whether to report or retest. */
-const findingSteps = new Set<WorkAction>(["record_report", "record_retest", "assign_remediation"]);
+/** The actions a row names, since its kind alone does not say what to do: report or retest a finding, carry a change out. */
+const namedSteps = new Set<WorkAction>(["record_report", "record_retest", "assign_remediation", "implement_change"]);
 
 /** The actions with words of their own on the button of Home's first row; any other reads `Open`. */
 const leadSteps = new Set<WorkAction>([
-  "acknowledge_policy", "complete_training", "complete_task", "upload_evidence", "record_report", "record_retest",
+  "acknowledge_policy", "complete_training", "state_own_computer", "complete_task", "upload_evidence", "record_report", "record_retest",
   "assign_remediation", "review_control", "open_check", "review_audit", "record_vendor_review", "review_policy",
   "assign_owner", "open_connection", "verify_fix", "open_corrective_action", "respond", "send_reminders", "review_access",
+  "implement_change",
 ]);
 
 /** The verb of a row's own next step ("Upload evidence"). A row of many records opens their list. */
@@ -82,10 +83,14 @@ export function rowTitle(item: WorkItem): string {
   if (isGroupedRow(item) && item.kind === "control_review") {
     return translate("myWork.reviewControls", { count: item.count, value: formatInlineCount(item.count) });
   }
+  if (isGroupedRow(item) && item.primaryAction === "implement_change") {
+    return translate("myWork.carryOutChanges", { count: item.count, value: formatInlineCount(item.count) });
+  }
   if (item.id === "cadence" && (item.kind === "management_review" || item.kind === "internal_audit")) {
     return translate(`myWork.scheduled.${item.kind}`);
   }
   if (item.kind === "setup_step") return setupTitle(item);
+  if (item.kind === "device_statement") return translate("myWork.stateComputer");
   return item.checkId ? testTitle(item.title) : item.title;
 }
 
@@ -122,7 +127,7 @@ export function opensFindingAssignment(item: WorkItem, access: WorkspaceAccess):
 export function hasWorkItemPeek(item: WorkItem): boolean {
   if (item.kind === "control_review" || item.kind === "control_owner") return true;
   if (item.kind === "setup_evidence" || item.kind === "evidence_request") return Boolean(item.parentId);
-  if (item.kind === "training" || item.kind === "ad_hoc_task") return true;
+  if (item.kind === "training" || item.kind === "device_statement" || item.kind === "ad_hoc_task") return true;
   return (
     (item.kind === "failed_check"
       || item.kind === "insufficient_evidence"
@@ -449,7 +454,7 @@ export function WorkRows({
         const href = workRowHref(item, item.group, access);
         const onActivate = opensDirectTask || peekable ? () => onOpen(item, opensDirectTask ? "action" : "peek") : undefined;
         const isCurrent = item.rowKey === activePeekKey;
-        const step = item.kind === "finding" && findingSteps.has(item.primaryAction)
+        const step = namedSteps.has(item.primaryAction)
           ? t(`myWork.step.${item.primaryAction}`) : undefined;
         if (!isHome) {
           const canComplete = (item.primaryAction === "complete_task" || item.primaryAction === "complete_training"

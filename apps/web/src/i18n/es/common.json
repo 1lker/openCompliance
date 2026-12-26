@@ -474,7 +474,7 @@
       "late": "Con retraso",
       "open": "Abierto",
       "overdue": "Fuera de plazo",
-      "nothing_to_check": "Nada que comprobar"
+      "nothing_to_check": "Nada en seguimiento"
     },
     "new_hire": {
       "in_progress": "En curso",
@@ -497,7 +497,7 @@
       "late": "Retirado tarde",
       "open": "Abierto",
       "overdue": "Fuera de plazo",
-      "nothing_to_check": "Nada que comprobar"
+      "nothing_to_check": "Nada en seguimiento"
     },
     "training": {
       "complete": "Completado",
@@ -556,6 +556,11 @@
       "docx": "Documento de Word",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "El análisis de malware encontró algo en este archivo, por lo que no se guardó.",
+    "notScannable": "El análisis de malware no puede leer todo este archivo, por ejemplo porque tiene contraseña. No se guardó.",
+    "unavailable": "El análisis de malware no responde, por lo que el archivo no se guardó. Inténtelo más tarde."
   },
   "pdfCharacters": {
     "title": "Faltan algunos caracteres en este PDF",

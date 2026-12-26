@@ -20,6 +20,7 @@ import {
   canEditChange,
   canImplementChange,
   canManageChanges,
+  canRecordNotCarriedOut,
   canRejectChange,
   canReturnToDraft,
   canSubmitChange,
@@ -119,6 +120,9 @@ export function ChangeRecordPeek({
     }
     if (canImplementChange(access, record) && primary?.kind !== "implement") {
       menuItems.push({ label: t("changes.recordImplementation"), onClick: () => onAction("implement", record) });
+    }
+    if (canRecordNotCarriedOut(access, record)) {
+      menuItems.push({ label: t("changes.recordNotCarriedOut"), onClick: () => onAction("not_carried_out", record) });
     }
     if (canCloseChange(access, record, soloEmergencyClose) && primary?.kind !== "close") {
       menuItems.push({

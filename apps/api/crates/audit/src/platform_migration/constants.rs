@@ -46,6 +46,10 @@ pub const EXTERNAL_CODE_MAX: usize = limits::EXTERNAL_CODE_MAX;
 /// Source ID and label storage limit in `migration_source_links` and `migration_unresolved_items`.
 pub(crate) const SOURCE_ID_MAX: usize = 512;
 
+/// Evidence files of one archive the malware scanner looks at together. `clamd` works on ten files at a
+/// time unless told otherwise, so uploads of other people still get their turn.
+pub(crate) const FILES_SCANNED_AT_ONCE: usize = 4;
+
 /// Prefix for `request_id` values written by migrations, used by the partial unique dedup indexes
 /// for platform migrations.
 pub(crate) const MIGRATION_REQUEST_PREFIX: &str = "migration:";

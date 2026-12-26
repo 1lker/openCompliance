@@ -3,6 +3,17 @@ import { inlineCount, translate } from "../i18n/people";
 import { StatusMark } from "../ui/status/StatusMark";
 import type { PostureDevice } from "./devicesTransport";
 
+export const platformLabels: Record<PostureDevice["platform"], string> = {
+  get macos() { return translate("deviceList.macOS"); },
+  get windows() { return translate("deviceList.windows"); },
+  get linux() { return translate("deviceList.linux"); },
+  get ios() { return translate("deviceList.iOS"); },
+  get ipados() { return translate("deviceList.iPadOS"); },
+  get android() { return translate("deviceList.android"); },
+  get chromeos() { return translate("deviceList.chromeOS"); },
+  get other() { return translate("deviceList.otherOS"); },
+};
+
 /** Platforms with neither a firewall nor an antivirus of their own to turn on. */
 const NO_FIREWALL_OR_ANTIVIRUS: readonly PostureDevice["platform"][] = ["ios", "ipados", "android", "chromeos"];
 

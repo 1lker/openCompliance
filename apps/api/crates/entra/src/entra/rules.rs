@@ -66,6 +66,7 @@ pub use super::risk_detections::{
     MEDIUM_RISK_SLA_HOURS, MIN_RISK_LEVEL, RISK_DETECTIONS_TRIAGED,
     results as identity_protection_results,
 };
+pub use super::users_mfa::{CATALOG_USERS_MFA, USERS_MFA, USERS_MFA_JUDGE, USERS_MFA_PARAMETERS};
 
 pub const ROLE_MANAGEMENT: &str = "RoleManagement.Read.Directory";
 pub const ROLE_ELIGIBILITY: &str = "RoleEligibilitySchedule.Read.Directory";
@@ -198,9 +199,9 @@ pub const PERMISSIONS: [Permission; 19] = [
 ];
 
 /// Every shipped Microsoft Entra ID rule: Administrator MFA followed by the five Essential Eight
-/// rules, the shipped Microsoft 365 rules, the Entra ID Protection risk detections rule and the
-/// rule on people who left.
-pub const RULES: [RuleIdentity; 12] = [
+/// rules, the shipped Microsoft 365 rules, the Entra ID Protection risk detections rule, the
+/// rule on people who left and the one on MFA for every user.
+pub const RULES: [RuleIdentity; 13] = [
     RULE,
     BACKUP_ROLE_ASSIGNMENT_CONTROLS,
     DEVICE_OS_VERSION_INVENTORY,
@@ -213,6 +214,7 @@ pub const RULES: [RuleIdentity; 12] = [
     M365_AUDIT_LOG_ACTIVITY,
     RISK_DETECTIONS_TRIAGED,
     LEAVERS_DISABLED,
+    USERS_MFA,
 ];
 
 pub const RULE: RuleIdentity = RuleIdentity {

@@ -1,5 +1,6 @@
 import { ApproveButton } from "../assessments/ApproveButton";
-import { type Approval, useAssessments } from "../assessments/queries";
+import { type Approval, openDpiaDraft, useAssessments, type Version } from "../assessments/queries";
+import { AssessmentFacts } from "../assessments/AssessmentRecord";
 import { LinkedAssessments } from "../assessments/Assessments";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
@@ -58,7 +59,7 @@ import {
   ChangeReviewIntervalDialog,
   MarkReviewedDialog,
 } from "./ActivityReviewDialog";
-import DpiaRecordDrawer from "./DpiaRecordDrawer";
+import { ActivityDpiaDrawer } from "./ActivityDpiaDrawer";
 import DpiaScreeningDrawer from "./DpiaScreeningDrawer";
 import ProcessingActivityFormDrawer from "./ProcessingActivityFormDrawer";
 import ProcessingActivityLinkedPeek, { type LinkedRecordPeekTarget } from "./ProcessingActivityLinkedPeek";
@@ -485,6 +486,7 @@ function DpiaTab({
   latestDpia,
   waitingScreening,
   waitingDpia,
+  dpiaDraft,
   useHeavyPeek,
   activeLinkedPeek,
   onOpenScreening,
@@ -497,6 +499,7 @@ function DpiaTab({
   latestDpia: DpiaRecord | null;
   waitingScreening: DpiaScreening | null;
   waitingDpia: DpiaRecord | null;
+  dpiaDraft: Version | undefined;
   useHeavyPeek: boolean;
   activeLinkedPeek: LinkedRecordPeekTarget | null;
   onOpenScreening: () => void;
@@ -526,8 +529,9 @@ function DpiaTab({
   const canRecordDpia =
     activity.status === "active"
     && (activity.dpiaStatus === "required" || activity.dpiaStatus === "completed" || currentScreening?.outcome === "required");
-  // While a version waits, its own region stands in for "DPIA required" and holds the update.
-  const showDpiaRegion = currentDpia !== null || supersededDpias.length > 0 || (!waitingDpia && (
+  // While a version waits or is a draft, its own region stands in for "DPIA required" and holds the update.
+  const isDpiaOpen = Boolean(waitingDpia || dpiaDraft);
+  const showDpiaRegion = currentDpia !== null || supersededDpias.length > 0 || (!isDpiaOpen && (
     activity.dpiaStatus === "required"
     || activity.dpiaStatus === "completed"
     || currentScreening?.outcome === "required"));
@@ -573,6 +577,17 @@ function DpiaTab({
           />
         </Region>
       )}
+      {dpiaDraft && (
+        <Region
+          title={t("processing.dpiaDraft")}
+          meta={t("processing.versionNumber", { number: formatInlineCount(dpiaDraft.version) })}
+          actions={activity.status === "active"
+            ? <Button label={t("processing.continueDraft")} variant="secondary" onClick={onOpenDpia} />
+            : undefined}
+        >
+          <AssessmentFacts row={dpiaDraft} />
+        </Region>
+      )}
       <Region
         title={t("processing.screening")}
         meta={currentScreening ? t("processing.revisionNumber", { number: formatInlineCount(currentScreening.activityRevision) }) : undefined}
@@ -615,7 +630,7 @@ function DpiaTab({
         <Region
           title={t("processing.assessment")}
           meta={currentDpia ? t("processing.versionNumber", { number: formatInlineCount(currentDpia.version) }) : undefined}
-          actions={waitingDpia ? undefined : updateDpiaButton(currentDpia ? t("processing.updateDpia") : t("processing.recordDpia"))}
+          actions={isDpiaOpen ? undefined : updateDpiaButton(currentDpia ? t("processing.updateDpia") : t("processing.recordDpia"))}
         >
           <ContentStack>
             {currentDpia ? (
@@ -626,7 +641,7 @@ function DpiaTab({
                 activeLinkedPeek={activeLinkedPeek}
                 onOpenLinked={onOpenLinked}
               />
-            ) : !waitingDpia && (activity.dpiaStatus === "required" || currentScreening?.outcome === "required") ? (
+            ) : !isDpiaOpen && (activity.dpiaStatus === "required" || currentScreening?.outcome === "required") ? (
               <EmptyState
                 isCompact
                 headingLevel={3}
@@ -1096,6 +1111,7 @@ export default function ProcessingActivityRecordPage({
     matchingCurrentDpia(detail.latestScreening, detail.latestDpia),
   );
   const dpiaToEdit = editableDpia(detail);
+  const dpiaDraft = openDpiaDraft(activity.id, linked.data?.records);
   const activeLinkedPeek = overlay === null ? linkedPeek : null;
 
   const menuItems: MoreMenuProps["items"] =
@@ -1104,9 +1120,9 @@ export default function ProcessingActivityRecordPage({
           { label: t("processing.markReviewed"), onClick: () => openOverlay("review") },
           { label: t("processing.changeInterval"), onClick: () => openOverlay("interval") },
           { label: t("processing.screen"), onClick: () => openOverlay("screen") },
-          ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || dpiaToEdit !== null
+          ...(displayDpiaStatus === "required" || displayDpiaStatus === "completed" || dpiaToEdit !== null || dpiaDraft
             ? [{
-                label: dpiaToEdit !== null || displayDpiaStatus === "completed" ? t("processing.updateDpia") : t("processing.recordDpia"),
+                label: dpiaDraft ? t("processing.continueDpiaDraft") : dpiaToEdit !== null || displayDpiaStatus === "completed" ? t("processing.updateDpia") : t("processing.recordDpia"),
                 onClick: () => openOverlay("dpia"),
               }]
             : []),
@@ -1160,7 +1176,7 @@ export default function ProcessingActivityRecordPage({
       </OverlayPresence>
 
       <OverlayPresence value={overlay === "dpia"}>
-        <DpiaRecordDrawer
+        <ActivityDpiaDrawer
           access={access}
           activity={activity}
           latestDpia={dpiaToEdit}
@@ -1334,6 +1350,7 @@ export default function ProcessingActivityRecordPage({
             latestDpia={detail.latestDpia}
             waitingScreening={detail.waitingScreening}
             waitingDpia={detail.waitingDpia}
+            dpiaDraft={dpiaDraft}
             useHeavyPeek={useHeavyPeek}
             activeLinkedPeek={activeLinkedPeek}
             onOpenScreening={() => openOverlay("screen")}

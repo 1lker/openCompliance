@@ -473,7 +473,7 @@
       "late": "期限超過",
       "open": "未完了",
       "overdue": "期限超過",
-      "nothing_to_check": "確認対象なし"
+      "nothing_to_check": "追跡対象なし"
     },
     "new_hire": {
       "in_progress": "進行中",
@@ -496,7 +496,7 @@
       "late": "期限後に解除",
       "open": "未完了",
       "overdue": "期限超過",
-      "nothing_to_check": "確認対象なし"
+      "nothing_to_check": "追跡対象なし"
     },
     "training": {
       "complete": "完了",
@@ -555,6 +555,11 @@
       "docx": "Word 文書",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "マルウェアスキャンがこのファイルから何かを検出したため、保存されませんでした。",
+    "notScannable": "パスワードが設定されているなどの理由で、マルウェアスキャンがこのファイル全体を確認できません。保存されませんでした。",
+    "unavailable": "マルウェアスキャンが応答しないため、ファイルは保存されませんでした。後でもう一度お試しください。"
   },
   "pdfCharacters": {
     "title": "このPDFには表示できない文字があります",

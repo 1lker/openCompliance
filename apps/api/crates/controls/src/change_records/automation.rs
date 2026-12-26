@@ -5,6 +5,9 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::invalid_field::{
+    InField, InvalidFieldError, invalid_field, missing_field, read_fields,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -95,7 +98,7 @@ fn idempotency_key(headers: &HeaderMap) -> Result<String, AppError> {
     responses(
         (status = 201, description = "Non-code change recorded through the API token and logged in Activity", body = RecordedAutomationChange),
         (status = 200, description = "Idempotent replay of a previously recorded change", body = RecordedAutomationChange),
-        (status = 400, description = "Missing, repeated or invalid Idempotency-Key, or invalid change payload", body = ApiError),
+        (status = 400, description = "Missing, repeated or invalid Idempotency-Key, or an invalid change, whose field `field` and `problem` name", body = InvalidFieldError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "idempotency_key_reused: key was sent before with a different payload", body = ApiError),
         (status = 422, description = "unknown_system", body = ApiError),
@@ -119,8 +122,7 @@ pub async fn record(
         .finalize()
         .to_vec();
 
-    let input: RecordAutomationChange =
-        serde_json::from_value(request_value).map_err(|_| invalid())?;
+    let input: RecordAutomationChange = read_fields(&request_value)?;
     let fields = validate_change_fields(
         &input.title,
         &input.description,
@@ -134,12 +136,18 @@ pub async fn record(
         input.linked_ticket_ref.as_deref(),
         input.checklist,
     )?;
-    let external_ref = optional_bounded_text(input.external_ref.as_deref(), TICKET_REF_MAX)?;
-    let actual_at = input.actual_at.map(valid_timestamp).transpose()?;
+    let external_ref = optional_bounded_text(input.external_ref.as_deref(), TICKET_REF_MAX)
+        .in_field("externalRef")?;
+    let actual_at = input
+        .actual_at
+        .map(valid_timestamp)
+        .transpose()
+        .in_field("actualAt")?;
     let implementation_notes =
-        optional_bounded_text(input.implementation_notes.as_deref(), TEXT_MAX)?;
+        optional_bounded_text(input.implementation_notes.as_deref(), TEXT_MAX)
+            .in_field("implementationNotes")?;
     if input.outcome.is_none() && (actual_at.is_some() || implementation_notes.is_some()) {
-        return Err(invalid());
+        return Err(missing_field("outcome"));
     }
 
     // Check existing submission for idempotent replay before mutating anything.
@@ -171,7 +179,7 @@ pub async fn record(
         .await
         .map_err(database_unavailable)?;
     if actual_at.is_some_and(|at| !has_happened(at, now)) {
-        return Err(invalid());
+        return Err(invalid_field("actualAt"));
     }
 
     let (state, without_approval, emergency_window, emergency_due, recorded_actual_at) =

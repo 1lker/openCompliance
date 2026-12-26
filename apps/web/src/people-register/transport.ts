@@ -27,6 +27,9 @@ export type TrainingState = Schemas["TrainingState"];
 export type TrainingMaterialKind = Schemas["TrainingMaterialKind"];
 export type TrainingMaterialFile = Schemas["TrainingMaterialFile"];
 export type MyTraining = Schemas["MyTraining"];
+export type MyTrainingAnswered = Schemas["MyTrainingAnswered"];
+export type TrainingQuestion = Schemas["TrainingQuestion"];
+export type TrainingQuestionVersion = Schemas["TrainingQuestionVersion"];
 export type TrainingAudienceInput = Schemas["TrainingAudienceInput"];
 export type TrainingInput = Omit<Schemas["UpdateTraining"], "workspaceId" | "memberId" | "expectedUpdatedAt">;
 
@@ -84,7 +87,9 @@ function isGroup(value: unknown): boolean {
 }
 
 const CONNECTOR_TRAINING_STATES = ["completed", "past_due", "incomplete", "cancelled", "unknown"] as const;
-const TRAINING_EVENT_KINDS = ["created", "changed", "archived", "completion_recorded", "completion_proof_added", "completion_withdrawn"] as const;
+const TRAINING_EVENT_KINDS = [
+  "created", "changed", "questions_changed", "archived", "completion_recorded", "questions_passed", "completion_proof_added", "completion_withdrawn",
+] as const;
 
 function isConnectorTraining(value: unknown): value is ConnectorTraining {
   return isRecord(value) && isNonBlankString(value.source) && isNullable(value.contentName, isNonBlankString)
@@ -93,7 +98,8 @@ function isConnectorTraining(value: unknown): value is ConnectorTraining {
 
 function isTrainingEvent(value: unknown): value is TrainingEvent {
   return isRecord(value) && isId(value.id) && isOneOf(TRAINING_EVENT_KINDS, value.kind) && isPersonRef(value.by)
-    && isNullable(value.personName, isNonBlankString) && isTimestamp(value.occurredAt);
+    && isNullable(value.personName, isNonBlankString) && isNullable(value.questionVersion, isNonNegativeSafeInteger)
+    && (value.kind !== "questions_passed" || value.questionVersion !== null) && isTimestamp(value.occurredAt);
 }
 
 function isRegisterPerson(value: unknown): value is RegisterPerson {
@@ -119,6 +125,17 @@ function isTrainingCounts(value: unknown): value is TrainingCounts {
     .every((key) => isNonNegativeSafeInteger(value[key]));
 }
 
+function isAsked(value: unknown): value is { question: string; options: string[] } {
+  return isRecord(value) && isNonBlankString(value.question)
+    && Array.isArray(value.options) && value.options.every(isNonBlankString);
+}
+
+function isQuestionVersion(value: unknown): value is TrainingQuestionVersion {
+  return isRecord(value) && isNonNegativeSafeInteger(value.version) && isTimestamp(value.createdAt)
+    && Array.isArray(value.questions) && value.questions.every((item) =>
+      isAsked(item) && "answer" in item && isNonNegativeSafeInteger(item.answer) && item.answer < item.options.length);
+}
+
 function isTraining(value: unknown): value is Training {
   if (!isRecord(value) || !isRecord(value.audience)) return false;
   const { audience } = value;
@@ -131,13 +148,14 @@ function isTraining(value: unknown): value is Training {
     && Array.isArray(audience.groups) && audience.groups.every(isGroup)
     && Array.isArray(audience.people)
     && audience.people.every((person) => isRecord(person) && isId(person.id) && isNonBlankString(person.displayName))
-    && isTrainingCounts(value.counts);
+    && isTrainingCounts(value.counts) && isNullable(value.questionVersion, isNonNegativeSafeInteger);
 }
 
 function isCompletion(value: unknown): value is TrainingCompletion {
   return isRecord(value) && isId(value.id) && isControlDate(value.completedOn)
     && isNullable(value.reference, isNonBlankString) && typeof value.selfAttested === "boolean"
     && isPersonRef(value.recordedBy) && isTimestamp(value.recordedAt)
+    && isNullable(value.questionVersion, isNonNegativeSafeInteger)
     && (value.document === null || (isRecord(value.document) && isId(value.document.id) && (value.document.title === undefined || isNonBlankString(value.document.title))));
 }
 
@@ -153,7 +171,8 @@ function isMyTraining(value: unknown): value is MyTraining {
     && isNullable(value.description, isNonBlankString) && isMaterial(value)
     && (value.renewalMonths === null || isNonNegativeSafeInteger(value.renewalMonths))
     && isOneOf(STATES, value.state) && isNullable(value.dueOn, isControlDate)
-    && isNullable(value.completedOn, isControlDate);
+    && isNullable(value.completedOn, isControlDate) && isNullable(value.questionVersion, isNonNegativeSafeInteger)
+    && Array.isArray(value.questions) && value.questions.every(isAsked);
 }
 
 async function answer(path: string, init: RequestInit) {
@@ -310,12 +329,13 @@ export function myTrainingMaterialHref(id: string): string {
 }
 
 function decodeDetail(payload: Record<string, unknown>): TrainingDetail {
-  const { training, people, activity } = payload;
+  const { training, people, activity, questionVersions } = payload;
   if (!isTraining(training) || !Array.isArray(people) || !people.every(isPersonStatus)
-    || !Array.isArray(activity) || !activity.every(isTrainingEvent)) {
+    || !Array.isArray(activity) || !activity.every(isTrainingEvent)
+    || !Array.isArray(questionVersions) || !questionVersions.every(isQuestionVersion)) {
     throw new Error("Invalid training");
   }
-  return { training, people, activity };
+  return { training, people, activity, questionVersions };
 }
 
 export async function readTraining(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<TrainingDetail> {
@@ -369,6 +389,17 @@ export async function completeMyTraining(access: WorkspaceAccess, id: string, si
   const { payload } = await answer(`/api/trainings/${encodeURIComponent(id)}/complete`, body(access, "POST", {}, signal));
   if (!isMyTraining(payload)) throw new Error("Invalid training");
   return payload;
+}
+
+/** Checks the member's answers on the server, which records the completion when every answer is right. */
+export async function answerMyTraining(access: WorkspaceAccess, id: string, questionVersion: number, answers: number[],
+  signal: AbortSignal): Promise<MyTrainingAnswered> {
+  // Like a completion, the answer names no session.
+  const { payload } = await answer(`/api/trainings/${encodeURIComponent(id)}/answers`,
+    body(access, "POST", { questionVersion, answers }, signal));
+  if (!isRecord(payload) || !Array.isArray(payload.wrong) || !payload.wrong.every(isNonNegativeSafeInteger)
+    || !isMyTraining(payload.training)) throw new Error("Invalid training answers");
+  return { wrong: payload.wrong, training: payload.training };
 }
 
 export type PersonTrainingRecords = Omit<Schemas["PersonTrainingRecords"], "access">;

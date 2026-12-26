@@ -59,6 +59,7 @@
     "passwordEmailShared": "Un autre membre a la même adresse e-mail. Demandez à un administrateur de la corriger dans Membres.",
     "authenticatorUnreadable": "Le serveur ne peut pas vérifier les codes d’authentification pour le moment. Demandez à la personne qui gère le serveur de rétablir son secret de chiffrement.",
     "passwordAlreadySet": "Un mot de passe est déjà défini. Modifiez-le, ou connectez-vous avec un nouveau lien d’un administrateur pour remplacer un mot de passe oublié.",
+    "passwordSignInAgain": "Pour définir un mot de passe, déconnectez-vous, reconnectez-vous avec votre clé d’accès et définissez-le aussitôt. Une connexion par un fournisseur comme Google ne compte pas.",
     "passwordUnavailable": "Cet espace de travail utilise une autre méthode de connexion.",
     "passwordFailed": "Impossible d’enregistrer. Réessayez.",
     "passwordTooShort_one": "Utilisez au moins {{count}} caractère.",
@@ -132,15 +133,15 @@
     "removePasskeyEffect": "« {{name}} » ne vous connecte plus, et vos autres sessions sont déconnectées.",
     "passkeyAddedToast": "Clé d’accès ajoutée",
     "passkeyRemovedToast": "Clé d’accès supprimée",
-    "passkeySignInAgain_one": "Pour ajouter une clé d’accès, déconnectez-vous puis reconnectez-vous. Une clé peut être ajoutée dans la première minute qui suit la connexion.",
-    "passkeySignInAgain_other": "Pour ajouter une clé d’accès, déconnectez-vous puis reconnectez-vous. Une clé peut être ajoutée dans les {{count}} premières minutes qui suivent la connexion.",
+    "passkeySignInAgain_one": "Pour ajouter ou supprimer une clé d’accès, déconnectez-vous puis reconnectez-vous avec un mot de passe, une clé d’accès ou un lien de connexion. Vous pouvez le faire dans la première minute qui suit. Une connexion par un fournisseur comme Google ne compte pas.",
+    "passkeySignInAgain_other": "Pour ajouter ou supprimer une clé d’accès, déconnectez-vous puis reconnectez-vous avec un mot de passe, une clé d’accès ou un lien de connexion. Vous pouvez le faire dans les {{count}} premières minutes qui suivent. Une connexion par un fournisseur comme Google ne compte pas.",
     "passkeyLimit_one": "Vous avez {{count}} clé d’accès, le maximum pour un compte. Supprimez-la pour en ajouter une autre.",
     "passkeyLimit_other": "Vous avez {{count}} clés d’accès, le maximum pour un compte. Supprimez-en une pour en ajouter une autre.",
     "passkeyAlreadyAdded": "Cette clé d’accès est déjà associée à un compte.",
     "passkeyOnDevice": "Cet appareil contient déjà une clé d’accès pour votre compte.",
     "passkeyTooSlow": "L’appareil a mis trop de temps à répondre. Réessayez.",
     "passkeyLimit_many": "Vous avez {{count}} clés d’accès, le maximum pour un compte. Supprimez-en une pour en ajouter une autre.",
-    "passkeySignInAgain_many": "Pour ajouter une clé d’accès, déconnectez-vous puis reconnectez-vous. Une clé peut être ajoutée dans les {{count}} premières minutes qui suivent la connexion.",
+    "passkeySignInAgain_many": "Pour ajouter ou supprimer une clé d’accès, déconnectez-vous puis reconnectez-vous avec un mot de passe, une clé d’accès ou un lien de connexion. Vous pouvez le faire dans les {{count}} premières minutes qui suivent. Une connexion par un fournisseur comme Google ne compte pas.",
     "passkeyFailed": "Impossible d’enregistrer. Réessayez.",
     "passkeyRemoveFailed": "Suppression impossible. Réessayez.",
     "codesLabel_other": "{{count}} codes",
@@ -403,6 +404,14 @@
     "provider_no_member": {
       "title": "Ce compte n’appartient à aucun membre ici",
       "description": "Demandez à un administrateur de vous ajouter avec l’adresse e-mail de ce compte, ou connectez-vous autrement."
+    },
+    "too_many_attempts": {
+      "title": "Trop de tentatives de connexion",
+      "description": "Patientez jusqu’à une demi-heure, puis réessayez."
+    },
+    "server_busy": {
+      "title": "Le serveur n’a pas pu terminer cette connexion",
+      "description": "Rien n’a été modifié. Réessayez dans un instant. Si le problème persiste, adressez-vous à un administrateur."
     }
   },
   "session": {
@@ -777,6 +786,7 @@
     "testRetry": "Vérifiez les paramètres du fournisseur d’identité et réessayez.",
     "testNotFinished": "Le test n’a pas abouti",
     "testNotFinishedHint": "La connexion est inchangée. Vérifiez les paramètres du fournisseur d’identité et réessayez.",
+    "testServerBusyHint": "La connexion est inchangée. Le serveur était surchargé ou a rencontré une erreur en cours de route. Réessayez dans un instant.",
     "delete": "Supprimer la connexion",
     "deleteTitle": "Supprimer la connexion SAML ?",
     "deleteWarning": "Cette action ferme toutes les sessions SAML, annule les connexions en attente et lève l’obligation d’utiliser SAML pour les domaines concernés. Les membres peuvent utiliser la méthode de connexion existante du serveur.",

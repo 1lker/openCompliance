@@ -72,6 +72,7 @@ export const CHANGE_STATES: readonly ChangeState[] = [
   "implemented",
   "implemented_without_approval",
   "closed",
+  "not_carried_out",
   "rejected",
 ];
 
@@ -82,6 +83,7 @@ export const CHANGE_STATE_LABEL_KEYS: Record<ChangeState, string> = {
   implemented: "changes.implemented",
   implemented_without_approval: "changes.implementedWithoutApproval",
   closed: "changes.closed",
+  not_carried_out: "changes.notCarriedOut",
   rejected: "changes.rejected",
 };
 
@@ -122,6 +124,7 @@ export const CHANGE_HISTORY_ACTION_LABEL_KEYS: Record<ChangeHistoryAction, strin
   implemented_without_approval: "changes.implementedWithoutApproval",
   closed: "changes.closedChange",
   closed_without_approval: "changes.closedWithoutApproval",
+  not_carried_out: "changes.notCarriedOut",
   imported: "changes.importedCsv",
   api_recorded: "changes.recordedApi",
 };
@@ -138,6 +141,7 @@ export const CHANGE_HISTORY_ACTION_SIGNS: Record<ChangeHistoryAction, Pick<Timel
   implemented_without_approval: { icon: "oc:needsAttention", tone: "warning" },
   closed: { icon: "oc:statusOn", tone: "success" },
   closed_without_approval: { icon: "oc:needsAttention", tone: "warning" },
+  not_carried_out: { icon: "oc:withdrawn" },
   imported: { icon: "oc:add" },
   api_recorded: { icon: "oc:add" },
 };
@@ -162,6 +166,12 @@ export const CHANGE_CHECKLIST_KEYS: readonly string[] = [
   "changes.checklistStep5",
   "changes.checklistStep6",
 ];
+
+/** Whether a standard change stands on its standing approval: it has one once it left its draft. */
+export function isPreApproved(record: Pick<ChangeRecord, "changeType" | "state">): boolean {
+  return record.changeType === "standard"
+    && (record.state === "approved" || record.state === "implemented" || record.state === "closed" || record.state === "not_carried_out");
+}
 
 /**
  * Derives the effective 6-step checklist state for a change record:
@@ -200,13 +210,9 @@ export function effectiveChecklist(
     && systemRecordedOrExempt;
   const riskImpactRecorded = Boolean(record.riskImpactNote?.trim());
   const testingAndRollbackRecorded = Boolean(record.testingNote?.trim()) && Boolean(record.rollbackPlan?.trim());
-  const approved = record.approvedAt !== null
-    || (
-      record.changeType === "standard"
-      && (record.state === "approved" || record.state === "implemented" || record.state === "closed")
-    );
+  const approved = record.approvedAt !== null || isPreApproved(record);
   const implemented = record.implementedAt !== null;
-  const closed = record.closedAt !== null || record.state === "closed";
+  const closed = record.state !== "not_carried_out" && (record.closedAt !== null || record.state === "closed");
   return [
     basicsRecorded,
     riskImpactRecorded,

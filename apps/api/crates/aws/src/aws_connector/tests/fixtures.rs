@@ -97,6 +97,7 @@ pub(super) fn ec2_instance(
         private_ips: Vec::new(),
         is_windows,
         left_out: false,
+        metadata: super::MetadataService::TokensRequired,
     }
 }
 
@@ -212,6 +213,7 @@ pub(super) fn inspector_ec2_coverage(
     last_scanned_at: Option<DateTime<Utc>>,
 ) -> InspectorCoveredResource {
     InspectorCoveredResource {
+        account: None,
         resource_id: resource_id.to_owned(),
         resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
         scan_type: Some("PACKAGE".to_owned()),

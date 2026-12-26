@@ -474,7 +474,7 @@
       "late": "Em atraso",
       "open": "Em aberto",
       "overdue": "Em atraso",
-      "nothing_to_check": "Nada para verificar"
+      "nothing_to_check": "Nada acompanhado"
     },
     "new_hire": {
       "in_progress": "Em andamento",
@@ -497,7 +497,7 @@
       "late": "Removido com atraso",
       "open": "Em aberto",
       "overdue": "Em atraso",
-      "nothing_to_check": "Nada para verificar"
+      "nothing_to_check": "Nada acompanhado"
     },
     "training": {
       "complete": "Concluído",
@@ -556,6 +556,11 @@
       "docx": "Documento do Word",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "A verificação de malware encontrou algo neste arquivo, por isso ele não foi salvo.",
+    "notScannable": "A verificação de malware não consegue ler este arquivo inteiro, por exemplo porque ele tem senha. Ele não foi salvo.",
+    "unavailable": "A verificação de malware não está respondendo, por isso o arquivo não foi salvo. Tente novamente mais tarde."
   },
   "pdfCharacters": {
     "title": "Faltam alguns caracteres neste PDF",

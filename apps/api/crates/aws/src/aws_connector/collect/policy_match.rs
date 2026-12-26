@@ -83,6 +83,9 @@ pub(super) enum NegatedPrincipalArnDeny {
     NotQualified,
 }
 
+/// The partition of the Regions outside China, GovCloud and the isolated and sovereign clouds.
+pub(crate) const COMMERCIAL_PARTITION: &str = "aws";
+
 /// Returns the AWS partition for a Region name.
 pub(crate) fn aws_partition(region: &str) -> &'static str {
     if region.starts_with("cn-") {
@@ -100,7 +103,7 @@ pub(crate) fn aws_partition(region: &str) -> &'static str {
     } else if region.starts_with("eusc-") {
         "aws-eusc"
     } else {
-        "aws"
+        COMMERCIAL_PARTITION
     }
 }
 

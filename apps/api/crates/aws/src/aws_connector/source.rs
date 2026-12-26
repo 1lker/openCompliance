@@ -6,7 +6,10 @@ use std::{collections::BTreeMap, future::Future, time::Duration};
 use chrono::{DateTime, Utc};
 use tokio::time::Instant;
 
-use super::left_out::{self, LeftOut};
+use super::{
+    inspector_feed::{self, InspectorFeed},
+    left_out::{self, LeftOut},
+};
 use crate::connector_contract::CoverageReason;
 
 /// Why one provider call returned no usable answer.
@@ -439,6 +442,78 @@ pub(crate) enum StandardStatus {
     NotReady,
 }
 
+/// A KMS key as DescribeKey reports it, each value as KMS spells it; None for one it left out.
+/// https://docs.aws.amazon.com/kms/latest/APIReference/API_KeyMetadata.html
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct KmsKey {
+    pub(crate) manager: Option<String>,
+    pub(crate) spec: Option<String>,
+    pub(crate) origin: Option<String>,
+    pub(crate) state: Option<String>,
+}
+
+/// A VPC and the account that owns it: DescribeVpcs also lists the VPCs other accounts share.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Vpc {
+    pub(crate) id: String,
+    pub(crate) owner: Option<String>,
+}
+
+/// A flow log of a VPC, a subnet or a network interface, each value as EC2 spells it.
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_FlowLog.html
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FlowLog {
+    pub(crate) id: String,
+    /// What it records: the VPC, subnet or network interface.
+    pub(crate) resource: Option<String>,
+    pub(crate) status: Option<String>,
+    pub(crate) traffic: Option<String>,
+    pub(crate) delivery: Option<String>,
+    pub(crate) delivery_error: Option<String>,
+}
+
+/// Which certificates one ListCertificates listing asks for: ACM lists those that chain to an
+/// Amazon N2 root only when they are asked for, and then no others.
+/// https://docs.aws.amazon.com/acm/latest/APIReference/API_ListCertificates.html
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum CertificateRoots {
+    Default,
+    AmazonN2,
+}
+
+/// An ACM certificate as ListCertificates reports it.
+/// https://docs.aws.amazon.com/acm/latest/APIReference/API_CertificateSummary.html
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Certificate {
+    pub(crate) arn: String,
+    pub(crate) domain: Option<String>,
+    pub(crate) status: Option<String>,
+    /// Whether an AWS resource uses it.
+    pub(crate) in_use: Option<bool>,
+    /// Whether it was, or may be, taken out of AWS, where ACM cannot see its use.
+    pub(crate) exportable: bool,
+    pub(crate) not_after: Option<DateTime<Utc>>,
+}
+
+/// A CloudFront distribution as ListDistributions reports it.
+/// https://docs.aws.amazon.com/cloudfront/latest/APIReference/API_DistributionSummary.html
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Distribution {
+    pub(crate) id: String,
+    /// Its own domain name, such as `d111111abcdef8.cloudfront.net`.
+    pub(crate) domain: String,
+    /// The first name of its own it answers to, such as `www.example.com`.
+    pub(crate) alias: Option<String>,
+    pub(crate) enabled: Option<bool>,
+    /// Whether it serves tenants, each of which may turn the web ACL off.
+    pub(crate) multi_tenant: bool,
+    /// The web ACL, empty for none; None when CloudFront did not say.
+    pub(crate) web_acl: Option<String>,
+    /// The viewer protocol policy of every cache behavior, by its path pattern: the default
+    /// behavior is `*`.
+    pub(crate) viewer_policies: Vec<(String, Option<String>)>,
+}
+
 /// A kind of resource whose resource policy a test reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum PolicyResource {
@@ -519,6 +594,24 @@ pub(crate) struct Ec2Instance {
     /// A member left the server out of the tests. It still counts when a test decides whether a
     /// service has to be on.
     pub(crate) left_out: bool,
+    pub(crate) metadata: MetadataService,
+}
+
+/// How an EC2 instance answers requests for its metadata, which include the credentials of its
+/// role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MetadataService {
+    /// Only with a session token (IMDSv2).
+    TokensRequired,
+    /// Also without one (IMDSv1).
+    TokensOptional,
+    /// Not at all.
+    Off,
+    /// EC2 did not state it, is still applying it, or answered with a value this build does not
+    /// know.
+    Unread,
+    /// The instance is shutting down for good or gone; EC2 lists it for a while.
+    Terminated,
 }
 
 impl Ec2Instance {
@@ -601,11 +694,38 @@ pub(crate) struct InspectorFinding {
     /// Resource type (`AWS_EC2_INSTANCE`, `AWS_ECR_CONTAINER_IMAGE`, `AWS_LAMBDA_FUNCTION`, ...).
     pub(crate) resource_type: Option<String>,
     pub(crate) resource_id: Option<String>,
+    pub(crate) report: InspectorReport,
+}
+
+/// What an Inspector finding says that only the vulnerability register needs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct InspectorReport {
+    /// The account the finding is about, which an organization's administrator may not be.
+    pub(crate) account: Option<String>,
+    pub(crate) title: Option<String>,
+    pub(crate) description: Option<String>,
+    pub(crate) last_observed_at: Option<DateTime<Utc>>,
+    pub(crate) cvss: Option<InspectorCvss>,
+    pub(crate) references: Vec<String>,
+    /// IDs of related vulnerabilities, such as the CVEs of an advisory.
+    pub(crate) related: Vec<String>,
+    /// The packages with their versions and the version that fixes each.
+    pub(crate) packages: Vec<String>,
+}
+
+/// A CVSS 3 or 4 base score with the vector it was computed from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InspectorCvss {
+    pub(crate) version: String,
+    pub(crate) score_tenths: i16,
+    pub(crate) vector: String,
 }
 
 /// One resource coverage row from Amazon Inspector v2 (`inspector2:ListCoverage`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct InspectorCoveredResource {
+    /// The account that holds it, which an organization's administrator may not be.
+    pub(crate) account: Option<String>,
     pub(crate) resource_id: String,
     pub(crate) resource_type: Option<String>,
     pub(crate) scan_type: Option<String>,
@@ -1364,6 +1484,10 @@ pub(crate) trait Source: Sync {
     fn left_out(&self) -> &LeftOut {
         &left_out::NOTHING
     }
+    /// Where the run keeps Inspector's findings for the vulnerability register.
+    fn inspector_feed(&self) -> &InspectorFeed {
+        &inspector_feed::OFF
+    }
     fn public_access_block(
         &self,
     ) -> impl Future<Output = Result<Option<PublicAccessBlock>, CallError>> + Send;
@@ -2078,6 +2202,49 @@ pub(crate) trait Source: Sync {
         region: &str,
         names: &[String],
     ) -> impl Future<Output = Result<CodeBuildBatch, CallError>> + Send;
+    /// What KMS says about one listed key (`kms:DescribeKey`).
+    fn kms_key(
+        &self,
+        region: &str,
+        key: &str,
+    ) -> impl Future<Output = Result<KmsKey, CallError>> + Send;
+    /// Whether KMS replaces the material of a key automatically (`kms:GetKeyRotationStatus`).
+    fn kms_key_rotation(
+        &self,
+        region: &str,
+        key: &str,
+    ) -> impl Future<Output = Result<bool, CallError>> + Send;
+    /// One page of the VPCs of a Region (`ec2:DescribeVpcs`).
+    fn vpcs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Vpc>, CallError>> + Send;
+    /// One page of the flow logs of a Region (`ec2:DescribeFlowLogs`).
+    fn flow_logs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<FlowLog>, CallError>> + Send;
+    /// One page of the IDs of the network interfaces in a VPC (`ec2:DescribeNetworkInterfaces`).
+    fn vpc_interfaces(
+        &self,
+        region: &str,
+        vpc: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
+    /// One page of the ACM certificates of a Region, of every key type (`acm:ListCertificates`).
+    fn certificates(
+        &self,
+        region: &str,
+        roots: CertificateRoots,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<Certificate>, CallError>> + Send;
+    /// One page of the account's CloudFront distributions (`cloudfront:ListDistributions`).
+    fn distributions(
+        &self,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<RegionalService<Page<Distribution>>, CallError>> + Send;
     /// One page of DMS replication instances (`dms:DescribeReplicationInstances`).
     fn dms_replication_instances(
         &self,

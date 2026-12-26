@@ -37,6 +37,7 @@ use crate::{
     evidence_store::{cleanup_unreferenced_blobs, queue_removals},
     file_turns,
     limits::TITLE_MAX,
+    malware_scan,
     pdf_process::Unstampable,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id, validation,
@@ -859,7 +860,7 @@ struct ValidCreate {
 }
 
 impl CreateSecurityQuestionnaire {
-    async fn validate(self, member: &Member) -> Result<ValidCreate, AppError> {
+    async fn validate(self, state: &AppState, member: &Member) -> Result<ValidCreate, AppError> {
         bound_to_session(&self.workspace_id, &self.member_id, member)?;
         if !valid_id(&self.request_id) {
             return Err(errors::invalid());
@@ -876,6 +877,7 @@ impl CreateSecurityQuestionnaire {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(self.file.trim())
             .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
+        malware_scan::check(&state.pool, member, &name, &bytes).await?;
         let sheets: Option<Vec<parse::SheetChoice>> = self
             .sheets
             .map(|sheets| sheets.into_iter().map(Into::into).collect());
@@ -1120,7 +1122,9 @@ pub async fn preview(
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "requestId was already used for a different questionnaire", body = ApiError),
         (status = 413, description = "The file is larger than an import may be (import_too_large)", body = ApiError),
-        (status = 500, description = "Security questionnaire could not be stored", body = ApiError)
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
+        (status = 500, description = "Security questionnaire could not be stored", body = ApiError),
+        (status = 503, description = "The malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn create(
@@ -1131,7 +1135,7 @@ pub async fn create(
     // The file is read before the write transaction opens: a large one takes a while.
     let member = access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
-    let valid = input.validate(&member).await?;
+    let valid = input.validate(&state, &member).await?;
     let mut tx = state
         .pool
         .begin()

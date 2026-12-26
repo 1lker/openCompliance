@@ -100,7 +100,9 @@ fn label(value: &str) -> Result<String, AppError> {
     single_line_text(value, TITLE_MAX).ok_or_else(invalid)
 }
 
-trait Section: 'static + Send + Sync + Unpin + Serialize + DeserializeOwned + Sized {
+pub(super) trait Section:
+    'static + Send + Sync + Unpin + Serialize + DeserializeOwned + Sized
+{
     const NAME: &'static str;
     /// Checks the new `items`; `current` are those they replace.
     async fn validate(
@@ -207,7 +209,7 @@ impl Section for VendorAgreement {
     }
 }
 
-async fn read<T: Section>(
+pub(super) async fn read<T: Section>(
     state: AppState,
     headers: HeaderMap,
     id: String,
@@ -260,7 +262,7 @@ async fn snapshot<T: Section>(
     Ok((revision, items))
 }
 
-async fn replace<T: Section>(
+pub(super) async fn replace<T: Section>(
     state: AppState,
     headers: HeaderMap,
     id: String,

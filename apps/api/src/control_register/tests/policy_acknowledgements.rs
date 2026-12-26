@@ -218,6 +218,17 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                     .get(header::LOCATION)
                     .and_then(|location| location.to_str().ok())
                     .is_some_and(|location| location.ends_with("role_not_allowed"));
+            // The provider's form reaches this public route without a session. One that holds no
+            // answer goes back to the sign-in screen, and signs nobody in.
+            if method == "post" && template == "/api/saml/{workspace}/acs" {
+                assert_eq!(response.status(), StatusCode::SEE_OTHER);
+                assert_eq!(
+                    response.headers()[header::LOCATION],
+                    "/?signIn=not_finished"
+                );
+                assert!(!response.headers().contains_key(header::SET_COOKIE));
+                continue;
+            }
             assert!(!response.headers().contains_key(header::CONTENT_DISPOSITION));
             if method == "get" && template == "/api/v1/openapi.json" {
                 assert_eq!(response.status(), StatusCode::OK);

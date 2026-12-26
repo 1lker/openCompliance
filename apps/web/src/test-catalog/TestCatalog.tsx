@@ -852,9 +852,10 @@ function CatalogList({
       count: filtered.length, start: formatInlineCount(pageStart + 1),
       end: formatInlineCount(pageStart + pageRows.length), total: formatInlineCount(filtered.length),
     })
-    : t("tests.filtered", {
-      count: entries.length, shown: formatInlineCount(filtered.length), total: formatInlineCount(entries.length),
-    });
+    : filtered.length === entries.length ? t("tests.count", { count: entries.length, total: formatInlineCount(entries.length) })
+      : t("tests.filtered", {
+        count: entries.length, shown: formatInlineCount(filtered.length), total: formatInlineCount(entries.length),
+      });
 
   const statusOptions = (reviewer
     ? TEST_STATUS_OPTIONS.filter((option) => option.value !== "disabled")

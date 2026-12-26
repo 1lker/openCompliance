@@ -145,6 +145,7 @@
     "roster": "Liste de démonstration (aperçu)",
     "linkPassword": "Lien de connexion ou mot de passe",
     "linkPasswordPasskey": "Lien de connexion, mot de passe ou clé d’accès",
+    "linkPasskey": "Lien de connexion ou clé d’accès",
     "identity": "Identité de l’espace de travail",
     "signInAndAccess": "Connexion et accès",
     "signInAdministratorsOnly": "Seuls les membres qui ont les autorisations Administrateur peuvent modifier les fournisseurs de connexion et SAML.",
@@ -1831,6 +1832,7 @@
       "policy_acknowledgements_overdue": "Accusés de lecture en retard",
       "policy_acknowledgement_renewal": "Renouvellement de l’accusé de lecture",
       "training": "Formation",
+      "device_statement": "Appareil",
       "mention": "Mention",
       "ad_hoc_task": "Tâche",
       "offboarding_overdue": "Procédure de départ en retard",
@@ -1876,10 +1878,12 @@
     "step": {
       "acknowledge_policy": "Lire et confirmer la lecture",
       "complete_training": "Terminer la formation",
+      "state_own_computer": "Répondre",
       "complete_task": "Terminer la tâche",
       "upload_evidence": "Importer une preuve",
       "record_report": "Enregistrer le rapport initial",
       "record_retest": "Enregistrer le nouveau test",
+      "implement_change": "Enregistrer la mise en œuvre",
       "assign_remediation": "Attribuer la remédiation",
       "review_control": "Examiner la mesure",
       "open_check": "Ouvrir la vérification",
@@ -1894,10 +1898,14 @@
       "send_reminders": "Envoyer des rappels",
       "review_access": "Examiner les accès"
     },
+    "stateComputer": "Déclarer les réglages de votre ordinateur",
     "scheduled": {
       "management_review": "Revue de direction planifiée",
       "internal_audit": "Audit interne planifié"
     },
+    "carryOutChanges_one": "Mettre en œuvre {{value}} changement approuvé",
+    "carryOutChanges_other": "Mettre en œuvre {{value}} changements approuvés",
+    "carryOutChanges_many": "Mettre en œuvre {{value}} changements approuvés",
     "reviewControls_one": "Examiner {{value}} mesure",
     "reviewControls_other": "Examiner {{value}} mesures",
     "reviewControls_many": "Examiner {{value}} mesures",
@@ -2181,6 +2189,7 @@
       "back": "Retour à {{clientName}}",
       "connect": "Connecter {{clientName}} ?",
       "redirect": "Retour à {{returnsTo}}",
+      "selfNamed": "N’importe quelle application peut se nommer {{clientName}}. N’autorisez l’accès que si vous avez lancé la connexion vous-même et connaissez l’adresse ci-dessus.",
       "problem": "{{clientName}} a envoyé une demande que cet espace de travail ne peut pas accepter",
       "problemHint": "Retournez dans {{clientName}} et reconnectez-vous. ({{problem}})"
     }
@@ -2284,6 +2293,7 @@
     "oidcSubjectHint": "À renseigner uniquement si vous le connaissez. Sinon, le compte sera associé lors de la première connexion.",
     "operatorPermissions": "Autorisations de l’opérateur",
     "choosePermissions": "Choisissez une ou plusieurs autorisations.",
+    "administratorAlone": "Administrateur seul n’ouvre ni mesures, ni politiques, ni audits.",
     "copyFailure": "Impossible de copier le lien. Sélectionnez-le et copiez-le manuellement.",
     "bulk": {
       "added_one": "{{value}} membre ajouté",
@@ -3036,7 +3046,7 @@
       "classes": "Règles de conservation par catégorie de preuves",
       "due": "Prochaine échéance le <date/>",
       "updated": "Mise à jour le <date/>",
-      "updatedBy": "Mise à jour le <date/> par <person/>"
+      "updatedBy": "Mise à jour le <date/> <by><word>par</word> <person/></by>"
     },
     "page": {
       "run": "Appliquer les règles maintenant",

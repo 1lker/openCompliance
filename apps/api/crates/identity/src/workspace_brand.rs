@@ -17,7 +17,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors, limits,
+    errors, limits, malware_scan,
 };
 
 /// The activity event a change of the workspace's website records.
@@ -28,6 +28,8 @@ pub(crate) const EVENT_LOGO_CHANGED: &str = "workspace_logo_changed";
 pub(crate) const EVENT_AREAS_CHANGED: &str = "workspace_areas_changed";
 /// The largest logo the server keeps, in bytes.
 pub const LOGO_MAX_BYTES: usize = 256 * 1024;
+/// What Activity calls a refused logo: the app sends the file without its name.
+const LOGO_NAME: &str = "logo";
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -319,7 +321,9 @@ pub async fn read_favicon(
         (status = 403, description = "Only workspace administrators upload the logo, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Unavailable in this mode", body = ApiError),
         (status = 413, description = "The file is larger than 256 KiB", body = ApiError),
-        (status = 500, description = "The logo could not be saved", body = ApiError)
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
+        (status = 500, description = "The logo could not be saved", body = ApiError),
+        (status = 503, description = "The malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn upload_logo(
@@ -327,11 +331,13 @@ pub async fn upload_logo(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<WorkspaceBrandSaved>, AppError> {
-    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     if body.len() > LOGO_MAX_BYTES {
         return Err(AppError::payload_too_large(ErrorCode::PayloadTooLarge));
     }
     let media_type = logo_media_type(&body).ok_or_else(errors::invalid)?;
+    malware_scan::check(&state.pool, &member, LOGO_NAME, &body).await?;
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     sqlx::query(
         "UPDATE workspaces SET logo = $2, logo_media_type = $3, logo_updated_at = now() WHERE id = $1",
     )

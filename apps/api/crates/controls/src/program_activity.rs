@@ -1,4 +1,4 @@
-//! Activity events of program records: scope entries, frameworks and people.
+//! Activity events of program records: scope entries, frameworks, people and the leaver deadline.
 
 use crate::{
     access::Member,
@@ -28,8 +28,9 @@ pub(crate) async fn scope_entry(
     Ok(())
 }
 
-/// What one event says about a framework, by its name at that moment, or about a person, by IDs
-/// only: the reader names people from the register, where a name is corrected and erased.
+/// What one event says about a framework, by its name at that moment, about a person, by IDs
+/// only: the reader names people from the register, where a name is corrected and erased, or about a
+/// setting, by its values.
 #[derive(Serialize)]
 #[serde(untagged, rename_all_fields = "camelCase")]
 pub(crate) enum ProgramRecord<'a> {
@@ -42,6 +43,11 @@ pub(crate) enum ProgramRecord<'a> {
         /// Their manager before and after the change; both absent when it is about nothing else.
         previous_id: Option<String>,
         current_id: Option<String>,
+    },
+    Setting {
+        id: &'static str,
+        previous_name: String,
+        current_name: String,
     },
 }
 
