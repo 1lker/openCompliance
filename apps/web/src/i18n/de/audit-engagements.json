@@ -1527,7 +1527,6 @@
   "controlEvidenceRevision": "Maßnahmenversion {{revision}}",
   "documentAttachment": "{{title}} (v{{version}})",
   "collectionRunLabel": "Erfassungslauf {{id}}",
-  "returnedReason": "Zurückgegeben: {{reason}}",
   "valueWithLabel": "{{label}} {{value}}",
   "ncReference": "NC-{{id}}",
   "redactedOnly": "Nur geschwärzte Kopien für {{types}}",

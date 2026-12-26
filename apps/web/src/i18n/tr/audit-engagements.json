@@ -1539,7 +1539,6 @@
   "controlEvidenceRevision": "Kontrol revizyonu {{revision}}",
   "documentAttachment": "{{title}} (v{{version}})",
   "collectionRunLabel": "Veri toplama çalıştırması {{id}}",
-  "returnedReason": "Geri gönderildi: {{reason}}",
   "valueWithLabel": "{{label}} {{value}}",
   "ncReference": "NC-{{id}}",
   "redactedOnly": "Yalnızca maskelenmiş kopyası sunulanlar: {{types}}",

@@ -108,6 +108,7 @@ export function FollowUpThreadPanel({
   refreshNonce,
   headingLevel = 2,
   onClose,
+  onEntriesShown,
   onInspectSelection,
   onFeedbackCommitted,
   onEngagementMissing,
@@ -120,6 +121,8 @@ export function FollowUpThreadPanel({
   refreshNonce: number;
   headingLevel?: 2 | 3;
   onClose: () => void;
+  /** The IDs of the entries the thread shows, empty until it has loaded, so that the list beneath can leave them out. */
+  onEntriesShown: (entryIds: ReadonlySet<string>) => void;
   onInspectSelection: (selection: FeedbackSelection) => void;
   onFeedbackCommitted: () => void;
   onEngagementMissing: () => void;
@@ -149,6 +152,11 @@ export function FollowUpThreadPanel({
     onEngagementMissing,
     onAuthFailure,
   });
+
+  useEffect(() => {
+    onEntriesShown(new Set(thread ? [thread.followUp.id, ...thread.entries.map((entry) => entry.id)] : []));
+    return () => onEntriesShown(new Set());
+  }, [onEntriesShown, thread]);
 
   const [replyNote, setReplyNote] = useState("");
   const [sourceReference, setSourceReference] = useState("");
