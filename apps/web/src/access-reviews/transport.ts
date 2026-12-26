@@ -118,7 +118,7 @@ function isServiceAccount(value: unknown): value is AccessReviewServiceAccount {
 
 function isEarlierDecision(value: unknown): boolean {
   return isRecord(value) && isOneOf(DECISIONS, value.decision) && isOptional(value.reason, isNonBlankString)
-    && isPerson(value.decidedBy) && isTimestamp(value.decidedAt);
+    && isPerson(value.decidedBy) && isTimestamp(value.decidedAt) && isOptional(value.departure, isDeparture);
 }
 
 function isDeparture(value: unknown): value is NonNullable<AccessReviewAccount["departure"]> {

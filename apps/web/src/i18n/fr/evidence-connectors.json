@@ -2414,17 +2414,7 @@
       "policyText": "Texte de la politique",
       "inspectorFeed": {
         "switch": "Ajouter les résultats d’Amazon Inspector",
-        "nextRun": "La prochaine exécution les ajoute.",
-        "read": "Dernière lecture : {{when}}.",
-        "partlyRead": "Dernière lecture incomplète ({{when}}) : rien de non lu n’a été clôturé.",
-        "notScanning": "Amazon Inspector n’analyse rien dans ces comptes.",
-        "unrated_one": "{{amount}} résultat n’a pas encore de gravité et n’est pas ajouté.",
-        "unrated_many": "{{amount}} résultats n’ont pas encore de gravité et ne sont pas ajoutés.",
-        "unrated_other": "{{amount}} résultats n’ont pas encore de gravité et ne sont pas ajoutés.",
-        "open": "Ouvrir la liste",
-        "turnedOn": "Les résultats seront ajoutés dès la prochaine exécution.",
-        "turnedOff": "Plus aucun résultat n’est ajouté. Ceux déjà ajoutés restent.",
-        "saveFailed": "Le réglage n’a pas pu être enregistré. Réessayez."
+        "notScanning": "Amazon Inspector n’analyse rien dans ces comptes."
       }
     },
     "azure": {
@@ -3245,7 +3235,22 @@
       "notEverythingWasReadRunAgain": "Tout n’a pas été lu. Relancez l’exécution.",
       "notEverythingWasReadRunAgainLater": "Tout n’a pas été lu. Relancez l’exécution plus tard.",
       "disconnectDeletesKey": "Les exécutions s’arrêtent et la clé enregistrée est supprimée. Les résultats antérieurs restent.",
-      "testsNeedTokenAccess": "Les tests concernés ne peuvent pas conclure tant que le jeton n’a pas cet accès."
+      "testsNeedTokenAccess": "Les tests concernés ne peuvent pas conclure tant que le jeton n’a pas cet accès.",
+      "vulnerabilityFeed": {
+        "nextRun": "La prochaine exécution les ajoute.",
+        "read": "Dernière lecture : {{when}}.",
+        "partlyRead": "Dernière lecture incomplète ({{when}}) : rien de non lu n’a été clôturé.",
+        "unrated_one": "{{amount}} résultat n’a pas encore de gravité et n’est pas ajouté.",
+        "unrated_many": "{{amount}} résultats n’ont pas encore de gravité et ne sont pas ajoutés.",
+        "unrated_other": "{{amount}} résultats n’ont pas encore de gravité et ne sont pas ajoutés.",
+        "waiting_one": "{{amount}} résultat absent de la liste sera vérifié à la prochaine exécution.",
+        "waiting_many": "{{amount}} résultats absents de la liste seront vérifiés à la prochaine exécution.",
+        "waiting_other": "{{amount}} résultats absents de la liste seront vérifiés à la prochaine exécution.",
+        "open": "Ouvrir la liste",
+        "turnedOn": "Les résultats seront ajoutés dès la prochaine exécution.",
+        "turnedOff": "Plus aucun résultat n’est ajouté. Ceux déjà ajoutés restent.",
+        "saveFailed": "Le réglage n’a pas pu être enregistré. Réessayez."
+      }
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Une exécution CrowdStrike Falcon est déjà en cours.",
@@ -4059,7 +4064,11 @@
       "noEmergencyChangeIsWaiting": "Aucun changement urgent n’attend d’approbation pour cette pull request. Vérifiez le label d’urgence, les deux paramètres d’urgence du test d’approbation des changements et l’échéance.",
       "couldNotLoadEmergencyChanges": "Impossible de charger les changements urgents",
       "unlistedRepository": "Dépôt non répertorié",
-      "recordedBy": "Enregistré par"
+      "recordedBy": "Enregistré par",
+      "dependabotFeed": {
+        "switch": "Ajouter les alertes Dependabot",
+        "notScanning": "Les alertes Dependabot sont désactivées dans tous les dépôts sélectionnés."
+      }
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Une collecte GitLab est déjà en cours.",
@@ -4811,6 +4820,7 @@
       "theSealedAPIKeyIsDeletedAndScheduled": "La clé API est supprimée et les exécutions s’arrêtent. Les résultats antérieurs sont conservés.",
       "theServerCouldNotReadTheJumpCloudAPI": "Le serveur n’a pas pu lire le fichier de clé d’API JumpCloud. Demandez à l’administrateur du serveur de le vérifier.",
       "theseAreJumpCloudOpenAPIScopesCheckedByThe": "Attribuez le rôle Read Only à l’administrateur de la clé API.",
+      "ifJumpCloudNoLongerManagesComputers": "Si JumpCloud ne gère plus d’ordinateurs, déconnectez-le puis reconnectez-le.",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Cette clé d’API donne accès à plusieurs organisations. Saisissez un ID d’organisation.",
       "undecided2": "Sans décision",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Utilisez jusqu’à 128 lettres, chiffres, traits d’union ou tirets bas.",

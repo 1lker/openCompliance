@@ -1662,6 +1662,7 @@
     "people_person_corrected": "corrigeerde de gegevens van <target/>",
     "people_person_left": "markeerde <target/> als vertrokken",
     "people_departure_undone": "maakte het vertrek van <target/> ongedaan",
+    "people_return_recorded": "legde de terugkeer van <target/> vast",
     "people_membership_kept": "liet het app-lidmaatschap van <target/> open na het vertrek",
     "people_manager_changed": "wijzigde de leidinggevende van <target/>",
     "scope_entry_added": "voegde toe aan het toepassingsgebied: <target/>",

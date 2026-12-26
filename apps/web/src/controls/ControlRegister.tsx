@@ -1194,7 +1194,7 @@ export default function ControlRegister({
                       label: t("newExcludedControl"),
                       onClick: () => setForm("excluded"),
                     } : undefined}
-                    count={section.rows.length}
+                    count={toolbar ? undefined : section.rows.length}
                     isOpen={isOpen}
                     onOpenChange={(open) => (chosenGroup ? setFoldedChoice(open ? null : section.key) : toggleGroup(section.foldKey, open))}
                   >

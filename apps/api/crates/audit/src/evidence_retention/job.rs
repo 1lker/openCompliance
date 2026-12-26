@@ -13,28 +13,38 @@ use super::{
 };
 use crate::{
     ErrorCode,
+    config::DueSoonWindow,
     evidence_store::{EvidenceStore, remove_queued_blobs},
 };
 
 /// Runs the periodic evidence retention scheduler until the runtime shuts down.
-pub async fn run(pool: PgPool, store: Option<EvidenceStore>) {
+pub async fn run(pool: PgPool, store: Option<EvidenceStore>, due_soon: Option<DueSoonWindow>) {
     let mut tick = tokio::time::interval(RETENTION_INTERVAL);
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tick.tick().await;
-        if let Err(error) = run_once(&pool, store.as_ref()).await {
+        if let Err(error) = run_once(&pool, store.as_ref(), due_soon).await {
             tracing::warn!(%error, "Scheduled evidence retention pass failed");
         }
     }
 }
 
 /// Executes one scheduled retention pass across all workspaces that have at least one configured
-/// non-null retention rule, removes the cookie choices a workspace no longer keeps, and first finishes
+/// non-null retention rule. First it stores the framework figure of every audit that is over in any
+/// workspace, removes the cookie choices a workspace no longer keeps, and first finishes
 /// the file removals an earlier pass, erasure or deletion left behind. Returns the
 /// total number of records deleted to tombstones.
-pub async fn run_once(pool: &PgPool, store: Option<&EvidenceStore>) -> Result<u64, sqlx::Error> {
+pub async fn run_once(
+    pool: &PgPool,
+    store: Option<&EvidenceStore>,
+    due_soon: Option<DueSoonWindow>,
+) -> Result<u64, sqlx::Error> {
     if open_compliance_core::installation_identity::is_paused(pool).await? {
         return Ok(0);
+    }
+
+    if let Err(error) = crate::framework_packs::kept_figures::keep_due(pool, None, due_soon).await {
+        tracing::warn!(%error, "The figures of audits that are over could not be stored");
     }
 
     if let Err(error) = super::kept_records::prune_cookie_consents(pool).await {
@@ -71,6 +81,7 @@ pub async fn run_once(pool: &PgPool, store: Option<&EvidenceStore>) -> Result<u6
                     reason: None,
                     request_id: None,
                     request_digest: None,
+                    due_soon,
                 },
                 earlier.as_ref(),
             )

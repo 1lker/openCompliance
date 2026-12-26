@@ -2458,6 +2458,8 @@
     "previewFailed": "No se pudo mostrar la vista previa. Inténtelo de nuevo.",
     "tally": "{{passed}} aprobados, {{failed}} fallidos, {{undecided}} sin determinar",
     "noneApply": "Ningún recurso coincide con los filtros.",
+    "emptyList": "La lista está vacía.",
+    "emptySource": "La fuente no contiene recursos.",
     "incomplete": "La última recopilación no leyó toda la fuente, por lo que la evidencia es insuficiente.",
     "outdated": "La última recopilación es demasiado antigua, por lo que la evidencia es insuficiente.",
     "passes": "Aprobado",

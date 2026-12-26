@@ -829,6 +829,7 @@
     "more": "Specifichi meglio il nome per filtrare i risultati."
   },
   "vulnerabilities": {
+    "assessment": "Valutazione",
     "exploited": {
       "label": "Sfruttamento noto",
       "row": "Sfruttamento noto, in elenco dal <date/>",
@@ -1382,7 +1383,7 @@
       "fixedLate": "Questa vulnerabilità è stata corretta dopo la scadenza.",
       "fixed": "Questa vulnerabilità è stata corretta.",
       "earlierLate": "Una correzione precedente è arrivata dopo la scadenza.",
-      "unlisted": "{{scanner}} non la elenca più. Chiudila se è corretta o se la risorsa non esiste più.",
+      "unlisted": "{{scanner}} non la elenca più. Segna come corretta se lo è o se la risorsa non esiste più.",
       "acceptedUntil": "Il rischio di questa vulnerabilità è accettato fino al {{date}}.",
       "accepted": "Il rischio di questa vulnerabilità è accettato.",
       "notFixed": "Non è corretta.",

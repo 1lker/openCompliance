@@ -29,6 +29,7 @@ export function EngagementFeedbackSection({
   isTitleHidden = false,
   titles,
   entries,
+  shownInThread,
   followUpStates,
   nextBefore,
   loading,
@@ -48,6 +49,8 @@ export function EngagementFeedbackSection({
   isTitleHidden?: boolean;
   titles: SelectionTitles;
   entries: AuditFeedbackEvent[];
+  /** Entries the open follow-up thread above already shows. */
+  shownInThread: ReadonlySet<string>;
   followUpStates?: Readonly<Record<string, FollowUpTurnState>>;
   nextBefore: string | null;
   loading: boolean;
@@ -64,6 +67,8 @@ export function EngagementFeedbackSection({
   onRaiseNonconformity?: (entry: AuditFeedbackEvent) => void;
 }) {
   const { t: auditT } = useTranslation("audit-engagements");
+  const listedEntries = entries.filter((entry) => !shownInThread.has(entry.id));
+  if (entries.length > 0 && listedEntries.length === 0 && !nextBefore && !error) return null;
   return (
     <Region
       title={auditT("reviewerFeedback")}
@@ -83,9 +88,9 @@ export function EngagementFeedbackSection({
         {!loading && !error && entries.length === 0 && (
           <EmptyState variant="first-use">{auditT("noFeedbackEventsHaveBeenRecordedForThisEngagement")}</EmptyState>
         )}
-        {entries.length > 0 && (
+        {listedEntries.length > 0 && (
           <Timeline aria-label={auditT("feedbackEntries")}>
-            {entries.map((entry) => {
+            {listedEntries.map((entry) => {
               const selectionLabel = formatSelectionLabel(entry.selection, titles);
               const targetThreadId = entry.kind === "follow_up" ? entry.id : entry.followUpId ?? undefined;
               const turnState = entry.kind === "follow_up" ? followUpStates?.[entry.id] : undefined;

@@ -6,6 +6,7 @@
 
 - **A connected scanner.** Each run of [Snyk](snyk-setup.md), [Qualys VMDR](qualys-vmdr-setup.md) and [Tenable VM](tenable-vm-setup.md) adds its open findings and updates the ones already listed.
 - **Amazon Inspector**, through the AWS connection. Turn it on [on the AWS page](connectors/aws-account-setup.md#inspector-findings-in-the-vulnerability-register); until then no Inspector finding enters.
+- **Dependabot**, through the GitHub connection. Turn it on [on the GitHub page](connectors/github-app-setup.md#dependabot-alerts-in-the-vulnerability-register); until then no alert enters.
 - **Import from CSV**, in the page's menu, for another scanner or a penetration test report. Download the template there. Commas, semicolons and tabs between the cells are read, dates such as 24.12.2026 and scores such as 7,5, so a spreadsheet in German or Turkish can save the file as it is. The preview shows what is new, updated or invalid before anything is saved. Importing the same scan again creates no duplicates. An owner is found by member ID, email or name.
 - **Add vulnerability** for a single finding.
 
@@ -13,7 +14,7 @@
 
 **Deadline policy** sets the days allowed for each severity. It starts at 30 days for critical and high, 90 for medium and 180 for low. A finding's due date is set when it is recorded, and a later policy change does not move it.
 
-The policy also decides what a complete scan does. When **Close missing findings on complete scan** is on, a finding of the same scanner that is absent from a complete scan closes as fixed, for a file and for a connected scanner. An incomplete scan never closes anything, and neither does a scanner that stopped scanning where the finding was, as far as it says so. A finding of Amazon Inspector that stays open although Inspector no longer lists it says so on its record and in its history, until Inspector lists it again.
+The policy also decides what a complete scan does. When **Close missing findings on complete scan** is on, a finding of the same scanner that is absent from a complete scan closes as fixed, for a file and for a connected scanner. An incomplete scan never closes anything, and neither does a scanner that stopped scanning where the finding was, as far as it says so. A finding of Amazon Inspector or Dependabot that stays open although its source no longer lists it says so on its record and in its history, until the source lists it again.
 
 When the scanner later rates a finding differently, the record shows both ratings and keeps the recorded severity and due date.
 

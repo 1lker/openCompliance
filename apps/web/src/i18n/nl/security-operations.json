@@ -816,6 +816,7 @@
     "more": "Typ meer van de naam om de lijst te verfijnen."
   },
   "vulnerabilities": {
+    "assessment": "Beoordeling",
     "exploited": {
       "label": "Bekend misbruik",
       "row": "Bekend misbruik, op de lijst sinds <date/>",
@@ -1355,7 +1356,7 @@
       "fixedLate": "Deze kwetsbaarheid is na de deadline verholpen.",
       "fixed": "Deze kwetsbaarheid is verholpen.",
       "earlierLate": "Een eerdere oplossing kwam na de deadline.",
-      "unlisted": "{{scanner}} toont dit niet meer. Sluit het als het is verholpen of de resource niet meer bestaat.",
+      "unlisted": "{{scanner}} toont dit niet meer. Als verholpen markeren als het is verholpen of de resource niet meer bestaat.",
       "acceptedUntil": "Het risico van deze kwetsbaarheid is geaccepteerd tot {{date}}.",
       "accepted": "Het risico van deze kwetsbaarheid is geaccepteerd.",
       "notFixed": "De kwetsbaarheid is niet verholpen.",

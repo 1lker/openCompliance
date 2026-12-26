@@ -1,5 +1,5 @@
-//! What a person's departure does to their app membership, and undoing a departure that was
-//! recorded by mistake.
+//! What a person's departure does to their app membership, undoing a departure that was recorded by
+//! mistake, and recording that somebody who left came back.
 //!
 //! A member who may manage members can close the membership with the departure; the departure then
 //! keeps the role it had. Whoever may not, and a directory that reports a leaver, leaves the
@@ -13,8 +13,9 @@
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
-    http::HeaderMap,
+    http::{HeaderMap, StatusCode},
 };
+use chrono::{NaiveDate, Utc};
 use open_compliance_identity::{
     members::store::{self as members, Reopened},
     scim,
@@ -442,6 +443,69 @@ async fn restore_ownership(
     Ok(())
 }
 
+#[derive(FromRow)]
+struct LockedPerson {
+    active: bool,
+    email: Option<String>,
+    left_on: Option<NaiveDate>,
+}
+
+async fn lock_person(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<LockedPerson, AppError> {
+    sqlx::query_as(
+        "SELECT active, email, left_on FROM policy_directory_people
+         WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)
+}
+
+/// Lists the people as working here again, asks for the policies their departure closed, and records
+/// it as `event`. Their departures are closed already.
+async fn put_back(
+    connection: &mut PgConnection,
+    actor: &Member,
+    people: &[i64],
+    event: &'static str,
+) -> Result<(), AppError> {
+    let workspace = actor.workspace_id.as_str();
+    // Without a membership the person is no longer a former member, or the next sync would take
+    // them for a leaver again.
+    sqlx::query(
+        "UPDATE policy_directory_people person
+         SET active = true, left_on = NULL, left_at = NULL, updated_at = statement_timestamp(),
+             member_id = (SELECT member.member_id FROM workspace_members member
+                          WHERE (member.workspace_id, member.member_id)
+                                = (person.workspace_id, person.member_id))
+         WHERE person.workspace_id = $1 AND person.id = ANY($2)",
+    )
+    .bind(workspace)
+    .bind(people)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for &person in people {
+        people_source::record_person_stayed(connection, workspace, person, &actor.member_id)
+            .await?;
+        program_activity::program_record(connection, actor, event, ProgramRecord::person(person))
+            .await?;
+    }
+    distribution::reopen_active_rejoiners_in_open_rounds_in_tx(
+        connection,
+        workspace,
+        &actor.member_id,
+    )
+    .await?;
+    Ok(())
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UndoPersonDeparture {
@@ -492,16 +556,7 @@ pub async fn undo(
     }
     let id = validation::positive_id(&id)?;
     let workspace = actor.workspace_id.as_str();
-    let (active, email): (bool, Option<String>) = sqlx::query_as(
-        "SELECT active, email FROM policy_directory_people
-         WHERE workspace_id = $1 AND id = $2 FOR NO KEY UPDATE",
-    )
-    .bind(workspace)
-    .bind(id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(errors::not_found)?;
+    let LockedPerson { active, email, .. } = lock_person(&mut tx, workspace, id).await?;
     let mut undone = UndonePersonDeparture {
         membership_opened: false,
         membership_lost: false,
@@ -637,44 +692,91 @@ pub async fn undo(
         .map_err(errors::database_unavailable)?;
         undone.membership_lost = !has_account;
     }
-    let mut put_back: Vec<i64> = departures
+    let mut people: Vec<i64> = departures
         .iter()
         .map(|departure| departure.person_id)
         .collect();
-    if !put_back.contains(&id) {
-        put_back.push(id);
+    if !people.contains(&id) {
+        people.push(id);
     }
-    // Without a membership the person is no longer a former member, or the next sync would take
-    // them for a leaver again.
-    sqlx::query(
-        "UPDATE policy_directory_people person
-         SET active = true, left_on = NULL, left_at = NULL, updated_at = statement_timestamp(),
-             member_id = (SELECT member.member_id FROM workspace_members member
-                          WHERE (member.workspace_id, member.member_id)
-                                = (person.workspace_id, person.member_id))
-         WHERE person.workspace_id = $1 AND person.id = ANY($2)",
-    )
-    .bind(workspace)
-    .bind(&put_back)
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    for &person in &put_back {
-        people_source::record_person_stayed(&mut tx, workspace, person, &actor.member_id).await?;
-        program_activity::program_record(
-            &mut tx,
-            &actor,
-            "people_departure_undone",
-            ProgramRecord::person(person),
-        )
-        .await?;
-    }
-    distribution::reopen_active_rejoiners_in_open_rounds_in_tx(
-        &mut tx,
-        workspace,
-        &actor.member_id,
-    )
-    .await?;
+    put_back(&mut tx, &actor, &people, "people_departure_undone").await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(undone))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RecordPersonReturn {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// The first day they work here again: after their last day, and not ahead.
+    pub returned_on: NaiveDate,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/program/people/{id}/departure/return",
+    operation_id = "recordPersonReturn",
+    params(("id" = String, Path, description = "Directory person")),
+    request_body = RecordPersonReturn,
+    responses(
+        (status = 204, description = "The person works here again since that day. The departure stays on record with its access removals. An app membership that was closed stays closed, and accounts in connected systems stay as they are. A person who stands in the directory twice is put back in both places. Repeating the request changes nothing."),
+        (status = 400, description = "Invalid request, or a day that is not after the last day or is ahead", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management and matching session required", body = ApiError),
+        (status = 404, description = "Person unavailable in this scope", body = ApiError),
+        (status = 409, description = "Somebody else in People has this person's email now (person_email_taken)", body = ApiError),
+        (status = 500, description = "Return could not be recorded", body = ApiError)
+    )
+)]
+pub async fn record_return(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<RecordPersonReturn>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    if input.workspace_id != actor.workspace_id {
+        return Err(errors::not_found());
+    }
+    if input.member_id != actor.member_id {
+        return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
+    }
+    let id = validation::positive_id(&id)?;
+    let workspace = actor.workspace_id.as_str();
+    let person = lock_person(&mut tx, workspace, id).await?;
+    if person.active {
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
+    if input.returned_on > Utc::now().date_naive()
+        || person
+            .left_on
+            .is_some_and(|left_on| input.returned_on <= left_on)
+    {
+        return Err(errors::invalid());
+    }
+    let rows = rows_of_person(&mut tx, workspace, id).await?;
+    details::require_free_email(&mut tx, workspace, &rows, person.email.as_deref()).await?;
+    // The day they came back, and when it was recorded.
+    let mut people: Vec<i64> = sqlx::query_scalar(
+        "UPDATE policy_directory_person_departures
+         SET rejoined_on = GREATEST(left_on, $3),
+             rejoined_at = GREATEST(left_at, statement_timestamp())
+         WHERE workspace_id = $1 AND person_id = ANY($2) AND rejoined_at IS NULL
+         RETURNING person_id",
+    )
+    .bind(workspace)
+    .bind(&rows)
+    .bind(input.returned_on)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !people.contains(&id) {
+        people.push(id);
+    }
+    put_back(&mut tx, &actor, &people, "people_return_recorded").await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(StatusCode::NO_CONTENT)
 }

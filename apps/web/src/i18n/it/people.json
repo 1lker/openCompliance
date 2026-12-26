@@ -1440,9 +1440,9 @@
   "undoDeparture": {
     "undoDeparture": "Annulla uscita",
     "question": "Annullare l’uscita di {{name}}?",
-    "consequence": "La persona risulta di nuovo in servizio e le politiche in attesa si riaprono.",
-    "consequenceWithMembership": "Le politiche in attesa e l’accesso ({{role}}) si riaprono, con i rischi e le attività che nessuno ha preso in carico. Non ripristinati: token API, connessioni degli assistenti, posti negli audit, revisioni assegnate, preferenze di notifica.",
-    "consequenceMembershipStays": "Le politiche in attesa si riaprono, ma l’accesso all’app resta chiuso.",
+    "consequence": "La persona risulta di nuovo in servizio e le politiche in attesa si riaprono. L’uscita non conta più negli audit. Gli account nei sistemi collegati non cambiano.",
+    "consequenceWithMembership": "Le politiche in attesa e l’accesso ({{role}}) si riaprono, con i rischi e le attività che nessuno ha preso in carico. Non ripristinati: token API, connessioni degli assistenti, posti negli audit, revisioni assegnate, preferenze di notifica. L’uscita non conta più negli audit. Gli account nei sistemi collegati non cambiano.",
+    "consequenceMembershipStays": "Le politiche in attesa si riaprono, ma l’accesso all’app resta chiuso. L’uscita non conta più negli audit. Gli account nei sistemi collegati non cambiano.",
     "emailTaken": "In Persone questa e-mail appartiene ora a qualcun altro. Correggere prima una delle due voci.",
     "memberExists": "Ora un altro membro usa questa e-mail. Modificarla prima in Membri.",
     "administratorOnly": "L’accesso all’app è stato chiuso con questa uscita. Un amministratore può annullarla.",
@@ -1457,6 +1457,35 @@
     "closed": "Chiuso con l’uscita",
     "closedSince": "Chiuso",
     "stillOpen": "Ancora aperto"
+  },
+  "recordReturn": {
+    "recordReturn": "Registra rientro",
+    "question": "Registrare il rientro di {{name}}?",
+    "consequence": "Le politiche in attesa si riaprono e l’uscita resta registrata. L’accesso all’app e gli account nei sistemi collegati non cambiano.",
+    "returnedOn": "Primo giorno del rientro",
+    "chooseDay": "Scegliere un giorno dopo il {{leftOn}} e non oltre oggi.",
+    "done": "{{name}} risulta di nuovo in servizio dal {{date}}.",
+    "failed": "Impossibile registrare il rientro. Riprovare."
+  },
+  "hrActive": {
+    "notice_one": "{{value}} persona uscita risulta attiva nel sistema HR",
+    "notice_other": "{{value}} persone uscite risultano attive nel sistema HR",
+    "notice_many": "{{value}} persone uscite risultano attive nel sistema HR",
+    "show": "Mostra",
+    "filter": "Attive nel sistema HR",
+    "since_one": "{{source}} indica questa persona di nuovo come attiva dal {{date}}",
+    "since_other": "{{source}} indicano questa persona di nuovo come attiva dal {{date}}",
+    "since_many": "{{source}} indicano questa persona di nuovo come attiva dal {{date}}",
+    "starts_one": "{{source}} indica il {{date}} come primo giorno",
+    "starts_other": "{{source}} indicano il {{date}} come primo giorno",
+    "starts_many": "{{source}} indicano il {{date}} come primo giorno",
+    "still_one": "{{source}} indica ancora questa persona come attiva, al {{date}}",
+    "still_other": "{{source}} indicano ancora questa persona come attiva, al {{date}}",
+    "still_many": "{{source}} indicano ancora questa persona come attiva, al {{date}}",
+    "disagree_one": "I sistemi HR non concordano: {{source}} indica un’uscita.",
+    "disagree_other": "I sistemi HR non concordano: {{source}} indicano un’uscita.",
+    "disagree_many": "I sistemi HR non concordano: {{source}} indicano un’uscita.",
+    "outdated": "L’elenco HR del {{date}} è troppo vecchio per confrontarlo con le uscite."
   },
   "personRecord": {
     "openFullRecord": "Apri la scheda completa",

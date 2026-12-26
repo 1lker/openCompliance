@@ -25,6 +25,8 @@ export type PeopleSource = {
   hrSystems: (typeof HR_PROVIDERS)[number][];
   options: (Omit<Schemas["PeopleSourceOption"], "provider"> & { provider: SourceProvider })[];
   byHand: Schemas["PeopleListByHand"];
+  hrActiveLeavers: number;
+  hrListOutdatedAsOf: string | null;
 };
 export type ListConfirmation = Schemas["PeopleListConfirmation"];
 export type SourceAccountsQuery = { view: SourceView; q: string; page: number };
@@ -54,15 +56,16 @@ function isByHand(value: unknown): value is PeopleSource["byHand"] {
 }
 
 function decodeSource(payload: Record<string, unknown>): PeopleSource {
-  const { source, hrSystems, options, byHand } = payload;
+  const { source, hrSystems, options, byHand, hrActiveLeavers, hrListOutdatedAsOf } = payload;
   if (!(source === null || isSourceState(source))
     || !Array.isArray(hrSystems) || !hrSystems.every((system) => isOneOf(HR_PROVIDERS, system))
     || !Array.isArray(options) || !options.every((option) => isRecord(option) && isOneOf(SOURCE_PROVIDERS, option.provider)
       && typeof option.connected === "boolean" && isNonBlankString(option.permission))
-    || !isByHand(byHand)) {
+    || !isByHand(byHand) || !isNonNegativeSafeInteger(hrActiveLeavers)
+    || !(hrListOutdatedAsOf === null || isTimestamp(hrListOutdatedAsOf))) {
     throw new Error("Invalid source of people");
   }
-  return { source, hrSystems, options, byHand };
+  return { source, hrSystems, options, byHand, hrActiveLeavers, hrListOutdatedAsOf };
 }
 
 function isAccount(value: unknown): value is SourceAccount {

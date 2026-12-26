@@ -379,6 +379,7 @@ export function EngagementDetailSheet({
   const restrictionsTriggerRef = useRef<HTMLElement | null>(null);
   const withdrawTriggerRef = useRef<HTMLElement | null>(null);
   const selectionMenuRefs = useRef(new Map<string, HTMLButtonElement | null>());
+  const [threadEntryIds, setThreadEntryIds] = useState<ReadonlySet<string>>(() => new Set());
   const [raisingException, setRaisingException] = useState<AuditFeedbackEvent | null>(null);
   useEffect(() => () => withdrawController.current?.abort(), []);
   const [inspectedPolicy, setInspectedPolicy] = useState<{ policyId: string; revision: number } | null>(null);
@@ -2511,6 +2512,7 @@ export function EngagementDetailSheet({
             followUpId={requestedFollowUpId}
             refreshNonce={feedbackRefresh}
             onClose={onCloseFollowUp}
+            onEntriesShown={setThreadEntryIds}
             onInspectSelection={inspectFeedbackTarget}
             onFeedbackCommitted={() => {
               refreshLedger();
@@ -2528,6 +2530,7 @@ export function EngagementDetailSheet({
             isTitleHidden={!requestedFollowUpId && !hasReviewSummary}
             titles={titles}
             entries={feedbackEntries}
+            shownInThread={threadEntryIds}
             followUpStates={feedbackFollowUpStates}
             nextBefore={feedbackNextBefore}
             loading={feedbackLoading}

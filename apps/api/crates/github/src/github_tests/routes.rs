@@ -8,7 +8,9 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::{report, run};
+use open_compliance_connectors::vulnerability_feed_setting::{self, FeedSetting, FeedSource};
+
+use super::{dependabot_feed, report, run};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -29,6 +31,8 @@ pub struct SettingsTests {
     installation_id: String,
     /// The GitHub the App is installed on, such as `https://github.com`.
     github_url: String,
+    /// Whether Dependabot's alerts enter the vulnerability register.
+    dependabot_feed: FeedSetting,
     #[serde(flatten)]
     report: report::Report,
 }
@@ -45,12 +49,14 @@ fn respond(
     member: Member,
     connection: &github_routes::Connection,
     report: report::Report,
+    dependabot_feed: FeedSetting,
 ) -> SettingsTests {
     SettingsTests {
         workspace_id: member.workspace_id,
         member_id: member.member_id,
         installation_id: connection.installation_id().to_string(),
         github_url: connection.transport().server().web().to_owned(),
+        dependabot_feed,
         report,
     }
 }
@@ -85,8 +91,12 @@ pub async fn list(
     let report = report::read(&mut tx, &workspace, installation, &selected)
         .await
         .map_err(errors::database_unavailable)?;
+    let feed =
+        vulnerability_feed_setting::read(&mut tx, &member.workspace_id, FeedSource::Dependabot)
+            .await
+            .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(respond(member, connection, report)))
+    Ok(Json(respond(member, connection, report, feed)))
 }
 
 /// Refuses a run once GitHub is disconnected, or while the selection leaves out the deployment's
@@ -169,7 +179,7 @@ pub async fn run_now(
             github_schedule::collect_claimed(&state, &job, &repositories).await;
         });
     }
-    let (health, results) =
+    let (health, results, feed) =
         run::collect_with_status(connection, &selected, &settings, &roster).await;
 
     // Recheck the operator and the connection, then record in the same transaction, so a sign-in
@@ -194,9 +204,80 @@ pub async fn run_now(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    dependabot_feed::store(
+        &mut tx,
+        &member.workspace_id,
+        Some(&member.member_id),
+        &feed,
+    )
+    .await
+    .map_err(errors::database_unavailable)?;
     let report = report::read(&mut tx, &member.workspace_id, installation, &selected)
         .await
         .map_err(errors::database_unavailable)?;
+    let feed =
+        vulnerability_feed_setting::read(&mut tx, &member.workspace_id, FeedSource::Dependabot)
+            .await
+            .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(respond(member, connection, report)))
+    Ok(Json(respond(member, connection, report, feed)))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = GitHubDependabotFeedRequest)]
+pub struct DependabotFeedRequest {
+    workspace_id: String,
+    member_id: String,
+    enabled: bool,
+}
+
+/// Turns Dependabot's alerts in the vulnerability register on or off. The next run adds them.
+/// Turning them off leaves what is in the register as it is.
+#[utoipa::path(
+    post,
+    path = "/api/connectors/github/dependabot-feed",
+    operation_id = "setGitHubDependabotFeed",
+    request_body = DependabotFeedRequest,
+    responses(
+        (status = 200, description = "The saved choice", body = FeedSetting),
+        (status = 400, description = "The request is malformed", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Scope, role, actor binding, or request origin was refused", body = ApiError),
+        (status = 404, description = "No GitHub connection in this workspace", body = ApiError),
+        (status = 500, description = "The choice could not be saved", body = ApiError)
+    )
+)]
+pub async fn set_dependabot_feed(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<DependabotFeedRequest>, JsonRejection>,
+) -> Result<Json<FeedSetting>, AppError> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    if member.member_id != payload.member_id {
+        return Err(denied());
+    }
+    if member.workspace_id != payload.workspace_id {
+        return Err(denied());
+    }
+    github_routes::connection(&state)
+        .filter(|connection| connection.workspace() == member.workspace_id)
+        .ok_or_else(errors::not_found)?;
+    let source = FeedSource::Dependabot;
+    vulnerability_feed_setting::set(
+        &mut tx,
+        &member.workspace_id,
+        source,
+        payload.enabled,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_input)?;
+    let feed = vulnerability_feed_setting::read(&mut tx, &member.workspace_id, source)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(feed))
 }

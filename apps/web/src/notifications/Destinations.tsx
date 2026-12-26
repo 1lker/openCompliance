@@ -476,7 +476,7 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
       ) : null}
       {!encryptionConfigured && (
         <NotSetUp
-          capability={t("destinations.title")}
+          labelledBy="notifications-destinations"
           consequence={t("destinations.requiresEncryption")}
           access={access}
           setupGuide={serverCapabilityGuideHref.notifications}

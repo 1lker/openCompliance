@@ -34,7 +34,7 @@ export type TrainingAudienceInput = Schemas["TrainingAudienceInput"];
 export type TrainingInput = Omit<Schemas["UpdateTraining"], "workspaceId" | "memberId" | "expectedUpdatedAt">;
 
 export type PeopleStatus = "active" | "left" | "all";
-export type PeopleQuery = { q: string; status: PeopleStatus; overdue: boolean; group: string | null; page: number; erasable?: boolean };
+export type PeopleQuery = { q: string; status: PeopleStatus; overdue: boolean; hrActive?: boolean; group: string | null; page: number; erasable?: boolean };
 export type PeoplePage = {
   people: RegisterPerson[];
   total: number;
@@ -212,6 +212,7 @@ export async function listPeople(access: WorkspaceAccess, query: PeopleQuery, si
   if (query.q.trim()) params.set("q", query.q.trim());
   if (query.status !== "active") params.set("status", query.status);
   if (query.overdue) params.set("overdue", "true");
+  if (query.hrActive) params.set("hrActive", "true");
   if (query.group) params.set("group", query.group);
   if (query.erasable) params.set("erasable", "true");
   if (query.page > 1) params.set("page", String(query.page));
@@ -248,12 +249,18 @@ function isPersonAccount(value: unknown): value is PersonAccount {
     && isNullable(value.removedOn, isControlDate) && isNullable(value.changedOn, isControlDate) && isTimestamp(value.asOf);
 }
 
+function isHrListedActive(value: unknown): value is Schemas["HrListedActive"] {
+  const areNames = (names: unknown) => Array.isArray(names) && names.every(isNonBlankString);
+  return isRecord(value) && areNames(value.sources) && areNames(value.leftSources) && isNullable(value.since, isControlDate)
+    && isNullable(value.startsOn, isControlDate) && isTimestamp(value.readAt);
+}
+
 /** One person with each policy and training asked of them and their accounts in the connected systems and the newest access reviews. */
 export async function readPersonRecord(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<PersonRecord> {
   operatorOnly(access);
-  const { person, directoryPerson, newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail } =
+  const { person, directoryPerson, hrActive, newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail } =
     await send(`/api/program/people/${encodeURIComponent(id)}`, access, { signal });
-  if (!isRegisterPerson(person) || !(newHireId === null || isId(newHireId))
+  if (!isRegisterPerson(person) || !(hrActive === null || isHrListedActive(hrActive)) || !(newHireId === null || isId(newHireId))
     || !Array.isArray(policies) || !policies.every(isPersonTask) || !Array.isArray(trainings) || !trainings.every(isPersonTask)
     || !Array.isArray(accounts) || !accounts.every(isPersonAccount)
     || !Array.isArray(systemAccounts) || !systemAccounts.every(isSystemAccount)
@@ -261,7 +268,7 @@ export async function readPersonRecord(access: WorkspaceAccess, id: string, sign
     || !isNonNegativeSafeInteger(reviewedSystems) || typeof sharedEmail !== "boolean") {
     throw new Error("Invalid person");
   }
-  return { person, directoryPerson: decodeDirectoryPerson(directoryPerson), newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail };
+  return { person, directoryPerson: decodeDirectoryPerson(directoryPerson), hrActive, newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail };
 }
 
 const trainingsPath = "/api/program/trainings";
@@ -433,6 +440,11 @@ export async function undoPersonDeparture(access: WorkspaceAccess, id: string,
   const { membershipOpened, membershipLost } = isRecord(payload) ? payload : {};
   if (typeof membershipOpened !== "boolean" || typeof membershipLost !== "boolean") throw new Error("Invalid departure");
   return { membershipOpened, membershipLost };
+}
+
+/** Records that somebody who left works here again since `returnedOn`. The departure stays on record. */
+export async function recordPersonReturn(access: WorkspaceAccess, id: string, returnedOn: string, signal: AbortSignal) {
+  await send(`/api/program/people/${id}/departure/return`, access, body(access, "POST", { returnedOn }, signal));
 }
 
 export async function setManager(access: WorkspaceAccess, id: string, managerId: string | null, signal: AbortSignal) {

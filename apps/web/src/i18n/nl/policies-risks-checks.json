@@ -2359,6 +2359,8 @@
     "previewFailed": "Het voorbeeld kon niet worden geladen. Probeer het opnieuw.",
     "tally": "{{passed}} geslaagd, {{failed}} mislukt, {{undecided}} onbeslist",
     "noneApply": "Geen resource voldoet aan de filters.",
+    "emptyList": "De lijst is leeg.",
+    "emptySource": "De bron bevat geen resources.",
     "incomplete": "De laatste verzameling heeft niet de hele bron gelezen, dus er is onvoldoende bewijs.",
     "outdated": "De laatste verzameling is te oud, dus er is onvoldoende bewijs.",
     "passes": "Geslaagd",

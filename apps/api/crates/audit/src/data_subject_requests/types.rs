@@ -1239,6 +1239,9 @@ pub struct DsrErasureResultResponse {
     pub dsr_id: String,
     pub tombstones: Vec<RetentionTombstone>,
     pub retained_items: Vec<DsrErasureRetainedItem>,
+    /// Whether the framework figure of an audit that is over could not be stored before the erasure, so
+    /// that it may be gone.
+    pub audit_figure_lost: bool,
 }
 
 impl NamesPeople for DsrErasureResultResponse {

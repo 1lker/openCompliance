@@ -682,6 +682,7 @@
     "people_person_added": "Persona añadida",
     "people_person_left": "Persona marcada como baja",
     "people_departure_undone": "Baja deshecha",
+    "people_return_recorded": "Regreso registrado",
     "offboarding_removal_days_changed": "Días para retirar el acceso tras una baja modificados",
     "people_membership_kept": "Acceso a la aplicación conservado tras una baja",
     "people_manager_changed": "Superior cambiado",

@@ -118,7 +118,7 @@
   "controlRange_other": "{{shown}} van {{total}} maatregelen",
   "statementTitleLimit": "Voer een titel van maximaal {{limit}} tekens in.",
   "rationaleLimit": "Gebruik maximaal {{limit}} tekens per onderbouwing van de verklaring.",
-  "allControls": "Alle {{total}} maatregelen bekijken",
+  "allControls": "Alle maatregelen bekijken",
   "findingCouldNotBeRefreshed": "Kan bevinding niet vernieuwen",
   "couldNotLoadExternalFindings": "Kan externe bevindingen niet laden",
   "theFindingsCouldNotBeRetrievedTryAgain": "Kan bevindingen niet ophalen. Probeer het opnieuw.",

@@ -66,6 +66,8 @@ const _: () = assert!(KEPT_DAYS < PASS_COUNTS_DAYS as i64);
 const LOOK_BACK_DAYS: i32 = 28;
 /// The observation that says which branch and rules a result was read under.
 const RULES_KEY: &str = "branch-rules";
+/// The leading part of the ID of each failing pull request.
+const PULL_REQUEST: &str = "pull-request";
 /// The observation of a reading that left nothing for a later one to read again.
 const FINISHED_KEY: &str = "finished-reading";
 /// The observation of a reading that needed more than one run has.
@@ -1010,7 +1012,7 @@ pub fn result(
             .filter(|merge| matches!(merge.standing, Standing::NotPassed(_)))
             .map(|merge| {
                 FailingResource::new(
-                    format!("pull-request/{}", merge.number),
+                    format!("{PULL_REQUEST}/{}", merge.number),
                     format!("Pull request #{}", merge.number),
                 )
             })
@@ -1069,6 +1071,9 @@ pub fn result(
             format!("{} on {}.", MERGED_WITH_PASSING_CHECKS.title, target.name),
         )
         .with_failing_resources(failing.clone())
+        // A change merged without its checks stays merged that way. A later run passes because the
+        // merge left the period, never because it was fixed.
+        .passing_over(vec![PULL_REQUEST.to_owned()])
     };
     run::fitting(workspace, merges.len(), keeping)
 }

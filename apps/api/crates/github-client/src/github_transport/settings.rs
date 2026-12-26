@@ -287,6 +287,47 @@ impl GitHubTransport {
         )
     }
 
+    /// The one alert at `segments`, by its number.
+    /// https://docs.github.com/en/rest/dependabot/alerts#get-a-dependabot-alert
+    pub async fn read_alert(&self, token: &str, segments: &[&str]) -> Result<Value, Unlisted> {
+        let request = self.client.get(self.url(segments)).bearer_auth(token);
+        let response = self
+            .send_request(request, true)
+            .await
+            .map_err(Unlisted::Failed)?;
+        let response = self.alert_response(response).await?;
+        decode(response).await.map_err(Unlisted::Failed)
+    }
+
+    /// `response` when GitHub answered 200, or why it holds no alerts.
+    async fn alert_response(&self, response: Response) -> Result<Response, Unlisted> {
+        let rate_limited = Self::is_rate_limited(response.headers());
+        let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS
+            || (status == StatusCode::FORBIDDEN && rate_limited)
+        {
+            self.note_rate_limit(response.headers());
+            return Err(Unlisted::Failed(SourceError::RateLimited));
+        }
+        match status {
+            StatusCode::OK => Ok(response),
+            status if status.is_success() => Err(Unlisted::Failed(SourceError::InvalidResponse)),
+            StatusCode::UNAUTHORIZED => Err(Unlisted::Failed(SourceError::Authentication)),
+            StatusCode::FORBIDDEN => Err(
+                match classify_forbidden(response)
+                    .await
+                    .map_err(Unlisted::Failed)?
+                {
+                    Some(reason) => Unlisted::Forbidden(reason),
+                    None => Unlisted::Failed(SourceError::ScopeDenied),
+                },
+            ),
+            StatusCode::NOT_FOUND => Err(Unlisted::NotFound),
+            StatusCode::GONE => Err(Unlisted::Gone),
+            _ => Err(Unlisted::Failed(SourceError::Unavailable)),
+        }
+    }
+
     /// Every page of a paginated listing narrowed by `query`, following each `rel="next"` URL from
     /// GitHub's `Link` header as sent rather than rebuilding it from its parameters. A `rel="next"`
     /// link to another origin or another listing path, a link already followed, a non-cursor link
@@ -324,33 +365,7 @@ impl GitHubTransport {
                 .send_request(request, true)
                 .await
                 .map_err(Unlisted::Failed)?;
-            let rate_limited = Self::is_rate_limited(response.headers());
-            let status = response.status();
-            if status == StatusCode::TOO_MANY_REQUESTS
-                || (status == StatusCode::FORBIDDEN && rate_limited)
-            {
-                self.note_rate_limit(response.headers());
-                return Err(Unlisted::Failed(SourceError::RateLimited));
-            }
-            match status {
-                StatusCode::OK => {}
-                status if status.is_success() => return Err(invalid),
-                StatusCode::UNAUTHORIZED => {
-                    return Err(Unlisted::Failed(SourceError::Authentication));
-                }
-                StatusCode::FORBIDDEN => {
-                    return match classify_forbidden(response)
-                        .await
-                        .map_err(Unlisted::Failed)?
-                    {
-                        Some(reason) => Err(Unlisted::Forbidden(reason)),
-                        None => Err(Unlisted::Failed(SourceError::ScopeDenied)),
-                    };
-                }
-                StatusCode::NOT_FOUND => return Err(Unlisted::NotFound),
-                StatusCode::GONE => return Err(Unlisted::Gone),
-                _ => return Err(Unlisted::Failed(SourceError::Unavailable)),
-            }
+            let response = self.alert_response(response).await?;
             let linked = next_link(response.headers(), &url, paging);
             let batch: Vec<Value> = decode(response).await.map_err(Unlisted::Failed)?;
             if batch.len() > PAGE_SIZE {

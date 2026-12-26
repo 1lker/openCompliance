@@ -141,7 +141,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server refuses to keep several accounts when one belongs to somebody who left; it judges no other risk. */
+        /** @description Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server refuses an account marked as left or leaving, which is decided on its own; it judges no other risk. */
         post: operations["decideAccessReviewAccounts"];
         delete?: never;
         options?: never;
@@ -3881,6 +3881,26 @@ export interface paths {
         get: operations["getRecordedGitHubCoverage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/connectors/github/dependabot-feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turns Dependabot's alerts in the vulnerability register on or off. The next run adds them.
+         *     Turning them off leaves what is in the register as it is.
+         */
+        post: operations["setGitHubDependabotFeed"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11653,6 +11673,22 @@ export interface paths {
         get: operations["getPersonRecord"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/people/{id}/departure/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordPersonReturn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -29220,6 +29256,11 @@ export interface components {
         /** @description Response for `POST /api/data-subject-requests/{id}/erasure/execute`. */
         DsrErasureResultResponse: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Whether the framework figure of an audit that is over could not be stored before the erasure, so
+             *     that it may be gone.
+             */
+            auditFigureLost: boolean;
             dsrId: string;
             retainedItems: components["schemas"]["DsrErasureRetainedItem"][];
             tombstones: components["schemas"]["RetentionTombstone"][];
@@ -29461,6 +29502,7 @@ export interface components {
             decidedAt: string;
             decidedBy: components["schemas"]["PersonRef"];
             decision: components["schemas"]["AccessDecision"];
+            departure: components["schemas"]["AccessReviewDeparture"] | null;
             reason: string | null;
         };
         EarlierExceptionPage: {
@@ -31995,6 +32037,7 @@ export interface components {
              *     asked for. As of a past day, only the records made by its end count.
              */
             judgedOn: string;
+            kept?: components["schemas"]["KeptReading"] | null;
             policies: components["schemas"]["PolicyPart"];
             /** @description Requirements that apply and are not met, in pack order. */
             requirements: components["schemas"]["RequirementGap"][];
@@ -32416,6 +32459,11 @@ export interface components {
             nextBefore: string | null;
             windows: components["schemas"]["GitHubCollectionWindow"][];
         };
+        GitHubDependabotFeedRequest: {
+            enabled: boolean;
+            memberId: string;
+            workspaceId: string;
+        };
         /** @description The connection's emergency changes: those that wait, and the approvals recorded. */
         GitHubEmergencyChanges: {
             approvals: components["schemas"]["GitHubRetrospectiveApproval"][];
@@ -32598,6 +32646,8 @@ export interface components {
             title: string;
         };
         GitHubSettingsTests: components["schemas"]["GitHubSettingsReport"] & {
+            /** @description Whether Dependabot's alerts enter the vulnerability register. */
+            dependabotFeed: components["schemas"]["VulnerabilityFeedSetting"];
             /** @description The GitHub the App is installed on, such as `https://github.com`. */
             githubUrl: string;
             /** @description The GitHub App installation, as a decimal string, to link to its settings. */
@@ -34158,6 +34208,30 @@ export interface components {
          * @enum {string}
          */
         HolderKind: "control" | "audit_engagement" | "legal_hold" | "trust_center" | "soc2_document";
+        /** @description What the HR system says about somebody the directory lists as a leaver. */
+        HrListedActive: {
+            /** @description The HR systems that list them as left, by name: with one here, the systems disagree. */
+            leftSources: string[];
+            /**
+             * Format: date-time
+             * @description When the HR system was read.
+             */
+            readAt: string;
+            /**
+             * Format: date
+             * @description The first day it states, when that is after their last day here: they came back. Null when it
+             *     states none, and then it may only lag behind.
+             */
+            since: string | null;
+            /** @description The HR systems that list them as active, by name. */
+            sources: string[];
+            /**
+             * Format: date
+             * @description The first day it states, when that is still ahead: they are due to come back, and there is
+             *     nothing to record until then. Null with `since`.
+             */
+            startsOn: string | null;
+        };
         /** @description One person of the roster. No personal email, address, birth date or pay is read. */
         HrPerson: {
             candidateId?: string | null;
@@ -36657,6 +36731,16 @@ export interface components {
             accountIds: string[];
             memberId: string;
             workspaceId: string;
+        };
+        /** @description When an audit period's figure was stored, and whether what it is missing can still be listed. */
+        KeptReading: {
+            /** Format: date-time */
+            keptAt: string;
+            /**
+             * @description Whether the lists of what is missing still fit the figure. They are empty when they do not: some
+             *     of the evidence was deleted since, or a choice that keeps no history was changed.
+             */
+            listsMatch: boolean;
         };
         /**
          * @description How long the workspace keeps records that are not an evidence class: the notices of its members
@@ -42196,6 +42280,16 @@ export interface components {
         PeopleSource: {
             access: components["schemas"]["Member"];
             byHand: components["schemas"]["PeopleListByHand"];
+            /**
+             * Format: int64
+             * @description Leavers whom the HR system lists as active. A read never opens their departure again.
+             */
+            hrActiveLeavers: number;
+            /**
+             * Format: date-time
+             * @description When the HR list was read, when that is too long ago to compare it with the leavers.
+             */
+            hrListOutdatedAsOf: string | null;
             /** @description The connected HR systems. They are not read while an identity provider is the source. */
             hrSystems: components["schemas"]["ConnectorProvider"][];
             options: components["schemas"]["PeopleSourceOption"][];
@@ -42533,6 +42627,7 @@ export interface components {
              *     close and that undoing their departure opens again.
              */
             directoryPerson: components["schemas"]["PolicyDirectoryPerson"];
+            hrActive: components["schemas"]["HrListedActive"] | null;
             /** @description The person's newest checklist as a new hire; null when they have none. */
             newHireId: string | null;
             person: components["schemas"]["RegisterPerson"];
@@ -46146,6 +46241,7 @@ export interface components {
              *     nothing is saved and the answer is `revision_changed`.
              */
             expectedDecidedAt?: string | null;
+            expectedDeparture?: components["schemas"]["AccessReviewDeparture"] | null;
             memberId: string;
             reason?: string | null;
             workspaceId: string;
@@ -46377,6 +46473,15 @@ export interface components {
             policyRevisions?: number[] | null;
             record: components["schemas"]["PeriodRecord"];
             status: components["schemas"]["PeriodStatus"];
+        };
+        RecordPersonReturn: {
+            memberId: string;
+            /**
+             * Format: date
+             * @description The first day they work here again: after their last day, and not ahead.
+             */
+            returnedOn: string;
+            workspaceId: string;
         };
         RecordPolicyReview: {
             /**
@@ -56719,6 +56824,11 @@ export interface components {
              * @description Findings the source has not rated yet. They are not in the register.
              */
             unratedCount: number | null;
+            /**
+             * Format: int32
+             * @description Open findings missing from the source's list that the next run asks about.
+             */
+            waitingCount: number | null;
         };
         /** @description Outcome of syncing one connector scan into the IAN-121 vulnerabilities register. */
         VulnerabilityFeedSyncSummary: {
@@ -58136,7 +58246,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt (revision_changed) */
+            /** @description The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt or its departure is not expectedDeparture (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -58217,7 +58327,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is kept */
+            /** @description The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left) or one is marked as leaving (revision_changed); nothing is kept */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -58298,7 +58408,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is decided */
+            /** @description The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left) or one is marked as left or leaving (revision_changed); nothing is decided */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -76682,6 +76792,75 @@ export interface operations {
                 };
             };
             /** @description Recorded coverage could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setGitHubDependabotFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitHubDependabotFeedRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved choice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityFeedSetting"];
+                };
+            };
+            /** @description The request is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No GitHub connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The choice could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -116454,6 +116633,8 @@ export interface operations {
                 overdue?: boolean;
                 /** @description Only people in this group. */
                 group?: string;
+                /** @description Only leavers whom the HR system lists as active. Needs `status` `left` or `all`. */
+                hrActive?: boolean;
                 /** @description Only people whose details a privacy request can erase through their entry. */
                 erasable?: boolean;
                 /** @description 1-based page number. */
@@ -117121,6 +117302,85 @@ export interface operations {
                 };
             };
             /** @description The person could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordPersonReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Directory person */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordPersonReturn"];
+            };
+        };
+        responses: {
+            /** @description The person works here again since that day. The departure stays on record with its access removals. An app membership that was closed stays closed, and accounts in connected systems stay as they are. A person who stands in the directory twice is put back in both places. Repeating the request changes nothing. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request, or a day that is not after the last day or is ahead */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management and matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Person unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Somebody else in People has this person's email now (person_email_taken) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Return could not be recorded */
             500: {
                 headers: {
                     [name: string]: unknown;

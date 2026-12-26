@@ -122,8 +122,8 @@ export function DecideAccountDialog({ access, reviewId, account: opened, label, 
     setBusy(true);
     setError("");
     const input = decision === "revoke"
-      ? { accountId: account.id, expectedDecidedAt: account.decidedAt, decision, reason: text }
-      : { accountId: account.id, expectedDecidedAt: account.decidedAt, decision, ...(text ? { reason: text } : {}) };
+      ? { accountId: account.id, expectedDecidedAt: account.decidedAt, expectedDeparture: account.departure, decision, reason: text }
+      : { accountId: account.id, expectedDecidedAt: account.decidedAt, expectedDeparture: account.departure, decision, ...(text ? { reason: text } : {}) };
     void recordAccessDecision(access, reviewId, input, withRequestTimeout(controller.signal)).then(
       (detail) => {
         if (controller.signal.aborted) return;

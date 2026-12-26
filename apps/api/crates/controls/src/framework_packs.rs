@@ -19,6 +19,7 @@ pub mod crosswalks;
 pub mod editor;
 pub mod families;
 pub mod gaps;
+pub mod kept_figures;
 pub mod levels;
 pub mod packs;
 pub mod past_tests;
