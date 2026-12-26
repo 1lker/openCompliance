@@ -255,6 +255,7 @@ impl Call {
             | Scope::ManageWebhooks
             | Scope::ReadStatus
             | Scope::PushResults
+            | Scope::PushRecords
             | Scope::UploadEvidence
             | Scope::RecordChanges
             | Scope::ReadRecords

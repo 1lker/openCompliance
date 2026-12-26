@@ -103,7 +103,8 @@ pub fn document_limits(contract: &mut utoipa::openapi::OpenApi) {
 ///   `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion
 ///   snapshots (`training_snapshot:<provider>`), people-joins import rows
 ///   (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts
-///   in the asset inventory (`account_asset:<asset_id>`), Okta and Microsoft Entra ID administrator
+///   in the asset inventory (`account_asset:<asset_id>`), records of the workspace's own lists
+///   (`custom_list_record:<record_id>`), Okta and Microsoft Entra ID administrator
 ///   accounts (`okta_admin:<user_id>` and `entra_admin:<object_id>`), and people without a
 ///   membership (`person:<person_id>`); these three are erased on request and never by age. When a
 ///   code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
@@ -389,6 +390,8 @@ pub enum CanonicalLockKey {
     EntraAdmin(String),
     /// `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`
     Person(i64),
+    /// `PR.18`: `custom_list_records` — `(id ASC)`
+    CustomListRecord(i64),
     /// `AL.0`: `access_events` — `(id ASC)`
     ActivityLog(i64),
 }
@@ -432,6 +435,7 @@ pub fn parse_connector_receipt_record_id(record_id: &str) -> Option<ConnectorRec
 /// - `okta_admin:<user_id>`
 /// - `entra_admin:<object_id>`
 /// - `person:<person_id>`
+/// - `custom_list_record:<record_id>`
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PeopleRecordRef<'a> {
     Member(&'a str),
@@ -463,6 +467,7 @@ pub enum PeopleRecordRef<'a> {
     OktaAdmin(&'a str),
     EntraAdmin(&'a str),
     Person(i64),
+    CustomListRecord(i64),
 }
 
 /// Parses `<document_id>:v<version>` into canonical positive `(document_id, version)`.
@@ -534,6 +539,8 @@ pub fn parse_people_record_id(record_id: &str) -> Option<PeopleRecordRef<'_>> {
         parse_positive_id(id_part).map(PeopleRecordRef::PeopleJoinsTrainingImport)
     } else if let Some(id_part) = record_id.strip_prefix("account_asset:") {
         parse_positive_id(id_part).map(PeopleRecordRef::AccountAsset)
+    } else if let Some(id_part) = record_id.strip_prefix("custom_list_record:") {
+        parse_positive_id(id_part).map(PeopleRecordRef::CustomListRecord)
     } else if let Some(user_id) = record_id.strip_prefix("okta_admin:") {
         (!user_id.is_empty()).then_some(PeopleRecordRef::OktaAdmin(user_id))
     } else if let Some(object_id) = record_id.strip_prefix("entra_admin:") {
@@ -871,7 +878,8 @@ pub struct PlaceLegalHoldRequest {
     /// `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
     /// `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
     /// `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
-    /// `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, and
+    /// `account_asset:<asset_id>`, `custom_list_record:<record_id>`, `okta_admin:<user_id>`,
+    /// `entra_admin:<object_id>`, and
     /// `person:<person_id>` (using `:sha256:<64-hex>` for long code-host keys).
     #[serde(default)]
     #[schema(min_length = 1, max_length = 256)]

@@ -3236,7 +3236,14 @@
       "requestExample": "18",
       "gitlabApproval": "Approvazione retrospettiva GitLab",
       "memberId": "ID membro",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Record di un vostro elenco",
+      "listRecordId": "ID del record",
+      "listRecordSearch": "Cerca nei record",
+      "listRecordEmpty": "I vostri elenchi non contengono record.",
+      "listRecordNone": "Nessun record corrispondente",
+      "listRecordMore": "Digitare altro testo per vedere altri record.",
+      "listRecordFailed": "Impossibile caricare i record."
     },
     "blockerReasons": {
       "pinned": "Fissato alle evidenze attuali di un controllo",

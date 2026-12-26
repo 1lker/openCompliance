@@ -7123,6 +7123,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/custom-lists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listCustomLists"];
+        put?: never;
+        post: operations["createCustomList"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/custom-lists/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["findCustomListRecords"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/custom-lists/{listId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeCustomList"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/custom-rules": {
         parameters: {
             query?: never;
@@ -7404,7 +7452,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `custom_list_record:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["executeDataSubjectRequestErasure"];
         delete?: never;
         options?: never;
@@ -13797,7 +13845,7 @@ export interface paths {
         };
         get: operations["listLegalHolds"];
         put?: never;
-        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
+        /** @description Places a class-wide or record-specific legal hold. Under `people_records`, target record IDs accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `custom_list_record:`, `okta_admin:`, `entra_admin:`, and `person:` prefixes (with deterministic `:sha256:<64-hex>` compact form for long code-host keys). */
         post: operations["placeLegalHold"];
         delete?: never;
         options?: never;
@@ -15414,6 +15462,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["retireTokenControl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/custom-lists/{listId}/records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendCustomList"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18933,6 +18997,11 @@ export interface components {
             controls: components["schemas"]["ApiTokenControl"][];
             nextAfter: string | null;
         };
+        /** @description A list of own records a token may send. */
+        ApiTokenCustomList: {
+            id: string;
+            name: string;
+        };
         /** @description A custom rule a token may report results for. */
         ApiTokenCustomRule: {
             id: string;
@@ -19010,6 +19079,11 @@ export interface components {
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
             /**
+             * @description The lists of own records a token with the push scope for records may send; empty for a token
+             *     without it.
+             */
+            customLists: components["schemas"]["ApiTokenCustomList"][];
+            /**
              * @description The custom rules a token with the push scope may report results for, by identifier; empty
              *     for a token without it.
              */
@@ -19053,7 +19127,7 @@ export interface components {
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "manage_frameworks" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks" | "embed_sign_in" | "manage_webhooks";
+        ApiTokenScope: "read_status" | "push_results" | "push_records" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "manage_frameworks" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks" | "embed_sign_in" | "manage_webhooks";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -23589,7 +23663,7 @@ export interface components {
             secretReference: components["schemas"]["ConnectorSecretReference"];
         };
         /** @enum {string} */
-        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro" | "kandji" | "azure_devops" | "bitbucket" | "gitlab" | "crowdstrike_falcon" | "microsoft_defender_endpoint" | "datadog" | "knowbe4" | "onepassword" | "pagerduty" | "bamboohr" | "deel" | "jira" | "linear" | "snyk" | "people_joins" | "sophos_central" | "snowflake" | "tenable_vm" | "qualys_vmdr" | "fleet" | "personio" | "hibob" | "auth0" | "tailscale" | "sentinelone" | "oci" | "anthropic" | "openai" | "clerk" | "doppler" | "hetzner" | "terraform" | "kubernetes" | "sentry" | "posthog" | "notion" | "confluence" | "zendesk";
+        ConnectorProvider: "github" | "google_workspace" | "google_cloud" | "slack" | "email_domain" | "azure" | "aws" | "entra" | "okta" | "rippling" | "jumpcloud" | "supabase" | "vercel" | "cloudflare" | "netlify" | "render" | "digitalocean" | "mongodb_atlas" | "intune" | "jamf_pro" | "kandji" | "azure_devops" | "bitbucket" | "gitlab" | "crowdstrike_falcon" | "microsoft_defender_endpoint" | "datadog" | "knowbe4" | "onepassword" | "pagerduty" | "bamboohr" | "deel" | "jira" | "linear" | "snyk" | "people_joins" | "custom_lists" | "sophos_central" | "snowflake" | "tenable_vm" | "qualys_vmdr" | "fleet" | "personio" | "hibob" | "auth0" | "tailscale" | "sentinelone" | "oci" | "anthropic" | "openai" | "clerk" | "doppler" | "hetzner" | "terraform" | "kubernetes" | "sentry" | "posthog" | "notion" | "confluence" | "zendesk";
         /** @description A connector the server turned off because it refused its settings. */
         ConnectorRefusal: {
             provider: components["schemas"]["ConnectorProvider"];
@@ -24595,6 +24669,11 @@ export interface components {
              */
             controls?: string[];
             /**
+             * @description With the scope that sends own records, the IDs of the lists the token may send: at least
+             *     one. Without it, none.
+             */
+            customLists?: string[];
+            /**
              * @description With the push scope, the identifiers of the custom rules the token may report results for:
              *     at least one. Without it, none.
              */
@@ -24768,6 +24847,11 @@ export interface components {
              * @description Optional recurring review cadence in months for this control.
              */
             reviewIntervalMonths?: number | null;
+        };
+        CreateCustomList: {
+            /** @description What the list holds, such as `Badge system`. It can't change later. */
+            name: string;
+            requestId: string;
         };
         CreateCustomRule: {
             /**
@@ -25714,6 +25798,78 @@ export interface components {
              */
             verifiedAt: string | null;
         };
+        CustomList: {
+            columns: components["schemas"]["CustomListColumn"][];
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            latest: components["schemas"]["CustomListSend"] | null;
+            name: string;
+            /** @description The tests in use that read the list. It can't be removed while there are any. */
+            tests: components["schemas"]["CustomListUse"][];
+            /** @description The API tokens that may send it. */
+            tokens: components["schemas"]["CustomListUse"][];
+        };
+        /** @description A column of a list's records. */
+        CustomListColumn: {
+            name: string;
+            type: components["schemas"]["CustomListColumnType"];
+        };
+        /**
+         * @description What the values of a column are; text when they differ.
+         * @enum {string}
+         */
+        CustomListColumnType: "yes_no" | "number" | "text";
+        /** @description One record as a script sends it. */
+        CustomListRecord: {
+            email?: string | null;
+            /**
+             * @description The columns a test can read: text of at most 500 characters, numbers, `true` or `false`.
+             *     `null` and empty text say that the value is known to be missing; a column left out is
+             *     unknown.
+             */
+            fields?: {
+                [key: string]: Record<string, never>;
+            };
+            /** @description The record's ID in the system it comes from. Each may appear once. */
+            id: string;
+            name?: string | null;
+            serialNumber?: string | null;
+        };
+        /** @description The latest send of a list. */
+        CustomListSend: {
+            /** @description Whether the sender stated that the records are the whole list. */
+            complete: boolean;
+            /** @description Whether some of the records were erased since, so that the list is no longer whole. */
+            erased: boolean;
+            /** @description Whether the records are too old for a test to decide on. */
+            outdated: boolean;
+            /**
+             * Format: date-time
+             * @description When the sender read the records from their system.
+             */
+            readAt: string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: int32 */
+            recordCount: number;
+            /**
+             * Format: int32
+             * @description How many records the send before held, when this one holds half of them or fewer.
+             */
+            shrunkFrom: number | null;
+            /** @description The API token that sent it. */
+            tokenName: string;
+        };
+        /** @description A test or an API token that uses a list. */
+        CustomListUse: {
+            id: string;
+            name: string;
+        };
+        CustomLists: {
+            access: components["schemas"]["Member"];
+            lists: components["schemas"]["CustomList"][];
+        };
         /**
          * @description The outcome a script reports.
          * @enum {string}
@@ -25890,12 +26046,13 @@ export interface components {
             having: components["schemas"]["CustomTestCondition"][];
             /** @description Which both sources have. */
             matchBy: components["schemas"]["CustomTestMatchKey"];
-            /** @description Another source than the one the test judges. */
+            /** @description Another source than the one the test judges; for `custom_list` it may be another list. */
             source: components["schemas"]["CustomTestSource"];
+            sourceList?: components["schemas"]["CustomTestSourceList"] | null;
         };
         CustomTestCondition: {
             field: components["schemas"]["CustomTestField"];
-            /** @description The tag's key, for `tag` only. */
+            /** @description The tag's key for `tag`, the column's name for `column`; absent for any other field. */
             key?: string | null;
             operator: components["schemas"]["CustomTestOperator"];
             /** @description The value to compare with, as text; absent for `is_set` and `is_not_set`. */
@@ -25913,6 +26070,7 @@ export interface components {
              */
             passesWhen: components["schemas"]["CustomTestCondition"][];
             source: components["schemas"]["CustomTestSource"];
+            sourceList?: components["schemas"]["CustomTestSourceList"] | null;
         };
         /** @description A control a test on connected data checks. */
         CustomTestControl: {
@@ -25961,10 +26119,12 @@ export interface components {
          *     recorded in the asset inventory; the others come from the source.
          * @enum {string}
          */
-        CustomTestField: "name" | "owner" | "scope_entry" | "classification" | "visibility" | "archived" | "account_type" | "suspended" | "two_step_enrolled" | "two_step_enforced" | "org_unit" | "tag" | "region" | "platform" | "disk_encrypted" | "os_version" | "last_seen_days" | "employment_status" | "department" | "email";
+        CustomTestField: "name" | "owner" | "scope_entry" | "classification" | "visibility" | "archived" | "account_type" | "suspended" | "two_step_enrolled" | "two_step_enforced" | "org_unit" | "tag" | "region" | "platform" | "disk_encrypted" | "os_version" | "last_seen_days" | "employment_status" | "department" | "email" | "column";
         /** @description A fact a condition may read, and how it may be compared. */
         CustomTestFieldChoice: {
             field: components["schemas"]["CustomTestField"];
+            /** @description The column's name, for `column` only. */
+            key?: string | null;
             operators: components["schemas"]["CustomTestOperator"][];
             /** @description The values a choice accepts; empty for any other type. */
             options: string[];
@@ -25996,7 +26156,10 @@ export interface components {
         CustomTestResource: {
             /** @description The AWS account that holds it; none for a resource of another source. */
             account?: string | null;
-            /** @description The resource's record in the asset inventory; for a person, their ID in the source of people. */
+            /**
+             * @description The resource's record in the asset inventory; for a person, their ID in the source of people;
+             *     for a record of a list, its record here.
+             */
             assetId: string;
             /** @description Whether the comparison with the other source is also not met, or open. */
             comparison?: boolean;
@@ -26009,7 +26172,7 @@ export interface components {
          * @description A kind of resource one connector lists.
          * @enum {string}
          */
-        CustomTestSource: "github_repositories" | "google_workspace_accounts" | "aws_ec2_instances" | "aws_rds_instances" | "aws_rds_clusters" | "aws_s3_buckets" | "aws_lambda_functions" | "aws_eks_clusters" | "intune_devices" | "jamf_pro_devices" | "jumpcloud_devices" | "kandji_devices" | "fleet_devices" | "rippling_devices" | "people";
+        CustomTestSource: "github_repositories" | "google_workspace_accounts" | "aws_ec2_instances" | "aws_rds_instances" | "aws_rds_clusters" | "aws_s3_buckets" | "aws_lambda_functions" | "aws_eks_clusters" | "intune_devices" | "jamf_pro_devices" | "jumpcloud_devices" | "kandji_devices" | "fleet_devices" | "rippling_devices" | "people" | "custom_list";
         /** @description A connected source and what a test can read from it. */
         CustomTestSourceChoice: {
             /** Format: date-time */
@@ -26028,17 +26191,27 @@ export interface components {
              */
             resources: number;
             source: components["schemas"]["CustomTestSource"];
+            sourceList?: components["schemas"]["CustomTestSourceList"] | null;
+        };
+        /** @description The list that `custom_list` names. */
+        CustomTestSourceList: {
+            id: string;
+            /** @description The list's name. Read from the list, whatever a request says. */
+            name?: string;
         };
         CustomTestSources: {
             access: components["schemas"]["Member"];
-            /** @description Only sources whose connector is connected and has collected resources at least once. */
+            /**
+             * @description Only sources whose connector is connected and has collected resources at least once, and the
+             *     lists the workspace sent at least once.
+             */
             sources: components["schemas"]["CustomTestSourceChoice"][];
         };
         /**
          * @description What a condition's value has to look like.
          * @enum {string}
          */
-        CustomTestValueType: "yes_no" | "choice" | "text" | "days" | "version" | "none";
+        CustomTestValueType: "yes_no" | "choice" | "text" | "days" | "version" | "number" | "none";
         /**
          * @description How a test judges one resource.
          * @enum {string}
@@ -29209,7 +29382,8 @@ export interface components {
              *     `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
              *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
-             *     `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or
+             *     `account_asset:<asset_id>`, `custom_list_record:<record_id>`, `okta_admin:<user_id>`,
+             *     `entra_admin:<object_id>`, or
              *     `person:<person_id>` (with deterministic `:sha256:<64-hex>` compact form when a
              *     code-host key exceeds 256 characters or starts with `sha256:`).
              */
@@ -29219,7 +29393,7 @@ export interface components {
          * @description Every machine-readable error code returned by the Open Compliance API.
          * @enum {string}
          */
-        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_request_decided" | "access_review_account_decided" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "ai_assistant_access_off" | "ai_assistant_token_limit" | "administrators_not_read_in_full" | "already_accepted" | "already_anonymised" | "already_on_register" | "answer_sender_is_preparer" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assessment_version_completed" | "assessment_version_open" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_pictures_too_large" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_request_closed" | "audit_request_limit_reached" | "audit_selection_limit" | "authenticator_unreadable" | "automated_rule_unknown" | "aware_at_required" | "aws_account_already_connected" | "aws_account_limit_reached" | "aws_account_mismatch" | "aws_account_name_taken" | "aws_assume_role_failed" | "aws_organization_access_denied" | "aws_organization_not_in_use" | "aws_organization_unavailable" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "comment_thread_resolved" | "conflict" | "confluence_run_in_progress" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_private_key_unusable" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_secret_required" | "connector_setting_set_by_environment" | "connector_settings_refused" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_not_in_engagement" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "credentials_invalid" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_role_beyond_member" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_changed" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_already_exists" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "dpia_screening_changed" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "earlier_report_required" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_read_only" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exempt_person_unavailable" | "exclusion_rationale_required" | "exercise_already_approved" | "exercise_approver_is_owner" | "exercise_flag_immutable" | "exercise_not_closed" | "exercise_results_required" | "expected_changed_at_required" | "expected_draft_edits_required" | "expected_fixed_at_required" | "expected_latest_decision_at_required" | "expected_revision_required" | "expected_state_required" | "expected_updated_at_required" | "expected_version_required" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "asset_always_tested" | "test_gave_answer" | "test_can_answer" | "false_positive_already_decided" | "false_positive_pending" | "fleet_run_in_progress" | "pdf_characters_missing" | "people_list_empty" | "people_source_changed" | "people_source_in_use" | "people_source_not_connected" | "permissions_not_held" | "person_changed" | "person_account_changed" | "person_email_taken" | "person_managed_elsewhere" | "personio_run_in_progress" | "hibob_run_in_progress" | "auth0_run_in_progress" | "tailscale_run_in_progress" | "sentinelone_run_in_progress" | "follow_up_already_completed" | "follow_up_resolved" | "framework_id_taken" | "framework_pack_not_active" | "framework_status_undecided" | "github_code_refused" | "github_repository_on_another_server" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_preview_changed" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_policy_owner" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_link" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "isms_register_empty" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_active" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_email_shared" | "member_email_unavailable" | "member_exists" | "member_has_more_rights" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "name_managed_by_directory" | "nda_acceptance_required" | "netlify_run_in_progress" | "new_hire_already_confirmed" | "new_hire_already_tracked" | "new_hire_date_invalid" | "new_hire_own_checklist" | "new_hire_period_invalid" | "new_hire_self_confirmation" | "new_hire_step_limit" | "new_hire_step_name_taken" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_an_exercise" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_named_approver" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "notion_run_in_progress" | "oauth_client_unknown" | "oauth_redirect_unregistered" | "offboarding_already_confirmed" | "offboarding_period_invalid" | "offboarding_removal_before_start" | "offboarding_removal_date_invalid" | "offboarding_removal_days_invalid" | "offboarding_self_confirmation" | "offboarding_system_limit" | "offboarding_system_name_taken" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "owner_not_found" | "pack_edition_exists" | "pack_inactive" | "pack_superseded" | "pagerduty_run_in_progress" | "passkey_already_added" | "passkey_limit_reached" | "password_already_set" | "password_guessable" | "password_too_short" | "pause_interval_overlaps" | "payload_too_large" | "pdf_encrypted" | "pdf_insufficient_memory" | "pdf_too_large" | "pdf_unreadable" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "population_period_not_started" | "population_too_large" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "pull_request_not_found" | "qualys_vmdr_run_in_progress" | "questionnaire_completed" | "questionnaire_file_unreadable" | "questionnaire_has_no_questions" | "questionnaire_not_ready" | "questionnaire_pdf_has_no_fields" | "questionnaire_text_too_long" | "rate_limited" | "rationale_required" | "reason_required" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "sample_too_large" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "oci_run_in_progress" | "anthropic_run_in_progress" | "openai_run_in_progress" | "clerk_run_in_progress" | "doppler_run_in_progress" | "hetzner_run_in_progress" | "terraform_run_in_progress" | "kubernetes_run_in_progress" | "sentry_run_in_progress" | "posthog_run_in_progress" | "server_busy" | "service_account_responsible_not_eligible" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_again_required" | "sign_in_method_unavailable" | "sign_in_provider_unreachable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "soc2_document_incomplete" | "soc2_document_not_approved" | "soc2_document_period_open" | "soc2_document_records_changed" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "test_not_failing" | "text_required" | "threat_already_linked" | "threat_not_applicable" | "ticket_already_open" | "ticket_may_exist" | "ticket_outcome_unknown" | "tickets_not_connected" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_answers" | "too_many_controls" | "tracker_issue_refused" | "tracker_key_refused" | "tracker_site_unknown" | "tracker_unavailable" | "training_audience_empty" | "training_audience_unknown" | "training_completion_date_invalid" | "training_completion_exists" | "training_limit" | "training_material_file_unknown" | "training_material_url_invalid" | "training_title_taken" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "trust_center_access_expired" | "trust_center_access_revoked" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_domain_limit" | "vendor_details_required" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open" | "zendesk_run_in_progress";
+        ErrorCode: "acceptance_already_decided" | "acceptance_in_force" | "acceptance_lapsed" | "acceptance_pending" | "acceptance_withdrawn" | "access_ended" | "access_request_decided" | "access_review_account_decided" | "access_review_account_not_revoked" | "access_review_completed" | "access_review_not_ready" | "access_review_own_account" | "access_review_removal_recorded" | "access_review_reviewer_not_eligible" | "access_review_signer_decided" | "access_review_signer_is_reviewer" | "access_unavailable" | "access_window_too_long" | "ai_assistant_access_off" | "ai_assistant_token_limit" | "administrators_not_read_in_full" | "already_accepted" | "already_anonymised" | "already_on_register" | "answer_sender_is_preparer" | "api_token_expired" | "api_token_invalid" | "api_token_required" | "api_token_revoked" | "applicability_statement_too_large" | "applicability_statement_unavailable" | "approval_required" | "approver_is_exception_owner" | "approver_is_proposer" | "approver_is_risk_owner" | "approver_owns_control" | "archive_digest_mismatch" | "archive_empty" | "archive_invalid" | "archive_too_large" | "assessment_version_completed" | "assessment_version_open" | "assurance_type_dates_mismatch" | "audit_completion_fields_required" | "audit_handoff_pictures_too_large" | "audit_handoff_too_large" | "audit_handoff_unavailable" | "audit_period_unavailable" | "audit_record_withdrawn" | "audit_request_closed" | "audit_request_limit_reached" | "audit_selection_limit" | "authenticator_unreadable" | "automated_rule_unknown" | "aware_at_required" | "aws_account_already_connected" | "aws_account_limit_reached" | "aws_account_mismatch" | "aws_account_name_taken" | "aws_assume_role_failed" | "aws_organization_access_denied" | "aws_organization_not_in_use" | "aws_organization_unavailable" | "aws_region_missing" | "aws_regions_unreadable" | "aws_run_in_progress" | "azure_devops_not_configured" | "azure_devops_rate_limited" | "azure_devops_run_in_progress" | "azure_devops_unavailable" | "azure_run_in_progress" | "backfill_scope_changed" | "bamboohr_run_in_progress" | "bitbucket_not_configured" | "bitbucket_rate_limited" | "bitbucket_run_in_progress" | "bitbucket_run_unavailable" | "bitbucket_scope_denied" | "bitbucket_seal_failed" | "bitbucket_token_refused" | "bitbucket_token_unreadable" | "bitbucket_unavailable" | "bitbucket_workspace_already_connected" | "bitbucket_workspace_not_found" | "breach_assessment_exists" | "breach_decision_required" | "breach_not_applicable" | "bundle_unavailable" | "capture_unavailable" | "check_not_insufficient_evidence" | "clock_already_paused" | "clock_not_paused" | "clock_paused" | "closure_evidence_required" | "cloudflare_run_in_progress" | "collection_paused" | "collection_unavailable" | "comment_thread_resolved" | "conflict" | "confluence_run_in_progress" | "connector_connected" | "connector_disconnected" | "connector_export_unavailable" | "connector_repository_not_selected" | "connector_private_key_unusable" | "connector_scope_changed" | "connector_scope_set_by_repository_selection" | "connector_secret_required" | "connector_setting_set_by_environment" | "connector_settings_refused" | "connector_unavailable" | "control_already_linked" | "control_excluded" | "control_not_in_engagement" | "control_retired" | "control_unchanged" | "corrective_action_required" | "credential_refused" | "credential_unreadable" | "credentials_invalid" | "crowdstrike_falcon_run_in_progress" | "csv_has_invalid_rows" | "custom_endpoint_not_allowed" | "custom_list_held" | "custom_list_in_use" | "custom_list_limit" | "custom_list_name_taken" | "custom_role_beyond_member" | "custom_rule_retired" | "custom_rule_unchanged" | "datadog_run_in_progress" | "decision_reasoning_required" | "deel_run_in_progress" | "delay_reason_required" | "different_organization_connected" | "digitalocean_connection_changed" | "digitalocean_missing_account_scope" | "digitalocean_plan_restricted" | "digitalocean_run_in_progress" | "digitalocean_run_superseded" | "digitalocean_run_unavailable" | "digitalocean_seal_unavailable" | "digitalocean_target_changed" | "digitalocean_token_refused" | "digitalocean_token_unreadable" | "digitalocean_unavailable" | "disclosure_confirmation_required" | "disposition_not_exception_noted" | "document_access_denied" | "document_already_published" | "document_changed" | "document_empty" | "document_hash_mismatch" | "document_storage_unavailable" | "document_too_large" | "document_type_not_allowed" | "document_unavailable" | "document_version_held" | "document_version_retained" | "domain_already_listed" | "dpa_reference_required" | "dpia_already_exists" | "dpia_not_required" | "dpia_override_requires_reason_and_approver" | "dpia_screening_changed" | "draft_changed" | "draft_citations_unverified" | "draft_closed" | "draft_pending" | "draft_unavailable" | "drafting_failed" | "drafting_not_configured" | "drafting_timed_out" | "drill_mode_permanent" | "dsr_affected_systems_required" | "dsr_export_too_large" | "dsr_export_unavailable" | "dsr_not_actionable" | "dsr_not_erasure" | "dsr_open_remediation_tasks" | "dsr_system_has_task" | "dsr_task_controls_system_status" | "dsr_unavailable" | "due_date_fixed" | "due_reason_required" | "duplicate_control" | "duplicate_csv_header" | "duplicate_external_key" | "earlier_report_required" | "effective_date_before_scheduled_revision" | "effectiveness_review_required" | "emergency_approval_required" | "emergency_type_permanent" | "empty_csv" | "encryption_not_configured" | "encryption_secret_required" | "engagement_closed" | "engagement_completed" | "engagement_not_completed" | "engagement_revoked" | "entra_run_in_progress" | "entropy_unavailable" | "entry_unavailable" | "evidence_check_not_applicable" | "evidence_date_after_upload" | "evidence_date_outside_period" | "evidence_grace_too_long" | "evidence_item_retired" | "evidence_request_already_reviewed" | "evidence_request_already_submitted" | "evidence_request_assignee_required" | "evidence_request_assignee_role_not_allowed" | "evidence_request_covered" | "evidence_request_not_open" | "evidence_request_not_submitted" | "evidence_requests_changed" | "evidence_review_not_independent" | "evidence_revision_changed" | "evidence_schedule_missing" | "evidence_submission_changed" | "evidence_submission_unchanged" | "evidence_tombstoned" | "evidence_unavailable" | "example_read_only" | "example_roster_member" | "exception_already_decided" | "exception_already_exists" | "exception_already_renewed" | "exception_expired" | "exception_not_eligible" | "exception_pending" | "exception_withdrawn" | "exempt_person_unavailable" | "exclusion_rationale_required" | "exercise_already_approved" | "exercise_approver_is_owner" | "exercise_flag_immutable" | "exercise_not_closed" | "exercise_results_required" | "expected_changed_at_required" | "expected_draft_edits_required" | "expected_fixed_at_required" | "expected_latest_decision_at_required" | "expected_revision_required" | "expected_state_required" | "expected_updated_at_required" | "expected_version_required" | "expiry_beyond_maximum" | "expiry_too_late" | "export_too_large" | "export_unavailable" | "extension_already_applied" | "extension_notice_outside_initial_month" | "extension_notification_date_required" | "extension_reason_required" | "asset_always_tested" | "test_gave_answer" | "test_can_answer" | "false_positive_already_decided" | "false_positive_pending" | "fleet_run_in_progress" | "pdf_characters_missing" | "people_list_empty" | "people_source_changed" | "people_source_in_use" | "people_source_not_connected" | "permissions_not_held" | "person_changed" | "person_account_changed" | "person_email_taken" | "person_managed_elsewhere" | "personio_run_in_progress" | "hibob_run_in_progress" | "auth0_run_in_progress" | "tailscale_run_in_progress" | "sentinelone_run_in_progress" | "follow_up_already_completed" | "follow_up_resolved" | "framework_id_taken" | "framework_pack_not_active" | "framework_status_undecided" | "github_code_refused" | "github_repository_on_another_server" | "github_window_incomplete" | "github_window_outside_engagement_period" | "github_window_sample_already_pinned" | "gitlab_base_url_forbidden" | "gitlab_plan_unavailable" | "gitlab_project_unreachable" | "gitlab_rate_limited" | "gitlab_run_failed" | "gitlab_run_in_progress" | "gitlab_scope_denied" | "gitlab_target_conflict" | "gitlab_token_file_unreadable" | "gitlab_token_refused" | "gitlab_token_scope_must_be_read_api_only" | "gitlab_token_unreadable" | "gitlab_unavailable" | "google_check_unavailable" | "google_cloud_run_in_progress" | "google_exchange_failed" | "google_export_unavailable" | "google_grant_unavailable" | "google_not_connected" | "handoff_signing_key_unreadable" | "handoff_signing_not_configured" | "handoff_signing_unavailable" | "idempotency_conflict" | "idempotency_key_required" | "idempotency_key_reused" | "identity_already_verified" | "identity_linked" | "identity_sign_in_failed" | "identity_verification_required" | "import_preview_changed" | "import_too_large" | "in_scope_from_after_retirement" | "in_scope_from_before_retirement" | "in_scope_from_unchanged" | "incident_already_closed" | "incident_closed" | "incidents_unavailable" | "independence_warning_acknowledgement_required" | "independent_approver_required" | "internal_audit_completed" | "intune_run_in_progress" | "invalid_access_window" | "invalid_audit_log_lookback_days" | "invalid_auditing_policy_confirmed" | "invalid_azure_devops_request" | "invalid_backfill_run" | "invalid_bitbucket_request" | "invalid_client_id" | "invalid_collection_window" | "invalid_control_list" | "invalid_credential_secret" | "invalid_csv" | "invalid_csv_rows" | "invalid_cursor" | "invalid_custom_list" | "invalid_custom_lists" | "invalid_custom_rule" | "invalid_custom_rules" | "invalid_cvss_score" | "invalid_deadline_days" | "invalid_domain" | "invalid_due_date" | "invalid_endpoint_url" | "invalid_enterprise_manager_bounds" | "invalid_eol_warning_days" | "invalid_evidence_targets" | "invalid_expiry" | "invalid_expiry_date" | "invalid_expiry_warning_days" | "invalid_extension_months" | "invalid_found_date" | "invalid_github_population" | "invalid_github_window_sample" | "invalid_gitlab_connection" | "invalid_gitlab_project" | "invalid_gitlab_project_decision" | "invalid_gitlab_schedule" | "invalid_google_consent" | "invalid_initial_backup_grace_hours" | "invalid_jumpcloud_connection" | "invalid_leaver_grace_days" | "invalid_lookback_days" | "invalid_max_absolute_session_timeout_seconds" | "invalid_max_backup_age_hours" | "invalid_max_credential_age_days" | "invalid_max_droplet_backup_age_days" | "invalid_max_finding_age_days" | "invalid_max_idle_session_timeout_seconds" | "invalid_max_microvm_token_lifetime_days" | "invalid_max_open_alert_age_days" | "invalid_max_pending_invitation_days" | "invalid_max_pending_invite_days" | "invalid_max_restore_test_age_days" | "invalid_max_scan_age_days" | "invalid_max_secret_age_days" | "invalid_max_secret_validity_hours" | "invalid_max_snapshot_age_hours" | "invalid_max_spaces_key_age_days" | "invalid_max_ssh_key_age_days" | "invalid_max_token_age_days" | "invalid_max_unused_secret_days" | "invalid_max_user_inactivity_days" | "invalid_max_volume_snapshot_age_days" | "invalid_min_admins" | "invalid_min_allowed_cidr_prefix_length" | "invalid_min_allowed_prefix_length" | "invalid_min_archive_months" | "invalid_min_cert_days_remaining" | "invalid_min_certificate_validity_days" | "invalid_min_ipv4_prefix_length" | "invalid_min_log_retention_days" | "invalid_min_org_owners" | "invalid_min_recovery_window_days" | "invalid_min_restore_window_days" | "invalid_min_rsa_key_bits" | "invalid_min_snapshot_retention_days" | "invalid_minimum_approver_count" | "invalid_minimum_tls_protocol" | "invalid_mongodb_atlas_request" | "invalid_observation" | "invalid_org_audit_log_lookback_days" | "invalid_organization" | "invalid_pack" | "invalid_pause_date" | "invalid_production_branch" | "invalid_prowler_report" | "invalid_pull_request" | "invalid_reason" | "invalid_policy_owner" | "invalid_records" | "invalid_remediation_owner" | "invalid_remediation_proof" | "invalid_request" | "invalid_required_approvals" | "invalid_response_date" | "invalid_result" | "invalid_resume_date" | "invalid_retest_proof" | "invalid_retrospective_approval" | "invalid_retrospective_approval_link" | "invalid_retrospective_approval_reason" | "invalid_retrospective_approver" | "invalid_review_date" | "invalid_run_id" | "invalid_schedule_cursor" | "invalid_schedule_interval" | "invalid_scope_entry" | "invalid_slack_connection" | "invalid_slack_schedule" | "invalid_source_reference" | "invalid_stale_credential_grace_days" | "invalid_state_transition" | "invalid_team_admin_bounds" | "invalid_tenant_id" | "invalid_test_setting" | "invalid_timestamp_order" | "invalid_verification_grace_hours" | "invalid_window" | "invitation_email_failed" | "isms_register_empty" | "iso27001_no_adopted_controls" | "iso27001_soa_draft_already_exists" | "iso27001_soa_incomplete" | "iso27001_soa_justification_required" | "iso27001_soa_no_decisions" | "iso27001_soa_not_approved" | "iso27001_soa_not_draft" | "item_already_cancelled" | "jamf_pro_run_in_progress" | "jira_run_in_progress" | "jumpcloud_api_key_refused" | "jumpcloud_api_key_unreadable" | "jumpcloud_missing_scope" | "jumpcloud_org_id_required" | "jumpcloud_organization_not_found" | "jumpcloud_run_in_progress" | "jumpcloud_run_unavailable" | "jumpcloud_seal_unavailable" | "jumpcloud_unavailable" | "kandji_run_in_progress" | "knowbe4_run_in_progress" | "last_operator" | "lead_reviewer_required" | "legal_hold_active" | "legal_hold_already_released" | "library_changed" | "linear_run_in_progress" | "link_already_ended" | "link_changed" | "malformed_csv" | "managed_identity_config_is_operator_only" | "management_review_attendees_required" | "management_review_completed" | "management_review_inputs_incomplete" | "member_busy" | "member_email_missing" | "member_email_shared" | "member_email_unavailable" | "member_exists" | "member_has_more_rights" | "mention_not_readable" | "metrics_token_invalid" | "metrics_token_required" | "metrics_unavailable" | "microsoft_defender_endpoint_run_in_progress" | "migration_failed" | "missing_permission" | "missing_required_columns" | "mongodb_atlas_credentials_refused" | "mongodb_atlas_not_connected" | "mongodb_atlas_permission_denied" | "mongodb_atlas_plan_not_included" | "mongodb_atlas_rate_limited" | "mongodb_atlas_run_in_progress" | "mongodb_atlas_run_superseded" | "mongodb_atlas_run_unavailable" | "mongodb_atlas_seal_unavailable" | "mongodb_atlas_unavailable" | "name_managed_by_directory" | "nda_acceptance_required" | "netlify_run_in_progress" | "new_hire_already_confirmed" | "new_hire_already_tracked" | "new_hire_date_invalid" | "new_hire_own_checklist" | "new_hire_period_invalid" | "new_hire_self_confirmation" | "new_hire_step_limit" | "new_hire_step_name_taken" | "no_access_window" | "no_domain_listed" | "no_library_update" | "nonconformity_already_closed" | "nonconformity_already_exists" | "not_an_exercise" | "not_acceptance_proposer" | "not_exception_proposer" | "not_found" | "not_named_approver" | "not_risk_owner" | "note_required" | "notification_delivery_not_failed" | "notification_destination_not_webhook" | "notifications_not_configured" | "notion_run_in_progress" | "oauth_client_unknown" | "oauth_redirect_unregistered" | "offboarding_already_confirmed" | "offboarding_period_invalid" | "offboarding_removal_before_start" | "offboarding_removal_date_invalid" | "offboarding_removal_days_invalid" | "offboarding_self_confirmation" | "offboarding_system_limit" | "offboarding_system_name_taken" | "okta_run_in_progress" | "onepassword_run_in_progress" | "operator_required" | "origin_not_allowed" | "original_report_already_recorded" | "original_report_required" | "out_of_scope_reason_required" | "out_of_scope_reason_too_long" | "owner_not_found" | "pack_edition_exists" | "pack_inactive" | "pack_superseded" | "pagerduty_run_in_progress" | "passkey_already_added" | "passkey_limit_reached" | "password_already_set" | "password_guessable" | "password_too_short" | "pause_interval_overlaps" | "payload_too_large" | "pdf_encrypted" | "pdf_insufficient_memory" | "pdf_too_large" | "pdf_unreadable" | "people_joins_import_invalid" | "period_changed" | "period_not_required" | "period_overlaps" | "permission_denied" | "policy_access_denied" | "policy_acknowledgement_already_assigned" | "policy_already_acknowledged" | "policy_audience_group_exists" | "policy_audience_required" | "policy_distribution_due_date_required" | "policy_exclusion_already_active" | "policy_has_placeholders" | "policy_recipient_closed" | "policy_retired" | "policy_revision_digest_mismatch" | "policy_revision_not_in_force" | "policy_revision_unavailable" | "population_period_not_started" | "population_too_large" | "prompt_required" | "prowler_account_locked" | "prowler_account_managed_by_aws_connector" | "prowler_account_mismatch" | "prowler_account_not_configured" | "prowler_check_record_failed" | "prowler_count_overflow" | "prowler_finding_missing" | "prowler_finding_suppressed" | "prowler_observation_in_future" | "prowler_report_already_attached" | "prowler_report_ambiguous" | "prowler_report_empty" | "prowler_report_malformed" | "prowler_report_too_large" | "prowler_report_truncated" | "prowler_schema_mismatch" | "prowler_scope_mismatch" | "prowler_source_unavailable" | "prowler_storage_unavailable" | "prowler_suggestion_invalid" | "pull_request_not_found" | "qualys_vmdr_run_in_progress" | "questionnaire_completed" | "questionnaire_file_unreadable" | "questionnaire_has_no_questions" | "questionnaire_not_ready" | "questionnaire_pdf_has_no_fields" | "questionnaire_text_too_long" | "rate_limited" | "rationale_required" | "reason_required" | "record_count_mismatch" | "records_older_than_stored" | "records_sent_too_soon" | "redacted_derivative_required" | "redaction_unchanged" | "refusal_reason_required" | "remediation_conflict" | "remediation_fix_recorded" | "remediation_not_assignee" | "remediation_not_eligible" | "remediation_not_fixed" | "remediation_not_verified" | "remediation_self_verification" | "render_connection_changed" | "render_org_audit_pair_required" | "render_org_audit_token_file_unreadable" | "render_org_audit_token_refused" | "render_owner_not_found" | "render_plan_not_included" | "render_rate_limited" | "render_run_in_progress" | "render_run_superseded" | "render_run_unavailable" | "render_scope_missing" | "render_seal_unavailable" | "render_token_file_unreadable" | "render_token_refused" | "render_unavailable" | "report_file_unavailable" | "report_limit_reached" | "repository_not_accessible" | "repository_required" | "request_already_closed" | "request_id_conflict" | "request_id_reused" | "request_not_closed" | "requester_ref_already_exists" | "requirement_is_section" | "requirement_unavailable" | "resolver_unavailable" | "retention_legal_basis_required" | "retention_run_in_progress" | "retest_already_linked" | "retest_precedes_prior_assessment" | "retired_teams_webhook" | "retirement_before_in_scope_from" | "review_date_in_future" | "review_evidence_required" | "review_history_limit" | "review_interval_set" | "review_interval_too_long" | "review_unavailable" | "reviewed_on_in_future" | "revision_already_published" | "revision_already_reviewed" | "revision_changed" | "revision_limit_reached" | "revision_not_approved" | "revision_not_draft" | "rippling_run_in_progress" | "risk_already_closed" | "risk_closed" | "risk_not_closed" | "role_not_allowed" | "role_unchanged" | "roster_difference_not_found" | "roster_entry_not_found" | "roster_incomplete" | "roster_roles_changed" | "rule_id_taken" | "run_in_progress" | "same_person_effectiveness_review" | "sample_too_large" | "scanner_name_required" | "scope_entry_in_scope" | "scope_entry_not_in_scope" | "scope_not_granted" | "seal_failed" | "second_person_required" | "secret_directory_not_configured" | "secret_reference_refused" | "secret_reference_unreadable" | "secret_reference_unverified" | "selection_unavailable" | "self_approval_not_allowed" | "self_rejection_not_allowed" | "oci_run_in_progress" | "anthropic_run_in_progress" | "openai_run_in_progress" | "clerk_run_in_progress" | "doppler_run_in_progress" | "hetzner_run_in_progress" | "terraform_run_in_progress" | "kubernetes_run_in_progress" | "sentry_run_in_progress" | "posthog_run_in_progress" | "server_busy" | "service_account_responsible_not_eligible" | "session_binding_mismatch" | "session_changed" | "session_ended" | "severity_fixed" | "sign_in_again_required" | "sign_in_method_unavailable" | "sign_in_provider_unreachable" | "sign_in_required" | "slack_connection_changed" | "slack_enterprise_install_unavailable" | "slack_exchange_failed" | "slack_revoke_failed" | "slack_run_unavailable" | "slack_seal_unavailable" | "slack_team_mismatch" | "slack_token_refused" | "slack_unavailable" | "snowflake_run_in_progress" | "snyk_run_in_progress" | "soc2_document_incomplete" | "soc2_document_not_approved" | "soc2_document_period_open" | "soc2_document_records_changed" | "sophos_central_run_in_progress" | "source_authentication_failed" | "source_coverage_incomplete" | "source_page_limit" | "source_rate_limited" | "source_scope_unavailable" | "source_timeout" | "source_unavailable" | "source_window_limit" | "stale_revision" | "statement_entries_required" | "statement_too_many_framework_citations" | "statement_too_many_receipt_links" | "storage_unavailable" | "suggestion_already_decided" | "suggestion_requirement_unmappable" | "supabase_run_in_progress" | "tenable_vm_run_in_progress" | "tenant_and_client_required" | "test_not_failing" | "text_required" | "threat_already_linked" | "threat_not_applicable" | "ticket_already_open" | "ticket_may_exist" | "ticket_outcome_unknown" | "tickets_not_connected" | "tier_required" | "token_seal_failed" | "token_unavailable" | "too_many_answers" | "too_many_controls" | "tracker_issue_refused" | "tracker_key_refused" | "tracker_site_unknown" | "tracker_unavailable" | "training_audience_empty" | "training_audience_unknown" | "training_completion_date_invalid" | "training_completion_exists" | "training_limit" | "training_material_file_unknown" | "training_material_url_invalid" | "training_title_taken" | "transfer_safeguard_requires_transfers" | "treatment_not_accept" | "trust_center_access_expired" | "trust_center_access_revoked" | "unattended_not_set_up" | "unclosed_quote" | "unknown_custom_list" | "unknown_custom_rule" | "unknown_evidence_document" | "unknown_evidence_target" | "unknown_system" | "unredacted_export_restricted" | "unsupported_for_provider" | "unsupported_media_type" | "unsupported_prowler_provider" | "unsupported_prowler_report" | "unsupported_prowler_version" | "upload_offset_mismatch" | "use_close_endpoint" | "vendor_catalog_unavailable" | "vendor_domain_limit" | "vendor_details_required" | "vendor_ended" | "vendor_not_ended" | "vendor_not_proposed" | "vendor_review_questions_unavailable" | "vendor_tiering_unavailable" | "vercel_run_in_progress" | "vulnerability_already_open" | "vulnerability_not_open" | "zendesk_run_in_progress";
         EvidenceAcceptance: {
             evidenceRequestId: string;
             /**
@@ -30003,7 +30177,8 @@ export interface components {
          *       `gitlab_retrospective_approval:<project_id>:<merge_request_iid>`), vendor contacts (`vendor_contact:<id>`), training completion
          *       snapshots (`training_snapshot:<provider>`), people-joins import rows
          *       (`people_joins_screening_import:<id>` and `people_joins_training_import:<id>`), and accounts
-         *       in the asset inventory (`account_asset:<asset_id>`), Okta and Microsoft Entra ID administrator
+         *       in the asset inventory (`account_asset:<asset_id>`), records of the workspace's own lists
+         *       (`custom_list_record:<record_id>`), Okta and Microsoft Entra ID administrator
          *       accounts (`okta_admin:<user_id>` and `entra_admin:<object_id>`), and people without a
          *       membership (`person:<person_id>`); these three are erased on request and never by age. When a
          *       code-host key would push its plain record ID past `256` characters or begins with `sha256:`,
@@ -30879,6 +31054,23 @@ export interface components {
             controls: components["schemas"]["FormControl"][];
             /** Format: date */
             evidenceOn: string;
+        };
+        /** @description A record of a list that holds the text, named the way an erasure or a legal hold names it. */
+        FoundListRecord: {
+            email: string | null;
+            listName: string;
+            name: string | null;
+            /** @description The people record: `custom_list_record:<id>`. */
+            recordId: string;
+            /** @description The record's ID in the system it comes from. */
+            recordKey: string;
+        };
+        FoundListRecords: {
+            access: components["schemas"]["Member"];
+            /** @description Whether more records hold the text. */
+            hasMore: boolean;
+            /** @description The first 30. */
+            records: components["schemas"]["FoundListRecord"][];
         };
         FrameSettings: {
             /**
@@ -41524,7 +41716,8 @@ export interface components {
              *     `gitlab_identity:<project_id>:<username>`, `gitlab_mr_author:<project_id>:<mr_iid>`,
              *     `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
              *     `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
-             *     `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, and
+             *     `account_asset:<asset_id>`, `custom_list_record:<record_id>`, `okta_admin:<user_id>`,
+             *     `entra_admin:<object_id>`, and
              *     `person:<person_id>` (using `:sha256:<64-hex>` for long code-host keys).
              */
             recordId?: string | null;
@@ -45145,6 +45338,12 @@ export interface components {
         RecordedEvidenceStatus: "current" | "stale" | "earlier_only" | "none";
         /** @enum {string} */
         RecordedScopeStatus: "not_configured" | "unverified" | "recorded";
+        /** @description Why the records of a send were refused. */
+        RecordsRefused: {
+            error: components["schemas"]["ErrorCode"];
+            /** @description What is wrong and where, such as `records[3].email is not an email address`. */
+            problem: string;
+        };
         /** @description The member's one-time recovery codes. Shown once: only their digests are kept. */
         RecoveryCodes: {
             access: components["schemas"]["Member"];
@@ -48009,6 +48208,10 @@ export interface components {
             questionnaire?: components["schemas"]["DocumentVersionRef"] | null;
             workspaceId: string;
         };
+        SavedCustomList: {
+            access: components["schemas"]["Member"];
+            list: components["schemas"]["CustomList"];
+        };
         SavedCustomRule: {
             access: components["schemas"]["Member"];
             rule: components["schemas"]["CustomRuleDefinition"];
@@ -48880,6 +49083,22 @@ export interface components {
             reason: string;
             workspaceId: string;
         };
+        /** @description The whole content of a list, read at one moment. */
+        SendCustomList: {
+            /**
+             * @description Whether the records are everything the list should hold. If not, a test on the list decides
+             *     nothing.
+             */
+            complete: boolean;
+            /** @description How many records you meant to send. A send that holds another number is refused. */
+            expectedCount: number;
+            /**
+             * Format: date-time
+             * @description When the records were read from their system. A time in the future counts as now.
+             */
+            readAt: string;
+            records: components["schemas"]["CustomListRecord"][];
+        };
         SendInvitationEmail: {
             /** @description The one-time code of the invitation or sign-in link just issued. */
             code: string;
@@ -48890,6 +49109,22 @@ export interface components {
             outcome: string;
             /** @description spf, dmarc or dkim. */
             record: string;
+        };
+        /** @description What a send stored. It never holds the records. */
+        SentCustomList: {
+            complete: boolean;
+            listId: string;
+            /**
+             * Format: int32
+             * @description How many records the send before held; null for the first one.
+             */
+            previousCount: number | null;
+            /** Format: date-time */
+            readAt: string;
+            /** Format: date-time */
+            receivedAt: string;
+            /** Format: int32 */
+            recordCount: number;
         };
         /** @description Per-agent receipt record. */
         SentineloneAgentResult: {
@@ -49134,7 +49369,7 @@ export interface components {
             value: string;
         };
         /** @enum {string} */
-        ServiceGrantKind: "control" | "request" | "rule";
+        ServiceGrantKind: "control" | "request" | "rule" | "list";
         /** @description When the browser's session ends. */
         SessionLifetime: {
             /**
@@ -58287,7 +58522,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreatedApiToken"];
                 };
             };
-            /** @description Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, and controls or evidence requests exactly when it has the upload scope */
+            /** @description Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, lists exactly when it has the scope that sends own records, and controls or evidence requests exactly when it has the upload scope */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -58332,7 +58567,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The expiry is later than the deployment allows, or a custom rule does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to */
+            /** @description The expiry is later than the deployment allows, or a custom rule or list does not exist in the workspace, or a control or evidence request the token names does not exist in the workspace or is not one the caller may upload to */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -90438,6 +90673,279 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    listCustomLists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lists the workspace sends from its own systems, by name, each with its latest send and the tests that read it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomLists"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The lists could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createCustomList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCustomList"];
+            };
+        };
+        responses: {
+            /** @description List added and recorded in Activity. It holds nothing until an API token sends it. Repeating the request ID with the same request returns the list */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedCustomList"];
+                };
+            };
+            /** @description Invalid name or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description custom_list_name_taken: another list has the name; custom_list_limit: the workspace has 20 lists; request_id_reused: the request ID was used for a different request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The list could not be added */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    findCustomListRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Text any value of the record holds, such as a person's email. Case does not count. Without
+                 *     it, the first records of every list.
+                 */
+                search: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Records of the workspace's own lists that hold the text, to answer or erase what a person asks about */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundListRecords"];
+                };
+            };
+            /** @description Text that is too long */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The records could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeCustomList: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The list's identifier */
+                listId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List removed with its records and recorded in Activity. Tokens can no longer send it. Results of retired tests stay */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomLists"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request origin is not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unknown list, or unavailable in the public demo */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description custom_list_in_use: a test in use reads the list; custom_list_held: a legal hold covers one of its records */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The list could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };
@@ -127359,7 +127867,7 @@ export interface operations {
             path: {
                 /** @description Evidence retention class */
                 evidence_class: components["schemas"]["EvidenceRetentionClass"];
-                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
+                /** @description Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `custom_list_record:<record_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log) */
                 record_id: string;
             };
             cookie?: never;
@@ -134850,6 +135358,117 @@ export interface operations {
             };
             /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    sendCustomList: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Lowercase letters, digits, hyphens and underscores, at most 64. The latest send sent again with the same key and the same request is answered as before and stores nothing */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description The list's identifier */
+                listId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendCustomList"];
+            };
+        };
+        responses: {
+            /** @description This was the list's latest send already */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentCustomList"];
+                };
+            };
+            /** @description The records replaced the list and the send was recorded in Activity under the token's name */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentCustomList"];
+                };
+            };
+            /** @description Missing, repeated or invalid idempotency key; invalid_records, with what is wrong and where; or record_count_mismatch: the records are not as many as expectedCount. The list stays as it was */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordsRefused"];
+                };
+            };
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description scope_not_granted, recorded in Activity: the token does not name this list, the list does not exist, or the path names no list; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token routes are unavailable in public demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description idempotency_key_reused: the latest send had this key with a different request; records_older_than_stored: the list holds records read at the same time or later */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request is larger than 2 MiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description records_sent_too_soon: the list was sent less than 5 minutes ago. Retry-After says how many seconds to wait; or the token made more requests this minute than the server allows; retry-after says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The records could not be stored */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

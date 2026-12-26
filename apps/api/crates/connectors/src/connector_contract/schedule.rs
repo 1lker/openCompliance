@@ -101,7 +101,8 @@ fn table(provider: Provider) -> Option<Table> {
         | P::Bitbucket
         | P::Gitlab
         | P::EmailDomain
-        | P::PeopleJoins => return None,
+        | P::PeopleJoins
+        | P::CustomLists => return None,
     })
 }
 

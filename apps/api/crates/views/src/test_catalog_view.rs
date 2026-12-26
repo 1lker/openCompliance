@@ -1385,7 +1385,7 @@ fn entry(
         Provider::Confluence => sources.confluence_interval_hours,
         Provider::Zendesk => sources.zendesk_interval_hours,
         Provider::EmailDomain => sources.email_domain_interval_hours,
-        Provider::Slack | Provider::PeopleJoins => None,
+        Provider::Slack | Provider::PeopleJoins | Provider::CustomLists => None,
     };
     let cadence = match interval {
         Some(interval_hours) => Cadence::Scheduled { interval_hours },

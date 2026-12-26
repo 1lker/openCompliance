@@ -311,6 +311,9 @@
     "custom_rule_created": "Regra personalizada definida",
     "custom_rule_retired": "Regra personalizada desativada",
     "custom_rule_revised": "Regra personalizada editada",
+    "custom_list_created": "Lista adicionada",
+    "custom_list_removed": "Lista removida",
+    "custom_list_sent": "Registros enviados à lista",
     "datadog_collected": "Verificação de Datadog executada",
     "datadog_schedule_configured": "Agendamento de Datadog atualizado",
     "deel_collected": "Verificação de Deel executada",
@@ -944,5 +947,17 @@
   "personCorrected": "Corrigido: {{details}}",
   "accessReview": "Análise de acesso",
   "writePoliciesHint": "Redige, envia para análise e desativa; não aprova.",
-  "manageFrameworksHint": "Apenas ativa ou desativa referenciais."
+  "manageFrameworksHint": "Apenas ativa ou desativa referenciais.",
+  "pushRecords": "Enviar registros às suas listas",
+  "pushRecordsHint": "Apenas às listas escolhidas abaixo; não lê nada.",
+  "ownLists": "Suas listas",
+  "ownList": "Lista",
+  "chooseList": "Selecione pelo menos uma lista.",
+  "addListFirst": "Adicione primeiro uma lista em Testes.",
+  "waitLists": "Aguarde o carregamento das suas listas.",
+  "listsLoadError": "Não foi possível carregar suas listas.",
+  "loadingLists": "Carregando suas listas",
+  "unknownList": "Uma lista escolhida não existe mais. Feche o formulário e tente novamente.",
+  "targetLists_one": "{{total}} lista",
+  "targetLists_other": "{{total}} listas"
 }

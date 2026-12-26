@@ -11,6 +11,7 @@ pub mod check_review;
 pub mod check_review_store;
 pub mod connector_record;
 pub mod control_register;
+pub mod custom_lists;
 pub mod custom_rules;
 pub mod custom_tests;
 pub mod devices;

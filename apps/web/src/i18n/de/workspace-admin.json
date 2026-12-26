@@ -3150,7 +3150,14 @@
       "requestExample": "18",
       "gitlabApproval": "Nachträgliche Genehmigung in GitLab",
       "memberId": "Mitglieds-ID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Datensatz Ihrer eigenen Liste",
+      "listRecordId": "Datensatz-ID",
+      "listRecordSearch": "Datensätze durchsuchen",
+      "listRecordEmpty": "Ihre Listen enthalten keine Datensätze.",
+      "listRecordNone": "Keine passenden Datensätze",
+      "listRecordMore": "Geben Sie mehr ein, um weitere Datensätze zu sehen.",
+      "listRecordFailed": "Die Datensätze konnten nicht geladen werden."
     },
     "blockerReasons": {
       "pinned": "An aktuelle Nachweise einer Maßnahme angeheftet",

@@ -3150,7 +3150,14 @@
       "requestExample": "18",
       "gitlabApproval": "GitLab retrospective approval",
       "memberId": "Member ID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Record of your own list",
+      "listRecordId": "Record ID",
+      "listRecordSearch": "Search the records",
+      "listRecordEmpty": "Your lists hold no records.",
+      "listRecordNone": "No matching records",
+      "listRecordMore": "Type more to see other records.",
+      "listRecordFailed": "Could not load the records."
     },
     "blockerReasons": {
       "pinned": "Pinned to a control's current evidence",

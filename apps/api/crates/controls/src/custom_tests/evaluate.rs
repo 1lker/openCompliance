@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 
 use super::{
     conditions::{Comparison, Condition, Conditions, Fact, Others, Verdict},
-    source::{Field, MatchKey, Source},
+    source::{Field, MatchKey, Place, Source},
 };
 use crate::{
     aws_connector,
@@ -28,6 +28,7 @@ use crate::{
         schedule::POLL_INTERVAL,
     },
     control_register::PAGE_SIZE,
+    custom_lists::{self, ListRecord, Sent},
     hr_roster::{self, Latest, Status},
     roster_age,
 };
@@ -44,7 +45,8 @@ const PEOPLE_READ_AGAIN_HOURS: i64 = 24;
 #[serde(rename_all = "camelCase")]
 #[schema(as = CustomTestResource)]
 pub struct Resource {
-    /// The resource's record in the asset inventory; for a person, their ID in the source of people.
+    /// The resource's record in the asset inventory; for a person, their ID in the source of people;
+    /// for a record of a list, its record here.
     pub asset_id: String,
     pub name: String,
     /// The AWS account that holds it; none for a resource of another source.
@@ -139,6 +141,8 @@ impl Evaluation {
 pub(super) struct Judged {
     pub evaluation: Evaluation,
     pub outcome: Outcome,
+    /// The latest send of each list the test read.
+    sends: Vec<Sent>,
     failing: Vec<FailingResource>,
 }
 
@@ -210,8 +214,10 @@ impl AssetRow {
                 .and_then(Value::as_str)
                 .and_then(|at| at.parse().ok())
                 .map_or(Fact::Unknown, Fact::Seen),
-            // Only the people have these.
-            Field::EmploymentStatus | Field::Department | Field::Email => Fact::Unknown,
+            // Only the people and the lists have these.
+            Field::EmploymentStatus | Field::Department | Field::Email | Field::Column => {
+                Fact::Unknown
+            }
         }
     }
 
@@ -339,13 +345,48 @@ async fn people(
         sources: Vec::new(),
         unread: Vec::new(),
         people,
+        sent: None,
     }))
+}
+
+impl ListRecord {
+    fn fact(&self, condition: &Condition) -> Fact {
+        let text = |value: Option<&String>| {
+            value.map_or(Fact::Unknown, |value| Fact::Text(value.to_owned()))
+        };
+        match condition.field {
+            Field::Name => text(self.name.as_ref()),
+            Field::Email => text(self.email.as_ref()),
+            // A column the record leaves out is unknown; one it sends empty is known to be empty.
+            Field::Column => match condition.key.as_ref().and_then(|key| self.fields.get(key)) {
+                None => Fact::Unknown,
+                Some(Value::Bool(value)) => Fact::YesNo(*value),
+                Some(Value::Number(value)) => value.as_f64().map_or(Fact::Unknown, Fact::Number),
+                Some(Value::String(value)) if !value.trim().is_empty() => {
+                    Fact::Text(value.trim().to_owned())
+                }
+                Some(_) => Fact::Unset,
+            },
+            _ => Fact::Unknown,
+        }
+    }
+
+    fn key(&self, key: MatchKey) -> Option<String> {
+        match key {
+            MatchKey::Email => &self.email,
+            MatchKey::Name => &self.name,
+            MatchKey::SerialNumber => &self.serial_number,
+        }
+        .as_deref()
+        .and_then(match_text)
+    }
 }
 
 /// One record of a source, whichever it is.
 enum Record {
     Asset(Box<AssetRow>),
     Person(PersonRow),
+    Listed(Box<ListRecord>),
 }
 
 impl Record {
@@ -353,6 +394,7 @@ impl Record {
         match self {
             Self::Asset(asset) => &asset.id,
             Self::Person(person) => &person.id,
+            Self::Listed(record) => &record.id,
         }
     }
 
@@ -361,6 +403,7 @@ impl Record {
         match self {
             Self::Asset(asset) => &asset.provider_id,
             Self::Person(person) => &person.id,
+            Self::Listed(record) => &record.record_key,
         }
     }
 
@@ -368,6 +411,11 @@ impl Record {
         match self {
             Self::Asset(asset) => &asset.name,
             Self::Person(person) => person.email.as_deref().unwrap_or(&person.id),
+            Self::Listed(record) => record
+                .name
+                .as_deref()
+                .or(record.email.as_deref())
+                .unwrap_or(&record.record_key),
         }
     }
 
@@ -375,6 +423,7 @@ impl Record {
         match self {
             Self::Asset(asset) => asset.fact(condition),
             Self::Person(person) => person.fact(condition),
+            Self::Listed(record) => record.fact(condition),
         }
     }
 
@@ -383,6 +432,7 @@ impl Record {
             (Self::Asset(asset), key) => asset.key(key),
             (Self::Person(person), MatchKey::Email) => person.email.as_deref().and_then(match_text),
             (Self::Person(_), _) => None,
+            (Self::Listed(record), key) => record.key(key),
         }
     }
 }
@@ -413,6 +463,9 @@ pub(super) struct Collected {
     pub outdated: bool,
     #[sqlx(skip)]
     people: Vec<PersonRow>,
+    /// The send that a list of the workspace's own holds.
+    #[sqlx(skip)]
+    sent: Option<Sent>,
     sources: Vec<String>,
     /// The AWS accounts with a listing it did not read, by ID.
     unread: Vec<String>,
@@ -438,14 +491,33 @@ fn account_name(names: &HashMap<String, String>, account_id: &str) -> String {
         .unwrap_or_else(|| aws_connector::accounts::target_name(account_id, None))
 }
 
+/// The latest send of a list as a collection; `None` before the first one. It is whole when its
+/// sender said so and no record was erased since.
+fn list_collected(sent: Option<Sent>) -> Option<Collected> {
+    let sent = sent?;
+    Some(Collected {
+        collected_at: sent.read_at,
+        complete: sent.complete && !sent.erased,
+        outdated: sent.outdated(),
+        people: Vec::new(),
+        sources: Vec::new(),
+        unread: Vec::new(),
+        sent: Some(sent),
+    })
+}
+
 /// The latest collection of `source`, or `None` when it was never collected or its connector is
 /// gone since ([`source_gone`]). A listing the latest collection no longer reads, such as a region
 /// taken out of the selection, does not count. The people are read as a people test reads them.
 pub(super) async fn collected(
     connection: &mut PgConnection,
     workspace: &str,
-    source: Source,
+    Place { source, list }: Place,
 ) -> Result<Option<Collected>, sqlx::Error> {
+    if source == Source::CustomList {
+        let sent = custom_lists::latest_send(connection, workspace, list, false).await?;
+        return Ok(list_collected(sent));
+    }
     if source == Source::People {
         return people(connection, workspace).await;
     }
@@ -485,7 +557,7 @@ pub(super) async fn collected(
 /// that one's.
 pub(super) struct Read {
     collected: Collected,
-    compared: Option<(Source, Option<Collected>)>,
+    compared: Option<(Place, Option<Collected>)>,
     decided_at: Option<DateTime<Utc>>,
 }
 
@@ -531,19 +603,19 @@ pub(super) async fn read(
     workspace: &str,
     conditions: &Conditions,
 ) -> Result<Option<Read>, sqlx::Error> {
-    let Some(collected) = collected(connection, workspace, conditions.source).await? else {
+    let Some(collected) = collected(connection, workspace, conditions.place()).await? else {
         return Ok(None);
     };
     let mut decided = decided_at(connection, workspace, conditions.source, &collected).await?;
     let compared = match &conditions.compared_with {
         None => None,
         Some(comparison) => {
-            let other = self::collected(connection, workspace, comparison.source).await?;
+            let other = self::collected(connection, workspace, comparison.place()).await?;
             if let Some(other) = &other {
                 decided =
                     decided.max(decided_at(connection, workspace, comparison.source, other).await?);
             }
-            Some((comparison.source, other))
+            Some((comparison.place(), other))
         }
     };
     Ok(Some(Read {
@@ -567,7 +639,7 @@ async fn decided_at(
     source: Source,
     collected: &Collected,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
-    if source == Source::People {
+    if matches!(source, Source::People | Source::CustomList) {
         return Ok(None);
     }
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -593,9 +665,22 @@ async fn decided_at(
 async fn records(
     connection: &mut PgConnection,
     workspace: &str,
-    source: Source,
+    Place { source, list }: Place,
     collected: &mut Collected,
 ) -> Result<Vec<Record>, sqlx::Error> {
+    if source == Source::CustomList {
+        // Held until the result is stored, so a send that arrives meanwhile waits: the records read
+        // next are those of the send the result names.
+        let sent = custom_lists::latest_send(connection, workspace, list, true).await?;
+        if let Some(latest) = list_collected(sent) {
+            *collected = latest;
+        }
+        let records = custom_lists::records(connection, workspace, list).await?;
+        return Ok(records
+            .into_iter()
+            .map(|record| Record::Listed(Box::new(record)))
+            .collect());
+    }
     if source == Source::People {
         let people = std::mem::take(&mut collected.people);
         return Ok(people.into_iter().map(Record::Person).collect());
@@ -673,12 +758,14 @@ pub(super) async fn judge(
         decided_at,
     } = read;
     let names = account_names(connection, workspace, source).await?;
-    let listed = records(connection, workspace, source, &mut collected).await?;
+    let listed = records(connection, workspace, conditions.place(), &mut collected).await?;
+    let mut sends: Vec<Sent> = collected.sent.take().into_iter().collect();
     let mut others = Others::default();
     let compared = match (&conditions.compared_with, compared) {
         (Some(comparison), Some((other, Some(mut read)))) => {
-            let names = account_names(connection, workspace, other).await?;
+            let names = account_names(connection, workspace, other.source).await?;
             let listed = records(connection, workspace, other, &mut read).await?;
+            sends.extend(read.sent.take());
             let keys = keys(&listed, comparison.match_by);
             let summary = ComparedSource {
                 collected_at: Some(read.collected_at),
@@ -767,7 +854,8 @@ pub(super) async fn judge(
             _ => 2,
         });
     evaluation.resources.truncate(PAGE_SIZE);
-    let outcome = if !evaluation.decides() {
+    let nothing_sent = source == Source::CustomList && evaluation.listed == 0;
+    let outcome = if !evaluation.decides() || nothing_sent {
         Outcome::InsufficientEvidence
     } else if evaluation.failed > 0 {
         Outcome::Failed
@@ -781,6 +869,7 @@ pub(super) async fn judge(
     Ok(Judged {
         evaluation,
         outcome,
+        sends,
         failing,
     })
 }
@@ -828,9 +917,11 @@ fn shortfall(evaluation: &Evaluation, conditions: &Conditions) -> Option<String>
         ));
     } else if evaluation.outdated {
         faults.push("The latest collection is too old to count.".to_owned());
+    } else if conditions.source == Source::CustomList && evaluation.listed == 0 {
+        faults.push("The latest send holds no records.".to_owned());
     }
     if let (Some(compared), Some(comparison)) = (&evaluation.compared, &conditions.compared_with) {
-        let (_, plural) = comparison.source.names();
+        let (_, plural) = comparison.names();
         let collection = format!("The latest collection of {plural}");
         if compared.collected_at.is_none() {
             faults.push(format!("There is no list of {plural} to compare with."));
@@ -846,7 +937,7 @@ fn shortfall(evaluation: &Evaluation, conditions: &Conditions) -> Option<String>
 }
 
 fn summary(evaluation: &Evaluation, conditions: &Conditions) -> String {
-    let (_, plural) = conditions.source.names();
+    let (_, plural) = conditions.names();
     let judged = format!(
         "{} {plural} listed; the test applies to {}: {} passed, {} failed, {} undecided.",
         evaluation.listed,
@@ -907,6 +998,7 @@ pub(super) async fn run(
                 complete: false,
                 outdated: false,
                 people: Vec::new(),
+                sent: None,
                 sources: Vec::new(),
                 unread: Vec::new(),
             },
@@ -981,21 +1073,22 @@ async fn record(
     let Judged {
         evaluation,
         outcome,
+        sends,
         failing,
     } = judged;
     let evaluation = evaluation.without_passed();
     let conditions = &definition.conditions;
     let source = conditions.source;
-    let (_, plural) = source.names();
+    let (_, plural) = conditions.names();
     // The database keeps microseconds: a finer time would read back as another one.
     let now: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()")
         .fetch_one(&mut *connection)
         .await?;
     let description = summary(&evaluation, conditions);
-    let inventory = if source == Source::People {
-        "people roster"
-    } else {
-        "asset inventory"
+    let inventory = match source {
+        Source::People => "people roster",
+        Source::CustomList => "custom lists",
+        _ => "asset inventory",
     };
     let fact = |key: String, label: &str, detail: String, observed_at| Observation {
         key,
@@ -1021,7 +1114,7 @@ async fn record(
     if let (Some(compared), Some(comparison)) = (&evaluation.compared, &conditions.compared_with)
         && let Some(read_at) = compared.collected_at
     {
-        let (_, others) = comparison.source.names();
+        let (_, others) = comparison.names();
         observations.push(fact(
             "compared-with".to_owned(),
             "Compared with",
@@ -1034,6 +1127,14 @@ async fn record(
             read_at,
         ));
     }
+    observations.extend(sends.iter().map(|sent| {
+        fact(
+            format!("sent-{}", sent.list_id),
+            "Sent by",
+            sent.statement(),
+            sent.read_at,
+        )
+    }));
     observations.extend(evaluation.resources.iter().map(|resource| {
         let comparison = conditions.compared_with.as_ref();
         let conditions: Vec<String> = resource
@@ -1082,12 +1183,12 @@ async fn record(
             },
             target: Target {
                 id: inventory.replace(' ', "-"),
-                name: plural.to_owned(),
+                name: plural.clone(),
             },
             run: ImportedCollectionRun {
-                requested_scope: std::iter::once(source)
-                    .chain(conditions.compared_with.as_ref().map(|with| with.source))
-                    .map(|source| source.names().1.to_owned())
+                requested_scope: std::iter::once(conditions.names())
+                    .chain(conditions.compared_with.as_ref().map(Comparison::names))
+                    .map(|(_, plural)| plural)
                     .collect(),
                 window_from: None,
                 as_of: evaluation.collected_at,
@@ -1115,7 +1216,7 @@ async fn record(
     .bind(&check_id)
     .bind(rule_id)
     .bind(definition.version)
-    .bind(plural)
+    .bind(&plural)
     .bind(status(result.outcome()))
     .bind(evaluation.collected_at)
     .bind(if read {
@@ -1174,6 +1275,9 @@ pub(super) async fn listed(
     source: Source,
     collected: &Collected,
 ) -> Result<i64, sqlx::Error> {
+    if let Some(sent) = &collected.sent {
+        return Ok(i64::from(sent.record_count));
+    }
     if source == Source::People {
         return Ok(i64::try_from(collected.people.len()).unwrap_or(i64::MAX));
     }

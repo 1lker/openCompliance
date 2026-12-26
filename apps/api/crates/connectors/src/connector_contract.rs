@@ -81,6 +81,8 @@ pub enum Provider {
     Linear,
     Snyk,
     PeopleJoins,
+    /// The lists a workspace sends from its own systems, for custom tests. No connector reads them.
+    CustomLists,
     SophosCentral,
     Snowflake,
     TenableVm,
@@ -201,6 +203,7 @@ impl Provider {
             Self::Linear => "linear",
             Self::Snyk => "snyk",
             Self::PeopleJoins => "people_joins",
+            Self::CustomLists => "custom_lists",
             Self::SophosCentral => "sophos_central",
             Self::Snowflake => "snowflake",
             Self::TenableVm => "tenable_vm",

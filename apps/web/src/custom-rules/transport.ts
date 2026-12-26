@@ -204,6 +204,7 @@ function sendJson(path: string, access: WorkspaceAccess, body: unknown, signal: 
 
 function isSourceChoice(value: unknown): value is CustomTestSourceChoice {
   return isRecord(value) && isNonEmptyString(value.source) && isNonNegativeSafeInteger(value.resources)
+    && (value.sourceList == null || (isRecord(value.sourceList) && isNonEmptyString(value.sourceList.id) && isNonEmptyString(value.sourceList.name)))
     && isTimestamp(value.collectedAt) && typeof value.complete === "boolean"
     && Array.isArray(value.matchKeys) && value.matchKeys.every(isNonEmptyString)
     && Array.isArray(value.fields) && value.fields.every((choice) => isRecord(choice)

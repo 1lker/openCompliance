@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { findListRecords, LIST_RECORD_PREFIX, type FoundListRecord } from "../custom-lists/transport";
 import { listMembers, memberRoles, type MemberRow } from "../members/transport";
 import { listPeople, type RegisterPerson } from "../people-register/transport";
 import { distinctContactEmail, memberLabel } from "../people/personRecord";
@@ -25,6 +26,7 @@ import {
   MEMBER_PEOPLE_RECORD_SOURCE,
   MEMBER_RECORD_PREFIX,
   parseExternalPeopleRecord,
+  LIST_RECORD_SOURCE,
   PERSON_RECORD_SOURCE,
 } from "./peopleRecordSources";
 import { STALE_TIME } from "../shared/queryTiming";
@@ -33,6 +35,12 @@ type PeopleRecordMode = "member" | "other";
 
 function personOption(person: RegisterPerson) {
   return describedItem(person.id, personName(person), person.email ?? "");
+}
+
+function listRecordOption(record: FoundListRecord) {
+  const named = record.name ?? record.email ?? record.recordKey;
+  const detail = [record.email === named ? null : record.email, record.listName].filter(Boolean).join(" · ");
+  return describedItem(record.recordId.slice(LIST_RECORD_PREFIX.length), named, detail);
 }
 
 /** People who left and whose details are still here: a member's entry goes with the member's own record. */
@@ -81,6 +89,7 @@ export function PeopleRecordField({
   const peopleRequires = viewRequirements.people?.requires;
   const canReadPeople = peopleRequires !== undefined && meets(access, peopleRequires);
   const [person, setPerson] = useState<RegisterPerson | null>(null);
+  const [listRecord, setListRecord] = useState<FoundListRecord | null>(null);
   const membersRequires = viewRequirements.members?.requires;
   const canReadMembers = membersRequires !== undefined && meets(access, membersRequires);
   const canReadAssignmentMembers = meets(access, "contribution:own_controls");
@@ -295,6 +304,28 @@ export function PeopleRecordField({
                 placeholder: people("managerDialog.searchByNameOrEmail"), emptyList: t("retention.source.personNone"),
                 noMatch: people("managerDialog.noMatchingPeople"), moreMatch: people("managerDialog.narrowYourSearchToSeeMorePeople"),
                 moreOnOpen: people("managerDialog.searchToFindMorePeople"), loadFailed: people("managerDialog.couldNotLoadPeople"),
+              }}
+            />
+          ) : activeSpec.prefix === LIST_RECORD_SOURCE ? (
+            <SearchPicker<FoundListRecord>
+              access={access}
+              label={t("retention.source.listRecord")}
+              value={!activeFirst ? null
+                : listRecord?.recordId === LIST_RECORD_PREFIX + activeFirst ? listRecordOption(listRecord)
+                  : describedItem(activeFirst, `${t("retention.source.listRecordId")} ${activeFirst}`, "")}
+              toItem={listRecordOption}
+              onChange={(next) => {
+                setListRecord(next);
+                updateExternal({ prefix: activeSpec.prefix, first: next?.recordId.slice(LIST_RECORD_PREFIX.length) ?? "", second: "" });
+              }}
+              onAccessError={(failure) => onAccessChange?.(isAuthError(failure) ? failure : undefined)}
+              search={findListRecords}
+              status={status}
+              isDisabled={isDisabled}
+              words={{
+                placeholder: t("retention.source.listRecordSearch"), emptyList: t("retention.source.listRecordEmpty"),
+                noMatch: t("retention.source.listRecordNone"), moreMatch: t("retention.source.listRecordMore"),
+                moreOnOpen: t("retention.source.listRecordMore"), loadFailed: t("retention.source.listRecordFailed"),
               }}
             />
           ) : activeSpec.secondLabelKey ? (

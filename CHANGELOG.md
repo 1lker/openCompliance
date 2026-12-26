@@ -11,6 +11,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   name or serial number: for example, every active Google Workspace account belongs to somebody who works here. **People**
   is a source of its own, too. The test never passes while either source is missing, read in part, outdated or empty
   ([Tests](docs/tests.md#add-a-test-of-your-own)).
+- **Custom tests on your own data.** Add a list under **Tests**, **Custom rules**, and a script sends its records, such
+  as the accounts of a system without a connector. A custom test can judge the list or compare another source with it.
+  Each list takes one send every 5 minutes, of at most 5,000 records and 2 MB, through an API token that can send to the
+  lists you choose and read nothing. A list decides nothing when it is older than 8 days, empty or sent as incomplete.
+  The records are part of the workspace export, and a privacy request can find and erase one; it comes back with the
+  next send unless your system leaves it out. Migration `0717_custom_lists`
+  ([API](docs/api.md#records-from-your-own-systems)).
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

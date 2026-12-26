@@ -3150,7 +3150,14 @@
       "requestExample": "18",
       "gitlabApproval": "GitLabの事後承認",
       "memberId": "メンバーID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "自社リストのレコード",
+      "listRecordId": "レコードID",
+      "listRecordSearch": "レコードを検索",
+      "listRecordEmpty": "リストにレコードはありません。",
+      "listRecordNone": "一致するレコードはありません",
+      "listRecordMore": "さらに入力すると他のレコードが表示されます。",
+      "listRecordFailed": "レコードを読み込めませんでした。"
     },
     "blockerReasons": {
       "pinned": "管理策の現在の証拠に固定済み",

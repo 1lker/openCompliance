@@ -310,6 +310,9 @@
     "custom_rule_created": "Aangepaste regel gedefinieerd",
     "custom_rule_retired": "Aangepaste regel uitgefaseerd",
     "custom_rule_revised": "Aangepaste regel bewerkt",
+    "custom_list_created": "Lijst toegevoegd",
+    "custom_list_removed": "Lijst verwijderd",
+    "custom_list_sent": "Records naar lijst gestuurd",
     "datadog_collected": "Controle voor Datadog uitgevoerd",
     "datadog_schedule_configured": "Planning voor Datadog bijgewerkt",
     "deel_collected": "Controle voor Deel uitgevoerd",
@@ -936,5 +939,17 @@
   "personCorrected": "Gecorrigeerd: {{details}}",
   "accessReview": "Toegangsbeoordeling",
   "writePoliciesHint": "Opstellen, ter beoordeling indienen en uitfaseren; niet goedkeuren.",
-  "manageFrameworksHint": "Alleen normenkaders in- of uitschakelen."
+  "manageFrameworksHint": "Alleen normenkaders in- of uitschakelen.",
+  "pushRecords": "Records naar uw lijsten sturen",
+  "pushRecordsHint": "Alleen naar de hieronder gekozen lijsten; leest niets.",
+  "ownLists": "Uw lijsten",
+  "ownList": "Lijst",
+  "chooseList": "Kies minstens één lijst.",
+  "addListFirst": "Voeg eerst een lijst toe onder Tests.",
+  "waitLists": "Wacht tot uw lijsten zijn geladen.",
+  "listsLoadError": "Kan uw lijsten niet laden.",
+  "loadingLists": "Uw lijsten laden",
+  "unknownList": "Een gekozen lijst bestaat niet meer. Sluit het formulier en probeer het opnieuw.",
+  "targetLists_one": "{{total}} lijst",
+  "targetLists_other": "{{total}} lijsten"
 }

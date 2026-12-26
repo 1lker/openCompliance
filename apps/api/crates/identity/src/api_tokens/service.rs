@@ -66,6 +66,7 @@ pub(super) async fn register(
         .custom_rules
         .iter()
         .map(|rule| format!("rule:{rule}"))
+        .chain(input.custom_lists.iter().map(|id| format!("list:{id}")))
         .chain(input.controls.iter().map(|id| format!("control:{id}")))
         .chain(
             input
@@ -210,6 +211,7 @@ pub enum ServiceGrantKind {
     Control,
     Request,
     Rule,
+    List,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -249,6 +251,10 @@ pub async fn revoke_grant(
         ServiceGrantKind::Rule => (
             "rule",
             "DELETE FROM api_token_custom_rules WHERE workspace_id=$1 AND token_id=$2 AND rule_id=$3",
+        ),
+        ServiceGrantKind::List => (
+            "list",
+            "DELETE FROM api_token_custom_lists WHERE workspace_id=$1 AND token_id=$2 AND list_id::text=$3",
         ),
         ServiceGrantKind::Control => (
             "control",

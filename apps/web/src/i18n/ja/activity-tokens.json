@@ -310,6 +310,9 @@
     "custom_rule_created": "カスタムルールを定義",
     "custom_rule_retired": "カスタムルールを廃止",
     "custom_rule_revised": "カスタムルールを編集",
+    "custom_list_created": "リストを追加",
+    "custom_list_removed": "リストを削除",
+    "custom_list_sent": "リストにレコードを送信",
     "datadog_collected": "Datadogのチェックを実行",
     "datadog_schedule_configured": "Datadogのスケジュールを更新",
     "deel_collected": "Deelのチェックを実行",
@@ -936,5 +939,17 @@
   "personCorrected": "訂正した項目: {{details}}",
   "accessReview": "アクセス権レビュー",
   "writePoliciesHint": "下書き、レビューへの提出、廃止のみ。承認はできません。",
-  "manageFrameworksHint": "フレームワークの有効化と無効化のみ。"
+  "manageFrameworksHint": "フレームワークの有効化と無効化のみ。",
+  "pushRecords": "自社のリストにレコードを送信",
+  "pushRecordsHint": "下で選択したリストのみ。何も読み取りません。",
+  "ownLists": "自社のリスト",
+  "ownList": "リスト",
+  "chooseList": "リストを 1 件以上選択してください。",
+  "addListFirst": "先に「テスト」でリストを追加してください。",
+  "waitLists": "リストの読み込みをお待ちください。",
+  "listsLoadError": "リストを読み込めませんでした。",
+  "loadingLists": "リストを読み込み中",
+  "unknownList": "選択したリストは存在しません。フォームを閉じてもう一度お試しください。",
+  "targetLists_one": "{{total}}件のリスト",
+  "targetLists_other": "{{total}}件のリスト"
 }

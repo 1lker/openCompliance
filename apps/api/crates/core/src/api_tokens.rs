@@ -53,6 +53,9 @@ pub enum Scope {
     /// Report results for the custom rules the token names, and for no other rule. No read of
     /// status, evidence or any record.
     PushResults,
+    /// Send the lists of own records the token names, and no other list. No read of a list, status,
+    /// evidence or any record.
+    PushRecords,
     /// Upload evidence files to the controls and evidence requests the token names, and to no
     /// other. No read of status, evidence or any record.
     UploadEvidence,
@@ -91,9 +94,10 @@ pub enum Scope {
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 20] = [
+pub const SCOPES: [Scope; 21] = [
     Scope::ReadStatus,
     Scope::PushResults,
+    Scope::PushRecords,
     Scope::UploadEvidence,
     Scope::RecordChanges,
     Scope::ReadRecords,
@@ -140,6 +144,7 @@ impl Scope {
             | Self::WritePolicies
             | Self::WriteVendors
             | Self::RecordChanges
+            | Self::PushRecords
             | Self::ExportAuditHandoff => route_guard::MANAGE_PROGRAM.admits(member),
             Self::ReadRecords
             | Self::RunConnectorCheck
@@ -166,6 +171,7 @@ impl Scope {
             Self::RotateToken => "rotate_token",
             Self::ReadStatus => "read_status",
             Self::PushResults => "push_results",
+            Self::PushRecords => "push_records",
             Self::UploadEvidence => "upload_evidence",
             Self::RecordChanges => "record_changes",
             Self::ReadRecords => "read_records",

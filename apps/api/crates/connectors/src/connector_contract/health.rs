@@ -90,6 +90,7 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
         Provider::Linear => "Linear",
         Provider::Snyk => "Snyk",
         Provider::PeopleJoins => "People joins",
+        Provider::CustomLists => "Your lists",
         Provider::SophosCentral => "Sophos Central",
         Provider::Snowflake => "Snowflake",
         Provider::TenableVm => "Tenable Vulnerability Management",

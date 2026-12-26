@@ -3150,7 +3150,14 @@
       "requestExample": "18",
       "gitlabApproval": "GitLab geriye dönük onayı",
       "memberId": "Üye kimliği",
-      "memberExample": "uye-kimligi"
+      "memberExample": "uye-kimligi",
+      "listRecord": "Kendi listenizdeki kayıt",
+      "listRecordId": "Kayıt kimliği",
+      "listRecordSearch": "Kayıtlarda ara",
+      "listRecordEmpty": "Listelerinizde kayıt yok.",
+      "listRecordNone": "Eşleşen kayıt yok",
+      "listRecordMore": "Diğer kayıtlar için daha fazla yazın.",
+      "listRecordFailed": "Kayıtlar yüklenemedi."
     },
     "blockerReasons": {
       "pinned": "Bir kontrolün güncel kanıtlarına sabitlendi",

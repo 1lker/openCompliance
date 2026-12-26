@@ -310,6 +310,9 @@
     "custom_rule_created": "Özel kural tanımlandı",
     "custom_rule_retired": "Özel kural kullanımdan kaldırıldı",
     "custom_rule_revised": "Özel kural düzenlendi",
+    "custom_list_created": "Liste eklendi",
+    "custom_list_removed": "Liste kaldırıldı",
+    "custom_list_sent": "Listeye kayıt gönderildi",
     "datadog_collected": "Datadog doğrulaması çalıştırıldı",
     "datadog_schedule_configured": "Datadog zamanlaması güncellendi",
     "deel_collected": "Deel doğrulaması çalıştırıldı",
@@ -936,5 +939,17 @@
   "personCorrected": "Düzeltilen: {{details}}",
   "accessReview": "Erişim incelemesi",
   "writePoliciesHint": "Taslak yazar, incelemeye gönderir, yürürlükten kaldırır; onaylamaz.",
-  "manageFrameworksHint": "Yalnızca çerçeveleri etkinleştirir veya devre dışı bırakır."
+  "manageFrameworksHint": "Yalnızca çerçeveleri etkinleştirir veya devre dışı bırakır.",
+  "pushRecords": "Listelerinize kayıt gönder",
+  "pushRecordsHint": "Yalnızca aşağıda seçilen listelere; hiçbir şey okumaz.",
+  "ownLists": "Listeleriniz",
+  "ownList": "Liste",
+  "chooseList": "En az bir liste seçin.",
+  "addListFirst": "Önce Testler bölümünde bir liste ekleyin.",
+  "waitLists": "Listelerinizin yüklenmesini bekleyin.",
+  "listsLoadError": "Listeleriniz yüklenemedi.",
+  "loadingLists": "Listeleriniz yükleniyor",
+  "unknownList": "Seçilen listelerden biri artık yok. Formu kapatıp yeniden deneyin.",
+  "targetLists_one": "{{total}} liste",
+  "targetLists_other": "{{total}} liste"
 }

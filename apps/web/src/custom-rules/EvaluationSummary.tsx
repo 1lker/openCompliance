@@ -26,7 +26,7 @@ export function comparisonFault({ compared }: CustomTestEvaluation, conditions: 
   if (!compared || !conditions?.comparedWith) return undefined;
   const fault = !compared.collectedAt ? "missing" : !compared.complete ? "incomplete"
     : compared.outdated ? "outdated" : compared.listed === 0 ? "empty" : undefined;
-  return fault && translate(`customTests.compare.${fault}`, { source: sourceLabel(conditions.comparedWith.source) });
+  return fault && translate(`customTests.compare.${fault}`, { source: sourceLabel(conditions.comparedWith) });
 }
 
 /** What a resource does not meet or leaves open, in one list. */

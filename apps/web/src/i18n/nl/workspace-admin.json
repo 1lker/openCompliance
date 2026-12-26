@@ -3150,7 +3150,14 @@
       "requestExample": "18",
       "gitlabApproval": "Goedkeuring achteraf in GitLab",
       "memberId": "Lid-ID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Record uit uw eigen lijst",
+      "listRecordId": "Record-ID",
+      "listRecordSearch": "Zoeken in de records",
+      "listRecordEmpty": "Uw lijsten bevatten geen records.",
+      "listRecordNone": "Geen overeenkomende records",
+      "listRecordMore": "Typ meer om andere records te zien.",
+      "listRecordFailed": "Kan de records niet laden."
     },
     "blockerReasons": {
       "pinned": "Vastgezet bij het huidige bewijs van een maatregel",
