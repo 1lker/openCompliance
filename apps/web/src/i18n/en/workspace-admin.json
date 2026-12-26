@@ -2879,7 +2879,7 @@
       "cookie_consents": "The choices visitors made on your website’s cookie banner.",
       "connector_receipts": "Automated check results, connector records, and review receipts.",
       "uploaded_documents": "Uploaded evidence documents and file versions.",
-      "people_records": "Deactivated member profiles, directory accounts, HR rosters, code-host identities, and vendor contacts after removal or offboarding.",
+      "people_records": "Deactivated member profiles, directory accounts, HR rosters, your own lists, code-host identities, and vendor contacts after removal or offboarding.",
       "activity_log": "Workspace activity events."
     },
     "blockerKind": {
@@ -3157,7 +3157,15 @@
       "requestExample": "18",
       "gitlabApproval": "GitLab retrospective approval",
       "memberId": "Member ID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Record of your own list",
+      "listRecordId": "Record ID",
+      "listRecordNoValue": "Empty",
+      "listRecordSearch": "Search the records",
+      "listRecordEmpty": "Your lists hold no records.",
+      "listRecordNone": "No matching records",
+      "listRecordMore": "Type more to see other records.",
+      "listRecordFailed": "Could not load the records."
     },
     "blockerReasons": {
       "pinned": "Pinned to a control's current evidence",

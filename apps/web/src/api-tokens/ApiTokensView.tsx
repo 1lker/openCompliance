@@ -81,7 +81,7 @@ function uploadTargetNames(token: ApiTokenRow) {
 /** Whether the row counts the token's targets instead of naming them, so the panel holds the full list. */
 function hasLongTargets(token: ApiTokenRow) {
   return token.controls.length + token.evidenceRequests.length > LISTED_TARGETS_MAX
-    || token.customRules.length > LISTED_TARGETS_MAX;
+    || token.customRules.length > LISTED_TARGETS_MAX || token.customLists.length > LISTED_TARGETS_MAX;
 }
 
 /** The upload targets as counts: "95 controls", "3 evidence requests". */
@@ -112,6 +112,12 @@ function scopeLabels(token: ApiTokenRow, full = false) {
         ? translate("targetRules", { count: token.customRules.length, total: formatCount(token.customRules.length) })
         : token.customRules.map((rule) => rule.title).join(", ");
       return translate("scopeRules", { label, rules });
+    }
+    if (scope === "push_records" && token.customLists.length > 0) {
+      const lists = counted && token.customLists.length > LISTED_TARGETS_MAX
+        ? translate("targetLists", { count: token.customLists.length, total: formatCount(token.customLists.length) })
+        : token.customLists.map(({ name }) => name).join(", ");
+      return translate("scopeRules", { label, rules: lists });
     }
     if (scope !== "upload_evidence") return label;
     const targets = counted ? uploadTargetCounts(token) : uploadTargetNames(token);
@@ -294,7 +300,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   onAccessChange }: {
   access: WorkspaceAccess;
   createRequest: number;
-  /** The route's search: `create=push_results` (with `rule`) opens the create form for that custom rule. */
+  /** The route's search: `create=push_results` (with `rule`) opens the create form for that custom rule, `create=push_records` (with `list`) for that list. */
   search?: string;
   /** Whether the header's create action can open the drawer: only once the register, with its expiry dates, is loaded. */
   onCreateReady: (ready: boolean) => void;
@@ -335,16 +341,22 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     setCreating(true);
   }, [createRequest]);
 
-  // A custom rule's "Create API token" link: once the form can open, it opens for that rule, and the link's
+  // The "Create API token" link of a custom rule or a list: once the form can open, it opens for that one, and the link's
   // parameters leave the address so a reload or Back does not open it again.
   const linked = useMemo<{ preset: CreateApiTokenPreset; rest: string } | undefined>(() => {
     const params = new URLSearchParams(routeSearch);
-    if (params.get("create") !== "push_results") return undefined;
+    const scope = params.get("create");
+    if (scope !== "push_results" && scope !== "push_records") return undefined;
     const rule = params.get("rule");
+    const list = params.get("list");
     params.delete("create");
     params.delete("rule");
+    params.delete("list");
     params.set("view", "api-tokens");
-    return { preset: { scope: "push_results", ...(rule ? { rule } : {}) }, rest: `?${params}` };
+    return {
+      preset: scope === "push_records" ? { scope, ...(list ? { list } : {}) } : { scope, ...(rule ? { rule } : {}) },
+      rest: `?${params}`,
+    };
   }, [routeSearch]);
   const onNavigateSearchRef = useRef(onNavigateSearch);
   onNavigateSearchRef.current = onNavigateSearch;

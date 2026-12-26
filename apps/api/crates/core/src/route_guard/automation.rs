@@ -41,6 +41,7 @@ impl Call {
             Scope::ExportAuditHandoff => "api_token_handoff_requested",
             Scope::ReadStatus
             | Scope::PushResults
+            | Scope::PushRecords
             | Scope::UploadEvidence
             | Scope::RecordChanges
             | Scope::AiAssistant

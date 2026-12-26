@@ -835,6 +835,12 @@ pub(crate) async fn run_times(
                  WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 NULL::timestamptz AS next_run_at"
         }
+        // No connector reads the workspace's own lists: a token sends them.
+        Provider::CustomLists => {
+            "SELECT NULL::timestamptz AS last_attempt_at, NULL::timestamptz AS last_complete_run_at,
+                    NULL::boolean AS last_run_complete, NULL::timestamptz AS next_run_at
+             WHERE $1::text IS NOT NULL"
+        }
         Provider::Snowflake => {
             "SELECT
                 (SELECT max(finished_at) FROM snowflake_runs

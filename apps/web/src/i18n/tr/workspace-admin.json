@@ -2879,7 +2879,7 @@
       "cookie_consents": "Web sitenizin ziyaretçilerinin çerez bandında yaptığı seçimler.",
       "connector_receipts": "Otomatik doğrulama sonuçları, entegrasyon kayıtları ve inceleme makbuzları.",
       "uploaded_documents": "Yüklenen kanıt belgeleri ve dosya sürümleri.",
-      "people_records": "Kaldırma veya işten ayrılma sonrasında devre dışı bırakılan üye profilleri, dizin hesapları, İK listeleri, kod barındırma platformlarındaki kimlikler ve tedarikçi irtibat kişileri.",
+      "people_records": "Kaldırma veya işten ayrılma sonrasında devre dışı bırakılan üye profilleri, dizin hesapları, İK listeleri, kendi listeleriniz, kod barındırma platformlarındaki kimlikler ve tedarikçi irtibat kişileri.",
       "activity_log": "Çalışma alanındaki etkinlikler."
     },
     "blockerKind": {
@@ -3157,7 +3157,15 @@
       "requestExample": "18",
       "gitlabApproval": "GitLab geriye dönük onayı",
       "memberId": "Üye kimliği",
-      "memberExample": "uye-kimligi"
+      "memberExample": "uye-kimligi",
+      "listRecord": "Kendi listenizdeki kayıt",
+      "listRecordId": "Kayıt kimliği",
+      "listRecordNoValue": "Boş",
+      "listRecordSearch": "Kayıtlarda ara",
+      "listRecordEmpty": "Listelerinizde kayıt yok.",
+      "listRecordNone": "Eşleşen kayıt yok",
+      "listRecordMore": "Diğer kayıtlar için daha fazla yazın.",
+      "listRecordFailed": "Kayıtlar yüklenemedi."
     },
     "blockerReasons": {
       "pinned": "Bir kontrolün güncel kanıtlarına sabitlendi",

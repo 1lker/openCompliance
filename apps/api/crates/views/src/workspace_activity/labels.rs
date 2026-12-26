@@ -118,6 +118,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("test_applicable_again", "Test marked as applicable again"),
     ("people_source_changed", "Source of people changed"),
     ("people_person_corrected", "Person's details corrected"),
+    ("custom_list_created", "List of own records added"),
+    ("custom_list_removed", "List of own records removed"),
+    ("custom_list_sent", "List of own records sent"),
     ("framework_activated", "Framework turned on"),
     ("framework_deactivated", "Framework turned off"),
     (

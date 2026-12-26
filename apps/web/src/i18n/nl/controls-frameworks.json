@@ -1757,6 +1757,7 @@
   "confluenceSite": "Confluence-site",
   "zendeskAccount": "Zendesk-account",
   "peopleJoins": "Persoonskoppelingen",
+  "customList": "Lijst",
   "openTestSettings": "Testinstellingen openen",
   "pinNewer": "Versie {{latest}} is nieuwer. Versie {{pinned}} blijft vastgezet.",
   "starterMappings": "Voegt koppelingen voor {{frameworks}} toe aan eerder overgenomen maatregelen, als nieuwe versies. Tekst, eigenaar en beoordelingsdatum blijven.",

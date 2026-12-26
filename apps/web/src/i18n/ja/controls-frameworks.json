@@ -1757,6 +1757,7 @@
   "confluenceSite": "Confluence サイト",
   "zendeskAccount": "Zendesk アカウント",
   "peopleJoins": "人員の照合",
+  "customList": "リスト",
   "openTestSettings": "テスト設定を開く",
   "pinNewer": "新しいバージョン{{latest}}がありますが、バージョン{{pinned}}に固定されたままです。",
   "starterMappings": "採用済みの管理策に{{frameworks}}の対応付けを新版として追加します。本文、責任者、レビュー日は変わりません。",

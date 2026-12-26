@@ -313,6 +313,9 @@
     "custom_rule_created": "Custom rule defined",
     "custom_rule_retired": "Custom rule retired",
     "custom_rule_revised": "Custom rule edited",
+    "custom_list_created": "List added",
+    "custom_list_removed": "List removed",
+    "custom_list_sent": "Records sent to list",
     "datadog_collected": "Datadog check run",
     "datadog_schedule_configured": "Datadog schedule updated",
     "deel_collected": "Deel check run",
@@ -952,5 +955,17 @@
   "personCorrected": "Corrected: {{details}}",
   "accessReview": "Access review",
   "writePoliciesHint": "Drafts, sends for review and retires; does not approve.",
-  "manageFrameworksHint": "Turns frameworks on or off only."
+  "manageFrameworksHint": "Turns frameworks on or off only.",
+  "pushRecords": "Send records to your lists",
+  "pushRecordsHint": "Only to the lists chosen below; reads nothing.",
+  "ownLists": "Your lists",
+  "ownList": "List",
+  "chooseList": "Choose at least one list.",
+  "addListFirst": "Add a list on Tests first.",
+  "waitLists": "Wait for your lists to load.",
+  "listsLoadError": "Could not load your lists.",
+  "loadingLists": "Loading your lists",
+  "unknownList": "A chosen list no longer exists. Close the form and try again.",
+  "targetLists_one": "{{total}} list",
+  "targetLists_other": "{{total}} lists"
 }

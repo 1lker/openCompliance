@@ -61,16 +61,22 @@ pub fn reported_before(
 }
 
 /// What firmware states in place of a serial number nobody set, in lowercase.
-const PLACEHOLDER_SERIALS: [&str; 9] = [
+const PLACEHOLDER_SERIALS: [&str; 15] = [
     "none",
     "n/a",
-    "default string",
-    "system serial number",
-    "to be filled by o.e.m.",
+    "na",
+    "not available",
     "not specified",
     "not applicable",
+    "invalid",
     "unknown",
+    "default string",
+    "system serial number",
+    "chassis serial number",
+    "to be filled by o.e.m.",
     "123456789",
+    "0123456789",
+    "1234567890",
 ];
 
 /// The hardware serial number that identifies one machine, or `None` for a blank and for what

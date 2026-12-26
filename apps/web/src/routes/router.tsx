@@ -387,7 +387,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const apiTokensRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["api-tokens"],
-    validateSearch: searchParams("create", "rule", "q"),
+    validateSearch: searchParams("create", "rule", "list", "q"),
     ...screenOptions("api-tokens", () => import("./screens/ApiTokensScreen")),
   });
   const aiAssistantsRoute = createRoute({

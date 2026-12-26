@@ -83,12 +83,17 @@ pub const PROVIDERS: [Provider; 60] = [
     Provider::Zendesk,
 ];
 
-/// Whether the inventory reports on the provider. Slack, email domains, websites and people
-/// joins report on their own screens, and the inventory never lists them.
+/// Whether the inventory reports on the provider. Slack, email domains, websites and people joins
+/// report on their own screens, no connector reads the workspace's own lists, and the inventory never
+/// lists them.
 pub fn in_inventory(provider: Provider) -> bool {
     !matches!(
         provider,
-        Provider::Slack | Provider::EmailDomain | Provider::Websites | Provider::PeopleJoins
+        Provider::Slack
+            | Provider::EmailDomain
+            | Provider::Websites
+            | Provider::PeopleJoins
+            | Provider::CustomLists
     )
 }
 
@@ -133,6 +138,7 @@ pub fn resources(provider: Provider) -> Vec<String> {
         Provider::Linear => &["Open Compliance", "Security"],
         Provider::Snyk => &["open-compliance", "1lker/opencompliance"],
         Provider::PeopleJoins => &["HR roster", "Screening", "Training"],
+        Provider::CustomLists => &[],
         Provider::SophosCentral => &["Open Compliance endpoints"],
         Provider::Snowflake => &["EXAMPLE-ACCOUNT"],
         Provider::TenableVm => &["Open Compliance assets"],

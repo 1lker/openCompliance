@@ -415,6 +415,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   person. One that waits longer than 30 seconds says that the server is busy. The lists of new hires and leavers hold
   at most 50,000 rows, as the registers do. The PDF of the policies in force holds at most 32 MiB of pictures; above
   that, download the policies one by one.
+- **Custom tests on your own data.** Add a list under **Tests**, **Custom rules**, and a script sends its records, such
+  as the accounts of a system without a connector. A custom test can judge the list or compare another source with it.
+  Each list takes one send every 5 minutes, of at most 5,000 records and 2 MB, through an API token that can send to the
+  lists you choose and read nothing. A list decides nothing when it is older than 8 days, empty or sent as incomplete.
+  A record whose column changed its type since the test was written stays undecided. A privacy request can find a record,
+  show all it holds and erase it; it comes back with the next send unless your system leaves it out. Migration
+  `0717_custom_lists`
+  ([API](docs/api.md#records-from-your-own-systems)).
+- **Fleet:** more placeholder serial numbers, such as `Not Available`, `INVALID` or `1234567890`, no longer count as one
+  machine. Two hosts that share one are now both judged, so a test that passed may fail.
 
 ## 0.4.0 (2026-12-25)
 

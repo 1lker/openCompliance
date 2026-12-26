@@ -1776,6 +1776,7 @@
   "confluenceSite": "Site do Confluence",
   "zendeskAccount": "Conta do Zendesk",
   "peopleJoins": "Vínculos de pessoas",
+  "customList": "Lista",
   "openTestSettings": "Abrir configurações de teste",
   "pinNewer": "A versão {{latest}} é mais recente. A versão fixada continua sendo a {{pinned}}.",
   "starterMappings": "Adiciona mapeamentos de {{frameworks}} aos controles já adotados, como novas revisões. Texto, responsável e data de análise permanecem.",

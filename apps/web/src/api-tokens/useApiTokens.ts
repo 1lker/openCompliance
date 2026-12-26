@@ -23,6 +23,7 @@ const refusals: Record<string, ApiTokenFailure> = {
   request_id_reused: { get message() { return translate("requestConflict"); } },
   invalid_custom_rules: { get message() { return translate("invalidRules"); } },
   unknown_custom_rule: { get message() { return translate("unknownRule"); } },
+  unknown_custom_list: { get message() { return translate("unknownList"); } },
   invalid_evidence_targets: { get message() { return translate("invalidTargets"); } },
   unknown_evidence_target: {
     get message() { return translate("unknownTarget"); },

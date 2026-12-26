@@ -313,6 +313,9 @@
     "custom_rule_created": "Eigene Regel definiert",
     "custom_rule_retired": "Eigene Regel stillgelegt",
     "custom_rule_revised": "Eigene Regel bearbeitet",
+    "custom_list_created": "Liste hinzugefügt",
+    "custom_list_removed": "Liste entfernt",
+    "custom_list_sent": "Datensätze an Liste gesendet",
     "datadog_collected": "Prüfung für Datadog ausgeführt",
     "datadog_schedule_configured": "Zeitplan für Datadog aktualisiert",
     "deel_collected": "Prüfung für Deel ausgeführt",
@@ -952,5 +955,17 @@
   "personCorrected": "Korrigiert: {{details}}",
   "accessReview": "Zugriffsüberprüfung",
   "writePoliciesHint": "Entwerfen, zur Überprüfung einreichen, stilllegen; nicht genehmigen.",
-  "manageFrameworksHint": "Nur Regelwerke aktivieren oder deaktivieren."
+  "manageFrameworksHint": "Nur Regelwerke aktivieren oder deaktivieren.",
+  "pushRecords": "Datensätze an Ihre Listen senden",
+  "pushRecordsHint": "Nur an die unten gewählten Listen; liest nichts.",
+  "ownLists": "Ihre Listen",
+  "ownList": "Liste",
+  "chooseList": "Wählen Sie mindestens eine Liste.",
+  "addListFirst": "Fügen Sie zuerst unter „Tests“ eine Liste hinzu.",
+  "waitLists": "Warten Sie, bis Ihre Listen geladen sind.",
+  "listsLoadError": "Ihre Listen konnten nicht geladen werden.",
+  "loadingLists": "Ihre Listen werden geladen",
+  "unknownList": "Eine gewählte Liste existiert nicht mehr. Schließen Sie das Formular und versuchen Sie es erneut.",
+  "targetLists_one": "{{total}} Liste",
+  "targetLists_other": "{{total}} Listen"
 }

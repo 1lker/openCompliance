@@ -161,6 +161,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   notion: { get label() { return translate("notionWorkspace"); }, identifier: false },
   confluence: { get label() { return translate("confluenceSite"); }, identifier: false },
   zendesk: { get label() { return translate("zendeskAccount"); }, identifier: false },
+  custom_lists: { get label() { return translate("customList"); }, identifier: false },
   people_joins: { get label() { return translate("peopleJoins"); }, identifier: false },
 };
 

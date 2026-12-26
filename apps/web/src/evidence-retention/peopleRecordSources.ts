@@ -13,11 +13,21 @@ export type ExternalSourceSpec = {
 /** The source of `person:<id>`: somebody in People who never had an account here. */
 export const PERSON_RECORD_SOURCE = "person";
 
+/** The source of `custom_list_record:<id>`: a record of one of the workspace's own lists. */
+export const LIST_RECORD_SOURCE = "custom_list_record";
+
 export const EXTERNAL_PEOPLE_RECORD_SOURCES: readonly ExternalSourceSpec[] = [
   {
     prefix: PERSON_RECORD_SOURCE,
     labelKey: "retention.source.person",
     firstLabelKey: "retention.source.personId",
+    firstPlaceholderKey: "retention.source.idExample",
+    firstInputMode: "numeric",
+  },
+  {
+    prefix: LIST_RECORD_SOURCE,
+    labelKey: "retention.source.listRecord",
+    firstLabelKey: "retention.source.listRecordId",
     firstPlaceholderKey: "retention.source.idExample",
     firstInputMode: "numeric",
   },

@@ -8,7 +8,8 @@ pub(super) fn connected_vendor(provider: Provider) -> Option<&'static str> {
         Provider::EmailDomain
         | Provider::Websites
         | Provider::Kubernetes
-        | Provider::PeopleJoins => return None,
+        | Provider::PeopleJoins
+        | Provider::CustomLists => return None,
         Provider::Github => "github",
         Provider::GoogleWorkspace => "google-workspace",
         Provider::GoogleCloud => "google-cloud",

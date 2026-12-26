@@ -223,7 +223,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::Linear => ScopeKind::Organization,
         Provider::Snyk => ScopeKind::Organization,
         Provider::SophosCentral => ScopeKind::Tenant,
-        Provider::PeopleJoins => ScopeKind::Workspace,
+        Provider::PeopleJoins | Provider::CustomLists => ScopeKind::Workspace,
         Provider::Snowflake => ScopeKind::Account,
         Provider::TenableVm => ScopeKind::Account,
         Provider::QualysVmdr => ScopeKind::Account,

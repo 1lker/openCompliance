@@ -30,6 +30,7 @@ use open_compliance_views::test_owners;
 
 const RULES: &str = "/api/custom-rules";
 const CUSTOM_TESTS: &str = "/api/custom-tests";
+const LISTS: &str = "/api/custom-lists";
 const TOKENS: &str = "/api/api-tokens";
 const CATALOG: &str = "/api/test-catalog";
 const CUSTOM_CATALOG: &str = "/api/test-catalog/custom-rules";
@@ -37,6 +38,10 @@ const STATUS: &str = "/api/v1/status";
 const ACTIVITY: &str = "/api/workspace/activity";
 const RULE_A: &str = "backups.restore-tested";
 const RULE_B: &str = "endpoints.disk-encrypted";
+
+fn records_path(list: &str) -> String {
+    format!("/api/v1/custom-lists/{list}/records")
+}
 
 fn results_path(rule: &str) -> String {
     format!("/api/v1/custom-rules/{rule}/results")
@@ -146,9 +151,13 @@ fn complete() -> Option<Value> {
 }
 
 async fn push(app: &Router, value: &str, rule: &str, key: Option<&str>, body: &str) -> Answer {
+    push_to(app, value, &results_path(rule), key, body).await
+}
+
+async fn push_to(app: &Router, value: &str, path: &str, key: Option<&str>, body: &str) -> Answer {
     let mut request = Request::builder()
         .method(Method::POST)
-        .uri(results_path(rule))
+        .uri(path)
         .header(header::AUTHORIZATION, format!("Bearer {value}"))
         .header(header::CONTENT_TYPE, "application/json");
     if let Some(key) = key {
@@ -1008,6 +1017,258 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         "{}",
         across_record.text
     );
+
+    // A list the workspace sends itself: only a token that names it sends it, and only a whole,
+    // current one that still holds every record decides.
+    let mut lists = Vec::new();
+    for name in ["Badge holders", "Payroll"] {
+        let body = json!({ "requestId": name.to_lowercase().replace(' ', "-"), "name": name });
+        let list = post(&app, &cookie, LISTS, body).await;
+        assert_eq!(list.status, StatusCode::OK, "{}", list.text);
+        lists.push(list.body["list"]["id"].as_str().unwrap().to_owned());
+    }
+    let expires_on = get(&app, &cookie, TOKENS).await.body["expiry"]["defaultExpiresOn"].clone();
+    let sender = async |cookie: &str, name: &str, list: &str| {
+        let body = json!({
+            "requestId": name, "name": name, "scopes": ["push_records"], "customLists": [list],
+            "expiresOn": expires_on,
+        });
+        post(&app, cookie, TOKENS, body).await
+    };
+    let badges = sender(&cookie, "badges", &lists[0]).await;
+    let badges = badges.body["value"].as_str().unwrap();
+    let payroll = sender(&cookie, "payroll", &lists[1]).await;
+    let payroll = payroll.body["value"].as_str().unwrap();
+    let elsewhere = operator(&pool, &app, &other_workspace).await;
+    let foreign = sender(&elsewhere, "foreign", &lists[0]).await;
+    let unknown = sender(&elsewhere, "foreign", "999999999").await;
+    assert_ne!(foreign.status, StatusCode::OK);
+    assert_eq!(
+        (foreign.status, &foreign.text),
+        (unknown.status, &unknown.text)
+    );
+
+    let send_list = async |token: &str, list: &str, key: &str, body: &Value| {
+        push_to(
+            &app,
+            token,
+            &records_path(list),
+            Some(key),
+            &body.to_string(),
+        )
+        .await
+    };
+    let people = |hours_ago: i64, complete: bool, emails: &[&str]| {
+        let records: Vec<Value> = emails
+            .iter()
+            .enumerate()
+            .map(|(at, email)| json!({ "id": at.to_string(), "email": email, "fields": { "active": true } }))
+            .collect();
+        json!({
+            "readAt": timestamp(Utc::now() - Duration::hours(hours_ago)), "complete": complete,
+            "expectedCount": records.len(), "records": records,
+        })
+    };
+    let emails = ["ada@example.com", "sam@example.com"];
+    let whole = people(9, true, &emails);
+    for list in [lists[1].as_str(), "999999999", "none"] {
+        let refused = send_list(badges, list, "first", &whole).await;
+        assert_eq!(refused.status, StatusCode::FORBIDDEN, "{}", refused.text);
+        assert_eq!(refused.error(), "scope_not_granted");
+    }
+    for (token, list) in [(badges, &lists[0]), (payroll, &lists[1])] {
+        let sent = send_list(token, list, "first", &whole).await;
+        assert_eq!(sent.status, StatusCode::CREATED, "{}", sent.text);
+    }
+    let created = post(
+        &app,
+        &cookie,
+        CUSTOM_TESTS,
+        json!({
+            "requestId": "own-lists", "title": "Badge holders are paid",
+            "conditions": {
+                "source": "custom_list", "sourceList": { "id": lists[0], "name": "" },
+                "appliesTo": [], "match": "all",
+                "passesWhen": [
+                    { "field": "column", "key": "active", "columnType": "yes_no", "operator": "is", "value": "true" },
+                ],
+                "comparedWith": {
+                    "source": "custom_list", "sourceList": { "id": lists[1], "name": "" },
+                    "matchBy": "email", "expected": "present", "having": [],
+                },
+            },
+            "controlIds": [],
+        }),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    let latest = async || {
+        evaluate::run_due(&pool).await.unwrap();
+        let record = get(
+            &app,
+            &cookie,
+            &format!("{RULES}/custom.badge-holders-are-paid"),
+        )
+        .await;
+        record.body["results"][0]["result"].clone()
+    };
+    assert_eq!(latest().await, "passed");
+
+    // What is refused leaves the list as it was.
+    let mut short = people(1, true, &emails);
+    short["expectedCount"] = json!(3);
+    for (key, body, status, error) in [
+        (
+            "first",
+            &people(1, true, &emails),
+            StatusCode::CONFLICT,
+            "idempotency_key_reused",
+        ),
+        (
+            "second",
+            &short,
+            StatusCode::BAD_REQUEST,
+            "record_count_mismatch",
+        ),
+        (
+            "second",
+            &people(10, true, &[]),
+            StatusCode::CONFLICT,
+            "records_older_than_stored",
+        ),
+        (
+            "second",
+            &people(1, true, &emails),
+            StatusCode::TOO_MANY_REQUESTS,
+            "records_sent_too_soon",
+        ),
+    ] {
+        let refused = send_list(payroll, &lists[1], key, body).await;
+        assert_eq!(
+            (refused.status, refused.error()),
+            (status, error),
+            "{}",
+            refused.text
+        );
+    }
+    let again = send_list(payroll, &lists[1], "first", &whole).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.text);
+    assert_eq!(latest().await, "passed");
+
+    for (key, hours_ago, complete, emails, result) in [
+        ("missing", 8, true, &emails[..1], "failed"),
+        ("in-part", 7, false, &emails[..], "insufficient_evidence"),
+        ("empty", 6, true, &[], "insufficient_evidence"),
+        ("whole", 5, true, &emails[..], "passed"),
+    ] {
+        sqlx::query(
+            "UPDATE custom_lists SET received_at = received_at - interval '1 hour'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let sent = send_list(
+            payroll,
+            &lists[1],
+            key,
+            &people(hours_ago, complete, emails),
+        )
+        .await;
+        assert_eq!(sent.status, StatusCode::CREATED, "{key}: {}", sent.text);
+        assert_eq!(latest().await, result, "{key}");
+    }
+    // A column that changed its type decides nothing, neither in a filter nor for a pass.
+    let mixed = json!({
+        "readAt": timestamp(Utc::now() - Duration::hours(4)), "complete": true, "expectedCount": 2,
+        "records": [
+            { "id": "0", "email": emails[0], "fields": { "active": true, "level": 3 } },
+            { "id": "1", "email": emails[1], "fields": { "active": "yes", "level": 1 } },
+        ],
+    });
+    let mixed_sent = send_list(badges, &lists[0], "mixed", &mixed).await;
+    assert_eq!(
+        mixed_sent.status,
+        StatusCode::CREATED,
+        "{}",
+        mixed_sent.text
+    );
+    assert_eq!(latest().await, "insufficient_evidence");
+    let active = |kind: &str, operator: &str, value: &str| {
+        json!({
+            "field": "column", "key": "active", "columnType": kind, "operator": operator, "value": value,
+        })
+    };
+    let level = json!({
+        "field": "column", "key": "level", "columnType": "number", "operator": "at_least", "value": "3",
+    });
+    for (applies_to, passes_when) in [
+        (json!([active("yes_no", "is", "true")]), level),
+        (json!([]), active("text", "is_not", "no")),
+    ] {
+        let judged = post(
+            &app,
+            &cookie,
+            &format!("{CUSTOM_TESTS}/preview"),
+            json!({ "conditions": {
+                "source": "custom_list", "sourceList": { "id": lists[0], "name": "" },
+                "appliesTo": applies_to, "match": "all", "passesWhen": [passes_when],
+            } }),
+        )
+        .await;
+        let evaluation = &judged.body["evaluation"];
+        assert_eq!(
+            (&evaluation["passed"], &evaluation["undecided"]),
+            (&json!(1), &json!(1)),
+            "{}",
+            judged.text
+        );
+    }
+    let twice = mixed
+        .to_string()
+        .replace(r#""active":true"#, r#""active":false,"active":true"#);
+    let huge = " ".repeat(2 * 1024 * 1024 + 1);
+    for (body, status, error) in [
+        (&twice, StatusCode::BAD_REQUEST, "invalid_records"),
+        (&huge, StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large"),
+    ] {
+        let path = records_path(&lists[0]);
+        let refused = push_to(&app, badges, &path, Some("refused"), body).await;
+        assert_eq!((refused.status, refused.error()), (status, error));
+    }
+
+    // An erased record leaves a list that is no longer whole.
+    sqlx::query(
+        "DELETE FROM custom_list_records WHERE workspace_id = $1 AND list_id = $2 AND email = $3",
+    )
+    .bind(&workspace)
+    .bind(lists[1].parse::<i64>().unwrap())
+    .bind(emails[0])
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(latest().await, "insufficient_evidence");
+    let remove = async |cookie: &str, list: &str| {
+        let path = format!("{LISTS}/{list}");
+        send(
+            &app,
+            Method::DELETE,
+            &path,
+            Credentials::Session(cookie),
+            None,
+        )
+        .await
+    };
+    let used = remove(&cookie, &lists[0]).await;
+    assert_eq!(
+        (used.status, used.error()),
+        (StatusCode::CONFLICT, "custom_list_in_use")
+    );
+    let foreign = remove(&elsewhere, &lists[0]).await;
+    let missing = remove(&elsewhere, "999999999").await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign.text, missing.text);
 
     // A pass stops counting for a control, pinned or as its own test, once the source is
     // disconnected.

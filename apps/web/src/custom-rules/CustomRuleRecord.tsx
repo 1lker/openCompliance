@@ -316,10 +316,10 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
                 <MetadataListItem label={t("customTests.collected")}><DateText value={latest.collectedAt} withTime /></MetadataListItem>
               )}
               {!rule.retirement && <MetadataListItem label={t("customTests.runs")}>{t("customTests.runsAfter")}</MetadataListItem>}
-              <MetadataListItem label={t("rules.source")}>{sourceLabel(test.conditions.source)}</MetadataListItem>
+              <MetadataListItem label={t("rules.source")}>{sourceLabel(test.conditions)}</MetadataListItem>
               {test.conditions.comparedWith && (
                 <MetadataListItem label={t("customTests.compare.with")}>
-                  {sourceLabel(test.conditions.comparedWith.source)}
+                  {sourceLabel(test.conditions.comparedWith)}
                   {latest && <UnmatchedFacts evaluation={latest} conditions={test.conditions} readAt />}
                 </MetadataListItem>
               )}

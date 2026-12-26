@@ -2879,7 +2879,7 @@
       "cookie_consents": "Die Auswahl, die Besucher im Cookie-Banner Ihrer Website getroffen haben.",
       "connector_receipts": "Automatisierte Prüfergebnisse, Konnektordatensätze und Überprüfungsbelege.",
       "uploaded_documents": "Hochgeladene Nachweisdokumente und Dateiversionen.",
-      "people_records": "Deaktivierte Mitgliedsprofile, Verzeichniskonten, Personallisten, Identitäten bei Code-Hosting-Diensten und Anbieterkontakte nach Entfernung oder Offboarding.",
+      "people_records": "Deaktivierte Mitgliedsprofile, Verzeichniskonten, Personallisten, eigene Listen, Identitäten bei Code-Hosting-Diensten und Anbieterkontakte nach Entfernung oder Offboarding.",
       "activity_log": "Aktivitätsereignisse des Arbeitsbereichs."
     },
     "blockerKind": {
@@ -3157,7 +3157,15 @@
       "requestExample": "18",
       "gitlabApproval": "Nachträgliche Genehmigung in GitLab",
       "memberId": "Mitglieds-ID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Datensatz Ihrer eigenen Liste",
+      "listRecordId": "Datensatz-ID",
+      "listRecordNoValue": "Leer",
+      "listRecordSearch": "Datensätze durchsuchen",
+      "listRecordEmpty": "Ihre Listen enthalten keine Datensätze.",
+      "listRecordNone": "Keine passenden Datensätze",
+      "listRecordMore": "Geben Sie mehr ein, um weitere Datensätze zu sehen.",
+      "listRecordFailed": "Die Datensätze konnten nicht geladen werden."
     },
     "blockerReasons": {
       "pinned": "An aktuelle Nachweise einer Maßnahme angeheftet",
