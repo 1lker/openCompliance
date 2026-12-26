@@ -184,7 +184,8 @@ controls.csv   {} controls{}
                A stored file's digest is the SHA-256 of its bytes; that of any other row is the one
                the workspace recorded.
                A check attached to a control reads as the latest run on the same target that
-               counts{by_then}: a passed one can read failed. A failed one reads passed only once
+               counts{by_then}: a passed one can read failed, and insufficient
+               evidence when the target of that failure is no longer read. A failed one reads passed only once
                it is proven fixed, and insufficient evidence when that proof no longer counts or a
                later run could not read enough. Either reads not_applicable once all that failed is
                left out of the tests, and insufficient evidence when that run no longer counts. The
@@ -360,6 +361,11 @@ fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String 
             Some("passed") => notes.push(
                 "The later run passed, but it no longer counts: it is too old, its source is \
                  disconnected, or its target or test does not count in the workspace any more"
+                    .to_owned(),
+            ),
+            Some("failed") => notes.push(
+                "The later run failed. Its target is no longer read, so nothing shows whether that was \
+                 fixed"
                     .to_owned(),
             ),
             Some(_) => notes.push(

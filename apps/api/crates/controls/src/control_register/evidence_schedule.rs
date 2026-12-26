@@ -21,7 +21,7 @@ use super::{
 };
 use crate::{
     AppError, ErrorCode, access,
-    checks::standing_failure,
+    checks::failed_since,
     errors::invalid_code,
     route_guard::{ASSIGNED_WORK, Admits},
     test_catalog, valid_id,
@@ -400,8 +400,8 @@ impl CheckResults {
                 (before, _) => link_is_evidence("link", before),
             },
             Self::Passed => format!(
-                "link.result='passed' AND NOT EXISTS ({})",
-                standing_failure(
+                "link.result='passed' AND NOT {}",
+                failed_since(
                     "link.workspace_id",
                     "link.check_id",
                     "link.checked_at",

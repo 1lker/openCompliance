@@ -1194,6 +1194,66 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     // A failure ends without a pass once all that failed is left out of the tests, and the link
     // then counts neither as failed nor as passed.
     f.next_run_on("pinned", "failed-again", "failed", 0).await;
+    // The ways a target is no longer read, each with its way back.
+    const TARGET_GONE: [(&str, &str, &str); 2] = [
+        (
+            "account removed",
+            "WITH records AS (UPDATE connector_check_records SET target_id='123456789012'
+                              WHERE workspace_id=$1 AND target_id='pinned'),
+                  heads AS (DELETE FROM live_connector_heads
+                            WHERE workspace_id=$1 AND target_id='pinned')
+             INSERT INTO aws_accounts (workspace_id,account_id,name,role_arn,added_by_member_id,added_at,
+                                       removed_by_member_id,removed_at)
+             VALUES ($1,'123456789012','Trial','arn:aws:iam::123456789012:role/trial','operator',
+                     now()-interval '90 days','operator',now())",
+            "WITH records AS (UPDATE connector_check_records SET target_id='pinned'
+                              WHERE workspace_id=$1 AND target_id='123456789012'),
+                  heads AS (INSERT INTO live_connector_heads
+                                (workspace_id,provider,rule_id,target_id,scope,check_id,checked_at)
+                            SELECT $1,provider,rule_id,'pinned','',id,checked_at
+                            FROM connector_check_records JOIN checks USING (workspace_id)
+                            WHERE workspace_id=$1 AND check_id=id AND target_id='123456789012'
+                            ORDER BY checked_at DESC,id DESC LIMIT 1)
+             DELETE FROM aws_accounts WHERE workspace_id=$1",
+        ),
+        (
+            "out of scope",
+            "INSERT INTO connector_repositories_left (workspace_id,provider,repository_id,left_at)
+             VALUES ($1,'aws','pinned',now())",
+            "DELETE FROM connector_repositories_left WHERE workspace_id=$1",
+        ),
+    ];
+    // Out of scope, the failure counts no longer, but nothing shows it fixed: the pass before it does
+    // not speak again.
+    for (step, gone, back) in TARGET_GONE {
+        let execute = async |sql: &'static str| {
+            sqlx::query(sql)
+                .bind(&f.workspace)
+                .execute(&f.pool)
+                .await
+                .unwrap();
+        };
+        execute(gone).await;
+        let (_, read) = call(
+            &f.app,
+            &format!("/api/controls/{control}/tests"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        assert_eq!(
+            ["failedChecks", "insufficientChecks", "passedChecks"]
+                .map(|count| &read["health"][count]),
+            [&json!(0), &json!(1), &json!(0)],
+            "{step}: {read}"
+        );
+        let framework = f.read(&f.app).await;
+        assert_eq!(framework["readiness"]["checks"]["met"], 0, "{step}");
+        assert_eq!(f.met_by_day().await[3], Some(0), "{step}");
+        let zip = f.exported(control, None).await;
+        assert!(zip.contains("Its target is no longer read"), "{step}");
+        execute(back).await;
+    }
     f.next_run_on("pinned", "emptied", "not_applicable", 0)
         .await;
     for (step, failed, result) in [
@@ -1353,35 +1413,12 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     assert_eq!(read["health"]["passedChecks"], 0, "{read}");
     // Nobody reads a disconnected source any more, so it no longer says that all is left out.
     // Nor do an account that was removed and a target that is out of scope.
-    for (step, gone, back) in [
-        (
-            "disconnected after the end",
-            DISCONNECT,
-            "DELETE FROM connector_inventory WHERE workspace_id=$1",
-        ),
-        (
-            "account removed after the end",
-            "WITH records AS (UPDATE connector_check_records SET target_id='123456789012'
-                              WHERE workspace_id=$1 AND target_id='pinned'),
-                  heads AS (UPDATE live_connector_heads SET target_id='123456789012'
-                            WHERE workspace_id=$1 AND target_id='pinned')
-             INSERT INTO aws_accounts (workspace_id,account_id,name,role_arn,added_by_member_id,added_at,
-                                       removed_by_member_id,removed_at)
-             VALUES ($1,'123456789012','Trial','arn:aws:iam::123456789012:role/trial','operator',
-                     now()-interval '90 days','operator',now())",
-            "WITH records AS (UPDATE connector_check_records SET target_id='pinned'
-                              WHERE workspace_id=$1 AND target_id='123456789012'),
-                  heads AS (UPDATE live_connector_heads SET target_id='pinned'
-                            WHERE workspace_id=$1 AND target_id='123456789012')
-             DELETE FROM aws_accounts WHERE workspace_id=$1",
-        ),
-        (
-            "out of scope after the end",
-            "INSERT INTO connector_repositories_left (workspace_id,provider,repository_id,left_at)
-             VALUES ($1,'aws','pinned',now())",
-            "DELETE FROM connector_repositories_left WHERE workspace_id=$1",
-        ),
-    ] {
+    let disconnect = (
+        "disconnected",
+        DISCONNECT,
+        "DELETE FROM connector_inventory WHERE workspace_id=$1",
+    );
+    for (step, gone, back) in [&[disconnect][..], &TARGET_GONE].concat() {
         execute(gone).await;
         counted(step, [0, 1, 0]).await;
         let zip = f.exported(control, None).await;
