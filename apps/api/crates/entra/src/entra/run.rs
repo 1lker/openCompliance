@@ -17,6 +17,7 @@ use super::{
     rules::{self, EssentialEightSettings, Evidence, IdentityProtectionSettings, M365Settings},
     schedule::{self, Claim, Renewal},
     source::{Fetch, Graph, Listing, SourceError},
+    users_mfa,
 };
 use crate::{
     connector_contract::{
@@ -530,10 +531,21 @@ fn failed_read<T>(error: SourceError, at: chrono::DateTime<Utc>) -> Read<T> {
     }
 }
 
-fn unread_users(error: SourceError) -> Listing {
+fn unread_listing(error: SourceError) -> Listing {
     Listing {
         items: Vec::new(),
         gap: Some(error),
+    }
+}
+
+/// A listing read beside the snapshot, or why the run stops.
+fn read_or_stop(read: Result<Listing, PopulateStop>) -> Result<Listing, RunError> {
+    match read {
+        Ok(listing) => Ok(listing),
+        // Nothing of a disconnected run is stored.
+        Err(PopulateStop::Disconnected) => Ok(unread_listing(SourceError::Unavailable)),
+        Err(PopulateStop::Closed) => Err(RunError::Closed),
+        Err(PopulateStop::Database(error)) => Err(RunError::Database(error)),
     }
 }
 
@@ -557,13 +569,19 @@ pub async fn execute(
         &leavers::LEAVERS_PARAMETERS,
     )
     .await?;
+    let users_mfa_settings = test_settings::resolve(
+        &mut connection,
+        &config.workspace,
+        &users_mfa::USERS_MFA_PARAMETERS,
+    )
+    .await?;
     let people =
         hr_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now()).await?;
     drop(connection);
     let lease = Lease { pool, claim };
     let mut read_apps = AppsRead::Failed;
     let started_at = Utc::now();
-    let (mut results, users, sign_in) =
+    let (mut results, users, registrations, sign_in) =
         match auth::token_raw(client, &config.tenant_id, &config.credentials).await {
             Ok(token) => {
                 let graph = Graph::new(client.clone(), token);
@@ -579,13 +597,15 @@ pub async fn execute(
                 .await?;
                 // The lease was just renewed.
                 graph.renew_deadline();
-                let users = match leavers::read(&graph, Some((&config.workspace, lease))).await {
-                    Ok(users) => users,
-                    // Nothing of a disconnected run is stored.
-                    Err(PopulateStop::Disconnected) => unread_users(SourceError::Unavailable),
-                    Err(PopulateStop::Closed) => return Err(RunError::Closed),
-                    Err(PopulateStop::Database(error)) => return Err(RunError::Database(error)),
-                };
+                let users =
+                    read_or_stop(leavers::read(&graph, Some((&config.workspace, lease))).await)?;
+                match schedule::renew_lease(pool, &config.workspace, claim).await? {
+                    Renewal::Renewed | Renewal::Disconnected => {}
+                    Renewal::Closed => return Err(RunError::Closed),
+                }
+                graph.renew_deadline();
+                let registrations =
+                    read_or_stop(users_mfa::read(&graph, Some((&config.workspace, lease))).await)?;
                 match schedule::renew_lease(pool, &config.workspace, claim).await? {
                     Renewal::Renewed | Renewal::Disconnected => {}
                     Renewal::Closed => return Err(RunError::Closed),
@@ -593,7 +613,7 @@ pub async fn execute(
                 // No check reads the apps: the vendor register does.
                 graph.renew_deadline();
                 read_apps = apps::read(&graph, &config.tenant_id).await;
-                (results, users, None)
+                (results, users, registrations, None)
             }
             Err(error) => {
                 use open_compliance_connectors::microsoft_graph::auth::AuthError as GraphAuthError;
@@ -613,7 +633,8 @@ pub async fn execute(
                         &identity_protection_settings,
                         source_error,
                     ),
-                    unread_users(source_error),
+                    unread_listing(source_error),
+                    unread_listing(source_error),
                     Some(AuthError::from(error)),
                 )
             }
@@ -623,6 +644,14 @@ pub async fn execute(
         &users,
         &people,
         &leaver_settings,
+        started_at,
+        Utc::now(),
+    ));
+    results.additional.push(users_mfa::result(
+        config,
+        &users,
+        &registrations,
+        &users_mfa_settings,
         started_at,
         Utc::now(),
     ));

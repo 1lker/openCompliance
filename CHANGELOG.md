@@ -296,6 +296,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The evidence ZIP of a framework or a control names the approved exceptions to each policy it holds: who or what is
   exempt, why, until when and who approved it. `evidence.csv` says how many there are
   ([Export the evidence](docs/framework-packs.md#export-the-evidence)).
+- **A test for MFA on every Microsoft Entra ID account.** **Every Entra ID user has MFA set up** names each enabled member
+  account that is not MFA capable. Guests and disabled accounts are left out and counted; emergency and service accounts
+  can be excluded in the test's settings. What Microsoft does not state never passes. It uses two permissions the
+  administrator MFA test already needs, and the tenant needs Microsoft Entra ID P1 or P2. The test counts for the starter
+  control **Authentication standard**, so a control that passes today can change after the update: to insufficient evidence
+  in a tenant without P1 or P2, where the test can be marked as not applicable, and to failed where people use MFA at
+  another identity provider, such as Okta ([guide](docs/connectors/microsoft-entra-id-setup.md#mfa-for-every-user)).
 
 ## 0.4.0 (2026-12-25)
 
