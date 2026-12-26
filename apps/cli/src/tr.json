@@ -19,6 +19,7 @@
   "value": "Değer",
   "empty": "Kayıt bulunamadı.",
   "tokenArgument": "Erişim anahtarını komut satırında belirtmeyin. Anahtar komut geçmişine kaydedilebilir.",
+  "checkNoPlan": "Hiçbir şey denetlenmedi. Plan dosyası açılamıyor. Şöyle oluşturun: terraform show -json PLAN_DOSYASI > plan.json",
   "checkNotPlan": "Hiçbir şey denetlenmedi. Dosya bir planın JSON çıktısı değil. Şöyle oluşturun: terraform show -json PLAN_DOSYASI > plan.json",
   "checkPartial": "Hiçbir şey denetlenmedi. Plan hata vermiş ya da yalnızca bazı kaynakları kapsıyor, geri kalanı hakkında bir şey söylemiyor. -target olmadan yeniden plan alın.",
   "checkFramework": "Hiçbir şey denetlenmedi. Bilinmeyen çerçeve. aicpa-soc2-security, iso-iec-27001, eu-gdpr, tr-kvkk veya pci-dss gibi bir anahtar kullanın.",

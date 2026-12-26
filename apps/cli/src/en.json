@@ -19,6 +19,7 @@
   "value": "Value",
   "empty": "No records found.",
   "tokenArgument": "Never pass the token as an argument. It may be saved in shell history.",
+  "checkNoPlan": "Nothing was checked. The plan file cannot be opened. Write it with: terraform show -json PLAN_FILE > plan.json",
   "checkNotPlan": "Nothing was checked. The file is not the JSON of a plan. Write it with: terraform show -json PLAN_FILE > plan.json",
   "checkPartial": "Nothing was checked. The plan failed or covers only some resources, so it says nothing about the rest. Plan again without -target.",
   "checkFramework": "Nothing was checked. Unknown framework. Use a key such as aicpa-soc2-security, iso-iec-27001, eu-gdpr, tr-kvkk or pci-dss.",
