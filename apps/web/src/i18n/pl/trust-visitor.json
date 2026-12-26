@@ -120,7 +120,7 @@
     "other": "Pozostałe"
   },
   "download": {
-    "wait": "W tej chwili pobieranych jest zbyt wiele polityk. Spróbuj później.",
+    "wait": "W tej chwili pobieranych jest zbyt wiele plików. Spróbuj później.",
     "failure": "Nie udało się pobrać: {{title}}. Spróbuj ponownie."
   }
 }

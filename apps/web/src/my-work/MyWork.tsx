@@ -8,7 +8,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { useTableSelectionState } from "@astryxdesign/core/Table";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import type { Assignment } from "../policy-acknowledgements/transport";
@@ -39,6 +39,8 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
+import { OwnComputerCard } from "../people-register/OwnComputerCard";
+import { myDevicesQuery } from "../people-register/queries";
 import { workspaceHref } from "../routes/paths";
 import { views } from "../workspace-nav";
 import { meets, TEAM_QUEUE_REQUIRES } from "../workspace-session/capabilities";
@@ -454,6 +456,7 @@ function WorkGroupSection({
           showOwner={showOwner}
           selection={selection}
           isBusy={isBusy || view.status === "loading"}
+          scope={scope}
         />
       )}
       {pagination}
@@ -527,6 +530,14 @@ export default function MyWork({
   const showsProgress = access.role === "participant" && activeScope === "mine";
   const progress = useParticipantProgress(access, showsProgress);
   const hasProgress = progress.policy !== null || progress.training !== null || progress.devices.length > 0;
+  const ownComputer = useQuery({
+    ...myDevicesQuery(access),
+    // Outside reviewers and testers are never asked about a computer.
+    enabled: activeScope === "mine" && (access.role === "participant" || access.role === "operator"),
+    refetchOnWindowFocus: false,
+    meta: { shellBackground: true },
+    select: (mine) => mine.ownComputer,
+  }).data;
   const peekKey = new URLSearchParams(activeSearch).get("peek") || null;
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
@@ -1168,6 +1179,15 @@ export default function MyWork({
     );
   };
 
+  const ownComputerCard = activeScope === "mine" && !hasFilters && ownComputer?.statement ? (
+    <OwnComputerCard
+      access={access}
+      own={ownComputer}
+      isRequested={allVisibleRows.some((row) => row.kind === "device_statement")}
+      onSaved={(message) => toast.done(message)}
+      onAccessError={onAccessError}
+    />
+  ) : null;
   const signatures = activeScope === "mine" && !hasFilters && <SignatureRequests access={access} personal />;
   if (showsProgress && data && progress.isSettled) {
     const work = (
@@ -1179,8 +1199,8 @@ export default function MyWork({
     return (
       <Page type="overview" headingRef={headingRef} toolbar={filterBarNode} notice={notice} overlays={overlays} isBusy={isFetching}>
         {signatures}
-        {hasProgress ? (
-          <HomeFocus main={work} coverageLabel={t("myWork.progress.title")} coverage={<ParticipantProgress progress={progress} />} />
+        {hasProgress || ownComputerCard ? (
+          <HomeFocus main={work} coverageLabel={t("myWork.progress.title")} coverage={<><ParticipantProgress progress={progress} />{ownComputerCard}</>} />
         ) : work}
       </Page>
     );
@@ -1219,6 +1239,7 @@ export default function MyWork({
       ) : (
         <WorkGroups>{visibleViews.map((entry) => renderSection(entry, data))}</WorkGroups>
       )}
+      {data && ownComputerCard}
     </Page>
   );
 }

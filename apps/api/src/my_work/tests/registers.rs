@@ -1656,4 +1656,80 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
         .iter()
         .filter(|item| item.title == "Requester-only emergency change");
     assert_eq!(asked.count(), 1);
+
+    // An approved change waits for its requester to record that it was carried out, and for every
+    // program manager once the requester may not record it.
+    for (requester, title) in [
+        ("req-operator", "Approved and not carried out"),
+        ("gone-member", "Approved for somebody who left"),
+    ] {
+        seed_emergency_change(
+            &pool,
+            &ws,
+            requester,
+            title,
+            "approved",
+            None,
+            None,
+            Some("peer-operator"),
+            None,
+        )
+        .await;
+    }
+    let left = (
+        "waiting".to_owned(),
+        "Approved for somebody who left".to_owned(),
+    );
+    let (_, peer_body) = call(&app, MY_WORK, Some(&peer_cookie), None).await;
+    assert_eq!(all_of_kind(&peer_body, "change_record"), [left]);
+    // Several are one row and one line of the digest, apart from the emergency change of the same kind.
+    sqlx::query(
+        "UPDATE change_records SET planned_at = statement_timestamp() - interval '40 days'
+         WHERE workspace_id = $1 AND state = 'approved'",
+    )
+    .bind(&ws)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, req_body) = call(&app, MY_WORK, Some(&requester_cookie), None).await;
+    let counts: Vec<_> = items_of_kind(&req_body, "overdue", "change_record")
+        .iter()
+        .map(|item| (item["primaryAction"].clone(), item["count"].clone()))
+        .collect();
+    assert_eq!(
+        counts,
+        [
+            (json!("implement_change"), json!(2)),
+            (json!("open_change_record"), json!(1))
+        ]
+    );
+    // The register lists the ones each member's row counts.
+    for (cookie, filter, total) in [
+        (&requester_cookie, "work=mine&workState=overdue", 2),
+        (&peer_cookie, "work=mine&workState=overdue", 1),
+        (&peer_cookie, "work=no_owner", 1),
+        (&peer_cookie, "work=everyone&workState=overdue", 2),
+        (&peer_cookie, "work=everyone&workState=waiting", 0),
+    ] {
+        let (_, page) = call(&app, &format!("/api/changes?{filter}"), Some(cookie), None).await;
+        assert_eq!(page["total"], total, "{filter}: {page}");
+    }
+    let requester = Member::new(
+        &ws,
+        "req-operator",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    );
+    let work = due_work(&mut conn, &requester, Some(7), None)
+        .await
+        .unwrap();
+    let (_, digest) = Message::digest(work, Vec::new(), 0)
+        .unwrap()
+        .email(ORIGIN, "en");
+    assert_eq!(
+        digest.matches("2 approved changes to record").count(),
+        1,
+        "{digest}"
+    );
+    assert!(!digest.contains("Approved and not carried out"), "{digest}");
 }

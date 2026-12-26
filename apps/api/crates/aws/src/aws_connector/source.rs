@@ -6,7 +6,10 @@ use std::{collections::BTreeMap, future::Future, time::Duration};
 use chrono::{DateTime, Utc};
 use tokio::time::Instant;
 
-use super::left_out::{self, LeftOut};
+use super::{
+    inspector_feed::{self, InspectorFeed},
+    left_out::{self, LeftOut},
+};
 use crate::connector_contract::CoverageReason;
 
 /// Why one provider call returned no usable answer.
@@ -693,11 +696,38 @@ pub(crate) struct InspectorFinding {
     /// Resource type (`AWS_EC2_INSTANCE`, `AWS_ECR_CONTAINER_IMAGE`, `AWS_LAMBDA_FUNCTION`, ...).
     pub(crate) resource_type: Option<String>,
     pub(crate) resource_id: Option<String>,
+    pub(crate) report: InspectorReport,
+}
+
+/// What an Inspector finding says that only the vulnerability register needs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct InspectorReport {
+    /// The account the finding is about, which an organization's administrator may not be.
+    pub(crate) account: Option<String>,
+    pub(crate) title: Option<String>,
+    pub(crate) description: Option<String>,
+    pub(crate) last_observed_at: Option<DateTime<Utc>>,
+    pub(crate) cvss: Option<InspectorCvss>,
+    pub(crate) references: Vec<String>,
+    /// IDs of related vulnerabilities, such as the CVEs of an advisory.
+    pub(crate) related: Vec<String>,
+    /// The packages with their versions and the version that fixes each.
+    pub(crate) packages: Vec<String>,
+}
+
+/// A CVSS 3 or 4 base score with the vector it was computed from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InspectorCvss {
+    pub(crate) version: String,
+    pub(crate) score_tenths: i16,
+    pub(crate) vector: String,
 }
 
 /// One resource coverage row from Amazon Inspector v2 (`inspector2:ListCoverage`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct InspectorCoveredResource {
+    /// The account that holds it, which an organization's administrator may not be.
+    pub(crate) account: Option<String>,
     pub(crate) resource_id: String,
     pub(crate) resource_type: Option<String>,
     pub(crate) scan_type: Option<String>,
@@ -1455,6 +1485,10 @@ pub(crate) trait Source: Sync {
     /// The resources of the account that members left out of the tests.
     fn left_out(&self) -> &LeftOut {
         &left_out::NOTHING
+    }
+    /// Where the run keeps Inspector's findings for the vulnerability register.
+    fn inspector_feed(&self) -> &InspectorFeed {
+        &inspector_feed::OFF
     }
     fn public_access_block(
         &self,

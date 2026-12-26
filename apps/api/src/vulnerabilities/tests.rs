@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::{io::Write, path::Path};
 
 use axum::{
     Extension, Router,
@@ -10,7 +10,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use super::exploited::{self, Origin};
+use super::{
+    exploited::{self, Origin},
+    likelihood::{self, Scores},
+};
 use crate::{
     AppState,
     access::{self, AccessPolicy, Role},
@@ -430,6 +433,46 @@ async fn known_exploitation_is_shown_and_moves_nothing(
     // The newer record comes first in the default order.
     let sorted = list("sort=exploited_first").await;
     assert_eq!(sorted["vulnerabilities"][0]["id"], before["id"]);
+
+    // EPSS scores follow the same rules, and a CVE without one never reads as a score of zero.
+    let scores = |scored: chrono::DateTime<Utc>, rows: &str| {
+        let date = scored.to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let file = format!("#model_version:v1,score_date:{date}\ncve,epss,percentile\n{rows}");
+        let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        packed.write_all(file.as_bytes()).unwrap();
+        packed.finish().unwrap()
+    };
+    let one = "CVE-2026-1001,0.25,0.9\n";
+    let whole = scores(now, one);
+    assert!(Scores::parse(&whole[..whole.len() - 9]).is_none(), "cut");
+    assert!(Scores::parse(&scores(now, &one.repeat(2))).is_none());
+    assert!(Scores::parse(&scores(now, "CVE-2026-1001,1.2,1\n")).is_none());
+    assert!(likelihood::shipped().is_some());
+    let other_two = "CVE-2026-1002,0,0\nCVE-2026-1003,0.5,1\n";
+    for (scored, rows, origin, is_taken, expected) in [
+        (now, other_two, Origin::Release, true, None),
+        (newer, one, Origin::Online, false, None),
+        (newer, one, Origin::Release, true, Some(0.25)),
+        (now, other_two, Origin::Release, true, Some(0.25)),
+    ] {
+        let offered = Scores::parse(&scores(scored, rows)).unwrap();
+        let stored = likelihood::store(&mut connection, &offered, origin)
+            .await
+            .unwrap();
+        assert_eq!(stored, is_taken);
+        let page = list("sort=likelihood_first").await;
+        assert_eq!(page["likelihoodList"]["isOld"], false);
+        let found = page["vulnerabilities"].as_array().unwrap();
+        let named = found
+            .iter()
+            .find(|item| item["id"] == before["id"])
+            .unwrap();
+        assert_eq!(named["exploitLikelihood"]["probability"].as_f64(), expected);
+        assert_eq!(named["dueDate"], before["dueDate"]);
+        if expected.is_some() {
+            assert_eq!(found[0]["id"], before["id"]);
+        }
+    }
 }
 
 #[tokio::test]

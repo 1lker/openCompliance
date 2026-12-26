@@ -1,15 +1,16 @@
 //! The key rotation, flow log, certificate and CloudFront tests on provider responses.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{
-    ACCOUNT, Answer, CallError, Certificate, CertificateRoots, Distribution, EU, Fake, FlowLog,
-    KmsKey, LeftOut, MetadataService, Outcome, Page, PolicyResource, RedshiftCluster,
-    RegionalService, RuleIdentity, S3Bucket, S3BucketPolicyRead, SecurityGroupRule, US, Vpc,
-    WEB_GROUP, evaluated, evaluated_in, healthy, ingress, left_out, page, region_fact, regions,
-    replay_eval, rules, settled,
+    ACCOUNT, Answer, Authorization, CallError, Certificate, CertificateRoots, Distribution, EU,
+    Fake, FlowLog, KmsKey, LeftOut, MetadataService, Outcome, Page, PolicyResource,
+    RedshiftCluster, RegionalService, RuleIdentity, S3Bucket, S3BucketPolicyRead,
+    SecurityGroupRule, US, Vpc, WEB_GROUP, evaluated, evaluated_in, healthy,
+    identity_center::{UNJUDGED_HOLDERS, hold_unjudged_permission_set},
+    ingress, inline, left_out, page, principal, region_fact, regions, replay_eval, rules, settled,
 };
 use crate::aws_connector::sdk::posture::{certificates_page, distributions_page};
 
@@ -41,7 +42,7 @@ fn flow_log(traffic: &str, delivery: Option<&str>) -> FlowLog {
 }
 
 /// An answer of ListCertificates with one certificate.
-fn certificate(expires: i64, change: serde_json::Value) -> Vec<Certificate> {
+fn certificate(expires: i64, change: Value) -> Vec<Certificate> {
     let mut entry = json!({
         "CertificateArn": CERTIFICATE,
         "DomainName": "www.example.com",
@@ -167,6 +168,134 @@ async fn assert_outcome(fake: &Fake, rule: RuleIdentity, expected: Outcome, labe
 /// What was not read, or not understood, never passes, and what fails is named.
 pub(super) async fn nothing_unread_passes() {
     use Outcome::{Failed, InsufficientEvidence, NotApplicable, Passed};
+
+    // Whoever may do all but a few things is an administrator as long as the policy leaves IAM
+    // open. What one statement leaves out another one can give back, and a `Deny` can close it.
+    let everywhere = |left_out| json!({ "NotAction": left_out, "Resource": "*" });
+    let everything = |left_out| json!({ "Action": "*", "NotResource": left_out });
+    let allow = |action, resource| json!({ "Action": action, "Resource": resource });
+    let deny =
+        |action, resource| json!({ "Effect": "Deny", "Action": action, "Resource": resource });
+    let with_mfa = |mut statement: Value| {
+        statement["Condition"] = json!({ "Bool": { "aws:MultiFactorAuthPresent": "true" } });
+        statement
+    };
+    let no_iam = || everywhere(json!(["IAM:*", "account:*"]));
+    let no_ec2 = || everywhere(json!("ec2:*"));
+    let granting = json!(["iam:Attach*", "iam:Put*", "iam:CreatePolicyVersion"]);
+    for (statements, expected) in [
+        (vec![no_ec2()], Failed),
+        (vec![everywhere(json!(["ec2:*", "iam:Attach*"]))], Failed),
+        (vec![everywhere(granting)], InsufficientEvidence),
+        (vec![with_mfa(no_ec2())], InsufficientEvidence),
+        (vec![no_iam()], Passed),
+        (
+            vec![no_iam(), allow("iam:CreateServiceLinkedRole", "*")],
+            Passed,
+        ),
+        (vec![no_iam(), allow("iam:PutUserPolicy", "*")], Failed),
+        (vec![no_iam(), allow("iam:*", "arn:aws:iam::*:*")], Failed),
+        (
+            vec![no_iam(), with_mfa(allow("iam:*", "*"))],
+            InsufficientEvidence,
+        ),
+        (vec![no_ec2(), deny("iam:*", "*")], Passed),
+        (vec![no_ec2(), deny("iam:*", "arn:aws:iam::*:*")], Passed),
+        (
+            vec![no_ec2(), deny("iam:*", "arn:aws:iam::111122223333:*")],
+            InsufficientEvidence,
+        ),
+        (
+            vec![
+                no_ec2(),
+                deny("iam:*", "arn:aws:iam::${aws:PrincipalAccount}:*"),
+            ],
+            Passed,
+        ),
+        (
+            vec![
+                no_ec2(),
+                deny("iam:*", "arn:aws:iam::${aws:ResourceAccount}:*"),
+            ],
+            InsufficientEvidence,
+        ),
+        (
+            vec![
+                no_iam(),
+                allow(
+                    "iam:UpdateAssumeRolePolicy",
+                    "arn:aws:iam::*:role/${aws:username}",
+                ),
+            ],
+            InsufficientEvidence,
+        ),
+        // No account, but any text can stand in its place.
+        (
+            vec![
+                no_iam(),
+                allow("iam:Attach*", "arn:aws:iam::\u{fffd}é:role/*"),
+            ],
+            Failed,
+        ),
+        (
+            vec![no_iam(), allow("iam:CreateAccessKey", "*")],
+            InsufficientEvidence,
+        ),
+        (
+            vec![
+                no_iam(),
+                allow("iam:CreateAccessKey", "arn:aws:iam::*:user/${aws:username}"),
+            ],
+            Passed,
+        ),
+        (
+            vec![no_ec2(), deny("iam:*", "arn:aws:iam::*:role/admin")],
+            Failed,
+        ),
+        (vec![no_ec2(), with_mfa(deny("iam:*", "*"))], Failed),
+        (vec![everything("arn:aws:s3:::payroll/*")], Failed),
+        (vec![everything("arn:aws:iam::*")], Passed),
+        (
+            vec![everything("arn:aws:iam::*:role/admin")],
+            InsufficientEvidence,
+        ),
+        (vec![allow("**", "arn:aws:*")], Failed),
+        (vec![allow("*", "arn:aws:s3:::*")], Passed),
+    ] {
+        let statements: Vec<Value> = statements
+            .into_iter()
+            .map(|mut statement| {
+                if statement["Effect"].is_null() {
+                    statement["Effect"] = json!("Allow");
+                }
+                statement
+            })
+            .collect();
+        let document = json!({ "Version": "2012-10-17", "Statement": statements }).to_string();
+        let mut fake = healthy();
+        fake.authorization = HashMap::from([(
+            None,
+            page(vec![Authorization::User(principal(
+                "arjun",
+                &[],
+                vec![inline("nearly-everything", &document)],
+            ))]),
+        )]);
+        for user in &mut fake.report.as_mut().unwrap().users {
+            user.mfa_active &= user.name != "arjun";
+        }
+        for rule in [rules::FULL_ADMIN_POLICIES, rules::ADMIN_USERS_MFA] {
+            assert_outcome(&fake, rule, expected, &document).await;
+        }
+    }
+
+    for (holder, passes) in UNJUDGED_HOLDERS {
+        let mut fake = healthy();
+        hold_unjudged_permission_set(&mut fake, holder);
+        let expected = if passes { Passed } else { InsufficientEvidence };
+        let rule = rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED;
+        assert_outcome(&fake, rule, expected, holder.unwrap_or("nobody")).await;
+    }
 
     for (key, rotates, expected) in [
         (
@@ -451,6 +580,21 @@ pub(super) async fn nothing_unread_passes() {
         (
             changed(r#""Resource""#, r#""NotResource""#),
             InsufficientEvidence,
+        ),
+        // Plain HTTP carries no TLS version: only IfExists lets this condition match it.
+        (
+            changed(
+                r#""Bool":{"aws:SecureTransport":"false"}"#,
+                r#""NumericLessThanIfExists":{"s3:TlsVersion":"1.2"}"#,
+            ),
+            InsufficientEvidence,
+        ),
+        (
+            changed(
+                r#""Bool":{"aws:SecureTransport":"false"}"#,
+                r#""NumericLessThan":{"s3:TlsVersion":"1.2"}"#,
+            ),
+            Failed,
         ),
         ("{}".to_owned(), InsufficientEvidence),
     ] {

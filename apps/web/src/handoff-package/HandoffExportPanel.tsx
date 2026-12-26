@@ -48,6 +48,7 @@ const PREVIEW_SECTION_LABELS: readonly { key: keyof HandoffPreviewSections; labe
   { key: "vulnerabilities", get label() { return translate("packageRecords.vulnerabilities"); } },
   { key: "riskSnapshots", get label() { return translate("riskSnapshots"); } },
   { key: "iso27001Soa", get label() { return translate("iso27001StatementOfApplicability"); } },
+  { key: "requirementsNotApplicable", get label() { return translate("requirementsNotApplicable"); } },
   { key: "applicabilityStatement", get label() { return translate("applicabilityStatement"); } },
   { key: "githubWindowSample", get label() { return translate("githubCollectionWindow"); } },
   { key: "githubRepositories", get label() { return translate("githubRepositories"); } },

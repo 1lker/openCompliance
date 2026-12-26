@@ -48,6 +48,14 @@
       "empty": "プロバイダー情報の記録はありません",
       "saved": "プロバイダー情報を更新しました"
     },
+    "ictSubcontractors": {
+      "title": "ICT再委託先",
+      "add": "ICT再委託先を追加",
+      "edit": "ICT再委託先を編集",
+      "empty": "ICT再委託先の記録はありません",
+      "hint": "重要な機能が依存する再委託先のみ。",
+      "saved": "ICT再委託先を更新しました"
+    },
     "role": "役割",
     "member": "ワークスペースのメンバー",
     "responsibility": "担当範囲",

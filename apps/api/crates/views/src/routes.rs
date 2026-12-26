@@ -178,6 +178,22 @@ pub fn routes(registry: Registry) -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
+            "/assets/{id}/risks",
+            route_guard::get(Members(MANAGE_PROGRAM), asset_routes::risks::of_asset)
+                .post(Members(MANAGE_PROGRAM), asset_routes::risks::link_risks)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/risks/{id}/assets",
+            route_guard::get(Members(MANAGE_PROGRAM), asset_routes::risks::of_risk)
+                .post(Members(MANAGE_PROGRAM), asset_routes::risks::link_assets)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/risks/{id}/assets/{asset_id}",
+            route_guard::delete(Members(MANAGE_PROGRAM), asset_routes::risks::unlink),
+        )
+        .route(
             "/workspace/setup-checklist",
             route_guard::get(Members(MANAGE_PROGRAM), setup_checklist::read),
         )
@@ -492,6 +508,18 @@ pub fn routes(registry: Registry) -> ApiRoutes {
         .route(
             "/notifications/test",
             route_guard::post_collecting(DirectMembers(ADMINISTER), notifications::routes::send_test)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/notifications/slack-messages",
+            route_guard::get(Members(ADMINISTER), notifications::slack_direct::read)
+                .put(DirectMembers(ADMINISTER), notifications::slack_direct::save)
+                .delete(DirectMembers(ADMINISTER), notifications::slack_direct::remove)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
+            "/notifications/slack-messages/test",
+            route_guard::post_collecting(DirectMembers(ADMINISTER), notifications::slack_direct::test)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

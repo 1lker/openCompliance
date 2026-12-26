@@ -17,7 +17,7 @@ use tokio::task::JoinHandle;
 use crate::{
     AppState, access::AccessPolicy, access_reviews, audit_engagement, auth0, aws_connector, azure,
     azure_devops, azure_entra_groups, bamboohr, bitbucket, check_drafts, cloudflare,
-    config::DueSoonWindow, control_register, crowdstrike_falcon, datadog, deel,
+    config::DueSoonWindow, control_register, crowdstrike_falcon, datadog, deel, devices,
     digitalocean_connector, email_domain, entra, evidence_documents, evidence_retention, fleet,
     github_routes, github_schedule, gitlab, google_cloud, google_routes, google_schedule,
     handoff_package, hibob, intune, jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear,
@@ -211,6 +211,11 @@ pub(super) async fn start_and_layer(
     }
     let exploited_list = (background && reads_exploited_list && !state.access.approval_example)
         .then(|| tokio::spawn(vulnerabilities::exploited::run(state.pool.clone())));
+    // The scores that come with the release are for every server, also one that reads nothing.
+    let exploit_likelihoods = Some(tokio::spawn(vulnerabilities::likelihood::run(
+        state.pool.clone(),
+        background && reads_exploited_list && !state.access.approval_example,
+    )));
     let custom_tests = background.then(|| {
         tokio::spawn(
             open_compliance_controls::custom_tests::evaluate::run_schedule(state.pool.clone()),
@@ -221,6 +226,8 @@ pub(super) async fn start_and_layer(
         background.then(|| tokio::spawn(open_compliance_views::test_tickets::run(state.clone())));
     let new_hire_checklists =
         background.then(|| tokio::spawn(new_hires::run_new_hire_sweep(state.pool.clone())));
+    let computer_statements = background
+        .then(|| tokio::spawn(devices::statements::run_askable_sweep(state.pool.clone())));
     let overdue_offboarding =
         background.then(|| tokio::spawn(offboarding::run_overdue_sweep(state.pool.clone())));
     let overdue_access_reviews = background
@@ -953,6 +960,7 @@ pub(super) async fn start_and_layer(
         audit_phases,
         vendor_signals,
         exploited_list,
+        exploit_likelihoods,
         task_sync,
         scheduler,
         evidence_schedule,
@@ -961,6 +969,7 @@ pub(super) async fn start_and_layer(
         ticket_statuses,
         overdue_offboarding,
         new_hire_checklists,
+        computer_statements,
         people_source_schedule,
         overdue_access_reviews,
         ending_proofs,

@@ -5,6 +5,7 @@ use std::{any::Any, error::Error, io, path::Path, sync::Arc};
 use axum::{Router, serve::ListenerExt};
 use open_compliance_audit::trust_center::custom_domain;
 use open_compliance_connectors::{saved_settings, startup::enabled_or_off};
+use open_compliance_core::malware_scan;
 use sqlx::PgPool;
 use tokio::{
     net::{TcpListener, TcpStream},
@@ -12,7 +13,10 @@ use tokio::{
     task::JoinHandle,
 };
 
-use super::schedulers;
+use super::{
+    connections::{Connection, Connections},
+    schedulers,
+};
 use crate::{
     AppState, approval_example, audit_engagement, checks,
     config::{self, DueSoonWindow},
@@ -35,6 +39,7 @@ pub(super) struct StartupConfig {
     pub(super) runtime_access: RuntimeAccess,
     pub(super) evidence_store: Option<EvidenceStore>,
     pub(super) document_limits: evidence_documents::settings::DocumentLimits,
+    pub(super) malware_scanner: Option<malware_scan::Scanner>,
     pub(super) migration_uploads: platform_migration::uploads::MigrationUploadConfig,
     pub(super) handoff_signing: Option<Arc<handoff_package::signing::SigningSecret>>,
     pub(super) notification_seal: Option<Arc<notifications::destinations::NotificationSeal>>,
@@ -69,6 +74,7 @@ impl StartupConfig {
         runtime_access.policy.signup_mail_per_hour = deployment.signup_mail_limit()?;
         let evidence_store = environment_evidence_store(true)?;
         let document_limits = evidence_documents::settings::configure()?;
+        let malware_scanner = malware_scan::configure()?;
         let migration_uploads = platform_migration::uploads::configure()?;
         let handoff_signing = handoff_package::signing::configure()?;
         let notification_seal = notifications::destinations::configure()?;
@@ -83,6 +89,7 @@ impl StartupConfig {
             runtime_access,
             evidence_store,
             document_limits,
+            malware_scanner,
             migration_uploads,
             handoff_signing,
             notification_seal,
@@ -176,6 +183,21 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     }
     connector_contract::google::record_stored_runs(&pool).await?;
 
+    let malware_scanner = startup.malware_scanner;
+    if let Some(scanner) = malware_scanner.clone() {
+        // The server starts all the same: a scanner that started with it loads its signatures for
+        // minutes, and until it answers every upload is refused.
+        tokio::spawn(async move {
+            match scanner.ping().await {
+                Ok(()) => tracing::info!("Uploaded files are scanned for malware"),
+                Err(error) => tracing::warn!(
+                    %error,
+                    "The malware scanner does not answer yet; uploads are refused until it does"
+                ),
+            }
+        });
+    }
+
     let bind = config::environment("APP_BIND").unwrap_or_else(|| DEFAULT_BIND.into());
     let web_dist = config::environment("WEB_DIST").unwrap_or_else(|| "apps/web/dist".into());
     let listener = TcpListener::bind(bind).await?;
@@ -216,7 +238,20 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     }
     let mut state = state;
     if seed_example {
-        approval_example::content::seed(&state).await?;
+        // The example's files go in through the routes, which refuse them while the scanner loads.
+        let ready = match &malware_scanner {
+            Some(scanner) if approval_example::content::incomplete(&state).await? => {
+                scanner.wait_until_answering().await
+            }
+            _ => true,
+        };
+        if ready {
+            approval_example::content::seed(&state).await?;
+        } else {
+            tracing::warn!(
+                "The malware scanner does not answer, so the example's content is left out until the next start"
+            );
+        }
         if public_example {
             approval_example::content::renew(&state).await?;
         }
@@ -339,8 +374,8 @@ const DRAIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Sends each answer as soon as it is written. Without this the kernel holds a small answer on a
 /// connection that is already in use until the browser confirms the one before, about 40 ms each.
-fn send_at_once(connection: &mut TcpStream) {
-    if let Err(error) = connection.set_nodelay(true) {
+fn send_at_once(connection: &mut Connection<TcpStream>) {
+    if let Err(error) = connection.stream.set_nodelay(true) {
         tracing::debug!(%error, "Could not turn off delayed sending for a connection");
     }
 }
@@ -354,7 +389,7 @@ async fn serve_until_stopped(
 ) -> io::Result<()> {
     let mut stopping = stop.clone();
     let served = axum::serve(
-        listener.tap_io(send_at_once),
+        Connections(listener).tap_io(send_at_once),
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
