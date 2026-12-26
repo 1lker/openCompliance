@@ -2,7 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { Trans, useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
-import { formatPercent } from "../ui/format";
+import { formatCount, formatPercent } from "../ui/format";
 import { InlineFacts, TightStack } from "../ui/layout";
 import type { LikelihoodList, Vulnerability } from "./types";
 
@@ -32,7 +32,7 @@ export function LikelihoodListText({ list }: { list: LikelihoodList }) {
   );
 }
 
-/** On a register row of a vulnerability that names a CVE, while the register is ordered by the score. */
+/** On a register row of a vulnerability that names a CVE, while the register is ordered by scores the server has. */
 export function LikelihoodRowFact({ vulnerability }: { vulnerability: Vulnerability }) {
   const { t } = useTranslation("security-operations");
   const scored = vulnerability.exploitLikelihood;
@@ -63,6 +63,11 @@ export function LikelihoodFact({ vulnerability, list }: { vulnerability: Vulnera
           items={[
             // Which CVE the score belongs to is only a question when the vulnerability names several.
             scored && vulnerability.cveIds.length > 1 && scored.cveId,
+            scored && scored.scoredCves < vulnerability.cveIds.length && t("vulnerabilities.likelihood.partlyScored", {
+              count: scored.scoredCves,
+              value: formatCount(scored.scoredCves),
+              total: formatCount(vulnerability.cveIds.length),
+            }),
             <Link key="source" href={EPSS_HREF} isExternalLink type="supporting" color="inherit">
               <LikelihoodListText list={list} />
             </Link>,

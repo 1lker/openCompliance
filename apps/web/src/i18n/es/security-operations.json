@@ -828,7 +828,9 @@
     },
     "likelihood": {
       "label": "Probabilidad de explotación",
-      "value": "{{percent}} en 30 días",
+      "value": "{{percent}} estimado en 30 días",
+      "partlyScored_one": "{{value}} de {{total}} CVE tiene puntuación",
+      "partlyScored_other": "{{value}} de {{total}} CVE tienen puntuación",
       "row": "Probabilidad de explotación: {{percent}}",
       "noScore": "Sin puntuación",
       "rowNoScore": "Probabilidad de explotación: sin puntuación",

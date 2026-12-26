@@ -627,7 +627,7 @@ export default function VulnerabilitiesView({
     header: t("vulnerabilities.vulnerability"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (item) => {
-      const isScored = isByLikelihood && item.cveIds.length > 0;
+      const isScored = Boolean(scoredList?.scoredAt) && item.cveIds.length > 0;
       const exploitation = item.knownExploited.length > 0 || isScored ? (
         <InlineFacts
           items={[

@@ -816,7 +816,9 @@
     },
     "likelihood": {
       "label": "Kans op misbruik",
-      "value": "{{percent}} binnen 30 dagen",
+      "value": "Naar schatting {{percent}} binnen 30 dagen",
+      "partlyScored_one": "{{value}} van {{total}} CVE's heeft een score",
+      "partlyScored_other": "{{value}} van {{total}} CVE's hebben een score",
       "row": "Kans op misbruik {{percent}}",
       "noScore": "Geen score",
       "rowNoScore": "Kans op misbruik: geen score",

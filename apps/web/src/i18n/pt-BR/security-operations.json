@@ -828,7 +828,9 @@
     },
     "likelihood": {
       "label": "Probabilidade de exploração",
-      "value": "{{percent}} em 30 dias",
+      "value": "{{percent}} estimados em 30 dias",
+      "partlyScored_one": "{{value}} de {{total}} CVEs tem pontuação",
+      "partlyScored_other": "{{value}} de {{total}} CVEs têm pontuação",
       "row": "Probabilidade de exploração: {{percent}}",
       "noScore": "Sem pontuação",
       "rowNoScore": "Probabilidade de exploração: sem pontuação",

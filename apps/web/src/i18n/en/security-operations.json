@@ -816,7 +816,9 @@
     },
     "likelihood": {
       "label": "Exploit likelihood",
-      "value": "{{percent}} within 30 days",
+      "value": "Estimated {{percent}} within 30 days",
+      "partlyScored_one": "{{value}} of {{total}} CVEs has a score",
+      "partlyScored_other": "{{value}} of {{total}} CVEs have a score",
       "row": "Exploit likelihood {{percent}}",
       "noScore": "No score",
       "rowNoScore": "Exploit likelihood: no score",

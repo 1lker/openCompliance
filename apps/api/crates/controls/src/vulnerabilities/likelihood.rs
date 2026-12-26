@@ -41,7 +41,7 @@ const DAYS_BACK: u64 = 3;
 pub(super) const PROBABILITY_SQL: &str = "(SELECT max(scored.probability) FROM exploit_likelihoods scored WHERE scored.cve_id = ANY (v.cve_ids))";
 
 /// SQL JSONB of the CVE of `v` with the highest score; null when none has one.
-pub(super) const LIKELIHOOD_SQL: &str = "(SELECT jsonb_build_object('cveId', scored.cve_id, 'probability', scored.probability, 'scoredAt', list.scored_at) FROM exploit_likelihoods scored CROSS JOIN exploit_likelihood_list list WHERE scored.cve_id = ANY (v.cve_ids) ORDER BY scored.probability DESC, scored.cve_id LIMIT 1)";
+pub(super) const LIKELIHOOD_SQL: &str = "(SELECT jsonb_build_object('cveId', scored.cve_id, 'probability', scored.probability, 'scoredAt', list.scored_at, 'scoredCves', count(*) OVER ()) FROM exploit_likelihoods scored CROSS JOIN exploit_likelihood_list list WHERE scored.cve_id = ANY (v.cve_ids) ORDER BY scored.probability DESC, scored.cve_id LIMIT 1)";
 
 /// The EPSS score of a CVE.
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -51,6 +51,8 @@ pub struct ExploitLikelihood {
     /// The estimated chance, from 0 to 1, that it is exploited in the 30 days after `scoredAt`.
     pub probability: f64,
     pub scored_at: DateTime<Utc>,
+    /// How many of the vulnerability's CVEs have a score. The others are not known to be less likely.
+    pub scored_cves: u32,
 }
 
 /// Which EPSS scores the register is compared with.

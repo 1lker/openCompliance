@@ -828,7 +828,9 @@
     },
     "likelihood": {
       "label": "Probabilité d’exploitation",
-      "value": "{{percent}} sous 30 jours",
+      "value": "{{percent}} estimés sous 30 jours",
+      "partlyScored_one": "{{value}} CVE sur {{total}} a un score",
+      "partlyScored_other": "{{value}} CVE sur {{total}} ont un score",
       "row": "Probabilité d’exploitation : {{percent}}",
       "noScore": "Aucun score",
       "rowNoScore": "Probabilité d’exploitation : aucun score",

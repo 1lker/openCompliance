@@ -158441,7 +158441,8 @@
         "required": [
           "cveId",
           "probability",
-          "scoredAt"
+          "scoredAt",
+          "scoredCves"
         ],
         "properties": {
           "cveId": {
@@ -158455,6 +158456,12 @@
           "scoredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "scoredCves": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of the vulnerability's CVEs have a score. The others are not known to be less likely.",
+            "minimum": 0
           }
         }
       },

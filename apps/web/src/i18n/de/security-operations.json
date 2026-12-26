@@ -816,7 +816,9 @@
     },
     "likelihood": {
       "label": "Ausnutzungswahrscheinlichkeit",
-      "value": "{{percent}} binnen 30 Tagen",
+      "value": "Geschätzt {{percent}} binnen 30 Tagen",
+      "partlyScored_one": "{{value}} von {{total}} CVEs hat einen Wert",
+      "partlyScored_other": "{{value}} von {{total}} CVEs haben einen Wert",
       "row": "Ausnutzungswahrscheinlichkeit {{percent}}",
       "noScore": "Kein Wert",
       "rowNoScore": "Ausnutzungswahrscheinlichkeit: kein Wert",

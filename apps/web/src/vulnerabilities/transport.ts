@@ -393,6 +393,7 @@ function decodeLikelihood(value: unknown): ExploitLikelihood {
     cveId: asString(rec.cveId, "exploitLikelihood.cveId"),
     probability: rec.probability,
     scoredAt: asTimestamp(rec.scoredAt, "exploitLikelihood.scoredAt"),
+    scoredCves: asCount(rec.scoredCves, "exploitLikelihood.scoredCves"),
   };
 }
 

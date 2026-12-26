@@ -816,7 +816,9 @@
     },
     "likelihood": {
       "label": "悪用される可能性",
-      "value": "30日以内に{{percent}}",
+      "value": "30日以内に推定{{percent}}",
+      "partlyScored_one": "CVE {{total}}件中{{value}}件にスコアあり",
+      "partlyScored_other": "CVE {{total}}件中{{value}}件にスコアあり",
       "row": "悪用される可能性{{percent}}",
       "noScore": "スコアなし",
       "rowNoScore": "悪用される可能性：スコアなし",

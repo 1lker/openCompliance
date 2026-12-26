@@ -30281,6 +30281,11 @@ export interface components {
             probability: number;
             /** Format: date-time */
             scoredAt: string;
+            /**
+             * Format: int32
+             * @description How many of the vulnerability's CVEs have a score. The others are not known to be less likely.
+             */
+            scoredCves: number;
         };
         /** @description Which list of known exploited vulnerabilities the register is compared with. */
         ExploitedList: {

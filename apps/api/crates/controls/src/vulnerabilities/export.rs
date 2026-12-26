@@ -22,7 +22,7 @@ use super::{
 };
 use crate::{ApiError, AppError, AppState, config::DueSoonWindow, errors, limits::EXPORT_ROWS_MAX};
 
-const HEADER: [&str; 23] = [
+const HEADER: [&str; 24] = [
     "Title",
     "Severity",
     "Status",
@@ -43,6 +43,7 @@ const HEADER: [&str; 23] = [
     "Known exploited, listed on",
     "CISA list of",
     "EPSS score",
+    "CVEs with an EPSS score",
     "EPSS scores of",
     "Description",
     "Updated at (UTC)",
@@ -70,6 +71,18 @@ fn likelihood_word(item: &Vulnerability, has_scores: bool, file: &RegisterCsv) -
         None if has_scores => "No score".to_owned(),
         None => "Not compared".to_owned(),
     }
+}
+
+/// How many of its CVEs have a score, since the highest one says nothing about the others.
+fn scored_word(item: &Vulnerability, has_scores: bool) -> String {
+    if !has_scores || item.cve_ids.is_empty() {
+        return String::new();
+    }
+    let scored = item
+        .exploit_likelihood
+        .as_ref()
+        .map_or(0, |scored| scored.scored_cves);
+    format!("{scored} of {}", item.cve_ids.len())
 }
 
 /// `list_day` is the day CISA released the list this server compares with, `scores_day` the day of
@@ -105,6 +118,7 @@ fn cells(
         day(item.known_exploited.first().map(|listed| listed.added_on)),
         day(list_day.filter(|_| !item.cve_ids.is_empty())),
         likelihood_word(item, scores_day.is_some(), file),
+        scored_word(item, scores_day.is_some()),
         day(scores_day.filter(|_| !item.cve_ids.is_empty())),
         item.description.clone(),
         moment(Some(item.updated_at)),
