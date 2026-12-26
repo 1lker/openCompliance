@@ -95,6 +95,9 @@ pub(crate) async fn call(
             open_compliance_audit::handoff_package::test_support::unpack(&bytes),
         );
     }
+    if status == StatusCode::NO_CONTENT {
+        return (status, Value::Null);
+    }
     (status, serde_json::from_slice(&bytes).unwrap())
 }
 

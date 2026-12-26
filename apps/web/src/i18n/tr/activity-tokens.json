@@ -681,6 +681,7 @@
     "people_person_added": "Kişi eklendi",
     "people_person_left": "Kişi ayrıldı olarak işaretlendi",
     "people_departure_undone": "Ayrılış geri alındı",
+    "people_return_recorded": "Dönüş kaydedildi",
     "offboarding_removal_days_changed": "Ayrılanların erişimini kaldırma süresi (gün) değiştirildi",
     "people_membership_kept": "Ayrılıştan sonra uygulama üyeliği açık bırakıldı",
     "people_manager_changed": "Yönetici değişti",

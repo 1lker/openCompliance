@@ -198,6 +198,7 @@ const labels = new Map<string, () => string>([
   ["people_person_added", () => translate("events.people_person_added")],
   ["people_person_left", () => translate("events.people_person_left")],
   ["people_departure_undone", () => translate("events.people_departure_undone")],
+  ["people_return_recorded", () => translate("events.people_return_recorded")],
   ["offboarding_removal_days_changed", () => translate("events.offboarding_removal_days_changed")],
   ["people_membership_kept", () => translate("events.people_membership_kept")],
   ["people_manager_changed", () => translate("events.people_manager_changed")],

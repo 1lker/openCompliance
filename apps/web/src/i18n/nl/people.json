@@ -1403,9 +1403,9 @@
   "undoDeparture": {
     "undoDeparture": "Vertrek ongedaan maken",
     "question": "Vertrek van {{name}} ongedaan maken?",
-    "consequence": "De persoon telt weer als werkzaam en het wachtende beleid gaat weer open.",
-    "consequenceWithMembership": "Wachtend beleid en lidmaatschap ({{role}}) gaan weer open, met de risico’s en taken die niemand overnam. Niet hersteld: API-tokens, assistentverbindingen, plaatsen in audits, toegewezen beoordelingen, meldingsvoorkeuren.",
-    "consequenceMembershipStays": "Het wachtende beleid gaat weer open, maar het app-lidmaatschap blijft gesloten.",
+    "consequence": "De persoon telt weer als werkzaam en het wachtende beleid gaat weer open. Het vertrek telt niet meer mee in audits. Accounts in gekoppelde systemen blijven zoals ze zijn.",
+    "consequenceWithMembership": "Wachtend beleid en lidmaatschap ({{role}}) gaan weer open, met de risico’s en taken die niemand overnam. Niet hersteld: API-tokens, assistentverbindingen, plaatsen in audits, toegewezen beoordelingen, meldingsvoorkeuren. Het vertrek telt niet meer mee in audits. Accounts in gekoppelde systemen blijven zoals ze zijn.",
+    "consequenceMembershipStays": "Het wachtende beleid gaat weer open, maar het app-lidmaatschap blijft gesloten. Het vertrek telt niet meer mee in audits. Accounts in gekoppelde systemen blijven zoals ze zijn.",
     "emailTaken": "Iemand anders in Personen heeft nu dit e-mailadres. Corrigeer eerst een van de twee.",
     "memberExists": "Een ander lid heeft nu dit e-mailadres. Wijzig het eerst onder Leden.",
     "administratorOnly": "Het app-lidmaatschap is met dit vertrek gesloten. Een beheerder kan het ongedaan maken.",
@@ -1420,6 +1420,30 @@
     "closed": "Gesloten met het vertrek",
     "closedSince": "Gesloten",
     "stillOpen": "Nog open"
+  },
+  "recordReturn": {
+    "recordReturn": "Terugkeer vastleggen",
+    "question": "Terugkeer van {{name}} vastleggen?",
+    "consequence": "Het wachtende beleid gaat weer open en het vertrek blijft vastgelegd. App-lidmaatschap en accounts in gekoppelde systemen blijven zoals ze zijn.",
+    "returnedOn": "Eerste dag terug",
+    "chooseDay": "Kies een dag na {{leftOn}}, uiterlijk vandaag.",
+    "done": "{{name}} telt sinds {{date}} weer als werkzaam.",
+    "failed": "De terugkeer kon niet worden vastgelegd. Probeer het opnieuw."
+  },
+  "hrActive": {
+    "notice_one": "{{value}} vertrokken persoon staat in het HR-systeem als actief",
+    "notice_other": "{{value}} vertrokken personen staan in het HR-systeem als actief",
+    "show": "Tonen",
+    "filter": "Actief in het HR-systeem",
+    "since_one": "{{source}} vermeldt deze persoon sinds {{date}} weer als actief",
+    "since_other": "{{source}} vermelden deze persoon sinds {{date}} weer als actief",
+    "starts_one": "{{source}} vermeldt {{date}} als eerste werkdag",
+    "starts_other": "{{source}} vermelden {{date}} als eerste werkdag",
+    "still_one": "{{source}} vermeldt deze persoon nog als actief, per {{date}}",
+    "still_other": "{{source}} vermelden deze persoon nog als actief, per {{date}}",
+    "disagree_one": "De HR-systemen spreken elkaar tegen: {{source}} vermeldt een vertrek.",
+    "disagree_other": "De HR-systemen spreken elkaar tegen: {{source}} vermelden een vertrek.",
+    "outdated": "De HR-lijst van {{date}} is te oud om met vertrokken personen te vergelijken."
   },
   "personRecord": {
     "openFullRecord": "Volledig dossier openen",

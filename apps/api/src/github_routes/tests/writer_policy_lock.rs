@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 332] {
+fn writers() -> [Writer; 333] {
     [
         Writer {
             name: "list a website",
@@ -612,6 +612,13 @@ fn writers() -> [Writer; 332] {
             path: "/api/program/people/1/departure/undo",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: Some("people_departure_undone"),
+        },
+        Writer {
+            name: "record a person's return",
+            method: Method::POST,
+            path: "/api/program/people/1/departure/return",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "returnedOn": "2026-01-02"}),
+            event: Some("people_return_recorded"),
         },
         Writer {
             name: "choose the source of people",
