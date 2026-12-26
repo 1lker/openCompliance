@@ -350,6 +350,7 @@
     "testRetry": "Kimlik sağlayıcı ayarlarını kontrol edip tekrar deneyin.",
     "testNotFinished": "Test tamamlanmadı",
     "testNotFinishedHint": "Bağlantı değişmedi. Kimlik sağlayıcı ayarlarını kontrol edip tekrar deneyin.",
+    "testServerBusyHint": "Bağlantı değişmedi. Sunucu meşguldü ya da deneme sırasında hata verdi. Birazdan tekrar deneyin.",
     "delete": "Bağlantıyı sil",
     "deleteTitle": "SAML bağlantısı silinsin mi?",
     "deleteWarning": "Tüm SAML oturumları sonlanır, bekleyen girişler iptal edilir ve alan adları için SAML zorunluluğu kalkar. Üyeler sunucunun mevcut giriş yöntemini kullanabilir.",
@@ -530,6 +531,14 @@
     "provider_no_member": {
       "title": "Bu hesap buradaki bir üyeye ait değil",
       "description": "Yöneticinizden sizi bu hesabın e-posta adresiyle eklemesini isteyin veya başka bir yolla giriş yapın."
+    },
+    "too_many_attempts": {
+      "title": "Çok fazla giriş denemesi yapıldı",
+      "description": "Yarım saate kadar bekleyip yeniden deneyin."
+    },
+    "server_busy": {
+      "title": "Sunucu bu girişi tamamlayamadı",
+      "description": "Hiçbir şey değişmedi. Birazdan yeniden deneyin. Sorun sürerse yöneticinize danışın."
     }
   },
   "session": {

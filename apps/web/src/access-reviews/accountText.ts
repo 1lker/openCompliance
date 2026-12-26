@@ -53,6 +53,11 @@ export function systemName(provider: string): string {
   return Object.hasOwn(providerDisplay, provider) ? providerDisplay[provider as ConnectorProvider].label : systemLabel(provider);
 }
 
+/** `Ada, Can or Deniz`. */
+export function orText(items: string[]): string {
+  return new Intl.ListFormat(i18n.language, { type: "disjunction" }).format(items);
+}
+
 /** Names as the reader's language lists them ("GitHub, Slack, and AWS"). */
 export function listText(items: string[]): string {
   return new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(items);

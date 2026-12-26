@@ -2755,6 +2755,7 @@ pub(crate) async fn s3_object_lock_compliance<S: Source>(
                     .collect::<Vec<_>>()
             },
         )),
+        passed_over: Vec::new(),
         failing_resources: (outcome == Outcome::Failed
             && unproven.is_empty()
             && coverage == Coverage::complete())

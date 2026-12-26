@@ -145,6 +145,7 @@
     "roster": "名簿の例（プレビュー）",
     "linkPassword": "サインインリンクまたはパスワード",
     "linkPasswordPasskey": "サインインリンク、パスワード、またはパスキー",
+    "linkPasskey": "サインインリンクまたはパスキー",
     "identity": "ワークスペースの基本情報",
     "signInAndAccess": "サインインとアクセス",
     "signInAdministratorsOnly": "サインインプロバイダーと SAML を変更できるのは、管理者の権限を持つメンバーだけです。",
@@ -1845,6 +1846,7 @@
       "upload_evidence": "証拠をアップロード",
       "record_report": "元の報告を記録",
       "record_retest": "再テストを記録",
+      "implement_change": "実施を記録",
       "assign_remediation": "是正を割り当て",
       "review_control": "管理策をレビュー",
       "open_check": "チェックを開く",
@@ -1863,6 +1865,8 @@
       "management_review": "予定されたマネジメントレビュー",
       "internal_audit": "予定された内部監査"
     },
+    "carryOutChanges_one": "承認済みの変更{{value}}件を実施",
+    "carryOutChanges_other": "承認済みの変更{{value}}件を実施",
     "reviewControls_one": "管理策{{value}}件をレビュー",
     "reviewControls_other": "管理策{{value}}件をレビュー",
     "checks": {
@@ -2137,6 +2141,7 @@
       "back": "{{clientName}}に戻る",
       "connect": "{{clientName}}に接続しますか？",
       "redirect": "{{returnsTo}}に戻ります",
+      "selfNamed": "どのアプリでも{{clientName}}と名乗ることができます。自分で接続を開始し、上のアドレスに見覚えがある場合にのみ許可してください。",
       "problem": "{{clientName}}がこのワークスペースで受け付けられないリクエストを送信しました",
       "problemHint": "{{clientName}}に戻って再接続してください。（{{problem}}）"
     }
@@ -2957,7 +2962,7 @@
       "classes": "証拠の分類別の保存ルール",
       "due": "次回期限 <date/>",
       "updated": "更新日 <date/>",
-      "updatedBy": "更新日時 <date/>、更新者 <person/>"
+      "updatedBy": "更新日時 <date/>、<by><word>更新者</word> <person/></by>"
     },
     "page": {
       "run": "今すぐ保存ルールを適用",

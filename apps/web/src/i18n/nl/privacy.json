@@ -604,6 +604,9 @@
       "completed": "DPIA voltooid"
     },
     "noDpiaYet": "Nog geen DPIA vastgelegd",
+    "dpiaDraft": "DPIA-concept",
+    "continueDraft": "Concept voortzetten",
+    "continueDpiaDraft": "DPIA-concept voortzetten",
     "loadingEvents": "Activiteit laden",
     "eventsFailed": "Kan sommige gebeurtenissen niet laden.",
     "loadingOlderEvents": "Oudere activiteit laden",
@@ -714,7 +717,8 @@
       "independent_approver_required": "Kies een andere actieve operator. Je kunt je eigen inzending niet goedkeuren.",
       "engagement_closed": "Deze auditopdracht is gesloten en kan niet meer worden gewijzigd.",
       "role_not_allowed": "Je rol staat deze actie niet toe.",
-      "not_found": "Kan het record of het gekoppelde item niet vinden in deze werkruimte."
+      "not_found": "Kan het record of het gekoppelde item niet vinden in deze werkruimte.",
+      "dpia_already_exists": "Deze activiteit heeft een DPIA-concept. Sluit dit formulier en ga verder met het concept."
     },
     "days": "dagen",
     "download": "downloaden",
@@ -1716,10 +1720,6 @@
     "progress": "{{done}} van {{total}}",
     "answeredProgress": "{{done}} van {{total}} beantwoord",
     "ratedProgress": "{{done}} van {{total}} beoordeeld",
-    "safeguards_one": "{{total}} waarborg",
-    "safeguards_other": "{{total}} waarborgen",
-    "threats_one": "{{total}} dreiging",
-    "threats_other": "{{total}} dreigingen",
     "safeguardMatches_one": "{{done}} van {{total}} waarborg",
     "safeguardMatches_other": "{{done}} van {{total}} waarborgen",
     "threatMatches_one": "{{done}} van {{total}} dreiging",

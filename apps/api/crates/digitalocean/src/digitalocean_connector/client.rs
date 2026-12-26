@@ -953,7 +953,7 @@ impl DigitaloceanClient {
 
         if inputs.droplets_error.is_none() {
             for droplet in &mut inputs.droplets {
-                if !droplet.status.eq_ignore_ascii_case("active")
+                if !droplet.is_active()
                     || droplet
                         .tags
                         .iter()

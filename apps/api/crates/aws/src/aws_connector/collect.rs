@@ -29,6 +29,7 @@ use super::{
         PublicAccessBlock, RecorderLastStatus, S3Bucket, Source, SsmAssociation, StandardStatus,
         Trail, TrailStatus,
     },
+    untested,
 };
 use crate::{
     connector_contract::{
@@ -40,6 +41,7 @@ use crate::{
 };
 
 mod account_security_contact;
+mod bucket_transport;
 mod certificates;
 mod cloudfront;
 mod cloudtrail_log_protection;
@@ -53,6 +55,7 @@ mod flow_logs;
 mod guardduty_runtime;
 mod iam;
 pub(super) mod identity_center;
+mod instance_metadata;
 mod key_rotation;
 mod log_iam_guard;
 mod policy;
@@ -674,6 +677,9 @@ pub(crate) struct Evaluation {
     /// Every resource a failed test failed on; `None` when any failure names no resource or any
     /// part could not be judged.
     pub(crate) failing_resources: Option<Vec<FailingResource>>,
+    /// What the test did not judge although it still exists, as failing resources are named or the
+    /// leading part of such names; never recorded as evidence.
+    pub(crate) passed_over: Vec<String>,
     /// What the account's reads say about its organization's Identity Center; only on the three
     /// Identity Center tests, and never recorded.
     pub(crate) organization: Option<identity_center::OrganizationView>,
@@ -739,6 +745,7 @@ impl Evaluation {
             judged: None,
             finding: None,
             failing_resources: None,
+            passed_over: Vec::new(),
         }
     }
 
@@ -782,6 +789,7 @@ impl Evaluation {
             judged: None,
             finding: None,
             failing_resources: None,
+            passed_over: Vec::new(),
         }
     }
 
@@ -1092,6 +1100,7 @@ fn regional(label: &str, source: &str, verdicts: Vec<(String, RegionVerdict)>) -
             },
         )),
         failing_resources: resources.filter(|_| outcome == Outcome::Failed && unread.is_empty()),
+        passed_over: Vec::new(),
         outcome,
         coverage,
         facts,
@@ -1162,6 +1171,7 @@ fn account_findings(
     Evaluation {
         finding: None,
         failing_resources: listed.resources().filter(|_| outcome == Outcome::Failed),
+        passed_over: Vec::new(),
         outcome,
         coverage,
         facts: vec![Fact {
@@ -1566,6 +1576,7 @@ pub(crate) fn password_policy(
                 judged: None,
                 finding: None,
                 failing_resources: None,
+                passed_over: Vec::new(),
             };
         }
     }
@@ -2156,17 +2167,20 @@ pub(crate) async fn run_all<S: Source>(
     let msk_public = critical::msk_not_public(source, regions, deadline).await;
     let sagemaker_direct_internet =
         critical::sagemaker_notebook_no_direct_internet(source, regions, deadline).await;
-    // Read beside the credential report: an account with many keys must not use up the time the
+    // Read beside the credential report: an account with many keys or buckets must not use up the time the
     // report needs, nor a slow report the time of these reads.
-    let (report, (key_rotation, flow_logs, certificates, distributions)) =
+    let (report, (key_rotation, flow_logs, certificates, distributions, bucket_transport)) =
         tokio::join!(report_when_ready(source, requested, deadline), async {
             (
                 key_rotation::enabled(source, regions, deadline).await,
                 flow_logs::enabled(source, regions, deadline).await,
                 certificates::read(source, regions, deadline).await,
                 cloudfront::read(source, deadline).await,
+                bucket_transport::https_only(source, regions, &mut s3_buckets_cache, deadline)
+                    .await,
             )
         });
+    let instance_metadata = instance_metadata::tokens_required(&ec2_instances);
     let iam = IamFacts {
         report,
         summary,
@@ -2411,8 +2425,11 @@ pub(crate) async fn run_all<S: Source>(
             rules::CLOUDFRONT_WAF,
             cloudfront::waf_enabled(&distributions),
         ),
+        (rules::EC2_IMDSV2, instance_metadata),
+        (rules::S3_HTTPS_ONLY, bucket_transport),
     ];
     source.left_out().describe(&mut evaluations);
+    untested::note(&ec2_instances, &mut evaluations);
     (evaluations, finished_at)
 }
 

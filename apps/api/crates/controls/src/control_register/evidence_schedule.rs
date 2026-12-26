@@ -3,6 +3,7 @@
 //! evidence. The rules for freshness and periods live here so readiness, the period list and the
 //! recurring-request job share one definition.
 
+use open_compliance_core::invalid_field::{invalid_field, missing_field};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::{
@@ -17,7 +18,7 @@ use super::{TODAY_UTC, evidence_items::records::control_records_sql};
 use crate::{
     AppError, ErrorCode, access,
     checks::standing_failure,
-    errors::{invalid, invalid_code},
+    errors::invalid_code,
     route_guard::{ASSIGNED_WORK, Admits},
     test_catalog, valid_id,
 };
@@ -146,18 +147,25 @@ impl EvidenceInterval {
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct EvidenceSchedule {
+    #[serde(default, deserialize_with = "evidence_cadence")]
     pub(super) evidence_cadence: Option<EvidenceCadence>,
     /// The test that checks a continuous automated control, with its version, such as
     /// `google-workspace.selected-super-admin-2sv@1`. Optional, only for that type, and always
     /// a test this release knows.
     automated_rule: Option<String>,
     /// Required for periodic manual evidence, absent otherwise.
+    #[serde(default, deserialize_with = "evidence_interval")]
     evidence_interval: Option<EvidenceInterval>,
     /// Days after a period starts during which the previous period's evidence still keeps the
     /// control due soon rather than stale. Absent means no grace window.
     evidence_grace_days: Option<i32>,
     /// Operator asked for each period's evidence; the control owner when absent.
     evidence_assignee_member_id: Option<String>,
+}
+
+open_compliance_core::named_fields! {
+    evidence_cadence: Option<EvidenceCadence> = "evidenceCadence",
+    evidence_interval: Option<EvidenceInterval> = "evidenceInterval",
 }
 
 impl EvidenceSchedule {
@@ -191,26 +199,31 @@ impl EvidenceSchedule {
                 return Err(invalid_code(ErrorCode::AutomatedRuleUnknown));
             }
             if self.evidence_cadence != Some(EvidenceCadence::ContinuousAutomated) {
-                return Err(invalid());
+                return Err(invalid_field("automatedRule"));
             }
         }
         let periodic = self.evidence_cadence == Some(EvidenceCadence::PeriodicManual);
-        if periodic != self.evidence_interval.is_some() {
-            return Err(invalid());
+        if periodic && self.evidence_interval.is_none() {
+            return Err(missing_field("evidenceInterval"));
+        }
+        if !periodic && self.evidence_interval.is_some() {
+            return Err(invalid_field("evidenceInterval"));
         }
         if let Some(days) = self.evidence_grace_days {
             let Some(interval) = self.evidence_interval else {
-                return Err(invalid());
+                return Err(invalid_field("evidenceGraceDays"));
             };
             if days < 0 {
-                return Err(invalid());
+                return Err(invalid_field("evidenceGraceDays"));
             }
             if days >= interval.shortest_period_days() {
                 return Err(invalid_code(ErrorCode::EvidenceGraceTooLong));
             }
         }
         match &self.evidence_assignee_member_id {
-            Some(member) if !periodic || !valid_id(member) => Err(invalid()),
+            Some(member) if !periodic || !valid_id(member) => {
+                Err(invalid_field("evidenceAssigneeMemberId"))
+            }
             _ => Ok(()),
         }
     }
@@ -595,11 +608,17 @@ fn test_results(workspace: &str, rules: &str) -> String {
     )
 }
 
-/// SQL condition: the attached check `linked` already says what the test's result `own` says, so only
-/// one of them counts. A pass that the test no longer reads as passed, for example while another
-/// repository was never read, does not say it, and the test's own result counts as well.
+/// SQL condition: the attached check `linked`, as
+/// [`counted_link_join`](super::evidence_links::counted_link_join) counts it, already says what the
+/// test's result `own` says, so only one of them counts: both are the same check, or `own` is a later
+/// result on the target of a linked failure that still stands. A pass that the test no longer reads as
+/// passed, for example while another repository was never read, does not say it, and the test's own
+/// result counts as well.
 pub(crate) fn already_said(own: &str, linked: &str) -> String {
-    format!("NOT ({own}.result='insufficient_evidence' AND {linked}.result='passed')")
+    format!(
+        "({own}.check_id IN ({linked}.check_id, {linked}.newest_check_id)
+          AND NOT ({own}.result='insufficient_evidence' AND {linked}.result='passed'))"
+    )
 }
 
 /// SQL scalar expression (`bigint`): how many of the control's own tests ([`control_test_results`])

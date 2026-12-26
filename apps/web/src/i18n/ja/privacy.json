@@ -604,6 +604,9 @@
       "completed": "DPIA完了"
     },
     "noDpiaYet": "DPIAはまだ記録されていません",
+    "dpiaDraft": "DPIAの下書き",
+    "continueDraft": "下書きを続ける",
+    "continueDpiaDraft": "DPIAの下書きを続ける",
     "loadingEvents": "活動を読み込み中",
     "eventsFailed": "一部のアクティビティイベントを読み込めませんでした。",
     "loadingOlderEvents": "以前の活動を読み込み中",
@@ -714,7 +717,8 @@
       "independent_approver_required": "他の有効な運用担当者を選択してください。自分の提出内容は承認できません。",
       "engagement_closed": "この監査案件は終了したため変更できません。",
       "role_not_allowed": "現在のロールではこの操作は許可されていません。",
-      "not_found": "このワークスペースに記録またはリンク先の項目が見つかりません。"
+      "not_found": "このワークスペースに記録またはリンク先の項目が見つかりません。",
+      "dpia_already_exists": "この活動にはDPIAの下書きがあります。このフォームを閉じて、下書きを続けてください。"
     },
     "days": "日",
     "download": "ダウンロード",
@@ -1716,10 +1720,6 @@
     "progress": "{{done}} / {{total}}",
     "answeredProgress": "{{done}} / {{total}}件回答済み",
     "ratedProgress": "{{done}} / {{total}}件を評価済み",
-    "safeguards_one": "保護措置{{total}}件",
-    "safeguards_other": "保護措置{{total}}件",
-    "threats_one": "脅威{{total}}件",
-    "threats_other": "脅威{{total}}件",
     "safeguardMatches_one": "保護措置{{done}} / {{total}}件",
     "safeguardMatches_other": "保護措置{{done}} / {{total}}件",
     "threatMatches_one": "脅威{{done}} / {{total}}件",

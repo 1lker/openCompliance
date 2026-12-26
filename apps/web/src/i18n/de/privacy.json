@@ -604,6 +604,9 @@
       "completed": "DSFA abgeschlossen"
     },
     "noDpiaYet": "Noch keine DSFA dokumentiert",
+    "dpiaDraft": "DSFA-Entwurf",
+    "continueDraft": "Entwurf fortsetzen",
+    "continueDpiaDraft": "DSFA-Entwurf fortsetzen",
     "loadingEvents": "Aktivitäten werden geladen",
     "eventsFailed": "Einige Ereignisse konnten nicht geladen werden.",
     "loadingOlderEvents": "Ältere Aktivitäten werden geladen",
@@ -714,7 +717,8 @@
       "independent_approver_required": "Wählen Sie einen anderen aktiven Operator. Sie dürfen Ihre eigene Einreichung nicht genehmigen.",
       "engagement_closed": "Dieser Auditauftrag ist geschlossen und kann nicht mehr geändert werden.",
       "role_not_allowed": "Ihre Rolle erlaubt diese Aktion nicht.",
-      "not_found": "Der Datensatz oder der verknüpfte Eintrag wurde in diesem Arbeitsbereich nicht gefunden."
+      "not_found": "Der Datensatz oder der verknüpfte Eintrag wurde in diesem Arbeitsbereich nicht gefunden.",
+      "dpia_already_exists": "Für diese Tätigkeit gibt es einen DSFA-Entwurf. Schließen Sie dieses Formular und setzen Sie den Entwurf fort."
     },
     "days": "Tage",
     "download": "herunterladen",
@@ -1716,10 +1720,6 @@
     "progress": "{{done}} von {{total}}",
     "answeredProgress": "{{done}} von {{total}} beantwortet",
     "ratedProgress": "{{done}} von {{total}} bewertet",
-    "safeguards_one": "{{total}} Schutzmaßnahme",
-    "safeguards_other": "{{total}} Schutzmaßnahmen",
-    "threats_one": "{{total}} Bedrohung",
-    "threats_other": "{{total}} Bedrohungen",
     "safeguardMatches_one": "{{done}} von {{total}} Schutzmaßnahme",
     "safeguardMatches_other": "{{done}} von {{total}} Schutzmaßnahmen",
     "threatMatches_one": "{{done}} von {{total}} Bedrohung",

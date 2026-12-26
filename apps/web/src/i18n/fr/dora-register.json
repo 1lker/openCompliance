@@ -5,6 +5,7 @@
   "download": "Télécharger le registre",
   "downloaded": "Registre DORA téléchargé.",
   "downloadFailed": "Impossible de télécharger le registre DORA.",
+  "downloadTooLarge": "Le registre contient trop de lignes pour un seul téléchargement.",
   "limit": "Le téléchargement n’est pas un dossier de déclaration pour une autorité.",
   "empty": "Aucun contrat TIC enregistré",
   "entity": "Entité financière",
@@ -125,6 +126,55 @@
     "securitisation_repository": "Référentiel des titrisations",
     "other": "Autre entité financière"
   },
+  "functions": "Fonctions",
+  "noFunctions": "Aucune fonction enregistrée",
+  "addFunction": "Ajouter une fonction",
+  "editFunction": "Modifier la fonction",
+  "functionSaved": "Fonctions mises à jour.",
+  "functionRemoved": "Fonction supprimée.",
+  "functionInUse": "Un contrat mentionne désormais cette fonction. Retirez-la d’abord du contrat.",
+  "removeFunction": "L’identifiant {{id}} ne sera plus réutilisé.",
+  "functionName": "Nom de la fonction",
+  "functionTaken": "Une autre fonction porte ce nom et cette activité.",
+  "supportFunction": "Fonction support",
+  "supportFunctionOnly": "Fonction support, sans activité agréée",
+  "functionsElsewhere": "Ajoutez les fonctions dans le registre DORA.",
+  "criticality": "Criticité",
+  "assessments": {
+    "yes": "Oui",
+    "no": "Non",
+    "not_assessed": "Évaluation non réalisée"
+  },
+  "impacts": {
+    "low": "Faible",
+    "medium": "Moyen",
+    "high": "Élevé",
+    "not_assessed": "Évaluation non réalisée"
+  },
+  "reasons": "Motifs",
+  "interruption": "Interruption",
+  "hoursHint": "Moins d’une heure compte pour 1, non défini pour 0.",
+  "hours": "heures",
+  "assessment": "Évaluation du service",
+  "audited": "Prestataire audité",
+  "auditedHint": "Certificats et audits internes du prestataire : exclus.",
+  "alternativeProvider": "Prestataire de remplacement",
+  "substitutabilities": {
+    "not_substitutable": "Non substituable",
+    "highly_complex": "Très complexe",
+    "medium_complexity": "Complexité moyenne",
+    "easy": "Facile"
+  },
+  "barriers": {
+    "no_alternatives": "Pas de réelle alternative",
+    "migration": "Migration ou réintégration difficile",
+    "both": "Les deux"
+  },
+  "reintegrations": {
+    "easy": "Facile",
+    "difficult": "Difficile",
+    "highly_complex": "Très complexe"
+  },
   "leiHint": "Identifiant mondial d’entreprise à 20 caractères.",
   "codeHint": "LEI : toute entreprise. EUID : entreprises de l’UE seulement.",
   "personalHint": "Non conservé ici. Ajoutez-le au téléchargement.",
@@ -151,7 +201,6 @@
     "end_date": "Date de fin",
     "end_reason": "Motif de la fin",
     "annual_cost": "Coût annuel",
-    "criticality": "Soutient une fonction critique ou importante",
     "notice_period": "Notre délai de préavis",
     "provider_notice_period": "Délai de préavis du prestataire",
     "governing_law": "Droit applicable",
@@ -159,6 +208,21 @@
     "data_storage": "Le prestataire stocke des données",
     "storage_countries": "Pays de stockage des données",
     "data_sensitivity": "Sensibilité des données stockées",
-    "reliance": "Dépendance au service"
-  }
+    "reliance": "Dépendance au service",
+    "functions": "Fonctions",
+    "substitutability": "Substituabilité",
+    "substitution_barrier": "Pourquoi la substitution est difficile",
+    "last_audit": "Dernier audit du prestataire",
+    "exit_plan": "Plan de sortie existant",
+    "reintegration": "Réintégration du service",
+    "service_impact": "Impact si le service s’arrête",
+    "alternatives": "Prestataires de remplacement identifiés",
+    "function_activity": "Activité agréée",
+    "function_criticality": "Critique ou importante",
+    "function_assessed": "Dernière évaluation",
+    "recovery_time": "Objectif de délai de reprise",
+    "recovery_point": "Objectif de point de reprise",
+    "function_impact": "Impact si la fonction s’arrête"
+  },
+  "supportsCritical": "Soutient une fonction critique ou importante"
 }

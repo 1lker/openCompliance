@@ -604,6 +604,9 @@
       "completed": "DPIA tamamlandı"
     },
     "noDpiaYet": "Henüz DPIA kaydı yok",
+    "dpiaDraft": "DPIA taslağı",
+    "continueDraft": "Taslağa devam et",
+    "continueDpiaDraft": "DPIA taslağına devam et",
     "loadingEvents": "Etkinlikler yükleniyor",
     "eventsFailed": "Bazı etkinlikler yüklenemedi.",
     "loadingOlderEvents": "Eski etkinlikler yükleniyor",
@@ -714,7 +717,8 @@
       "independent_approver_required": "Başka bir etkin operatör seçin. Kendi gönderiminizi onaylayamazsınız.",
       "engagement_closed": "Bu denetim çalışması kapatıldı ve artık değiştirilemez.",
       "role_not_allowed": "Rolünüz bu işleme izin vermiyor.",
-      "not_found": "Kayıt veya bağlı öğe bu çalışma alanında bulunamadı."
+      "not_found": "Kayıt veya bağlı öğe bu çalışma alanında bulunamadı.",
+      "dpia_already_exists": "Bu faaliyetin bir DPIA taslağı var. Bu formu kapatıp taslağa devam edin."
     },
     "days": "gün",
     "download": "indir",
@@ -1716,10 +1720,6 @@
     "progress": "{{done}}/{{total}}",
     "answeredProgress": "{{done}}/{{total}} yanıtlandı",
     "ratedProgress": "{{done}}/{{total}} derecelendirildi",
-    "safeguards_one": "{{total}} önlem",
-    "safeguards_other": "{{total}} önlem",
-    "threats_one": "{{total}} tehdit",
-    "threats_other": "{{total}} tehdit",
     "safeguardMatches_one": "{{done}}/{{total}} önlem",
     "safeguardMatches_other": "{{done}}/{{total}} önlem",
     "threatMatches_one": "{{done}}/{{total}} tehdit",

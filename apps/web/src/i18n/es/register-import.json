@@ -126,7 +126,6 @@
   "line": "Línea {{line}}",
   "nowCalled": "Ahora se llama {{name}}",
   "nowCalled_people": "En Personas como {{name}}",
-  "showAll": "Mostrar los {{number}}",
   "changed": "El registro cambió después de comprobar el archivo.",
   "changedHelp": "No se añadió nada. Revise las filas otra vez antes de añadirlas.",
   "open": "Importar desde CSV",

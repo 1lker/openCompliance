@@ -10,6 +10,7 @@ use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use super::{
     constants::PAGE_SIZE,
     exploited::{self, KnownExploited, LISTED_SQL},
+    likelihood::{self, ExploitLikelihood, LIKELIHOOD_SQL},
     types::{
         ClosedTimeliness, FalsePositiveProposal, SeverityScale, Vulnerability,
         VulnerabilityAcceptance, VulnerabilityDetail, VulnerabilityHistoryEntry,
@@ -332,6 +333,7 @@ pub fn vulnerability_fields(window_param: &str, reader: Reader, member_param: &s
              v.references_json,
              v.cve_ids,
              {listed} AS known_exploited,
+             {likelihood} AS exploit_likelihood,
              v.scanner_name,
              v.external_key,
              v.import_batch_id::text AS import_batch_id,
@@ -361,6 +363,7 @@ pub fn vulnerability_fields(window_param: &str, reader: Reader, member_param: &s
         acceptance_expired = ACCEPTANCE_EXPIRED_SQL,
         fp_obj = FALSE_POSITIVE_OBJECT_SQL,
         listed = LISTED_SQL,
+        likelihood = LIKELIHOOD_SQL,
     )
 }
 
@@ -404,6 +407,8 @@ pub struct VulnerabilityRow {
     cve_ids: Vec<String>,
     #[sqlx(json)]
     known_exploited: Vec<KnownExploited>,
+    #[sqlx(json(nullable))]
+    exploit_likelihood: Option<ExploitLikelihood>,
     scanner_name: Option<String>,
     external_key: Option<String>,
     import_batch_id: Option<String>,
@@ -515,6 +520,7 @@ impl VulnerabilityRow {
             references: self.references_json,
             cve_ids: self.cve_ids,
             known_exploited: self.known_exploited,
+            exploit_likelihood: self.exploit_likelihood,
             scanner_name: self.scanner_name,
             external_key: self.external_key,
             import_batch_id: self.import_batch_id,
@@ -867,6 +873,7 @@ pub async fn load_detail(
         history_next_before,
         reviewer_selections,
         exploited_list: exploited::read_list(connection).await?,
+        likelihood_list: likelihood::read_list(connection).await?,
     })
 }
 

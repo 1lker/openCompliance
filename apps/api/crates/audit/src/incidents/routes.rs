@@ -35,7 +35,7 @@ use super::{
         Idempotency, ListFilters, Reader, append_system_timeline_entry, check_readable,
         compute_summary, db_now, list_activity, list_follow_ups, list_incidents, load_follow_up,
         load_incident_detail, load_settings, load_timeline_entry, load_timeline_page,
-        next_reference, owner_of, parse_follow_up_status, record_idempotency,
+        next_reference, owner_changed, owner_of, parse_follow_up_status, record_idempotency,
         record_incident_event, replace_links, save_settings, tell_owner,
     },
     types::{
@@ -750,7 +750,16 @@ pub async fn update(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    tell_owner(&mut tx, &member, incident_id, Some(&previous_owner)).await?;
+    owner_changed(
+        &mut tx,
+        &member,
+        incident_id,
+        &previous_owner,
+        now,
+        &input.request_id,
+        &digest,
+    )
+    .await?;
 
     if input.kind.involves_personal_data() {
         sqlx::query(
@@ -1111,7 +1120,16 @@ pub async fn change_owner(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    tell_owner(&mut tx, &member, incident_id, Some(&previous_owner)).await?;
+    owner_changed(
+        &mut tx,
+        &member,
+        incident_id,
+        &previous_owner,
+        now,
+        &input.request_id,
+        &digest,
+    )
+    .await?;
 
     record_incident_event(
         &mut tx,

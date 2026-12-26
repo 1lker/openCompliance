@@ -643,6 +643,32 @@ impl SignInThrottle {
         Ok(())
     }
 
+    /// Refuses `source` once it has had its share, as [`Self::admit_public_form`] does, but counts
+    /// nothing: for work that waits before it is counted.
+    pub fn check_public_form(
+        &self,
+        source: IpAddr,
+        workspace: &str,
+        form: &'static str,
+        share: FormShare,
+    ) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let key = (counted_source(source), workspace.to_owned(), form);
+        let state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        for (counted, window, limit) in [
+            (&state.form_hours, FORM_HOUR, share.per_hour),
+            (&state.form_days, FORM_DAY, share.per_day),
+        ] {
+            if let Some(bucket) = counted.buckets.get(&key)
+                && bucket.failures >= limit
+                && let Some(seconds) = bucket.remaining_seconds(window, now)
+            {
+                return Err(crate::access::ended::rate_limited_error(seconds));
+            }
+        }
+        Ok(())
+    }
+
     pub fn admit_signup_policy(&self, source: IpAddr) -> Result<(), crate::AppError> {
         let now = (self.clock)();
         let window = SIGNUP_POLICY_WINDOW;
@@ -1374,7 +1400,15 @@ mod tests {
                 .admit_public_form(address.parse().unwrap(), workspace, form, share)
                 .is_ok()
         };
+        // Asking whether a visitor has a share left takes nothing from it.
+        let left = |address: &str| {
+            unknown
+                .check_public_form(address.parse().unwrap(), "one", "privacy", share)
+                .is_ok()
+        };
+        assert!(left("2606:4700:0:1::5") && left("2606:4700:0:1::5"));
         assert!(sent("2606:4700:0:1::5", "one", "privacy"));
+        assert!(!left("2606:4700:0:1:ffff::9"));
         assert!(!sent("2606:4700:0:1:ffff::9", "one", "privacy"));
         assert!(sent("2606:4700:0:2::5", "one", "privacy"));
         assert!(sent("2606:4700:0:1::5", "two", "privacy"));

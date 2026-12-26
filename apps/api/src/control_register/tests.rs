@@ -133,7 +133,10 @@ async fn control_definitions_preserve_scope_current_owner_and_idempotent_request
         .remove("nextReviewOn");
     assert_eq!(
         call(&app, CONTROLS, Some(&operator), Some(no_review_date)).await,
-        (StatusCode::BAD_REQUEST, json!({"error":"invalid_request"}))
+        (
+            StatusCode::BAD_REQUEST,
+            json!({"error":"invalid_request","field":"nextReviewOn","problem":"missing"})
+        )
     );
 
     let mut padded = body.clone();
