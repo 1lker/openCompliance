@@ -1541,6 +1541,14 @@ pub fn service_coverage_result(
             .map(|row| (row.service_id.as_str(), row.service_name.as_str())),
     );
 
+    // The test skips disabled services: a pass proves nothing about one that failed before.
+    let disabled: Vec<String> = inputs
+        .services
+        .iter()
+        .filter(|service| is_disabled_service(service))
+        .map(|service| format!("service/{}", service.id))
+        .collect();
+
     let undecided = !judged_inputs.complete && assessment.outcome != Outcome::Failed;
     let summary_detail = if undecided {
         service_error_detail(inputs)
@@ -1661,6 +1669,7 @@ pub fn service_coverage_result(
             description.clone(),
         )
         .with_failing_resources(resources.clone())
+        .passing_over(disabled.clone())
         .with_judged(judged.clone())
     };
 
