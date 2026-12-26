@@ -952,7 +952,7 @@
     "demoSetup": "Configurazione a cura dell’amministratore del server in un’area di lavoro privata.",
     "guide": "Apri guida alla configurazione",
     "guideOnGitHub": "Visualizza su GitHub",
-    "workspaceSettings": "Apri impostazioni dell’area di lavoro",
+    "workspaceSettings": "Apri lo stato del server",
     "serverSetup": "L’amministratore del server esegue l’attivazione nelle impostazioni del server, non in questa pagina.",
     "exampleSetup": "L’attivazione non è disponibile nell’area di lavoro di esempio. Effettuarla sul proprio server come indicato nella guida.",
     "steps": "Passaggi per attivare {{label}}",

@@ -929,7 +929,7 @@
     "demoSetup": "Je serverbeheerder stelt dit in een privéwerkruimte in.",
     "guide": "Installatiehandleiding openen",
     "guideOnGitHub": "Bekijken op GitHub",
-    "workspaceSettings": "Werkruimte-instellingen openen",
+    "workspaceSettings": "Serverstatus openen",
     "serverSetup": "Je serverbeheerder schakelt dit in via de serverinstellingen, buiten deze pagina.",
     "exampleSetup": "In de voorbeeldwerkruimte kun je dit niet inschakelen. Schakel het op je eigen server in volgens de handleiding.",
     "steps": "Stappen om {{label}} in te schakelen",

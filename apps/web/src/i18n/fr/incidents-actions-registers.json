@@ -1504,7 +1504,7 @@
   "applicableExcluded": "Applicable / Exclue",
   "approvedBy": "Approuvé par",
   "lastUpdatedBy": "Dernière mise à jour par",
-  "annexAControls93": "Mesures de l’annexe A (93)",
+  "annexAControls": "Mesures de l’annexe A",
   "selectAnyRowToRecordApplicabilityJustification": "Sélectionnez une ligne pour saisir applicabilité, justification, état et mesures.",
   "approvedVersionEntriesAreImmutableSelectAny": "Les entrées approuvées ne sont plus modifiables. Sélectionnez une ligne pour la lire.",
   "filterAnnexAControls": "Filtrer les mesures de l’annexe A",
