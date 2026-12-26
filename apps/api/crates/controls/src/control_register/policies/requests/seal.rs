@@ -1,13 +1,12 @@
 use super::{AppError, PgConnection, db, unavailable};
 use open_compliance_core::{
-    canonical_json::sha256_hex,
+    canonical_json::{sha256_from_hex, sha256_hex},
     server_secret::{EncryptionSecret, Purpose},
 };
 use ring::{
     rand::SystemRandom,
     signature::{self, Ed25519KeyPair, KeyPair},
 };
-use sha2::{Digest, Sha256};
 
 fn aad(workspace: &str, public: &[u8]) -> Vec<u8> {
     [workspace.as_bytes(), &[0], public].concat()
@@ -57,17 +56,18 @@ pub(super) async fn key(
         .ok_or_else(unavailable)
 }
 
+/// Verifies the seal of the file with the digest `hash`, which the caller checked the file against.
 pub(super) fn verify(
-    bytes: &[u8],
     hash: &str,
     id: &str,
     public: &[u8],
     signature: &[u8],
 ) -> Result<(), AppError> {
-    if sha256_hex(public) != id || sha256_hex(bytes) != hash {
+    if sha256_hex(public) != id {
         return Err(unavailable());
     }
+    let digest = sha256_from_hex(hash).ok_or_else(unavailable)?;
     signature::UnparsedPublicKey::new(&signature::ED25519, public)
-        .verify(&Sha256::digest(bytes), signature)
+        .verify(&digest, signature)
         .map_err(|_| unavailable())
 }

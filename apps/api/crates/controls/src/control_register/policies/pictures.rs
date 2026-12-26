@@ -14,6 +14,9 @@ pub use open_compliance_parsers::control_register::policies::pictures::*;
 
 use crate::{ApiError, AppError, AppState, ErrorCode, access, errors};
 
+/// The most bytes of pictures one file with many policies holds, together.
+pub const FILE_PICTURES_BYTES_MAX: usize = 32 * 1024 * 1024;
+
 /// The pictures of `workspace` that `texts` name. The caller has checked that the texts may be read.
 pub async fn load<'t>(
     connection: &mut PgConnection,

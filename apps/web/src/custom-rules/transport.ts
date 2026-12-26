@@ -87,10 +87,16 @@ function isComparedSource(value: unknown): value is NonNullable<CustomTestEvalua
     && [value.listed, value.unmatchable, value.shared].every(isNonNegativeSafeInteger) && typeof value.sameSystem === "boolean";
 }
 
+function isChangedColumn(value: unknown) {
+  return isRecord(value) && isNonEmptyString(value.name) && (value.type === null || isNonEmptyString(value.type))
+    && (value.listName === undefined || value.listName === null || isNonEmptyString(value.listName));
+}
+
 function isEvaluation(value: unknown): value is CustomTestEvaluation {
   return isRecord(value) && isTimestamp(value.collectedAt) && isNullableTimestamp(value.decidedAt)
     && typeof value.complete === "boolean" && typeof value.outdated === "boolean"
     && [value.listed, value.applies, value.passed, value.failed, value.undecided].every(isNonNegativeSafeInteger)
+    && (value.changedColumns === undefined || (Array.isArray(value.changedColumns) && value.changedColumns.every(isChangedColumn)))
     && Array.isArray(value.resources) && value.resources.every(isResource)
     && (value.compared === undefined || value.compared === null || isComparedSource(value.compared));
 }
@@ -204,6 +210,7 @@ function sendJson(path: string, access: WorkspaceAccess, body: unknown, signal: 
 
 function isSourceChoice(value: unknown): value is CustomTestSourceChoice {
   return isRecord(value) && isNonEmptyString(value.source) && isNonNegativeSafeInteger(value.resources)
+    && (value.sourceList == null || (isRecord(value.sourceList) && isNonEmptyString(value.sourceList.id) && isNonEmptyString(value.sourceList.name)))
     && isTimestamp(value.collectedAt) && typeof value.complete === "boolean"
     && Array.isArray(value.matchKeys) && value.matchKeys.every(isNonEmptyString)
     && Array.isArray(value.fields) && value.fields.every((choice) => isRecord(choice)

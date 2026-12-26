@@ -77,7 +77,7 @@ export function summaryBesideRule(check: Pick<Check, "description" | "rule">): {
 const FINDING_PROVIDERS = ["bitbucket", "digitalocean", "kubernetes", "mongodb_atlas", "render", "snowflake"];
 
 /** Connectors whose summary also says what could not be read when a check is undecided; the others may only count there. */
-const GAP_PROVIDERS = ["email_domain", "entra", "okta"];
+const GAP_PROVIDERS = ["email_domain", "entra", "okta", "websites"];
 
 /** Single rules of other connectors that do both, by the start of their check IDs; the public demo's have no source. */
 const GAP_CHECK_IDS = ["demo-change-", "github-approval-", "slack-owner-admin-count-"];

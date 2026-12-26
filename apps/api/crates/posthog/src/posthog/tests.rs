@@ -91,6 +91,26 @@ async fn posthog_isolates_credentials_and_replays_partial_sources() {
         posthog: Posthog { origin },
     });
     assert!(routes::configured_for(&Some(axum::Extension(config.clone())), "another").is_none());
+    // A name that leads into the server's own network is refused by name, before any request.
+    let own_network = Config {
+        workspace: workspace.clone(),
+        target: config.target.clone(),
+        organization: config.organization.clone(),
+        project: config.project,
+        token_file: config.token_file.clone(),
+        posthog: Posthog {
+            origin: Url::parse("https://localhost").unwrap(),
+        },
+    };
+    let refused = observe(&own_network, deadline()).await;
+    assert_eq!(refused.failure, Some(Failure::Unavailable));
+    assert!(
+        refused
+            .receipt
+            .sources
+            .iter()
+            .all(|source| source.error == Some(rules::SourceError::AddressRefused))
+    );
     let collected = observe(&config, deadline()).await;
     server.abort();
     let started_at = collected.started_at;

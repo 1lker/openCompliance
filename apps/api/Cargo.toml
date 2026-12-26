@@ -54,6 +54,7 @@ open-compliance-google.workspace = true
 open-compliance-azure.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-email-domain.workspace = true
+open-compliance-websites.workspace = true
 open-compliance-slack.workspace = true
 open-compliance-identity.workspace = true
 open-compliance-controls.workspace = true

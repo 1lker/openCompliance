@@ -1592,6 +1592,12 @@ async fn freeze_service_accounts(
                               JOIN custom_rules rule
                                 ON (rule.workspace_id, rule.id) = (grant_row.workspace_id, grant_row.rule_id)
                               WHERE (grant_row.workspace_id, grant_row.token_id) = (service.workspace_id, service.id)
+                              UNION ALL
+                              SELECT jsonb_build_object('kind', 'list', 'id', list.id::text, 'title', list.name)
+                              FROM api_token_custom_lists grant_row
+                              JOIN custom_lists list
+                                ON (list.workspace_id, list.id) = (grant_row.workspace_id, grant_row.list_id)
+                              WHERE (grant_row.workspace_id, grant_row.token_id) = (service.workspace_id, service.id)
                           ) granted), '[]'::jsonb)
          FROM (SELECT account.workspace_id, account.id, account.name, first.created_at,
                       first.created_by_member_id AS created_by,

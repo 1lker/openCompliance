@@ -191,7 +191,7 @@ export function Region({
       {(bodyDescription || hasBody) && (
         <VStack gap={4}>
           {bodyDescription && <div className="oc-region-body-description">{bodyDescription}</div>}
-          <EmptyStateHeadingLevel.Provider value={3}>{children}</EmptyStateHeadingLevel.Provider>
+          <EmptyStateHeadingLevel.Provider value={level === 2 ? 3 : 4}>{children}</EmptyStateHeadingLevel.Provider>
         </VStack>
       )}
     </VStack>

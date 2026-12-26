@@ -893,6 +893,23 @@ pub(crate) enum RegionVerdict {
     },
 }
 
+impl RegionVerdict {
+    /// The verdict of a Region that was read: each failure stands next to any gap, and a gap is
+    /// never a pass. `passes` is the sentence of a Region with neither.
+    fn found(failures: Vec<Failure>, gaps: Vec<Gap>, passes: String) -> Self {
+        if failures.is_empty() && gaps.is_empty() {
+            Self::Pass(passes)
+        } else {
+            Self::Findings {
+                failures,
+                unproven: Vec::new(),
+                read: true,
+                gaps,
+            }
+        }
+    }
+}
+
 /// What one Region's findings add to a test's result.
 struct Listed {
     failed: bool,

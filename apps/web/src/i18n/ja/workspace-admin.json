@@ -2685,7 +2685,7 @@
     "olderPageFailed": "以前の{{label}}を読み込めませんでした。",
     "loading": "{{label}}を読み込み中",
     "loadOlder": "以前の{{label}}を読み込む",
-    "reasons": "登録：{{entry}} 廃止：{{retirement}}",
+    "reasons": "登録：{{entry}} · 廃止：{{retirement}}",
     "enteredBy": "登録者 <person/>、登録日 <date/>",
     "retiredBy": "廃止者 <person/>、廃止日 <date/>",
     "correctedBy": "訂正者 <person/>、訂正日 <date/>",
@@ -2879,7 +2879,7 @@
       "cookie_consents": "ウェブサイトの Cookie バナーで訪問者が行った選択です。",
       "connector_receipts": "自動チェックの結果、コネクタの記録、レビューの受領証です。",
       "uploaded_documents": "アップロード済みの証拠文書とファイルの各版です。",
-      "people_records": "無効化したメンバーのプロフィール、および削除・退職後のディレクトリアカウント、人事名簿、コード管理サービスのID、ベンダーの連絡先です。",
+      "people_records": "無効化したメンバーのプロフィール、および削除・退職後のディレクトリアカウント、人事名簿、自社のリスト、コード管理サービスのID、ベンダーの連絡先です。",
       "activity_log": "ワークスペースのアクティビティイベント。"
     },
     "blockerKind": {
@@ -3157,7 +3157,15 @@
       "requestExample": "18",
       "gitlabApproval": "GitLabの事後承認",
       "memberId": "メンバーID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "自社リストのレコード",
+      "listRecordId": "レコードID",
+      "listRecordNoValue": "空",
+      "listRecordSearch": "レコードを検索",
+      "listRecordEmpty": "リストにレコードはありません。",
+      "listRecordNone": "一致するレコードはありません",
+      "listRecordMore": "さらに入力すると他のレコードが表示されます。",
+      "listRecordFailed": "レコードを読み込めませんでした。"
     },
     "blockerReasons": {
       "pinned": "管理策の現在の証拠に固定済み",

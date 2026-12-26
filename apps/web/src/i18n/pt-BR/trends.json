@@ -46,7 +46,7 @@
     "of": "Requisitos atendidos: {{name}}",
     "unit": "de {{total}} atendidos",
     "metOf": "{{met}} de {{total}}",
-    "help": "Requisitos atendidos no fim de cada intervalo exibido, conforme as evidências e revisões registradas até então. A linha superior representa todos os requisitos aplicáveis. Limites do passado: um intervalo aparece como não registrado quando um resultado que ele contava foi excluído pelas suas regras de retenção. Documentos de evidência e resultados anexados que foram excluídos não contam em nenhum intervalo, por isso números antigos podem ser menores do que eram. Se uma desconexão antiga não foi registrada, os dias dela contam como se o conector tivesse permanecido conectado. Só contam os testes que você acompanha hoje.",
+    "help": "Requisitos atendidos no fim de cada intervalo exibido, conforme as evidências e revisões registradas até então. A linha superior representa todos os requisitos aplicáveis. Limites do passado: um intervalo aparece como não registrado quando um resultado ou documento de evidência que ele contava foi excluído pelas suas regras de retenção. Se uma desconexão antiga não foi registrada, os dias dela contam como se o conector tivesse permanecido conectado. A escolha atual de quais testes contam vale também para dias passados.",
     "none": "Nenhum referencial ativo",
     "noneHint": "Ative um referencial para acompanhar os requisitos que ele atende.",
     "openFrameworks": "Abrir referenciais"

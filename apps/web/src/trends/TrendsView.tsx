@@ -13,7 +13,8 @@ import { familyPart, familyParts } from "../framework-packs/frameworkFamilies";
 import { workspaceHref } from "../routes/paths";
 import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { saveBlob } from "../shared/download";
-import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { downloadFailureText } from "../shared/downloadFailure";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { ChartTable, comparedSteps, ProgressTrend, ProgressTrendGrid, ResultColumns, ResultSpark, type ChartStep, type ChartTableRow } from "../ui/charts";
 import { useActionToast } from "../ui/feedback";
 import { leftOutWords, outsideLevelWords } from "../framework-packs/pack-display";
@@ -309,10 +310,10 @@ export default function TrendsView({ access, search, onNavigateSearch }: {
   const go = (next: Partial<typeof route>) => onNavigateSearch(trendsSearch({ ...route, ...next }), { replace: true, settled: true });
   const incompletePdf = useIncompletePdf();
   const download = useMutation({
-    mutationFn: (allowMissingCharacters: boolean) => downloadTrendsPdf(route, withRequestTimeout(undefined, EXPORT_TIMEOUT_MS), allowMissingCharacters),
+    mutationFn: (allowMissingCharacters: boolean) => downloadTrendsPdf(route, withRequestTimeout(undefined, LARGE_DOWNLOAD_TIMEOUT_MS), allowMissingCharacters),
     onSuccess: ({ blob, filename }) => saveBlob(blob, filename),
     onError: (error) => {
-      if (!incompletePdf.offer(error, () => download.mutate(true))) toast.failed(t("exportFailed"));
+      if (!incompletePdf.offer(error, () => download.mutate(true))) toast.failed(downloadFailureText(error, t("exportFailed")));
     },
   });
 

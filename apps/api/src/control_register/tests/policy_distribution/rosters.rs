@@ -282,7 +282,7 @@ async fn reactivating_deactivated_member_closes_departure_immediately_without_mu
             "r55-readd-dave",
         )
         .await;
-    let rejoin_day = f.today_utc().await;
+    let rejoin_day = today;
     let rejoin_day_str = rejoin_day.format("%Y-%m-%d").to_string();
 
     // 2. Simulate a past reactivation of erin at -5d, then re-add them in workspace_members. The

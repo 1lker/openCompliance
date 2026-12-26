@@ -23,6 +23,7 @@ use crate::{
     checks::PASS_COUNTS_DAYS,
     checks::{CheckStatus, REMEDIATION_OWNERS},
     control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
+    custom_lists::{self, Column, ColumnType},
     custom_rules::{
         RULE_ID_MAX, SavedCustomRule, bounded, lock_rule, rule_event, rule_path, saved,
     },
@@ -36,7 +37,7 @@ pub mod source;
 
 use conditions::Conditions;
 use evaluate::Evaluation;
-use source::{Field, MatchKey, Operator, SOURCES, Source, ValueType};
+use source::{Field, MatchKey, Operator, Place, SOURCES, Source, SourceList, ValueType};
 
 /// What every custom test's identifier starts with; the rest comes from its title.
 pub const RULE_ID_PREFIX: &str = "custom.";
@@ -51,10 +52,39 @@ const CADENCE_HOURS: i32 = PASS_COUNTS_DAYS * 24;
 #[schema(as = CustomTestFieldChoice)]
 struct FieldChoice {
     field: Field,
+    /// The column's name, for `column` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
     operators: &'static [Operator],
     value_type: ValueType,
     /// The values a choice accepts; empty for any other type.
     options: &'static [&'static str],
+}
+
+impl FieldChoice {
+    fn new(field: Field) -> Self {
+        Self {
+            field,
+            key: None,
+            operators: field.operators(),
+            value_type: field.value_type(),
+            options: field.options(),
+        }
+    }
+
+    fn column(Column { name, kind }: Column) -> Self {
+        // Nothing can be compared with a column that never held a value.
+        let (operators, value_type) = kind.map_or(
+            (&[Operator::IsSet, Operator::IsNotSet][..], ValueType::None),
+            ColumnType::choices,
+        );
+        Self {
+            key: Some(name),
+            operators,
+            value_type,
+            ..Self::new(Field::Column)
+        }
+    }
 }
 
 /// A connected source and what a test can read from it.
@@ -63,6 +93,9 @@ struct FieldChoice {
 #[schema(as = CustomTestSourceChoice)]
 struct SourceChoice {
     source: Source,
+    /// The list, for `custom_list` only.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_list: Option<SourceList>,
     /// Resources the latest collection holds.
     resources: i64,
     collected_at: DateTime<Utc>,
@@ -71,14 +104,15 @@ struct SourceChoice {
     complete: bool,
     fields: Vec<FieldChoice>,
     /// What its records can be matched to those of another source by.
-    match_keys: &'static [MatchKey],
+    match_keys: Vec<MatchKey>,
 }
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomTestSources {
     access: Member,
-    /// Only sources whose connector is connected and has collected resources at least once.
+    /// Only sources whose connector is connected and has collected resources at least once, and the
+    /// lists the workspace sent at least once.
     sources: Vec<SourceChoice>,
 }
 
@@ -98,7 +132,12 @@ pub async fn sources(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut sources = Vec::new();
     for source in SOURCES {
-        let Some(collected) = evaluate::collected(&mut tx, &member.workspace_id, source)
+        if source == Source::CustomList {
+            sources.extend(list_choices(&mut tx, &member.workspace_id).await?);
+            continue;
+        }
+        let place = Place::new(source, None);
+        let Some(collected) = evaluate::collected(&mut tx, &member.workspace_id, place)
             .await
             .map_err(database_unavailable)?
         else {
@@ -106,22 +145,14 @@ pub async fn sources(
         };
         sources.push(SourceChoice {
             source,
+            source_list: None,
             resources: evaluate::listed(&mut tx, &member.workspace_id, source, &collected)
                 .await
                 .map_err(database_unavailable)?,
             collected_at: collected.collected_at,
             complete: collected.complete,
-            fields: source
-                .fields()
-                .into_iter()
-                .map(|field| FieldChoice {
-                    field,
-                    operators: field.operators(),
-                    value_type: field.value_type(),
-                    options: field.options(),
-                })
-                .collect(),
-            match_keys: source.match_keys(),
+            fields: source.fields().into_iter().map(FieldChoice::new).collect(),
+            match_keys: source.match_keys().to_vec(),
         });
     }
     tx.commit().await.map_err(database_unavailable)?;
@@ -129,6 +160,63 @@ pub async fn sources(
         access: member,
         sources,
     }))
+}
+
+/// The lists the workspace has sent, each with the columns and match keys its records hold.
+async fn list_choices(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<SourceChoice>, AppError> {
+    let lists = custom_lists::sent_lists(connection, workspace)
+        .await
+        .map_err(database_unavailable)?;
+    Ok(lists
+        .into_iter()
+        .map(|list| SourceChoice {
+            source: Source::CustomList,
+            source_list: Some(SourceList {
+                id: list.id,
+                name: list.name,
+            }),
+            resources: i64::from(list.record_count),
+            collected_at: list.read_at,
+            complete: list.complete,
+            fields: list
+                .columns
+                .0
+                .into_iter()
+                .map(FieldChoice::column)
+                .chain(list.has_name.then(|| FieldChoice::new(Field::Name)))
+                .chain(list.has_email.then(|| FieldChoice::new(Field::Email)))
+                .collect(),
+            match_keys: [
+                (list.has_email, MatchKey::Email),
+                (list.has_name, MatchKey::Name),
+                (list.has_serial_number, MatchKey::SerialNumber),
+            ]
+            .into_iter()
+            .filter_map(|(held, key)| held.then_some(key))
+            .collect(),
+        })
+        .collect())
+}
+
+/// The conditions with the current name of each list they name. An unknown list is refused as not
+/// found, and a known one can't be removed until the transaction ends.
+async fn with_list_names(
+    connection: &mut PgConnection,
+    workspace: &str,
+    mut conditions: Conditions,
+) -> Result<Conditions, AppError> {
+    for list in conditions.lists_mut() {
+        let id = validation::positive_id(&list.id).map_err(|_| invalid())?;
+        list.id = id.to_string();
+        list.name = custom_lists::name_for_use(connection, workspace, id)
+            .await
+            .map_err(database_unavailable)?
+            .ok_or_else(not_found)?;
+    }
+    Ok(conditions)
 }
 
 fn invalid() -> AppError {
@@ -169,7 +257,10 @@ pub async fn preview(
 ) -> Result<Json<CustomTestPreview>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    let conditions = input.conditions.normalized().ok_or_else(invalid)?;
+    let conditions = with_list_names(&mut tx, &member.workspace_id, input.conditions)
+        .await?
+        .normalized()
+        .ok_or_else(invalid)?;
     let read = evaluate::read(&mut tx, &member.workspace_id, &conditions)
         .await
         .map_err(database_unavailable)?
@@ -372,10 +463,11 @@ pub async fn create(
     if !valid_id(&input.request_id) || owner.is_some_and(|owner| !valid_id(owner)) {
         return Err(invalid());
     }
+    let conditions = with_list_names(&mut tx, &actor.workspace_id, input.conditions).await?;
     let definition = Definition::validate(
         &input.title,
         input.description.as_deref(),
-        input.conditions,
+        conditions,
         &input.control_ids,
     )?;
     if let Some(id) = earlier_request(&mut tx, &actor, &input.request_id, &definition).await? {
@@ -471,10 +563,11 @@ pub async fn revise(
     if !valid_id(&input.request_id) || input.version < 1 {
         return Err(invalid());
     }
+    let conditions = with_list_names(&mut tx, &actor.workspace_id, input.conditions).await?;
     let definition = Definition::validate(
         &input.title,
         input.description.as_deref(),
-        input.conditions,
+        conditions,
         &input.control_ids,
     )?;
     let locked = lock_rule(&mut tx, &actor.workspace_id, &rule_id).await?;
@@ -509,7 +602,7 @@ pub async fn revise(
     if input.version != locked.version {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
-    if stored.source != definition.conditions.source {
+    if stored.place() != definition.conditions.place() {
         return Err(invalid());
     }
     let unchanged = sqlx::query_scalar::<_, bool>(

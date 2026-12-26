@@ -364,7 +364,9 @@
       "aws-iam-admin-users-mfa@1": "Ein gestohlenes Passwort allein darf keine Anmeldung als Administrator ermöglichen.",
       "aws-iam-no-full-admin-custom-policies@2": "Zu umfassende Rechte können die Übernahme des gesamten Kontos ermöglichen.",
       "aws-iam-no-full-admin-custom-policies@1": "Zu umfassende Rechte können die Übernahme des gesamten Kontos ermöglichen.",
+      "aws-ec2-no-admin-ports-open@2": "Über offene Fernzugriffsports kann jeder versuchen, sich am Server anzumelden.",
       "aws-ec2-no-admin-ports-open@1": "Über offene Fernzugriffsports kann jeder versuchen, sich am Server anzumelden.",
+      "aws-ec2-no-high-risk-ports-open@2": "Offene Ports können interne Datenbanken und Dienste nach außen freigeben.",
       "aws-ec2-no-high-risk-ports-open@1": "Offene Ports können interne Datenbanken und Dienste nach außen freigeben.",
       "aws-ec2-ebs-volumes-encrypted@1": "Wer einen unverschlüsselten Datenträger erhält, kann seine Daten lesen.",
       "aws-ec2-ebs-snapshots-not-public@1": "Öffentliche Datenträgerabbilder ermöglichen Fremden das Kopieren privater Dateien.",
@@ -377,6 +379,10 @@
       "aws-cloudfront-waf-enabled@1": "Ohne vorgeschalteten Filter treffen Angriffe direkt auf die Webanwendung.",
       "aws-ec2-imdsv2-required@1": "Ohne IMDSv2 kann eine Lücke in einer Webanwendung die AWS-Zugangsdaten des Servers preisgeben.",
       "aws-s3-buckets-https-only@1": "Über unverschlüsseltes HTTP können andere im Netzwerk Dateien unterwegs lesen oder ändern.",
+      "website-certificate-valid@1": "Ist ein Zertifikat abgelaufen oder falsch, können Besucher Ihre Website nicht von einer Kopie unterscheiden.",
+      "website-certificate-renewed-in-time@1": "Ein abgelaufenes Zertifikat verhindert sichere Verbindungen, oft ohne Vorwarnung.",
+      "website-outdated-tls-refused@1": "TLS 1.0 und 1.1 haben bekannte Schwächen, durch die Daten von Besuchern offengelegt werden können.",
+      "website-http-redirects-to-https@1": "Über unverschlüsseltes HTTP kann jeder auf dem Weg mitlesen oder ändern, was Besucher sehen.",
       "aws-rds-snapshots-not-public@1": "Jeder kann einen öffentlichen Datenbanksnapshot kopieren und die Einträge lesen.",
       "aws-rds-snapshots-encrypted@1": "Ein gestohlener unverschlüsselter Snapshot kann die ganze Datenbank offenlegen.",
       "aws-documentdb-cluster-encrypted-at-rest@1": "Ohne Verschlüsselung kann jeder mit Zugriff auf den Speicher private Dokumente lesen.",
@@ -398,6 +404,7 @@
       "aws-dax-encryption@1": "Ein unverschlüsselter Cache kann Kopien sensibler Datensätze preisgeben.",
       "aws-backup-recovery-points-encrypted@1": "Eine unverschlüsselte Sicherung kann selbst geschützte Originaldaten preisgeben.",
       "aws-redshift-not-public@1": "Eine öffentliche Adresse ermöglicht externe Verbindungsversuche zum Data Warehouse.",
+      "aws-redshift-port-not-open-to-internet@2": "Ein offener Port erlaubt direkte Verbindungsversuche zum Data Warehouse.",
       "aws-redshift-port-not-open-to-internet@1": "Ein offener Port erlaubt direkte Verbindungsversuche zum Data Warehouse.",
       "aws-redshiftserverless-not-public@1": "Öffentliche Endpunkte ermöglichen unerwünschte Verbindungsversuche zum Data Warehouse.",
       "aws-inspector-vulnerability-sla@1": "Verzögerte Updates geben Angreifern mehr Zeit, bekannte Lücken auszunutzen.",
@@ -809,6 +816,7 @@
     "more": "Geben Sie mehr vom Namen ein, um die Suche einzugrenzen."
   },
   "vulnerabilities": {
+    "assessment": "Bewertung",
     "exploited": {
       "label": "Bekannt ausgenutzt",
       "row": "Bekannt ausgenutzt, gelistet am <date/>",

@@ -193,9 +193,12 @@ export default function SoaApproveDialog({
           <Text hasTabularNumbers>
             {t("recordedTotal", { recorded: formatCount(statusRecordedCount), included: formatCount(version.applicableCount) })}</Text>
         </MetadataListItem>
-        <MetadataListItem label={t("missingJustifications")}>
-          <Text hasTabularNumbers>{formatCount(version.missingJustificationCount)}</Text>
-        </MetadataListItem>
+        {/* The notice above states any that are missing. */}
+        {version.missingJustificationCount === 0 && (
+          <MetadataListItem label={t("missingJustifications")}>
+            <Text hasTabularNumbers>{formatCount(0)}</Text>
+          </MetadataListItem>
+        )}
       </Facts>
 
       <TextArea

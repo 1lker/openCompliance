@@ -437,7 +437,8 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
               problem={sheetProblems[index] === "question" ? "questionnaires.chooseQuestionColumn" : undefined}
               answerProblem={sheetProblems[index] === "answer" ? "questionnaires.import.chooseAnswerColumn" : undefined}
               isDisabled={busy}
-              onChange={(change) => {
+              index={index}
+              onChange={(_, change) => {
                 setSheets((current) => current && current.map((other, at) => at === index ? { ...other, ...change } : other));
                 setSheetProblems(({ [index]: _changed, ...rest }) => rest);
               }}

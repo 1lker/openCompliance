@@ -26,8 +26,8 @@ import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
-  matchKeyLabel, sourceLabel, valueLabel, type CustomTestComparison, type CustomTestCondition, type CustomTestConditions,
-  type CustomTestField, type CustomTestFieldChoice, type CustomTestMatchKey, type CustomTestSource,
+  changedColumnText, fieldLabel, matchKeyLabel, placeKey, sourceLabel, valueLabel, type CustomTestComparison, type CustomTestCondition, type CustomTestConditions,
+  type CustomTestField, type CustomTestFieldChoice, type CustomTestMatchKey, type CustomTestPlace,
 } from "./conditions";
 import { EvaluationSummary } from "./EvaluationSummary";
 import {
@@ -35,7 +35,10 @@ import {
 } from "./transport";
 
 /** A condition as the form holds it: `value` is empty until one is entered, and a list key keeps its fields apart. */
-type Draft = { id: number; field: CustomTestField; key: string; operator: CustomTestCondition["operator"]; value: string };
+type Draft = {
+  id: number; field: CustomTestField; key: string; columnType: CustomTestCondition["columnType"];
+  operator: CustomTestCondition["operator"]; value: string;
+};
 
 /** The comparison with another source as the form holds it. */
 type ComparisonDraft = Omit<CustomTestComparison, "having"> & { having: Draft[] };
@@ -46,11 +49,36 @@ const VERSION = /^\d+(\.\d+)*$/;
 /** The largest number of days the API reads: an unsigned 32-bit integer. */
 const DAYS_MAX = 4294967295;
 
+/** A number as the API reads one: digits with an optional decimal part. */
+const NUMBER = /^-?\d+(\.\d+)?$/;
+
 let lastDraftId = 0;
+
+/** The type of a list's column, once it held a value; other facts have none of their own. */
+const columnTypeOf = ({ field, valueType }: CustomTestFieldChoice): Draft["columnType"] =>
+  field === "column" && (valueType === "yes_no" || valueType === "number" || valueType === "text") ? valueType : undefined;
+/**
+ * Whether the choice is the fact a draft reads. A list's columns share one field and differ by name, and one whose
+ * values changed their type since is another fact, to be chosen again. Whether it is set can be asked of any type.
+ */
+const isChoiceOf = (choice: CustomTestFieldChoice, { field, key, columnType, operator }: Draft) =>
+  choice.field === field && (choice.key == null || (choice.key === key
+    && (UNSET_OPERATORS.has(operator) || choice.valueType === "none" || columnTypeOf(choice) === (columnType ?? undefined))));
+/** The fact a draft reads. A column that holds no value yet keeps what the draft compares it with. */
+function choiceOf(choices: readonly CustomTestFieldChoice[], draft: Draft): CustomTestFieldChoice | undefined {
+  const choice = choices.find((item) => isChoiceOf(item, draft));
+  return choice?.valueType === "none" && draft.columnType && !UNSET_OPERATORS.has(draft.operator)
+    ? { ...choice, valueType: draft.columnType, operators: [draft.operator, ...choice.operators] } : choice;
+}
+/** One value for the fact's option in the form. */
+const choiceKey = ({ field, key }: Pick<CustomTestFieldChoice, "field" | "key">) => (key == null ? field : `${field}:${key}`);
 
 function draftOf(condition: CustomTestCondition): Draft {
   lastDraftId += 1;
-  return { id: lastDraftId, field: condition.field, key: condition.key ?? "", operator: condition.operator, value: condition.value ?? "" };
+  return {
+    id: lastDraftId, field: condition.field, key: condition.key ?? "", columnType: condition.columnType,
+    operator: condition.operator, value: condition.value ?? "",
+  };
 }
 
 /** A new condition on `choice`, with the value a yes-or-no fact usually needs already chosen. */
@@ -58,6 +86,7 @@ function newDraft(choice: CustomTestFieldChoice): Draft {
   const [option = ""] = choice.options;
   return draftOf({
     field: choice.field,
+    ...(choice.key == null ? {} : { key: choice.key, columnType: columnTypeOf(choice) }),
     operator: choice.operators[0] ?? "is",
     value: choice.valueType === "yes_no" ? "true" : choice.valueType === "choice" ? option : "",
   });
@@ -67,7 +96,7 @@ function conditionOf(draft: Draft): CustomTestCondition {
   return {
     field: draft.field,
     operator: draft.operator,
-    ...(draft.field === "tag" ? { key: draft.key.trim() } : {}),
+    ...(draft.field === "tag" ? { key: draft.key.trim() } : draft.field === "column" ? { key: draft.key, columnType: draft.columnType } : {}),
     ...(UNSET_OPERATORS.has(draft.operator) ? {} : { value: draft.value.trim() }),
   };
 }
@@ -80,16 +109,22 @@ function textFits(value: string) {
 function valueFits(draft: Draft, choice: CustomTestFieldChoice | undefined): boolean {
   if (UNSET_OPERATORS.has(draft.operator)) return true;
   if (choice?.valueType === "version") return VERSION.test(draft.value.trim()) && textFits(draft.value);
+  if (choice?.valueType === "number") return NUMBER.test(draft.value.trim());
   return textFits(draft.value);
 }
 
 function draftFits(draft: Draft, choice: CustomTestFieldChoice | undefined): boolean {
+  // A list's latest send may have left out the column a saved condition reads, or changed its type.
+  if (draft.field === "column" && !choice) return false;
   return (draft.field !== "tag" || textFits(draft.key)) && valueFits(draft, choice);
 }
 
+/** The source alone, without what the form knows about it. */
+const placeOf = ({ source, sourceList }: CustomTestPlace): CustomTestPlace => ({ source, ...(sourceList ? { sourceList } : {}) });
+
 /** What both sources can be matched by, in the order the first one lists it. */
 function sharedKeys(judged: CustomTestSourceChoice, other: CustomTestSourceChoice): CustomTestMatchKey[] {
-  return judged.source === other.source ? [] : judged.matchKeys.filter((key) => other.matchKeys.includes(key));
+  return placeKey(judged) === placeKey(other) ? [] : judged.matchKeys.filter((key) => other.matchKeys.includes(key));
 }
 
 /** One condition's fields: the fact, a tag's key, the comparison and the value it takes. */
@@ -103,7 +138,10 @@ function ConditionFields({ draft, number, choices, isDisabled, showProblems, onC
   onRemove: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
-  const choice = choices.find(({ field }) => field === draft.field);
+  const choice = choiceOf(choices, draft);
+  // The column is no longer sent, or its values have another type than the condition was written for.
+  const isChanged = draft.field === "column" && !choice && choices.length > 0;
+  const now = isChanged ? choices.find((item) => item.field === "column" && item.key === draft.key) : undefined;
   const at = { number: formatInlineCount(number) };
   const problem = (fits: boolean) => (showProblems && !fits
     ? { type: "error" as const, message: t("customTests.incompleteCondition") }
@@ -112,30 +150,36 @@ function ConditionFields({ draft, number, choices, isDisabled, showProblems, onC
   const setValue = (next: string) => onChange({ ...draft, value: next });
   return (
     <ConditionRow removeLabel={t("customTests.removeCondition", at)} isDisabled={isDisabled} onRemove={onRemove}>
-      <Selector label={t("customTests.fact", at)} isLabelHidden isDisabled={isDisabled} value={draft.field}
-        options={choices.map(({ field }) => ({ value: field, label: t(`customTests.fields.${field}`) }))}
-        onChange={(field) => {
-          const next = choices.find((item) => item.field === field);
-          if (next && field !== draft.field) onChange({ ...newDraft(next), id: draft.id });
+      <Selector label={t("customTests.fact", at)} isLabelHidden isDisabled={isDisabled} value={choice ? choiceKey(choice) : ""}
+        placeholder={fieldLabel(draft.field, draft.key)}
+        status={isChanged
+          ? { type: "error", message: changedColumnText({ name: draft.key, type: (now && columnTypeOf(now)) ?? null }) }
+          : problem(choice !== undefined)}
+        options={choices.map((item) => ({ value: choiceKey(item), label: fieldLabel(item.field, item.key) }))}
+        onChange={(key) => {
+          const next = choices.find((item) => choiceKey(item) === key);
+          if (next && next !== choice) onChange({ ...newDraft(next), id: draft.id });
         }} />
       {draft.field === "tag" && (
         <TextInput label={t("customTests.tagKey", at)} isLabelHidden isDisabled={isDisabled} value={draft.key}
           placeholder={t("customTests.tagKeyHint")} onChange={(key) => onChange({ ...draft, key })}
           status={problem(textFits(draft.key))} />
       )}
-      {choice?.valueType !== "yes_no" && (
+      {!isChanged && (choice?.valueType !== "yes_no" || UNSET_OPERATORS.has(draft.operator)) && (
         <Selector label={t("customTests.comparison", at)} isLabelHidden isDisabled={isDisabled} value={draft.operator}
           options={(choice?.operators ?? []).map((operator) => ({ value: operator, label: t(`customTests.operators.${operator}`) }))}
           onChange={(next) => {
             const operator = choice?.operators.find((item) => item === next);
-            if (operator) onChange({ ...draft, operator });
+            if (!choice || !operator) return;
+            const isAnswered = choice.valueType !== "yes_no" || draft.value !== "";
+            onChange({ ...draft, operator, columnType: columnTypeOf(choice), value: isAnswered ? draft.value : "true" });
           }} />
       )}
-      {UNSET_OPERATORS.has(draft.operator) ? null
+      {isChanged || UNSET_OPERATORS.has(draft.operator) ? null
         : choice?.valueType === "yes_no" || choice?.valueType === "choice" ? (
           <Selector {...value} value={draft.value} onChange={setValue}
             options={(choice.valueType === "yes_no" ? ["true", "false"] : choice.options)
-              .map((option) => ({ value: option, label: valueLabel(draft.field, option) }))} />
+              .map((option) => ({ value: option, label: valueLabel(draft.field, option, choice.valueType === "yes_no") }))} />
         ) : choice?.valueType === "days" ? (
           <NumberInput {...value} min={0} max={DAYS_MAX} isIntegerOnly units={t("customTests.days")}
             value={draft.value === "" ? undefined : Number(draft.value)}
@@ -182,7 +226,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
     queryFn: ({ signal }) => readCustomTestSources(access, withRequestTimeout(signal)),
   });
   const [title, setTitle] = useState(rule?.title ?? "");
-  const [source, setSource] = useState<CustomTestSource | null>(rule?.conditions.source ?? null);
+  const [source, setSource] = useState<CustomTestPlace | null>(rule?.conditions ?? null);
   const [appliesTo, setAppliesTo] = useState<Draft[]>(() => (rule?.conditions.appliesTo ?? []).map(draftOf));
   const [passesWhen, setPassesWhen] = useState<Draft[]>(() => (rule?.conditions.passesWhen ?? []).map(draftOf));
   const [match, setMatch] = useState<CustomTestConditions["match"]>(rule?.conditions.match ?? "all");
@@ -206,20 +250,20 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
   }, [focusInvalid]);
   const serverError = useServerError(error ?? "", null);
 
-  const chosen = sources.data?.find((item) => item.source === source);
+  const chosen = source ? sources.data?.find((item) => placeKey(item) === placeKey(source)) : undefined;
   const choices = chosen?.fields ?? [];
   // The sources whose records can be told to be the same as this one's.
   const comparable = chosen ? sources.data?.filter((item) => sharedKeys(chosen, item).length > 0) ?? [] : [];
-  const compared = comparison ? comparable.find((item) => item.source === comparison.source) : undefined;
+  const compared = comparison ? comparable.find((item) => placeKey(item) === placeKey(comparison)) : undefined;
   const comparedChoices = compared?.fields ?? [];
   const conditions: CustomTestConditions | null = source
     ? {
-      source, appliesTo: appliesTo.map(conditionOf), match, passesWhen: passesWhen.map(conditionOf),
+      ...placeOf(source), appliesTo: appliesTo.map(conditionOf), match, passesWhen: passesWhen.map(conditionOf),
       ...(comparison ? { comparedWith: { ...comparison, having: comparison.having.map(conditionOf) } } : {}),
     }
     : null;
   const fits = (drafts: readonly Draft[], facts: readonly CustomTestFieldChoice[]) =>
-    drafts.every((draft) => draftFits(draft, facts.find(({ field }) => field === draft.field)));
+    drafts.every((draft) => draftFits(draft, choiceOf(facts, draft)));
   const conditionsFit = (passesWhen.length > 0 || comparison !== null) && fits([...appliesTo, ...passesWhen], choices)
     && (!comparison || (compared !== undefined && fits(comparison.having, comparedChoices)));
 
@@ -271,7 +315,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
     <Button label={label} variant="secondary" isDisabled={busy}
       onClick={() => {
         // A fact the group does not read yet is the likelier next one.
-        const next = facts.find(({ field }) => !drafts.some((draft) => draft.field === field)) ?? facts[0];
+        const next = facts.find((item) => !drafts.some((draft) => isChoiceOf(item, draft))) ?? facts[0];
         if (!next) return;
         set([...drafts, newDraft(next)]);
         changedConditions();
@@ -284,7 +328,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
   };
   const compareWith = (other: CustomTestSourceChoice) => {
     const [matchBy] = chosen ? sharedKeys(chosen, other) : [];
-    if (matchBy) compare({ source: other.source, matchBy, expected: comparison?.expected ?? "present", having: [] });
+    if (matchBy) compare({ ...placeOf(other), matchBy, expected: comparison?.expected ?? "present", having: [] });
   };
   const setHaving = (having: Draft[]) => { if (comparison) compare({ ...comparison, having }); };
   const matchKeys = chosen && compared ? sharedKeys(chosen, compared) : [];
@@ -324,16 +368,16 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
               status={submitted && titleProblem
                 ? { type: "error", message: t("rules.invalidTitle", { limit: formatInlineCount(TITLE_MAX) }) } : undefined} />
             {rule ? (
-              <TextInput label={t("customTests.source")} value={sourceLabel(rule.conditions.source)} isReadOnly />
+              <TextInput label={t("customTests.compare.source")} value={sourceLabel(rule.conditions)} isReadOnly />
             ) : (
               <TightStack>
-                <Selector label={t("customTests.source")} placeholder={t("customTests.chooseSource")} isDisabled={busy}
-                  value={source ?? ""}
-                  options={sources.data.map((item) => ({ value: item.source, label: sourceLabel(item.source) }))}
+                <Selector label={t("customTests.compare.source")} placeholder={t("customTests.chooseSource")} isDisabled={busy}
+                  value={source ? placeKey(source) : ""}
+                  options={sources.data.map((item) => ({ value: placeKey(item), label: sourceLabel(item) }))}
                   onChange={(value) => {
-                    const next = sources.data.find((item) => item.source === value);
-                    if (!next || next.source === source) return;
-                    setSource(next.source);
+                    const next = sources.data.find((item) => placeKey(item) === value);
+                    if (!next || next === chosen) return;
+                    setSource(placeOf(next));
                     setAppliesTo([]);
                     setPassesWhen(next.fields.slice(0, 1).map(newDraft));
                     setComparison(null);
@@ -376,15 +420,18 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                   {!comparison ? <Text color="secondary">{t("customTests.compare.none")}</Text> : (
                     <>
                       <TightStack>
-                        <Selector label={t("customTests.compare.source")} isDisabled={busy} value={compared?.source ?? ""}
+                        <Selector label={t("customTests.compare.source")} isDisabled={busy} value={compared ? placeKey(compared) : ""}
                           placeholder={t("customTests.chooseSource")}
-                          options={comparable.map((item) => ({ value: item.source, label: sourceLabel(item.source) }))}
+                          options={comparable.map((item) => ({ value: placeKey(item), label: sourceLabel(item) }))}
                           onChange={(value) => {
-                            const next = comparable.find((item) => item.source === value);
-                            if (next && next.source !== comparison.source) compareWith(next);
+                            const next = comparable.find((item) => placeKey(item) === value);
+                            if (next && next !== compared) compareWith(next);
                           }}
                           status={compared ? undefined : { type: "error", message: t("customTests.sourceRequired") }} />
                         {compared && sourceStatus(compared)}
+                        {[conditions, comparison].some((place) => place?.source === "custom_list") && (
+                          <Text type="supporting" color="secondary">{t("customTests.compare.sameOrigin")}</Text>
+                        )}
                       </TightStack>
                       {matchKeys.length === 1 && (
                         <TightStack>

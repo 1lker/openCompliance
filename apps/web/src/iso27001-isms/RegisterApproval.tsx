@@ -42,6 +42,7 @@ import {
 import { IndependentApproverRequiredError } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 type Options = {
   access: WorkspaceAccess;
@@ -96,7 +97,7 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
         return;
       }
       if (!incompletePdf.offer(failure, () => void download(format, approvalId, true))) {
-        toast.failed(t("couldNotDownloadTheRegisterTryAgain"));
+        toast.failed(downloadFailureText(failure, t("couldNotDownloadTheRegisterTryAgain")));
       }
     } finally {
       if (controller.current === current) {

@@ -118,7 +118,7 @@
   "controlRange_other": "{{shown}} von {{total}} Maßnahmen",
   "statementTitleLimit": "Geben Sie einen Titel mit höchstens {{limit}} Zeichen ein.",
   "rationaleLimit": "Verwenden Sie höchstens {{limit}} Zeichen pro Begründung in der Erklärung.",
-  "allControls": "Alle {{total}} Maßnahmen anzeigen",
+  "allControls": "Alle Maßnahmen anzeigen",
   "findingCouldNotBeRefreshed": "Feststellung konnte nicht aktualisiert werden",
   "couldNotLoadExternalFindings": "Externe Feststellungen konnten nicht geladen werden",
   "theFindingsCouldNotBeRetrievedTryAgain": "Die Feststellungen konnten nicht abgerufen werden. Versuchen Sie es erneut.",

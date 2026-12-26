@@ -11,6 +11,7 @@ pub mod check_review;
 pub mod check_review_store;
 pub mod connector_record;
 pub mod control_register;
+pub mod custom_lists;
 pub mod custom_rules;
 pub mod custom_tests;
 pub mod devices;
@@ -109,6 +110,7 @@ use open_compliance_tailscale::tailscale;
 use open_compliance_tenable_vm::tenable_vm;
 use open_compliance_terraform::terraform;
 use open_compliance_vercel::vercel;
+use open_compliance_websites::websites;
 use open_compliance_zendesk::zendesk;
 
 pub use routes::routes;

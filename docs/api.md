@@ -147,6 +147,56 @@ The result is stored as a check labelled self-reported with the token's name. On
 
 A member who manages the program can also build a **custom test** on **Tests** from data the connectors already collected, with no script or token. They pick a connected source (such as GitHub repositories or Google Workspace accounts), which resources the test applies to and the conditions each must meet, preview the result on the latest collection, and map the test to controls and an owner. `GET /api/custom-tests/sources` lists the sources and the facts a condition can read. The test is judged after each collection, and again when a member changes one of its resources in the asset inventory. A fact the source did not report, a collection that did not read the whole source and a collection older than 8 days give insufficient evidence, never a pass. So does a device without a name when a condition reads its name, and a version that is not clearly one. `comparedWith` in the conditions looks each resource up in a second source: `matchBy` says what the two are matched by (`email`, `name` or `serial_number`; `matchKeys` in the sources list says which a source has), `having` which records of the second source count, and `expected` whether such a record has to be `present` or `absent`. Then `passesWhen` may be empty. A second source that is not connected, was not read whole, is outdated or lists nothing gives insufficient evidence for the whole test, whatever the first one says. So does comparing the people with the system they come from (`sameSystem`), where each account is also a person. A name, email or serial number that several records of one source share, or a placeholder serial number such as `0`, matches nothing and leaves its resource undecided (`shared` counts those records). So does a record of the second source without the email, name or number to match by, for a resource nothing else matches. Case, doubled spaces, a final dot and the encoding of accents do not count; an alias of an email address is another address. `GET /api/custom-rules/{ruleId}` names the resources only for a member who may read the check itself; everybody else gets the counts. The source `people` is the workspace's source of people: its HR systems, its directory, or the list a member confirmed. Each edit is a new version, judged at once, so every source it names must be connected; an earlier result keeps the conditions that produced it. Retiring a test closes its open remediation task. While the source is disconnected the test's state is `source_disconnected` and an earlier pass counts for no control or framework; a failure or insufficient evidence stays. No token reports results for such a test.
 
+## Records from your own systems
+
+A custom test can read a list your own system sends, such as the accounts of a system without a connector. Under
+**Tests**, **Custom rules**, a member who manages the program adds a list; its panel shows the address. Then create an
+API token with **Send records to your lists** (`push_records`) for that list. The token can send to the lists chosen
+when it was created and reads nothing.
+
+```sh
+curl -X POST "https://compliance.example.com/api/v1/custom-lists/12/records" \
+  -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" \
+  -H "Idempotency-Key: badges-2026-12-26" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "readAt": "2026-12-26T06:00:00Z",
+    "expectedCount": 2,
+    "complete": true,
+    "records": [
+      { "id": "1001", "name": "Ada Example", "email": "ada@example.com", "fields": { "active": true, "level": 3 } },
+      { "id": "1002", "name": "Can Example", "email": "can@example.com", "fields": { "active": false, "level": 1 } }
+    ]
+  }'
+```
+
+- Each send replaces the whole list, and only the latest one is kept. Send everything the list should hold, or set
+  `complete` to `false`: a test then decides nothing.
+- `id` is the record's ID in your system. `name`, `email` and `serialNumber` are what a test matches with another source.
+  `fields` holds up to 20 columns of text (500 characters), numbers, `true` or `false`. `null` says that the value is
+  missing; a column left out of a record is unknown, so a test on it stays undecided. A record that names a column twice
+  is refused.
+- A condition keeps the type its column had when you wrote it (`columnType`: `yes_no`, `number` or `text`). A record that
+  holds another type later, such as `"yes"` for `true`, stays undecided: edit the test when a column changes its type.
+  A column without any value keeps the type it had in the send before.
+- `expectedCount` is the number of records you meant to send. Another number in the send is refused.
+- One send holds at most 5,000 records and 2 MB, and each list takes one every 5 minutes (`429` with `Retry-After`).
+  A workspace has at most 20 lists. A send that is too large is refused whole.
+- `readAt` is when you read the records. A send older than the list that is stored is refused, so a delayed job never puts
+  old records over newer ones. A time in the future counts as now.
+- Repeating a send with the same `Idempotency-Key` returns the first answer and does not renew the date.
+- A refused send leaves the stored records and their date as they were. `invalid_records` says in `problem` what is wrong,
+  such as `records[3].email is not an email address`.
+- A list that was never sent, is empty, was sent as incomplete or was read more than 8 days ago gives insufficient
+  evidence. Open Compliance cannot check that a list is complete: the evidence names the token that stated it, and says
+  when a list shrank to half or less.
+
+Send only what the tests need. The records may describe people, so they are people records: a privacy request
+finds one by any of its values, shows what it holds and can erase it, and a legal hold can keep it. An erased person comes
+back with the next send unless you remove them from your system or the script. After an erasure the list decides nothing
+until the next send. The erasure does not change the recorded results of earlier tests. They keep the name of each record
+that failed or stayed undecided, because they are the evidence of what a test read. A list that a test in use reads cannot be removed.
+
 ## Evidence files uploaded through a token
 
 A token with the `upload_evidence` scope names the controls and the evidence requests it uploads files to, and sends the file's bytes to one of them:
@@ -402,4 +452,4 @@ Set `OPEN_COMPLIANCE_SIGNUP_CONFIRMATION_EMAILS_PER_HOUR` to a positive whole nu
 
 Each API process also limits policy reads to 60 per minute per source. In 15 minutes a source can submit eight applications and try 20 confirmations. Each source has separate limits of 20 requests and 20 confirmations per domain. IPv4 uses the address and IPv6 uses the /64 network. Each receiving inbox has three verification emails per 15 minutes across sources on that process. For this limit only, the server ignores `+tags`, and treats dotted Gmail addresses and their googlemail.com aliases as the same inbox. Delivery and duplicate review use the confirmed address including its tag.
 
-A 429 response includes `Retry-After`. So does `503 server_busy`, which any route answers when the server has no free database connection. A route that reads a questionnaire, a framework workbook or a staged migration archive, or writes the DORA register, also answers it when other files take too long. Send the request again after that time. A `504` can mean that the server lost its database connection before the answer arrived, so a change may have been saved: send it again with the same `Idempotency-Key`, or read the record first. Configure trusted proxy addresses and enforce additional limits at the edge on public deployments.
+A 429 response includes `Retry-After`. So does `503 server_busy`, which any route answers when the server has no free database connection. A route that reads a questionnaire, a framework workbook or a staged migration archive, or writes the DORA register, also answers it when other files take too long, and so does a large download. Send the request again after that time. A member prepares one large download at a time, and a token shares the one download of the member who created it: a second one gets `409 download_in_progress`, without `Retry-After`. Send it again when the first is ready. A `504` can mean that the server lost its database connection before the answer arrived, so a change may have been saved: send it again with the same `Idempotency-Key`, or read the record first. Configure trusted proxy addresses and enforce additional limits at the edge on public deployments.

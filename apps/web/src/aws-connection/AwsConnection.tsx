@@ -667,6 +667,7 @@ export default function AwsConnection({ access }: {
       {!isEveryAccountRead || latestRun === null ? accountsRegion : null}
 
       <ConnectorTestGroups
+        isUnderOutcome
         rows={rows}
         // When no account could be read, the opening sentence says why once for every test.
         reasonOf={lastRunFailed ? () => null : undefined}

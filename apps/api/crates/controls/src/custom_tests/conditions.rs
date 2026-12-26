@@ -7,8 +7,11 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::source::{Field, MatchKey, Operator, Source, ValueType};
-use crate::limits::{TEXT_MAX, TITLE_MAX};
+use super::source::{Field, MatchKey, Operator, Place, Source, SourceList, ValueType};
+use crate::{
+    custom_lists::ColumnType,
+    limits::{TEXT_MAX, TITLE_MAX},
+};
 
 /// Whether a resource meets every condition or at least one.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
@@ -24,9 +27,13 @@ pub enum Match {
 #[schema(as = CustomTestCondition)]
 pub struct Condition {
     pub field: Field,
-    /// The tag's key, for `tag` only.
+    /// The tag's key for `tag`, the column's name for `column`; absent for any other field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// What the column held when the condition was written, for `column` only. A record that holds
+    /// another type now is undecided: `yes` is neither the same as `true` nor different from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_type: Option<ColumnType>,
     pub operator: Operator,
     /// The value to compare with, as text; absent for `is_set` and `is_not_set`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -39,6 +46,9 @@ pub struct Condition {
 #[schema(as = CustomTestConditions)]
 pub struct Conditions {
     pub source: Source,
+    /// The list to judge, for `custom_list` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_list: Option<SourceList>,
     /// The test applies to the resources that meet all of these; to every resource when empty.
     pub applies_to: Vec<Condition>,
     #[serde(rename = "match")]
@@ -65,8 +75,11 @@ pub enum Expected {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = CustomTestComparison)]
 pub struct Comparison {
-    /// Another source than the one the test judges.
+    /// Another source than the one the test judges; for `custom_list` it may be another list.
     pub source: Source,
+    /// The list to compare with, for `custom_list` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_list: Option<SourceList>,
     /// Which both sources have.
     pub match_by: MatchKey,
     pub expected: Expected,
@@ -116,9 +129,22 @@ impl Others {
 }
 
 impl Comparison {
-    fn normalized(self, judged: Source) -> Option<Self> {
+    pub(super) fn place(&self) -> Place {
+        Place::new(self.source, self.source_list.as_ref())
+    }
+
+    /// What its records are called in a receipt: one of them, and several.
+    pub(super) fn names(&self) -> (String, String) {
+        self.source.names(self.source_list.as_ref())
+    }
+
+    fn normalized(self, judged: Place) -> Option<Self> {
         let shared = |source: Source| source.match_keys().contains(&self.match_by);
-        if self.source == judged || !shared(judged) || !shared(self.source) {
+        if self.place() == judged
+            || !names_its_list(self.source, self.source_list.as_ref())
+            || !shared(judged.source)
+            || !shared(self.source)
+        {
             return None;
         }
         let source = self.source;
@@ -153,7 +179,7 @@ impl Comparison {
 
     /// The comparison as a sentence of a receipt.
     pub(super) fn sentence(&self) -> String {
-        let (one, _) = self.source.names();
+        let (one, _) = self.names();
         let having: Vec<String> = self.having.iter().map(Condition::sentence).collect();
         let having = if having.is_empty() {
             String::new()
@@ -171,6 +197,14 @@ impl Comparison {
     }
 }
 
+/// Whether a list is named exactly where the source is one.
+fn names_its_list(source: Source, list: Option<&SourceList>) -> bool {
+    match source {
+        Source::CustomList => Place::new(source, list).list.is_some(),
+        _ => list.is_none(),
+    }
+}
+
 /// One fact as the inventory holds it.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Fact {
@@ -181,9 +215,27 @@ pub(super) enum Fact {
     /// Known to be there, with nothing to compare.
     Set,
     YesNo(bool),
+    Number(f64),
     Text(String),
     List(Vec<String>),
     Seen(DateTime<Utc>),
+}
+
+impl Fact {
+    /// Whether the value of a column has the type `kind`.
+    fn is_a(&self, kind: ColumnType) -> bool {
+        matches!(
+            (kind, self),
+            (ColumnType::YesNo, Self::YesNo(_))
+                | (ColumnType::Number, Self::Number(_))
+                | (ColumnType::Text, Self::Text(_))
+        )
+    }
+}
+
+/// The number `text` writes, or `None` when it is not one.
+fn number(text: &str) -> Option<f64> {
+    text.parse().ok().filter(|number: &f64| number.is_finite())
 }
 
 /// The numbers of a version, or `None` when `text` does not name exactly one. A number without a
@@ -227,13 +279,24 @@ impl Condition {
             })
         };
         let key = match self.field {
-            Field::Tag => Some(text(self.key)?),
+            Field::Tag | Field::Column => Some(text(self.key)?),
             _ if self.key.is_some() => return None,
             _ => None,
         };
+        let value_type = match (self.field, self.column_type) {
+            (Field::Column, Some(kind)) => {
+                let (operators, value_type) = kind.choices();
+                operators.contains(&self.operator).then_some(value_type)?
+            }
+            // A column that never held a value has no type; whether it is set can still be asked.
+            (Field::Column, None) if !self.operator.takes_value() => ValueType::None,
+            (Field::Column, None) | (_, Some(_)) => return None,
+            (field, None) => field.value_type(),
+        };
         let value = if self.operator.takes_value() {
             let value = text(self.value)?;
-            let valid = match self.field.value_type() {
+            let valid = match value_type {
+                ValueType::Number => number(&value).is_some(),
                 ValueType::YesNo => matches!(value.as_str(), "true" | "false"),
                 ValueType::Choice => self.field.options().contains(&value.as_str()),
                 ValueType::Text => true,
@@ -260,7 +323,10 @@ impl Condition {
             Some(key) => format!("{} \"{key}\"", self.field.text()),
             None => self.field.text().to_owned(),
         };
-        let value = match (self.field.value_type(), self.value.as_deref()) {
+        let value_type = self
+            .column_type
+            .map_or(self.field.value_type(), |kind| kind.choices().1);
+        let value = match (value_type, self.value.as_deref()) {
             (_, None) => return format!("{field} {}", self.operator.text()),
             (ValueType::YesNo, Some(value)) => {
                 if value == "true" { "yes" } else { "no" }.to_owned()
@@ -269,6 +335,15 @@ impl Condition {
             (_, Some(value)) => value.to_owned(),
         };
         format!("{field} {} {value}", self.operator.text())
+    }
+
+    /// Whether `fact` is a column's value of another type than the condition was written for, so that
+    /// it leaves the condition open. Only a column can change its type: every other field has one,
+    /// whatever its source sends.
+    pub(super) fn is_other_type(&self, fact: &Fact) -> bool {
+        !matches!(fact, Fact::Unknown | Fact::Unset)
+            && !matches!(self.operator, Operator::IsSet | Operator::IsNotSet)
+            && self.column_type.is_some_and(|kind| !fact.is_a(kind))
     }
 
     /// Whether `fact` meets the condition at `at`; `None` when the fact leaves it open.
@@ -282,7 +357,14 @@ impl Condition {
             // What is known to be missing is and holds nothing.
             (Operator::IsNot | Operator::DoesNotContain, Fact::Unset) => Some(true),
             (_, Fact::Unset) => Some(false),
+            // Values of two types are neither the same nor different.
+            (_, fact) if self.is_other_type(fact) => None,
             (Operator::Is, Fact::YesNo(value)) => Some(expected == value.to_string()),
+            (Operator::IsNot, Fact::YesNo(value)) => Some(expected != value.to_string()),
+            (Operator::Is, Fact::Number(value)) => Some(number(&expected) == Some(*value)),
+            (Operator::IsNot, Fact::Number(value)) => Some(number(&expected) != Some(*value)),
+            (Operator::AtLeast, Fact::Number(value)) => Some(*value >= number(&expected)?),
+            (Operator::AtMost, Fact::Number(value)) => Some(*value <= number(&expected)?),
             (Operator::Is, Fact::Text(text)) => Some(same(text)),
             (Operator::IsNot, Fact::Text(text)) => Some(!same(text)),
             (Operator::Contains, Fact::Text(text)) => Some(text.to_lowercase().contains(&expected)),
@@ -296,7 +378,7 @@ impl Condition {
             (Operator::DoesNotContain, Fact::List(items)) => {
                 Some(!items.iter().any(|item| same(item)))
             }
-            (Operator::AtLeast, Fact::Text(text)) => {
+            (Operator::AtLeast, Fact::Text(text)) if self.field == Field::OsVersion => {
                 Some(compare_versions(&version(text)?, &version(&expected)?).is_ge())
             }
             (Operator::AtLeast | Operator::AtMost, Fact::Seen(seen)) => {
@@ -326,10 +408,32 @@ pub enum Verdict {
 }
 
 impl Conditions {
+    pub(super) fn place(&self) -> Place {
+        Place::new(self.source, self.source_list.as_ref())
+    }
+
+    /// What its resources are called in a receipt: one of them, and several.
+    pub(super) fn names(&self) -> (String, String) {
+        self.source.names(self.source_list.as_ref())
+    }
+
+    /// The lists the conditions name.
+    pub(super) fn lists_mut(&mut self) -> impl Iterator<Item = &mut SourceList> {
+        self.source_list.iter_mut().chain(
+            self.compared_with
+                .iter_mut()
+                .filter_map(|comparison| comparison.source_list.as_mut()),
+        )
+    }
+
     /// The conditions with their text trimmed, or `None` when the source cannot answer them or
     /// their sentence does not fit a definition.
     pub(super) fn normalized(self) -> Option<Self> {
         let source = self.source;
+        let place = self.place();
+        if !names_its_list(source, self.source_list.as_ref()) {
+            return None;
+        }
         let each = |conditions: Vec<Condition>| {
             conditions
                 .into_iter()
@@ -338,11 +442,12 @@ impl Conditions {
         };
         let conditions = Self {
             source,
+            source_list: self.source_list,
             applies_to: each(self.applies_to)?,
             matching: self.matching,
             passes_when: each(self.passes_when)?,
             compared_with: match self.compared_with {
-                Some(comparison) => Some(comparison.normalized(source)?),
+                Some(comparison) => Some(comparison.normalized(place)?),
                 None => None,
             },
         };
@@ -353,9 +458,9 @@ impl Conditions {
     }
 
     fn population_text(&self) -> String {
-        let (one, _) = self.source.names();
+        let (one, _) = self.names();
         if self.applies_to.is_empty() {
-            return one.to_owned();
+            return one;
         }
         let filter: Vec<String> = self.applies_to.iter().map(Condition::sentence).collect();
         format!("{one} where {}", filter.join(" and "))

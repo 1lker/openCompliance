@@ -41,6 +41,7 @@ impl Call {
             Scope::ExportAuditHandoff => "api_token_handoff_requested",
             Scope::ReadStatus
             | Scope::PushResults
+            | Scope::PushRecords
             | Scope::UploadEvidence
             | Scope::RecordChanges
             | Scope::AiAssistant
@@ -421,7 +422,9 @@ pub struct TokenHandoff {
     responses((status = 200, description = "Signed audit handoff", content_type = "application/zip", body = Vec<u8>),
               (status = 400, description = "A field is missing, unknown or invalid, which `field` and `problem` name", body = InvalidFieldError),
               (status = 413, description = "The body is too large", body = ApiError),
-              (status = 404, description = "Engagement not found", body = ApiError))
+              (status = 404, description = "Engagement not found", body = ApiError),
+              (status = 409, description = "Another download of the member is being prepared (`download_in_progress`)", body = ApiError),
+              (status = 503, description = "Other downloads are being prepared (`server_busy`); try again shortly", body = ApiError))
 )]
 pub async fn handoff(
     State(state): State<AppState>,

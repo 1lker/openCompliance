@@ -51,6 +51,7 @@ const CONNECTOR_KIND_PREFIXES = [
   "bitbucket_",
   "gitlab_",
   "email_domain_",
+  "website_",
   "prowler_",
   "crowdstrike_falcon_",
   "microsoft_defender_endpoint_",

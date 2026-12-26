@@ -26,6 +26,7 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CONNECTOR_HEALTH_FORMS } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
+import CustomLists from "../custom-lists/CustomLists";
 import { sourcesLabel } from "./conditions";
 import type { useCustomCatalog } from "./queries";
 import {
@@ -248,6 +249,9 @@ export default function CustomRules({
     ),
   }];
 
+  // The lists tests read stand below the tests: only people who manage the program add or see them.
+  const lists = defines && !archived && meets(access, "program_management:workspace")
+    ? <CustomLists access={access} onAccessChange={onAccessChange} /> : null;
   const meta = page ? ruleCount(page.total, catalog.searched) : undefined;
 
   const body = (
@@ -303,17 +307,27 @@ export default function CustomRules({
     </>
   );
 
-  if (isTabbed) return <ContentStack as="section" aria-label={t("rules.title")}>{body}</ContentStack>;
+  if (isTabbed) {
+    return (
+      <>
+        <ContentStack as="section" aria-label={t("rules.title")}>{body}</ContentStack>
+        {lists}
+      </>
+    );
+  }
   return (
-    <Region
-      title={t("rules.title")}
-      headingId="custom-rules-heading"
-      meta={meta}
-      description={reviewer
-        ? t("rules.sharedChecks")
-        : t("rules.pushedChecks")}
-    >
-      {body}
-    </Region>
+    <>
+      <Region
+        title={t("rules.title")}
+        headingId="custom-rules-heading"
+        meta={meta}
+        description={reviewer
+          ? t("rules.sharedChecks")
+          : t("rules.pushedChecks")}
+      >
+        {body}
+      </Region>
+      {lists}
+    </>
   );
 }

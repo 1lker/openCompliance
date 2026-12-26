@@ -364,7 +364,9 @@
       "aws-iam-admin-users-mfa@1": "Çalınan bir parola tek başına yönetici olarak oturum açmaya yetmemeli.",
       "aws-iam-no-full-admin-custom-policies@2": "Aşırı geniş yetkiler saldırganın tüm hesabı ele geçirmesine yol açabilir.",
       "aws-iam-no-full-admin-custom-policies@1": "Aşırı geniş yetkiler saldırganın tüm hesabı ele geçirmesine yol açabilir.",
+      "aws-ec2-no-admin-ports-open@2": "Açık uzaktan erişim portları herkesin sunucuda oturum açmayı denemesine izin verir.",
       "aws-ec2-no-admin-ports-open@1": "Açık uzaktan erişim portları herkesin sunucuda oturum açmayı denemesine izin verir.",
+      "aws-ec2-no-high-risk-ports-open@2": "Açık portlar iç veritabanlarını ve hizmetleri dışarıya açabilir.",
       "aws-ec2-no-high-risk-ports-open@1": "Açık portlar iç veritabanlarını ve hizmetleri dışarıya açabilir.",
       "aws-ec2-ebs-volumes-encrypted@1": "Şifresiz diski ele geçiren biri içindeki verileri okuyabilir.",
       "aws-ec2-ebs-snapshots-not-public@1": "Herkese açık disk anlık görüntüleri özel dosyaların kopyalanmasına yol açabilir.",
@@ -377,6 +379,10 @@
       "aws-cloudfront-waf-enabled@1": "İstekleri önceden süzen bir şey yoksa saldırılar web uygulamasına doğrudan ulaşır.",
       "aws-ec2-imdsv2-required@1": "IMDSv2 yoksa bir web uygulamasındaki açık, sunucunun AWS kimlik bilgilerini ele verebilir.",
       "aws-s3-buckets-https-only@1": "Şifrelenmemiş HTTP’de ağdaki başkaları dosyaları yoldayken okuyabilir veya değiştirebilir.",
+      "website-certificate-valid@1": "Süresi dolmuş veya yanlış bir sertifikayla ziyaretçiler, sitenizi bir kopyasından ayırt edemez.",
+      "website-certificate-renewed-in-time@1": "Süresi dolan bir sertifika, çoğu zaman uyarı vermeden güvenli bağlantıyı engeller.",
+      "website-outdated-tls-refused@1": "TLS 1.0 ve 1.1’in bilinen zayıflıkları, ziyaretçilerin gönderdiklerini açığa çıkarabilir.",
+      "website-http-redirects-to-https@1": "Şifrelenmemiş HTTP’de yoldaki herkes ziyaretçinin gördüğünü okuyabilir veya değiştirebilir.",
       "aws-rds-snapshots-not-public@1": "Herkes, herkese açık bir veritabanı anlık görüntüsünü kopyalayıp kayıtları inceleyebilir.",
       "aws-rds-snapshots-encrypted@1": "Şifresiz bir anlık görüntü yanlış ellere geçerse tüm veritabanı açığa çıkabilir.",
       "aws-documentdb-cluster-encrypted-at-rest@1": "Şifreleme yoksa depolama ortamını ele geçiren biri özel belgeleri okuyabilir.",
@@ -398,6 +404,7 @@
       "aws-dax-encryption@1": "Şifresiz önbellek hassas kayıtların kopyalarını açığa çıkarabilir.",
       "aws-backup-recovery-points-encrypted@1": "Asıl veriler korunsa bile şifresiz yedekten bilgi sızabilir.",
       "aws-redshift-not-public@1": "Açık adres veri ambarına ağ dışından bağlantı denenmesine izin verir.",
+      "aws-redshift-port-not-open-to-internet@2": "Açık port yabancıların veri ambarına doğrudan bağlanmayı denemesine izin verir.",
       "aws-redshift-port-not-open-to-internet@1": "Açık port yabancıların veri ambarına doğrudan bağlanmayı denemesine izin verir.",
       "aws-redshiftserverless-not-public@1": "Herkese açık uç noktalar veri ambarını istenmeyen bağlantı girişimlerine açık bırakır.",
       "aws-inspector-vulnerability-sla@1": "Hazır bir düzeltmeyi geciktirmek saldırganlara bilinen açığı kullanmak için zaman kazandırır.",
@@ -809,6 +816,7 @@
     "more": "Sonuçları daraltmak için adın birkaç harfini daha yazın."
   },
   "vulnerabilities": {
+    "assessment": "Değerlendirme",
     "exploited": {
       "label": "Saldırılarda kullanılıyor",
       "row": "Saldırılarda kullanılıyor, listeye giriş <date/>",

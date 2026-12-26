@@ -1090,6 +1090,72 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   font-variant-numeric: tabular-nums;
 }
 
+.oc-row-with-action-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--spacing-2);
+}
+
+.oc-row-with-action-line-end {
+  display: flex;
+  align-items: center;
+  block-size: 1lh;
+}
+
+/* Two controls below each other keep their touch size apart. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-divider-rows[data-rows-kind="log"] > .oc-divider-row:has(> .oc-row-with-action-line) {
+    padding-block: var(--spacing-3);
+  }
+}
+
+/* A text to split in two: every word can be chosen, and the second part stands on the accent's wash. */
+.oc-split-point {
+  margin: 0;
+}
+
+/* Words are small targets for a finger: their lines stand further apart. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-split-point {
+    line-height: 2.25;
+  }
+
+  .oc-split-point > [role="option"] {
+    padding-block: var(--spacing-1-5);
+  }
+}
+
+.oc-split-point > [role="option"] {
+  cursor: pointer;
+}
+
+.oc-split-point > [data-second] {
+  background-color: var(--oc-selected-bg);
+}
+
+.oc-split-point > [aria-selected="true"] {
+  /* The mark takes its room from the space before it, so the text stays where it is. */
+  margin-inline-start: -2px;
+  border-inline-start: 2px solid var(--color-accent);
+}
+
+.oc-split-point > [role="option"]:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 0;
+}
+
+.oc-split-point > [role="option"]:hover {
+  color: var(--color-accent);
+}
+
+/* Rows out of view take no part in style and layout. The room at the sides keeps focus rings from being cut off. */
+.oc-divider-rows[data-long] > .oc-divider-row {
+  margin-inline: calc(-1 * var(--spacing-1));
+  padding-inline: var(--spacing-1);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--spacing-11);
+}
+
 .oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {
   padding-block: var(--spacing-4);
 }

@@ -364,7 +364,9 @@
       "aws-iam-admin-users-mfa@1": "Una password rubata non dovrebbe bastare per accedere come amministratore.",
       "aws-iam-no-full-admin-custom-policies@2": "Permessi eccessivi possono consentire a un intruso di controllare l’intero account.",
       "aws-iam-no-full-admin-custom-policies@1": "Permessi eccessivi possono consentire a un intruso di controllare l’intero account.",
+      "aws-ec2-no-admin-ports-open@2": "Con le porte di accesso remoto aperte chiunque può tentare di accedere al server.",
       "aws-ec2-no-admin-ports-open@1": "Con le porte di accesso remoto aperte chiunque può tentare di accedere al server.",
+      "aws-ec2-no-high-risk-ports-open@2": "Le porte aperte possono esporre database e servizi interni.",
       "aws-ec2-no-high-risk-ports-open@1": "Le porte aperte possono esporre database e servizi interni.",
       "aws-ec2-ebs-volumes-encrypted@1": "Chi ottiene un disco non cifrato può leggerne i dati.",
       "aws-ec2-ebs-snapshots-not-public@1": "Uno snapshot pubblico del disco permette di copiare file privati.",
@@ -377,6 +379,10 @@
       "aws-cloudfront-waf-enabled@1": "Senza un filtro a monte, gli attacchi raggiungono direttamente l’applicazione web.",
       "aws-ec2-imdsv2-required@1": "Senza IMDSv2, una falla in un’applicazione web può consegnare le credenziali AWS del server.",
       "aws-s3-buckets-https-only@1": "Con HTTP non cifrato, altri sulla rete possono leggere o modificare i file in transito.",
+      "website-certificate-valid@1": "Con un certificato scaduto o errato, i visitatori non distinguono il sito web da una copia.",
+      "website-certificate-renewed-in-time@1": "Un certificato scaduto impedisce connessioni sicure, spesso senza preavviso.",
+      "website-outdated-tls-refused@1": "TLS 1.0 e 1.1 hanno debolezze note che possono esporre ciò che i visitatori inviano.",
+      "website-http-redirects-to-https@1": "Con HTTP non cifrato, chiunque lungo il percorso può leggere o modificare ciò che vede un visitatore.",
       "aws-rds-snapshots-not-public@1": "Chiunque può copiare uno snapshot pubblico del database e leggerne i dati.",
       "aws-rds-snapshots-encrypted@1": "Uno snapshot non cifrato rubato può esporre l’intero database.",
       "aws-documentdb-cluster-encrypted-at-rest@1": "Senza cifratura chi accede allo spazio di archiviazione può leggere documenti privati.",
@@ -398,6 +404,7 @@
       "aws-dax-encryption@1": "Una cache non cifrata può esporre copie di dati sensibili.",
       "aws-backup-recovery-points-encrypted@1": "Un backup non cifrato può esporre dati anche se l’originale è protetto.",
       "aws-redshift-not-public@1": "Un indirizzo pubblico consente tentativi di connessione esterni al data warehouse.",
+      "aws-redshift-port-not-open-to-internet@2": "Una porta aperta consente tentativi di connessione diretta al data warehouse.",
       "aws-redshift-port-not-open-to-internet@1": "Una porta aperta consente tentativi di connessione diretta al data warehouse.",
       "aws-redshiftserverless-not-public@1": "Un endpoint pubblico espone il data warehouse a tentativi di connessione indesiderati.",
       "aws-inspector-vulnerability-sla@1": "Rinviare una correzione lascia più tempo per sfruttare una falla nota.",
@@ -822,6 +829,7 @@
     "more": "Specifichi meglio il nome per filtrare i risultati."
   },
   "vulnerabilities": {
+    "assessment": "Valutazione",
     "exploited": {
       "label": "Sfruttamento noto",
       "row": "Sfruttamento noto, in elenco dal <date/>",

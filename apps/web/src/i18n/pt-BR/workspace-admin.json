@@ -2762,7 +2762,7 @@
     "olderPageFailed": "Não foi possível carregar dados anteriores de {{label}}.",
     "loading": "Carregando {{label}}",
     "loadOlder": "Carregar dados anteriores de {{label}}",
-    "reasons": "Entrada: {{entry}} Desativação: {{retirement}}",
+    "reasons": "Entrada: {{entry}} · Desativação: {{retirement}}",
     "enteredBy": "Incluído por <person/> em <date/>",
     "retiredBy": "Desativado por <person/> em <date/>",
     "correctedBy": "Corrigido por <person/> em <date/>",
@@ -2958,7 +2958,7 @@
       "cookie_consents": "As escolhas que os visitantes fizeram no aviso de cookies do seu site.",
       "connector_receipts": "Resultados de verificações automatizadas, registros de conectores e comprovantes de análise.",
       "uploaded_documents": "Documentos de evidência enviados e versões de arquivos.",
-      "people_records": "Perfis de membros desativados, contas de diretório, listas do RH, identidades em plataformas de código e contatos de fornecedores após remoção ou desligamento.",
+      "people_records": "Perfis de membros desativados, contas de diretório, listas do RH, suas próprias listas, identidades em plataformas de código e contatos de fornecedores após remoção ou desligamento.",
       "activity_log": "Eventos de atividade do espaço de trabalho."
     },
     "blockerKind": {
@@ -3244,7 +3244,15 @@
       "requestExample": "18",
       "gitlabApproval": "Aprovação retrospectiva do GitLab",
       "memberId": "ID do membro",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Registro de uma lista própria",
+      "listRecordId": "ID do registro",
+      "listRecordNoValue": "Vazio",
+      "listRecordSearch": "Pesquisar nos registros",
+      "listRecordEmpty": "Suas listas não contêm registros.",
+      "listRecordNone": "Nenhum registro corresponde",
+      "listRecordMore": "Digite mais para ver outros registros.",
+      "listRecordFailed": "Não foi possível carregar os registros."
     },
     "blockerReasons": {
       "pinned": "Fixado na evidência atual de um controle",

@@ -98,6 +98,8 @@ export const CUSTOM_RULE_ID_MAX = 128;
 export const POLICY_IMPORT_BODY_BYTES = 9 * 1024 * 1024;
 /** DNS domain name limit, in characters (`apps/api/crates/email-domain/src/email_domain/records.rs` `DOMAIN_MAX = 253`, RFC 1035). */
 export const DOMAIN_MAX = 253;
+/** The most websites one workspace lists (`apps/api/crates/websites/src/websites.rs` `MAX_WEBSITES = 20`). */
+export const WEBSITES_MAX = 20;
 /** Standard cursor-paged register page size (`evidence_documents.rs`, `workspace_activity.rs`, `control_register/prowler.rs`: 30). */
 export const REGISTER_PAGE_SIZE = 30;
 /** Records per request when a register reads its whole list: the most the controls and risks lists give in one page. */

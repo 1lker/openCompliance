@@ -9,6 +9,25 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - The hints for uploading a questionnaire and for an auditor's samples are shorter. When the list of reviewers can't be
   read, two people without a name taken over from an earlier audit show their ID, so they can be told apart.
+- **A control's page shows the state a linked check counts with.** The row of a linked check could read passed while the
+  control counted it as failed or as insufficient evidence, or failed after a later run proved it fixed. It now shows what
+  the control counts, and beside it the result it was linked with and the newer one, also when the AWS account of the
+  newer one was removed. In the API, a control's linked checks carry `counted` where it differs from `result`. One count
+  changes: when an AWS account was removed or added again, a linked failure whose resource was later left out of the
+  tests, and whose test then could not be read in full, counts as insufficient evidence instead of failed, as it already
+  did for every other kind of target.
+- **Fixed: taking a failing target out of scope could turn a control green.** When a passed test result linked to a
+  control failed later, and the AWS account was then removed or the repository, project, subscription or email domain
+  was taken out of scope, the linked result read passed again. It now counts as insufficient evidence until the test
+  reads the target again. Trends reads past days the same way, so earlier days can change after the update.
+- **Fixed: a linked result could stay failed after its resource was left out of the tests.** When a test result linked
+  to a control failed later and everything that failed was then left out of the tests, the control read failed until a
+  run passed, which might never happen. The linked result now counts as not applicable from that run on, as the task on
+  the failure already did, and never as passed. It is no evidence for the control either, so a control without other
+  evidence lacks it. Once its source is disconnected, or its target or test no longer counts in the workspace, it
+  counts as insufficient evidence. Trends reads past days the same way, so earlier days can change after the update. In
+  the evidence ZIP, the note on a later pass that no longer counts also names a target or test that does not count in the
+  workspace. Migrations `0718_linked_failures_ended` and `0719_linked_failures_ended_together`.
 - **Malware scan of uploaded files**, off by default. Run ClamAV, for example with the new
   `deploy/compose/malware-scan.yaml`, and set `OPEN_COMPLIANCE_MALWARE_SCANNER`. A file is then kept only after the
   scanner found nothing in it. While the scanner does not answer, uploads are refused with the reason, so no unscanned
@@ -302,6 +321,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or signs at its end, one short piece typed over and over, or little more than the member's own email, the
   workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
   Passwords members already have keep working.
+- **Fixed: the AWS tests on open ports passed two kinds of open rule.** A rule whose source is a prefix list was not
+  judged; the list's entries are now read, and a list that cannot be read is insufficient evidence that names it. Ranges
+  that let everyone in only together, such as `0.0.0.0/1` and `128.0.0.0/1`, now fail too, for IPv4 and IPv6. So does a
+  security group that leaves out only private or reserved addresses, or admits `2000::/3`, which holds every public IPv6
+  address. This covers the tests on remote administration ports, high-risk ports and Redshift ports. **Such groups turn
+  from passed to failed with the next run.** The AWS managed `SecurityAudit` policy already covers the new reads; a narrower role needs
+  `ec2:GetManagedPrefixListEntries` and `ec2:DescribeManagedPrefixLists`
+  ([AWS account setup](docs/connectors/aws-account-setup.md#open-to-the-whole-internet)).
 - Five new AWS tests: KMS keys rotate automatically, every VPC in use has a working flow log, certificates in use are not
   about to expire (30 days unless you change it), and CloudFront distributions require HTTPS and have a web application
   firewall. They run with the next run of a connected AWS account and may fail there. The AWS managed `SecurityAudit`
@@ -382,7 +409,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
   `0705_framework_levels`.
 - An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
-  form names the pages to compare, and your answers are exported as CSV. A scan is still refused
+  form names the pages to compare, lists the questions so that you can join or split them, and your answers are exported
+  as CSV. A scan is still refused
   ([Trust Center](docs/trust-center.md#give-the-customers-own-excel-word-or-pdf-file-back)).
 - **Custom tests across two sources.** A custom test can look each resource up in a second source, matched by email,
   name or serial number: for example, every active Google Workspace account belongs to somebody who works here. **People**
@@ -390,6 +418,55 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Tests](docs/tests.md#add-a-test-of-your-own)).
 - The Trust Center sends its files in pieces, as each reader takes them. A download whose reader has stopped taking it
   ends, and an address with many files open is asked to wait until some have arrived. The page says so.
+- Stored files that members download arrive the same way: evidence documents, redacted copies, audit attachments, training
+  material, files to sign, scan reports, finding reports and files in comments.
+- A **Websites** connector tests the encryption of your own public websites, wherever they are hosted: a trusted
+  certificate, its renewal at least 14 days before it ends, no TLS 1.0 or 1.1, and a redirect from HTTP to HTTPS. An
+  administrator lists the host names and saves a schedule; no credentials are needed. A name that leads to an address
+  inside your network is never contacted ([Website setup](docs/connectors/website-setup.md)). Migration
+  `0714_websites_connector`.
+- **Large downloads take turns.** The CSV of a register, of the new hires and of the leavers, the PDF of the
+  policies in force and the audit package are put together two at a time, one for each workspace and one for each
+  person. One that waits longer than 30 seconds says that the server is busy. The lists of new hires and leavers hold
+  at most 50,000 rows, as the registers do. The PDF of the policies in force holds at most 32 MiB of pictures; above
+  that, download the policies one by one. Single documents (a policy, a SOC 2 document, an ISO 27001 register or
+  statement, a risk snapshot, the trends report) are written four at a time.
+- **Custom tests on your own data.** Add a list under **Tests**, **Custom rules**, and a script sends its records, such
+  as the accounts of a system without a connector. A custom test can judge the list or compare another source with it.
+  Each list takes one send every 5 minutes, of at most 5,000 records and 2 MB, through an API token that can send to the
+  lists you choose and read nothing. A list decides nothing when it is older than 8 days, empty or sent as incomplete.
+  A record whose column changed its type since the test was written stays undecided, and the test says which column to
+  choose again or is no longer sent. A privacy request can find a record,
+  show all it holds and erase it; it comes back with the next send unless your system leaves it out. Migration
+  `0717_custom_lists`
+  ([API](docs/api.md#records-from-your-own-systems)).
+- **Fleet:** more placeholder serial numbers, such as `Not Available`, `INVALID` or `1234567890`, no longer count as one
+  machine. Two hosts that share one are now both judged, so a test that passed may fail.
+- An archive import or a new nonconformity that is sent again after midnight UTC is recognised as the same request, also
+  when it named no date. It was refused as a request ID used twice.
+- **The figure of a past audit can change with this update.** The framework figure of an audit whose period is over, or
+  that was closed, left out what the controls' own tests said then, so it could read too low, or miss a failure. It now
+  counts the test results of that day, as **Trends** does. An audit closed early is judged at the moment it was closed
+  and no longer follows today. The framework page read as of such an audit changes the same way. Where a result or
+  document that counted then has been deleted, or the framework was added later, no figure is shown and the page says
+  so, in Trends too. A retention period therefore takes away older figures. A test marked as not applicable, or a
+  framework switched on or off, counts from that day on, in Trends too. Your choice of which tests count holds for past
+  days as it is set today. No record changes. Migration `0722_tests_followed_then`
+  ([Framework packs](docs/framework-packs.md#readiness)).
+- The server raises its limit of open files at startup, up to 65,536 where the host allows it, and logs the limit in force
+  ([self-hosting](docs/self-hosting.md#optional-container-resource-limits)).
+- **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after
+  it was taken off no longer fills the days in between, and a repository taken out of scope, or an AWS account added
+  again, keeps what it said on the days before. This holds for changes made after the update, for the audit, the
+  framework page and **Trends**. Migration `0723_past_links_and_scope` ([Framework
+  packs](docs/framework-packs.md#readiness)).
+- An activity's DPIA no longer loses what somebody wrote. Its **DPIA** tab shows an unfinished draft and continues it,
+  updating a DPIA from the full form opens that form with everything it holds, and a DPIA sent for approval stays on the
+  tab after the activity is screened again. The API refuses a DPIA record that would replace one with more fields
+  (`dpia_already_exists`): save the new version through `POST /api/privacy-assessments`, with the ID of the version it
+  follows as `previousId`.
+- Recording a failed or undecided test result no longer slows down with every result a new workspace already has: the
+  first runs after an install, or of a new workspace on a server that already has others, finish sooner.
 
 ## 0.4.0 (2026-12-25)
 

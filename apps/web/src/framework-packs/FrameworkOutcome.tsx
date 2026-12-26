@@ -22,17 +22,20 @@ function readinessSegments(figure: ReadinessFigure): readonly BarSegment[] {
  * that shows them, a way to the requirements that are not met, and the rule the count follows. It counts requirements
  * and never says that the workspace complies.
  */
-export function FrameworkOutcome({ figure, notMetHref, isNotMetOpen = false, isPastPeriod = false, levelAction }: {
+export function FrameworkOutcome({ figure, notMetHref, isNotMetOpen = false, isPastPeriod = false, noFigure, levelAction }: {
   figure: ReadinessFigure;
   notMetHref: string;
   /** The list the link opens is the one shown below. */
   isNotMetOpen?: boolean;
   /** The figure is read as of the last day of a closed audit period, so the sentence is in the past tense. */
   isPastPeriod?: boolean;
+  /** Why that past day has no figure to show. */
+  noFigure?: string;
   /** Chooses the level the figure counts, on a framework that has levels. */
   levelAction?: ReactNode;
 }) {
   const { t } = useTranslation("controls-frameworks");
+  if (noFigure) return <OutcomePanel isSlim lead={noFigure} />;
   const excludedTotal = formatInlineCount(figure.notApplicable);
   const excluded = figure.notApplicable > 0
     ? t("frameworkExcludedSentence", { count: figure.notApplicable, total: excludedTotal })

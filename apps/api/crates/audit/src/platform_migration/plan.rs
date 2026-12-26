@@ -63,6 +63,9 @@ pub struct MigrationOptions {
     pub include_outside_period_evidence: bool,
     pub default_classification: Classification,
     pub default_next_review_on: NaiveDate,
+    /// Whether the request named that date; without one it is the day of the request, so a retry
+    /// after midnight carries another.
+    pub is_next_review_named: bool,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

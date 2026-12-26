@@ -15,7 +15,7 @@ import { ControlScopeError } from "../controls/transport";
 import { policyCount, skippedNotice, type SkippedItem } from "../policies/batchNotice";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
-import { withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -59,6 +59,7 @@ import {
 } from "./transport";
 import { useAssignedPolicies } from "./useAssignedPolicies";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 function parseAssignmentParam(search?: string): string | null {
   if (!search) return null;
@@ -290,12 +291,12 @@ export default function AssignedPolicies({
     if (downloading) return;
     setDownloading(true);
     try {
-      const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout(), allowMissingCharacters, language);
+      const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout(undefined, LARGE_DOWNLOAD_TIMEOUT_MS), allowMissingCharacters, language);
       saveBlob(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
       else if (!incompletePdf.offer(failure, () => void downloadPdf(assignmentId, language, true))) {
-        toast.failed(t("ack.downloadFailed"), { retry: () => void downloadPdf(assignmentId, language) });
+        toast.failed(downloadFailureText(failure, t("ack.downloadFailed")), { retry: () => void downloadPdf(assignmentId, language) });
       }
     } finally {
       setDownloading(false);
