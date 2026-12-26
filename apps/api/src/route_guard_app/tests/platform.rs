@@ -93,6 +93,40 @@ async fn signed_document(pool: &PgPool, id: &str) {
     );
 }
 
+/// Tables whose rows the route deletes itself, because no foreign key can lead to them: the server
+/// writes them before the workspace exists. [`exercise`] checks that they are gone.
+const DELETED_BY_THE_ROUTE: [&str; 1] = ["github_installation_servers"];
+
+/// `delete_suspended_workspace` follows foreign keys from the tables it names. A table with a
+/// `workspace_id` that none of them leads to would keep its rows after the workspace is gone.
+async fn assert_deletion_reaches_every_table(pool: &PgPool) {
+    let missed: Vec<String> = sqlx::query_scalar(
+        "WITH RECURSIVE reached(rel) AS (
+             SELECT to_regclass(named[1])::oid FROM regexp_matches(
+                 pg_get_functiondef('delete_suspended_workspace(text,bigint)'::regprocedure),
+                 '''([a-z0-9_]+)''::regclass', 'g') named
+             UNION
+             SELECT fk.conrelid FROM pg_constraint fk JOIN reached ON reached.rel = fk.confrelid
+             WHERE fk.contype = 'f'
+         )
+         SELECT c.relname::text FROM pg_class c
+         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'workspace_id' AND NOT a.attisdropped
+         WHERE c.relkind IN ('r', 'p') AND NOT c.relispartition
+           AND c.relnamespace = (SELECT relnamespace FROM pg_class WHERE oid = 'workspaces'::regclass)
+           AND c.relname <> ALL($1)
+           AND NOT EXISTS (SELECT 1 FROM reached WHERE reached.rel = c.oid)
+         ORDER BY 1",
+    )
+    .bind(DELETED_BY_THE_ROUTE.as_slice())
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert!(
+        missed.is_empty(),
+        "deleting a workspace leaves its rows in {missed:?}: give each a foreign key that leads to workspaces"
+    );
+}
+
 pub(super) async fn exercise(pool: &PgPool) {
     use axum::http::StatusCode as S;
     let mut deployment = state(pool.clone());
@@ -474,6 +508,9 @@ pub(super) async fn exercise(pool: &PgPool) {
             .is_err()
     );
     sqlx::query("UPDATE evidence_legal_holds SET released_at=now(),released_by_member_id='member',release_reason='Released' WHERE workspace_id=$1").bind(&id).execute(pool).await.unwrap();
+    assert_deletion_reaches_every_table(pool).await;
+    sqlx::query("INSERT INTO github_installation_servers(workspace_id,installation_id,host) VALUES($1,1,'github.com')")
+        .bind(&id).execute(pool).await.unwrap();
     send(&app, "DELETE", &path, &key, Value::Null, S::NO_CONTENT).await;
     assert!(store.read(&shared).await.is_ok());
     assert!(store.read(&private).await.is_err());
@@ -486,6 +523,7 @@ pub(super) async fn exercise(pool: &PgPool) {
         AND NOT EXISTS(SELECT 1 FROM soc2_documents WHERE workspace_id=$1)
         AND NOT EXISTS(SELECT 1 FROM access_reviews WHERE workspace_id=$1)
         AND NOT EXISTS(SELECT 1 FROM access_review_former_roles WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM github_installation_servers WHERE workspace_id=$1)
         AND EXISTS(SELECT 1 FROM signing_requests WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM platform_calls WHERE target=$1 AND operation='delete' AND status=204)")
