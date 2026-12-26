@@ -91,7 +91,7 @@ const NON_PERSONAL: &[&str] = &[
     "internalAuditId", "internalAuditIds", "internalAuditTitle", "internalDueOn",
     "internalDueState", "interval", "invitedAt", "invitedByMemberId", "ismsObjectiveTitle",
     "iso27001SoaTitle", "issuedAt", "issuedByMemberId", "itemId", "itemKey", "itemKind", "jobId", "joinedOn",
-    "judgedOn", "justification", "key", "keyFingerprint", "kind", "label", "language",
+    "judgedOn", "justification", "keptAt", "key", "keyFingerprint", "kind", "label", "language",
     "lastActiveAt", "lastActivity", "lastCompleteRunAt", "lastDay", "lastDownloadedAt",
     "lastHeldAt", "lastPublishedAt", "lastRemindedAt", "lastReviewed", "lastReviewedAt", "lastReviewedOn",
     "lastRotatedAt", "lastRunAt", "lastSeen", "lastSeenAt", "latestCheckAt", "latestCheckResult", "latestDecisionAt",

@@ -2123,6 +2123,7 @@
   "figureInactiveShort": "No figure: framework not active then",
   "figureMissing": "No figure for this day: some of its evidence was deleted.",
   "figureMissingShort": "No figure: some evidence deleted",
+  "figureKeptAlone": "Kept from that day. What was missing can no longer be listed.",
   "frameworkLevel": {
     "choose": "Choose level",
     "change": "Change level",

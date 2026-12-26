@@ -3689,6 +3689,7 @@ pub async fn execute_erasure(
     request_digest: [u8; 32],
     targets: &[ErasureTarget],
     retained_legal_bases: &[RetainedLegalBasisInput],
+    window: Option<DueSoonWindow>,
 ) -> Result<ExecuteErasureOutcome, AppError> {
     for target in targets {
         crate::evidence_retention::require_class_read_access(member, target.evidence_class)?;
@@ -3813,6 +3814,12 @@ pub async fn execute_erasure(
     lock_lifecycle_exclusive(&mut *connection, &member.workspace_id, &target_classes)
         .await
         .map_err(errors::database_unavailable)?;
+    crate::framework_packs::kept_figures::keep_before_deletion(
+        &mut *connection,
+        &member.workspace_id,
+        window,
+    )
+    .await?;
 
     struct TargetPlan {
         target: ErasureTarget,

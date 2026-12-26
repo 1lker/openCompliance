@@ -2123,6 +2123,7 @@
   "figureInactiveShort": "Kein Wert: Regelwerk war nicht aktiv",
   "figureMissing": "Kein Wert für diesen Tag: Einige seiner Nachweise wurden gelöscht.",
   "figureMissingShort": "Kein Wert: einige Nachweise gelöscht",
+  "figureKeptAlone": "Von diesem Tag aufbewahrt. Was fehlte, lässt sich nicht mehr auflisten.",
   "frameworkLevel": {
     "choose": "Stufe wählen",
     "change": "Stufe ändern",

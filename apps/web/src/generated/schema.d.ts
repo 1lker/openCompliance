@@ -31908,6 +31908,7 @@ export interface components {
              *     asked for. As of a past day, only the records made by its end count.
              */
             judgedOn: string;
+            kept?: components["schemas"]["KeptReading"] | null;
             policies: components["schemas"]["PolicyPart"];
             /** @description Requirements that apply and are not met, in pack order. */
             requirements: components["schemas"]["RequirementGap"][];
@@ -36558,6 +36559,16 @@ export interface components {
             accountIds: string[];
             memberId: string;
             workspaceId: string;
+        };
+        /** @description When an audit period's figure was stored, and whether what it is missing can still be listed. */
+        KeptReading: {
+            /** Format: date-time */
+            keptAt: string;
+            /**
+             * @description Whether the lists of what is missing still fit the figure. They are empty when they do not: some
+             *     of the evidence was deleted since, or a choice that keeps no history was changed.
+             */
+            listsMatch: boolean;
         };
         /**
          * @description How long the workspace keeps records that are not an evidence class: the notices of its members

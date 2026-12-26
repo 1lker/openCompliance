@@ -663,7 +663,9 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </>
   );
   // A missing list waits for the readiness it lists in its own skeleton; if the readiness cannot be read, the tree shows.
-  const missingList = !missing ? undefined
+  // A kept figure whose evidence was deleted since has no lists any more.
+  const isKeptAlone = reading?.readiness.kept?.listsMatch === false;
+  const missingList = !missing || isKeptAlone ? undefined
     : reading ? (
       <MissingList
         pack={pack}

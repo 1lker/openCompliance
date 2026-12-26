@@ -1652,6 +1652,7 @@ async fn b75c_356_43_remediation_tasks_survive_tombstoning_and_open_tasks_hold_c
             reason: None,
             request_id: None,
             request_digest: None,
+            due_soon: None,
         },
     )
     .await

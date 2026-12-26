@@ -351,7 +351,13 @@ A past day has no figure, and the page says why, when:
 - the framework was not active then, for example because it was added after the audit's period.
 - something it rests on has been deleted since under the retention rules: a test result that counted then, a result or document version attached to a control then, or a later run that may have changed what an attached result counted as. A deleted result keeps its test, time and result, but not what it was read on, so the figure cannot be worked out from it.
 
-**A retention period therefore takes away the figures of older audits and of older days in Trends**, once it reaches what counted then. Keep test results and documents at least as long as you need those figures. The audit package is not affected.
+**The figure of an audit that is over is kept.** Within about ten minutes of the moment the audit is judged on, and always before a retention run or an erasure deletes anything, the server stores the figure and the counts of its parts. From then on the audit and the framework page show the stored figure, whatever is deleted or changed later, also after the framework is switched off. What the framework page lists as missing is not stored: once it no longer adds up to the figure, the page keeps the counts and says that the lists are gone.
+
+- Opening the audit again, or changing its period or framework, gives it another moment or framework: its figure is worked out and stored anew when the audit is over again. What was deleted in between then counts as deleted.
+- Audits that were over before the update to migration `0725_audit_engagement_figures` get their figure stored in the first minutes after it, by today's rules. Where something it rests on is already gone, or the framework was not active then, nothing is stored and the page keeps saying that there is no figure.
+- A retention period shorter than an audit's period deletes results while the audit still runs, so its figure can be missing at the end. Keep test results and documents at least as long as your audit periods.
+
+**A retention period still takes away older days in Trends**, once it reaches what counted then. The audit package is not affected.
 
 - Every requirement that is not a section counts. It is **not applicable** when somebody [decided that](#requirements-that-do-not-apply), when the approved Statement of Applicability excludes it (ISO/IEC 27001 Annex A), or when controls are mapped to it and every one is excluded from the Statement of Applicability. It then leaves the denominator, and the count beside the figure says how many did.
 - A requirement is **met** when at least one applicable control is mapped to it and every applicable mapped control has current evidence, no check pinned to its current revision failed or lacked evidence, none of those controls' own tests fails or lacks evidence today, and every policy the requirement needs is in force.
@@ -364,7 +370,7 @@ A past day has no figure, and the page says why, when:
 - The figure is `met of applicable`, and the percentage is that fraction rounded down. With no applicable requirement there is no percentage.
 - The parts count the same records: applicable mapped controls with current evidence, pinned checks passing, policies in force (the framework's required policies and each policy linked to another applicable mapped control, each once) and required evidence documents collected. Each part lists what it is missing with the requirements it holds back.
 
-`GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` returns the figure, its parts and what each part is missing for an active pack (`409 pack_inactive` otherwise). The pack list carries the figure on each active pack, and the gap view carries each requirement's readiness and each mapped control's owner and evidence. Other code reads the same figure through `framework_packs::readiness::of_pack(connection, member, origin, framework, edition, window)`, which returns the report with `figure()` and `as_of()`, the time it was judged; a surface that shows the figure states that date beside it.
+`GET /api/framework-packs/{origin}/{framework}/{edition}/readiness` returns the figure, its parts and what each part is missing for an active pack (`409 pack_inactive` otherwise). The pack list carries the figure on each active pack, and the gap view carries each requirement's readiness and each mapped control's owner and evidence. An audit engagement reads the same figure through `framework_packs::kept_figures::of_audit`, which prefers the stored one; a surface that shows the figure states that date beside it.
 
 ## Export the evidence
 

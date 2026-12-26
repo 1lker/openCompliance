@@ -2183,6 +2183,7 @@
   "figureInactiveShort": "Sem número: referencial não estava ativo",
   "figureMissing": "Sem número para este dia: parte das evidências foi excluída.",
   "figureMissingShort": "Sem número: parte das evidências excluída",
+  "figureKeptAlone": "Guardado daquele dia. O que faltava já não pode ser listado.",
   "frameworkLevel": {
     "choose": "Escolher nível",
     "change": "Alterar nível",

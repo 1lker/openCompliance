@@ -1210,6 +1210,7 @@ pub async fn execute_erasure(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<ExecuteDsrErasureRequest>, JsonRejection>,
 ) -> Result<Json<DsrErasureResultResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -1231,6 +1232,7 @@ pub async fn execute_erasure(
         digest,
         &targets,
         &retained_legal_bases,
+        window.map(|Extension(window)| window),
     )
     .await
     {

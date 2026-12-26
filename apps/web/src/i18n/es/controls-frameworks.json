@@ -2183,6 +2183,7 @@
   "figureInactiveShort": "Sin cifra: el marco no estaba activo",
   "figureMissing": "No hay cifra para este día: se eliminó parte de su evidencia.",
   "figureMissingShort": "Sin cifra: parte de la evidencia eliminada",
+  "figureKeptAlone": "Conservado de ese día. Lo que faltaba ya no se puede enumerar.",
   "frameworkLevel": {
     "choose": "Elegir nivel",
     "change": "Cambiar nivel",

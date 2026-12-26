@@ -81,7 +81,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -113,6 +113,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
+    config::DueSoonWindow,
     control_register::policies::audience::ROSTER_REF_PATTERN,
     errors::{conflict, database_unavailable, invalid, not_found},
     evidence_store::{EvidenceStore, queue_removals},
@@ -346,6 +347,8 @@ pub struct ExecuteRunParams<'a> {
     pub request_id: Option<&'a str>,
     /// 32-byte canonical digest paired with `request_id` for manual run replay/conflict checks.
     pub request_digest: Option<&'a [u8]>,
+    /// The deployment's due-soon window, for the audit figures stored before anything is deleted.
+    pub due_soon: Option<DueSoonWindow>,
 }
 
 /// Result of a retention run inside a transaction before post-commit blob cleanup.
@@ -4248,6 +4251,12 @@ async fn execute_step_in_tx(
     lock_lifecycle_exclusive(tx, params.workspace_id, &ordered)
         .await
         .map_err(database_unavailable)?;
+    crate::framework_packs::kept_figures::keep_before_deletion(
+        tx,
+        params.workspace_id,
+        params.due_soon,
+    )
+    .await?;
 
     let started_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
@@ -4652,6 +4661,7 @@ pub async fn preview(
 pub async fn run_manual(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<RunRetentionRequest>, JsonRejection>,
 ) -> Result<Json<RetentionRunResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -4716,6 +4726,7 @@ pub async fn run_manual(
             reason: reason.as_deref(),
             request_id: Some(&input.request_id),
             request_digest: Some(request_digest.as_slice()),
+            due_soon: window.map(|Extension(window)| window),
         },
     )
     .await?;
