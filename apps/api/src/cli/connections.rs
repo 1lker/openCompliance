@@ -11,15 +11,31 @@ use std::{
 };
 
 use axum::serve::Listener;
+#[cfg(target_os = "linux")]
+use socket2::SockRef;
 use tokio::{
     io::{AsyncRead, AsyncWrite, ReadBuf},
     net::{TcpListener, TcpStream},
     time::{Sleep, sleep},
 };
 
-/// How long a reader may take nothing of an answer that waits for it. The kernel asks for more only
-/// once a good part of what it holds has left, which may take a slow phone more than a minute.
+/// How long a reader may take nothing of an answer that waits for it.
 const STALL_LIMIT: Duration = Duration::from_secs(3 * 60);
+
+/// What the kernel may hold of an answer that it has not sent yet. What is on its way comes on top,
+/// so a fast reader far away gets a file as fast as without this.
+#[cfg(target_os = "linux")]
+const UNSENT_BYTES: u32 = 128 * 1024;
+
+/// Keeps little of an answer in the kernel while its reader is slow.
+fn hold_little(stream: &TcpStream) {
+    #[cfg(target_os = "linux")]
+    if let Err(error) = SockRef::from(stream).set_tcp_notsent_lowat(UNSENT_BYTES) {
+        tracing::debug!(%error, "Could not limit what a connection holds");
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = stream;
+}
 
 pub(super) struct Connections(pub(super) TcpListener);
 
@@ -29,6 +45,7 @@ impl Listener for Connections {
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
         let (stream, address) = Listener::accept(&mut self.0).await;
+        hold_little(&stream);
         (Connection::new(stream), address)
     }
 

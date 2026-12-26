@@ -8,7 +8,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - The Trust Center sends its files in pieces, as each reader takes them. A download whose reader has stopped taking it
-  ends, and an address with many files open is asked to wait until some have arrived.
+  ends, and an address with many files open is asked to wait until some have arrived. The page says so.
 - Stored files that members download arrive the same way: evidence documents, redacted copies, audit attachments, training
   material, files to sign, scan reports, finding reports and files in comments.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
