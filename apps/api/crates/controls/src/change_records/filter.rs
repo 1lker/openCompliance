@@ -85,6 +85,11 @@ impl ChangeFilter {
         .checked()
     }
 
+    /// Whether the filters show approved changes alone, the only ones that can end as not carried out.
+    pub(super) fn only_approved(&self) -> bool {
+        self.state == Some(ChangeState::Approved)
+    }
+
     /// The approved changes among those the filters match.
     pub(super) fn of_approved(matching: &MatchingChanges) -> Result<Self, AppError> {
         Self {

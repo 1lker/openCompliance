@@ -1,4 +1,5 @@
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use open_compliance_core::canonical_json::sha256_hex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::{IntoParams, ToSchema};
@@ -449,6 +450,9 @@ pub struct ChangeRecordPage {
     pub access: Member,
     pub changes: Vec<ChangeRecord>,
     pub total: i64,
+    /// Names the approved changes the filters match, for members who may end them. Null unless the state filter is `approved`.
+    #[schema(required = true)]
+    pub matching_digest: Option<String>,
     #[schema(required = true)]
     pub next_after: Option<String>,
     /// Whether another page follows under the active period, filters and sort.
@@ -647,11 +651,12 @@ pub struct ChangesNotCarriedOutRequest {
     pub matching: Option<MatchingChanges>,
 }
 
-/// The register's filters, and how many approved changes the member saw them match.
+/// The register's filters, and the approved changes the member saw them match.
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MatchingChanges {
-    pub count: i64,
+    /// The list's `matchingDigest`. Another set of changes is refused.
+    pub digest: String,
     pub from: Option<NaiveDate>,
     pub to: Option<NaiveDate>,
     pub change_type: Option<ChangeType>,
@@ -787,6 +792,12 @@ pub(crate) fn validate_evidence_document_ids(ids: &[String]) -> Result<Vec<i64>,
     parsed.sort_unstable();
     parsed.dedup();
     Ok(parsed)
+}
+
+/// Names the set of changes `ids`, which must be in ascending order.
+pub fn matching_digest(ids: &[i64]) -> Result<String, AppError> {
+    let encoded = serde_json::to_vec(ids).map_err(|_| invalid())?;
+    Ok(sha256_hex(&encoded))
 }
 
 pub fn sha256_digest<T: Serialize>(domain: &str, payload: &T) -> Result<Vec<u8>, AppError> {

@@ -12511,7 +12511,7 @@
             }
           },
           "409": {
-            "description": "request_id_reused, or invalid_state_transition when a named change is no longer approved or the filters match another number of approved changes; nothing is recorded",
+            "description": "request_id_reused, or invalid_state_transition when a named change is no longer approved or the filters match other approved changes than the digest names; nothing is recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -131394,6 +131394,7 @@
           "access",
           "changes",
           "total",
+          "matchingDigest",
           "nextAfter",
           "hasMore",
           "settings"
@@ -131411,6 +131412,13 @@
           "hasMore": {
             "type": "boolean",
             "description": "Whether another page follows under the active period, filters and sort."
+          },
+          "matchingDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Names the approved changes the filters match, for members who may end them. Null unless the state filter is `approved`."
           },
           "nextAfter": {
             "type": [
@@ -180810,9 +180818,9 @@
       },
       "MatchingChanges": {
         "type": "object",
-        "description": "The register's filters, and how many approved changes the member saw them match.",
+        "description": "The register's filters, and the approved changes the member saw them match.",
         "required": [
-          "count"
+          "digest"
         ],
         "properties": {
           "category": {
@@ -180835,9 +180843,9 @@
               }
             ]
           },
-          "count": {
-            "type": "integer",
-            "format": "int64"
+          "digest": {
+            "type": "string",
+            "description": "The list's `matchingDigest`. Another set of changes is refused."
           },
           "from": {
             "type": [

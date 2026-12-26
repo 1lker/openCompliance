@@ -24,7 +24,7 @@ Use **Record implementation** for when it ran, the outcome (successful, rolled b
 
 An approved change that will not be carried out ends with **Record as not carried out**, in the menu of its page, and a reason. It then reads **Not carried out**, never as implemented, for you and for an auditor who sees it. This cannot be undone.
 
-To end many at once, filter the register by the state **Approved** on a wide screen, tick the changes and choose **Record as not carried out**. With every change of the page ticked you can take all that match the filters. One reason goes on each of them, and each has its own entry in its history. If the list changed in the meantime, nothing is recorded.
+To end many at once, filter the register by the state **Approved** on a wide screen, tick the changes and choose **Record as not carried out**. With every change of the page ticked you can take all that match the filters. One reason goes on each of them, and each has its own entry in its history. If the matching changes are no longer the ones you saw, nothing is recorded. A change that was carried out does not belong here: open it and choose **Record implementation**.
 
 The history keeps every step with its person and time.
 

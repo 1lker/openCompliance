@@ -148,10 +148,18 @@ export interface ChangeRecordDetail {
 export interface ChangeListPage {
   changes: ChangeRecord[];
   total: number;
+  /** Names the approved changes the filters match; null when they cannot be ended from this list. */
+  matchingDigest: string | null;
   nextAfter: string | null;
   /** Whether another page follows under the period, filters and order. */
   hasMore: boolean;
   settings: ChangeSettings;
+}
+
+/** The approved changes a list matched when it was read. */
+export interface MatchingChanges {
+  digest: string;
+  count: number;
 }
 
 export interface ChangeListFilters {

@@ -21,6 +21,7 @@ import type {
   ChangeHistoryEvent,
   ChangeListFilters,
   ChangeListPage,
+  MatchingChanges,
   ChangeOutcome,
   ChangeRecord,
   ChangeRecordDetail,
@@ -487,6 +488,7 @@ export async function listChanges(
   return {
     changes: payload.changes.map(decodeChangeRecord),
     total: payload.total,
+    matchingDigest: optionalString(payload.matchingDigest),
     nextAfter,
     hasMore,
     settings: decodeChangeSettings(payload.settings),
@@ -702,7 +704,7 @@ export async function recordChangeNotCarriedOut(
 }
 
 /** Which approved changes one reason ends: the picked ones, or all `count` that the register's filters match. */
-export type ChangesToEnd = { changeIds: readonly string[] } | { filters: ChangeListFilters; count: number };
+export type ChangesToEnd = { changeIds: readonly string[] } | { filters: ChangeListFilters; matching: MatchingChanges };
 
 /** Ends several approved changes with one reason, all or none, and returns how many. */
 export async function recordChangesNotCarriedOut(
@@ -718,7 +720,7 @@ export async function recordChangesNotCarriedOut(
       requestId,
       reason,
       matching: {
-        count: target.count,
+        digest: target.matching.digest,
         q: target.filters.q?.trim() || null,
         from: target.filters.from || null,
         to: target.filters.to || null,

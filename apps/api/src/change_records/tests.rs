@@ -1960,21 +1960,7 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
     .await;
     let mut ids = Vec::new();
     for (session, name) in [(&alice, "e"), (&alice, "f"), (&alice, "g"), (&eve, "h")] {
-        let created = send(
-            &app,
-            Method::POST,
-            CHANGES,
-            Auth::Session(session),
-            Some(json!({
-                "requestId": format!("edit-guard-{name}"),
-                "title": format!("Several {name}"),
-                "category": "saas-security-configuration",
-                "changeType": "standard",
-                "submit": true,
-            })),
-        )
-        .await;
-        ids.push(created.body["change"]["id"].as_str().unwrap().to_owned());
+        ids.push(standard_change(&app, session, name).await);
     }
     let several = async |body: Value| {
         send(
@@ -1992,16 +1978,29 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
     let ended_before = path_d.rsplit('/').next().unwrap().to_owned();
     let one_ended = several(named("several-2", &[&ids[0], &ended_before])).await;
     assert_eq!(one_ended.error(), "invalid_state_transition");
+    let read = async || {
+        let url = format!("{CHANGES}?state=approved&q=several");
+        let list = send(&app, Method::GET, &url, Auth::Session(&bob), None).await;
+        (
+            list.body["total"].as_i64().unwrap(),
+            list.body["matchingDigest"].as_str().unwrap().to_owned(),
+        )
+    };
+    let (seen_count, seen) = read().await;
     for _ in 0..2 {
         let ended = several(named("several-3", &[&ids[0]])).await;
         assert_eq!(ended.body["count"], 1, "{}", ended.text);
     }
-    let matching = |request: &str, count: i64| json!({ "requestId": request, "reason": "Old plans", "matching": { "q": "several", "count": count } });
-    let miscounted = several(matching("several-4", 3)).await;
-    assert_eq!(miscounted.error(), "invalid_state_transition");
+    // One ended and one approved since: as many as the member saw, but not the same ones.
+    standard_change(&app, &alice, "i").await;
+    let (now_count, now) = read().await;
+    assert_eq!(now_count, seen_count);
+    let matching = |request: &str, digest: &str| json!({ "requestId": request, "reason": "Old plans", "matching": { "q": "several", "digest": digest } });
+    let exchanged = several(matching("several-4", &seen)).await;
+    assert_eq!(exchanged.error(), "invalid_state_transition");
     for _ in 0..2 {
-        let ended = several(matching("several-5", 2)).await;
-        assert_eq!(ended.body["count"], 2, "{}", ended.text);
+        let ended = several(matching("several-5", &now)).await;
+        assert_eq!(ended.body["count"], 3, "{}", ended.text);
     }
     let states: Vec<(String, i64)> = sqlx::query_as(
         "SELECT c.state::text, count(h.id) FROM change_records c
@@ -2020,10 +2019,30 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         [
             ended.clone(),
             ended.clone(),
+            ended.clone(),
+            ("approved".to_owned(), 0),
             ended,
-            ("approved".to_owned(), 0)
         ]
     );
+}
+
+/// Records a standard change, which is approved at once, and returns its ID.
+async fn standard_change(app: &Router, session: &str, name: &str) -> String {
+    let created = send(
+        app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(session),
+        Some(json!({
+            "requestId": format!("edit-guard-{name}"),
+            "title": format!("Several {name}"),
+            "category": "saas-security-configuration",
+            "changeType": "standard",
+            "submit": true,
+        })),
+    )
+    .await;
+    created.body["change"]["id"].as_str().unwrap().to_owned()
 }
 
 #[tokio::test]

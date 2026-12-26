@@ -22309,6 +22309,8 @@ export interface components {
             changes: components["schemas"]["ChangeRecord"][];
             /** @description Whether another page follows under the active period, filters and sort. */
             hasMore: boolean;
+            /** @description Names the approved changes the filters match, for members who may end them. Null unless the state filter is `approved`. */
+            matchingDigest: string | null;
             nextAfter: string | null;
             settings: components["schemas"]["ChangeSettings"];
             /** Format: int64 */
@@ -36689,12 +36691,12 @@ export interface components {
          * @enum {string}
          */
         Market: "eu" | "uk" | "us" | "tr" | "other";
-        /** @description The register's filters, and how many approved changes the member saw them match. */
+        /** @description The register's filters, and the approved changes the member saw them match. */
         MatchingChanges: {
             category?: components["schemas"]["ChangeCategory"] | null;
             changeType?: components["schemas"]["ChangeType"] | null;
-            /** Format: int64 */
-            count: number;
+            /** @description The list's `matchingDigest`. Another set of changes is refused. */
+            digest: string;
             /** Format: date */
             from?: string | null;
             q?: string | null;
@@ -65533,7 +65535,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description request_id_reused, or invalid_state_transition when a named change is no longer approved or the filters match another number of approved changes; nothing is recorded */
+            /** @description request_id_reused, or invalid_state_transition when a named change is no longer approved or the filters match other approved changes than the digest names; nothing is recorded */
             409: {
                 headers: {
                     [name: string]: unknown;

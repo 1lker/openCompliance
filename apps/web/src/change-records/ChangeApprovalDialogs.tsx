@@ -782,7 +782,7 @@ export function SeveralNotCarriedOutDialog({ access, target, onClose, onSaved, o
   return (
     <OverlayPresence value={target}>
       {(active) => {
-        const count = "changeIds" in active ? active.changeIds.length : active.count;
+        const count = "changeIds" in active ? active.changeIds.length : active.matching.count;
         return (
           <NotCarriedOutForm
             subtitle={t("changes.count", { count, value: formatInlineCount(count) })}
@@ -852,6 +852,8 @@ function NotCarriedOutForm({ subtitle, consequence, actionLabel, refusedKey, sav
     }
   }
 
+  // The reason cannot be saved any more, so closing leads straight back to the list.
+  const isRefused = error === refusedKey;
   return (
     <ReasonDialog
       title={t("changes.recordNotCarriedOut")}
@@ -871,7 +873,8 @@ function NotCarriedOutForm({ subtitle, consequence, actionLabel, refusedKey, sav
       isSubmitting={busy}
       error={error ? t(error) : undefined}
       onSubmit={() => void submit()}
-      onClose={() => onClose(error === refusedKey)}
+      isDirty={isRefused ? false : undefined}
+      onClose={() => onClose(isRefused)}
     />
   );
 }

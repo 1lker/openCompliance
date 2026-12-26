@@ -270,16 +270,18 @@ export default function ChangeRegisterView({
     // "Every matching change" belongs to the filters it was offered under, so another filter starts a new selection.
     scopeKey: JSON.stringify([...sessionScopeKey(access), canEndSeveral, filterSig]),
   });
-  const [allMatching, setAllMatching] = useState(false);
+  // The matching changes the member took, by the digest the list had then.
+  const [allMatching, setAllMatching] = useState<string | null>(null);
   const [toEnd, setToEnd] = useState<ChangesToEnd | null>(null);
   const picked = selection.items.length;
-  // Unticking a row narrows "every matching change" back to the rows ticked.
-  const endsAll = allMatching && canEndSeveral && picked > 0 && selection.selectAll.value === true;
-  if (allMatching && !endsAll) setAllMatching(false);
-  const offersAll = selection.selectAll.value === true && list.total > picked;
+  const { matching } = list;
+  const offersAll = matching !== null && selection.selectAll.value === true && matching.count > picked;
+  // Unticking a row, or a list that changed since, narrows "every matching change" back to the rows ticked.
+  const endsAll = canEndSeveral && offersAll && allMatching === matching.digest;
+  if (allMatching !== null && !endsAll) setAllMatching(null);
 
   function clearSelection() {
-    setAllMatching(false);
+    setAllMatching(null);
     selection.clear();
   }
 
@@ -696,22 +698,22 @@ export default function ChangeRegisterView({
   const selectionToolbar = canEndSeveral && picked > 0 ? (
     <SelectionToolbarFrame
       aria-label={t("changes.selection")}
-      selection={{ selectedCount: endsAll ? list.total : picked, clearSelection }}
+      selection={{ selectedCount: endsAll ? matching.count : picked, clearSelection }}
       label={t("changes.selection")}
       clearLabel={t("vulnerabilities.unselectAll")}
-      renderSelectionLabel={(count) => (endsAll ? t("changes.allMatchingSelected", { value: formatInlineCount(count) }) : bulkCountLabel(count, offersAll ? list.total : BULK_SELECTION_MAX))}
+      renderSelectionLabel={(count) => (endsAll ? t("changes.allMatchingSelected", { value: formatInlineCount(count) }) : bulkCountLabel(count, offersAll ? matching.count : BULK_SELECTION_MAX))}
       startContent={(
         <Actions>
           <Button
             label={t("changes.recordNotCarriedOut")}
             variant="secondary"
-            onClick={() => setToEnd(endsAll ? { filters: listFilters, count: list.total } : { changeIds: selection.items.map(({ id }) => id) })}
+            onClick={() => setToEnd(endsAll ? { filters: listFilters, matching } : { changeIds: selection.items.map(({ id }) => id) })}
           />
           {offersAll && (
             <Button
-              label={endsAll ? t("changes.selectOnlyThisPage") : t("changes.selectAllMatching", { value: formatInlineCount(list.total) })}
+              label={endsAll ? t("changes.selectOnlyThisPage") : t("changes.selectAllMatching", { value: formatInlineCount(matching.count) })}
               variant="ghost"
-              onClick={() => setAllMatching(!endsAll)}
+              onClick={() => setAllMatching(endsAll ? null : matching.digest)}
             />
           )}
         </Actions>
@@ -749,6 +751,9 @@ export default function ChangeRegisterView({
           />
         ) : rows.length > 0 ? (
           <>
+          {canManage && narrow && route.state === "approved" && list.total > 1 && (
+            <Text type="supporting" color="secondary">{t("changes.endSeveralOnWideScreen")}</Text>
+          )}
           <GroupedRegister
             groups={groups}
             groupLabel={(row) => t(CHANGE_TYPE_LABEL_KEYS[row.changeType])}

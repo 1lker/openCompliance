@@ -15,6 +15,7 @@ use crate::{
     errors::{conflict, database_input, database_unavailable, invalid, invalid_code, not_found},
     limits::TEXT_MAX,
     people,
+    route_guard::MANAGE_PROGRAM,
     validation::{page_start, positive_id, text},
 };
 
@@ -31,8 +32,9 @@ use super::{
         CloseChangeRequest, CreateChangeRecord, DetailQuery, ImplementChangeRequest,
         ListChangesQuery, RejectChangeRequest, ReturnChangeToDraftRequest, SubmitChangeRequest,
         SystemsQuery, UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields,
-        emergency_due_at, has_happened, optional_bounded_text, sha256_digest, valid_timestamp,
-        validate_change_fields, validate_evidence_document_ids, validate_request_id,
+        emergency_due_at, has_happened, matching_digest, optional_bounded_text, sha256_digest,
+        valid_timestamp, validate_change_fields, validate_evidence_document_ids,
+        validate_request_id,
     },
     store::{
         ChangeProjection, LockedChangeForEdit, append_history, change_select_sql,
@@ -72,9 +74,15 @@ pub async fn list(
     }
     let filter_sql = filter.sql(&member, window.map(|Extension(window)| window));
 
-    let total = sqlx::query_scalar_with::<_, i64, _>(
+    let may_end = filter.only_approved() && MANAGE_PROGRAM.admits(&member);
+    let matching = if may_end {
+        "COALESCE(array_agg(c.id ORDER BY c.id), '{}')"
+    } else {
+        "NULL::bigint[]"
+    };
+    let (total, matching) = sqlx::query_as_with::<_, (i64, Option<Vec<i64>>), _>(
         sqlx::AssertSqlSafe(format!(
-            "SELECT count(*) FROM change_records c {SYSTEM_JOIN} {filter_sql}"
+            "SELECT count(*), {matching} FROM change_records c {SYSTEM_JOIN} {filter_sql}"
         )),
         filter.arguments(&member)?,
     )
@@ -116,6 +124,7 @@ pub async fn list(
         access: member,
         changes,
         total,
+        matching_digest: matching.as_deref().map(matching_digest).transpose()?,
         next_after,
         has_more,
         settings,
@@ -1447,7 +1456,7 @@ pub async fn not_carried_out(
         (status = 400, description = "Invalid requestId, reason, change list or filter", body = ApiError),
         (status = 403, description = "Origin or role refused", body = ApiError),
         (status = 404, description = "A change record is unavailable in this workspace", body = ApiError),
-        (status = 409, description = "request_id_reused, or invalid_state_transition when a named change is no longer approved or the filters match another number of approved changes; nothing is recorded", body = ApiError),
+        (status = 409, description = "request_id_reused, or invalid_state_transition when a named change is no longer approved or the filters match other approved changes than the digest names; nothing is recorded", body = ApiError),
         (status = 500, description = "The changes could not be saved", body = ApiError)
     )
 )]
@@ -1479,7 +1488,7 @@ pub async fn several_not_carried_out(
         &(&named, &input.matching, &reason),
     )?;
 
-    let (locked, expected) = if let Some(matching) = &input.matching {
+    let (locked, unchanged) = if let Some(matching) = &input.matching {
         let filter = ChangeFilter::of_approved(matching)?;
         let sql = format!(
             "SELECT c.id FROM change_records c {SYSTEM_JOIN} {} ORDER BY c.id FOR UPDATE OF c",
@@ -1492,7 +1501,8 @@ pub async fn several_not_carried_out(
         .fetch_all(&mut *tx)
         .await
         .map_err(database_unavailable)?;
-        (ids, usize::try_from(matching.count).map_err(|_| invalid())?)
+        let unchanged = matching_digest(&ids)? == matching.digest;
+        (ids, unchanged)
     } else {
         let found = sqlx::query_as::<_, (i64, ChangeState)>(
             "SELECT id, state FROM change_records
@@ -1506,12 +1516,10 @@ pub async fn several_not_carried_out(
         if found.len() != named.len() {
             return Err(not_found());
         }
-        let approved = found
-            .into_iter()
-            .filter(|(_, state)| *state == ChangeState::Approved)
-            .map(|(id, _)| id)
-            .collect();
-        (approved, named.len())
+        let all_approved = found
+            .iter()
+            .all(|(_, state)| *state == ChangeState::Approved);
+        (named, all_approved)
     };
 
     // Read after the rows are locked: a retry that waited for the first call finds what it recorded.
@@ -1528,7 +1536,7 @@ pub async fn several_not_carried_out(
     .map_err(database_unavailable)?;
     let count = match recorded.as_slice() {
         [] => {
-            if locked.is_empty() || locked.len() != expected {
+            if locked.is_empty() || !unchanged {
                 return Err(conflict(ErrorCode::InvalidStateTransition));
             }
             end_not_carried_out(&mut tx, &member, &locked, &reason, &request_id, &digest).await?;
