@@ -363,6 +363,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   day they can first be asked, and are asked again every 90 days. The answers are shown as the person's own word, only to
   them and to those who manage the program, and change no test result. Earlier answers are kept. Nobody is asked until
   you choose **Ask people** ([People](docs/people.md#without-a-device-manager)). Migration `0711_device_statements`.
+- When JumpCloud refuses to list its computers (HTTP `403`), the last whole list stays, marked incomplete, as with every
+  other device manager. Before, its computers disappeared from **People** > **Devices**. If JumpCloud no longer manages
+  computers, disconnect it and connect it again
+  ([JumpCloud](docs/connectors/jumpcloud-setup.md)).
 
 ## 0.4.0 (2026-12-25)
 

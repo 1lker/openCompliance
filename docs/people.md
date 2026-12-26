@@ -75,7 +75,7 @@ Under **Stated by people themselves** on the same tab, **Ask people** asks every
 
 - The answers are the person's own word. They change no test result, no device count and no onboarding step, and the list shows them apart from the devices.
 - Only the person and those who manage the program see them, never an auditor. Earlier answers are kept and stand folded under the current ones; the latest 50 are shown.
-- Someone whose computer appears in a device manager is no longer asked. A device manager whose connection no longer works still counts, with the computers it last reported, until you disconnect it. So does one whose latest read failed or stopped halfway. The one exception is JumpCloud: when it refuses to list its computers (HTTP `403`), it counts as managing none.
+- Someone whose computer appears in a device manager is no longer asked. A device manager whose connection no longer works still counts, with the computers it last reported, until you disconnect it. So does one whose latest read failed or stopped halfway. JumpCloud stops counting too once a whole read finds no computers in it.
 - Answers older than 90 days read **Expired**. **Stop asking** ends the requests and keeps the answers. **Activity** records who started and who stopped asking.
 - Erasing a person's details deletes their answers. A workspace export holds them.
 
