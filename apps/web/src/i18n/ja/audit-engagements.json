@@ -576,7 +576,7 @@
   "samplesRecorded": "サンプルを記録しました",
   "populationsAndSamples": "母集団とサンプル",
   "completeListsOfItemsInTheAuditPeriodShare": "一覧を共有すると、監査チームが自分でサンプルを抽出します。",
-  "completeListsOfItemsInTheAuditPeriodShared": "組織が共有した監査期間内の全項目の一覧です。ここからサンプルを抽出してください。",
+  "completeListsOfItemsInTheAuditPeriodShared": "組織が共有した監査期間内の全項目の一覧です。",
   "loadingPopulations": "母集団を読み込み中",
   "populationsCouldNotBeLoaded": "母集団を読み込めませんでした",
   "noPopulationsYet": "母集団はまだありません",

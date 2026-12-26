@@ -2349,7 +2349,7 @@
     "uploadFailed": "Could not upload the questionnaire. Try again.",
     "upload": "Upload",
     "file": "File",
-    "fileHint": "A CSV file, an Excel workbook (.xlsx), a Word document (.docx) or a PDF (.pdf). Every sheet or table with a column headed Question is read, in any language the app offers, and you can change the columns once the file is chosen. In a document, questions written as text are read too. In a PDF, every form field that says what it asks is read. A PDF without such fields is read like a document.",
+    "fileHint": "A CSV, Excel (.xlsx), Word (.docx) or PDF file. Every sheet or table with a column headed Question is read, and you can change the columns once the file is chosen. Also read: questions written in a document or in a PDF without form fields, and PDF form fields that say what they ask.",
     "name": "Name",
     "senderHint": "The customer or prospect who asked for it.",
     "dueDate": "Due date (UTC)",

@@ -576,7 +576,7 @@
   "samplesRecorded": "Muestras registradas",
   "populationsAndSamples": "Poblaciones y muestras",
   "completeListsOfItemsInTheAuditPeriodShare": "De una lista compartida, el equipo de auditoría extrae sus propias muestras.",
-  "completeListsOfItemsInTheAuditPeriodShared": "Listas completas de elementos del período de auditoría compartidas por la organización. Extraiga sus muestras de ellas.",
+  "completeListsOfItemsInTheAuditPeriodShared": "Listas completas de elementos del período de auditoría compartidas por la organización.",
   "loadingPopulations": "Cargando poblaciones",
   "populationsCouldNotBeLoaded": "No se pudieron cargar las poblaciones",
   "noPopulationsYet": "Aún no hay poblaciones",

@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The hints for uploading a questionnaire and for an auditor's samples are shorter. When the list of reviewers can't be
+  read, two people without a name taken over from an earlier audit show their ID, so they can be told apart.
 - **Malware scan of uploaded files**, off by default. Run ClamAV, for example with the new
   `deploy/compose/malware-scan.yaml`, and set `OPEN_COMPLIANCE_MALWARE_SCANNER`. A file is then kept only after the
   scanner found nothing in it. While the scanner does not answer, uploads are refused with the reason, so no unscanned

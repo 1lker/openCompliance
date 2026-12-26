@@ -620,7 +620,11 @@ function CreateEngagementForm({
   const reviewerOptions = [...listedReviewers, ...(earlier?.source?.reviewers ?? [])
     .filter(({ person, availability }) => availability === "available" && person.id !== access.memberId
       && !listedReviewers.some(({ memberId }) => memberId === person.id))
-    .map(({ person }): PickerPerson => ({ memberId: person.id, displayName: personName(person) }))];
+    .map(({ person }): PickerPerson => ({
+      memberId: person.id,
+      displayName: personName(person),
+      detail: memberOptionDescription({ memberId: person.id, displayName: person.displayName }),
+    }))];
   const titleValid = isValidTitle(normalizedTitle);
   const evidenceCount = countEvidenceSelections(pinned, windowSample, iso27001SoaVersionId, riskSnapshotIds)
     + selectedVendors.length

@@ -2402,7 +2402,7 @@
     "uploadFailed": "No se pudo subir el cuestionario. Inténtelo de nuevo.",
     "upload": "Subir",
     "file": "Archivo",
-    "fileHint": "Un archivo CSV, un libro de Excel (.xlsx), un documento de Word (.docx) o un PDF (.pdf). Se lee cada hoja o tabla con una columna titulada «Pregunta», en cualquier idioma de la aplicación, y puede cambiar las columnas después de elegir el archivo. En un documento también se leen las preguntas escritas en el texto. En un PDF se lee cada campo de formulario que indica qué pregunta. Un PDF sin esos campos se lee como un documento.",
+    "fileHint": "Un archivo CSV, Excel (.xlsx), Word (.docx) o PDF. Se lee cada hoja o tabla con una columna titulada «Pregunta», y puede cambiar las columnas después de elegir el archivo. También se leen las preguntas escritas en un documento o en un PDF sin campos de formulario, y los campos de un PDF que indican qué preguntan.",
     "name": "Nombre",
     "senderHint": "El cliente actual o potencial que lo solicitó.",
     "dueDate": "Fecha límite (UTC)",

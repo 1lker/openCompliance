@@ -588,7 +588,7 @@
   "samplesRecorded": "Örneklemler kaydedildi",
   "populationsAndSamples": "Ana kütleler ve örneklemler",
   "completeListsOfItemsInTheAuditPeriodShare": "Paylaştığınız listeden denetim ekibi kendi örneklemlerini seçer.",
-  "completeListsOfItemsInTheAuditPeriodShared": "Kuruluşun paylaştığı, denetim dönemindeki öğelerin tam listeleri. Örneklemlerinizi bu listelerden seçin.",
+  "completeListsOfItemsInTheAuditPeriodShared": "Kuruluşun paylaştığı, denetim dönemindeki öğelerin tam listeleri.",
   "loadingPopulations": "Ana kütleler yükleniyor",
   "populationsCouldNotBeLoaded": "Ana kütleler yüklenemedi",
   "noPopulationsYet": "Henüz ana kütle yok",
