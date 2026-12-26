@@ -112,6 +112,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
   sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
   again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
+- The email about an assignment says what the record asks for, such as uploading the evidence, and when it is due.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
   Workspaces whose destinations take long to answer come after the others. AI notes on new evidence go out for several
   workspaces at the same time too.
