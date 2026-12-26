@@ -1190,6 +1190,51 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             "hire.late open"
         ]
     );
+    // Another request that kept the same accounts says so too, although the removals were the first one's.
+    let (status, second) = send_json(
+        &app,
+        Method::POST,
+        "/api/data-subject-requests",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "kept-second-dsr",
+            "receivedOn": "2026-01-10",
+            "intakeChannel": "email",
+            "processingRole": "controller",
+            "requesterType": "employee",
+            "requestTypes": ["erasure"],
+            "summary": "Erase another former employee",
+            "ownerMemberId": "operator",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    let second = second["request"]["id"].as_str().unwrap().to_owned();
+    sqlx::query(
+        "INSERT INTO dsr_erasure_runs (workspace_id, dsr_id, actor_member_id, request_id, request_digest, response)
+         SELECT workspace_id, $3, actor_member_id, request_id, request_digest, jsonb_build_object('sharedAccounts',
+                jsonb_path_query_array(response, '$.sharedAccounts[*] ? (!exists(@.left))'))
+         FROM dsr_erasure_runs WHERE workspace_id = $1 AND dsr_id = $2 AND response ? 'sharedAccounts'",
+    )
+    .bind(&workspace)
+    .bind(dsr_id.parse::<i64>().unwrap())
+    .bind(second.parse::<i64>().unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let second_path = format!("/api/data-subject-requests/{second}");
+    let (status, second) = send_json(&app, Method::GET, &second_path, &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    let paused: Vec<_> = second["request"]["erasureKeptAccounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["provider"] == "sentry")
+        .map(|row| (row["account"].clone(), row["state"].clone()))
+        .collect();
+    assert_eq!(paused, [(json!("pause.first"), json!("unlisted"))]);
     let others: Vec<String> = sqlx::query_scalar(
         "SELECT email FROM system_account_history
          WHERE workspace_id = $1 AND account_key = 'early' ORDER BY first_read_at",

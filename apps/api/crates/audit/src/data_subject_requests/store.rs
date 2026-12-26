@@ -3318,12 +3318,11 @@ async fn load_kept_entries(
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH run AS MATERIALIZED ({SHARED_ACCOUNTS}),
          found AS (
-             SELECT run.person_id, account.provider, account.account_key, NULL::bigint AS entry_id, account.id AS row_id,
-                    NULL AS state
+             SELECT run.person_id, account.provider, account.account_key, NULL::bigint AS entry_id, account.id AS row_id
              FROM run CROSS JOIN LATERAL jsonb_array_elements_text(run.accounts->'listed') AS listed(id)
              JOIN system_accounts account ON (account.workspace_id, account.id) = ($1, listed.id::bigint)
              UNION
-             SELECT run.person_id, account.provider, account.account_key, account.id, NULL, run.accounts->>'state'
+             SELECT run.person_id, account.provider, account.account_key, account.id, NULL
              FROM run CROSS JOIN LATERAL jsonb_array_elements_text(
                  COALESCE(run.accounts->'past', '[]') || COALESCE(run.accounts->'left', '[]')) AS past(id)
              JOIN system_account_history account ON (account.workspace_id, account.id) = ($1, past.id::bigint)),
@@ -3333,6 +3332,15 @@ async fn load_kept_entries(
                     -- A run may have found only the row; then the row stands for what it found.
                     CASE WHEN count(entry_id) = 0 THEN max(row_id) END AS row_id
              FROM found GROUP BY provider, account_key),
+         -- Whichever request a removal belonged to, only the state it knew is read here, never whose it was.
+         -- 'unlisted' sorts last, so it wins where two removals knew different things.
+         removed_after AS MATERIALIZED (
+             SELECT entry.id::bigint AS entry_id, max(accounts->>'state') AS state
+             FROM dsr_erasure_runs any_run
+             CROSS JOIN LATERAL jsonb_array_elements(any_run.response->'sharedAccounts') AS accounts
+             CROSS JOIN LATERAL jsonb_array_elements_text(accounts->'left') AS entry(id)
+             WHERE any_run.workspace_id = $1
+             GROUP BY entry.id),
          listed AS MATERIALIZED (
              SELECT account.*, kept.persons, COALESCE(account.id = kept.row_id, false) AS is_found,
                     CASE WHEN account.closed_at IS NOT NULL THEN 'closed'
@@ -3377,9 +3385,7 @@ async fn load_kept_entries(
                ON (said.provider, said.account_key, said.last_listed_at, said.account)
                   = (account.provider, account.account_key, account.last_read_at, account.account)
               AND said.email IS NOT DISTINCT FROM account.email AND said.linked_members = account.linked_members
-             -- 'unlisted' sorts last, so it wins where two removals knew different things.
-             CROSS JOIN LATERAL (
-                 SELECT max(found.state) AS state FROM found WHERE found.entry_id = account.id) AS removed_after
+             LEFT JOIN removed_after ON removed_after.entry_id = account.id
              WHERE account.account IS NOT NULL AND account.erased_person_id IS NULL
                AND (account.id = ANY(kept.entries) OR NOT {came_back})
              UNION ALL
