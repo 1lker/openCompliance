@@ -16,7 +16,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Each list takes one send every 5 minutes, of at most 5,000 records and 2 MB, through an API token that can send to the
   lists you choose and read nothing. A list decides nothing when it is older than 8 days, empty or sent as incomplete.
   A record whose column changed its type since the test was written stays undecided, and the test says which column to
-  choose again. A privacy request can find a record,
+  choose again or is no longer sent. A privacy request can find a record,
   show all it holds and erase it; it comes back with the next send unless your system leaves it out. Migration
   `0717_custom_lists`
   ([API](docs/api.md#records-from-your-own-systems)).

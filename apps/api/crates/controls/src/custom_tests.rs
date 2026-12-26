@@ -23,7 +23,7 @@ use crate::{
     checks::PASS_COUNTS_DAYS,
     checks::{CheckStatus, REMEDIATION_OWNERS},
     control_register::{PAGE_SIZE, TEXT_MAX, TITLE_MAX},
-    custom_lists::{self, Column},
+    custom_lists::{self, Column, ColumnType},
     custom_rules::{
         RULE_ID_MAX, SavedCustomRule, bounded, lock_rule, rule_event, rule_path, saved,
     },
@@ -73,7 +73,11 @@ impl FieldChoice {
     }
 
     fn column(Column { name, kind }: Column) -> Self {
-        let (operators, value_type) = kind.choices();
+        // Nothing can be compared with a column that never held a value.
+        let (operators, value_type) = kind.map_or(
+            (&[Operator::IsSet, Operator::IsNotSet][..], ValueType::None),
+            ColumnType::choices,
+        );
         Self {
             key: Some(name),
             operators,

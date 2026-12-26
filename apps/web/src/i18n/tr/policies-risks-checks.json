@@ -2347,7 +2347,8 @@
     "columnNow": {
       "text": "{{column}} artık metin. Yeniden seçin.",
       "number": "{{column}} artık sayı. Yeniden seçin.",
-      "yes_no": "{{column}} artık evet veya hayır. Yeniden seçin."
+      "yes_no": "{{column}} artık evet veya hayır. Yeniden seçin.",
+      "gone": "{{column}} artık gönderilmiyor."
     },
     "preview": "Önizleme",
     "runPreview": "Sonucu önizle",

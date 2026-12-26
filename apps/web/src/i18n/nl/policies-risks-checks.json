@@ -2347,7 +2347,8 @@
     "columnNow": {
       "text": "{{column}} is nu tekst. Kies de kolom opnieuw.",
       "number": "{{column}} is nu een getal. Kies de kolom opnieuw.",
-      "yes_no": "{{column}} is nu ja of nee. Kies de kolom opnieuw."
+      "yes_no": "{{column}} is nu ja of nee. Kies de kolom opnieuw.",
+      "gone": "{{column}} wordt niet meer verzonden."
     },
     "preview": "Voorbeeld",
     "runPreview": "Resultaat bekijken",

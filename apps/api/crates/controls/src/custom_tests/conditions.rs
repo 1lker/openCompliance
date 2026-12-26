@@ -288,6 +288,8 @@ impl Condition {
                 let (operators, value_type) = kind.choices();
                 operators.contains(&self.operator).then_some(value_type)?
             }
+            // A column that never held a value has no type; whether it is set can still be asked.
+            (Field::Column, None) if !self.operator.takes_value() => ValueType::None,
             (Field::Column, None) | (_, Some(_)) => return None,
             (field, None) => field.value_type(),
         };

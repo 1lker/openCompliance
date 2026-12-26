@@ -2446,7 +2446,8 @@
     "columnNow": {
       "text": "{{column}} agora é texto. Escolha-a novamente.",
       "number": "{{column}} agora é um número. Escolha-a novamente.",
-      "yes_no": "{{column}} agora é sim ou não. Escolha-a novamente."
+      "yes_no": "{{column}} agora é sim ou não. Escolha-a novamente.",
+      "gone": "{{column}} não é mais enviado."
     },
     "preview": "Prévia",
     "runPreview": "Pré-visualizar resultado",

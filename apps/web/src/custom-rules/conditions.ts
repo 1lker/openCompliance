@@ -8,7 +8,7 @@ export type CustomTestCondition = components["schemas"]["CustomTestCondition"];
 export type CustomTestField = components["schemas"]["CustomTestField"];
 export type CustomTestFieldChoice = components["schemas"]["CustomTestFieldChoice"];
 export type CustomTestSource = components["schemas"]["CustomTestSource"];
-export type CustomListColumnType = components["schemas"]["CustomListColumnType"];
+export type CustomTestChangedColumn = components["schemas"]["CustomTestChangedColumn"];
 export type CustomTestComparison = components["schemas"]["CustomTestComparison"];
 export type CustomTestMatchKey = components["schemas"]["CustomTestMatchKey"];
 /** What a test reads: a connected source, or one of the workspace's own lists, which `sourceList` names. */
@@ -95,9 +95,12 @@ export function joinConditions(conditions: readonly CustomTestCondition[], match
     .format(conditions.map(conditionText));
 }
 
-/** A list's column that holds another type than a condition was written for: `mfa is now text. Choose it again.` */
-export function changedColumnText(column: string, type: CustomListColumnType): string {
-  return translate(`customTests.columnNow.${type}`, { column });
+/**
+ * A list's column that a condition can no longer read as it was written: `mfa is now text. Choose it again.`, or
+ * `mfa is no longer sent.` without a type. A test that reads two lists names the column's list.
+ */
+export function changedColumnText({ name, type, listName }: CustomTestChangedColumn): string {
+  return translate(`customTests.columnNow.${type ?? "gone"}`, { column: listName ? `${name} (${listName})` : name });
 }
 
 /** What the other source has to hold, or not, such as `Found in People (Work email), where Employment status is Active`. */

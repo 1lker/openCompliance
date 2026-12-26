@@ -54,15 +54,22 @@ const NUMBER = /^-?\d+(\.\d+)?$/;
 
 let lastDraftId = 0;
 
-/** The type of a list's column; other facts have none of their own. */
+/** The type of a list's column, once it held a value; other facts have none of their own. */
 const columnTypeOf = ({ field, valueType }: CustomTestFieldChoice): Draft["columnType"] =>
   field === "column" && (valueType === "yes_no" || valueType === "number" || valueType === "text") ? valueType : undefined;
 /**
  * Whether the choice is the fact a draft reads. A list's columns share one field and differ by name, and one whose
- * values changed their type since is another fact, to be chosen again.
+ * values changed their type since is another fact, to be chosen again. Whether it is set can be asked of any type.
  */
-const isChoiceOf = (choice: CustomTestFieldChoice, { field, key, columnType }: Pick<Draft, "field" | "key" | "columnType">) =>
-  choice.field === field && (choice.key == null || (choice.key === key && columnTypeOf(choice) === (columnType ?? undefined)));
+const isChoiceOf = (choice: CustomTestFieldChoice, { field, key, columnType, operator }: Draft) =>
+  choice.field === field && (choice.key == null || (choice.key === key
+    && (UNSET_OPERATORS.has(operator) || choice.valueType === "none" || columnTypeOf(choice) === (columnType ?? undefined))));
+/** The fact a draft reads. A column that holds no value yet keeps what the draft compares it with. */
+function choiceOf(choices: readonly CustomTestFieldChoice[], draft: Draft): CustomTestFieldChoice | undefined {
+  const choice = choices.find((item) => isChoiceOf(item, draft));
+  return choice?.valueType === "none" && draft.columnType && !UNSET_OPERATORS.has(draft.operator)
+    ? { ...choice, valueType: draft.columnType, operators: [draft.operator, ...choice.operators] } : choice;
+}
 /** One value for the fact's option in the form. */
 const choiceKey = ({ field, key }: Pick<CustomTestFieldChoice, "field" | "key">) => (key == null ? field : `${field}:${key}`);
 
@@ -131,10 +138,10 @@ function ConditionFields({ draft, number, choices, isDisabled, showProblems, onC
   onRemove: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
-  const choice = choices.find((item) => isChoiceOf(item, draft));
-  // The column is still sent, but its values have another type than the condition was written for.
-  const retyped = choice ? undefined : choices.find((item) => draft.field === "column" && item.key === draft.key);
-  const nowType = retyped && columnTypeOf(retyped);
+  const choice = choiceOf(choices, draft);
+  // The column is no longer sent, or its values have another type than the condition was written for.
+  const isChanged = draft.field === "column" && !choice && choices.length > 0;
+  const now = isChanged ? choices.find((item) => item.field === "column" && item.key === draft.key) : undefined;
   const at = { number: formatInlineCount(number) };
   const problem = (fits: boolean) => (showProblems && !fits
     ? { type: "error" as const, message: t("customTests.incompleteCondition") }
@@ -144,8 +151,10 @@ function ConditionFields({ draft, number, choices, isDisabled, showProblems, onC
   return (
     <ConditionRow removeLabel={t("customTests.removeCondition", at)} isDisabled={isDisabled} onRemove={onRemove}>
       <Selector label={t("customTests.fact", at)} isLabelHidden isDisabled={isDisabled} value={choice ? choiceKey(choice) : ""}
-        placeholder={fieldLabel(draft.field, draft.key)} 
-        status={nowType ? { type: "error", message: changedColumnText(draft.key, nowType) } : problem(choice !== undefined)}
+        placeholder={fieldLabel(draft.field, draft.key)}
+        status={isChanged
+          ? { type: "error", message: changedColumnText({ name: draft.key, type: (now && columnTypeOf(now)) ?? null }) }
+          : problem(choice !== undefined)}
         options={choices.map((item) => ({ value: choiceKey(item), label: fieldLabel(item.field, item.key) }))}
         onChange={(key) => {
           const next = choices.find((item) => choiceKey(item) === key);
@@ -156,15 +165,17 @@ function ConditionFields({ draft, number, choices, isDisabled, showProblems, onC
           placeholder={t("customTests.tagKeyHint")} onChange={(key) => onChange({ ...draft, key })}
           status={problem(textFits(draft.key))} />
       )}
-      {!nowType && choice?.valueType !== "yes_no" && (
+      {!isChanged && (choice?.valueType !== "yes_no" || UNSET_OPERATORS.has(draft.operator)) && (
         <Selector label={t("customTests.comparison", at)} isLabelHidden isDisabled={isDisabled} value={draft.operator}
           options={(choice?.operators ?? []).map((operator) => ({ value: operator, label: t(`customTests.operators.${operator}`) }))}
           onChange={(next) => {
             const operator = choice?.operators.find((item) => item === next);
-            if (operator) onChange({ ...draft, operator });
+            if (!choice || !operator) return;
+            const isAnswered = choice.valueType !== "yes_no" || draft.value !== "";
+            onChange({ ...draft, operator, columnType: columnTypeOf(choice), value: isAnswered ? draft.value : "true" });
           }} />
       )}
-      {nowType || UNSET_OPERATORS.has(draft.operator) ? null
+      {isChanged || UNSET_OPERATORS.has(draft.operator) ? null
         : choice?.valueType === "yes_no" || choice?.valueType === "choice" ? (
           <Selector {...value} value={draft.value} onChange={setValue}
             options={(choice.valueType === "yes_no" ? ["true", "false"] : choice.options)
@@ -252,7 +263,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
     }
     : null;
   const fits = (drafts: readonly Draft[], facts: readonly CustomTestFieldChoice[]) =>
-    drafts.every((draft) => draftFits(draft, facts.find((item) => isChoiceOf(item, draft))));
+    drafts.every((draft) => draftFits(draft, choiceOf(facts, draft)));
   const conditionsFit = (passesWhen.length > 0 || comparison !== null) && fits([...appliesTo, ...passesWhen], choices)
     && (!comparison || (compared !== undefined && fits(comparison.having, comparedChoices)));
 
