@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, Utc};
+use futures_util::{TryStreamExt, stream};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 
@@ -27,8 +28,8 @@ use super::{
         AttachmentPayload, ParsedArchive, sanitize_json_value, sanitize_single_line, truncate_chars,
     },
     constants::{
-        DEFAULT_REPORT_PAGE_SIZE, EXTERNAL_CODE_MAX, MIGRATION_REQUEST_PREFIX, SOURCE_ID_MAX,
-        TEXT_MAX,
+        DEFAULT_REPORT_PAGE_SIZE, EXTERNAL_CODE_MAX, FILES_SCANNED_AT_ONCE,
+        MIGRATION_REQUEST_PREFIX, SOURCE_ID_MAX, TEXT_MAX,
     },
     drata_plan::plan_drata_with_snapshot,
     drata_snapshot::ParsedDrataSnapshot,
@@ -336,7 +337,8 @@ impl ParsedMigrationSource {
     }
 
     /// Has the operator's malware scanner look at every evidence file of the source. One it does not
-    /// find clean refuses the whole import; the entry in Activity names the file.
+    /// find clean refuses the whole import; the entry in Activity names the file. Some are scanned at
+    /// the same time, and the first refusal ends the wait for the others.
     pub(crate) async fn check_files(
         &self,
         state: &AppState,
@@ -354,12 +356,14 @@ impl ParsedMigrationSource {
                 .map(|file| (file.file_name.as_str(), &file.payload))
                 .collect(),
         };
-        for (name, payload) in files {
-            if let AttachmentPayload::Bytes(bytes) = payload {
-                malware_scan::check(&state.pool, member, name, bytes).await?;
-            }
-        }
-        Ok(())
+        stream::iter(files.into_iter().map(Ok))
+            .try_for_each_concurrent(FILES_SCANNED_AT_ONCE, async |(name, payload)| {
+                if let AttachmentPayload::Bytes(bytes) = payload {
+                    malware_scan::check(&state.pool, member, name, bytes).await?;
+                }
+                Ok(())
+            })
+            .await
     }
 
     fn source_workspace_id(&self) -> &str {

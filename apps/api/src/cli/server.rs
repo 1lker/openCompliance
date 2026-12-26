@@ -180,7 +180,8 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     }
     connector_contract::google::record_stored_runs(&pool).await?;
 
-    if let Some(scanner) = startup.malware_scanner {
+    let malware_scanner = startup.malware_scanner;
+    if let Some(scanner) = malware_scanner.clone() {
         // The server starts all the same: a scanner that started with it loads its signatures for
         // minutes, and until it answers every upload is refused.
         tokio::spawn(async move {
@@ -234,7 +235,18 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     }
     let mut state = state;
     if seed_example {
-        approval_example::content::seed(&state).await?;
+        // The example's files go in through the routes, which refuse them while the scanner loads.
+        let ready = match &malware_scanner {
+            Some(scanner) => scanner.wait_until_answering().await,
+            None => true,
+        };
+        if ready {
+            approval_example::content::seed(&state).await?;
+        } else {
+            tracing::warn!(
+                "The malware scanner does not answer, so the example's content is left out until the next start"
+            );
+        }
         if public_example {
             approval_example::content::renew(&state).await?;
         }

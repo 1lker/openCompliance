@@ -247,6 +247,9 @@ pub(crate) struct Probe {
     /// When the newest finished nightly backup was started.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) last_backup_at: Option<DateTime<Utc>>,
+    /// When the malware scanner's signatures were made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) signatures_made_at: Option<DateTime<Utc>>,
     // Only the installation report exposes the TLS negotiation, not the setup API.
     #[serde(skip)]
     key_exchange: Option<rustls::NamedGroup>,
@@ -267,6 +270,7 @@ impl Probe {
             hint,
             expires_at: None,
             last_backup_at: None,
+            signatures_made_at: None,
             key_exchange: None,
             clock_skew_seconds: None,
             free_mebibytes: None,

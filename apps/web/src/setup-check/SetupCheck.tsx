@@ -256,6 +256,7 @@ function Measurement({ probe }: { probe: SetupProbe }) {
   const { t } = useTranslation("security-operations");
   if (probe.expiresAt) return <Trans ns="security-operations" i18nKey="setup.expiry" components={{ date: <DateText value={probe.expiresAt} /> }} />;
   if (probe.lastBackupAt) return <Trans ns="security-operations" i18nKey="setup.lastBackup" components={{ date: <DateText value={probe.lastBackupAt} withTime /> }} />;
+  if (probe.signaturesMadeAt) return <Trans ns="security-operations" i18nKey="setup.signaturesMade" components={{ date: <DateText value={probe.signaturesMadeAt} /> }} />;
   if (probe.clockSkewSeconds != null) {
     const seconds = Math.abs(probe.clockSkewSeconds);
     if (seconds === 0) return <>{t("setup.inStep")}</>;
@@ -275,7 +276,7 @@ function ProbeStatusText({ probe, detail }: { probe: SetupProbe; detail?: ReactN
 }
 
 function ProbeRow({ probe, isExampleWorkspace }: { probe: SetupProbe; isExampleWorkspace: boolean }) {
-  const measured = probe.expiresAt != null || probe.lastBackupAt != null || probe.clockSkewSeconds != null || probe.freeMebibytes != null;
+  const measured = probe.expiresAt != null || probe.lastBackupAt != null || probe.signaturesMadeAt != null || probe.clockSkewSeconds != null || probe.freeMebibytes != null;
   const markId = connectorMarkIds[probe.id];
   const { t } = useTranslation("security-operations");
   const name = markId && markId !== "prowler"

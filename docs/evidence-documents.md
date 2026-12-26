@@ -46,9 +46,11 @@ ClamAV keeps its signatures in memory: plan [3 to 4 GB](https://docs.clamav.net/
 | could not look into the whole file: a password, too many layers or too much content | is refused | `422` `file_not_scannable` |
 | does not answer within 45 seconds, or answers something else | is refused; try again once the scanner is back | `503` `malware_scanner_unavailable` |
 
-So while the scanner is down, nobody can upload, and no file waits unscanned or looks clean. The rest of the app works. **Setup check** under **Settings > Server health** shows whether the scanner answers. The app starts without it, and logs a warning. An address that cannot be one stops the start.
+So while the scanner is down, nobody can upload, and no file waits unscanned or looks clean. The rest of the app works. **Setup check** under **Settings > Server health** shows whether the scanner answers and the date of its signatures, and warns when they are more than a week old. The app starts without it, and logs a warning; only with `APPROVAL_EXAMPLE` it waits up to ten minutes for the scanner, because the example's files are scanned too, and then starts without the example's content. An address that cannot be one stops the start.
 
 Scanned are documents and their new versions, evidence sent for a control or a request, files on comments, training material and proof, report files, redacted copies, policies imported as Word or Markdown, signed and own agreements, customer questionnaires (also from visitors of the Trust Center), Prowler reports, evidence files in an imported archive, the workspace logo and the Trust Center icon. A file that a Trust Center visitor sends is refused in the same way, but only the server's log records it.
+
+An imported archive is scanned four files at a time within one request, so one with many evidence files takes longer than an import without a scanner; the proxy in `compose.https.yaml` waits 210 seconds for it, so give one of your own a similar read timeout. When the scanner refuses a file, nothing of the archive is imported and an archive uploaded in parts is deleted. When the scanner does not answer, such an archive stays for another try until its session [expires](migrations.md).
 
 Not scanned are:
 
@@ -58,7 +60,7 @@ Not scanned are:
 
 A scanner finds what its signatures know. A file that passed is not proven harmless.
 
-If you run `clamd` yourself, set `AlertExceedsMax yes`, `AlertEncryptedDoc yes` and `AlertEncryptedArchive yes` in `clamd.conf`; without them ClamAV calls a file clean when it could not look into all of it. Keep `StreamMaxLength`, `MaxFileSize` and `MaxScanSize` above your upload limit. `clamd` has no sign-in and no encryption, so let only the app reach it, over a private network or a socket.
+If you run `clamd` yourself, set `AlertExceedsMax yes`, `AlertEncryptedDoc yes` and `AlertEncryptedArchive yes` in `clamd.conf`; without them ClamAV calls a file clean when it could not look into all of it. They do not cover a file inside the upload that unpacks to more than `MaxFileSize`: ClamAV leaves it out and can still call the upload clean. So set `MaxFileSize` to the same value as `MaxScanSize`, as the Compose file does with 400 MB; then what is larger is refused. Keep `StreamMaxLength` above your upload limit. `clamd` has no sign-in and no encryption, so let only the app reach it, over a private network or a socket.
 
 ## Access
 

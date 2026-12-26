@@ -70,7 +70,8 @@ function decodeProbe(value: unknown): SetupProbe {
     || typeof value.status !== "string" || !probeStatuses.has(value.status)
     || typeof value.code !== "string" || (value.hint !== undefined && typeof value.hint !== "string")
     || (value.expiresAt !== undefined && !isTimestamp(value.expiresAt))
-    || (value.lastBackupAt !== undefined && !isTimestamp(value.lastBackupAt))) {
+    || (value.lastBackupAt !== undefined && !isTimestamp(value.lastBackupAt))
+    || (value.signaturesMadeAt !== undefined && !isTimestamp(value.signaturesMadeAt))) {
     throw new Error("Invalid setup check probe");
   }
   return {
@@ -80,6 +81,7 @@ function decodeProbe(value: unknown): SetupProbe {
     hint: value.hint as string | undefined,
     expiresAt: value.expiresAt as string | undefined,
     lastBackupAt: value.lastBackupAt as string | undefined,
+    signaturesMadeAt: value.signaturesMadeAt as string | undefined,
     clockSkewSeconds: optionalNumber(value.clockSkewSeconds),
     freeMebibytes: optionalNumber(value.freeMebibytes),
   };

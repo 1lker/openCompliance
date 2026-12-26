@@ -42924,6 +42924,11 @@ export interface components {
              * @description When the newest finished nightly backup was started.
              */
             lastBackupAt?: string | null;
+            /**
+             * Format: date-time
+             * @description When the malware scanner's signatures were made.
+             */
+            signaturesMadeAt?: string | null;
             status: components["schemas"]["Status"];
         };
         /** @enum {string} */
@@ -105054,7 +105059,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored */
+            /** @description The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored, and a staged upload is discarded */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -105072,7 +105077,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Private document storage is required for evidence files in this archive, or the malware scanner did not answer (malware_scanner_unavailable) */
+            /** @description Private document storage is required for evidence files in this archive, or the malware scanner did not answer (malware_scanner_unavailable); a staged upload stays for another try */
             503: {
                 headers: {
                     [name: string]: unknown;

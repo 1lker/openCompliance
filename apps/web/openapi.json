@@ -61231,7 +61231,7 @@
             }
           },
           "422": {
-            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored, and a staged upload is discarded",
             "content": {
               "application/json": {
                 "schema": {
@@ -61251,7 +61251,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is required for evidence files in this archive, or the malware scanner did not answer (malware_scanner_unavailable)",
+            "description": "Private document storage is required for evidence files in this archive, or the malware scanner did not answer (malware_scanner_unavailable); a staged upload stays for another try",
             "content": {
               "application/json": {
                 "schema": {
@@ -202045,6 +202045,14 @@
             ],
             "format": "date-time",
             "description": "When the newest finished nightly backup was started."
+          },
+          "signaturesMadeAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the malware scanner's signatures were made."
           },
           "status": {
             "$ref": "#/components/schemas/Status"
