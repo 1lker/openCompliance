@@ -198,6 +198,7 @@ pub(crate) async fn write_run(
                     snapshot_digest_hex: &snapshot_digest,
                     scan_complete,
                     close_missing_key_prefixes: &close_missing_key_prefixes,
+                    keep_open_key_prefixes: &[],
                 },
                 &findings,
             )

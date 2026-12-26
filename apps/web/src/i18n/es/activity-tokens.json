@@ -622,6 +622,8 @@
     "vulnerability_false_positive_proposed": "Falso positivo de vulnerabilidad propuesto",
     "vulnerability_false_positive_rejected": "Falso positivo de vulnerabilidad rechazado",
     "vulnerability_fixed": "Vulnerabilidad marcada como corregida",
+    "vulnerability_feed_turned_on": "Fuente de vulnerabilidades activada",
+    "vulnerability_feed_turned_off": "Fuente de vulnerabilidades desactivada",
     "vulnerability_imported": "Vulnerabilidades importadas",
     "vulnerability_policy_updated": "Política de vulnerabilidades actualizada",
     "vulnerability_reopened": "Vulnerabilidad reabierta",

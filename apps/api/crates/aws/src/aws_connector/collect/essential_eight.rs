@@ -193,6 +193,7 @@ pub(crate) async fn read_inspector_status<S: Source>(
     let mut out = Vec::with_capacity(regions.len());
     for region in regions {
         let status = by(deadline, source.inspector_account_status(region)).await;
+        source.inspector_feed().status(region, &status);
         out.push((region.clone(), status));
     }
     out
@@ -397,7 +398,11 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
         )
         .await
         {
-            Ok(items) => {
+            Ok(mut items) => {
+                source.inspector_feed().findings(region, &items);
+                items.retain(|finding| {
+                    finding.status.as_deref().map(normalize_token).as_deref() != Some("suppressed")
+                });
                 let left_out = source.left_out();
                 // A server's ID is unique across accounts and Regions.
                 for finding in &items {
@@ -848,6 +853,7 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
         .await
         {
             Ok(items) => {
+                source.inspector_feed().coverage(region, &items);
                 let listed = items.len();
                 let kept = source.left_out().keep_mentions(
                     rules::INSPECTOR_SCANNING_COVERAGE,

@@ -2353,7 +2353,20 @@
       "tryAgainWorkspaceSettingsNamesTheReason": "Probeer het opnieuw. Je vindt de reden in de werkruimte-instellingen.",
       "usersAllowedToHoldAdministratorPermissionSets": "Gebruikers die machtigingensets voor beheerders mogen hebben.",
       "verifiedRegions": "Geverifieerde regio’s",
-      "policyText": "Beleidstekst"
+      "policyText": "Beleidstekst",
+      "inspectorFeed": {
+        "switch": "Bevindingen van Amazon Inspector toevoegen",
+        "nextRun": "De volgende run voegt ze toe.",
+        "read": "Laatst gelezen: {{when}}.",
+        "partlyRead": "Laatst onvolledig gelezen ({{when}}), dus niets ongelezens is gesloten.",
+        "notScanning": "Amazon Inspector scant niets in deze accounts.",
+        "unrated_one": "{{amount}} bevinding heeft nog geen ernst en is niet toegevoegd.",
+        "unrated_other": "{{amount}} bevindingen hebben nog geen ernst en zijn niet toegevoegd.",
+        "open": "Lijst openen",
+        "turnedOn": "Bevindingen worden vanaf de volgende run toegevoegd.",
+        "turnedOff": "Er komen geen bevindingen meer bij. Bestaande blijven staan.",
+        "saveFailed": "De instelling kon niet worden opgeslagen. Probeer het opnieuw."
+      }
     },
     "azure": {
       "aRunIsAlreadyInProgressOrThe": "Er loopt al een uitvoering of de connector is niet verbonden.",

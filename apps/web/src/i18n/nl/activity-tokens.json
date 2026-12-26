@@ -621,6 +621,8 @@
     "vulnerability_false_positive_proposed": "Voorgesteld om melding van kwetsbaarheid als fout-positief te markeren",
     "vulnerability_false_positive_rejected": "Voorstel om melding van kwetsbaarheid als fout-positief te markeren afgewezen",
     "vulnerability_fixed": "Kwetsbaarheid als verholpen gemarkeerd",
+    "vulnerability_feed_turned_on": "Bron van kwetsbaarheden ingeschakeld",
+    "vulnerability_feed_turned_off": "Bron van kwetsbaarheden uitgeschakeld",
     "vulnerability_imported": "Kwetsbaarheden geïmporteerd",
     "vulnerability_policy_updated": "Kwetsbaarhedenbeleid bijgewerkt",
     "vulnerability_reopened": "Kwetsbaarheid heropend",

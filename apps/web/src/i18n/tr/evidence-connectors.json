@@ -2353,7 +2353,20 @@
       "tryAgainWorkspaceSettingsNamesTheReason": "Tekrar deneyin. Nedeni çalışma alanı ayarlarında görebilirsiniz.",
       "usersAllowedToHoldAdministratorPermissionSets": "Yönetici izin kümelerine sahip olmasına izin verilen kullanıcılar.",
       "verifiedRegions": "Doğrulanan bölgeler",
-      "policyText": "Politika metni"
+      "policyText": "Politika metni",
+      "inspectorFeed": {
+        "switch": "Amazon Inspector bulgularını ekle",
+        "nextRun": "Sonraki çalıştırma bunları ekler.",
+        "read": "Son okuma: {{when}}.",
+        "partlyRead": "Son okuma {{when}} tarihinde eksik kaldı, okunamayan hiçbir şey kapatılmadı.",
+        "notScanning": "Amazon Inspector bu hesaplarda hiçbir şeyi taramıyor.",
+        "unrated_one": "{{amount}} bulgunun önem derecesi henüz yok, eklenmedi.",
+        "unrated_other": "{{amount}} bulgunun önem derecesi henüz yok, eklenmedi.",
+        "open": "Listeyi aç",
+        "turnedOn": "Bulgular sonraki çalıştırmadan itibaren eklenir.",
+        "turnedOff": "Artık bulgu eklenmez. Eklenmiş olanlar kalır.",
+        "saveFailed": "Ayar kaydedilemedi. Tekrar deneyin."
+      }
     },
     "azure": {
       "aRunIsAlreadyInProgressOrThe": "Bir çalıştırma zaten sürüyor veya bağlantı kesilmiş.",

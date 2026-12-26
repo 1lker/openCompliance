@@ -621,6 +621,8 @@
     "vulnerability_false_positive_proposed": "Einstufung der Schwachstelle als Fehlalarm vorgeschlagen",
     "vulnerability_false_positive_rejected": "Einstufung der Schwachstelle als Fehlalarm abgelehnt",
     "vulnerability_fixed": "Schwachstelle als behoben markiert",
+    "vulnerability_feed_turned_on": "Schwachstellenquelle eingeschaltet",
+    "vulnerability_feed_turned_off": "Schwachstellenquelle ausgeschaltet",
     "vulnerability_imported": "Schwachstellen importiert",
     "vulnerability_policy_updated": "Schwachstellenrichtlinie aktualisiert",
     "vulnerability_reopened": "Schwachstelle wieder geöffnet",
