@@ -73,6 +73,20 @@ So a change next to an old fault can make it count as new although nothing got w
 - A public bucket counts as a broken requirement when neither the bucket nor the account settings in the same plan block it. Block Public Access that is set on the account outside this code is not seen, and the result says so.
 - A plan file can hold passwords. `oc` never reads a value the plan marks as sensitive, but treat `plan.json` as a secret: do not keep it as a job artifact.
 
+### Show the answer in a pull request
+
+Three options write the same answer for GitHub, or for a tool that reads SARIF. They need no token and post nothing.
+
+```sh
+oc check plan plan.json --only-new --annotations --summary "$GITHUB_STEP_SUMMARY" --sarif oc.sarif
+```
+
+- `--annotations` prints workflow commands behind the text, so GitHub shows each finding beside its line of code: an error for one that fails the check, a warning for another one, a notice for one with an exception. GitHub shows ten of each for a step.
+- `--summary FILE` adds the findings to a Markdown file, with the requirements each one breaks. It names up to 100 in each table.
+- `--sarif FILE` writes SARIF 2.1.0 for GitHub code scanning. Results that are in order are not in it. A finding whose line is not known, because the code is not at hand, stands at line 1 of `plan.json`.
+
+Names from the plan are escaped in each format, because a pull request can hold code nobody has read yet.
+
 ### Settings and exceptions
 
 `oc` reads `open-compliance.toml` from the folder of the plan, or from the nearest folder above it in the same repository. `--settings FILE` names another file. If a second one lies further up, nothing is checked until the nearer file says `root = true`, so a new file cannot switch off the settings of the whole repository unnoticed. The answer then names the file that is not used. It always ends with the settings in force. Everything in the file is optional:

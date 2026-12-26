@@ -119,23 +119,75 @@ pub fn plain(text: &str) -> String {
     )
 }
 
-fn fill(messages: &Value, key: &str, values: &[(&str, String)]) -> String {
-    let mut text = messages[key].as_str().unwrap_or(key).to_owned();
-    for (name, value) in values {
-        text = text.replace(&format!("{{{name}}}"), &plain(value));
-    }
-    text
+/// The text of a whole answer as a log takes it. The log of a GitHub job runs a line that begins
+/// with `::command::`, blanks before it or not, and `##[command]` anywhere in a line, so none is
+/// left, wherever it comes from.
+/// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands
+pub fn printed(text: &str) -> String {
+    let text = text.replace("##[", "## [");
+    let lines = text.split('\n').map(|line| {
+        let start = line.len() - line.trim_start().len();
+        match line[start..].strip_prefix("::") {
+            Some(rest) => format!("{}: :{rest}", &line[..start]),
+            None => line.to_owned(),
+        }
+    });
+    lines.collect::<Vec<_>>().join("\n")
 }
 
-fn reasons(messages: &Value, reasons: &[Reason]) -> String {
-    let mut texts: Vec<String> = Vec::new();
-    for reason in reasons {
-        let text = fill(messages, reason.key, &reason.values);
-        if !texts.contains(&text) {
-            texts.push(text);
+/// The texts of one language, and how an answer writes them.
+pub struct Texts<'a> {
+    pub messages: &'a Value,
+    /// Writes our own words.
+    pub own: fn(&str) -> String,
+    /// Writes a value: a name or a setting of the plan, or what a person wrote.
+    pub value: fn(&str) -> String,
+}
+
+impl<'a> Texts<'a> {
+    /// The way a terminal and JSON take them.
+    pub fn plain(messages: &'a Value) -> Self {
+        Self {
+            messages,
+            own: str::to_owned,
+            value: plain,
         }
     }
-    texts.join(" ")
+
+    /// The text `key` with its values in place, each looked at once: one that holds `{name}`
+    /// itself stays as it is.
+    pub fn fill(&self, key: &str, values: &[(&str, String)]) -> String {
+        let mut rest = self.messages[key].as_str().unwrap_or(key);
+        let mut text = String::new();
+        while let Some(start) = rest.find('{') {
+            let (before, open) = rest.split_at(start);
+            text.push_str(&(self.own)(before));
+            let end = open.find('}').map_or(open.len(), |end| end + 1);
+            let (placeholder, after) = open.split_at(end);
+            let name = placeholder.trim_matches(['{', '}']);
+            match values.iter().find(|(known, _)| *known == name) {
+                Some((_, value)) => text.push_str(&(self.value)(value)),
+                None => text.push_str(&(self.own)(placeholder)),
+            }
+            rest = after;
+        }
+        text + &(self.own)(rest)
+    }
+
+    pub fn text(&self, key: &str) -> String {
+        self.fill(key, &[])
+    }
+
+    pub fn reasons(&self, reasons: &[Reason]) -> String {
+        let mut texts: Vec<String> = Vec::new();
+        for reason in reasons {
+            let text = self.fill(reason.key, &reason.values);
+            if !texts.contains(&text) {
+                texts.push(text);
+            }
+        }
+        texts.join(" ")
+    }
 }
 
 impl Report {
@@ -159,58 +211,134 @@ impl Report {
             .count()
     }
 
-    pub fn text(&self, messages: &Value) -> String {
-        let number = |key: &str, count: usize| fill(messages, key, &[("count", count.to_string())]);
-        let mut text = format!(
-            "{}\n",
-            fill(
-                messages,
-                "checkSummary",
-                &[
-                    ("broken", self.count(Verdict::Broken).to_string()),
-                    ("undecided", self.count(Verdict::Undecided).to_string()),
-                    ("inOrder", self.count(Verdict::InOrder).to_string()),
-                ]
-            )
-        );
+    /// Whether a finding makes the command fail.
+    pub fn fails(&self, line: &Line) -> bool {
+        let counts = line.since == Since::New || !self.only_new;
+        !line.is_excepted()
+            && match line.verdict {
+                Verdict::Broken => counts || self.strict && !line.besides.is_empty(),
+                Verdict::Undecided => counts && self.strict,
+                Verdict::InOrder => false,
+            }
+    }
+
+    pub fn of(&self, verdict: Verdict, since: Option<Since>) -> impl Iterator<Item = &Line> {
+        self.lines.iter().filter(move |line| {
+            line.verdict == verdict && since.is_none_or(|since| line.since == since)
+        })
+    }
+
+    /// What stands above the findings: how many there are.
+    pub fn head(&self, texts: &Texts) -> Vec<String> {
+        let number = |key: &str, count: usize| texts.fill(key, &[("count", count.to_string())]);
+        let mut head = vec![texts.fill(
+            "checkSummary",
+            &[
+                ("broken", self.count(Verdict::Broken).to_string()),
+                ("undecided", self.count(Verdict::Undecided).to_string()),
+                ("inOrder", self.count(Verdict::InOrder).to_string()),
+            ],
+        )];
         let (new, repaired) = (self.brought(), self.repaired.len());
         let old = self.count(Verdict::Broken) - new;
         if new + old + repaired > 0 {
-            let _ = writeln!(
-                text,
-                "{}",
-                fill(
-                    messages,
-                    "checkSince",
-                    &[
-                        ("new", new.to_string()),
-                        ("old", old.to_string()),
-                        ("repaired", repaired.to_string()),
-                    ]
-                )
-            );
+            head.push(texts.fill(
+                "checkSince",
+                &[
+                    ("new", new.to_string()),
+                    ("old", old.to_string()),
+                    ("repaired", repaired.to_string()),
+                ],
+            ));
         }
         if self.only_new && old > 0 {
-            let _ = writeln!(text, "{}", number("checkOnlyNew", old));
+            head.push(number("checkOnlyNew", old));
         }
         let excepted = self.excepted();
         if excepted > 0 {
-            let _ = writeln!(text, "{}", number("checkExcepted", excepted));
+            head.push(number("checkExcepted", excepted));
         }
+        head
+    }
+
+    /// What else is to be said of a finding: what is open beside the fault, and its exception.
+    pub fn beside(&self, texts: &Texts, line: &Line) -> Vec<String> {
+        let mut beside = Vec::new();
+        if !line.besides.is_empty() {
+            let reasons = texts.reasons(&line.besides);
+            beside.push(format!("{} {reasons}", texts.text("checkBesides")));
+        }
+        if let Some(one) = &line.exception {
+            let key = if one.ended {
+                "checkExceptionEnded"
+            } else {
+                "checkExceptionUntil"
+            };
+            let values = [
+                ("ends", one.ends.clone()),
+                ("owner", one.owner.clone()),
+                ("reason", one.reason.clone()),
+            ];
+            beside.push(texts.fill(key, &values));
+            if line.outgrew_exception() {
+                beside.push(texts.text("checkExceptionOutgrown"));
+            }
+        }
+        beside
+    }
+
+    /// What stands below the findings: what was read, and what the answer does not cover.
+    pub fn notes(&self, texts: &Texts) -> Vec<String> {
+        let mut notes = vec![texts.fill(
+            "checkRead",
+            &[
+                ("read", self.read.to_string()),
+                ("resources", self.resources.to_string()),
+            ],
+        )];
+        if self.left_out > 0 {
+            let values = [("count", self.left_out.to_string())];
+            notes.push(texts.fill("checkLeftOut", &values));
+        }
+        for one in &self.idle_exceptions {
+            let key = if one.in_plan {
+                "checkIdleException"
+            } else {
+                "checkNoSuchResource"
+            };
+            let values = [("test", one.test.clone()), ("address", one.address.clone())];
+            notes.push(texts.fill(key, &values));
+        }
+        let values = [("settings", self.in_force())];
+        notes.push(texts.fill("checkSettingsUsed", &values));
+        if let Some(file) = &self.unused_settings {
+            let values = [("file", file.clone())];
+            notes.push(texts.fill("checkSettingsUnused", &values));
+        }
+        if self.other_code {
+            notes.push(texts.text("checkOtherCode"));
+        }
+        if !self.states_complete {
+            notes.push(texts.text("checkMayBePartial"));
+        }
+        notes.push(texts.text("checkNotProof"));
+        notes
+    }
+
+    pub fn text(&self, texts: &Texts) -> String {
+        let named = |title: &str, test: &str| {
+            let values = [("title", title.to_owned()), ("test", test.to_owned())];
+            texts.fill("checkTest", &values)
+        };
+        let mut text = self.head(texts).join("\n") + "\n";
         for (verdict, since, heading) in [
             (Verdict::Broken, Some(Since::New), "checkBrokenNew"),
             (Verdict::Broken, Some(Since::Before), "checkBrokenBefore"),
             (Verdict::Undecided, None, "checkUndecided"),
         ] {
-            let mut lines = self
-                .lines
-                .iter()
-                .filter(|line| {
-                    line.verdict == verdict && since.is_none_or(|since| line.since == since)
-                })
-                .peekable();
+            let mut lines = self.of(verdict, since).peekable();
             if lines.peek().is_some() {
-                let _ = write!(text, "\n{}\n", number(heading, 0));
+                let _ = write!(text, "\n{}\n", texts.text(heading));
             }
             for line in lines {
                 let place = line
@@ -222,92 +350,23 @@ impl Report {
                     text,
                     "\n  {}{place}\n    {}\n    {}\n    {}\n",
                     plain(&line.address),
-                    reasons(messages, &line.reasons),
-                    fill(
-                        messages,
-                        "checkTest",
-                        &[
-                            ("title", line.title.clone()),
-                            ("test", line.rule.to_owned())
-                        ]
-                    ),
-                    self.requirements(messages, &line.requirements),
+                    texts.reasons(&line.reasons),
+                    named(&line.title, line.rule),
+                    self.requirements(texts, &line.requirements),
                 );
-                if !line.besides.is_empty() {
-                    let values = [("reasons", reasons(messages, &line.besides))];
-                    let _ = writeln!(text, "    {}", fill(messages, "checkBesides", &values));
-                }
-                if let Some(one) = &line.exception {
-                    let key = if one.ended {
-                        "checkExceptionEnded"
-                    } else {
-                        "checkExceptionUntil"
-                    };
-                    let values = [
-                        ("ends", one.ends.clone()),
-                        ("owner", one.owner.clone()),
-                        ("reason", one.reason.clone()),
-                    ];
-                    let _ = writeln!(text, "    {}", fill(messages, key, &values));
-                    if line.outgrew_exception() {
-                        let _ = writeln!(text, "    {}", number("checkExceptionOutgrown", 0));
-                    }
+                for beside in self.beside(texts, line) {
+                    let _ = writeln!(text, "    {beside}");
                 }
             }
         }
         if !self.repaired.is_empty() {
-            let _ = write!(text, "\n{}\n\n", number("checkRepaired", 0));
+            let _ = write!(text, "\n{}\n\n", texts.text("checkRepaired"));
             for line in &self.repaired {
-                let _ = writeln!(
-                    text,
-                    "  {}\n    {}",
-                    plain(&line.address),
-                    fill(
-                        messages,
-                        "checkTest",
-                        &[("title", line.title.clone()), ("test", line.rule.clone())]
-                    )
-                );
+                let address = plain(&line.address);
+                let _ = writeln!(text, "  {address}\n    {}", named(&line.title, &line.rule));
             }
         }
-        let _ = write!(
-            text,
-            "\n{}",
-            fill(
-                messages,
-                "checkRead",
-                &[
-                    ("read", self.read.to_string()),
-                    ("resources", self.resources.to_string())
-                ]
-            )
-        );
-        if self.left_out > 0 {
-            let _ = write!(text, "\n{}", number("checkLeftOut", self.left_out));
-        }
-        for one in &self.idle_exceptions {
-            let key = if one.in_plan {
-                "checkIdleException"
-            } else {
-                "checkNoSuchResource"
-            };
-            let values = [("test", one.test.clone()), ("address", one.address.clone())];
-            let _ = write!(text, "\n{}", fill(messages, key, &values));
-        }
-        let values = [("settings", self.in_force())];
-        let _ = write!(text, "\n{}", fill(messages, "checkSettingsUsed", &values));
-        if let Some(file) = &self.unused_settings {
-            let values = [("file", file.clone())];
-            let _ = write!(text, "\n{}", fill(messages, "checkSettingsUnused", &values));
-        }
-        if self.other_code {
-            let _ = write!(text, "\n{}", number("checkOtherCode", 0));
-        }
-        if !self.states_complete {
-            let _ = write!(text, "\n{}", number("checkMayBePartial", 0));
-        }
-        let _ = write!(text, "\n{}", number("checkNotProof", 0));
-        text
+        text + "\n" + &self.notes(texts).join("\n")
     }
 
     /// The settings in force, as the settings file writes them, and the file they are from.
@@ -325,7 +384,7 @@ impl Report {
         settings
     }
 
-    fn requirements(&self, messages: &Value, requirements: &[Requirement]) -> String {
+    pub fn requirements(&self, texts: &Texts, requirements: &[Requirement]) -> String {
         let shown = if self.frameworks.is_empty() {
             NAMED_FRAMEWORKS.min(requirements.len())
         } else {
@@ -337,8 +396,7 @@ impl Report {
             .collect::<Vec<_>>()
             .join("; ");
         if requirements.len() > shown {
-            text.push_str(&fill(
-                messages,
+            text.push_str(&texts.fill(
                 "checkMoreFrameworks",
                 &[("count", (requirements.len() - shown).to_string())],
             ));
@@ -346,7 +404,7 @@ impl Report {
         text
     }
 
-    pub fn json(&self, messages: &Value) -> Value {
+    pub fn json(&self, texts: &Texts) -> Value {
         json!({
             "broken": self.count(Verdict::Broken),
             "undecided": self.count(Verdict::Undecided),
@@ -380,9 +438,9 @@ impl Report {
                 "changedByPlan": line.changes,
                 "result": line.verdict.code(),
                 "since": (line.verdict != Verdict::InOrder).then(|| line.since.code()),
-                "reason": reasons(messages, &line.reasons),
+                "reason": texts.reasons(&line.reasons),
                 "undecidedBesides": (!line.besides.is_empty())
-                    .then(|| reasons(messages, &line.besides)),
+                    .then(|| texts.reasons(&line.besides)),
                 "exception": line.exception.as_ref().map(|one| json!({
                     "owner": plain(&one.owner),
                     "reason": plain(&one.reason),

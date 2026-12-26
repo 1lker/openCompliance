@@ -531,6 +531,43 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
         assert_eq!(check_plan(executable, &public, &options).0, status);
     }
     fs::remove_dir_all(near).unwrap();
+    fs::remove_file(&settings).unwrap();
+    // A name from code nobody has read yet can neither start a workflow command, in an answer or in
+    // a refusal, nor put a link or a tag into the summary of a job.
+    let mut named = database(serde_json::json!({"publicly_accessible": true}), none());
+    named["address"] =
+        "aws_db_instance.main[\"\n::error::%0A|</details>[a](https://x.example)\"]".into();
+    let bracketed = named.clone();
+    named["address"] = "\u{a0}::stop-commands::`##[error] a@x.example".into();
+    let hostile = plan(&[named, bracketed]);
+    let [summary, file] = ["summary.md", "plan.json"].map(|name| folder.path().join(name));
+    fs::write(&file, hostile.to_string()).unwrap();
+    let output = Command::new(executable)
+        .args(["check", "plan", "--annotations", "--summary"])
+        .args([&summary, &file])
+        .output()
+        .unwrap();
+    let printed = String::from_utf8(output.stdout).unwrap();
+    let commands = printed
+        .lines()
+        .filter(|line| line.trim_start().starts_with("::"));
+    assert_eq!(commands.count(), 2, "{printed}");
+    assert!(!printed.contains("##["), "{printed}");
+    assert!(printed.contains("%250A"), "{printed}");
+    let summary = fs::read_to_string(summary).unwrap();
+    assert!(
+        summary.contains("| ` aws_db_instance.main[\"::error::%0A\u{a6}</details>")
+            && summary.contains("| `` \u{a0}::stop-commands::`##[error] a@x.example `` |"),
+        "{summary}"
+    );
+    fs::write(&settings, "frameworks = [\"##[error]x\"]\n").unwrap();
+    let output = Command::new(executable)
+        .args(["check", "plan", "--source", source])
+        .arg(&file)
+        .output()
+        .unwrap();
+    let refused = String::from_utf8(output.stderr).unwrap();
+    assert!(refused.contains("## [error]x"), "{refused}");
     fs::remove_file(settings).unwrap();
     // A fault from before the change stays broken, and `--only-new` lets it through. It does not
     // let through what the change makes worse.

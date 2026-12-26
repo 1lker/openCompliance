@@ -2,6 +2,7 @@
 //! the JSON of its plan. It needs no server and no token, sends nothing, and never runs
 //! Terraform. An answer about code is no evidence about the running account.
 
+mod github;
 mod hcl;
 mod links;
 mod plan;
@@ -14,6 +15,8 @@ mod verdict;
 
 use std::{
     collections::{HashMap, HashSet},
+    fs::{self, OpenOptions},
+    io::Write as _,
     path::Path,
     process::ExitCode,
 };
@@ -56,7 +59,7 @@ impl Refused {
         if self.detail.is_empty() {
             return text.to_owned();
         }
-        format!("{text}\n{}", report::plain(&self.detail))
+        report::printed(&format!("{text}\n{}", report::plain(&self.detail)))
     }
 }
 
@@ -74,6 +77,11 @@ struct Options<'a> {
     strict: bool,
     /// Whether only what this change brings makes the command fail.
     only_new: bool,
+    /// The file to add the summary of the job to, in Markdown.
+    summary: Option<&'a Path>,
+    sarif: Option<&'a Path>,
+    /// Whether to print the workflow commands that annotate the code of a pull request.
+    annotations: bool,
 }
 
 fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
@@ -85,6 +93,9 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
         frameworks: Vec::new(),
         strict: false,
         only_new: false,
+        summary: None,
+        sarif: None,
+        annotations: false,
     };
     let mut rest = args
         .strip_prefix(&["plan"])
@@ -97,6 +108,9 @@ fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
             "--only-new" => options.only_new = true,
             "--source" => options.source = Path::new(rest.next().ok_or("checkUsage")?),
             "--settings" => options.settings = Some(Path::new(rest.next().ok_or("checkUsage")?)),
+            "--summary" => options.summary = Some(Path::new(rest.next().ok_or("checkUsage")?)),
+            "--sarif" => options.sarif = Some(Path::new(rest.next().ok_or("checkUsage")?)),
+            "--annotations" => options.annotations = true,
             "--framework" => {
                 let key = rest.next().ok_or("checkUsage")?;
                 settings::framework(key)?;
@@ -118,6 +132,9 @@ pub fn run(
     messages: &Value,
 ) -> Result<(String, ExitCode), Refused> {
     let options = options(args)?;
+    if as_json && options.annotations {
+        return Err("checkUsage".into());
+    }
     let document = super::input(options.file, MAX_PLAN_BYTES).map_err(|_| "checkNotPlan")?;
     let sources = Sources::new(options.source);
     let plan = Plan::read(&document, &sources)?;
@@ -290,20 +307,29 @@ pub fn run(
         lines,
         repaired,
     };
-    let failed = report.lines.iter().any(|line| {
-        let counts = line.since == Since::New || !only_new;
-        !line.is_excepted()
-            && match line.verdict {
-                Verdict::Broken => counts || strict && !line.besides.is_empty(),
-                Verdict::Undecided => counts && strict,
-                Verdict::InOrder => false,
-            }
-    });
-    let text = if as_json {
-        report.json(messages).to_string()
+    let texts = report::Texts::plain(messages);
+    let failed = report.lines.iter().any(|line| report.fails(line));
+    if let Some(file) = options.summary {
+        // GitHub adds up what the steps of a job write there.
+        let opened = OpenOptions::new().append(true).create(true).open(file);
+        let summary = report.markdown(messages);
+        opened
+            .and_then(|mut opened| opened.write_all(summary.as_bytes()))
+            .map_err(|_| Refused::with("checkOutput", file.display().to_string()))?;
+    }
+    if let Some(file) = options.sarif {
+        fs::write(file, report.sarif(&texts).to_string())
+            .map_err(|_| Refused::with("checkOutput", file.display().to_string()))?;
+    }
+    let mut text = if as_json {
+        // The same text in JSON. A log would take the plain one for a command.
+        report.json(&texts).to_string().replace("##[", "##\\u005b")
     } else {
-        report.text(messages)
+        report::printed(&report.text(&texts))
     };
+    if options.annotations {
+        text = text + "\n" + &report.annotations(&texts);
+    }
     Ok((
         text,
         if failed {
