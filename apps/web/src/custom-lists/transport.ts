@@ -70,7 +70,8 @@ export async function removeCustomList(access: WorkspaceAccess, id: string, sign
 function isFoundRecord(value: unknown): value is FoundListRecord {
   return isRecord(value) && typeof value.recordId === "string" && value.recordId.startsWith(LIST_RECORD_PREFIX)
     && isNonBlankString(value.listName) && isNonBlankString(value.recordKey)
-    && isNullableString(value.name) && isNullableString(value.email);
+    && isNullableString(value.name) && isNullableString(value.email)
+    && isNullableString(value.serialNumber) && isRecord(value.fields);
 }
 
 /** Records of the workspace's own lists with a value that holds the text, such as a person's email; the first ones without a text. */

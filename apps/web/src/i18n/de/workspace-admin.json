@@ -3153,6 +3153,7 @@
       "memberExample": "member-id",
       "listRecord": "Datensatz Ihrer eigenen Liste",
       "listRecordId": "Datensatz-ID",
+      "listRecordNoValue": "Leer",
       "listRecordSearch": "Datensätze durchsuchen",
       "listRecordEmpty": "Ihre Listen enthalten keine Datensätze.",
       "listRecordNone": "Keine passenden Datensätze",

@@ -26061,6 +26061,7 @@ export interface components {
             sourceList?: components["schemas"]["CustomTestSourceList"] | null;
         };
         CustomTestCondition: {
+            columnType?: components["schemas"]["CustomListColumnType"] | null;
             field: components["schemas"]["CustomTestField"];
             /** @description The tag's key for `tag`, the column's name for `column`; absent for any other field. */
             key?: string | null;
@@ -31074,12 +31075,17 @@ export interface components {
         /** @description A record of a list that holds the text, named the way an erasure or a legal hold names it. */
         FoundListRecord: {
             email: string | null;
+            /** @description Every column the record holds, as it was sent. */
+            fields: {
+                [key: string]: Record<string, never>;
+            };
             listName: string;
             name: string | null;
             /** @description The people record: `custom_list_record:<id>`. */
             recordId: string;
             /** @description The record's ID in the system it comes from. */
             recordKey: string;
+            serialNumber: string | null;
         };
         FoundListRecords: {
             access: components["schemas"]["Member"];

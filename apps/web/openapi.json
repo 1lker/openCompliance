@@ -143520,6 +143520,17 @@
           "operator"
         ],
         "properties": {
+          "columnType": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomListColumnType",
+                "description": "What the column held when the condition was written, for `column` only. A record that holds\nanother type now is undecided: `yes` is neither the same as `true` nor different from it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "field": {
             "$ref": "#/components/schemas/CustomTestField"
           },
@@ -161308,7 +161319,9 @@
           "listName",
           "recordKey",
           "name",
-          "email"
+          "email",
+          "serialNumber",
+          "fields"
         ],
         "properties": {
           "email": {
@@ -161316,6 +161329,16 @@
               "string",
               "null"
             ]
+          },
+          "fields": {
+            "type": "object",
+            "description": "Every column the record holds, as it was sent.",
+            "additionalProperties": {
+              "type": "object"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "listName": {
             "type": "string"
@@ -161333,6 +161356,12 @@
           "recordKey": {
             "type": "string",
             "description": "The record's ID in the system it comes from."
+          },
+          "serialNumber": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

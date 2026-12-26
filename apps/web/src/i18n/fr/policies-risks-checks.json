@@ -2634,7 +2634,7 @@
     "columns": "Colonnes",
     "send": "Envoyer des enregistrements",
     "keepOut": "Uniquement le nécessaire : ni mots de passe, ni données de santé, ni numéros d’identité.",
-    "address": "Adresse",
+    "example": "Exemple",
     "tokens": "Jetons autorisés",
     "noToken": "Aucun",
     "createToken": "Créer un jeton API",

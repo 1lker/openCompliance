@@ -35,7 +35,10 @@ import {
 } from "./transport";
 
 /** A condition as the form holds it: `value` is empty until one is entered, and a list key keeps its fields apart. */
-type Draft = { id: number; field: CustomTestField; key: string; operator: CustomTestCondition["operator"]; value: string };
+type Draft = {
+  id: number; field: CustomTestField; key: string; columnType: CustomTestCondition["columnType"];
+  operator: CustomTestCondition["operator"]; value: string;
+};
 
 /** The comparison with another source as the form holds it. */
 type ComparisonDraft = Omit<CustomTestComparison, "having"> & { having: Draft[] };
@@ -51,15 +54,24 @@ const NUMBER = /^-?\d+(\.\d+)?$/;
 
 let lastDraftId = 0;
 
-/** Whether the choice is the fact a draft reads; a list's columns share one field and differ by name. */
-const isChoiceOf = (choice: CustomTestFieldChoice, { field, key }: Pick<Draft, "field" | "key">) =>
-  choice.field === field && (choice.key == null || choice.key === key);
+/** The type of a list's column; other facts have none of their own. */
+const columnTypeOf = ({ field, valueType }: CustomTestFieldChoice): Draft["columnType"] =>
+  field === "column" && (valueType === "yes_no" || valueType === "number" || valueType === "text") ? valueType : undefined;
+/**
+ * Whether the choice is the fact a draft reads. A list's columns share one field and differ by name, and one whose
+ * values changed their type since is another fact, to be chosen again.
+ */
+const isChoiceOf = (choice: CustomTestFieldChoice, { field, key, columnType }: Pick<Draft, "field" | "key" | "columnType">) =>
+  choice.field === field && (choice.key == null || (choice.key === key && columnTypeOf(choice) === (columnType ?? undefined)));
 /** One value for the fact's option in the form. */
 const choiceKey = ({ field, key }: Pick<CustomTestFieldChoice, "field" | "key">) => (key == null ? field : `${field}:${key}`);
 
 function draftOf(condition: CustomTestCondition): Draft {
   lastDraftId += 1;
-  return { id: lastDraftId, field: condition.field, key: condition.key ?? "", operator: condition.operator, value: condition.value ?? "" };
+  return {
+    id: lastDraftId, field: condition.field, key: condition.key ?? "", columnType: condition.columnType,
+    operator: condition.operator, value: condition.value ?? "",
+  };
 }
 
 /** A new condition on `choice`, with the value a yes-or-no fact usually needs already chosen. */
@@ -67,7 +79,7 @@ function newDraft(choice: CustomTestFieldChoice): Draft {
   const [option = ""] = choice.options;
   return draftOf({
     field: choice.field,
-    ...(choice.key == null ? {} : { key: choice.key }),
+    ...(choice.key == null ? {} : { key: choice.key, columnType: columnTypeOf(choice) }),
     operator: choice.operators[0] ?? "is",
     value: choice.valueType === "yes_no" ? "true" : choice.valueType === "choice" ? option : "",
   });
@@ -77,7 +89,7 @@ function conditionOf(draft: Draft): CustomTestCondition {
   return {
     field: draft.field,
     operator: draft.operator,
-    ...(draft.field === "tag" ? { key: draft.key.trim() } : draft.field === "column" ? { key: draft.key } : {}),
+    ...(draft.field === "tag" ? { key: draft.key.trim() } : draft.field === "column" ? { key: draft.key, columnType: draft.columnType } : {}),
     ...(UNSET_OPERATORS.has(draft.operator) ? {} : { value: draft.value.trim() }),
   };
 }
@@ -95,7 +107,7 @@ function valueFits(draft: Draft, choice: CustomTestFieldChoice | undefined): boo
 }
 
 function draftFits(draft: Draft, choice: CustomTestFieldChoice | undefined): boolean {
-  // A list's latest send may have left out the column a saved condition reads.
+  // A list's latest send may have left out the column a saved condition reads, or changed its type.
   if (draft.field === "column" && !choice) return false;
   return (draft.field !== "tag" || textFits(draft.key)) && valueFits(draft, choice);
 }

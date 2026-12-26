@@ -3153,6 +3153,7 @@
       "memberExample": "uye-kimligi",
       "listRecord": "Kendi listenizdeki kayıt",
       "listRecordId": "Kayıt kimliği",
+      "listRecordNoValue": "Boş",
       "listRecordSearch": "Kayıtlarda ara",
       "listRecordEmpty": "Listelerinizde kayıt yok.",
       "listRecordNone": "Eşleşen kayıt yok",

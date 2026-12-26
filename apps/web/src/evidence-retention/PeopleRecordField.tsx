@@ -8,13 +8,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { findListRecords, LIST_RECORD_PREFIX, type FoundListRecord } from "../custom-lists/transport";
+import { fieldLabel, matchKeyLabel, valueLabel } from "../custom-rules/conditions";
 import { listMembers, memberRoles, type MemberRow } from "../members/transport";
 import { listPeople, type RegisterPerson } from "../people-register/transport";
 import { distinctContactEmail, memberLabel } from "../people/personRecord";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { FormRow, PageFailure } from "../ui/layout";
+import { Facts, FormRow, PageFailure } from "../ui/layout";
 import { PersonPicker, type PickerPerson } from "../ui/pickers/PersonPicker";
 import { personName } from "../ui/Person";
 import { describedItem, SearchPicker } from "../ui/pickers/SearchPicker";
@@ -41,6 +42,25 @@ function listRecordOption(record: FoundListRecord) {
   const named = record.name ?? record.email ?? record.recordKey;
   const detail = [record.email === named ? null : record.email, record.listName].filter(Boolean).join(" · ");
   return describedItem(record.recordId.slice(LIST_RECORD_PREFIX.length), named, detail);
+}
+
+/** All a list holds about somebody, to answer what a person asks about before it is erased. */
+function ListRecordFacts({ record }: { record: FoundListRecord }) {
+  const { t } = useTranslation("workspace-admin");
+  const own = [
+    { label: t("retention.source.listRecordId"), value: record.recordKey },
+    { label: matchKeyLabel("name"), value: record.name },
+    { label: matchKeyLabel("email"), value: record.email },
+    { label: matchKeyLabel("serial_number"), value: record.serialNumber },
+  ].filter(({ value }) => value !== null);
+  const columns = Object.entries(record.fields).map(([name, value]) => ({
+    label: fieldLabel("column", name),
+    value: typeof value === "boolean" ? valueLabel("column", String(value), true) : value === null ? "" : String(value),
+  }));
+  return (
+    <Facts aria-label={record.listName}
+      items={[...own, ...columns].map(({ label, value }) => ({ label, value: value ? <bdi>{value}</bdi> : t("retention.source.listRecordNoValue") }))} />
+  );
 }
 
 /** People who left and whose details are still here: a member's entry goes with the member's own record. */
@@ -306,7 +326,7 @@ export function PeopleRecordField({
                 moreOnOpen: people("managerDialog.searchToFindMorePeople"), loadFailed: people("managerDialog.couldNotLoadPeople"),
               }}
             />
-          ) : activeSpec.prefix === LIST_RECORD_SOURCE ? (
+          ) : activeSpec.prefix === LIST_RECORD_SOURCE ? (<>
             <SearchPicker<FoundListRecord>
               access={access}
               label={t("retention.source.listRecord")}
@@ -328,6 +348,8 @@ export function PeopleRecordField({
                 moreOnOpen: t("retention.source.listRecordMore"), loadFailed: t("retention.source.listRecordFailed"),
               }}
             />
+            {listRecord?.recordId === LIST_RECORD_PREFIX + activeFirst && <ListRecordFacts record={listRecord} />}
+          </>
           ) : activeSpec.secondLabelKey ? (
             <FormRow>
               <TextInput

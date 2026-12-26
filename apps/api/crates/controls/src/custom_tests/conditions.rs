@@ -8,7 +8,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::source::{Field, MatchKey, Operator, Place, Source, SourceList, ValueType};
-use crate::limits::{TEXT_MAX, TITLE_MAX};
+use crate::{
+    custom_lists::ColumnType,
+    limits::{TEXT_MAX, TITLE_MAX},
+};
 
 /// Whether a resource meets every condition or at least one.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
@@ -27,6 +30,10 @@ pub struct Condition {
     /// The tag's key for `tag`, the column's name for `column`; absent for any other field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+    /// What the column held when the condition was written, for `column` only. A record that holds
+    /// another type now is undecided: `yes` is neither the same as `true` nor different from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column_type: Option<ColumnType>,
     pub operator: Operator,
     /// The value to compare with, as text; absent for `is_set` and `is_not_set`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -214,6 +221,18 @@ pub(super) enum Fact {
     Seen(DateTime<Utc>),
 }
 
+impl Fact {
+    /// Whether the value of a column has the type `kind`.
+    fn is_a(&self, kind: ColumnType) -> bool {
+        matches!(
+            (kind, self),
+            (ColumnType::YesNo, Self::YesNo(_))
+                | (ColumnType::Number, Self::Number(_))
+                | (ColumnType::Text, Self::Text(_))
+        )
+    }
+}
+
 /// The number `text` writes, or `None` when it is not one.
 fn number(text: &str) -> Option<f64> {
     text.parse().ok().filter(|number: &f64| number.is_finite())
@@ -264,12 +283,17 @@ impl Condition {
             _ if self.key.is_some() => return None,
             _ => None,
         };
+        let value_type = match (self.field, self.column_type) {
+            (Field::Column, Some(kind)) => {
+                let (operators, value_type) = kind.choices();
+                operators.contains(&self.operator).then_some(value_type)?
+            }
+            (Field::Column, None) | (_, Some(_)) => return None,
+            (field, None) => field.value_type(),
+        };
         let value = if self.operator.takes_value() {
             let value = text(self.value)?;
-            let compares = matches!(self.operator, Operator::AtLeast | Operator::AtMost);
-            let valid = match self.field.value_type() {
-                // A column holds whatever its sender put there; only numbers have an order.
-                ValueType::Text if compares => number(&value).is_some(),
+            let valid = match value_type {
                 ValueType::Number => number(&value).is_some(),
                 ValueType::YesNo => matches!(value.as_str(), "true" | "false"),
                 ValueType::Choice => self.field.options().contains(&value.as_str()),
@@ -297,16 +321,15 @@ impl Condition {
             Some(key) => format!("{} \"{key}\"", self.field.text()),
             None => self.field.text().to_owned(),
         };
-        let value = match (self.field.value_type(), self.value.as_deref()) {
+        let value_type = self
+            .column_type
+            .map_or(self.field.value_type(), |kind| kind.choices().1);
+        let value = match (value_type, self.value.as_deref()) {
             (_, None) => return format!("{field} {}", self.operator.text()),
             (ValueType::YesNo, Some(value)) => {
                 if value == "true" { "yes" } else { "no" }.to_owned()
             }
-            (ValueType::Text, Some(value))
-                if !matches!(self.operator, Operator::AtLeast | Operator::AtMost) =>
-            {
-                format!("\"{value}\"")
-            }
+            (ValueType::Text, Some(value)) => format!("\"{value}\""),
             (_, Some(value)) => value.to_owned(),
         };
         format!("{field} {} {value}", self.operator.text())
@@ -323,6 +346,9 @@ impl Condition {
             // What is known to be missing is and holds nothing.
             (Operator::IsNot | Operator::DoesNotContain, Fact::Unset) => Some(true),
             (_, Fact::Unset) => Some(false),
+            // Values of two types are neither the same nor different. Only a column can change its
+            // type: every other field has one, whatever its source sends.
+            (_, fact) if self.column_type.is_some_and(|kind| !fact.is_a(kind)) => None,
             (Operator::Is, Fact::YesNo(value)) => Some(expected == value.to_string()),
             (Operator::IsNot, Fact::YesNo(value)) => Some(expected != value.to_string()),
             (Operator::Is, Fact::Number(value)) => Some(number(&expected) == Some(*value)),

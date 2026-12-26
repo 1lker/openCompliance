@@ -3153,6 +3153,7 @@
       "memberExample": "member-id",
       "listRecord": "Record uit uw eigen lijst",
       "listRecordId": "Record-ID",
+      "listRecordNoValue": "Leeg",
       "listRecordSearch": "Zoeken in de records",
       "listRecordEmpty": "Uw lijsten bevatten geen records.",
       "listRecordNone": "Geen overeenkomende records",

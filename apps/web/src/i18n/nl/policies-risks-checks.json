@@ -2531,7 +2531,7 @@
     "columns": "Kolommen",
     "send": "Records verzenden",
     "keepOut": "Alleen wat tests nodig hebben: geen wachtwoorden, gezondheidsgegevens of identiteitsnummers.",
-    "address": "Adres",
+    "example": "Voorbeeld",
     "tokens": "Tokens die mogen verzenden",
     "noToken": "Geen",
     "createToken": "API-token aanmaken",

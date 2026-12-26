@@ -172,7 +172,10 @@ curl -X POST "https://compliance.example.com/api/v1/custom-lists/12/records" \
   `complete` to `false`: a test then decides nothing.
 - `id` is the record's ID in your system. `name`, `email` and `serialNumber` are what a test matches with another source.
   `fields` holds up to 20 columns of text (500 characters), numbers, `true` or `false`. `null` says that the value is
-  missing; a column left out of a record is unknown, so a test on it stays undecided.
+  missing; a column left out of a record is unknown, so a test on it stays undecided. A record that names a column twice
+  is refused.
+- A condition keeps the type its column had when you wrote it (`columnType`: `yes_no`, `number` or `text`). A record that
+  holds another type later, such as `"yes"` for `true`, stays undecided: edit the test when a column changes its type.
 - `expectedCount` is the number of records you meant to send. Another number in the send is refused.
 - One send holds at most 5,000 records and 2 MB, and each list takes one every 5 minutes (`429` with `Retry-After`).
   A workspace has at most 20 lists. A send that is too large is refused whole.
@@ -185,10 +188,11 @@ curl -X POST "https://compliance.example.com/api/v1/custom-lists/12/records" \
   evidence. Open Compliance cannot check that a list is complete: the evidence names the token that stated it, and says
   when a list shrank to half or less.
 
-Send only what the tests need. The records may describe people, so they are people records: the workspace export holds
-them, and a privacy request or a legal hold finds one by name or email and can erase it. An erased person comes back
-with the next send unless you remove them from your system or the script. After an erasure the list decides nothing until
-the next send. A list that a test in use reads cannot be removed.
+Send only what the tests need. The records may describe people, so they are people records: a privacy request
+finds one by any of its values, shows what it holds and can erase it, and a legal hold can keep it. An erased person comes
+back with the next send unless you remove them from your system or the script. After an erasure the list decides nothing
+until the next send. The erasure does not change the recorded results of earlier tests. They keep the name of each record
+that failed or stayed undecided, because they are the evidence of what a test read. A list that a test in use reads cannot be removed.
 
 ## Evidence files uploaded through a token
 

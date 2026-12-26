@@ -1090,7 +1090,7 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
                 "source": "custom_list", "sourceList": { "id": lists[0], "name": "" },
                 "appliesTo": [], "match": "all",
                 "passesWhen": [
-                    { "field": "column", "key": "active", "operator": "is", "value": "true" },
+                    { "field": "column", "key": "active", "columnType": "yes_no", "operator": "is", "value": "true" },
                 ],
                 "comparedWith": {
                     "source": "custom_list", "sourceList": { "id": lists[1], "name": "" },
@@ -1179,6 +1179,65 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         assert_eq!(sent.status, StatusCode::CREATED, "{key}: {}", sent.text);
         assert_eq!(latest().await, result, "{key}");
     }
+    // A column that changed its type decides nothing, neither in a filter nor for a pass.
+    let mixed = json!({
+        "readAt": timestamp(Utc::now() - Duration::hours(4)), "complete": true, "expectedCount": 2,
+        "records": [
+            { "id": "0", "email": emails[0], "fields": { "active": true, "level": 3 } },
+            { "id": "1", "email": emails[1], "fields": { "active": "yes", "level": 1 } },
+        ],
+    });
+    let mixed_sent = send_list(badges, &lists[0], "mixed", &mixed).await;
+    assert_eq!(
+        mixed_sent.status,
+        StatusCode::CREATED,
+        "{}",
+        mixed_sent.text
+    );
+    assert_eq!(latest().await, "insufficient_evidence");
+    let active = |kind: &str, operator: &str, value: &str| {
+        json!({
+            "field": "column", "key": "active", "columnType": kind, "operator": operator, "value": value,
+        })
+    };
+    let level = json!({
+        "field": "column", "key": "level", "columnType": "number", "operator": "at_least", "value": "3",
+    });
+    for (applies_to, passes_when) in [
+        (json!([active("yes_no", "is", "true")]), level),
+        (json!([]), active("text", "is_not", "no")),
+    ] {
+        let judged = post(
+            &app,
+            &cookie,
+            &format!("{CUSTOM_TESTS}/preview"),
+            json!({ "conditions": {
+                "source": "custom_list", "sourceList": { "id": lists[0], "name": "" },
+                "appliesTo": applies_to, "match": "all", "passesWhen": [passes_when],
+            } }),
+        )
+        .await;
+        let evaluation = &judged.body["evaluation"];
+        assert_eq!(
+            (&evaluation["passed"], &evaluation["undecided"]),
+            (&json!(1), &json!(1)),
+            "{}",
+            judged.text
+        );
+    }
+    let twice = mixed
+        .to_string()
+        .replace(r#""active":true"#, r#""active":false,"active":true"#);
+    let huge = " ".repeat(2 * 1024 * 1024 + 1);
+    for (body, status, error) in [
+        (&twice, StatusCode::BAD_REQUEST, "invalid_records"),
+        (&huge, StatusCode::PAYLOAD_TOO_LARGE, "payload_too_large"),
+    ] {
+        let path = records_path(&lists[0]);
+        let refused = push_to(&app, badges, &path, Some("refused"), body).await;
+        assert_eq!((refused.status, refused.error()), (status, error));
+    }
+
     // An erased record leaves a list that is no longer whole.
     sqlx::query(
         "DELETE FROM custom_list_records WHERE workspace_id = $1 AND list_id = $2 AND email = $3",

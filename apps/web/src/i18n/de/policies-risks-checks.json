@@ -2531,7 +2531,7 @@
     "columns": "Spalten",
     "send": "Datensätze senden",
     "keepOut": "Nur senden, was Tests brauchen: keine Passwörter, Gesundheitsdaten oder Ausweisnummern.",
-    "address": "Adresse",
+    "example": "Beispiel",
     "tokens": "Berechtigte Tokens",
     "noToken": "Keine",
     "createToken": "API-Token erstellen",

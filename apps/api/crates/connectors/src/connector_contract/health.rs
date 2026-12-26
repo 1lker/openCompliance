@@ -122,6 +122,8 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
 pub fn provider_connection_path(provider: Provider) -> String {
     match provider {
         Provider::EmailDomain => "/email-domains".to_owned(),
+        // A workspace's own lists have no screen of their own; they are kept beside its custom tests.
+        Provider::CustomLists => "/tests".to_owned(),
         _ => format!("/{}", provider.as_str().replace('_', "-")),
     }
 }

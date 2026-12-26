@@ -10,19 +10,22 @@
 //! The records may describe people, so they are people records: a retention rule, an erasure and a
 //! legal hold name one as `custom_list_record:<id>`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashSet},
+    fmt,
+};
 
 use axum::{
     Json,
     body::Bytes,
     extract::{
         Path, Query, State,
-        rejection::{JsonRejection, PathRejection, QueryRejection},
+        rejection::{BytesRejection, JsonRejection, PathRejection, QueryRejection},
     },
     http::{HeaderMap, HeaderValue, StatusCode, header},
 };
 use chrono::{DateTime, Duration, SubsecRound, Utc};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de};
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
@@ -449,10 +452,6 @@ pub struct SavedCustomList {
     list: CustomList,
 }
 
-fn invalid() -> AppError {
-    invalid_code(ErrorCode::InvalidCustomList)
-}
-
 #[utoipa::path(
     post, path = "/api/custom-lists", operation_id = "createCustomList", tag = "custom_rules",
     request_body = CreateCustomList,
@@ -472,10 +471,10 @@ pub async fn create(
 ) -> Result<Json<SavedCustomList>, AppError> {
     // One list is added at a time, so the limit holds.
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(|_| invalid_code(ErrorCode::InvalidCustomList))?;
     let name = validation::single_line_text(&input.name, TITLE_MAX)
         .filter(|_| valid_id(&input.request_id))
-        .ok_or_else(invalid)?;
+        .ok_or_else(|| invalid_code(ErrorCode::InvalidCustomList))?;
     let earlier: Option<(i64, bool)> = sqlx::query_as(
         "SELECT id, name = $4 FROM custom_lists
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
@@ -660,6 +659,12 @@ pub struct FoundListRecord {
     name: Option<String>,
     #[schema(required = true)]
     email: Option<String>,
+    #[schema(required = true)]
+    serial_number: Option<String>,
+    /// Every column the record holds, as it was sent.
+    #[sqlx(json)]
+    #[schema(value_type = HashMap<String, Object>)]
+    fields: Map<String, Value>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -695,10 +700,11 @@ pub async fn find_records(
             "" => Some(String::new()),
             text => validation::single_line_text(text, TITLE_MAX),
         })
-        .ok_or_else(invalid)?;
+        .ok_or_else(|| invalid_code(ErrorCode::InvalidCustomList))?;
     let mut records: Vec<FoundListRecord> = sqlx::query_as(
         "SELECT 'custom_list_record:' || record.id AS record_id, list.name AS list_name,
-                record.record_key, record.name, record.email
+                record.record_key, record.name, record.email, record.serial_number,
+                record.fields
          FROM custom_list_records record
          JOIN custom_lists list
            ON (list.workspace_id, list.id) = (record.workspace_id, record.list_id)
@@ -746,9 +752,32 @@ struct NewRecord {
     /// The columns a test can read: text of at most 500 characters, numbers, `true` or `false`.
     /// `null` and empty text say that the value is known to be missing; a column left out is
     /// unknown.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "columns_once")]
     #[schema(value_type = HashMap<String, Object>)]
     fields: Map<String, Value>,
+}
+
+/// The columns of a record, refused when one is named twice: JSON leaves open which value counts.
+fn columns_once<'de, D: Deserializer<'de>>(input: D) -> Result<Map<String, Value>, D::Error> {
+    struct Columns;
+    impl<'de> de::Visitor<'de> for Columns {
+        type Value = Map<String, Value>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("an object with the record's columns")
+        }
+
+        fn visit_map<A: de::MapAccess<'de>>(self, mut input: A) -> Result<Self::Value, A::Error> {
+            let mut columns = Map::new();
+            while let Some((name, value)) = input.next_entry()? {
+                if columns.insert(name, value).is_some() {
+                    return Err(de::Error::custom("fields names a column twice"));
+                }
+            }
+            Ok(columns)
+        }
+    }
+    input.deserialize_map(Columns)
 }
 
 /// The whole content of a list, read at one moment.
@@ -930,7 +959,7 @@ pub async fn push(
     State(state): State<AppState>,
     path: Result<Path<String>, PathRejection>,
     headers: HeaderMap,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Result<(StatusCode, Json<SentCustomList>), AppError> {
     let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
     // A path that names no possible list is refused like a list outside the token's scope.
@@ -958,6 +987,10 @@ pub async fn push(
         .and_then(|value| value.to_str().ok())
         .filter(|key| valid_id(key))
         .ok_or_else(|| invalid_code(ErrorCode::IdempotencyKeyRequired))?;
+    let body = body.map_err(|error| match error.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => AppError::payload_too_large(ErrorCode::PayloadTooLarge),
+        _ => refused(error.body_text()),
+    })?;
     let digest = Sha256::digest(&body).to_vec();
     let input: SendCustomList =
         serde_json::from_slice(&body).map_err(|error| refused(error.to_string()))?;

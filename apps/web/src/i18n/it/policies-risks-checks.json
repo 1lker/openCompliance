@@ -2634,7 +2634,7 @@
     "columns": "Colonne",
     "send": "Inviare record",
     "keepOut": "Solo il necessario: niente password, dati sanitari o numeri di documenti.",
-    "address": "Indirizzo",
+    "example": "Esempio",
     "tokens": "Token autorizzati",
     "noToken": "Nessuno",
     "createToken": "Crea token API",

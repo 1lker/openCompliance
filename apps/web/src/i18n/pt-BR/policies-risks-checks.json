@@ -2634,7 +2634,7 @@
     "columns": "Colunas",
     "send": "Enviar registros",
     "keepOut": "Envie só o necessário: sem senhas, dados de saúde ou números de documentos.",
-    "address": "Endereço",
+    "example": "Exemplo",
     "tokens": "Tokens que podem enviar",
     "noToken": "Nenhum",
     "createToken": "Criar token de API",

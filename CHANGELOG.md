@@ -15,8 +15,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   as the accounts of a system without a connector. A custom test can judge the list or compare another source with it.
   Each list takes one send every 5 minutes, of at most 5,000 records and 2 MB, through an API token that can send to the
   lists you choose and read nothing. A list decides nothing when it is older than 8 days, empty or sent as incomplete.
-  The records are part of the workspace export, and a privacy request can find and erase one; it comes back with the
-  next send unless your system leaves it out. Migration `0717_custom_lists`
+  A record whose column changed its type since the test was written stays undecided. A privacy request can find a record,
+  show all it holds and erase it; it comes back with the next send unless your system leaves it out. Migration
+  `0717_custom_lists`
   ([API](docs/api.md#records-from-your-own-systems)).
 - **Fleet:** more placeholder serial numbers, such as `Not Available`, `INVALID` or `1234567890`, no longer count as one
   machine. Two hosts that share one are now both judged, so a test that passed may fail.

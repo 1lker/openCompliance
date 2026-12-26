@@ -3153,6 +3153,7 @@
       "memberExample": "member-id",
       "listRecord": "Record of your own list",
       "listRecordId": "Record ID",
+      "listRecordNoValue": "Empty",
       "listRecordSearch": "Search the records",
       "listRecordEmpty": "Your lists hold no records.",
       "listRecordNone": "No matching records",

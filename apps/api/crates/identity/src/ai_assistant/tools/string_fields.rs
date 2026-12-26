@@ -42,7 +42,7 @@ const NON_PERSONAL: &[&str] = &[
     "citation", "class", "classification", "classifiedAt", "clauseRef", "clockState", "closedAt", "closedBy",
     "closedByMemberId", "closedConnectorDisconnectedAt", "closedReason", "closedResourcesLeftOutAt", "closedTimeliness",
     "closureEvidenceDocumentId", "closureEvidenceDocumentTitle", "closureEvidenceNote",
-    "closureEvidenceReference", "closureNote", "closureScanBatchId", "code", "collectedAt", "collectionRunId",
+    "closureEvidenceReference", "closureNote", "closureScanBatchId", "code", "collectedAt", "collectionRunId", "columnType",
     "commentCell", "commentHeader", "commentId", "completedAt", "completedByMemberId", "completedOn", "completeness",
     "completionNote", "confirmedAt", "connectorDisconnectedAt", "connectorHealth", "containedAt",
     "content", "contentDigest", "contentType", "contentTypes", "contractReference",

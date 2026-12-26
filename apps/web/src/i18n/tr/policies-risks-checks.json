@@ -2531,7 +2531,7 @@
     "columns": "Sütunlar",
     "send": "Kayıt gönderme",
     "keepOut": "Yalnızca testlere gerekeni gönderin: parola, sağlık bilgisi, kimlik numarası göndermeyin.",
-    "address": "Adres",
+    "example": "Örnek",
     "tokens": "Gönderebilen anahtarlar",
     "noToken": "Yok",
     "createToken": "API anahtarı oluştur",

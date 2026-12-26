@@ -16,6 +16,7 @@ export type CustomTestPlace = Pick<CustomTestConditions, "source" | "sourceList"
 function isCondition(value: unknown): value is CustomTestCondition {
   return isRecord(value) && isNonEmptyString(value.field) && isNonEmptyString(value.operator)
     && (value.key === undefined || typeof value.key === "string")
+    && (value.columnType === undefined || value.columnType === null || typeof value.columnType === "string")
     && (value.value === undefined || typeof value.value === "string");
 }
 
@@ -79,10 +80,11 @@ export function matchKeyLabel(key: CustomTestMatchKey): string {
 }
 
 /** A condition as a sentence, such as `Visibility is Private`. */
-export function conditionText({ field, key, operator, value }: CustomTestCondition): string {
-  return translate(`customTests.sentences.${YES_NO.has(field) ? "yes_no" : operator}`, {
+export function conditionText({ field, key, columnType, operator, value }: CustomTestCondition): string {
+  const isYesNo = YES_NO.has(field) || (columnType === "yes_no" && value != null);
+  return translate(`customTests.sentences.${isYesNo ? "yes_no" : operator}`, {
     field: fieldLabel(field, key),
-    value: value == null ? "" : valueLabel(field, value),
+    value: value == null ? "" : valueLabel(field, value, isYesNo),
   });
 }
 

@@ -3239,6 +3239,7 @@
       "memberExample": "member-id",
       "listRecord": "Enregistrement d’une de vos listes",
       "listRecordId": "Identifiant de l’enregistrement",
+      "listRecordNoValue": "Vide",
       "listRecordSearch": "Rechercher dans les enregistrements",
       "listRecordEmpty": "Vos listes ne contiennent aucun enregistrement.",
       "listRecordNone": "Aucun enregistrement correspondant",

@@ -2531,7 +2531,7 @@
     "columns": "Columns",
     "send": "Send records",
     "keepOut": "Send only what tests need: no passwords, health details or ID numbers.",
-    "address": "Address",
+    "example": "Example",
     "tokens": "Tokens that may send",
     "noToken": "None",
     "createToken": "Create API token",

@@ -3153,6 +3153,7 @@
       "memberExample": "member-id",
       "listRecord": "自社リストのレコード",
       "listRecordId": "レコードID",
+      "listRecordNoValue": "空",
       "listRecordSearch": "レコードを検索",
       "listRecordEmpty": "リストにレコードはありません。",
       "listRecordNone": "一致するレコードはありません",

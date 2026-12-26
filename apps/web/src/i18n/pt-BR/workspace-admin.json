@@ -3239,6 +3239,7 @@
       "memberExample": "member-id",
       "listRecord": "Registro de uma lista própria",
       "listRecordId": "ID do registro",
+      "listRecordNoValue": "Vazio",
       "listRecordSearch": "Pesquisar nos registros",
       "listRecordEmpty": "Suas listas não contêm registros.",
       "listRecordNone": "Nenhum registro corresponde",

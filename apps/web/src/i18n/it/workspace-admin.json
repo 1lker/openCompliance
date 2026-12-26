@@ -3239,6 +3239,7 @@
       "memberExample": "member-id",
       "listRecord": "Record di un vostro elenco",
       "listRecordId": "ID del record",
+      "listRecordNoValue": "Vuoto",
       "listRecordSearch": "Cerca nei record",
       "listRecordEmpty": "I vostri elenchi non contengono record.",
       "listRecordNone": "Nessun record corrispondente",

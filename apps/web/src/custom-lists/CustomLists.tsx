@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
-import { CopyInline } from "../ui/Identifier";
+import { guide, SetupGuideLinks } from "../ui/GuideLinks";
 import {
   ActionLink, Actions, EmptyState, Facts, InlineFacts, ListRow, Notice, PageFailure, Region, Rows, TextLink, TokenList,
 } from "../ui/layout";
@@ -33,6 +34,32 @@ const REFUSALS: Record<string, string> = {
   custom_list_in_use: "ownLists.inUse",
   custom_list_held: "ownLists.held",
 };
+
+const SEND_GUIDE = guide("api", "records-from-your-own-systems");
+
+/** A send of the list as a shell command: it runs as it stands once the token is in the variable. */
+function sendExample(list: CustomList): string {
+  return `curl -X POST "${window.location.origin}${sendPath(list)}" \\
+  -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" \\
+  -H "Idempotency-Key: send-$(date +%s)" \\
+  -H "Content-Type: application/json" \\
+  -d @- <<JSON
+{
+  "readAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "expectedCount": 1,
+  "complete": true,
+  "records": [
+    {
+      "id": "1001",
+      "name": "Ada Example",
+      "email": "ada@example.com",
+      "serialNumber": "EXAMPLE-1001",
+      "fields": { "active": true, "level": 3, "team": "Support" }
+    }
+  ]
+}
+JSON`;
+}
 
 /** Why a test on the list decides nothing now, if it does not. */
 function faultKey({ latest }: CustomList): string | undefined {
@@ -104,15 +131,14 @@ function ListPanel({ access, list, onClose, onRemove }: {
       )}
       <FormSection title={t("ownLists.send")} description={t("ownLists.keepOut")} isDescriptionShown>
         <Facts items={[
-          { label: t("ownLists.address"), value: (
-            <CopyInline value={window.location.origin + sendPath(list)} label={t("ownLists.address")}>{sendPath(list)}</CopyInline>
-          ) },
           { label: t("ownLists.tokens"), value: list.tokens.length > 0
             ? <InlineFacts tone="body" items={list.tokens.map(({ id, name }) => <bdi key={id}>{name}</bdi>)} /> : t("ownLists.noToken") },
         ]} />
         {canCreateToken && (
           <ActionLink isFlush href={workspaceHref("api-tokens", { create: "push_records", list: list.id })} label={t("ownLists.createToken")} />
         )}
+        <CodeBlock title={t("ownLists.example")} language="bash" isWrapped code={sendExample(list)} />
+        <SetupGuideLinks isFlush guide={SEND_GUIDE} />
       </FormSection>
       <FormSection title={t("ownLists.tests")} count={list.tests.length || undefined}>
         {list.tests.length === 0 ? <Text color="secondary">{t("ownLists.noTests")}</Text> : (
