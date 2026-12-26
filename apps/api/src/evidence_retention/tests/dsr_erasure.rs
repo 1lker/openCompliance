@@ -821,7 +821,9 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
                     ('{workspace}', 'okta', 'early', 'secret.hire@example.test', 'New Holder', 'deleted', 'DELETED', current_date + 1, current_date + 2),
                     ('{workspace}', 'okta', 'undated', 'secret.hire@example.test', NULL, 'deleted', 'DELETED', NULL, NULL);
          INSERT INTO system_account_sources (workspace_id, provider, attempted_connection, next_read_at, read_at, scope)
-             VALUES ('{workspace}', 'slack', repeat('0', 64), now(), now() + interval '3 days', repeat('0', 64));
+             VALUES ('{workspace}', 'slack', repeat('0', 64), now(), now() + interval '3 days', repeat('0', 64)),
+                    ('{workspace}', 'sentry', repeat('0', 64), now(), now(), repeat('0', 64)),
+                    ('{workspace}', 'aws', repeat('0', 64), now(), now(), repeat('0', 64));
          INSERT INTO system_accounts (workspace_id, provider, account_key, account, email, reach,
                  first_listed_at, last_listed_at, closed_at)
              VALUES ('{workspace}', 'slack', 'closed', 'hire', 'secret.hire@example.test', 'usual', now() - interval '2 days', now() - interval '2 days', now()),
@@ -845,6 +847,18 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
                      now() - interval '9 days', now() - interval '9 days', NULL, NULL),
                     ('{workspace}', 'slack', repeat('0', 64), 'gapped', 'hire.back', 'secret.hire@example.test', '{{admin}}', 'high', false,
                      now() - interval '4 days', now() - interval '3 days', now() - interval '2 days', now() - interval '1 day');
+         -- First seen after they left, but no read in between covered these: the reads had stopped, or
+         -- only the other AWS account was read. So they may have been theirs.
+         INSERT INTO system_account_reads (workspace_id, provider, scope, read_at, aws_accounts)
+             VALUES ('{workspace}', 'sentry', repeat('0', 64), now() - interval '3 days', NULL),
+                    ('{workspace}', 'aws', repeat('0', 64), now() - interval '3 days', '{{111111111111}}'),
+                    ('{workspace}', 'aws', repeat('0', 64), now() + interval '5 days', '{{111111111111}}');
+         INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
+                 blocked, first_read_at, last_read_at)
+             VALUES ('{workspace}', 'sentry', repeat('0', 64), 'paused', 'hire.paused', 'secret.hire@example.test', '{{admin}}', 'high', false,
+                     now() + interval '6 days', now() + interval '6 days'),
+                    ('{workspace}', 'aws', repeat('0', 64), '222222222222/added', 'hire.added', 'secret.hire@example.test', '{{admin}}', 'high', false,
+                     now() + interval '6 days', now() + interval '6 days');
          -- The closed account under an older address, and before that somebody else's.
          INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
                  blocked, first_read_at, last_read_at)
@@ -1004,7 +1018,9 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     assert_eq!(
         kept,
         [
+            "aws unlisted",
             "okta closed",
+            "sentry unlisted",
             "slack closed",
             "slack closed",
             "slack open",
@@ -1012,7 +1028,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         ],
         "{request}"
     );
-    assert_eq!(request["request"]["erasureKeptCount"], 5, "{request}");
+    assert_eq!(request["request"]["erasureKeptCount"], 7, "{request}");
     // An administrator removes one that has closed, unless a legal hold covers it; an open one stays.
     let kept_id = |state: &str| {
         request["request"]["erasureKeptAccounts"]
@@ -1129,7 +1145,17 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         .iter()
         .map(|row| row["account"].as_str().unwrap())
         .collect();
-    assert_eq!(left, ["hire.middle", "hire.last", "second", "hire.late"]);
+    assert_eq!(
+        left,
+        [
+            "hire.added",
+            "hire.paused",
+            "hire.middle",
+            "hire.last",
+            "second",
+            "hire.late"
+        ]
+    );
     let others: Vec<String> = sqlx::query_scalar(
         "SELECT email FROM system_account_history
          WHERE workspace_id = $1 AND account_key = 'early' ORDER BY first_read_at",

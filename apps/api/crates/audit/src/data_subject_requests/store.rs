@@ -3309,6 +3309,7 @@ async fn load_kept_entries(
     dsr_id: i64,
 ) -> Result<Vec<KeptEntry>, AppError> {
     let first_day = first_day_sql("other");
+    let covered = crate::system_accounts::history::COVERED.replace("account.", "entry.");
     let came_back = crate::system_accounts::history::came_back(
         "account",
         "(SELECT max(person.left_on) FROM policy_directory_people person
@@ -3342,7 +3343,7 @@ async fn load_kept_entries(
              JOIN system_account_sources source
                ON (source.workspace_id, source.provider) = ($1, account.provider)),
          entry AS MATERIALIZED (
-             SELECT account.provider, account.account_key, account.id AS entry_id, said.id AS row_id,
+             SELECT account.provider, account.account_key, account.scope, account.id AS entry_id, said.id AS row_id,
                     account.account, account.user_name, account.email, account.linked_members,
                     account.first_read_at, account.last_read_at, kept.persons,
                     account.id = ANY(kept.entries) OR COALESCE(said.is_found, false) AS is_found,
@@ -3375,7 +3376,7 @@ async fn load_kept_entries(
              WHERE account.account IS NOT NULL AND account.erased_person_id IS NULL
                AND (account.id = ANY(kept.entries) OR NOT {came_back})
              UNION ALL
-             SELECT listed.provider, listed.account_key, NULL, listed.id, listed.account, listed.user_name,
+             SELECT listed.provider, listed.account_key, NULL, NULL, listed.id, listed.account, listed.user_name,
                     listed.email, listed.linked_members, listed.first_listed_at, listed.last_listed_at,
                     listed.persons, listed.is_found, listed.closed_at IS NULL, listed.state
              FROM listed
@@ -3388,6 +3389,10 @@ async fn load_kept_entries(
                    AND account.linked_members = listed.linked_members)),
          judged AS (
              SELECT entry.*,
+                    -- Whether the account has closed is one answer for all its entries: that of the latest.
+                    first_value(entry.state) OVER (
+                        PARTITION BY entry.provider, entry.account_key
+                        ORDER BY entry.last_read_at DESC, entry.entry_id DESC NULLS FIRST) AS account_state,
                     -- A link to anybody but the erased person always makes it theirs.
                     EXISTS (
                         SELECT 1 FROM unnest(entry.linked_members) AS linked(member_id)
@@ -3402,13 +3407,13 @@ async fn load_kept_entries(
                              ELSE others.known = 1 AND NOT others.is_shared END) AS is_others
              FROM entry
              CROSS JOIN LATERAL (
-                 -- The first read of a system says nothing about how long an account was there before it.
-                 SELECT COALESCE(bool_or(COALESCE(
-                            person.left_on >= (entry.first_read_at AT TIME ZONE 'UTC')::date, true)), true)
-                        OR NOT EXISTS (
-                            SELECT 1 FROM system_account_reads earlier
+                 -- They may have had it when they left no earlier than the last read that covered the
+                 -- account and did not list this entry yet. Without such a read nobody can tell.
+                 SELECT COALESCE(bool_or(COALESCE(person.left_on >= (
+                            SELECT max(earlier.read_at) AT TIME ZONE 'UTC' FROM system_account_reads earlier
                             WHERE (earlier.workspace_id, earlier.provider) = ($1, entry.provider)
-                              AND earlier.read_at < entry.first_read_at) AS was_here
+                              AND earlier.scope = COALESCE(entry.scope, earlier.scope) AND {covered}
+                              AND earlier.read_at < entry.first_read_at)::date, true)), true) AS was_here
                  FROM policy_directory_people person
                  WHERE person.workspace_id = $1 AND person.id = ANY(entry.persons)) AS person
              CROSS JOIN LATERAL (
@@ -3429,8 +3434,8 @@ async fn load_kept_entries(
                    AND COALESCE({first_day} <= (entry.last_read_at AT TIME ZONE 'UTC')::date, true)) AS others)
          SELECT COALESCE('past:' || entry_id, 'listed:' || row_id) AS id,
                 first_value(COALESCE('past:' || entry_id, 'listed:' || row_id)) OVER account AS group_id,
-                provider, account, CASE WHEN lower(email) <> lower(account) THEN email END AS email, state,
-                false AS from_people_source, (first_read_at AT TIME ZONE 'UTC')::date AS since,
+                provider, account, CASE WHEN lower(email) <> lower(account) THEN email END AS email,
+                account_state AS state, false AS from_people_source, (first_read_at AT TIME ZONE 'UTC')::date AS since,
                 (last_read_at AT TIME ZONE 'UTC')::date AS last_seen,
                 -- While the system may still list the account, it stays as a whole.
                 cardinality(persons) > 0 AND NOT bool_or(is_live) OVER (PARTITION BY provider, account_key)

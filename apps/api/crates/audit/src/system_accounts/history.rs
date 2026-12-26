@@ -214,7 +214,8 @@ fn past_owners() -> String {
 }
 
 /// SQL: whether the read `earlier` covered `account`. Only AWS can be read in part.
-const COVERED: &str = "(account.provider <> 'aws' OR position('/' IN account.account_key) = 0
+pub(crate) const COVERED: &str =
+    "(account.provider <> 'aws' OR position('/' IN account.account_key) = 0
      OR COALESCE(split_part(account.account_key, '/', 1) = ANY(earlier.aws_accounts), false))";
 
 /// SQL: a `PastSystemAccount` from each row (`account`) of `connected`, with its person from `past_owners`.

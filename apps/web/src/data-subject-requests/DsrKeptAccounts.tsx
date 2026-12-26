@@ -52,19 +52,19 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
   const toast = useActionToast();
   const [choosing, setChoosing] = useState<DsrKeptAccount[]>();
   const [picked, setPicked] = useState<string[]>([]);
-  const [removing, setRemoving] = useState<{ entries: DsrKeptAccount[]; isWhole: boolean }>();
+  const [removing, setRemoving] = useState<DsrKeptAccount>();
   const { showMissing, missingStatus } = useMissingInput(
     picked.length > 0 ? null : ["entries", t("dsr.keptEntriesMissing")],
     choosing,
   );
   const detailKey = dsrKeys.detail(access, request.id);
   const removal = useMutation({
-    mutationFn: ({ entries }: { entries: DsrKeptAccount[]; isWhole: boolean }) =>
-      removeDsrKeptAccount(access, request.id, entries.map((entry) => entry.id), withRequestTimeout()),
-    onSuccess: (response, { isWhole }) => {
+    mutationFn: (entryIds: string[]) => removeDsrKeptAccount(access, request.id, entryIds, withRequestTimeout()),
+    onSuccess: (response) => {
       queryClient.setQueryData(detailKey, response);
+      toast.done(t(choosing ? "dsr.keptEntriesRemoved" : "dsr.keptAccountRemoved"));
+      setChoosing(undefined);
       setRemoving(undefined);
-      toast.done(t(isWhole ? "dsr.keptAccountRemoved" : "dsr.keptEntriesRemoved"));
     },
     onError: (failure) => {
       if (isAuthError(failure)) onAccessChange(failure);
@@ -75,9 +75,9 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
     },
   });
   const accounts = byAccount(request.erasureKeptAccounts);
-  if (request.erasureKeptCount === 0 && !removing) return null;
+  if (request.erasureKeptCount === 0 && !removing && !choosing) return null;
 
-  const names = (entry: DsrKeptAccount) => [entry.account, entry.email].filter(Boolean).join(", ");
+  const joined = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
   const days = ({ fromPeopleSource, since, lastSeen }: DsrKeptAccount) => {
     if (!since) return undefined;
     if (fromPeopleSource) return t("dsr.keptAccountCreated", { date: formatDate(since) });
@@ -97,10 +97,18 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
       ]}
     />
   );
+  /** What a removal takes for good and, where nobody knows whether the account has closed, to look there first. */
+  const warning = (entries: DsrKeptAccount[]) => {
+    const unlisted = entries.find((entry) => entry.state === "unlisted");
+    return unlisted
+      ? t("dsr.keptAccountConfirmUnknown", { system: systemName(unlisted.provider) })
+      : t("dsr.keptAccountConfirmHint");
+  };
+  const failure = removal.isError ? t(dsrErrorKey(removal.error, "dsr.keptAccountRemoveFailed")) : undefined;
   const startRemoval = (entries: DsrKeptAccount[]) => {
     removal.reset();
     if (entries.length === 1) {
-      setRemoving({ entries, isWhole: true });
+      setRemoving(entries[0]);
     } else {
       setPicked([]);
       setChoosing(entries);
@@ -124,7 +132,9 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
                 description={<TightStack>{entries.map(facts)}</TightStack>}
                 endContent={latest.removable ? (
                   <MoreMenu
-                    label={t("dsr.keptAccountActions", { account: `${systemName(latest.provider)}, ${names(latest)}` })}
+                    label={t("dsr.keptAccountActions", {
+                      account: joined(systemName(latest.provider), latest.account, latest.email),
+                    })}
                     alignment="end"
                     items={[{
                       label: t(entries.length > 1 ? "dsr.keptEntriesRemove" : "dsr.keptAccountRemove"),
@@ -147,13 +157,12 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
         submitVariant="destructive"
         onMissing={showMissing}
         isDirty={false}
+        isSubmitting={removal.isPending}
+        error={failure}
         onClose={() => setChoosing(undefined)}
-        onSubmit={() => {
-          const entries = choosing?.filter((entry) => picked.includes(entry.id)) ?? [];
-          setChoosing(undefined);
-          setRemoving({ entries, isWhole: false });
-        }}
+        onSubmit={() => removal.mutate(picked)}
       >
+        <Text role="status">{warning(choosing?.filter((entry) => picked.includes(entry.id)) ?? [])}</Text>
         <CheckboxList
           label={t("dsr.keptEntriesLabel")}
           value={picked}
@@ -161,7 +170,9 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
           status={missingStatus("entries")}
         >
           {(choosing ?? []).map((entry) => (
-            <CheckboxListItem key={entry.id} value={entry.id} align="first-line" label={names(entry)}
+            <CheckboxListItem key={entry.id} value={entry.id} align="first-line" label={(
+                <InlineFacts tone="body" items={[entry.account, entry.email && <bdi key="email">{entry.email}</bdi>]} />
+              )}
               description={<InlineFacts items={[t(STATE_KEYS[entry.state], { ns: "people" }), days(entry)]} />} />
           ))}
         </CheckboxList>
@@ -169,18 +180,15 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
       <ConfirmDialog
         cancelLabel={t("actions.cancel")}
         isOpen={removing !== undefined}
-        title={t(removing?.isWhole ? "dsr.keptAccountConfirm" : "dsr.keptEntriesConfirm")}
-        description={t(removing?.entries.some((entry) => entry.state === "unlisted")
-          ? "dsr.keptAccountConfirmUnknown"
-          : "dsr.keptAccountConfirmHint")}
-        items={removing?.entries.map((entry) =>
-          [`${systemName(entry.provider)}: ${names(entry)}`, days(entry)].filter(Boolean).join(", "))}
-        actionLabel={t(removing?.isWhole ? "dsr.keptAccountRemove" : "dsr.keptEntriesRemove")}
+        title={t("dsr.keptAccountConfirm")}
+        description={warning(removing ? [removing] : [])}
+        items={removing && [joined(systemName(removing.provider), removing.account, removing.email, days(removing))]}
+        actionLabel={t("dsr.keptAccountRemove")}
         actionVariant="destructive"
         isBusy={removal.isPending}
-        error={removal.isError ? t(dsrErrorKey(removal.error, "dsr.keptAccountRemoveFailed")) : undefined}
+        error={failure}
         onClose={() => setRemoving(undefined)}
-        onConfirm={() => { if (removing) removal.mutate(removing); }}
+        onConfirm={() => { if (removing) removal.mutate([removing.id]); }}
       />
     </TightStack>
   );
