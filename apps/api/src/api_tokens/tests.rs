@@ -1809,6 +1809,9 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
         "evidenceOn": "2026-01-01", "documentReference": "ref-2"
     });
     let run = json!({"connector": "github"});
+    let task = json!({
+        "title": "Review", "ownerMemberId": "admin", "dueOn": "2099-01-01", "repeat": "none"
+    });
     for (scope, valid, key, value, field, problem) in [
         (
             "create_evidence",
@@ -1954,6 +1957,22 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             "risk.inherent",
             "invalid",
         ),
+        (
+            "write_vendors",
+            &vendor,
+            "risk",
+            Some(json!({"inherentScores": {"likelihood": 3, "impact": 9}})),
+            "risk.inherentScores.impact",
+            "invalid",
+        ),
+        (
+            "write_tasks",
+            &task,
+            "dueOn",
+            Some(json!("+12030-01-01")),
+            "dueOn",
+            "invalid",
+        ),
     ] {
         let at = routes.iter().position(|route| route.0 == scope).unwrap();
         let mut body = valid.clone();
@@ -1978,6 +1997,15 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             json!({"error": "invalid_request", "field": field, "problem": problem})
         );
     }
+    let at = routes
+        .iter()
+        .position(|route| route.0 == "create_evidence")
+        .unwrap();
+    let mut large = evidence.clone();
+    large["title"] = json!("a".repeat(open_compliance_core::limits::BODY_LIMIT_8K));
+    let token = Credentials::Token(&values[at]);
+    let refused = send(&app, Method::POST, routes[at].2, token, Some(large)).await;
+    assert_eq!(refused.status, StatusCode::PAYLOAD_TOO_LARGE);
     // A control's manual evidence reads through the token, and only in its own workspace.
     let evidence_path = format!("/api/v1/records?kind=evidence&controlId={id}");
     let listed = send(&app, Method::GET, &evidence_path, read, None).await;

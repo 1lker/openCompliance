@@ -195,8 +195,11 @@ impl RiskScores {
         }
     }
 
-    fn valid(self) -> bool {
-        RISK_SCORE_RANGE.contains(&self.likelihood) && RISK_SCORE_RANGE.contains(&self.impact)
+    /// The name of the first score off the scale.
+    fn off_scale(self) -> Option<&'static str> {
+        [("likelihood", self.likelihood), ("impact", self.impact)]
+            .into_iter()
+            .find_map(|(name, score)| (!RISK_SCORE_RANGE.contains(&score)).then_some(name))
     }
 }
 
@@ -258,10 +261,13 @@ impl VendorRiskInput {
             (self.inherent, self.inherent_scores, "risk.inherentScores"),
             (self.residual, self.residual_scores, "risk.residualScores"),
         ] {
-            if let Some(Some(scores)) = scores
-                && (!scores.valid() || level.is_some_and(|level| level != Some(scores.band())))
-            {
-                return Err(invalid_field(field));
+            if let Some(Some(scores)) = scores {
+                if let Some(score) = scores.off_scale() {
+                    return Err(invalid_field(&format!("{field}.{score}")));
+                }
+                if level.is_some_and(|level| level != Some(scores.band())) {
+                    return Err(invalid_field(field));
+                }
             }
             if matches!(
                 (level, scores),

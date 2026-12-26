@@ -283,6 +283,9 @@ struct Fields {
     repeat: AdHocRepeat,
 }
 
+/// The last year the task table stores.
+const LAST_DUE_YEAR: i32 = 9999;
+
 async fn fields(
     db: &mut PgConnection,
     member: &Member,
@@ -293,6 +296,9 @@ async fn fields(
     let details = optional_text(input.details.as_deref(), TEXT_MAX).in_field("details")?;
     if !valid_id(&input.owner_member_id) {
         return Err(invalid_field("ownerMemberId"));
+    }
+    if input.due_on.year() > LAST_DUE_YEAR {
+        return Err(invalid_field("dueOn"));
     }
     access::require_admitted_member(
         db,

@@ -942,10 +942,12 @@ impl PushResult {
         let observations = self
             .observations
             .iter()
-            .map(|observation| {
+            .enumerate()
+            .map(|(index, observation)| {
+                let field = |name| format!("observations[{index}].{name}");
                 Ok((
-                    checked(&observation.label, TITLE_MAX, "observations.label")?,
-                    checked(&observation.detail, TEXT_MAX, "observations.detail")?,
+                    checked(&observation.label, TITLE_MAX, &field("label"))?,
+                    checked(&observation.detail, TEXT_MAX, &field("detail"))?,
                 ))
             })
             .collect::<Result<Vec<_>, AppError>>()?;

@@ -21,7 +21,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
 - The public API and the `oc` command line name the field that a write was refused for: `field` and `problem` stand next
-  to the error, for records, evidence, uploads, changes, webhooks, connector runs and custom test results. A body that
+  to the error, for records, evidence, uploads, changes, webhooks, connector runs and custom test results. An AI
+  assistant whose change is refused is told the same, in its tool's own names. A body that
   does not fit `POST /api/v1/evidence`, `/connector-runs` or `/audit-handoffs` is now refused with `400` and JSON; it
   was `422` with plain text ([API](docs/api.md)).
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in

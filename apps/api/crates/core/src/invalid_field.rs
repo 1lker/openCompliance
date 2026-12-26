@@ -85,6 +85,7 @@ fn refused_field(path: &str, message: &str) -> Option<(String, FieldProblem)> {
     };
     // An unknown field is the caller's own text: only what looks like a name is repeated.
     (field.len() <= FIELD_MAX
+        && field.split('.').all(|name| !name.is_empty())
         && field
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'[' | b']')))

@@ -528,6 +528,7 @@ async fn a_token_upload_meets_the_document_limits_and_a_member_upload_names_no_t
     let mut stray = pdf("stray");
     stray.extra = "&coversFrom=s3cret";
     let answer = upload(&fixture.app, &value, &path, &stray).await;
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.text);
     assert_eq!(
         answer.body,
         json!({"error": "invalid_request", "field": "coversFrom", "problem": "invalid"})
