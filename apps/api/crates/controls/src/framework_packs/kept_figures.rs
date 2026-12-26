@@ -2,14 +2,13 @@
 //!
 //! An audit is judged on one moment ([`DECIDED_BEFORE`]). Nothing recorded later changes its figure, but
 //! deleting what it rests on would take the figure away. So the figure is stored once that moment has
-//! passed ([`keep_due`], every few minutes) and before evidence is deleted ([`keep_before_deletion`],
-//! [`keep_before_erasure`]),
+//! passed ([`keep_due`], every few minutes) and before evidence is deleted ([`keep_before_deletion`]),
 //! and every surface shows the stored one from then on.
 //!
 //! Only a figure today's rules can still work out is stored: where the framework was not active then, or
 //! something the figure rests on is already gone, the row says so and there is no figure.
 
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sqlx::{Connection, FromRow, PgConnection, PgPool, types::Json as DbJson};
 
 use super::{
@@ -265,26 +264,11 @@ pub async fn keep_due(
     Ok(())
 }
 
-/// [`keep_due`] in the transaction of a retention run, which holds the evidence lifecycle locks and is
-/// about to delete. Also an audit that ended a moment ago is stored now, since waiting would lose it. An
-/// error puts the run off: what it deletes would take the figure away for good.
+/// [`keep_due`] in the transaction of a retention run or an erasure, which holds the evidence lifecycle
+/// locks and is about to delete. Also an audit that ended a moment ago is stored now, since waiting would
+/// lose it. Returns whether every figure is stored: if not, what a figure rests on
+/// must not be deleted, except by an erasure a person has a right to.
 pub async fn keep_before_deletion(
-    connection: &mut PgConnection,
-    workspace: &str,
-    window: Option<DueSoonWindow>,
-) -> Result<(), AppError> {
-    for audit in over(connection, workspace).await? {
-        if let Err(error) = keep(&mut *connection, &audit, window).await {
-            not_kept(&audit, &error);
-            return Err(error);
-        }
-    }
-    Ok(())
-}
-
-/// [`keep_before_deletion`] for an erasure a person has a right to, which goes ahead without a figure
-/// that cannot be stored. Returns whether every figure is stored.
-pub async fn keep_before_erasure(
     connection: &mut PgConnection,
     workspace: &str,
     window: Option<DueSoonWindow>,
@@ -302,6 +286,19 @@ pub async fn keep_before_erasure(
         }
     }
     Ok(kept_all)
+}
+
+/// Whether an audit has been over for longer than `after` without a stored figure: storing it fails.
+pub async fn cannot_be_kept(
+    connection: &mut PgConnection,
+    workspace: &str,
+    after: Duration,
+) -> Result<bool, AppError> {
+    let limit = Utc::now() - after;
+    Ok(over(connection, workspace)
+        .await?
+        .iter()
+        .any(|audit| audit.decided_before < limit))
 }
 
 /// Whether an audit's period ended while the deletion ran, after its figures were stored: midnight

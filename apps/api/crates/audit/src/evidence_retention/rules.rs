@@ -18,9 +18,9 @@ use super::{
         EVENT_RETENTION_RULE_UPDATED, LifecycleEvent, TARGET_RETENTION_RULE, record_lifecycle_event,
     },
     types::{
-        DeletionTrigger, EvidenceRetentionClass, MIN_RETENTION_DAYS, RetentionOverviewResponse,
-        RetentionRuleResponse, RetentionRuleSummary, RetentionRunSummary,
-        UpdateRetentionRuleRequest, bind_actor,
+        AUDIT_FIGURE_OVERDUE, DeletionTrigger, EvidenceRetentionClass, MIN_RETENTION_DAYS,
+        RetentionOverviewResponse, RetentionRuleResponse, RetentionRuleSummary,
+        RetentionRunSummary, UpdateRetentionRuleRequest, bind_actor,
     },
 };
 use crate::{
@@ -829,6 +829,12 @@ pub async fn overview(
     let cookie_consents = super::kept_records::cookie_consents(&mut tx, &member.workspace_id)
         .await
         .map_err(database_unavailable)?;
+    let audit_figure_not_stored = crate::framework_packs::kept_figures::cannot_be_kept(
+        &mut tx,
+        &member.workspace_id,
+        AUDIT_FIGURE_OVERDUE,
+    )
+    .await?;
     tx.commit().await.map_err(database_unavailable)?;
 
     let can_configure_retention = member.has_privacy();
@@ -843,6 +849,7 @@ pub async fn overview(
         active_hold_count,
         tombstone_count,
         last_run: last_run.map(Into::into),
+        audit_figure_not_stored,
     }))
 }
 

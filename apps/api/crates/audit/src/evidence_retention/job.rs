@@ -94,10 +94,15 @@ pub async fn run_once(
                         continue;
                     }
                 }
-                Err(error) if error.code() == ErrorCode::RetentionRunInProgress => {
+                Err(error)
+                    if matches!(
+                        error.code(),
+                        ErrorCode::RetentionRunInProgress | ErrorCode::AuditEndedDuringRun
+                    ) =>
+                {
                     tracing::debug!(
                         workspace = %workspace_id,
-                        "Skipping scheduled retention pass because a run is already in progress"
+                        "Skipping scheduled retention pass because a run is already in progress or an audit just ended"
                     );
                 }
                 Err(error) => {

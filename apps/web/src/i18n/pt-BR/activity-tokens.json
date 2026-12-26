@@ -139,6 +139,8 @@
   "emptyTokensHint": "Crie um token para que um script ou uma ferramenta interna possa usar este espaço de trabalho.",
   "entireEvidenceClass": "Toda a classe de evidências",
   "erasureResult": "{{deleted}} exclusões com registro mínimo, {{retained}} retenções com base legal",
+  "auditFigure": "Número da auditoria",
+  "auditFigureLost": "Pode ter se perdido: não foi possível salvá-lo antes",
   "event": "Evento",
   "events": {
     "access_issued": "Acesso concedido",

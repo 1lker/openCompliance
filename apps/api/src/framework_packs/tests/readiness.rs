@@ -1019,6 +1019,52 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     .unwrap();
     let (_, before) = f.read_period(&kept).await;
     assert!(before["readiness"]["kept"].is_null(), "{before}");
+    let run_of = |evidence_class| ExecuteRunParams {
+        workspace_id: &f.workspace,
+        actor_member_id: "operator",
+        trigger: DeletionTrigger::Schedule,
+        evidence_class,
+        reason: None,
+        request_id: None,
+        request_digest: None,
+        due_soon: None,
+    };
+    // While a figure cannot be stored, what it rests on stays and the other classes are still worked on.
+    let refusal = format!("\"refuse {}\"", f.workspace);
+    for sql in [
+        format!(
+            "CREATE FUNCTION {refusal}() RETURNS trigger LANGUAGE plpgsql
+             AS $$ BEGIN RAISE EXCEPTION 'no figure can be stored'; END $$"
+        ),
+        format!(
+            "CREATE TRIGGER {refusal} BEFORE INSERT ON audit_engagement_figures FOR EACH ROW
+             WHEN (NEW.workspace_id='{}') EXECUTE FUNCTION {refusal}()",
+            f.workspace
+        ),
+    ] {
+        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
+            .execute(&f.pool)
+            .await
+            .unwrap();
+    }
+    let run = execute_retention_run(&f.pool, None, run_of(None))
+        .await
+        .unwrap();
+    assert_eq!(run.deleted_count, 0);
+    let class = EvidenceRetentionClass::ConnectorReceipts;
+    let refused = execute_retention_run(&f.pool, None, run_of(Some(class)))
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(refused.code(), crate::ErrorCode::AuditFigureNotStored);
+    let overview = f.get("/api/retention/overview").await;
+    assert_eq!(overview["auditFigureNotStored"], true, "{overview}");
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "DROP FUNCTION {refusal}() CASCADE"
+    )))
+    .execute(&f.pool)
+    .await
+    .unwrap();
     // An audit closed just now is not left for the next pass, and a run does not wait for a member who
     // is adding evidence to an audit: that member would wait for the run in turn.
     let closed_now = f
@@ -1046,20 +1092,7 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
         .unwrap();
     let run = tokio::time::timeout(
         std::time::Duration::from_secs(20),
-        execute_retention_run(
-            &f.pool,
-            None,
-            ExecuteRunParams {
-                workspace_id: &f.workspace,
-                actor_member_id: "operator",
-                trigger: DeletionTrigger::Schedule,
-                evidence_class: None,
-                reason: None,
-                request_id: None,
-                request_digest: None,
-                due_soon: None,
-            },
-        ),
+        execute_retention_run(&f.pool, None, run_of(None)),
     )
     .await
     .expect("the run waits for no audit's row")

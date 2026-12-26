@@ -553,7 +553,8 @@ it from any earlier version; coming from 0.3.1 or older, read "Before you update
 - **The figure of an audit that is over is kept.** The framework figure is stored when the audit's period ends or the
   audit is closed, so a retention period no longer takes it away, and switching the framework off does not hide it. For
   audits that were over before this update the figure is stored right after it, where it can still be worked out;
-  nothing is guessed. Older days in **Trends** still need their results. Migration `0725_audit_engagement_figures`
+  nothing is guessed. If a figure cannot be stored, connector receipts and uploaded documents are kept until it is, and
+  **Settings > Evidence retention** says so. Older days in **Trends** still need their results. Migration `0725_audit_engagement_figures`
   ([Framework packs](docs/framework-packs.md#readiness)).
 - **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after
   it was taken off no longer fills the days in between, and a repository taken out of scope, or an AWS account added

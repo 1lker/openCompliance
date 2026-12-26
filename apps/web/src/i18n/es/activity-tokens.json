@@ -139,6 +139,8 @@
   "emptyTokensHint": "Cree un token para que un script o una herramienta interna pueda usar este espacio de trabajo.",
   "entireEvidenceClass": "Toda la clase de evidencia",
   "erasureResult": "Registros eliminados con marca de supresión: {{deleted}}. Conservados con base jurídica: {{retained}}",
+  "auditFigure": "Cifra de auditoría",
+  "auditFigureLost": "Puede haberse perdido: no se pudo guardar antes",
   "event": "Evento",
   "events": {
     "access_issued": "Acceso concedido",

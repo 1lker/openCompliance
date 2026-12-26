@@ -282,6 +282,12 @@ pub(crate) async fn lock_lifecycle_exclusive(
     Ok(())
 }
 
+/// The classes an audit's framework figure rests on, in lock order.
+const AUDIT_FIGURE_CLASSES: [EvidenceRetentionClass; 2] = [
+    EvidenceRetentionClass::ConnectorReceipts,
+    EvidenceRetentionClass::UploadedDocuments,
+];
+
 /// Holds back every deletion that could change an audit's framework figure (`L2(S)` of the two classes
 /// it rests on) while the audit is closed: a deletion before it is over sees no closed audit, and one
 /// after it stores the figure first. Taken after the engagement's row, as `added_evidence` does.
@@ -289,10 +295,7 @@ pub(crate) async fn lock_before_closing(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<(), sqlx::Error> {
-    for class in [
-        EvidenceRetentionClass::ConnectorReceipts,
-        EvidenceRetentionClass::UploadedDocuments,
-    ] {
+    for class in AUDIT_FIGURE_CLASSES {
         lock_lifecycle_shared(connection, workspace_id, class).await?;
     }
     Ok(())
@@ -4261,18 +4264,28 @@ async fn execute_step_in_tx(
         Some(class) => vec![class],
         None => EvidenceRetentionClass::ALL.to_vec(),
     };
-    let ordered = ordered_classes(&classes);
+    let mut ordered = ordered_classes(&classes);
 
     // L2(X): serialize against concurrent legal hold placement in deterministic ALL class order.
     lock_lifecycle_exclusive(tx, params.workspace_id, &ordered)
         .await
         .map_err(database_unavailable)?;
-    crate::framework_packs::kept_figures::keep_before_deletion(
+    // What an audit's figure rests on stays until that figure is stored.
+    let mut put_off = Vec::new();
+    if !crate::framework_packs::kept_figures::keep_before_deletion(
         tx,
         params.workspace_id,
         params.due_soon,
     )
-    .await?;
+    .await?
+    {
+        put_off = ordered
+            .extract_if(.., |class| AUDIT_FIGURE_CLASSES.contains(class))
+            .collect();
+        if ordered.is_empty() {
+            return Err(conflict(ErrorCode::AuditFigureNotStored));
+        }
+    }
 
     let started_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
@@ -4398,6 +4411,7 @@ async fn execute_step_in_tx(
         "evidenceClass": params.evidence_class.map(EvidenceRetentionClass::as_str),
         "deletedByClass": run_deleted_by_class,
         "heldByClass": held_by_class,
+        "putOffClasses": put_off.iter().map(|class| class.as_str()).collect::<Vec<_>>(),
     });
 
     let tombstone_ids: Vec<i64> = tombstones
@@ -4468,11 +4482,13 @@ async fn execute_step_in_tx(
     })?;
 
     // The caller's transaction rolls back, and the next run stores that audit's figure first.
-    if deleted_count > 0
+    if AUDIT_FIGURE_CLASSES
+        .iter()
+        .any(|class| deleted_by_class.contains_key(class.as_str()))
         && crate::framework_packs::kept_figures::ended_during_deletion(tx, params.workspace_id)
             .await?
     {
-        return Err(conflict(ErrorCode::RetentionRunInProgress));
+        return Err(conflict(ErrorCode::AuditEndedDuringRun));
     }
 
     let run: RetentionRunSummary = run_row.into();
@@ -4678,7 +4694,7 @@ pub async fn preview(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "role_not_allowed: the privacy capability is required, and the member must also read every record of the class the run names, or of every class when it names none (connector receipts need an operator, uploaded documents need program management and contribution reaching own controls or the workspace, and people records and the Activity log need workspace administration)", body = ApiError),
         (status = 404, description = "Workspace does not match session", body = ApiError),
-        (status = 409, description = "Another retention run is already in progress for this workspace, or requestId was already used for a different retention run", body = ApiError),
+        (status = 409, description = "Another retention run is already in progress for this workspace, requestId was already used for a different retention run, the figure of an ended audit could not be stored first (audit_figure_not_stored), or an audit ended during the run (audit_ended_during_run)", body = ApiError),
         (status = 500, description = "Retention run failed", body = ApiError)
     )
 )]
