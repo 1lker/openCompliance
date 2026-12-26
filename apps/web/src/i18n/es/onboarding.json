@@ -167,7 +167,7 @@
     "draftsDetail": "Complete lo que falta y envíelos para su aprobación.",
     "featuresUnused": "Sus marcos no usan: {{features}}",
     "featuresOff": "Fuera del menú: {{features}}",
-    "featuresDetail": "El menú de su equipo se acorta. Se recuperan en Configuración.",
+    "featuresDetail": "El menú de su equipo se acorta. Reversible en Configuración.",
     "featuresTurnOff": "Quitar del menú",
     "featuresTurnOn": "Mostrar en el menú"
   },

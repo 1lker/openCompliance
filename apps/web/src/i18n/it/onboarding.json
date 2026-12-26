@@ -167,7 +167,7 @@
     "draftsDetail": "Inserire ciò che manca, poi inviarle per l’approvazione.",
     "featuresUnused": "Non usato dai tuoi framework: {{features}}",
     "featuresOff": "Tolto dal menu: {{features}}",
-    "featuresDetail": "Il menu del tuo team si accorcia. Si ripristinano nelle impostazioni.",
+    "featuresDetail": "Il menu del tuo team si accorcia. Reversibile nelle impostazioni.",
     "featuresTurnOff": "Togli dal menu",
     "featuresTurnOn": "Mostra nel menu"
   },

@@ -164,7 +164,7 @@
     "draftsDetail": "Fill in what is left, then send them for approval.",
     "featuresUnused": "Not used by your frameworks: {{features}}",
     "featuresOff": "Taken off the menu: {{features}}",
-    "featuresDetail": "Your team’s menu gets shorter. Settings brings them back.",
+    "featuresDetail": "Your team’s menu gets shorter. Reversible in Settings.",
     "featuresTurnOff": "Take off the menu",
     "featuresTurnOn": "Show in menu"
   },
