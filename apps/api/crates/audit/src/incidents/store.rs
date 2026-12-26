@@ -499,7 +499,7 @@ pub async fn append_system_timeline_entry(
     body: &str,
     operation: &str,
     request_id: &str,
-    digest: &[u8; 32],
+    digest: &[u8],
 ) -> Result<(), AppError> {
     let sys_req = format!("sys-{operation}-{request_id}");
     sqlx::query(
@@ -517,7 +517,7 @@ pub async fn append_system_timeline_entry(
     .bind(body)
     .bind(author_member_id)
     .bind(sys_req)
-    .bind(digest.as_slice())
+    .bind(digest)
     .execute(conn)
     .await
     .map_err(errors::database_input)?;
@@ -2155,6 +2155,42 @@ pub async fn owner_of(
         .fetch_one(connection)
         .await
         .map_err(errors::database_unavailable)
+}
+
+/// Writes on the timeline that somebody else answers for the incident now, and tells them. An exercise is approved by
+/// someone other than its owner, so its record shows when it was handed over and by whom.
+pub async fn owner_changed(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    previous: &str,
+    now: DateTime<Utc>,
+    request_id: &str,
+    digest: &[u8],
+) -> Result<(), AppError> {
+    if owner_of(connection, &member.workspace_id, id).await? == previous {
+        return Ok(());
+    }
+    append_system_timeline_entry(
+        connection,
+        &member.workspace_id,
+        id,
+        &member.member_id,
+        now,
+        TimelineEntryKind::Note,
+        None,
+        "Owner changed",
+        if previous == member.member_id {
+            "The previous owner handed it over."
+        } else {
+            "Someone other than the previous owner changed it."
+        },
+        "owner",
+        request_id,
+        digest,
+    )
+    .await?;
+    tell_owner(connection, member, id, Some(previous)).await
 }
 
 /// Tells the member who became the owner of the incident, unless `previous` names them already.

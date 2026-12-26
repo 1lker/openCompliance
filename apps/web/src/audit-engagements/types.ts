@@ -47,7 +47,7 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[]; counts?: EngagementListCounts };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "responsibilitiesShared" | "frameworkReadiness" | "feedbackCount" | "recordFeedback">
+    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "responsibilitiesShared" | "frameworkReadiness" | "requirementsNotApplicable" | "requirementsExcludedInStatement" | "feedbackCount" | "recordFeedback">
   & {
     engagement: AuditEngagement;
     applicabilityStatement?: Statement;
@@ -60,6 +60,12 @@ export type AuditEngagementDetail =
     /** The engagement shows the program responsibilities to its audit team; absent from older servers. */
     responsibilitiesShared?: boolean;
     frameworkReadiness?: EngagementFrameworkReadiness | null;
+    /** Requirements of the framework that do not apply; absent when every one does, and from older servers. */
+    requirementsNotApplicable?: NotApplicableRequirement[];
+    /** How many the approved Statement of Applicability excludes; absent when it excludes none, and from older servers. */
+    requirementsExcludedInStatement?: number;
+    /** The level of the framework the workspace works towards; absent when every requirement counts. */
+    frameworkLevel?: AuditedLevel;
     hasFeedback?: boolean;
     /** Every event the feedback ledger lists across its pages; absent from older servers. */
     feedbackCount?: number;
@@ -71,6 +77,8 @@ export type AuditEngagementDetail =
     managementReviews?: SelectedManagementReview[];
     nonconformities?: SelectedNonconformity[];
   };
+export type AuditedLevel = components["schemas"]["AuditedLevel"];
+export type NotApplicableRequirement = components["schemas"]["NotApplicableRequirement"];
 export type SelectedControl = components["schemas"]["SelectedControl"];
 export type PinnedControlApplicability = components["schemas"]["PinnedControlApplicability"];
 export type EngagementFrameworkReadiness = components["schemas"]["EngagementFrameworkReadiness"];

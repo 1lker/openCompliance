@@ -121,7 +121,7 @@ function NonconformityPeek({
     nc && open && (canManageProgram || (canUpdateNonconformity && nc.ownerMemberId === access.memberId)),
   );
   const promoteEffectiveness = Boolean(
-    nc && open && canManageProgram && isReadyForEffectivenessReview(access.memberId, nc),
+    nc && open && canManageProgram && isReadyForEffectivenessReview(access.memberId, nc, detail.reportedDone),
   );
 
   return (

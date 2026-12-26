@@ -13,7 +13,7 @@ import {
   listChanges,
   listChangeSystems,
 } from "./transport";
-import type { ChangeListFilters, ChangeListPage, ChangeRecord, ChangeSettings } from "./types";
+import type { ChangeListFilters, ChangeListPage, MatchingChanges, ChangeRecord, ChangeSettings } from "./types";
 
 /** Query keys of the change register, all scoped to the signed-in session. */
 export const changeKeys = {
@@ -40,6 +40,8 @@ export function serializeChangeFilters(filters: ChangeListFilters): string {
     category: filters.category ?? null,
     systemId: filters.systemId ?? null,
     source: filters.source ?? null,
+    work: filters.work ?? null,
+    workState: filters.workState ?? null,
     sort: filters.sort ?? "newest",
     page: filters.page ?? 1,
   });
@@ -70,6 +72,10 @@ export function useChangeRegisterQuery(
     loadedAt: string;
   } | null>(null);
 
+  // Kept per filters, so a page read from the cache is never paired with what other filters matched.
+  const [matching, setMatching] = useState<Readonly<Record<string, MatchingChanges>>>({});
+  const matchingKey = serializeChangeFilters({ ...filters, sort: undefined, page: undefined });
+
   const onAccessError = useCallback((failure: unknown) => {
     keptRef.current = null;
     if (failure instanceof ChangeScopeError) {
@@ -85,6 +91,10 @@ export function useChangeRegisterQuery(
     );
     const loadedAt = new Date().toISOString();
     setMeta({ filterKey, total: page.total, settings: page.settings, loadedAt });
+    if (page.matchingDigest) {
+      const read = { digest: page.matchingDigest, count: page.total };
+      setMatching((known) => ({ ...known, [matchingKey]: read }));
+    }
     keptRef.current = {
       items: page.changes,
       hasMore: page.hasMore,
@@ -93,7 +103,7 @@ export function useChangeRegisterQuery(
       loadedAt,
     };
     return { items: page.changes, nextBefore: page.nextAfter, hasMore: page.hasMore };
-  }, [access, filterKey, filters]);
+  }, [access, filterKey, filters, matchingKey]);
 
   const records = usePagedRecordsQuery<ChangeRecord>(queryKey, read, onAccessError, {
     serverOrder: (filters.sort ?? "newest") !== "newest" || (filters.page ?? 1) > 1,
@@ -120,6 +130,7 @@ export function useChangeRegisterQuery(
     items,
     hasMore,
     total,
+    matching: matching[matchingKey] ?? null,
     settings,
     loadedAt,
     status: records.status,

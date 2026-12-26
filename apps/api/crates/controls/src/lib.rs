@@ -53,11 +53,14 @@ use open_compliance_bitbucket::bitbucket;
 use open_compliance_clerk::clerk;
 use open_compliance_cloudflare::cloudflare;
 use open_compliance_confluence::confluence;
-use open_compliance_connectors::{checks, connector_contract, test_settings, training_roster};
+use open_compliance_connectors::{
+    checks, connector_contract, device_roster, hr_roster, people_list, roster_age, test_settings,
+    training_roster,
+};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, evidence_store,
-    file_turns, http_defaults, installation_identity, limits, notices, notification_events,
-    oidc_provider, page_cursor, people, route_guard, valid_id, validation,
+    file_turns, http_defaults, installation_identity, limits, malware_scan, notices,
+    notification_events, oidc_provider, page_cursor, people, route_guard, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;

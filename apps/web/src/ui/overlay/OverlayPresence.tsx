@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { EmptyStateHeadingLevel } from "../headingLevel";
 
 export const DRAWER_CLOSING_ATTR = "data-oc-drawer-closing";
 
@@ -27,7 +28,7 @@ export function OverlayPresenceReset({ children }: { children: ReactNode }) {
   return (
     <OverlayPresenceOpenContext.Provider value={null}>
       <OverlayPresenceRegistryContext.Provider value={null}>
-        {children}
+        <EmptyStateHeadingLevel.Provider value={3}>{children}</EmptyStateHeadingLevel.Provider>
       </OverlayPresenceRegistryContext.Provider>
     </OverlayPresenceOpenContext.Provider>
   );

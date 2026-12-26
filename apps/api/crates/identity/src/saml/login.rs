@@ -5,15 +5,12 @@ use axum::{
     extract::{Path, Request},
     http::{HeaderValue, StatusCode, header},
     middleware::Next,
-    response::{Html, IntoResponse, Redirect, Response},
+    response::{IntoResponse, Redirect, Response},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
 
-use open_compliance_core::{
-    server_page::{CSP, STYLE},
-    signin_throttle::{PeerAddr, SamlEndpoint, SignInThrottle},
-};
+use open_compliance_core::signin_throttle::{PeerAddr, SamlEndpoint, SignInThrottle};
 const SKEW_SECONDS: i64 = 120;
 /// Where an administrator's connection test lands when it was cancelled at the provider or
 /// refused. The SAML row of the workspace settings says so.
@@ -22,6 +19,19 @@ const TEST_NOT_FINISHED_REDIRECT: &str = "/settings/workspace#saml-test=not_fini
 /// Where a sign-in lands when the account the company's service vouched for belongs to no member.
 /// The sign-in screen says to ask an administrator; no session starts.
 const NO_MEMBER_REDIRECT: &str = "/?signIn=provider_no_member";
+
+/// Why an answer that never reached the sign-in ends it, as the web app reads it.
+const TOO_MANY_ATTEMPTS: &str = "too_many_attempts";
+const SERVER_BUSY: &str = "server_busy";
+const NOT_FINISHED: &str = "not_finished";
+
+/// The cookie of an attempt, on a server with HTTPS and on one without.
+const SECURE_FLOW: &str = "__Host-oc_saml";
+const LOOPBACK_FLOW: &str = "oc_loopback_saml";
+
+/// Stands before the secret in the cookie of an administrator's connection test, so that an answer
+/// which ends before the attempt is read still leads back to the settings.
+const TEST_MARK: &str = "test.";
 
 #[derive(Serialize, ToSchema)]
 pub struct SamlRedirect {
@@ -35,10 +45,23 @@ fn refused() -> AppError {
 }
 fn flow_name(state: &AppState) -> &'static str {
     if state.access.secure() {
-        "__Host-oc_saml"
+        SECURE_FLOW
     } else {
-        "oc_loopback_saml"
+        LOOPBACK_FLOW
     }
+}
+
+/// The digest of the secret in this browser's attempt cookie.
+fn flow_digest(state: &AppState, headers: &HeaderMap) -> Option<[u8; 32]> {
+    let value = access::unique_cookie(headers, flow_name(state))?;
+    access::digest_token(value.strip_prefix(TEST_MARK).unwrap_or(value))
+}
+
+/// Whether the attempt this browser started last is an administrator's connection test.
+fn is_test(headers: &HeaderMap) -> bool {
+    [SECURE_FLOW, LOOPBACK_FLOW].iter().any(|name| {
+        access::unique_cookie(headers, name).is_some_and(|value| value.starts_with(TEST_MARK))
+    })
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -168,7 +191,8 @@ async fn begin(
     .bind(target)
     .bind(previous.as_ref().map(|digest|digest.as_slice()))
     .execute(db).await.map_err(db_error)?;
-    let cookie = flow_cookie(state, &secret, 300)?;
+    let mark = if test.is_some() { TEST_MARK } else { "" };
+    let cookie = flow_cookie(state, &format!("{mark}{secret}"), 300)?;
     Ok((
         [(header::SET_COOKIE, cookie)],
         Json(SamlRedirect {
@@ -179,14 +203,14 @@ async fn begin(
         .into_response())
 }
 
-fn flow_cookie(state: &AppState, secret: &str, age: u32) -> Result<HeaderValue, AppError> {
+fn flow_cookie(state: &AppState, value: &str, age: u32) -> Result<HeaderValue, AppError> {
     let flags = if state.access.secure() {
         "None; Secure"
     } else {
         "Lax"
     };
     let mut cookie = HeaderValue::from_str(&format!(
-        "{}={secret}; Path=/; HttpOnly; Max-Age={age}; SameSite={flags}",
+        "{}={value}; Path=/; HttpOnly; Max-Age={age}; SameSite={flags}",
         flow_name(state)
     ))
     .map_err(|_| refused())?;
@@ -290,17 +314,46 @@ pub(crate) async fn throttle_acs(
     Extension(throttle): Extension<SignInThrottle>,
     request: Request,
     next: Next,
-) -> Result<Response, AppError> {
-    throttle.admit_saml(
-        SamlEndpoint::Callback,
-        throttle.source_ip(peer, request.headers()),
-    )?;
-    Ok(next.run(request).await)
+) -> Response {
+    let source = throttle.source_ip(peer, request.headers());
+    let is_test = is_test(request.headers());
+    let answer = match throttle.admit_saml(SamlEndpoint::Callback, source) {
+        Ok(()) => next.run(request).await,
+        Err(refusal) => refusal.into_response(),
+    };
+    back_to_start(answer, is_test)
+}
+
+/// The browser shows the answer to the provider's form as a page. A refusal or a fault, also one
+/// that came before the form was read, leads to the sign-in screen or, for an administrator's
+/// connection test, to the workspace settings, which say why.
+fn back_to_start(answer: Response, is_test: bool) -> Response {
+    let status = answer.status();
+    let reason = if status == StatusCode::TOO_MANY_REQUESTS {
+        TOO_MANY_ATTEMPTS
+    } else if status.is_server_error() {
+        SERVER_BUSY
+    } else if status.is_client_error() {
+        NOT_FINISHED
+    } else {
+        return answer;
+    };
+    tracing::info!(status = status.as_u16(), "SAML sign-in not finished");
+    let target = if is_test {
+        format!("/settings/workspace#saml-test={reason}")
+    } else {
+        format!("/?signIn={reason}")
+    };
+    let mut back = Redirect::to(&target).into_response();
+    if let Some(wait) = answer.headers().get(header::RETRY_AFTER) {
+        back.headers_mut().insert(header::RETRY_AFTER, wait.clone());
+    }
+    back
 }
 
 #[utoipa::path(post,path="/api/saml/{workspace}/acs",params(("workspace"=String,Path)),operation_id="consumeSaml",
     request_body(content=SamlPost,content_type="application/x-www-form-urlencoded"),
-    responses((status=303,description="Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`, or `signIn=provider_no_member` when the account belongs to no member), or to the workspace settings for an administrator's connection test"),(status=200,description="Confirm an IdP launch")))]
+    responses((status=303,description="Verified assertion, or a sign-in that was cancelled at the provider or refused: back to the sign-in screen (`signIn=not_finished`, `signIn=provider_no_member` when the account belongs to no member, `signIn=too_many_attempts` or `signIn=server_busy`), or to the workspace settings for an administrator's connection test"),(status=200,description="Confirm an IdP launch")))]
 pub async fn consume(
     State(state): State<AppState>,
     Path(w): Path<String>,
@@ -343,9 +396,7 @@ async fn end_attempt(
 ) -> Result<Option<bool>, AppError> {
     // PostgreSQL text holds no NUL, so an answer with one names no attempt.
     let relay = relay.filter(|relay| valid_id(w) && !relay.contains('\0'));
-    let Some((request, secret)) =
-        relay.zip(access::unique_cookie(headers, flow_name(state)).and_then(access::digest_token))
-    else {
+    let Some((request, secret)) = relay.zip(flow_digest(state, headers)) else {
         return Ok(None);
     };
     sqlx::query_scalar(
@@ -425,42 +476,7 @@ async fn finish(
             return Err(refused());
         }
         if post.confirm.as_deref() != Some("yes") {
-            // Base64 is safe in a quoted attribute. No untrusted HTML or redirect target.
-            let label = email
-                .replace('&', "&amp;")
-                .replace('<', "&lt;")
-                .replace('>', "&gt;");
-            let page = format!(
-                r#"<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Confirm sign-in</title>
-  <style>{STYLE}</style>
-</head>
-<body>
-  <main>
-    <p class="product">Open Compliance</p>
-    <h1>Confirm sign-in</h1>
-    <p>Your company's sign-in service sent you here as {label}.</p>
-    <form method="post">
-      <input type="hidden" name="SAMLResponse" value="{encoded}">
-      <button name="confirm" value="yes">Continue</button>
-      <a href="/">Cancel</a>
-    </form>
-  </main>
-</body>
-</html>"#
-            );
-            return Ok((
-                [
-                    (header::CACHE_CONTROL, "no-store"),
-                    (header::CONTENT_SECURITY_POLICY, CSP),
-                ],
-                Html(page),
-            )
-                .into_response());
+            return Ok(confirm_page::response(&headers, &email, &encoded));
         }
         state.access.require_origin(&headers)?;
     }
@@ -484,9 +500,7 @@ async fn finish(
         if post.relay.as_deref() != Some(&id) {
             return Err(refused());
         }
-        let secret = access::unique_cookie(&headers, flow_name(&state))
-            .and_then(access::digest_token)
-            .ok_or_else(refused)?;
+        let secret = flow_digest(&state, &headers).ok_or_else(refused)?;
         sqlx::query_as::<_, (Option<String>, Option<String>, Option<Vec<u8>>)>(
             "DELETE FROM saml_requests WHERE workspace_id=$1 AND request_id=$2
              AND browser_digest=$3 AND revision=$4 AND expires_at>statement_timestamp()

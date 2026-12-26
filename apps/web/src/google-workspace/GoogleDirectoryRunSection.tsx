@@ -225,7 +225,7 @@ function AdminAccounts({ receipt, openDifferences }: {
     <Region
       level={3}
       title={t("providers.googleWorkspace.accountsRead")}
-      meta={t("providers.googleWorkspace.accountsTotal", { count: receipt.observations.length, amount: connectorCount(receipt.observations.length) })}
+      meta={connectorCount(receipt.observations.length)}
     >
       <RegisterTable
         kind="log"
@@ -306,7 +306,7 @@ function AccountObservationsSection({ run }: { run: NarrowedGoogleSelectedListRu
     <Region
       level={3}
       title={t("providers.common.selectedAccounts")}
-      meta={t("providers.googleWorkspace.accountsTotal", { count: observations.length, amount: connectorCount(observations.length) })}
+      meta={connectorCount(observations.length)}
     >
       <RegisterTable
         kind="log"

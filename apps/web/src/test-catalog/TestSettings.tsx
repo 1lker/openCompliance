@@ -660,7 +660,7 @@ export function TestSettingsSection({ access, ruleId, settings, onChanged, onAcc
   ];
 
   return (
-    <Region isDescriptionShown level={2} headingId="test-settings-heading" title={t("tests.settings")} description={sectionNote || undefined}>
+    <Region isTitleHidden isDescriptionShown level={2} headingId="test-settings-heading" title={t("tests.settings")} description={sectionNote || undefined}>
       <RegisterTable
         kind="records"
         data={settings}

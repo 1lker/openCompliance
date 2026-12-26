@@ -34,6 +34,7 @@
   "closed": "Encerrados",
   "noMatchingEngagements": "Nenhum trabalho de auditoria encontrado",
   "noAuditEngagementsMatchYourCurrentSearchOrStatus": "Nenhum trabalho de auditoria corresponde à busca ou ao filtro de status.",
+  "noOpenEngagements": "Nenhum trabalho em aberto",
   "noClosedEngagements": "Nenhum trabalho encerrado",
   "anEngagementMovesHereOnceItIsCompletedOr": "O trabalho aparece aqui ao ser concluído ou quando termina o acesso da equipe de auditoria.",
   "theEvidenceCouldNotBeAddedTryAgain": "Não foi possível adicionar a evidência. Tente novamente.",
@@ -695,7 +696,6 @@
   "withAuditor": "Com o auditor",
   "toReview": "Para análise",
   "closedClosed": "Encerradas: {{closed}}",
-  "allAll": "Todas: {{all}}",
   "requestColumn": "Solicitação",
   "requests": "Solicitações",
   "whatTheAuditTeamAskedForAssignEachRequest": "Prepare cada resposta e peça a outra pessoa que a envie.",
@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "Grupo: {{sourceGroupName}}",
   "group": "Grupo",
   "direct": "Direto",
+  "excludedInStatement": "Excluídos na declaração de aplicabilidade: {{value}}",
   "noReasonRecorded": "Nenhum motivo registrado",
   "noDueDate": "Sem prazo",
   "couldNotLoadThisAcknowledgementRoster": "Não foi possível carregar esta lista de ciência.",
@@ -1808,5 +1809,6 @@
     "count_one": "{{value}} exceção",
     "count_other": "{{value}} exceções",
     "count_many": "{{value}} exceções"
-  }
+  },
+  "requirementsNotApplicable": "Requisitos não aplicáveis"
 }

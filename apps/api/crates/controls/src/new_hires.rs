@@ -395,6 +395,16 @@ pub struct NewHireDismissal {
     pub reason: String,
 }
 
+/// A training the person completed by answering its questions right.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct NewHireQuestionsPassed {
+    /// The training's title.
+    pub training: String,
+    /// The version of the questions they passed.
+    pub question_version: i32,
+}
+
 /// One step of one person's checklist.
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -422,6 +432,8 @@ pub struct NewHireStep {
     /// The device and its manager.
     #[schema(required = true)]
     pub detail: Option<String>,
+    /// The trainings done by answering their questions right, by title.
+    pub questions_passed: Vec<NewHireQuestionsPassed>,
     /// Whether a member can confirm it by hand now.
     pub confirmable: bool,
     /// Whether a confirmation needs a reference.
@@ -1576,6 +1588,7 @@ struct ResultRow {
     on_time: Option<bool>,
     total: i32,
     detail: Option<String>,
+    training_completion_ids: Vec<i64>,
 }
 
 /// The results recorded steps were last seen done with. One that rests on a training completion
@@ -1587,7 +1600,7 @@ async fn results(
 ) -> Result<HashMap<(i64, NewHireStepKey), ResultRow>, AppError> {
     let rows = sqlx::query_as::<_, ResultRow>(
         "SELECT result.new_hire_id, result.step, result.completed_on, result.deadline_on,
-                result.on_time, result.total, result.detail
+                result.on_time, result.total, result.detail, result.training_completion_ids
          FROM new_hire_step_results result
          WHERE result.workspace_id = $1 AND result.new_hire_id = ANY($2)
            AND NOT EXISTS (
@@ -1605,6 +1618,37 @@ async fn results(
     Ok(rows
         .into_iter()
         .map(|row| ((row.new_hire_id, row.step.as_str()), row))
+        .collect())
+}
+
+/// Which of these training completions rest on questions answered right.
+async fn questions_passed(
+    connection: &mut PgConnection,
+    workspace: &str,
+    completions: &[i64],
+) -> Result<HashMap<i64, NewHireQuestionsPassed>, AppError> {
+    let rows = sqlx::query_as::<_, (i64, String, i32)>(
+        "SELECT completion.id, training.title, completion.question_version
+         FROM training_completions completion
+         JOIN trainings training
+           ON (training.workspace_id, training.id) = (completion.workspace_id, completion.training_id)
+         WHERE completion.workspace_id = $1 AND completion.id = ANY($2)
+           AND completion.question_version IS NOT NULL",
+    )
+    .bind(workspace)
+    .bind(completions)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, training, question_version)| {
+            let passed = NewHireQuestionsPassed {
+                training,
+                question_version,
+            };
+            (id, passed)
+        })
         .collect())
 }
 
@@ -1851,9 +1895,21 @@ struct Evidence {
     given: HashMap<(i64, String), GivenRow>,
     date_changes: Vec<DateChangeRow>,
     dismissals: Vec<DismissalRow>,
+    /// By training completion.
+    questions_passed: HashMap<i64, NewHireQuestionsPassed>,
 }
 
 impl Evidence {
+    /// The questions passed among these training completions, by the training's title.
+    fn passed(&self, completions: &[i64]) -> Vec<NewHireQuestionsPassed> {
+        let mut passed: Vec<_> = completions
+            .iter()
+            .filter_map(|id| self.questions_passed.get(id).cloned())
+            .collect();
+        passed.sort_by(|a, b| a.training.cmp(&b.training));
+        passed
+    }
+
     /// Whether this person was never given a step.
     fn is_new(&self, hire: i64) -> bool {
         !self.given.keys().any(|(id, _)| *id == hire)
@@ -1877,14 +1933,24 @@ impl Evidence {
     }
 }
 
+/// One person's device as its manager's latest read shows it.
+struct SeenDevice {
+    standing: DeviceStanding,
+    /// The device's name and its manager.
+    detail: String,
+    read_on: NaiveDate,
+    /// Whether that read was whole. After one that was not, the device is as an earlier read left it.
+    complete: bool,
+}
+
 /// What the device managers say about each person's devices.
 struct DeviceEvidence {
     connected: bool,
     complete: bool,
     /// The oldest of the managers' latest reads.
     read_on: Option<NaiveDate>,
-    /// By directory person: the standing of each device, its description and when it was read.
-    by_person: HashMap<i64, Vec<(DeviceStanding, String, NaiveDate)>>,
+    /// By directory person.
+    by_person: HashMap<i64, Vec<SeenDevice>>,
 }
 
 async fn device_evidence(
@@ -1897,7 +1963,7 @@ async fn device_evidence(
         .iter()
         .map(|source| (source.provider.as_str(), source.as_of.date_naive()))
         .collect();
-    let mut by_person: HashMap<i64, Vec<(DeviceStanding, String, NaiveDate)>> = HashMap::new();
+    let mut by_person: HashMap<i64, Vec<SeenDevice>> = HashMap::new();
     for (device, _) in &devices {
         let Some(person) = device
             .owner
@@ -1921,10 +1987,12 @@ async fn device_evidence(
             Some(true) if device.source_complete => DeviceStanding::Meets,
             _ => DeviceStanding::NotReported,
         };
-        by_person
-            .entry(person)
-            .or_default()
-            .push((standing, detail, *read_on));
+        by_person.entry(person).or_default().push(SeenDevice {
+            standing,
+            detail,
+            read_on: *read_on,
+            complete: device.source_complete,
+        });
     }
     Ok(DeviceEvidence {
         connected: !sources.is_empty(),
@@ -1960,13 +2028,18 @@ fn device(evidence: &DeviceEvidence, person: i64, deadline: NaiveDate) -> Live {
     let standing = |wanted: DeviceStanding| {
         assigned
             .iter()
-            .find(|(standing, ..)| *standing == wanted)
-            .map(|(_, detail, read_on)| (detail.clone(), *read_on))
+            .find(|device| device.standing == wanted)
+            .map(|device| (device.detail.clone(), device.read_on))
     };
-    if let Some((detail, read_on)) = standing(DeviceStanding::Attention) {
+    if let Some((detail, _)) = standing(DeviceStanding::Attention) {
         return Live {
             detail: Some(detail),
-            missing_on: Some(read_on),
+            // A read that failed did not see the device, so its day proves nothing missing.
+            missing_on: assigned
+                .iter()
+                .filter(|device| device.complete && device.standing == DeviceStanding::Attention)
+                .map(|device| device.read_on)
+                .max(),
             ..Live::missing(NewHireEvidence::NeedsAttention, deadline, 1)
         };
     }
@@ -1987,7 +2060,7 @@ fn device(evidence: &DeviceEvidence, person: i64, deadline: NaiveDate) -> Live {
         NewHireEvidence::NotRecorded
     };
     Live {
-        detail: assigned.first().map(|(_, detail, _)| detail.clone()),
+        detail: assigned.first().map(|device| device.detail.clone()),
         // A device whose settings are not reported may have been set up all along.
         missing_on: evidence
             .read_on
@@ -2116,6 +2189,17 @@ async fn evidence(
             live.insert((row.id, step.kind.as_str()), found);
         }
     }
+    let completions: Vec<i64> = live
+        .values()
+        .flat_map(|live| &live.training_completion_ids)
+        .chain(
+            results
+                .values()
+                .flat_map(|result| &result.training_completion_ids),
+        )
+        .copied()
+        .collect();
+    let questions_passed = questions_passed(&mut *connection, workspace, &completions).await?;
     Ok(Evidence {
         today,
         recorded,
@@ -2127,6 +2211,7 @@ async fn evidence(
         given,
         date_changes,
         dismissals,
+        questions_passed,
     })
 }
 
@@ -2178,6 +2263,7 @@ fn recorded_step(
         done: live.done,
         total: live.total,
         detail: live.detail.clone(),
+        questions_passed: evidence.passed(&live.training_completion_ids),
         confirmable: false,
         evidence_required: true,
         confirmation: confirmation.map(ConfirmationRow::view),
@@ -2188,6 +2274,7 @@ fn recorded_step(
         item.state = NewHireStepState::NotRequired;
         item.evidence = NewHireEvidence::Removed;
         item.detail = None;
+        item.questions_passed.clear();
         item.removal = Some(removal);
         return Some(item);
     }
@@ -2201,11 +2288,13 @@ fn recorded_step(
         item.done = i64::from(result.total);
         item.total = i64::from(result.total);
         item.detail.clone_from(&result.detail);
+        item.questions_passed = evidence.passed(&result.training_completion_ids);
     } else if row.dismissed_on.is_some() && completed.is_some() {
         // Done since they were taken off the list, which their checklist does not follow.
         completed = None;
         item.evidence = NewHireEvidence::NotRecorded;
         item.done = 0;
+        item.questions_passed.clear();
     } else if step.kind == NewHireStepKind::Device
         && let Some((day, _)) = completed
     {
@@ -2239,6 +2328,7 @@ fn recorded_step(
     {
         item.state = NewHireStepState::NotRequired;
         item.evidence = NewHireEvidence::Excluded;
+        item.questions_passed.clear();
         return Some(item);
     }
     if completed.is_none() && step.kind == NewHireStepKind::Screening && evidence.exempt(row) {
@@ -2299,6 +2389,7 @@ fn team_step(evidence: &Evidence, row: &HireRow, step: &TeamStepRow) -> Option<N
         done: i64::from(confirmation.is_some()),
         total: 1,
         detail: None,
+        questions_passed: Vec::new(),
         confirmable: !state.is_done() && removal.is_none() && row.dismissed_on.is_none(),
         evidence_required: step.evidence_required,
         confirmation: confirmation.map(ConfirmationRow::view),
@@ -3959,7 +4050,15 @@ fn render_csv(records: &[NewHireRecord], separator: CsvSeparator) -> Vec<u8> {
                 step.completed_on
                     .map(|day| day.to_string())
                     .unwrap_or_default(),
-                evidence_text(step),
+                std::iter::once(evidence_text(step))
+                    .chain(step.questions_passed.iter().map(|passed| {
+                        format!(
+                            "{}: questions passed, version {}",
+                            passed.training, passed.question_version
+                        )
+                    }))
+                    .collect::<Vec<_>>()
+                    .join("; "),
                 step.owner
                     .as_ref()
                     .map(|owner| owner.name_or_not_set().to_owned())

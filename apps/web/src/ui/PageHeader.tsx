@@ -234,7 +234,11 @@ export function PageHeader({
     >
       <StackItem size="fill" className="oc-header-title-slot">
         {phoneActions && !mobileRegister && menu ? (
-          <HStack gap={2} vAlign="center" justify="between">{titleRow}{menu}</HStack>
+          // The menu stands on the title's first line, also when the title or its status takes a second one.
+          <HStack gap={2} vAlign="start" justify="between">
+            {titleRow}
+            <HStack vAlign="center" style={titleLine}>{menu}</HStack>
+          </HStack>
         ) : titleRow}
       </StackItem>
       {isMenuOnly && <HStack ref={setTitleEnd} vAlign="center" style={titleLine} className="oc-header-actions" />}

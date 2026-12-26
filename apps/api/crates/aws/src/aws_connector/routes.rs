@@ -28,6 +28,8 @@ use super::{
         IdentityCenterInstanceStatus, RegionalService,
     },
 };
+use open_compliance_connectors::vulnerability_feed_setting::{self, FeedSetting, FeedSource};
+
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -177,6 +179,8 @@ pub struct Connection {
     /// Every account the workspace reads, the connection's own first.
     accounts: Vec<Account>,
     tests: Vec<Test>,
+    /// Whether Amazon Inspector's findings enter the vulnerability register.
+    inspector_feed: FeedSetting,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
@@ -255,6 +259,7 @@ pub(super) async fn read_connection(
             latest_run: None,
             accounts: Vec::new(),
             tests: tests(&[]),
+            inspector_feed: FeedSetting::OFF,
         });
     };
     let health = match health::current(tx, workspace, Provider::Aws).await? {
@@ -282,6 +287,8 @@ pub(super) async fn read_connection(
                 next_run_at: (enabled && !disconnected).then_some(next),
             })
     });
+    let inspector_feed =
+        vulnerability_feed_setting::read(tx, workspace, FeedSource::AmazonInspector).await?;
     let configs = accounts::configs(tx, config).await?;
     let mut runs = latest_runs(tx, workspace, &configs).await?;
     let mut accounts = Vec::with_capacity(configs.len());
@@ -318,6 +325,7 @@ pub(super) async fn read_connection(
         latest_run: accounts.first().and_then(|own| own.latest_run.clone()),
         accounts,
         tests: tests(&checks),
+        inspector_feed,
     })
 }
 
@@ -1285,6 +1293,58 @@ pub async fn configure_schedule(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    let connection = read_connection(&mut tx, Some(&config), member)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(connection))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AwsInspectorFeedRequest)]
+pub struct InspectorFeedRequest {
+    workspace_id: String,
+    member_id: String,
+    enabled: bool,
+}
+
+/// Turns Amazon Inspector's findings in the vulnerability register on or off. The next run adds
+/// them. Turning them off leaves what is in the register as it is.
+#[utoipa::path(
+    post,
+    path = "/api/connectors/aws/inspector-feed",
+    operation_id = "setAwsInspectorFeed",
+    request_body = InspectorFeedRequest,
+    responses(
+        (status = 200, description = "The connection with the saved choice", body = Connection),
+        (status = 400, description = "The request is malformed", body = ApiError),
+        (status = 401, description = "A session is required", body = ApiError),
+        (status = 403, description = "Scope, role, or request origin was refused", body = ApiError),
+        (status = 404, description = "No AWS account is connected to this workspace", body = ApiError),
+        (status = 500, description = "The choice could not be saved", body = ApiError)
+    )
+)]
+pub async fn set_inspector_feed(
+    State(state): State<AppState>,
+    aws: Aws,
+    headers: HeaderMap,
+    payload: Result<Json<InspectorFeedRequest>, JsonRejection>,
+) -> Result<Json<Connection>, AppError> {
+    state.access.require_origin(&headers)?;
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(payload) = payload.map_err(|_| errors::invalid())?;
+    same_member(&member, &payload.workspace_id, &payload.member_id)?;
+    let config = config_for(&aws, &member).ok_or_else(errors::not_found)?;
+    vulnerability_feed_setting::set(
+        &mut tx,
+        &member.workspace_id,
+        FeedSource::AmazonInspector,
+        payload.enabled,
+        &member.member_id,
+    )
+    .await
+    .map_err(errors::database_input)?;
     let connection = read_connection(&mut tx, Some(&config), member)
         .await
         .map_err(errors::database_unavailable)?;

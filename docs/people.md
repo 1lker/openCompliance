@@ -69,6 +69,16 @@ Each device has a standing:
 
 Open a device to see why a setting is unknown. The list itself is not a test: the results of the device managers' own checks are under **Evidence → Tests**.
 
+### Without a device manager
+
+Under **Stated by people themselves** on the same tab, **Ask people** asks everyone with an account here and no computer in a connected device manager about their own computer: disk encryption, screen lock, automatic updates and malware protection. Outside auditors and testers are not asked. Each person finds the request in **My work**, has 14 days to answer from the day they can first be asked, and is asked again every 90 days, from 14 days before the date. The 14 days start anew for somebody who comes back, whose exclusion ends, or whose device manager is disconnected.
+
+- The answers are the person's own word. They change no test result, no device count and no onboarding step, and the list shows them apart from the devices.
+- Only the person and those who manage the program see them, never an auditor. Earlier answers are kept and stand folded under the current ones; the latest 50 are shown.
+- Someone whose computer appears in a device manager is no longer asked. A device manager whose connection no longer works still counts, with the computers it last reported, until you disconnect it. So does one whose latest read failed or stopped halfway. The one exception is JumpCloud: when it refuses to list its computers (HTTP `403`), it counts as managing none.
+- Answers older than 90 days read **Expired**. **Stop asking** ends the requests and keeps the answers. **Activity** records who started and who stopped asking.
+- Erasing a person's details deletes their answers. A workspace export holds them.
+
 ## Follow new hires
 
 **New hires** gives everyone who starts one checklist. People who already worked for you when the source was first read are not listed. Use **Add new hire** for someone your source does not list.
@@ -79,7 +89,7 @@ Four steps are read from your records: policies acknowledged, trainings complete
 
 ## Record that someone left
 
-A departure comes from your source of people, or from **Mark left** in the menu of the person's own page or of their row under **Groups & exclusions**. When a first day is on record, a leaving day before it is pointed out, since somebody may withdraw before they start. When the person is also a member of the app, the form offers to close that membership, and the box is ticked. The last administrator, the SAML recovery account and your own membership stay open, and the form says so.
+A departure comes from your source of people, or from **Mark left** in the menu of the person's panel, of their own page or of their row under **Groups & exclusions**. When a first day is on record, a leaving day before it is pointed out, since somebody may withdraw before they start. When the person is also a member of the app, the form offers to close that membership, and the box is ticked. The last administrator, the SAML recovery account and your own membership stay open, and the form says so.
 
 **Leavers** then lists what must end:
 
@@ -93,13 +103,15 @@ A departure comes from your source of people, or from **Mark left** in the menu 
 
 **Add vendors** in the same panel offers the vendors from your register that the list does not name yet, so you need not type them again. Choose those where this person had an account. Each joins this person's list only and is confirmed like a system you track by hand. A vendor whose connector already checks leavers is not offered, nor one that ended before the person's last day. **Take off this list** in a vendor's menu removes one added by mistake; withdraw its confirmation first. **Vendor history** in the panel keeps who added or took off which vendor, and when.
 
-**Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late. When a system's leaver test runs for the first time, after a new connection or an update that adds the test, the system appears on every departure recorded before, also one that read **Nothing tracked**. It counts as late when that first run comes after the deadline, and as overdue until a complete run finds no active account or you confirm the removal. The one exception: a departure that was already finished stays as it was while that first run and every later one that names the person find the account closed. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing tracked**, never as removed on time. The side panel still names the accounts to check on the person's own page.
+**Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline is recorded as late. Another deadline counts for people who left before, too: a longer one can turn a late removal into one in time. Activity keeps who changed it, from how many days to how many. When a system's leaver test runs for the first time, after a new connection or an update that adds the test, the system appears on every departure recorded before, also one that read **Nothing tracked**. It counts as late when that first run comes after the deadline, and as overdue until a complete run finds no active account or you confirm the removal. The one exception: a departure that was already finished stays as it was while that first run and every later one that names the person find the account closed. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing tracked**, never as removed on time. The side panel still names the accounts to check on the person's own page.
 
 If the departure was a mistake, use **Undo departure** on the person's page or in the leaver's side panel. It also opens the app membership that closed with the departure, unless something else ended it. [When somebody leaves](sign-in-and-access.md#when-somebody-leaves) lists what comes back and what does not.
 
 ## Assign trainings
 
 **Trainings → New training** takes text, a video, a link or a file. **Built-in trainings** has ready lessons in English and Turkish that you can adapt. Set the days to complete it and whether it repeats, then assign it to everyone, a group or single people. They complete it in **My work**. You can also record a completion with its date and proof.
+
+Under **Questions** you can add up to 10 questions, each with one right answer. The training is then complete only when the person answers all of them right. They may try as often as they need, and see which answers were wrong but not which answer is right. Changed questions become a new version. Each completion names the version that was answered, also in a new hire's checklist and an audit's sample of new hires, and the training keeps every version with its date. Completions recorded before stay valid until the training repeats.
 
 **Groups & exclusions** keeps the groups you assign to, and the people left out of policies and trainings with the reason.
 

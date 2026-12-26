@@ -48,6 +48,14 @@
       "empty": "Aucune information sur le prestataire enregistrée",
       "saved": "Informations du prestataire mises à jour"
     },
+    "ictSubcontractors": {
+      "title": "Sous-traitants TIC",
+      "add": "Ajouter un sous-traitant TIC",
+      "edit": "Modifier le sous-traitant TIC",
+      "empty": "Aucun sous-traitant TIC enregistré",
+      "hint": "Uniquement ceux dont dépend une fonction critique ou importante.",
+      "saved": "Sous-traitants TIC mis à jour"
+    },
     "role": "Rôle",
     "member": "Membre de l’espace de travail",
     "responsibility": "Responsabilité",

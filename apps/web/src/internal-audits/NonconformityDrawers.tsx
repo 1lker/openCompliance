@@ -23,6 +23,7 @@ import { SavedChangesNotice } from "../ui/forms/SavedChangesNotice";
 import { rereadFailure, useNewerRecord } from "../ui/forms/useNewerRecord";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person, type PersonRecord } from "../ui/Person";
+import { personName } from "../ui/personName";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
   defaultDueDateForSeverity,
@@ -560,7 +561,8 @@ export function NonconformityFormDrawer({
 
 /**
  * Records an effectiveness review on a corrective action (Acc 3).
- * Refuses same-person review when signed-in member is the current owner, backed by server 409 enforcement.
+ * Refuses the current owner, whoever owned the action when it was reported done and whoever reported it, as the server
+ * does (409), and says before the form is filled in how a team of two gets on.
  */
 export function EffectivenessReviewDrawer({
   access,
@@ -580,7 +582,10 @@ export function EffectivenessReviewDrawer({
 }) {
   const { t } = useTranslation("incidents-actions-registers");
   const nc = detail.nonconformity;
-  const isSameAsOwner = access.memberId === nc.ownerMemberId;
+  const isOwner = access.memberId === nc.ownerMemberId;
+  const { reportedDone } = detail;
+  const didIt = reportedDone?.owner.id === access.memberId || reportedDone?.by.id === access.memberId;
+  const cannotReview = isOwner || didIt;
   const initialReviewedOnRef = useRef(todayUtcDate());
   const [reviewedOn, setReviewedOn] = useState(initialReviewedOnRef.current);
   const [outcome, setOutcome] = useState<EffectivenessOutcome | null>(null);
@@ -593,7 +598,7 @@ export function EffectivenessReviewDrawer({
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const missingCorrectiveAction = outcome === "effective" && !(nc.correctiveAction ?? "").trim();
-  const blocked = isSameAsOwner ? t("anotherMemberMustReviewEffectiveness")
+  const blocked = cannotReview ? t("anotherMemberMustReviewEffectiveness")
     : missingCorrectiveAction ? t("recordACorrectiveActionPlanBeforeClosing") : undefined;
   const missing: MissingInput<string> | null = !ISO_DATE.test(reviewedOn) ? ["reviewedOn", t("chooseTheReviewDate")]
     : reviewedOn > todayUtcDate() ? ["reviewedOn", t("dateAfterToday")]
@@ -639,7 +644,7 @@ export function EffectivenessReviewDrawer({
           return;
         }
         if (failure.code === "same_person_effectiveness_review") {
-          setError(t("youOwnThisCorrectiveActionAnotherMember"));
+          setError(t("anotherMemberMustReviewEffectiveness"));
           return;
         }
         if (failure.code === "corrective_action_required") {
@@ -674,12 +679,16 @@ export function EffectivenessReviewDrawer({
       isSubmitDisabled={stale}
       error={stale ? t("shell-home:savedChanges.decideAgain") : error || undefined}
     >
-      {isSameAsOwner && (
+      {cannotReview && (
         <Banner
           status="warning"
           role="alert"
           title={t("independentReviewerRequired")}
-          description={t("independentReviewerNeeded")}
+          description={reportedDone && reportedDone.by.id !== reportedDone.owner.id
+            ? t("independentReviewerReportedForOwner", { reporter: personName(reportedDone.by), owner: personName(reportedDone.owner) })
+            : !isOwner ? t("independentReviewerAfterHandover", { name: nc.owner ? personName(nc.owner) : nc.ownerMemberId })
+              : reportedDone && reportedDone.owner.active !== false && !didIt ? t("independentReviewerGiveBack", { name: personName(reportedDone.owner) })
+                : t("independentReviewerNeeded")}
         />
       )}
       <DateField
@@ -687,7 +696,7 @@ export function EffectivenessReviewDrawer({
         value={toDateValue(reviewedOn)}
         onChange={(value) => setReviewedOn(value ?? "")}
         status={missingStatus("reviewedOn") ?? (reviewedOn > todayUtcDate() ? { type: "error", message: t("dateAfterToday") } : undefined)}
-        isDisabled={busy || isSameAsOwner}
+        isDisabled={busy || cannotReview}
       />
       <RadioList
         label={t("outcome")} status={missingStatus("outcome")}
@@ -695,7 +704,7 @@ export function EffectivenessReviewDrawer({
         onChange={(value) => {
           if (value === "effective" || value === "not_effective") setOutcome(value);
         }}
-        isDisabled={busy || isSameAsOwner}
+        isDisabled={busy || cannotReview}
         isRequired
       >
         <RadioListItem label={t("effectiveCloseCorrectiveAction")} value="effective" />
@@ -707,7 +716,7 @@ export function EffectivenessReviewDrawer({
         onChange={setNotes}
         rows={4}
         maxLength={GOVERNANCE_TEXT_MAX}
-        isDisabled={busy || isSameAsOwner}
+        isDisabled={busy || cannotReview}
       />
     </FormDrawer>
   );

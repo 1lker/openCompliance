@@ -34,6 +34,7 @@
   "closed": "Mission close",
   "noMatchingEngagements": "Aucune mission correspondante",
   "noAuditEngagementsMatchYourCurrentSearchOrStatus": "Aucune mission d’audit ne correspond à votre recherche ou au statut choisi.",
+  "noOpenEngagements": "Aucune mission ouverte",
   "noClosedEngagements": "Aucune mission close",
   "anEngagementMovesHereOnceItIsCompletedOr": "Une mission apparaît ici lorsqu’elle est terminée ou que l’accès de l’équipe d’audit prend fin.",
   "theEvidenceCouldNotBeAddedTryAgain": "Impossible d’ajouter la preuve. Réessayez.",
@@ -695,7 +696,6 @@
   "withAuditor": "Chez l’auditeur",
   "toReview": "À examiner",
   "closedClosed": "Closes ({{closed}})",
-  "allAll": "Toutes ({{all}})",
   "requestColumn": "Demande",
   "requests": "Demandes",
   "whatTheAuditTeamAskedForAssignEachRequest": "Préparez chaque réponse, puis faites-la envoyer par une autre personne.",
@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "Groupe : {{sourceGroupName}}",
   "group": "Groupe",
   "direct": "Direct",
+  "excludedInStatement": "Exclues dans la déclaration d’applicabilité : {{value}}",
   "noReasonRecorded": "Aucune raison enregistrée",
   "noDueDate": "Aucune date d’échéance",
   "couldNotLoadThisAcknowledgementRoster": "Impossible de charger cette liste d’accusés de lecture.",
@@ -1808,5 +1809,6 @@
     "count_one": "{{value}} dérogation",
     "count_other": "{{value}} dérogations",
     "count_many": "{{value}} dérogations"
-  }
+  },
+  "requirementsNotApplicable": "Exigences non applicables"
 }

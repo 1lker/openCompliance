@@ -23,6 +23,7 @@ use axum::{
 };
 use chrono::{Datelike, NaiveDate, Utc};
 use serde::Deserialize;
+use sqlx::{Postgres, Transaction};
 use tokio::sync::OwnedSemaphorePermit;
 
 use crate::{
@@ -347,20 +348,32 @@ pub async fn delete_upload(
     Path(upload_id): Path<String>,
     headers: HeaderMap,
 ) -> Result<StatusCode, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let (tx, member) = access::guard(&state, &headers).await?;
     if !uploads::is_valid_upload_id(&upload_id) {
         return Err(invalid());
     }
     let upload_config = uploads::configured(upload_config);
-    uploads::delete_session(&mut tx, &member, &upload_id).await?;
+    discard_upload(tx, &member, &upload_config, &upload_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Ends a staged upload: its session, then its file.
+async fn discard_upload(
+    mut tx: Transaction<'static, Postgres>,
+    member: &Member,
+    upload_config: &MigrationUploadConfig,
+    upload_id: &str,
+) -> Result<(), AppError> {
+    uploads::delete_session(&mut tx, member, upload_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let remove_id = upload_id.clone();
+    let upload_config = upload_config.clone();
+    let remove_id = upload_id.to_owned();
     let _ = tokio::task::spawn_blocking(move || {
         uploads::remove_staged_file(&upload_config, &remove_id);
     })
     .await;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 #[utoipa::path(
@@ -502,8 +515,9 @@ pub async fn preview(
         (status = 404, description = "Workspace or migrations unavailable in this scope, or staged uploadId not found", body = ApiError),
         (status = 409, description = "Request ID reused with different inputs, or archive digest differs from preview", body = ApiError),
         (status = 413, description = "Archive exceeds the upload or bounded decompression size limit", body = ApiError),
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored, and a staged upload is discarded", body = ApiError),
         (status = 500, description = "Migration could not be recorded", body = ApiError),
-        (status = 503, description = "Private document storage is required for evidence files in this archive", body = ApiError)
+        (status = 503, description = "Private document storage is required for evidence files in this archive, or the malware scanner did not answer (malware_scanner_unavailable); a staged upload stays for another try", body = ApiError)
     )
 )]
 pub async fn run(
@@ -569,6 +583,27 @@ pub async fn run(
         && expected != source.archive_digest()
     {
         return Err(conflict(ErrorCode::ArchiveDigestMismatch));
+    }
+
+    if let Err(refusal) = source.check_files(&state, &initial_member).await {
+        // A file the scanner refused is refused again, so its archive does not wait on the disk for
+        // the session to expire. While the scanner is away the archive stays for another try.
+        if refusal.status() == StatusCode::UNPROCESSABLE_ENTITY
+            && let Some(upload_id) = &query.upload_id
+        {
+            connection_wait::restart();
+            let discarded = async {
+                let (tx, member) = access::guard(&state, &headers).await?;
+                discard_upload(tx, &member, &upload_config, upload_id).await
+            };
+            if let Err(error) = discarded.await {
+                tracing::warn!(
+                    code = %error.code(),
+                    "The staged archive of a refused import stays until its session expires"
+                );
+            }
+        }
+        return Err(refusal);
     }
 
     let doc_limits = evidence_documents::configured(limits);

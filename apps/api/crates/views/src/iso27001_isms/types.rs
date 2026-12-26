@@ -45,7 +45,9 @@ impl RequirementSubsetSummary {
                 self.due_soon += 1;
             }
             RequirementReadiness::NotMet => self.not_met += 1,
-            RequirementReadiness::NotApplicable => self.not_applicable += 1,
+            RequirementReadiness::NotApplicable | RequirementReadiness::OutsideLevel => {
+                self.not_applicable += 1;
+            }
         }
     }
 }

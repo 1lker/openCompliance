@@ -3591,6 +3591,65 @@
       ]
     },
     {
+      "rule": "aws-ec2-imdsv2-required",
+      "source": {
+        "file": "docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3",
+        "test": "aws-ec2-imdsv2-required"
+      },
+      "review": "Evidences one secure configuration setting of every EC2 instance: its metadata service, which hands out the credentials of the instance's role, asks for a session token or is off. It therefore carries secure configuration only: ISO/IEC 27001 A.8.9, NIS2 CIR-6.3.1, NIST CSF 2.0 PR.PS-01, NIST SP 800-53 CM-6, NIST SP 800-171 03.04.02, CMMC CM.L2-3.4.2 and PCI DSS 2.2.6, the requirement AWS names for the same control. It reads no access right, network rule or encryption, so it carries no SOC 2 criterion and no GDPR or UK GDPR Article 32.",
+      "mappings": [
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.9"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.3.1"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-01"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-6"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.04.02"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "2.2.6"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "CM.L2-3.4.2"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "aws-ec2-ebs-default-encryption",
       "source": {
         "file": "tests-aws.json",
@@ -8335,6 +8394,140 @@
           "edition": "16cfr314-2024",
           "requirements": [
             "314.4(c)(1)(i)"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "aws-s3-buckets-https-only",
+      "source": {
+        "file": "docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3",
+        "test": "aws-s3-buckets-https-only"
+      },
+      "review": "Evidences that every general purpose S3 bucket refuses requests over plain HTTP, which protects data in transit. It carries the same requirements as the equivalent check of another cloud's storage (azure-storage-secure-transfer).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.7"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.24"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "tr-big-rehberi",
+          "edition": "1.1-2026-03",
+          "requirements": [
+            "4.3.1.3"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-9.2"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-6",
+            "RTS-1774-ART-14",
+            "RTS-1774-ART-35"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.312(e)(1)",
+            "164.312(e)(2)(i)",
+            "164.312(e)(2)(ii)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.DS-02"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "SC-8",
+            "SC-8(1)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.13.08"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "4.2.1"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "SC.L2-3.13.8"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-SVC-SIN"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.15(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(3)"
           ]
         }
       ]
@@ -19839,6 +20032,66 @@
       ]
     },
     {
+      "rule": "github.merged-with-passing-checks",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-merged-with-passing-checks"
+      },
+      "review": "Evidences that each pull request merged into the production branch had passed its required checks at that moment, as GitHub judged it, so changes were tested before release. For the EU and UK packs, changes that were in fact tested before they reached the production branch directly evidence NIS2 change management (CIR-6.4.1) and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38). For NIST, checks that had passed at each merge show that changes are tested (NIST CSF 2.0 PR.PS-06; NIST SP 800-53 CM-3(2)). For FedRAMP, checks that had passed at each merge show that changes are tested automatically (KSI-CMT-VTD).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-06"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-3(2)"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CMT-VTD"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.secret-alerts-resolved",
       "source": {
         "file": "tests-github.json",
@@ -27066,6 +27319,143 @@
           "edition": "2023-11-ism-2026.09.4",
           "requirements": [
             "ISM-1228"
+          ]
+        }
+      ]
+    },
+    {
+      "rule": "microsoft-entra-id-users-mfa",
+      "source": {
+        "file": "docs/connectors/microsoft-entra-id-setup.md#mfa-for-every-user",
+        "test": "microsoft-entra-id-users-mfa"
+      },
+      "review": "Evidences that every enabled member account of the Microsoft Entra ID tenant registered a strong method the tenant's policy allows (isMfaCapable), except guests, disabled accounts and the accounts the workspace excludes, which each result counts or names; whether sign-in asks for the second factor is not read here. For the EU and UK packs, user MFA directly evidences NIS2 multi-factor authentication (ART-21(2)(j), CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4). For the HIPAA Security Rule, the sign-in proof it reads evidences verifying who seeks access (164.312(d)). For NIST, a second factor on every account shows multi-factor authentication (NIST CSF 2.0 PR.AA-03; NIST SP 800-53 IA-2(1), IA-2(2); NIST SP 800-171 03.05.03). For PCI DSS, a second factor on every account shows MFA for all access to this system (8.3.1, 8.4.1, 8.4.2). For CMMC, a second factor shows that users are authenticated, with multi-factor authentication (IA.L1-b.1.vi, IA.L2-3.5.2, IA.L2-3.5.3). For NYDFS Part 500, a second factor on every account shows multi-factor authentication (500.12(a)). For the FTC Safeguards Rule, a second factor, or sign-in through the identity provider, shows that users are authenticated (314.4(c)(1)(i)); a second factor on every account shows multi-factor authentication (314.4(c)(5)).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.312(d)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-03"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "IA-2(1)",
+            "IA-2(2)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.05.03"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "8.3.1",
+            "8.4.1",
+            "8.4.2"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "IA.L1-b.1.vi",
+            "IA.L2-3.5.2",
+            "IA.L2-3.5.3"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.12(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(i)",
+            "314.4(c)(5)"
           ]
         }
       ]

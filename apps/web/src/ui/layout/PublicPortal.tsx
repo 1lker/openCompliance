@@ -4,6 +4,7 @@ import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ProductGlyph } from "./BrandMark";
 import { Page } from "./Page";
+import { TextLink } from "./TextLink";
 import { PORTAL_MAIN_ID, PublicBrand, SkipToContent, usePageScrolled } from "./StandalonePage";
 import "../ui.css";
 import "./public-portal.css";
@@ -331,33 +332,47 @@ export function PublicDocumentRow({ icon, children, facts, action }: {
   );
 }
 
+/** Runs `onFetch` once per click, except for a click that opens the link elsewhere, which stays the browser's. */
+function useFetchOnClick(href: string, onFetch: (href: string) => Promise<void>) {
+  const [isFetching, setIsFetching] = useState(false);
+  function click(event: MouseEvent) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (isFetching) return;
+    setIsFetching(true);
+    void onFetch(href).finally(() => setIsFetching(false));
+  }
+  return { isFetching, click };
+}
+
+/** A link in a sentence that saves a published file, fetched like `PublicDownload`'s. */
+export function PublicFileLink({ href, onFetch, children, "aria-label": ariaLabel }: {
+  href: string;
+  onFetch: (href: string) => Promise<void>;
+  children: ReactNode;
+  "aria-label"?: string;
+}) {
+  const { click } = useFetchOnClick(href, onFetch);
+  return <TextLink href={href} aria-label={ariaLabel} onClick={click}>{children}</TextLink>;
+}
+
 /**
  * Saves one published file under its own name. It is the row's one action, so it is drawn as the button `Request` is on
  * the rows beside it.
  */
-export function PublicDownload({ href, fileName, label, onDownload, onFetch, "aria-label": ariaLabel }: {
+export function PublicDownload({ href, fileName, label, onFetch, "aria-label": ariaLabel }: {
   href: string;
   /** Left out, the file keeps the name the server gives it. */
   fileName?: string;
   label: string;
-  /** Runs beside the browser's own download, which tells the page nothing when it fails. */
-  onDownload?: () => void;
   /**
-   * Gets the file in place of the browser, for a file the server may refuse for a while: the page can then say why.
+   * Gets the file in place of the browser, because the server may refuse one for a while: the page can then say why.
    * It reports its own failure. A click that opens the link elsewhere stays the browser's.
    */
-  onFetch?: () => Promise<void>;
+  onFetch: (href: string) => Promise<void>;
   "aria-label"?: string;
 }) {
-  const [isFetching, setIsFetching] = useState(false);
-  function click(event: MouseEvent) {
-    onDownload?.();
-    if (!onFetch || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    if (isFetching) return;
-    setIsFetching(true);
-    void onFetch().finally(() => setIsFetching(false));
-  }
+  const { isFetching, click } = useFetchOnClick(href, onFetch);
   // Astryx's Button types only a button's attributes; with an `href` it renders an anchor and passes `download` to it.
   const file: object = { download: fileName ?? true };
   return <Button variant="secondary" label={label} aria-label={ariaLabel} href={href} isLoading={isFetching} onClick={click} {...file} />;
