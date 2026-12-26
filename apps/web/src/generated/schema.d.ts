@@ -141262,7 +141262,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The files together hold more than 50,000 rows (`export_too_large`) */
+            /** @description The files together hold more than 200,000 rows (`export_too_large`) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -141273,6 +141273,15 @@ export interface operations {
             };
             /** @description Database unavailable */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another register is being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
