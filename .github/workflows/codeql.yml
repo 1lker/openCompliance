@@ -29,7 +29,7 @@ jobs:
       (github.event.pull_request.user.type != 'Bot' &&
       !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)))
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90 # the Rust scan alone takes 40 to 50 minutes
     permissions:
       contents: read
       security-events: write
@@ -51,6 +51,8 @@ jobs:
         with:
           category: /language:${{ matrix.language }}
           output: codeql-results
+          # Nothing here uses the packed database, and packing it once hung until the time limit.
+          upload-database: false
       - name: Summary
         if: ${{ !cancelled() }}
         env:
