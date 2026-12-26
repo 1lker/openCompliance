@@ -108,7 +108,7 @@ jobs:
           set -uo pipefail
           status=0
           python3 scripts/security-scan/fuzz_report.py "$RUNNER_TEMP/fuzz" "$RUNNER_TEMP/fuzz/findings.sarif" \
-            >> "$GITHUB_STEP_SUMMARY" || status=$?
+            | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
           if [ "$status" != 0 ]; then echo "::error::A fuzz target crashed or did not run; the Security tab says which."; fi
           exit "$status"
       - name: Upload the findings where only maintainers see them
