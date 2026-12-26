@@ -571,7 +571,7 @@ export default function EmailDomains({ access }: {
 
       <Region
         title={t("providers.emailDomains.domains2")}
-        meta={t("providers.emailDomains.domainsCount", { count: state.domains.length, amount: formatCount(state.domains.length) })}
+        meta={formatCount(state.domains.length)}
         actions={addDomainAction}
       >
         <DomainsTable

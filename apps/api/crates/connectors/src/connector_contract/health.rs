@@ -59,6 +59,7 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
         Provider::GoogleCloud => "Google Cloud",
         Provider::Slack => "Slack",
         Provider::EmailDomain => "Email domains",
+        Provider::Websites => "Websites",
         Provider::Azure => "Azure",
         Provider::Aws => "AWS",
         Provider::Entra => "Microsoft Entra ID",

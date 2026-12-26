@@ -167,7 +167,7 @@ pub(super) fn kind_of(provider: Provider, rule_id: &str) -> ScopeKind {
         Provider::GoogleWorkspace => ScopeKind::Tenant,
         Provider::GoogleCloud => ScopeKind::Project,
         Provider::Slack => ScopeKind::Workspace,
-        Provider::EmailDomain => ScopeKind::Domain,
+        Provider::EmailDomain | Provider::Websites => ScopeKind::Domain,
         Provider::Azure => ScopeKind::Subscription,
         Provider::Aws => ScopeKind::Account,
         Provider::Entra => ScopeKind::Tenant,
@@ -310,6 +310,13 @@ impl Configured {
         platforms: &PlatformConfigs,
     ) -> Result<Self, sqlx::Error> {
         let (sending_domains, parked_domains) = domains(connection, workspace).await?;
+        let websites: BTreeSet<String> =
+            sqlx::query_scalar("SELECT name FROM websites WHERE workspace_id = $1")
+                .bind(workspace)
+                .fetch_all(&mut *connection)
+                .await?
+                .into_iter()
+                .collect();
         let mut listed = Vec::new();
         let mut names: BTreeMap<(&'static str, ScopeKind, String), String> = BTreeMap::new();
         for domain in sending_domains.iter().chain(parked_domains.iter()) {
@@ -322,6 +329,17 @@ impl Configured {
                 domain.clone(),
             );
         }
+        for website in &websites {
+            names.insert(
+                (
+                    Provider::Websites.as_str(),
+                    ScopeKind::Domain,
+                    website.clone(),
+                ),
+                website.clone(),
+            );
+        }
+        listed.push((Provider::Websites, Listed::Only(websites)));
         if let Some(config) = azure::routes::configured_for(azure, workspace) {
             listed.push((
                 Provider::Azure,

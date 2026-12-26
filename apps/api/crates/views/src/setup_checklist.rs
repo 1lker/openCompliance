@@ -51,13 +51,16 @@ use crate::{
     },
     control_register::{
         CONTROL_OWNERS, current_control_definitions, date_overdue,
+        evidence_items::STATEMENT_FRAMEWORKS,
         program_risks::SUGGESTED_SQL,
         responsibilities::{self, ResponsibilityKey},
         reviews::review_due_on,
     },
     errors,
     framework_packs::{
-        Origin, REQUIREMENT_IS_SECTION, catalogue, families,
+        Origin, REQUIREMENT_IS_SECTION,
+        applicability::REQUIREMENT_APPLIES,
+        catalogue, families,
         readiness::{self, PolicyAndDocumentCounts},
     },
     test_catalog_routes::{
@@ -298,10 +301,6 @@ pub(crate) struct Counted {
     pub(crate) engagements: i64,
     pub(crate) with_auditor: i64,
 }
-
-/// The shipped frameworks that ask for a statement of applicability. HDS certifies on top of ISO/IEC 27001.
-const STATEMENT_FRAMEWORKS: [&str; 4] =
-    ["iso-iec-27001", "iso-iec-27701", "iso-iec-42001", "fr-hds"];
 
 impl Counted {
     /// Whether the program works with a statement of applicability: it already recorded one, or an
@@ -610,10 +609,10 @@ pub(crate) async fn count_records(
         "SELECT p.origin, p.framework, p.edition, p.name,
                 (SELECT count(*) FROM framework_pack_requirements r
                  WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
-                   AND NOT {REQUIREMENT_IS_SECTION}) AS requirements,
+                   AND NOT {REQUIREMENT_IS_SECTION} AND {REQUIREMENT_APPLIES}) AS requirements,
                 (SELECT count(*) FROM framework_pack_requirements r
                  WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
-                   AND NOT {REQUIREMENT_IS_SECTION}
+                   AND NOT {REQUIREMENT_IS_SECTION} AND {REQUIREMENT_APPLIES}
                    AND EXISTS (
                        SELECT 1 FROM framework_requirement_mappings m
                        WHERE (m.workspace_id, m.requirement_id) = (r.workspace_id, r.id)

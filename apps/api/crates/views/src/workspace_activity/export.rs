@@ -22,6 +22,7 @@ use open_compliance_core::{
     capabilities::Preset,
     csv_export::{CsvSeparator, LF, write_row},
     errors::unprocessable,
+    malware_scan::REFUSED_EVENT,
     people::PersonRef,
 };
 use serde::Serialize;
@@ -753,7 +754,22 @@ fn event_summary(event: &ActivityEvent) -> String {
             change.ends_on
         ));
     }
-    if let Some(record) = &event.program_record {
+    if let Some(record) = &event.program_record
+        && event.kind == REFUSED_EVENT
+    {
+        parts.extend(
+            record
+                .display_name
+                .as_ref()
+                .map(|name| format!("File: {name}")),
+        );
+        parts.extend(
+            record
+                .current_name
+                .as_ref()
+                .map(|found| format!("Found: {found}")),
+        );
+    } else if let Some(record) = &event.program_record {
         parts.extend(match &record.display_name {
             Some(name) => Some(format!("Record: {name}")),
             None if event.kind.starts_with("asset_") => {

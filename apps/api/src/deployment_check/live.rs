@@ -11,6 +11,7 @@ use std::{
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::secret_file;
+use open_compliance_core::malware_scan::{self, Scanner};
 use open_compliance_views::backup_watch;
 use serde::Serialize;
 use sqlx::PgPool;
@@ -60,6 +61,7 @@ pub(crate) mod kandji;
 pub(crate) mod knowbe4;
 pub(crate) mod kubernetes;
 pub(crate) mod linear;
+mod malware_scanner;
 pub(crate) mod microsoft_defender_endpoint;
 pub(crate) mod mongodb_atlas;
 pub(crate) mod netlify;
@@ -222,6 +224,7 @@ pub(crate) enum ProbeId {
     QualysVmdrWorkspace,
     TlsCertificate,
     EvidenceDirectory,
+    MalwareScanner,
     NightlyBackup,
     ClockSkew,
     DatabaseRole,
@@ -244,6 +247,9 @@ pub(crate) struct Probe {
     /// When the newest finished nightly backup was started.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) last_backup_at: Option<DateTime<Utc>>,
+    /// When the malware scanner's signatures were made.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) signatures_made_at: Option<DateTime<Utc>>,
     // Only the installation report exposes the TLS negotiation, not the setup API.
     #[serde(skip)]
     key_exchange: Option<rustls::NamedGroup>,
@@ -264,6 +270,7 @@ impl Probe {
             hint,
             expires_at: None,
             last_backup_at: None,
+            signatures_made_at: None,
             key_exchange: None,
             clock_skew_seconds: None,
             free_mebibytes: None,
@@ -482,6 +489,8 @@ pub(crate) struct Target {
     /// Where the nightly backup says how it goes, when it is turned on. Not on a server many organizations
     /// share: their administrators cannot reach the backup.
     pub(crate) backup_status: Option<PathBuf>,
+    /// The operator's malware scanner, or why its setting cannot be used.
+    pub(crate) malware_scanner: io::Result<Option<Scanner>>,
     pub(crate) thresholds: Thresholds,
 }
 
@@ -558,6 +567,7 @@ impl Target {
             qualys_vmdr: qualys_vmdr::load(policy),
             evidence_directory: setting("OPEN_COMPLIANCE_EVIDENCE_DIRECTORY").map(PathBuf::from),
             backup_status: backup_watch::configured().filter(|_| !policy.multi_workspace),
+            malware_scanner: malware_scan::configure(),
             thresholds: Thresholds::from_environment(),
         }
     }
@@ -821,12 +831,13 @@ async fn host_and_database_probes(
     scope: Scope<'_>,
     issuer: Option<&str>,
 ) -> Vec<Probe> {
-    let (workspaces, evidence, backup, clock, role, operator) = tokio::join!(
+    let (workspaces, evidence, scanner, backup, clock, role, operator) = tokio::join!(
         database::connector_workspaces(pool, target, scope),
         evidence::directory(
             target.evidence_directory.as_deref(),
             target.thresholds.min_free_mebibytes,
         ),
+        malware_scanner::answers(&target.malware_scanner),
         backup::nightly(target.backup_status.as_deref()),
         database::clock_skew(pool, target.thresholds.clock_skew_seconds),
         database::role(pool),
@@ -834,6 +845,7 @@ async fn host_and_database_probes(
     );
     let mut probes = workspaces;
     probes.push(evidence);
+    probes.extend(scanner);
     probes.extend(backup);
     probes.push(clock);
     probes.extend(role);

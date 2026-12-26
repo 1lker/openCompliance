@@ -560,6 +560,11 @@
       "pptx": "PowerPoint"
     }
   },
+  "fileScan": {
+    "found": "De malwarescan heeft iets in dit bestand gevonden. Het is niet opgeslagen.",
+    "notScannable": "De malwarescan kan niet dit hele bestand lezen, bijvoorbeeld omdat er een wachtwoord op zit. Het is niet opgeslagen.",
+    "unavailable": "De malwarescan reageert niet, dus het bestand is niet opgeslagen. Probeer het later opnieuw."
+  },
   "pdfCharacters": {
     "title": "In deze pdf ontbreken enkele tekens",
     "description": "De pdf drukt een markering af op de plaats van elk teken dat niet kan worden weergegeven: {{characters}}",

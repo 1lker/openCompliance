@@ -93,6 +93,7 @@ open-compliance-tenable-vm.workspace = true
 open-compliance-qualys-vmdr.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-email-domain.workspace = true
+open-compliance-websites.workspace = true
 open-compliance-slack.workspace = true
 open-compliance-jumpcloud.workspace = true
 open-compliance-supabase.workspace = true

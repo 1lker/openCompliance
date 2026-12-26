@@ -9,12 +9,14 @@ type Connector = components["schemas"]["ConnectorInventoryItem"];
 type GoogleCloud = components["schemas"]["GoogleCloudConnection"];
 type Slack = components["schemas"]["SlackConnection"];
 type EmailDomains = components["schemas"]["EmailDomains"];
+type Websites = components["schemas"]["Websites"];
 type PeopleJoinsStatus = components["schemas"]["PeopleJoinsStatus"];
 
 const inventoryPath = /\/api\/connectors\/inventory$/;
 const googleCloudPath = /\/api\/connectors\/google-cloud$/;
 const slackPath = /\/api\/connectors\/slack$/;
 const emailDomainsPath = /\/api\/email-domains$/;
+const websitesPath = /\/api\/websites$/;
 const peopleJoinsPath = /\/api\/people-joins$/;
 
 /** Every connector the API contract names; the Connectors page lists each one. */
@@ -115,6 +117,7 @@ const slackOff: Slack = {
   health: "not_configured", enterpriseInstallOffered: false,
 };
 const noEmailDomains: EmailDomains = { access: operator, resolver: "1.1.1.1", running: false, schedule: null, lastRun: null, domains: [] };
+const noWebsites: Websites = { access: operator, running: false, schedule: null, lastRun: null, websites: [] };
 const noPeopleJoins: PeopleJoinsStatus = {
   access: operator,
   health: "not_configured",
@@ -129,10 +132,11 @@ const noPeopleJoins: PeopleJoinsStatus = {
 };
 
 /** What each connector the inventory does not report on reads on its own screen. */
-type OwnReads = { slack: Slack; emailDomains: EmailDomains; peopleJoins: PeopleJoinsStatus };
+type OwnReads = { slack: Slack; emailDomains: EmailDomains; websites: Websites; peopleJoins: PeopleJoinsStatus };
 const ownDefaults: OwnReads = {
   slack: slackOff,
   emailDomains: noEmailDomains,
+  websites: noWebsites,
   peopleJoins: noPeopleJoins,
 };
 
@@ -150,6 +154,7 @@ async function routeOwnReads(page: Page, own: Partial<OwnReads> = {}) {
   const reads = { ...ownDefaults, ...own };
   await page.route(slackPath, (route) => route.fulfill({ json: reads.slack }));
   await page.route(emailDomainsPath, (route) => route.fulfill({ json: reads.emailDomains }));
+  await page.route(websitesPath, (route) => route.fulfill({ json: reads.websites }));
   await page.route(peopleJoinsPath, (route) => route.fulfill({ json: reads.peopleJoins }));
 }
 
@@ -192,6 +197,7 @@ test("lists every connector with its state, and its name opens its own page", as
     ["Google Cloud", "/google-cloud", "Connected"],
     ["Slack", "/slack", "Not connected"],
     ["Email domains", "/email-domains", "Not connected"],
+    ["Websites", "/websites", "Not connected"],
     ["Azure", "/azure", "Not connected"],
     ["AWS", "/aws", "Not connected"],
     ["Okta", "/okta", "Not connected"],
@@ -212,8 +218,8 @@ test("lists every connector with its state, and its name opens its own page", as
   await expect(page.getByRole("table", { name: "Not connected", exact: true }).getByRole("row").filter({ has: page.getByRole("cell") }))
     .toHaveCount(contractProviders.length - 2);
   // Every connector carries its actions here: the inventory's, or Connect (in place, or a link to its own page). Only
-  // email domains and people joins, which need no account and cannot be turned off, have none.
-  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(contractProviders.length - 2);
+  // email domains, websites and people joins, which need no account and cannot be turned off, have none.
+  await expect(table.getByRole("button", { name: /^Actions for / })).toHaveCount(contractProviders.length - 3);
   await expectAccessible(page);
 
   await row("Google Cloud").getByRole("link", { name: "Google Cloud", exact: true }).click();

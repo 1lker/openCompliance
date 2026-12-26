@@ -1,10 +1,13 @@
 //! The policy files visitors downloaded last, kept in memory: a file is written once and then sent
 //! again until something it shows changes. Whether a policy is public is never kept here; the
 //! download asks the database that each time.
+//!
+//! A file too large to be kept is still shared while someone downloads it, so that many downloads
+//! of it hold it once.
 
 use std::{
     collections::VecDeque,
-    sync::{Mutex, PoisonError},
+    sync::{Arc, Mutex, PoisonError, Weak},
 };
 
 use axum::body::Bytes;
@@ -45,9 +48,23 @@ impl Shown<'_> {
     }
 }
 
+/// The bytes of one file, which live as long as someone holds them.
+struct FileBytes(Vec<u8>);
+
+/// What a [`Bytes`] keeps of a file.
+struct Holder(Arc<FileBytes>);
+
+impl AsRef<[u8]> for Holder {
+    fn as_ref(&self) -> &[u8] {
+        &self.0.0
+    }
+}
+
 /// Files by what they show, the one asked for last at the end.
 struct PolicyFiles {
     files: VecDeque<(Key, Bytes)>,
+    /// Every file someone still holds, kept or only being downloaded.
+    held: Vec<(Key, Weak<FileBytes>)>,
     bytes: usize,
 }
 
@@ -55,6 +72,7 @@ impl PolicyFiles {
     const fn new() -> Self {
         Self {
             files: VecDeque::new(),
+            held: Vec::new(),
             bytes: 0,
         }
     }
@@ -64,6 +82,14 @@ impl PolicyFiles {
         let (_, file) = self.files.remove(at)?;
         self.bytes -= file.len();
         Some(file)
+    }
+
+    fn held(&self, key: Key) -> Option<Bytes> {
+        self.held
+            .iter()
+            .filter(|(held, _)| *held == key)
+            .find_map(|(_, file)| file.upgrade())
+            .map(|file| Bytes::from_owner(Holder(file)))
     }
 
     fn keep(&mut self, key: Key, file: Bytes) {
@@ -82,17 +108,21 @@ impl PolicyFiles {
     }
 }
 
-/// The kept file, which then counts as asked for last.
+/// The kept file, which then counts as asked for last, or the one others download now.
 pub(super) fn kept(key: Key) -> Option<Bytes> {
     let mut files = FILES.lock().unwrap_or_else(PoisonError::into_inner);
-    let file = files.take(key)?;
+    let file = files.take(key).or_else(|| files.held(key))?;
     files.keep(key, file.clone());
     Some(file)
 }
 
-pub(super) fn keep(key: Key, file: Bytes) {
-    FILES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .keep(key, file);
+/// Keeps a file that was just written and returns it to be sent.
+pub(super) fn keep(key: Key, file: Vec<u8>) -> Bytes {
+    let file = Arc::new(FileBytes(file));
+    let mut files = FILES.lock().unwrap_or_else(PoisonError::into_inner);
+    files.held.retain(|(_, held)| held.strong_count() > 0);
+    files.held.push((key, Arc::downgrade(&file)));
+    let file = Bytes::from_owner(Holder(file));
+    files.keep(key, file.clone());
+    file
 }

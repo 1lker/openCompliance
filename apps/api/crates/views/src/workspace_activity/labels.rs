@@ -106,12 +106,29 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "people_list_confirmation_withdrawn",
         "Confirmation of the people list withdrawn",
     ),
+    (
+        "device_statements_requested",
+        "Started asking people about their own computers",
+    ),
+    (
+        "device_statements_stopped",
+        "Stopped asking people about their own computers",
+    ),
     ("test_not_applicable", "Test marked as not applicable"),
     ("test_applicable_again", "Test marked as applicable again"),
     ("people_source_changed", "Source of people changed"),
     ("people_person_corrected", "Person's details corrected"),
     ("framework_activated", "Framework turned on"),
     ("framework_deactivated", "Framework turned off"),
+    (
+        "framework_requirement_not_applicable",
+        "Requirement marked as not applicable",
+    ),
+    (
+        "framework_requirement_applicable_again",
+        "Requirement marked as applicable again",
+    ),
+    ("framework_level_chosen", "Framework level changed"),
     ("people_person_added", "Person added"),
     ("people_person_left", "Person marked as left"),
     ("people_departure_undone", "Departure undone"),
@@ -146,6 +163,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "people_source_decided",
         "Accounts in the source of people reviewed",
     ),
+    ("slack_messages_connected", "Direct Slack messages set up"),
+    ("slack_messages_removed", "Direct Slack messages removed"),
     ("email_settings_saved", "Email sending set up"),
     ("email_settings_removed", "Email sending removed"),
     ("password_reset_requested", "Password reset link requested"),
@@ -459,6 +478,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("document_downloaded", "Document downloaded"),
     ("document_viewed", "Document viewed"),
     ("document_access_denied", "Document access refused"),
+    ("malware_refused", "File refused: malware found"),
     ("custom_rule_created", "Custom rule defined"),
     ("custom_rule_revised", "Custom rule edited"),
     ("custom_rule_retired", "Custom rule retired"),
@@ -594,6 +614,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("change_record_rejected", "Change record rejected"),
     ("change_record_implemented", "Change record implemented"),
     ("change_record_closed", "Change record closed"),
+    (
+        "change_record_not_carried_out",
+        "Change record ended as not carried out",
+    ),
     ("change_record_imported", "Change records imported"),
     (
         "change_record_settings_updated",
@@ -662,6 +686,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "vulnerability_policy_updated",
         "Vulnerability policy updated",
+    ),
+    (
+        "vulnerability_feed_turned_on",
+        "Vulnerability source turned on",
+    ),
+    (
+        "vulnerability_feed_turned_off",
+        "Vulnerability source turned off",
     ),
     ("vulnerability_imported", "Vulnerabilities imported"),
     (
@@ -751,6 +783,9 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "email_domain_schedule_changed",
         "Email domain schedule updated",
     ),
+    ("website_added", "Website added"),
+    ("website_removed", "Website removed"),
+    ("website_schedule_changed", "Website schedule updated"),
     ("aws_account_added", "AWS account connected"),
     ("aws_account_removed", "AWS account removed"),
     ("aws_schedule_configured", "AWS schedule updated"),

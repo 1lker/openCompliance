@@ -210,16 +210,39 @@ impl ValidatedHttpTarget {
 /// may have.
 pub const PRIVATE_MODEL_SETTING: &str = "OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS";
 
-/// Addresses inside the ranges private networks use where a cloud serves a machine's credentials:
-/// Alibaba Cloud, then AWS and Google Cloud.
-const METADATA_V4: Ipv4Addr = Ipv4Addr::new(100, 100, 100, 200);
-/// The older cloud metadata address in the IETF protocol range (`192.0.0.0/24`).
-const METADATA_V4_IETF: Ipv4Addr = Ipv4Addr::new(192, 0, 0, 192);
-const METADATA_V6: [Ipv6Addr; 3] = [
-    Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x23),
-    Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254),
-    Ipv6Addr::new(0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254),
+/// Addresses outside the link-local range where a cloud serves its own machines (credentials,
+/// configuration, name service). No server of a company stands there, so every guard refuses them:
+/// Alibaba Cloud, Volcengine, Oracle Cloud's older address and Azure, whose address lies in a public
+/// range.
+const PLATFORM_V4: [Ipv4Addr; 4] = [
+    Ipv4Addr::new(100, 100, 100, 200),
+    Ipv4Addr::new(100, 96, 0, 96),
+    Ipv4Addr::new(192, 0, 0, 192),
+    Ipv4Addr::new(168, 63, 129, 16),
 ];
+/// The IPv6 ones: Google Cloud, Oracle Cloud, Scaleway and Akamai. AWS has a whole prefix,
+/// [`AWS_PLATFORM_V6`].
+const PLATFORM_V6: [Ipv6Addr; 4] = [
+    Ipv6Addr::new(0xfd20, 0xce, 0, 0, 0, 0, 0, 0x254),
+    Ipv6Addr::new(0xfd00, 0xc1, 0, 0, 0, 0, 0xa9fe, 0xa9fe),
+    Ipv6Addr::new(0xfd00, 0x42, 0, 0, 0, 0, 0, 0x42),
+    Ipv6Addr::new(0xfd00, 0xa9fe, 0xa9fe, 0, 0, 0, 0, 1),
+];
+/// `fd00:ec2::/32`: metadata, container credentials, DNS and time on AWS.
+const AWS_PLATFORM_V6: [u16; 2] = [0xfd00, 0xec2];
+
+fn is_platform_ipv6(ip: Ipv6Addr) -> bool {
+    PLATFORM_V6.contains(&ip) || ip.segments()[..2] == AWS_PLATFORM_V6
+}
+
+/// The IPv4 address an ISATAP interface identifier carries (`::0:5efe:a.b.c.d` or
+/// `::200:5efe:a.b.c.d` behind any prefix, RFC 5214).
+fn isatap_ipv4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
+    match ip.segments() {
+        [.., 0 | 0x0200, 0x5efe, hi, lo] => Some(ipv4_from_segments(hi, lo)),
+        _ => None,
+    }
+}
 
 /// Origins inside the operator's own network that a request may go to although the guard refuses
 /// every other private address. Only the person who runs the server names them, each with its
@@ -332,13 +355,14 @@ fn is_own_network_ip(ip: IpAddr) -> bool {
             let octets = v4.octets();
             v4.is_loopback()
                 || v4.is_private()
-                || (octets[0] == 100 && (octets[1] & 0b1100_0000) == 64 && v4 != METADATA_V4)
+                || (octets[0] == 100
+                    && (octets[1] & 0b1100_0000) == 64
+                    && !PLATFORM_V4.contains(&v4))
         }
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
             Some(v4) => is_own_network_ip(IpAddr::V4(v4)),
             None => {
-                v6.is_loopback()
-                    || ((v6.segments()[0] & 0xfe00) == 0xfc00 && !METADATA_V6.contains(&v6))
+                v6.is_loopback() || ((v6.segments()[0] & 0xfe00) == 0xfc00 && !is_platform_ipv6(v6))
             }
         },
     }
@@ -412,7 +436,8 @@ pub fn is_loopback_host(url: &Url) -> bool {
 }
 
 /// Returns `true` when `ip` belongs to any non-public, loopback, private, link-local, CGNAT,
-/// benchmarking, documentation, multicast, reserved, or special-purpose IPv4 or IPv6 range.
+/// benchmarking, documentation, multicast, reserved, or special-purpose IPv4 or IPv6 range, or is
+/// one a cloud platform serves its own machines at.
 ///
 /// IPv4-mapped IPv6 addresses (`::ffff:0:0/96`) are unwrapped and checked against the IPv4 rules.
 pub fn is_non_public_ip(ip: IpAddr) -> bool {
@@ -449,6 +474,7 @@ fn is_non_public_ipv4(v4: Ipv4Addr) -> bool {
         || is_reserved
         || v4.is_unspecified()
         || v4.is_broadcast()
+        || PLATFORM_V4.contains(&v4)
 }
 
 fn is_non_public_ipv6(v6: Ipv6Addr) -> bool {
@@ -489,7 +515,11 @@ fn is_non_public_ipv6(v6: Ipv6Addr) -> bool {
     let is_6to4 = segments[0] == 0x2002;
     let is_doc_3fff = segments[0] == 0x3fff && (segments[1] & 0xf000) == 0x0000;
 
-    is_ietf_protocol_2001 || is_doc_2001 || is_6to4 || is_doc_3fff
+    is_ietf_protocol_2001
+        || is_doc_2001
+        || is_6to4
+        || is_doc_3fff
+        || isatap_ipv4(v6).is_some_and(is_non_public_ipv4)
 }
 
 /// Fail-closed `reqwest` DNS resolver that serves only pre-validated pinned addresses and refuses
@@ -524,7 +554,7 @@ impl Resolve for PinnedDnsResolver {
 
 /// Whether `ip` is refused as the address of a server the company runs itself and an administrator
 /// names in the app, such as GitLab or Fleet: this machine, unspecified, link-local, cloud
-/// metadata, broadcast and multicast addresses, and the IPv6 forms that carry one of them.
+/// platform, broadcast and multicast addresses, and the IPv6 forms that carry one of them.
 /// Private network addresses (RFC 1918 and IPv6 ULA) stay allowed, because such servers often run
 /// there.
 pub fn is_forbidden_server_ip(ip: IpAddr) -> bool {
@@ -540,12 +570,11 @@ fn is_forbidden_server_ipv4(ip: Ipv4Addr) -> bool {
         || ip.is_link_local()
         || ip.is_broadcast()
         || ip.is_multicast()
-        || ip == METADATA_V4
-        || ip == METADATA_V4_IETF
+        || PLATFORM_V4.contains(&ip)
 }
 
 fn is_forbidden_server_ipv6(ip: Ipv6Addr) -> bool {
-    if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || METADATA_V6.contains(&ip) {
+    if ip.is_loopback() || ip.is_unspecified() || ip.is_multicast() || is_platform_ipv6(ip) {
         return true;
     }
     let segments = ip.segments();
@@ -562,6 +591,13 @@ fn is_forbidden_server_ipv6(ip: Ipv6Addr) -> bool {
     // 6to4 `2002::/16` carries its IPv4 address right after the prefix.
     if let [0x20, 0x02, a, b, c, d, ..] = ip.octets() {
         return is_forbidden_server_ipv4(Ipv4Addr::new(a, b, c, d));
+    }
+    // Teredo `2001::/32` hides the IPv4 address of a client behind it; no server is read there.
+    if segments[..2] == [0x2001, 0] {
+        return true;
+    }
+    if let Some(carried) = isatap_ipv4(ip) {
+        return is_forbidden_server_ipv4(carried);
     }
     // RFC 2765 / RFC 6052 SIIT IPv4-translated `::ffff:0:0:0/96` and IPv4-mapped `::ffff:0:0/96`.
     if segments[..6] == [0, 0, 0, 0, 0xffff, 0] || segments[..6] == [0, 0, 0, 0, 0, 0xffff] {
@@ -1141,6 +1177,8 @@ mod tests {
             "169.254.0.0",
             "169.254.169.254",
             "169.254.255.255",
+            // Cloud platform address inside a public range
+            "168.63.129.16",
             // 172.16.0.0/12 (RFC 1918)
             "172.16.0.0",
             "172.16.0.1",
@@ -1195,6 +1233,8 @@ mod tests {
             "100.128.0.0",
             "126.255.255.255",
             "128.0.0.0",
+            "168.63.129.15",
+            "168.63.129.17",
             "169.253.255.255",
             "169.255.0.0",
             "172.15.255.255",
@@ -1264,6 +1304,7 @@ mod tests {
             "64:ff9b::100.64.0.1",
             "64:ff9b::127.0.0.1",
             "64:ff9b::169.254.169.254",
+            "64:ff9b::168.63.129.16",
             "64:ff9b::172.16.0.1",
             "64:ff9b::192.88.99.1",
             "64:ff9b::192.168.1.1",
@@ -1282,12 +1323,16 @@ mod tests {
             "3fff::1",
             "3fff:0fff::1",
             "3fff:0fff:ffff:ffff:ffff:ffff:ffff:ffff",
+            // ISATAP wrapping non-public IPv4
+            "2606:4700::5efe:10.0.0.1",
+            "2606:4700::200:5efe:169.254.169.254",
             // IPv4-mapped IPv6 (::ffff:0:0/96) wrapping non-public IPv4
             "::ffff:0.0.0.1",
             "::ffff:10.0.0.1",
             "::ffff:100.64.0.1",
             "::ffff:127.0.0.1",
             "::ffff:169.254.169.254",
+            "::ffff:168.63.129.16",
             "::ffff:172.16.0.1",
             "::ffff:192.0.2.1",
             "::ffff:192.88.99.1",
@@ -1309,6 +1354,7 @@ mod tests {
             "2606:2800:220:1:248:1893:25c8:1946",
             "2620:fe::fe",
             "3fff:1000::1",
+            "2606:4700::5efe:93.184.216.34",
             "::ffff:1.1.1.1",
             "::ffff:93.184.216.34",
             // Explicit NAT64 well-known prefix exception for public embedded IPv4
@@ -1635,7 +1681,23 @@ mod tests {
             ("64:ff9b:1:a9fe:a9:fe00::", true),
             ("64:ff9b:1:a9:fe:a9fe::", true),
             ("64:ff9b:1:0:a9:fea9:fe00:0", true),
+            ("100.64.0.5", false),
+            ("100.100.100.200", true),
+            ("100.96.0.96", true),
+            ("168.63.129.16", true),
+            ("64:ff9b::168.63.129.16", true),
+            ("2002:a83f:8110::1", true),
+            ("2001:0:a83f:8110::1", true),
+            ("fd12:3456::5efe:10.0.0.5", false),
+            ("fd12:3456::5efe:169.254.169.254", true),
+            ("::ffff:10.0.0.5", true),
+            ("fd00::12", false),
             ("fd00:ec2::23", true),
+            ("fd00:ec2::253", true),
+            ("fd00:c1::a9fe:a9fe", true),
+            ("fd00:42::42", true),
+            ("fd00:a9fe:a9fe::1", true),
+            ("fd20:ce::254", true),
             ("2002:7f00:1::1", true),
         ] {
             assert_eq!(

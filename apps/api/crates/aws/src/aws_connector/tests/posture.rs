@@ -1,14 +1,16 @@
 //! The key rotation, flow log, certificate and CloudFront tests on provider responses.
 
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::{
-    ACCOUNT, Answer, CallError, Certificate, CertificateRoots, Distribution, EU, Fake, FlowLog,
-    KmsKey, LeftOut, MetadataService, Outcome, Page, PolicyResource, RegionalService, RuleIdentity,
-    S3Bucket, S3BucketPolicyRead, US, Vpc, evaluated, evaluated_in, healthy, left_out, page,
-    regions, replay_eval, rules, settled,
+    ACCOUNT, Answer, Authorization, CallError, Certificate, CertificateRoots, Distribution, EU,
+    Fake, FlowLog, KmsKey, LeftOut, MetadataService, Outcome, Page, PolicyResource,
+    RedshiftCluster, RegionalService, RuleIdentity, S3Bucket, S3BucketPolicyRead,
+    SecurityGroupRule, US, Vpc, WEB_GROUP, evaluated, evaluated_in, healthy,
+    identity_center::{UNJUDGED_HOLDERS, hold_unjudged_permission_set},
+    ingress, inline, left_out, page, principal, region_fact, regions, replay_eval, rules, settled,
 };
 use crate::aws_connector::sdk::posture::{certificates_page, distributions_page};
 
@@ -40,7 +42,7 @@ fn flow_log(traffic: &str, delivery: Option<&str>) -> FlowLog {
 }
 
 /// An answer of ListCertificates with one certificate.
-fn certificate(expires: i64, change: serde_json::Value) -> Vec<Certificate> {
+fn certificate(expires: i64, change: Value) -> Vec<Certificate> {
     let mut entry = json!({
         "CertificateArn": CERTIFICATE,
         "DomainName": "www.example.com",
@@ -166,6 +168,134 @@ async fn assert_outcome(fake: &Fake, rule: RuleIdentity, expected: Outcome, labe
 /// What was not read, or not understood, never passes, and what fails is named.
 pub(super) async fn nothing_unread_passes() {
     use Outcome::{Failed, InsufficientEvidence, NotApplicable, Passed};
+
+    // Whoever may do all but a few things is an administrator as long as the policy leaves IAM
+    // open. What one statement leaves out another one can give back, and a `Deny` can close it.
+    let everywhere = |left_out| json!({ "NotAction": left_out, "Resource": "*" });
+    let everything = |left_out| json!({ "Action": "*", "NotResource": left_out });
+    let allow = |action, resource| json!({ "Action": action, "Resource": resource });
+    let deny =
+        |action, resource| json!({ "Effect": "Deny", "Action": action, "Resource": resource });
+    let with_mfa = |mut statement: Value| {
+        statement["Condition"] = json!({ "Bool": { "aws:MultiFactorAuthPresent": "true" } });
+        statement
+    };
+    let no_iam = || everywhere(json!(["IAM:*", "account:*"]));
+    let no_ec2 = || everywhere(json!("ec2:*"));
+    let granting = json!(["iam:Attach*", "iam:Put*", "iam:CreatePolicyVersion"]);
+    for (statements, expected) in [
+        (vec![no_ec2()], Failed),
+        (vec![everywhere(json!(["ec2:*", "iam:Attach*"]))], Failed),
+        (vec![everywhere(granting)], InsufficientEvidence),
+        (vec![with_mfa(no_ec2())], InsufficientEvidence),
+        (vec![no_iam()], Passed),
+        (
+            vec![no_iam(), allow("iam:CreateServiceLinkedRole", "*")],
+            Passed,
+        ),
+        (vec![no_iam(), allow("iam:PutUserPolicy", "*")], Failed),
+        (vec![no_iam(), allow("iam:*", "arn:aws:iam::*:*")], Failed),
+        (
+            vec![no_iam(), with_mfa(allow("iam:*", "*"))],
+            InsufficientEvidence,
+        ),
+        (vec![no_ec2(), deny("iam:*", "*")], Passed),
+        (vec![no_ec2(), deny("iam:*", "arn:aws:iam::*:*")], Passed),
+        (
+            vec![no_ec2(), deny("iam:*", "arn:aws:iam::111122223333:*")],
+            InsufficientEvidence,
+        ),
+        (
+            vec![
+                no_ec2(),
+                deny("iam:*", "arn:aws:iam::${aws:PrincipalAccount}:*"),
+            ],
+            Passed,
+        ),
+        (
+            vec![
+                no_ec2(),
+                deny("iam:*", "arn:aws:iam::${aws:ResourceAccount}:*"),
+            ],
+            InsufficientEvidence,
+        ),
+        (
+            vec![
+                no_iam(),
+                allow(
+                    "iam:UpdateAssumeRolePolicy",
+                    "arn:aws:iam::*:role/${aws:username}",
+                ),
+            ],
+            InsufficientEvidence,
+        ),
+        // No account, but any text can stand in its place.
+        (
+            vec![
+                no_iam(),
+                allow("iam:Attach*", "arn:aws:iam::\u{fffd}é:role/*"),
+            ],
+            Failed,
+        ),
+        (
+            vec![no_iam(), allow("iam:CreateAccessKey", "*")],
+            InsufficientEvidence,
+        ),
+        (
+            vec![
+                no_iam(),
+                allow("iam:CreateAccessKey", "arn:aws:iam::*:user/${aws:username}"),
+            ],
+            Passed,
+        ),
+        (
+            vec![no_ec2(), deny("iam:*", "arn:aws:iam::*:role/admin")],
+            Failed,
+        ),
+        (vec![no_ec2(), with_mfa(deny("iam:*", "*"))], Failed),
+        (vec![everything("arn:aws:s3:::payroll/*")], Failed),
+        (vec![everything("arn:aws:iam::*")], Passed),
+        (
+            vec![everything("arn:aws:iam::*:role/admin")],
+            InsufficientEvidence,
+        ),
+        (vec![allow("**", "arn:aws:*")], Failed),
+        (vec![allow("*", "arn:aws:s3:::*")], Passed),
+    ] {
+        let statements: Vec<Value> = statements
+            .into_iter()
+            .map(|mut statement| {
+                if statement["Effect"].is_null() {
+                    statement["Effect"] = json!("Allow");
+                }
+                statement
+            })
+            .collect();
+        let document = json!({ "Version": "2012-10-17", "Statement": statements }).to_string();
+        let mut fake = healthy();
+        fake.authorization = HashMap::from([(
+            None,
+            page(vec![Authorization::User(principal(
+                "arjun",
+                &[],
+                vec![inline("nearly-everything", &document)],
+            ))]),
+        )]);
+        for user in &mut fake.report.as_mut().unwrap().users {
+            user.mfa_active &= user.name != "arjun";
+        }
+        for rule in [rules::FULL_ADMIN_POLICIES, rules::ADMIN_USERS_MFA] {
+            assert_outcome(&fake, rule, expected, &document).await;
+        }
+    }
+
+    for (holder, passes) in UNJUDGED_HOLDERS {
+        let mut fake = healthy();
+        hold_unjudged_permission_set(&mut fake, holder);
+        let expected = if passes { Passed } else { InsufficientEvidence };
+        let rule = rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED;
+        assert_outcome(&fake, rule, expected, holder.unwrap_or("nobody")).await;
+    }
 
     for (key, rotates, expected) in [
         (
@@ -451,6 +581,21 @@ pub(super) async fn nothing_unread_passes() {
             changed(r#""Resource""#, r#""NotResource""#),
             InsufficientEvidence,
         ),
+        // Plain HTTP carries no TLS version: only IfExists lets this condition match it.
+        (
+            changed(
+                r#""Bool":{"aws:SecureTransport":"false"}"#,
+                r#""NumericLessThanIfExists":{"s3:TlsVersion":"1.2"}"#,
+            ),
+            InsufficientEvidence,
+        ),
+        (
+            changed(
+                r#""Bool":{"aws:SecureTransport":"false"}"#,
+                r#""NumericLessThan":{"s3:TlsVersion":"1.2"}"#,
+            ),
+            Failed,
+        ),
         ("{}".to_owned(), InsufficientEvidence),
     ] {
         let mut fake = healthy();
@@ -491,4 +636,254 @@ pub(super) async fn nothing_unread_passes() {
     assert_outcome(&fake, rule, NotApplicable, "left out").await;
     let failed = [format!("cloudfront-distribution/global/{SITE}")];
     assert_eq!(fake.left_out.recorded(rule.id, &failed)[0].failed, failed);
+}
+
+/// A security group rule on a port with a prefix list as its source.
+fn from_list(rule: &str, port: i32, list: &str) -> SecurityGroupRule {
+    SecurityGroupRule {
+        cidr_ipv4: None,
+        prefix_list: Some(list.to_owned()),
+        ..ingress(rule, port, port, "")
+    }
+}
+
+/// Ranges that let everyone in, alone, together or through a prefix list, fail, and a list
+/// nobody could read is named instead of passing.
+pub(super) async fn open_ports_are_judged_by_every_range() {
+    use Outcome::{Failed, InsufficientEvidence, Passed};
+
+    const LIST: &str = "pl-0123456789abcdef0";
+    let v6 = |rule: &str, port: i32, range: &str| SecurityGroupRule {
+        cidr_ipv4: None,
+        cidr_ipv6: Some(range.to_owned()),
+        ..ingress(rule, port, port, "")
+    };
+    let v4 = |rule: &str, range: &str| ingress(rule, 22, 22, range);
+    let denied = || Err(CallError::Denied);
+    let entries = |ranges: &[&str]| page(ranges.iter().map(ToString::to_string).collect());
+    let udp = SecurityGroupRule {
+        protocol: "udp".to_owned(),
+        ..v4("sgr-b", "128.0.0.0/1")
+    };
+    for (label, rules, list, expected, names) in [
+        (
+            "one",
+            vec![v4("sgr-a", "0.0.0.0/0")],
+            denied(),
+            Failed,
+            "sgr-a",
+        ),
+        (
+            "halves",
+            vec![v4("sgr-a", "0.0.0.0/1"), v4("sgr-b", "128.0.0.0/1")],
+            denied(),
+            Failed,
+            "sgr-a, sgr-b",
+        ),
+        (
+            "IPv6 halves",
+            vec![v6("sgr-a", 22, "2000::/5"), v6("sgr-b", 22, "2800::/5")],
+            denied(),
+            Failed,
+            "sgr-a, sgr-b",
+        ),
+        ("half", vec![v4("sgr-a", "0.0.0.0/1")], denied(), Passed, ""),
+        (
+            "TCP and UDP halves",
+            vec![v4("sgr-a", "0.0.0.0/1"), udp],
+            denied(),
+            Passed,
+            "",
+        ),
+        (
+            "two families",
+            vec![v4("sgr-a", "0.0.0.0/1"), v6("sgr-b", 22, "8000::/1")],
+            denied(),
+            Passed,
+            "",
+        ),
+        (
+            "all but one address",
+            vec![
+                v4("sgr-a", "0.0.0.0/1"),
+                v4("sgr-b", "128.0.0.0/2"),
+                v4("sgr-c", "192.0.0.1/32"),
+            ],
+            denied(),
+            Passed,
+            "",
+        ),
+        (
+            "open list",
+            vec![from_list("sgr-a", 22, LIST)],
+            entries(&["10.0.0.0/8", "0.0.0.0/0"]),
+            Failed,
+            LIST,
+        ),
+        (
+            "list and range",
+            vec![from_list("sgr-a", 22, LIST), v4("sgr-b", "128.0.0.0/1")],
+            entries(&["0.0.0.0/1"]),
+            Failed,
+            "sgr-a, sgr-b",
+        ),
+        (
+            "every public IPv6 address",
+            vec![v6("sgr-a", 22, "2000::/3")],
+            denied(),
+            Failed,
+            "sgr-a",
+        ),
+        (
+            "list without the private 10.0.0.0/8",
+            vec![from_list("sgr-a", 22, LIST)],
+            entries(&[
+                "0.0.0.0/5",
+                "8.0.0.0/7",
+                "11.0.0.0/8",
+                "12.0.0.0/6",
+                "16.0.0.0/4",
+                "32.0.0.0/3",
+                "64.0.0.0/2",
+                "128.0.0.0/1",
+            ]),
+            Failed,
+            LIST,
+        ),
+        (
+            "list without the public 8.0.0.0/8",
+            vec![from_list("sgr-a", 22, LIST)],
+            entries(&[
+                "0.0.0.0/5",
+                "9.0.0.0/8",
+                "11.0.0.0/8",
+                "12.0.0.0/6",
+                "16.0.0.0/4",
+                "32.0.0.0/3",
+                "64.0.0.0/2",
+                "128.0.0.0/1",
+            ]),
+            Passed,
+            "",
+        ),
+        (
+            "narrow list",
+            vec![from_list("sgr-a", 22, LIST)],
+            entries(&["203.0.113.0/24"]),
+            Passed,
+            "",
+        ),
+        (
+            "refused list",
+            vec![from_list("sgr-a", 22, LIST)],
+            denied(),
+            InsufficientEvidence,
+            LIST,
+        ),
+        (
+            "refused list beside an open rule",
+            vec![from_list("sgr-a", 22, LIST), v4("sgr-b", "0.0.0.0/0")],
+            denied(),
+            Failed,
+            LIST,
+        ),
+        (
+            "refused list on another port",
+            vec![from_list("sgr-a", 443, LIST)],
+            denied(),
+            Passed,
+            "",
+        ),
+        (
+            "unreadable entry",
+            vec![from_list("sgr-a", 22, LIST)],
+            entries(&["0.0.0.0"]),
+            InsufficientEvidence,
+            LIST,
+        ),
+    ] {
+        let mut fake = healthy();
+        fake.group_rules
+            .insert((EU.to_owned(), None), page(rules.clone()));
+        fake.prefix_lists
+            .insert((LIST.to_owned(), None, None), list);
+        fake.redshift_clusters.insert(
+            (EU.to_owned(), None),
+            page(vec![RedshiftCluster {
+                port: Some(22),
+                security_groups: Some(vec![WEB_GROUP.to_owned()]),
+                ..super::storage::redshift_cluster("warehouse", Some(true))
+            }]),
+        );
+        for rule in [
+            rules::ADMIN_PORTS,
+            rules::HIGH_RISK_PORTS,
+            rules::REDSHIFT_PORT_NOT_OPEN,
+        ] {
+            assert_outcome(&fake, rule, expected, label).await;
+            let evaluation = evaluated(&fake, rule).await;
+            assert!(
+                region_fact(&evaluation, EU).contains(names),
+                "{}: {label}: {}",
+                rule.id,
+                region_fact(&evaluation, EU)
+            );
+        }
+    }
+
+    // A list is read to its last page, and the rules of all groups of a cluster apply together.
+    let mut fake = healthy();
+    let next = Some("next".to_owned());
+    let other = "sg-0fedcba9876543210";
+    let half = SecurityGroupRule {
+        group_id: other.to_owned(),
+        ..v4("sgr-b", "128.0.0.0/1")
+    };
+    fake.group_rules.insert(
+        (EU.to_owned(), None),
+        page(vec![from_list("sgr-a", 22, LIST), half]),
+    );
+    // Its entries change between the pages: only those of one version count.
+    let first = Ok(Page {
+        items: vec!["10.0.0.0/8".to_owned()],
+        next: next.clone(),
+    });
+    for (version, token, answer) in [
+        (None, None, first.clone()),
+        (None, next.clone(), entries(&["10.0.0.0/8"])),
+        (Some(3), None, first),
+        (Some(3), next, entries(&["0.0.0.0/1"])),
+    ] {
+        fake.prefix_lists
+            .insert((LIST.to_owned(), version, token), answer);
+    }
+    fake.redshift_clusters.insert(
+        (EU.to_owned(), None),
+        page(vec![RedshiftCluster {
+            port: Some(22),
+            security_groups: Some(vec![WEB_GROUP.to_owned(), other.to_owned()]),
+            ..super::storage::redshift_cluster("warehouse", Some(true))
+        }]),
+    );
+    let unread = InsufficientEvidence;
+    assert_outcome(&fake, rules::ADMIN_PORTS, unread, "no version").await;
+    fake.prefix_list_version = Ok(Some(3));
+    assert_outcome(&fake, rules::ADMIN_PORTS, Passed, "two groups").await;
+    let rule = rules::REDSHIFT_PORT_NOT_OPEN;
+    assert_outcome(&fake, rule, Failed, "two groups").await;
+
+    // What version 1 of the three tests recorded still verifies.
+    let fake = healthy();
+    let historical: Vec<RuleIdentity> = rules::permission_history()
+        .filter(|rule| rule.id.contains("port") && rule.version.ends_with("@1"))
+        .collect();
+    assert_eq!(historical.len(), 3);
+    for rule in historical {
+        let evaluation = evaluated(&fake, rule).await;
+        let expected = evaluation.outcome;
+        assert_eq!(
+            replay_eval(&fake, rule, evaluation, fake.now_utc).unwrap(),
+            expected
+        );
+    }
 }

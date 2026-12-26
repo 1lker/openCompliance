@@ -442,7 +442,7 @@ function actionsFor(connector: Connector, onAction: (action: ConnectorAction) =>
 
 /** The connectors an administrator connects from the app, and so can turn off: every one with its own account. */
 function canTurnOff(provider: ConnectorProvider): boolean {
-  return provider !== "email_domain" && provider !== "people_joins";
+  return provider !== "email_domain" && provider !== "websites" && provider !== "people_joins";
 }
 
 /** Which columns a table of connectors keeps. */

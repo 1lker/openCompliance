@@ -257,6 +257,7 @@
     "google-cloud": "Google Cloud’u açmak için giriş yapın",
     "slack": "Slack’i açmak için giriş yapın",
     "email-domains": "E-posta alan adlarını görmek için giriş yapın",
+    "websites": "Web sitelerini görmek için giriş yapın",
     "azure": "Azure bağlantısını görmek için giriş yapın",
     "aws": "AWS hesabını görmek için giriş yapın",
     "entra": "Microsoft Entra ID’yi açmak için giriş yapın",

@@ -22,7 +22,7 @@ export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { NestedWorkItemRow, type NestedWorkItemRowProps } from "./NestedWorkItemRow";
 export { RecordText, RecordTexts } from "./RecordTexts";
 export { MessageEntry } from "./MessageEntry";
-export { Timeline, TimelineEntry, type TimelineChange, type TimelineEntryProps, type TimelineTone } from "./TimelineEntry";
+export { FullRevision, Timeline, TimelineEntry, type TimelineChange, type TimelineEntryProps, type TimelineTone } from "./TimelineEntry";
 export { Page, type PageProps, type PageType } from "./Page";
 export { PageSlot } from "./PageSlot";
 export {
@@ -63,7 +63,7 @@ export { SplitView, type SplitViewProps } from "./SplitView";
 export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
 export { EntryPendingFrame, PublicTrustCenterFrame, SignInFrame } from "./StandalonePage";
 export {
-  PublicAgreement, PublicCard, PublicCardGrid, PublicCardGroup, PublicCardGroups, PublicDocumentRow, PublicDownload, PublicFrameworkTile, PublicLinkGrid,
+  PublicAgreement, PublicCard, PublicCardGrid, PublicCardGroup, PublicCardGroups, PublicDocumentRow, PublicDownload, PublicFileLink, PublicFrameworkTile, PublicLinkGrid,
   PublicLinkTile, PublicMeta, PublicMetaItem, PublicPortalFrame, PublicRows, PublicSection, PublicTileGrid, PublicVendor,
   PublicVendorList, type PublicDesign, type PublicNavItem,
 } from "./PublicPortal";

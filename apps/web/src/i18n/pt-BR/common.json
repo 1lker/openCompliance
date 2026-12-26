@@ -561,6 +561,11 @@
       "pptx": "PowerPoint"
     }
   },
+  "fileScan": {
+    "found": "A verificação de malware encontrou algo neste arquivo, por isso ele não foi salvo.",
+    "notScannable": "A verificação de malware não consegue ler este arquivo inteiro, por exemplo porque ele tem senha. Ele não foi salvo.",
+    "unavailable": "A verificação de malware não está respondendo, por isso o arquivo não foi salvo. Tente novamente mais tarde."
+  },
   "pdfCharacters": {
     "title": "Faltam alguns caracteres neste PDF",
     "description": "O PDF imprime uma marca no lugar de cada caractere que não consegue mostrar: {{characters}}",

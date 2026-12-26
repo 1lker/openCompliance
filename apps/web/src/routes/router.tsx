@@ -310,7 +310,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const peopleRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.people,
-    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing", "accounts", "person", "show", "system"),
+    validateSearch: searchParams("tab", "q", "status", "overdue", "group", "page", "peek", "period", "state", "standing", "accounts", "person", "show", "system", "month"),
     ...screenOptions("people", () => import("./screens/PeopleScreen")),
   });
   const governanceRegistersRoute = createRoute({
@@ -511,6 +511,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["email-domains"],
     validateSearch: searchParams(),
     ...screenOptions("email-domains", () => import("./screens/EmailDomainsScreen")),
+  });
+  const websitesRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.websites,
+    validateSearch: searchParams(),
+    ...screenOptions("websites", () => import("./screens/WebsitesScreen")),
   });
   const azureRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -1140,6 +1146,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       googleCloudRoute,
       slackRoute,
       emailDomainsRoute,
+      websitesRoute,
       azureRoute,
       awsRoute,
       entraRoute,
@@ -1237,6 +1244,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       unknownPathRoute,
     ]),
     context: { session: {} },
+    // What no route catches (a fault in the shell) reaches the failure page `main.tsx` draws, not the router's own.
+    disableGlobalCatchBoundary: true,
     parseSearch: parseUrlSearch,
     stringifySearch: stringifyUrlSearch,
   });

@@ -77,14 +77,22 @@ export function isConnectedTest(rule: CustomRuleDefinition): rule is CustomRuleD
 function isResource(value: unknown): value is CustomTestResource {
   return isRecord(value) && isNonEmptyString(value.assetId) && isNonEmptyString(value.name)
     && (value.verdict === "passed" || value.verdict === "failed" || value.verdict === "undecided")
-    && isConditionList(value.conditions);
+    && isConditionList(value.conditions)
+    && (value.comparison === undefined || typeof value.comparison === "boolean");
+}
+
+function isComparedSource(value: unknown): value is NonNullable<CustomTestEvaluation["compared"]> {
+  return isRecord(value) && isNullableTimestamp(value.collectedAt)
+    && typeof value.complete === "boolean" && typeof value.outdated === "boolean"
+    && [value.listed, value.unmatchable, value.shared].every(isNonNegativeSafeInteger) && typeof value.sameSystem === "boolean";
 }
 
 function isEvaluation(value: unknown): value is CustomTestEvaluation {
   return isRecord(value) && isTimestamp(value.collectedAt) && isNullableTimestamp(value.decidedAt)
     && typeof value.complete === "boolean" && typeof value.outdated === "boolean"
     && [value.listed, value.applies, value.passed, value.failed, value.undecided].every(isNonNegativeSafeInteger)
-    && Array.isArray(value.resources) && value.resources.every(isResource);
+    && Array.isArray(value.resources) && value.resources.every(isResource)
+    && (value.compared === undefined || value.compared === null || isComparedSource(value.compared));
 }
 
 /** Whether a rule is retired: it takes no result and none is expected. */
@@ -197,6 +205,7 @@ function sendJson(path: string, access: WorkspaceAccess, body: unknown, signal: 
 function isSourceChoice(value: unknown): value is CustomTestSourceChoice {
   return isRecord(value) && isNonEmptyString(value.source) && isNonNegativeSafeInteger(value.resources)
     && isTimestamp(value.collectedAt) && typeof value.complete === "boolean"
+    && Array.isArray(value.matchKeys) && value.matchKeys.every(isNonEmptyString)
     && Array.isArray(value.fields) && value.fields.every((choice) => isRecord(choice)
       && isNonEmptyString(choice.field) && isNonEmptyString(choice.valueType)
       && Array.isArray(choice.operators) && choice.operators.length > 0 && Array.isArray(choice.options));

@@ -36,7 +36,7 @@ pub mod source;
 
 use conditions::Conditions;
 use evaluate::Evaluation;
-use source::{Field, Operator, SOURCES, Source, ValueType};
+use source::{Field, MatchKey, Operator, SOURCES, Source, ValueType};
 
 /// What every custom test's identifier starts with; the rest comes from its title.
 pub const RULE_ID_PREFIX: &str = "custom.";
@@ -70,6 +70,8 @@ struct SourceChoice {
     /// insufficient evidence.
     complete: bool,
     fields: Vec<FieldChoice>,
+    /// What its records can be matched to those of another source by.
+    match_keys: &'static [MatchKey],
 }
 
 #[derive(Serialize, ToSchema)]
@@ -119,6 +121,7 @@ pub async fn sources(
                     options: field.options(),
                 })
                 .collect(),
+            match_keys: source.match_keys(),
         });
     }
     tx.commit().await.map_err(database_unavailable)?;
@@ -167,10 +170,14 @@ pub async fn preview(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     let conditions = input.conditions.normalized().ok_or_else(invalid)?;
-    let judged = evaluate::judge(&mut tx, &member.workspace_id, &conditions)
+    let read = evaluate::read(&mut tx, &member.workspace_id, &conditions)
         .await
         .map_err(database_unavailable)?
+        .filter(evaluate::Read::has_every_source)
         .ok_or_else(not_found)?;
+    let judged = evaluate::judge(&mut tx, &member.workspace_id, &conditions, read)
+        .await
+        .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(CustomTestPreview {
         access: member,
@@ -276,13 +283,20 @@ impl Definition {
     }
 }
 
-/// Records the first result of a version just stored. A source that is not connected has nothing to
-/// judge and refuses the version, so no version stands on the result of an earlier one.
+/// Records the first result of a version just stored. A source that is not connected, the test's own
+/// or the one it compares with, refuses the version, so no version stands on the result of an
+/// earlier one.
 async fn judge_new_version(
     connection: &mut PgConnection,
     workspace: &str,
     rule_id: &str,
+    conditions: &Conditions,
 ) -> Result<(), AppError> {
+    evaluate::read(connection, workspace, conditions)
+        .await
+        .map_err(database_unavailable)?
+        .filter(evaluate::Read::has_every_source)
+        .ok_or_else(not_found)?;
     let recorded = evaluate::run(connection, workspace, rule_id)
         .await
         .map_err(database_unavailable)?;
@@ -427,7 +441,7 @@ pub async fn create(
         .map_err(database_input)?;
     }
     rule_event(&mut tx, &actor, "custom_rule_created", &id).await?;
-    judge_new_version(&mut tx, &actor.workspace_id, &id).await?;
+    judge_new_version(&mut tx, &actor.workspace_id, &id, &definition.conditions).await?;
     saved(tx, actor, &id).await
 }
 
@@ -545,6 +559,12 @@ pub async fn revise(
     .await
     .map_err(database_input)?;
     rule_event(&mut tx, &actor, "custom_rule_revised", &rule_id).await?;
-    judge_new_version(&mut tx, &actor.workspace_id, &rule_id).await?;
+    judge_new_version(
+        &mut tx,
+        &actor.workspace_id,
+        &rule_id,
+        &definition.conditions,
+    )
+    .await?;
     saved(tx, actor, &rule_id).await
 }
