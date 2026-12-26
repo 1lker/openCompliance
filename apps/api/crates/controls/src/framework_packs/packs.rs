@@ -16,7 +16,9 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, catalogue,
+    Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding,
+    applicability::REQUIREMENT_APPLIES,
+    catalogue,
     format::{self, CsvHeader, PackProblem, ValidPack},
     publisher,
     readiness::{self, PackTarget, ReadinessFigure},
@@ -40,10 +42,10 @@ fn summary_select() -> String {
            p.licence_note, p.recorded_by_member_id, p.recorded_at,
            (SELECT count(*) FROM framework_pack_requirements r
             WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
-              AND NOT {REQUIREMENT_IS_SECTION}) AS requirement_count,
+              AND NOT {REQUIREMENT_IS_SECTION} AND {REQUIREMENT_APPLIES}) AS requirement_count,
            (SELECT count(*) FROM framework_pack_requirements r
             WHERE (r.workspace_id, r.pack_id) = (p.workspace_id, p.id)
-              AND NOT {REQUIREMENT_IS_SECTION}
+              AND NOT {REQUIREMENT_IS_SECTION} AND {REQUIREMENT_APPLIES}
               AND EXISTS (
                   SELECT 1 FROM framework_requirement_mappings m
                   JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)

@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 319] {
+fn writers() -> [Writer; 331] {
     [
         Writer {
             name: "list a website",
@@ -305,6 +305,20 @@ fn writers() -> [Writer; 319] {
             event: None,
         },
         Writer {
+            name: "record a change as not carried out",
+            method: Method::POST,
+            path: "/api/changes/1/not-carried-out",
+            body: |_, _| json!({"requestId": "not-carried-out-lock", "reason": "Never done"}),
+            event: None,
+        },
+        Writer {
+            name: "record several changes as not carried out",
+            method: Method::POST,
+            path: "/api/changes/not-carried-out",
+            body: |_, _| json!({"requestId": "several-not-carried-out-lock", "reason": "Never done", "changeIds": ["1"]}),
+            event: None,
+        },
+        Writer {
             name: "replace vendor services",
             method: Method::PUT,
             path: "/api/vendors/1/services",
@@ -347,10 +361,24 @@ fn writers() -> [Writer; 319] {
             event: None,
         },
         Writer {
+            name: "replace vendor ICT subcontractors",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-subcontractors",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
             name: "replace the DORA register's entity",
             method: Method::PUT,
             path: "/api/vendors/dora-register/entity",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"requestId":"dora-lock","expectedRevision":0,"entity":{}}),
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's functions",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/functions",
+            body: vendor_section_body,
             event: None,
         },
         Writer {
@@ -626,11 +654,32 @@ fn writers() -> [Writer; 319] {
             event: Some("people_list_confirmation_withdrawn"),
         },
         Writer {
+            name: "ask people about their own computers",
+            method: Method::PUT,
+            path: "/api/program/device-statements/asking",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "asking": true}),
+            event: Some("device_statements_requested"),
+        },
+        Writer {
             name: "decide whether a test applies",
             method: Method::PUT,
             path: "/api/test-catalog/slack.owner-admin-count/applicability",
             body: |_, _| json!({"applies": false, "reason": "Slack is not in use."}),
             event: Some("test_not_applicable"),
+        },
+        Writer {
+            name: "decide whether a requirement applies",
+            method: Method::PUT,
+            path: "/api/framework-packs/shipped/aicpa-soc2-privacy/2017/requirements/P1.1/applicability",
+            body: |_, _| json!({"applies": false, "reason": "No personal data is collected."}),
+            event: Some("framework_requirement_not_applicable"),
+        },
+        Writer {
+            name: "choose the level of a framework",
+            method: Method::PUT,
+            path: "/api/framework-packs/shipped/cmmc/2.0-32cfr170/level",
+            body: |_, _| json!({"level": "L2"}),
+            event: Some("framework_level_chosen"),
         },
         Writer {
             name: "record a remediation fix",
@@ -1164,6 +1213,13 @@ fn writers() -> [Writer; 319] {
             path: "/api/connectors/aws/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("aws_schedule_configured"),
+        },
+        Writer {
+            name: "let Amazon Inspector's findings into the register",
+            method: Method::POST,
+            path: "/api/connectors/aws/inspector-feed",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "enabled": true}),
+            event: Some("vulnerability_feed_turned_on"),
         },
         Writer {
             name: "verify the AWS connection",
@@ -2044,6 +2100,27 @@ fn writers() -> [Writer; 319] {
             event: None,
         },
         Writer {
+            name: "link assets to a risk",
+            method: Method::POST,
+            path: "/api/program/risks/1/assets",
+            body: |_, _| json!({"assetIds": ["1"]}),
+            event: None,
+        },
+        Writer {
+            name: "unlink an asset from a risk",
+            method: Method::DELETE,
+            path: "/api/program/risks/1/assets/1",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "link risks to an asset",
+            method: Method::POST,
+            path: "/api/assets/1/risks",
+            body: |_, _| json!({"riskIds": ["1"]}),
+            event: None,
+        },
+        Writer {
             name: "create a migration upload session",
             method: Method::POST,
             path: "/api/migrations/uploads",
@@ -2831,6 +2908,19 @@ fn writers() -> [Writer; 319] {
                 })
             },
             event: Some("dsr_updated"),
+        },
+        Writer {
+            name: "remove an account an erasure kept",
+            method: Method::POST,
+            path: "/api/data-subject-requests/1/erasure/kept-accounts/remove",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "accountIds": ["listed:1"],
+                })
+            },
+            event: Some("dsr_erasure_executed"),
         },
         Writer {
             name: "assign owners to work queue items in bulk",

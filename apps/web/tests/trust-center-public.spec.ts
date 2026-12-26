@@ -149,7 +149,7 @@ async function serveAsTrustCenterSite(context: BrowserContext, head: string) {
 }
 
 test(
-  "anonymous visitor reads published documents and downloads via direct href", { tag: "@narrow" },
+  "anonymous visitor reads and downloads published documents", { tag: "@narrow" },
   async ({ browser, baseURL, viewport }) => {
     const harness = createTrustCenterHarness();
     const anonymous = await browser.newContext({ baseURL, viewport });
@@ -175,10 +175,11 @@ test(
       await expect(downloadLink).toHaveAttribute("href", expectedHref);
       await expect(downloadLink).toHaveAttribute("download", "soc2-2026.pdf");
 
+      const requested = page.waitForResponse((response) => response.url().endsWith(expectedHref));
       const downloadPromise = page.waitForEvent("download");
       await downloadLink.click();
+      expect((await requested).status()).toBe(200);
       const download = await downloadPromise;
-      expect(download.url()).toContain(expectedHref);
       expect(download.suggestedFilename()).toBe("soc2-2026.pdf");
 
       expect(spy.getSessionCalls()).toBe(0);

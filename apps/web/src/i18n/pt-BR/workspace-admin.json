@@ -145,6 +145,7 @@
     "roster": "Lista de exemplo (prévia)",
     "linkPassword": "Link de login ou senha",
     "linkPasswordPasskey": "Link de login, senha ou chave de acesso",
+    "linkPasskey": "Link de login ou chave de acesso",
     "identity": "Identidade do espaço de trabalho",
     "signInAndAccess": "Login e acesso",
     "signInAdministratorsOnly": "Somente membros com as permissões de Administrador podem alterar os provedores de login e o SAML.",
@@ -1831,6 +1832,7 @@
       "policy_acknowledgements_overdue": "Confirmações de ciência em atraso",
       "policy_acknowledgement_renewal": "Renovação da ciência",
       "training": "Treinamento",
+      "device_statement": "Dispositivo",
       "mention": "Menção",
       "ad_hoc_task": "Tarefa",
       "offboarding_overdue": "Desligamento atrasado",
@@ -1876,10 +1878,12 @@
     "step": {
       "acknowledge_policy": "Ler e confirmar ciência",
       "complete_training": "Concluir treinamento",
+      "state_own_computer": "Responder",
       "complete_task": "Concluir tarefa",
       "upload_evidence": "Enviar evidência",
       "record_report": "Registrar relatório original",
       "record_retest": "Registrar novo teste",
+      "implement_change": "Registrar implementação",
       "assign_remediation": "Atribuir correção",
       "review_control": "Revisar controle",
       "open_check": "Abrir verificação",
@@ -1894,10 +1898,14 @@
       "send_reminders": "Enviar lembretes",
       "review_access": "Revisar acesso"
     },
+    "stateComputer": "Declarar as configurações do seu computador",
     "scheduled": {
       "management_review": "Análise crítica pela direção agendada",
       "internal_audit": "Auditoria interna agendada"
     },
+    "recordChanges_one": "Registrar {{value}} mudança aprovada",
+    "recordChanges_other": "Registrar {{value}} mudanças aprovadas",
+    "recordChanges_many": "Registrar {{value}} mudanças aprovadas",
     "reviewControls_one": "Analisar {{value}} controle",
     "reviewControls_other": "Analisar {{value}} controles",
     "reviewControls_many": "Analisar {{value}} controles",
@@ -2754,7 +2762,7 @@
     "olderPageFailed": "Não foi possível carregar dados anteriores de {{label}}.",
     "loading": "Carregando {{label}}",
     "loadOlder": "Carregar dados anteriores de {{label}}",
-    "reasons": "Entrada: {{entry}} Desativação: {{retirement}}",
+    "reasons": "Entrada: {{entry}} · Desativação: {{retirement}}",
     "enteredBy": "Incluído por <person/> em <date/>",
     "retiredBy": "Desativado por <person/> em <date/>",
     "correctedBy": "Corrigido por <person/> em <date/>",
@@ -3038,7 +3046,7 @@
       "classes": "Regras de retenção por classe de evidência",
       "due": "Próximo prazo em <date/>",
       "updated": "Atualização em <date/>",
-      "updatedBy": "Atualização em <date/> por <person/>"
+      "updatedBy": "Atualização em <date/> <by><word>por</word> <person/></by>"
     },
     "page": {
       "run": "Executar retenção agora",

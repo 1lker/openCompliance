@@ -73,6 +73,15 @@ export function saveCsvRows(rows: readonly (readonly string[])[], filename: stri
 /** The file name a download response states in its Content-Disposition header, or `fallback`. */
 export function parseFilename(contentDisposition: string | null, fallback: string): string {
   if (!contentDisposition) return fallback;
+  // The full name, where the server sends one; the plain one has "_" for every letter outside ASCII.
+  const encoded = /filename\*=UTF-8''([^;\s]+)/i.exec(contentDisposition);
+  if (encoded?.[1]) {
+    try {
+      return decodeURIComponent(encoded[1]);
+    } catch {
+      // Not the encoding it says; the plain name stands beside it.
+    }
+  }
   const quoted = /filename="([^"]+)"/.exec(contentDisposition);
   if (quoted?.[1]) return quoted[1];
   const bare = /filename=([^;\s]+)/.exec(contentDisposition);

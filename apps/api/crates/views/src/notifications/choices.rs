@@ -1,5 +1,6 @@
 //! What each member chose to hear about, and how: in their in-app inbox, and by email as it
-//! happens, in their digest, or not at all.
+//! happens, in their digest, or not at all. Where the workspace set up direct Slack messages, also
+//! as one of those.
 //!
 //! For each channel, a member's own choice wins; without one, the workspace default an operator set
 //! applies; without that, the product's default for the category. Which categories a member can choose for depends
@@ -162,6 +163,8 @@ struct ChoiceRow {
     member_in_app: Option<bool>,
     workspace_choice: Option<String>,
     workspace_in_app: Option<bool>,
+    member_slack: Option<bool>,
+    slack_connected: bool,
     cadence: Option<String>,
 }
 
@@ -174,6 +177,10 @@ pub struct Applied {
     pub cadence: DigestCadence,
     /// Whether the event shows in the member's in-app inbox.
     pub in_app: bool,
+    /// Whether the member gets a direct Slack message, and whose choice that was. False while the
+    /// workspace has not set them up.
+    pub slack: bool,
+    pub slack_source: ChoiceSource,
 }
 
 impl Applied {
@@ -198,6 +205,9 @@ pub async fn applied(
     let row: Option<ChoiceRow> = sqlx::query_as(
         "SELECT mp.email AS member_choice, mp.in_app AS member_in_app,
                 wd.email AS workspace_choice, wd.in_app AS workspace_in_app,
+                mp.slack AS member_slack,
+                EXISTS (SELECT FROM workspace_slack_messages direct
+                        WHERE direct.workspace_id = m.workspace_id) AS slack_connected,
                 s.digest_cadence AS cadence
          FROM workspace_members m
          LEFT JOIN workspace_member_profiles p USING (workspace_id, member_id)
@@ -234,6 +244,8 @@ pub async fn applied(
             source,
             cadence,
             in_app: false,
+            slack: false,
+            slack_source: source,
         }));
     }
     let (choice, source) = resolve(
@@ -246,7 +258,19 @@ pub async fn applied(
         source,
         cadence,
         in_app: resolve_in_app(row.member_in_app, row.workspace_in_app),
+        slack: row.slack_connected && resolve_slack(row.member_slack, choice),
+        slack_source: if row.member_slack.is_some() {
+            ChoiceSource::Member
+        } else {
+            source
+        },
     }))
+}
+
+/// Whether an event is sent as a direct Slack message: the member's own choice, else like their
+/// email, so that what they get at once by email also reaches them there.
+pub fn resolve_slack(member: Option<bool>, email: Choice) -> bool {
+    member.unwrap_or(email == Choice::Immediate)
 }
 
 /// Whether an event shows in the inbox: the member's own choice, else the workspace default, else
@@ -261,6 +285,8 @@ pub struct Stored {
     pub category: String,
     pub email: Option<String>,
     pub in_app: Option<bool>,
+    /// Kept for a member only: a workspace sets no default for Slack.
+    pub slack: Option<bool>,
 }
 
 /// A member's own choice, else the workspace default, else the product default.
@@ -284,7 +310,7 @@ pub async fn workspace_defaults(
     workspace: &str,
 ) -> Result<Vec<Stored>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT category, email, in_app FROM workspace_notification_defaults
+        "SELECT category, email, in_app, NULL::boolean AS slack FROM workspace_notification_defaults
          WHERE workspace_id = $1",
     )
     .bind(workspace)
@@ -299,7 +325,7 @@ pub async fn member_choices(
     member: &str,
 ) -> Result<Vec<Stored>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT category, email, in_app FROM member_notification_preferences
+        "SELECT category, email, in_app, slack FROM member_notification_preferences
          WHERE workspace_id = $1 AND member_id = $2 ORDER BY category",
     )
     .bind(workspace)
@@ -364,9 +390,9 @@ pub async fn record_change(
     .await
 }
 
-/// Saves a member's choice for one category on both channels. A channel whose choice equals the
+/// Saves a member's choice for one category on every channel. A channel whose choice equals the
 /// default that would apply without it is not kept, so the member keeps following that default
-/// when it changes.
+/// when it changes. `slack` is what is kept for Slack, `None` to follow the email choice.
 #[allow(clippy::too_many_arguments)]
 pub async fn save_member_choice(
     connection: &mut PgConnection,
@@ -375,12 +401,13 @@ pub async fn save_member_choice(
     category: NotificationCategory,
     choice: Choice,
     in_app: bool,
+    slack: Option<bool>,
     default: Choice,
     default_in_app: bool,
 ) -> Result<(), sqlx::Error> {
     let email = (choice != default).then_some(choice.as_str());
     let in_app = (in_app != default_in_app).then_some(in_app);
-    if email.is_none() && in_app.is_none() {
+    if email.is_none() && in_app.is_none() && slack.is_none() {
         sqlx::query(
             "DELETE FROM member_notification_preferences
              WHERE workspace_id = $1 AND member_id = $2 AND category = $3",
@@ -394,10 +421,10 @@ pub async fn save_member_choice(
     }
     sqlx::query(
         "INSERT INTO member_notification_preferences
-             (workspace_id, member_id, category, in_app, email, updated_at)
-         VALUES ($1, $2, $3, $4, $5, statement_timestamp())
+             (workspace_id, member_id, category, in_app, email, slack, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, statement_timestamp())
          ON CONFLICT (workspace_id, member_id, category) DO UPDATE
-             SET email = EXCLUDED.email, in_app = EXCLUDED.in_app,
+             SET email = EXCLUDED.email, in_app = EXCLUDED.in_app, slack = EXCLUDED.slack,
                  updated_at = statement_timestamp()",
     )
     .bind(workspace)
@@ -405,13 +432,14 @@ pub async fn save_member_choice(
     .bind(category.as_str())
     .bind(in_app)
     .bind(email)
+    .bind(slack)
     .execute(connection)
     .await?;
     Ok(())
 }
 
-/// Turns off one kind of email for a member, keeping their in-app choice: what an unsubscribe
-/// link does.
+/// Turns off one kind of email for a member, keeping their in-app and Slack choices: what an
+/// unsubscribe link does. Slack messages they got because of the email choice go on.
 pub async fn turn_off_email(
     connection: &mut PgConnection,
     workspace: &str,
@@ -421,16 +449,22 @@ pub async fn turn_off_email(
     if category == NotificationCategory::WorkDigest {
         return save_cadence(connection, workspace, member, DigestCadence::Off).await;
     }
+    let slack = applied(connection, workspace, member, category)
+        .await?
+        .and_then(|applied| applied.slack.then_some(true));
     sqlx::query(
         "INSERT INTO member_notification_preferences
-             (workspace_id, member_id, category, in_app, email, updated_at)
-         VALUES ($1, $2, $3, NULL, 'off', statement_timestamp())
+             (workspace_id, member_id, category, in_app, email, slack, updated_at)
+         VALUES ($1, $2, $3, NULL, 'off', $4, statement_timestamp())
          ON CONFLICT (workspace_id, member_id, category) DO UPDATE
-             SET email = 'off', updated_at = statement_timestamp()",
+             SET email = 'off',
+                 slack = COALESCE(member_notification_preferences.slack, EXCLUDED.slack),
+                 updated_at = statement_timestamp()",
     )
     .bind(workspace)
     .bind(member)
     .bind(category.as_str())
+    .bind(slack)
     .execute(connection)
     .await?;
     Ok(())

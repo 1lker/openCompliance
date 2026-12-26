@@ -173,7 +173,7 @@ pub(crate) const CONSOLE_USERS_MFA: RuleIdentity = identity(
 
 pub(crate) const ADMIN_USERS_MFA: RuleIdentity = identity(
     "aws-iam-admin-users-mfa",
-    "aws-iam-admin-users-mfa@1",
+    "aws-iam-admin-users-mfa@2",
     "aws-iam-admin-users-mfa",
     &[
         "iam:GetAccountAuthorizationDetails",
@@ -183,37 +183,70 @@ pub(crate) const ADMIN_USERS_MFA: RuleIdentity = identity(
     "MFA for IAM administrators",
     "Every IAM user with administrator rights, directly or through a group, has MFA.",
 );
+/// Historical receipts passed a policy that allows all but a few actions or resources.
+const ADMIN_USERS_MFA_V1: RuleIdentity = RuleIdentity {
+    version: "aws-iam-admin-users-mfa@1",
+    ..ADMIN_USERS_MFA
+};
 
 pub(crate) const FULL_ADMIN_POLICIES: RuleIdentity = identity(
     "aws-iam-no-full-admin-custom-policies",
-    "aws-iam-no-full-admin-custom-policies@1",
+    "aws-iam-no-full-admin-custom-policies@2",
     "aws-iam-no-full-admin-custom-policies",
     &["iam:GetAccountAuthorizationDetails"],
     "No custom policy grants full administrator access",
     "No customer managed policy in use and no inline policy allows every action on every resource.",
 );
+/// Historical receipts passed a policy that allows all but a few actions or resources.
+const FULL_ADMIN_POLICIES_V1: RuleIdentity = RuleIdentity {
+    version: "aws-iam-no-full-admin-custom-policies@1",
+    ..FULL_ADMIN_POLICIES
+};
 
 pub(crate) const ADMIN_PORTS: RuleIdentity = identity(
     "aws-ec2-no-admin-ports-open",
-    "aws-ec2-no-admin-ports-open@1",
+    "aws-ec2-no-admin-ports-open@2",
     "aws-ec2-no-admin-ports-open",
     &[
         "ec2:DescribeRegions",
         "ec2:DescribeSecurityGroupRules",
+        "ec2:GetManagedPrefixListEntries",
+        "ec2:DescribeManagedPrefixLists",
         "ec2:DescribeNetworkInterfaces",
     ],
     "No remote administration port open to the internet",
     "No security group allows SSH or RDP from the whole internet in any selected Region.",
 );
+/// Historical receipts judged each range alone and did not read prefix lists.
+const ADMIN_PORTS_V1: RuleIdentity = RuleIdentity {
+    version: "aws-ec2-no-admin-ports-open@1",
+    permissions: &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeNetworkInterfaces",
+    ],
+    ..ADMIN_PORTS
+};
 
 pub(crate) const HIGH_RISK_PORTS: RuleIdentity = identity(
     "aws-ec2-no-high-risk-ports-open",
-    "aws-ec2-no-high-risk-ports-open@1",
+    "aws-ec2-no-high-risk-ports-open@2",
     "aws-ec2-no-high-risk-ports-open",
-    &["ec2:DescribeRegions", "ec2:DescribeSecurityGroupRules"],
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:GetManagedPrefixListEntries",
+        "ec2:DescribeManagedPrefixLists",
+    ],
     "No high-risk port open to the internet",
     "No security group allows a high-risk port from the whole internet in any selected Region.",
 );
+/// Historical receipts judged each range alone and did not read prefix lists.
+const HIGH_RISK_PORTS_V1: RuleIdentity = RuleIdentity {
+    version: "aws-ec2-no-high-risk-ports-open@1",
+    permissions: &["ec2:DescribeRegions", "ec2:DescribeSecurityGroupRules"],
+    ..HIGH_RISK_PORTS
+};
 
 pub(crate) const VOLUMES_ENCRYPTED: RuleIdentity = identity(
     "aws-ec2-ebs-volumes-encrypted",
@@ -611,16 +644,28 @@ pub(crate) const REDSHIFT_NOT_PUBLIC: RuleIdentity = identity(
 
 pub(crate) const REDSHIFT_PORT_NOT_OPEN: RuleIdentity = identity(
     "aws-redshift-port-not-open-to-internet",
-    "aws-redshift-port-not-open-to-internet@1",
+    "aws-redshift-port-not-open-to-internet@2",
     "aws-redshift-port-not-open-to-internet",
     &[
         "ec2:DescribeRegions",
         "redshift:DescribeClusters",
         "ec2:DescribeSecurityGroupRules",
+        "ec2:GetManagedPrefixListEntries",
+        "ec2:DescribeManagedPrefixLists",
     ],
     "No Redshift cluster port open to the internet",
     "No security group of a provisioned Redshift cluster allows the cluster's port from the whole internet in any selected Region.",
 );
+/// Historical receipts judged each range alone and did not read prefix lists.
+const REDSHIFT_PORT_NOT_OPEN_V1: RuleIdentity = RuleIdentity {
+    version: "aws-redshift-port-not-open-to-internet@1",
+    permissions: &[
+        "ec2:DescribeRegions",
+        "redshift:DescribeClusters",
+        "ec2:DescribeSecurityGroupRules",
+    ],
+    ..REDSHIFT_PORT_NOT_OPEN
+};
 
 pub(crate) const REDSHIFT_SERVERLESS_NOT_PUBLIC: RuleIdentity = identity(
     "aws-redshiftserverless-not-public",
@@ -1089,15 +1134,15 @@ pub(crate) const DESCRIBE_ORGANIZATION: &str = "organizations:DescribeOrganizati
 // Portable records bind the ordered permissions as well as the version. Keep the
 // earlier lists available only for replay, never for collection or verification probes.
 macro_rules! identity_center_rule {
-    ($rule:ident, $history:ident, $id:literal, [$($read:literal),+ $(,)?], $title:literal, $statement:literal $(,)?) => {
+    ($rule:ident, $history:ident, $id:literal, $version:literal, [$($read:literal),+ $(,)?], $title:literal, $statement:literal $(,)?) => {
         pub(crate) const $rule: RuleIdentity = identity(
-            $id, concat!($id, "@1"), $id,
+            $id, concat!($id, "@", $version), $id,
             &["ec2:DescribeRegions", DESCRIBE_ORGANIZATION, LIST_ROLES, $($read),+],
             $title, $statement,
         );
         const $history: [RuleIdentity; 2] = [
-            RuleIdentity { permissions: &["ec2:DescribeRegions", $($read),+], ..$rule },
-            RuleIdentity { permissions: &["ec2:DescribeRegions", DESCRIBE_ORGANIZATION, $($read),+], ..$rule },
+            RuleIdentity { version: concat!($id, "@1"), permissions: &["ec2:DescribeRegions", $($read),+], ..$rule },
+            RuleIdentity { version: concat!($id, "@1"), permissions: &["ec2:DescribeRegions", DESCRIBE_ORGANIZATION, $($read),+], ..$rule },
         ];
     };
 }
@@ -1106,6 +1151,7 @@ identity_center_rule!(
     IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
     PRIVILEGED_HISTORY,
     "aws-identity-center-privileged-access-approved",
+    "2",
     [
         "sso:ListInstances",
         "sso:DescribeInstance",
@@ -1124,10 +1170,17 @@ identity_center_rule!(
     "Every principal assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list.",
 );
 
+/// Historical receipts passed a permission set that allows all but a few actions or resources.
+pub(crate) const PRIVILEGED_ACCESS_V1: RuleIdentity = RuleIdentity {
+    version: "aws-identity-center-privileged-access-approved@1",
+    ..IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED
+};
+
 identity_center_rule!(
     IDENTITY_CENTER_LEAVERS_DEACTIVATED,
     LEAVERS_HISTORY,
     "aws-identity-center-leavers-deactivated",
+    "1",
     ["sso:ListInstances", "identitystore:ListUsers",],
     "AWS IAM Identity Center accounts disabled or removed for leavers",
     "Every person the HR people roster records as having left has no enabled AWS IAM Identity Center account past the grace period.",
@@ -1137,6 +1190,7 @@ identity_center_rule!(
     IDENTITY_CENTER_SESSION_DURATION,
     SESSION_HISTORY,
     "aws-identity-center-session-duration",
+    "1",
     [
         "sso:ListInstances",
         "sso:DescribeInstance",
@@ -1149,7 +1203,15 @@ identity_center_rule!(
 
 /// Rules with a prior permission list, for offline receipt verification.
 pub fn permission_history() -> impl Iterator<Item = RuleIdentity> {
-    identity_center_history().chain([INSPECTOR_VULNERABILITY_SLA_WITHOUT_COVERAGE])
+    identity_center_history().chain([
+        INSPECTOR_VULNERABILITY_SLA_WITHOUT_COVERAGE,
+        ADMIN_PORTS_V1,
+        HIGH_RISK_PORTS_V1,
+        REDSHIFT_PORT_NOT_OPEN_V1,
+        ADMIN_USERS_MFA_V1,
+        FULL_ADMIN_POLICIES_V1,
+        PRIVILEGED_ACCESS_V1,
+    ])
 }
 
 /// Prior Identity Center permission lists.
@@ -1606,6 +1668,7 @@ pub const CATALOG_SECURITY_HUB: CatalogRule = catalog(
 const REPORT_FAILURE: &str = "The credential report could not be read or parsed, for example because the role lacks a permission or a service control policy denies it, or IAM was still generating the report when the run's time ran out. A user's row that could not be read leaves the result unproven unless another user already fails.";
 /// When the account's authorization details cannot settle a test.
 const AUTHORIZATION_FAILURE: &str = "The account's authorization details could not be read to the last page, for example because the role lacks a permission or a service control policy denies it, or a policy document could not be parsed. A policy that could not be read leaves the result unproven unless another one already fails.";
+const FULL_ADMIN_FAILURE: &str = "The account's authorization details could not be read to the last page, for example because the role lacks a permission or a service control policy denies it, or a policy document could not be parsed. A policy that could not be read leaves the result unproven unless another one already fails. A policy allows all but some actions or resources, and whether its holder can give out permissions with IAM depends on a condition or on resources that the policy names only in part.";
 
 pub const CATALOG_CONSOLE_USERS_MFA: CatalogRule = catalog(
     CONSOLE_USERS_MFA,
@@ -1627,64 +1690,112 @@ pub const CATALOG_ADMIN_USERS_MFA: CatalogRule = catalog(
     ADMIN_USERS_MFA,
     "Every IAM user of the connected AWS account with administrator rights, directly or through a group.",
     "Require MFA for every administrator, or replace administrator IAM users with IAM Identity Center permission sets.",
-    &[RuleVersion {
-        version: "aws-iam-admin-users-mfa@1",
-        why_it_matters: Some(
-            "A stolen password alone should not let someone sign in as an administrator.",
-        ),
-        checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each.",
-        passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
-        fails_when: "An administrator user has no active MFA device; the result names the user and the policy that makes them an administrator.",
-        insufficient_when: "The authorization details or the credential report could not be read or parsed, a policy that may make a user an administrator could not be read, or an administrator user is not in the credential report yet. IAM regenerates the report at most once every four hours.",
-    }],
+    &[
+        RuleVersion {
+            version: "aws-iam-admin-users-mfa@2",
+            why_it_matters: Some(
+                "A stolen password alone should not let someone sign in as an administrator.",
+            ),
+            checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each. A statement that allows all but the actions or resources it names (NotAction, NotResource) counts too when the policy as a whole leaves IAM open, because its holder can use IAM to get the rest.",
+            passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
+            fails_when: "An administrator user has no active MFA device; the result names the user and the policy that makes them an administrator.",
+            insufficient_when: "The authorization details or the credential report could not be read or parsed, a policy that may make a user an administrator could not be read or judged, for example because it allows all but some actions or resources under a condition, or an administrator user is not in the credential report yet. IAM regenerates the report at most once every four hours.",
+        },
+        RuleVersion {
+            version: "aws-iam-admin-users-mfa@1",
+            why_it_matters: Some(
+                "A stolen password alone should not let someone sign in as an administrator.",
+            ),
+            checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each.",
+            passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
+            fails_when: "An administrator user has no active MFA device; the result names the user and the policy that makes them an administrator.",
+            insufficient_when: "The authorization details or the credential report could not be read or parsed, a policy that may make a user an administrator could not be read, or an administrator user is not in the credential report yet. IAM regenerates the report at most once every four hours.",
+        },
+    ],
 );
 
 pub const CATALOG_FULL_ADMIN_POLICIES: CatalogRule = catalog(
     FULL_ADMIN_POLICIES,
     "The customer managed policies attached to an IAM user, group or role of the connected AWS account, and every inline policy.",
     "Replace full-administrator custom policies with policies scoped to what each principal needs, and keep administrator access in a few named roles.",
-    &[RuleVersion {
-        version: "aws-iam-no-full-admin-custom-policies@1",
-        why_it_matters: Some(
-            "One overly broad policy can let an attacker take over the entire account.",
-        ),
-        checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. AWS managed AdministratorAccess is not counted here.",
-        passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *.",
-        fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
-        insufficient_when: AUTHORIZATION_FAILURE,
-    }],
+    &[
+        RuleVersion {
+            version: "aws-iam-no-full-admin-custom-policies@2",
+            why_it_matters: Some(
+                "One overly broad policy can let an attacker take over the entire account.",
+            ),
+            checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. A statement that allows all but the actions or resources it names (NotAction, NotResource) counts too when the policy as a whole leaves IAM open, because its holder can use IAM to get the rest. AWS managed AdministratorAccess is not counted here.",
+            passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *, or one that allows all but some actions or resources and leaves IAM open.",
+            fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
+            insufficient_when: FULL_ADMIN_FAILURE,
+        },
+        RuleVersion {
+            version: "aws-iam-no-full-admin-custom-policies@1",
+            why_it_matters: Some(
+                "One overly broad policy can let an attacker take over the entire account.",
+            ),
+            checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. AWS managed AdministratorAccess is not counted here.",
+            passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *.",
+            fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
+            insufficient_when: AUTHORIZATION_FAILURE,
+        },
+    ],
 );
 
 pub const CATALOG_ADMIN_PORTS: CatalogRule = catalog(
     ADMIN_PORTS,
     REGION_SCOPE,
     "Remove the open rule, and reach instances through Systems Manager Session Manager, a VPN or a narrow source range.",
-    &[RuleVersion {
-        version: "aws-ec2-no-admin-ports-open@1",
-        why_it_matters: Some(
-            "Exposed remote login ports let anyone on the internet try to sign in to a server.",
-        ),
-        checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the remote administration ports 22 and 3389 over TCP, UDP or every protocol, including port ranges that contain them, and the network interfaces that use each group it finds.",
-        passes_when: "No security group rule allows port 22 or 3389 from the whole internet in any selected Region.",
-        fails_when: "Such a rule exists; the result names the security group, the rule, the ports and the network interfaces that use the group.",
-        insufficient_when: READ_FAILURE,
-    }],
+    &[
+        RuleVersion {
+            version: "aws-ec2-no-admin-ports-open@2",
+            why_it_matters: Some(
+                "Exposed remote login ports let anyone on the internet try to sign in to a server.",
+            ),
+            checks: "Every inbound security group rule in each selected Region, for the remote administration ports 22 and 3389 over TCP, UDP or every protocol, port ranges that contain them included. A rule's sources are its IPv4 or IPv6 range, or every entry of its prefix list, one of AWS's own included. The ranges a security group admits on the same port are judged together. The network interfaces that use each group it finds are read too.",
+            passes_when: "No security group admits the whole internet on port 22 or 3389 in any selected Region, through one rule or several together, over IPv4 or IPv6.",
+            fails_when: "A security group admits every public IPv4 or every public IPv6 address on one of the ports; the result names the security group, the rules, the ports and the network interfaces that use the group.",
+            insufficient_when: PORT_READ_FAILURE,
+        },
+        RuleVersion {
+            version: "aws-ec2-no-admin-ports-open@1",
+            why_it_matters: Some(
+                "Exposed remote login ports let anyone on the internet try to sign in to a server.",
+            ),
+            checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the remote administration ports 22 and 3389 over TCP, UDP or every protocol, including port ranges that contain them, and the network interfaces that use each group it finds.",
+            passes_when: "No security group rule allows port 22 or 3389 from the whole internet in any selected Region.",
+            fails_when: "Such a rule exists; the result names the security group, the rule, the ports and the network interfaces that use the group.",
+            insufficient_when: READ_FAILURE,
+        },
+    ],
 );
 
 pub const CATALOG_HIGH_RISK_PORTS: CatalogRule = catalog(
     HIGH_RISK_PORTS,
     REGION_SCOPE,
     "Restrict the rule's source range or remove the rule.",
-    &[RuleVersion {
-        version: "aws-ec2-no-high-risk-ports-open@1",
-        why_it_matters: Some(
-            "Open service ports can expose internal databases and other services to strangers.",
-        ),
-        checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the high-risk ports of Security Hub CSPM EC2.19: 20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500, 5601, 8080, 8088, 8888, 9200 and 9300, over TCP, UDP or every protocol.",
-        passes_when: "No security group rule allows one of these ports from the whole internet in any selected Region.",
-        fails_when: "Such a rule exists; the result names the security group, the rule and the ports.",
-        insufficient_when: READ_FAILURE,
-    }],
+    &[
+        RuleVersion {
+            version: "aws-ec2-no-high-risk-ports-open@2",
+            why_it_matters: Some(
+                "Open service ports can expose internal databases and other services to strangers.",
+            ),
+            checks: "Every inbound security group rule in each selected Region, for the high-risk ports of Security Hub CSPM EC2.19: 20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500, 5601, 8080, 8088, 8888, 9200 and 9300, over TCP, UDP or every protocol. A rule's sources are its IPv4 or IPv6 range, or every entry of its prefix list, one of AWS's own included. The ranges a security group admits on the same port are judged together.",
+            passes_when: "No security group admits the whole internet on one of these ports in any selected Region, through one rule or several together, over IPv4 or IPv6.",
+            fails_when: "A security group admits every public IPv4 or every public IPv6 address on one of these ports; the result names the security group, the rules and the ports.",
+            insufficient_when: PORT_READ_FAILURE,
+        },
+        RuleVersion {
+            version: "aws-ec2-no-high-risk-ports-open@1",
+            why_it_matters: Some(
+                "Open service ports can expose internal databases and other services to strangers.",
+            ),
+            checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the high-risk ports of Security Hub CSPM EC2.19: 20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500, 5601, 8080, 8088, 8888, 9200 and 9300, over TCP, UDP or every protocol.",
+            passes_when: "No security group rule allows one of these ports from the whole internet in any selected Region.",
+            fails_when: "Such a rule exists; the result names the security group, the rule and the ports.",
+            insufficient_when: READ_FAILURE,
+        },
+    ],
 );
 
 pub const CATALOG_VOLUMES_ENCRYPTED: CatalogRule = catalog(
@@ -1890,7 +2001,7 @@ pub const CATALOG_EC2_IMDSV2: CatalogRule = catalog(
         why_it_matters: Some(
             "Through a flaw in a web application, an attacker can fetch the server's AWS credentials when no token is needed.",
         ),
-        checks: "The metadata options of every EC2 instance in each selected Region, stopped ones included, as Security Hub CSPM EC2.8 does. An instance whose metadata service is off meets the test too. Terminated instances are skipped.",
+        checks: "The metadata options of every EC2 instance in each selected Region, stopped ones included. It is the setting Security Hub CSPM EC2.8 checks. An instance whose metadata service is off meets the test too. Terminated instances are skipped.",
         passes_when: "Every instance requires IMDSv2 or has its metadata service off, in every selected Region. Not applicable when there is no instance in any selected Region.",
         fails_when: "An instance also answers without a token (IMDSv1); the result names it.",
         insufficient_when: "EC2 did not report the metadata options of an instance, or is still applying a change to them. Also when the call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",
@@ -2273,6 +2384,8 @@ pub const CATALOG_RECOVERY_POINTS_ENCRYPTED: CatalogRule = catalog(
     }],
 );
 
+const PORT_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer. The result names the call and every Region that could not be read. A rule on one of the ports whose prefix list could not be read is named with that list.";
+const REDSHIFT_PORT_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift did not report a cluster's port or security groups. The result names the call, the cluster and every Region that could not be read. A rule on the port whose prefix list could not be read is named with that list.";
 const REDSHIFT_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift did not report a cluster's setting. The result names the call, the cluster and every Region that could not be read.";
 
 pub const CATALOG_REDSHIFT_NOT_PUBLIC: CatalogRule = catalog(
@@ -2295,16 +2408,28 @@ pub const CATALOG_REDSHIFT_PORT_NOT_OPEN: CatalogRule = catalog(
     REDSHIFT_PORT_NOT_OPEN,
     REGION_SCOPE,
     "Remove or narrow each listed inbound rule so the cluster port is open only to the networks that need it.",
-    &[RuleVersion {
-        version: "aws-redshift-port-not-open-to-internet@1",
-        why_it_matters: Some(
-            "An open warehouse port lets strangers try to reach the database directly.",
-        ),
-        checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port.",
-        passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, in every selected Region. Not applicable when there is no cluster in any selected Region (earlier releases recorded this as a pass).",
-        fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
-        insufficient_when: REDSHIFT_READ_FAILURE,
-    }],
+    &[
+        RuleVersion {
+            version: "aws-redshift-port-not-open-to-internet@2",
+            why_it_matters: Some(
+                "An open warehouse port lets strangers try to reach the database directly.",
+            ),
+            checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port. A rule's sources are its IPv4 or IPv6 range, or every entry of its prefix list, one of AWS's own included. The ranges all groups of a cluster admit on its port are judged together.",
+            passes_when: "The security groups of no cluster admit the whole internet on its port, through one rule or several together, over IPv4 or IPv6, in every selected Region. Not applicable when there is no cluster in any selected Region.",
+            fails_when: "The security groups of a cluster admit every public IPv4 or every public IPv6 address on its port; the result names the cluster, the port, the groups and the rules.",
+            insufficient_when: REDSHIFT_PORT_READ_FAILURE,
+        },
+        RuleVersion {
+            version: "aws-redshift-port-not-open-to-internet@1",
+            why_it_matters: Some(
+                "An open warehouse port lets strangers try to reach the database directly.",
+            ),
+            checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port.",
+            passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, in every selected Region. Not applicable when there is no cluster in any selected Region (earlier releases recorded this as a pass).",
+            fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
+            insufficient_when: REDSHIFT_READ_FAILURE,
+        },
+    ],
 );
 
 pub const CATALOG_REDSHIFT_SERVERLESS_NOT_PUBLIC: CatalogRule = catalog(
@@ -2763,16 +2888,28 @@ pub const CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: CatalogRule = cata
     IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
     REGION_SCOPE,
     "Set Approved administrator principals (or confirm none) in Settings, remove unapproved user or group assignments from administrator permission sets in AWS IAM Identity Center, and avoid cross-account customer-managed policies on assigned permission sets.",
-    &[RuleVersion {
-        version: "aws-identity-center-privileged-access-approved@1",
-        why_it_matters: Some(
-            "An unapproved administrator could change access for everyone in the account.",
-        ),
-        checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access.",
-        passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an unreadable inline policy, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
-        fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
-        insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, any permission set has an unreadable inline policy, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full. Returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
-    }],
+    &[
+        RuleVersion {
+            version: "aws-identity-center-privileged-access-approved@2",
+            why_it_matters: Some(
+                "An unapproved administrator could change access for everyone in the account.",
+            ),
+            checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access: AWS managed AdministratorAccess, or an inline policy that allows every action on every resource. A statement that allows all but the actions or resources it names (NotAction, NotResource) counts too when the policy as a whole leaves IAM open, because its holder can use IAM to get the rest.",
+            passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an inline policy that cannot be read or judged, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
+            fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
+            insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, a permission set has an inline policy that cannot be read, or somebody who is not approved holds one whose inline policy cannot be judged, for example because it allows all but some actions or resources (NotAction, NotResource) and leaves IAM open only under a condition or in part, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full. Returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
+        },
+        RuleVersion {
+            version: "aws-identity-center-privileged-access-approved@1",
+            why_it_matters: Some(
+                "An unapproved administrator could change access for everyone in the account.",
+            ),
+            checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access.",
+            passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an unreadable inline policy, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
+            fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
+            insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, any permission set has an unreadable inline policy, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full. Returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
+        },
+    ],
 );
 
 pub const CATALOG_IDENTITY_CENTER_LEAVERS_DEACTIVATED: CatalogRule = catalog(

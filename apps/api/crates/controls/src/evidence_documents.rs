@@ -28,7 +28,7 @@ pub use ingest::{
 pub use storage::{
     attachment, deny, discard_unreferenced_object, documents_operator, lock_evidence_object_shared,
     read_stored, read_stored_or_tombstoned, record_download, record_engagement_download, storage,
-    version_exists,
+    stored_pieces, version_exists,
 };
 pub use types::{
     Classification, Document, DocumentDetail, DocumentPage, DocumentUpload, DocumentVersion,

@@ -1,6 +1,12 @@
-use open_compliance_controls::independence;
+use open_compliance_controls::{
+    change_records::{ChangeWork, IMPLEMENTATION_DUE_SQL, unrecorded_sql},
+    independence,
+};
 
-use super::super::{Source, WorkAction, WorkKind};
+use super::{
+    super::{Source, WorkAction, WorkKind},
+    program_member,
+};
 use crate::{
     access::Role,
     route_guard::{APPROVE, Admits, MANAGE_PROGRAM},
@@ -68,6 +74,38 @@ fn everyone() -> String {
 
 fn no_owner() -> String {
     query(&format!("\n           AND NOT ({})", active_requester()))
+}
+
+/// Approved changes nobody has recorded as carried out, asked of the requester when they may record it
+/// and otherwise of every member who may. The planned day is the deadline; without one the change
+/// waits since its approval. A workspace that never recorded this can hold hundreds, so they are one
+/// row in every list and in the digest. The register lists the ones a row counts by the same rule.
+pub(super) const IMPLEMENTATIONS: Source = Source {
+    kind: WorkKind::ChangeRecord,
+    action: WorkAction::ImplementChange,
+    asks: MANAGE_PROGRAM,
+    grouped: true,
+    items: || implementations(ChangeWork::Mine),
+    everyone_items: Some(|| implementations(ChangeWork::Everyone)),
+    no_owner_items: Some(|| implementations(ChangeWork::NoOwner)),
+};
+
+fn implementations(work: ChangeWork) -> String {
+    format!(
+        "SELECT c.id::text AS id, NULL::text AS parent_id, NULL::int AS revision,
+                NULL::text AS check_id, NULL::text AS evidence_revision_digest,
+                c.title AS title, NULL::text AS detail,
+                {IMPLEMENTATION_DUE_SQL} AS due_on,
+                CASE WHEN c.planned_at IS NULL
+                     THEN COALESCE(c.approved_at, c.submitted_at, c.created_at) END AS waiting_since,
+                c.requester_member_id AS owner_member_id,
+                ({active}) AS owner_active,
+                FALSE AS can_move_due_date, NULL::text AS state_override
+         FROM change_records c
+         WHERE c.workspace_id = $1 AND {unrecorded}",
+        unrecorded = unrecorded_sql(work, "$2"),
+        active = program_member("c.requester_member_id"),
+    )
 }
 
 /// Changes that wait for an approval: submitted ones, and emergencies that were implemented before

@@ -26,7 +26,7 @@ The HTTPS ingress (`deploy/nginx/open-compliance.conf.template`) limits individu
   2. `PUT /api/migrations/uploads/{uploadId}/chunks?offset=<bytes>` appends each chunk at the exact byte offset (`409 upload_offset_mismatch` if out of order; `413 archive_too_large` if a chunk exceeds 8 MiB or the total exceeds a configured cap).
   3. `POST /api/migrations/preview?uploadId=<uploadId>` streams the staged archive from disk through gzip and tar decompression without buffering the full compressed file or raw tar stream in memory, and leaves the staged upload available for confirmation.
   4. `POST /api/migrations?uploadId=<uploadId>&expectedArchiveDigest=<sha256:...>` imports from the same staged file without re-uploading it.
-  5. `DELETE /api/migrations/uploads/{uploadId}` discards the staged session and deletes its temporary file once the import finishes or is cancelled. Unfinished sessions expire automatically after the session lifetime (8 hours, reusing `SESSION_MAX_AGE_SECONDS`).
+  5. `DELETE /api/migrations/uploads/{uploadId}` discards the staged session and deletes its temporary file once the import finishes or is cancelled. An import that the [malware scanner](evidence-documents.md#malware-scan) refuses because of a file (`422`) does this itself. Unfinished sessions expire automatically after the session lifetime (8 hours, reusing `SESSION_MAX_AGE_SECONDS`).
 
 ### Deployment settings
 

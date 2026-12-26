@@ -238,6 +238,7 @@ export const sectionRequirements = {
   },
   manageRisks: { route: "POST /api/program/risks", requires: "program_management:workspace" },
   riskVendorFindings: { route: "GET /api/program/risks/{id}/vendor-findings", requires: "program_management:workspace" },
+  riskAssets: { route: "GET /api/program/risks/{id}/assets", requires: "program_management:workspace" },
   riskHistory: { route: "GET /api/program/risks/{id}/revisions", requires: "program_management:workspace" },
   manageVulnerabilities: { route: "POST /api/vulnerabilities", requires: "program_management:workspace" },
   decideVulnerabilityAcceptance: {
@@ -252,6 +253,14 @@ export const sectionRequirements = {
   },
   decideApplicability: { route: "PUT /api/test-catalog/{ruleId}/applicability", requires: "approval:workspace" },
   decideAssetTests: { route: "PUT /api/assets/{id}/tests", requires: "program_management:workspace & approval:workspace" },
+  chooseFrameworkLevel: {
+    route: "PUT /api/framework-packs/{origin}/{framework}/{edition}/level",
+    requires: "program_management:workspace & approval:workspace",
+  },
+  decideRequirementApplicability: {
+    route: "PUT /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/applicability",
+    requires: "program_management:workspace & approval:workspace",
+  },
   testTicket: { route: "GET /api/test-catalog/{ruleId}/ticket", requires: "contribution:own_controls" },
   openTicket: { route: "POST /api/test-catalog/{ruleId}/ticket", requires: "program_management:workspace" },
   respondToFollowUp: {

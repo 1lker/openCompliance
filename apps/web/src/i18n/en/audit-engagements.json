@@ -34,6 +34,7 @@
   "closed": "Closed",
   "noMatchingEngagements": "No matching engagements",
   "noAuditEngagementsMatchYourCurrentSearchOrStatus": "No audit engagements match your current search or status filter.",
+  "noOpenEngagements": "No open engagements",
   "noClosedEngagements": "No closed engagements",
   "anEngagementMovesHereOnceItIsCompletedOr": "An engagement moves here once it is completed or its audit team's access ends.",
   "theEvidenceCouldNotBeAddedTryAgain": "The evidence could not be added. Try again.",
@@ -707,7 +708,6 @@
   "withAuditor": "With auditor",
   "toReview": "To review",
   "closedClosed": "Closed {{closed}}",
-  "allAll": "All {{all}}",
   "requestColumn": "Request",
   "requests": "Requests",
   "whatTheAuditTeamAskedForAssignEachRequest": "Prepare each answer, then have someone else send it.",
@@ -1046,6 +1046,7 @@
   "groupSourceGroupName": "Group: {{sourceGroupName}}",
   "group": "Group",
   "direct": "Direct",
+  "excludedInStatement": "Excluded in the Statement of Applicability: {{value}}",
   "noReasonRecorded": "No reason recorded",
   "noDueDate": "No due date",
   "couldNotLoadThisAcknowledgementRoster": "Could not load this acknowledgement roster.",
@@ -1740,5 +1741,6 @@
     "approved": "Approved",
     "count_one": "{{value}} exception",
     "count_other": "{{value}} exceptions"
-  }
+  },
+  "requirementsNotApplicable": "Requirements that do not apply"
 }

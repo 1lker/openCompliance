@@ -157,7 +157,9 @@ impl ActivityRecordType {
         match self {
             Self::Control => "(a.control_id IS NOT NULL OR commented.record_kind = 'control')",
             Self::Policy => "(a.policy_id IS NOT NULL OR commented.record_kind = 'policy')",
-            Self::Document => "(a.document_id IS NOT NULL OR a.kind = 'document_access_denied')",
+            Self::Document => {
+                "(a.document_id IS NOT NULL OR a.kind IN ('document_access_denied', 'malware_refused'))"
+            }
             Self::Check => "a.check_id IS NOT NULL",
             Self::Engagement => "a.audit_engagement_id IS NOT NULL",
             Self::Finding => "a.external_finding_id IS NOT NULL",
@@ -166,7 +168,7 @@ impl ActivityRecordType {
             Self::Risk => "(a.risk_id IS NOT NULL OR commented.record_kind = 'risk')",
             Self::Incident => "a.incident_id IS NOT NULL",
             Self::Vulnerability => {
-                "(a.vulnerability_id IS NOT NULL OR a.kind IN ('vulnerability_policy_updated', 'vulnerability_imported'))"
+                "(a.vulnerability_id IS NOT NULL OR a.kind IN ('vulnerability_policy_updated', 'vulnerability_imported', 'vulnerability_feed_turned_on', 'vulnerability_feed_turned_off'))"
             }
             Self::Vendor => {
                 "(a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read', 'audit_vendor_comments_read') OR commented.record_kind = 'vendor')"

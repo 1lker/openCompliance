@@ -165,6 +165,8 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         "aws-iam-console-users-mfa",
         "aws-iam-console-users-mfa@1",
     ),
+    // The administrator and policy checks stay on version 1. Version 2 also judges a policy that
+    // allows all but the actions or resources it names, which an imported report does not say it did.
     entry(
         "iam_administrator_access_with_mfa",
         "iam",
@@ -245,6 +247,9 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         "aws-ec2-no-public-amis",
         "aws-ec2-no-public-amis@1",
     ),
+    // The port checks stay on version 1, which judges each range alone. Version 2 also judges
+    // prefix lists and ranges together: Prowler 5.51 reads no prefix list, and 5.52 to 5.54
+    // (`security_groups.py`, `ec2_service.py`) pass a rule whose list they could not read.
     entry(
         "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22",
         "ec2",
