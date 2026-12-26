@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::{Host, Url};
 
+mod check;
 mod records;
 mod table;
 
@@ -313,6 +314,24 @@ async fn main() -> ExitCode {
     };
     if matches!(args.as_slice(), [] | ["--help" | "-h" | "help"]) {
         return print_out(messages["usage"].as_str().unwrap_or_default());
+    }
+    // Works on a file alone, so it needs neither a server nor a token.
+    if let ["check", rest @ ..] = args.as_slice() {
+        return match check::run(
+            rest,
+            output == "--json",
+            locale.starts_with("tr"),
+            &messages,
+        ) {
+            Ok((text, status)) => match print_out(&text) {
+                ExitCode::SUCCESS => status,
+                failed => failed,
+            },
+            Err(key) => {
+                eprintln!("{}", messages[key].as_str().unwrap_or(key));
+                ExitCode::from(check::EXIT_NOT_CHECKED)
+            }
+        };
     }
     let token = env::var("OPEN_COMPLIANCE_API_TOKEN").unwrap_or_default();
     if token.trim().is_empty() {
