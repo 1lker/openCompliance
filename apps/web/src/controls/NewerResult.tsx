@@ -9,7 +9,7 @@ import { CheckResultText, type CheckResult } from "../ui/status/CheckResultBadge
  * The later result of the same test on the same target, where it reads differently from the one shown: a linked check
  * keeps the result it was linked with. Null when there is none or it says the same.
  */
-export function newerResultFact(result: CheckResult | null, newer: components["schemas"]["NewerResult"] | null | undefined) {
+export function newerResultFact(result: CheckResult | null, newer: Pick<components["schemas"]["NewerResult"], "result" | "checkedAt"> | null | undefined) {
   if (!newer || newer.result === result) return null;
   return (
     <InlineRow key="newer">

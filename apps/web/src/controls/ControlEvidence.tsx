@@ -32,11 +32,16 @@ const LINKED_RESULT_KEYS = {
   not_applicable: "linkedResultPassed",
 } as const;
 
-/** The newest result of a link's test, unless the row already says it as the state the link counts with. */
-function newerFact({ result, counted, newerResult }: EvidenceLink) {
-  if (!counted) return newerResultFact(result, newerResult);
-  return newerResult?.checkedAt === counted.checkedAt ? newerResultFact(counted.result, newerResult)
-    : newerResultFact(null, newerResult);
+/**
+ * The later results a link's row names beside its state: the run it counts with where that run said something else, and
+ * the newest one where that is another run.
+ */
+function newerFacts({ result, counted, newerResult }: EvidenceLink) {
+  if (!counted) return [newerResultFact(result, newerResult)].filter(Boolean);
+  return [
+    newerResultFact(counted.result, { result: counted.runResult, checkedAt: counted.checkedAt }),
+    newerResult?.checkedAt !== counted.checkedAt && newerResultFact(null, newerResult),
+  ].filter(Boolean);
 }
 
 export default function ControlEvidence({
@@ -171,18 +176,18 @@ export default function ControlEvidence({
           {vm.page.links.map((link) => {
             const counted = link.counted;
             const reading = checkReading(counted?.result ?? link.result);
-            const newer = newerFact(link);
+            const newer = newerFacts(link);
             return <ProofRow
               key={link.id}
               tone={reading.tone}
               // On a phone the state stands under the facts, so the later result follows it there.
-              state={narrow && newer ? <TightStack>{reading.state}{newer}</TightStack> : reading.state}
+              state={narrow && newer.length > 0 ? <TightStack>{reading.state}{...newer}</TightStack> : reading.state}
               title={testTitle(link.checkTitle)}
               detail={(
                 <InlineFacts
                   items={[
                     // A run that said something else than the link counts with stands as the newer result.
-                    !(counted && newer && link.newerResult?.checkedAt === counted.checkedAt)
+                    (!counted || counted.runResult === counted.result)
                       && <>{t("checked")} <DateText value={(counted ?? link).checkedAt} withTime /></>,
                     counted && (
                       <Trans ns="controls-frameworks" i18nKey={LINKED_RESULT_KEYS[link.result]}
@@ -191,7 +196,7 @@ export default function ControlEvidence({
                     link.controlRevision < latestControlRevision
                       && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
                     link.selfReported && t("selfReported"),
-                    !narrow && newer,
+                    ...(narrow ? [] : newer),
                   ]}
                 />
               )}

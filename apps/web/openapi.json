@@ -138014,16 +138014,21 @@
         "description": "The result a linked check counts with, where that is not the one it was linked with.",
         "required": [
           "result",
-          "checkedAt"
+          "checkedAt",
+          "runResult"
         ],
         "properties": {
           "checkedAt": {
             "type": "string",
             "format": "date-time",
-            "description": "When the run that decides it was checked. It can have said something else: a failure whose\ntarget is no longer read counts as insufficient evidence."
+            "description": "When the run that decides it was checked."
           },
           "result": {
             "$ref": "#/components/schemas/CheckStatus"
+          },
+          "runResult": {
+            "$ref": "#/components/schemas/CheckStatus",
+            "description": "What that run said itself. It can differ from `result`: a failure whose target is no longer\nread counts as insufficient evidence."
           }
         }
       },

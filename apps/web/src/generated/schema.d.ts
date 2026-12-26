@@ -24471,11 +24471,15 @@ export interface components {
         CountedResult: {
             /**
              * Format: date-time
-             * @description When the run that decides it was checked. It can have said something else: a failure whose
-             *     target is no longer read counts as insufficient evidence.
+             * @description When the run that decides it was checked.
              */
             checkedAt: string;
             result: components["schemas"]["CheckStatus"];
+            /**
+             * @description What that run said itself. It can differ from `result`: a failure whose target is no longer
+             *     read counts as insufficient evidence.
+             */
+            runResult: components["schemas"]["CheckStatus"];
         };
         /** @enum {string} */
         CoverageFreshness: "unknown" | "unscheduled" | "current" | "stale";

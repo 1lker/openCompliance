@@ -926,9 +926,10 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             [
                 &link["result"],
                 &link["counted"]["result"],
+                &link["counted"]["runResult"],
                 &link["newerResult"]["result"]
             ],
-            ["passed", "insufficient_evidence", "failed"],
+            ["passed", "insufficient_evidence", "failed", "failed"],
             "{step}: {link}"
         );
         execute(back).await;

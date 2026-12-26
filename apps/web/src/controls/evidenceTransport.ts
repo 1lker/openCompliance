@@ -41,7 +41,8 @@ function isOptionalNewerResult(value: unknown): value is components["schemas"]["
 }
 
 function isOptionalCountedResult(value: unknown): value is components["schemas"]["CountedResult"] | undefined {
-  return value === undefined || (isRecord(value) && isCheckStatus(value.result) && isTimestamp(value.checkedAt));
+  return value === undefined || (isRecord(value) && isCheckStatus(value.result) && isTimestamp(value.checkedAt)
+    && isCheckStatus(value.runResult));
 }
 
 function isCheckSummary(value: unknown): value is CheckSummary {
