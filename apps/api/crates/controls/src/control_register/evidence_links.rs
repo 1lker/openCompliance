@@ -63,8 +63,8 @@ const LINK_SELECT: &str = concat!(
 /// - one that was not applicable tested nothing, so the latest failure or pass before it still
 ///   speaks. It takes the place of a failure only when it ended every failure since the linked check,
 ///   because all that failed is left out of the tests (`linked_failures_ended`). The link then
-///   counts as not applicable, never as passed, and as insufficient evidence once its source is
-///   disconnected. It read everything, though, so after a failure proven
+///   counts as not applicable, never as passed, and as insufficient evidence once its source or
+///   target is gone or its test does not count. It read everything, though, so after a failure proven
 ///   fixed an insufficient result before it counts no longer.
 ///
 /// A failure proven fixed never speaks again. When no later result counts, for example because the
