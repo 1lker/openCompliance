@@ -2458,6 +2458,7 @@
     "previewFailed": "Impossibile mostrare l’anteprima. Riprova.",
     "tally": "{{passed}} superate, {{failed}} non superate, {{undecided}} indeterminate",
     "noneApply": "Nessuna risorsa corrisponde ai filtri.",
+    "emptyList": "L’elenco è vuoto.",
     "incomplete": "L’ultima raccolta non ha letto tutta la fonte, quindi le prove sono insufficienti.",
     "outdated": "L’ultima raccolta è troppo vecchia, quindi le prove sono insufficienti.",
     "passes": "Supera il test",
