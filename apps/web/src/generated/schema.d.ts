@@ -102175,6 +102175,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     listIsmsRegisterSuggestions: {
@@ -102935,6 +102944,15 @@ export interface operations {
             };
             /** @description SoA export or activity could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -109220,6 +109238,15 @@ export interface operations {
             };
             /** @description Assigned revision could not be read, verified or written as PDF */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -116914,6 +116941,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     publishProgramPolicyRevision: {
@@ -119929,6 +119965,15 @@ export interface operations {
             };
             /** @description Snapshot export or activity could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -130563,6 +130608,15 @@ export interface operations {
             };
             /** @description Export unavailable */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

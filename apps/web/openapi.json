@@ -57527,6 +57527,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -58476,6 +58486,16 @@
           },
           "500": {
             "description": "SoA export or activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -66594,6 +66614,16 @@
           },
           "500": {
             "description": "Assigned revision could not be read, verified or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -76622,6 +76652,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace | approval:workspace"
@@ -80565,6 +80605,16 @@
           },
           "500": {
             "description": "Snapshot export or activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -93915,6 +93965,16 @@
           },
           "500": {
             "description": "Export unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {

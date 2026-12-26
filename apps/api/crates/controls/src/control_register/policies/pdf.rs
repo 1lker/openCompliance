@@ -215,15 +215,17 @@ pub(super) async fn revision_pictures(
     .await
 }
 
-/// Writes the documents as one PDF away from the request threads and sends it as an attachment.
+/// Writes the documents as one PDF away from the request threads and sends it as an attachment. The
+/// writing holds `turn` until it ends.
 pub(super) async fn respond(
     title: String,
     documents: Vec<Document>,
     file_name: &str,
     logo: Option<StoredLogo>,
     query: &PdfQuery,
+    turn: impl Send + 'static,
 ) -> Result<Response, AppError> {
-    let bytes = written_in_turn(title, documents, logo, query, ()).await?;
+    let bytes = written_in_turn(title, documents, logo, query, turn).await?;
     Ok(attachment(file_name, bytes))
 }
 
@@ -314,7 +316,7 @@ pub async fn report_response(
     let query = PdfQuery {
         allow_missing_characters,
     };
-    respond(title, vec![document], file_name, logo, &query).await
+    respond(title, vec![document], file_name, logo, &query, ()).await
 }
 
 /// The bytes of `report` as a PDF for a reader outside the workspace: the `pictures` its text names
@@ -356,7 +358,8 @@ pub async fn public_report_bytes(
         (status=404,description="Policy or revision unavailable in this scope",body=ApiError),
         (status=409,description="Revision not approved",body=ApiError),
         (status=422,description="The PDF cannot show some characters of the text",body=MissingCharacters),
-        (status=500,description="Revision could not be read or written as PDF",body=ApiError)
+        (status=500,description="Revision could not be read or written as PDF",body=ApiError),
+        (status=503,description="Other documents are being written (`server_busy`); try again shortly",body=ApiError)
     )
 )]
 pub async fn revision_pdf(
@@ -365,6 +368,7 @@ pub async fn revision_pdf(
     query: Result<Query<PdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::document().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| super::invalid())?;
     let id = positive_id(&id)?;
@@ -387,6 +391,7 @@ pub async fn revision_pdf(
         &format!("policy-{id}-revision-{number}.pdf"),
         logo,
         &query,
+        turn,
     )
     .await
 }

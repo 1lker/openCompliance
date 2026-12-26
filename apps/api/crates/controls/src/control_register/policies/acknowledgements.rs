@@ -620,7 +620,8 @@ pub async fn detail(
         (status=401,description="Sign-in required",body=ApiError),
         (status=404,description="Live assignment unavailable in this scope",body=ApiError),
         (status=422,description="The PDF cannot show some characters of the text",body=pdf::MissingCharacters),
-        (status=500,description="Assigned revision could not be read, verified or written as PDF",body=ApiError)
+        (status=500,description="Assigned revision could not be read, verified or written as PDF",body=ApiError),
+        (status=503,description="Other documents are being written (`server_busy`); try again shortly",body=ApiError)
     )
 )]
 pub async fn assigned_pdf(
@@ -629,6 +630,7 @@ pub async fn assigned_pdf(
     query: Result<Query<AssignedPdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
+    let turn = open_compliance_core::file_turns::document().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let id = positive_id(&id)?;
@@ -668,7 +670,7 @@ pub async fn assigned_pdf(
     let query = pdf::PdfQuery {
         allow_missing_characters: query.allow_missing_characters,
     };
-    pdf::respond(title, vec![document], &file_name, logo, &query).await
+    pdf::respond(title, vec![document], &file_name, logo, &query, turn).await
 }
 
 #[utoipa::path(

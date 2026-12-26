@@ -71,6 +71,7 @@ import {
   type Iso27001SoaSummary,
 } from "./transport";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 type EntryFilter = "all" | "applicable" | "excluded" | "needs_justification" | "suggested_exclusion";
 
@@ -458,7 +459,7 @@ export default function SoaSection({
         return;
       }
       if (!incompletePdf.offer(failure, () => void handleExport(ver, format, true))) {
-        toast.failed(t("couldNotExportTheStatementOfApplicability"));
+        toast.failed(downloadFailureText(failure, t("couldNotExportTheStatementOfApplicability")));
       }
     } finally {
       if (exportControllerRef.current === controller) {

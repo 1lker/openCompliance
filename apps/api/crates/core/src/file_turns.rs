@@ -20,6 +20,10 @@ const WORD_POLICY_TURN_WAIT: Duration = Duration::from_secs(30);
 /// until its file is written. Two, so that one company's long file does not keep every other company
 /// of a shared server waiting.
 const LARGE_DOWNLOAD_TURNS: usize = 2;
+/// Single documents written at once: a policy, a register or a statement as a PDF or Word file. They
+/// have their own count, because everybody who must read a policy may take it on the same day, and
+/// nobody should wait for that behind a long list.
+const DOCUMENT_TURNS: usize = 4;
 /// The longest a download waits for its turn: half of what the web app gives one
 /// (`LARGE_DOWNLOAD_TIMEOUT_MS`), so that the file can still be written in the other half.
 const LARGE_DOWNLOAD_TURN_WAIT: Duration = Duration::from_secs(30);
@@ -35,6 +39,8 @@ static WORD_POLICIES: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(WORD_POLICY_TURNS)));
 static LARGE_DOWNLOADS: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(LARGE_DOWNLOAD_TURNS)));
+static DOCUMENTS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(DOCUMENT_TURNS)));
 
 async fn turn(
     of: &LazyLock<Arc<Semaphore>>,
@@ -70,4 +76,10 @@ pub async fn word_policy() -> Result<OwnedSemaphorePermit, AppError> {
 /// blocking task that writes, which goes on when the client has left.
 pub async fn large_download() -> Result<OwnedSemaphorePermit, AppError> {
     turn(&LARGE_DOWNLOADS, LARGE_DOWNLOAD_TURN_WAIT).await
+}
+
+/// The turn to write a single document with its pictures, or `503 server_busy`. Take and hold it as
+/// [`large_download`].
+pub async fn document() -> Result<OwnedSemaphorePermit, AppError> {
+    turn(&DOCUMENTS, LARGE_DOWNLOAD_TURN_WAIT).await
 }

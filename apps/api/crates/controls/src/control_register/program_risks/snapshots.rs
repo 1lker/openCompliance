@@ -1040,7 +1040,8 @@ pub async fn detail(
         (status = 403, description = "Origin, role or session binding refused", body = ApiError),
         (status = 404, description = "Snapshot unavailable in this scope", body = ApiError),
         (status = 422, description = "The PDF cannot show some characters of the text (pdf_characters_missing), or the file exceeds the 8 MiB export limit (export_too_large)", body = MissingCharacters),
-        (status = 500, description = "Snapshot export or activity could not be recorded", body = ApiError)
+        (status = 500, description = "Snapshot export or activity could not be recorded", body = ApiError),
+        (status = 503, description = "Other documents are being written (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export_download(
@@ -1049,6 +1050,7 @@ pub async fn export_download(
     headers: HeaderMap,
     payload: Result<Json<ExportRiskSnapshotRequest>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    let turn = open_compliance_core::file_turns::document().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(binding) = payload.map_err(|_| invalid())?;
