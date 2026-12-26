@@ -212,9 +212,11 @@ pub const PRIVATE_MODEL_SETTING: &str = "OPEN_COMPLIANCE_AI_PRIVATE_ENDPOINTS";
 
 /// Addresses outside the link-local range where a cloud serves its own machines (credentials,
 /// configuration, name service). No server of a company stands there, so every guard refuses them:
-/// Alibaba Cloud, Oracle Cloud's older address and Azure, whose address lies in a public range.
-const PLATFORM_V4: [Ipv4Addr; 3] = [
+/// Alibaba Cloud, Volcengine, Oracle Cloud's older address and Azure, whose address lies in a public
+/// range.
+const PLATFORM_V4: [Ipv4Addr; 4] = [
     Ipv4Addr::new(100, 100, 100, 200),
+    Ipv4Addr::new(100, 96, 0, 96),
     Ipv4Addr::new(192, 0, 0, 192),
     Ipv4Addr::new(168, 63, 129, 16),
 ];
@@ -1681,6 +1683,7 @@ mod tests {
             ("64:ff9b:1:0:a9:fea9:fe00:0", true),
             ("100.64.0.5", false),
             ("100.100.100.200", true),
+            ("100.96.0.96", true),
             ("168.63.129.16", true),
             ("64:ff9b::168.63.129.16", true),
             ("2002:a83f:8110::1", true),
