@@ -314,6 +314,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Changed questions become a new version, and each completion names the version that was passed, also in the checklist of
   a new hire that an audit samples. A training without questions works as before ([People](docs/people.md#assign-trainings)).
   Migration `0707_training_questions`.
+- Forms: after a save that names missing fields, the focus stays on the control you moved to in the meantime. Pressing
+  **Cancel** with the keyboard right after such a save closes the form; now and then nothing happened.
 
 ## 0.4.0 (2026-12-25)
 
