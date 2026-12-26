@@ -465,6 +465,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   follows as `previousId`.
 - Recording a failed or undecided test result no longer slows down with every result a new workspace already has: the
   first runs after an install, or of a new workspace on a server that already has others, finish sooner.
+- Dependabot alerts of the selected repositories can enter **Vulnerabilities**, with an owner and a due date. Turn on **Add
+  Dependabot alerts** on the GitHub page; it is off until then and needs no new permission. An alert that GitHub calls fixed
+  closes, and nothing closes in a repository that could not be read to the end. Migration `0721_vulnerability_feed_waiting`
+  ([GitHub App setup](docs/connectors/github-app-setup.md#dependabot-alerts-in-the-vulnerability-register)).
 
 ## 0.4.0 (2026-12-25)
 

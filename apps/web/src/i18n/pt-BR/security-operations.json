@@ -1383,7 +1383,7 @@
       "fixedLate": "Esta vulnerabilidade foi corrigida após o prazo.",
       "fixed": "Esta vulnerabilidade foi corrigida.",
       "earlierLate": "Uma correção anterior ocorreu após o prazo.",
-      "unlisted": "{{scanner}} não a lista mais. Feche-a se estiver corrigida ou se o recurso não existir mais.",
+      "unlisted": "{{scanner}} não a lista mais. Marcar como corrigida se estiver ou se o recurso não existir mais.",
       "acceptedUntil": "O risco desta vulnerabilidade está aceito até {{date}}.",
       "accepted": "O risco desta vulnerabilidade está aceito.",
       "notFixed": "Ela não foi corrigida.",

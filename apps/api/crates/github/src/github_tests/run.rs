@@ -12,6 +12,7 @@ use crate::test_settings::{self, Settings};
 use super::{
     alerts::{self, AlertSettings},
     code_security, collect,
+    dependabot_feed::{self, DependabotFeed, OpenFinding},
     evaluate::{self, AccountKind, Evaluation, Gap, RepositoryFacts, Source},
     linked_people, merged_checks, owners,
     rules::{
@@ -169,6 +170,8 @@ pub struct RunSettings {
     pub code_security: Settings,
     pub security_issues: Settings,
     pub merge_turns: merged_checks::Turns,
+    /// The open Dependabot findings of the vulnerability register, when it takes Dependabot's alerts.
+    pub dependabot_feed: Option<Vec<OpenFinding>>,
 }
 
 impl RunSettings {
@@ -182,6 +185,7 @@ impl RunSettings {
             code_security: Settings::defaults(code_security::PARAMETERS.parameters),
             security_issues: Settings::defaults(security_issues::PARAMETERS.parameters),
             merge_turns: merged_checks::Turns::new(),
+            dependabot_feed: None,
         }
     }
 
@@ -215,11 +219,12 @@ impl RunSettings {
             .await?,
             merge_turns: merged_checks::turns(&mut *connection, workspace).await?,
             security_issues: test_settings::resolve(
-                connection,
+                &mut *connection,
                 workspace,
                 &security_issues::PARAMETERS,
             )
             .await?,
+            dependabot_feed: dependabot_feed::open_findings(connection, workspace).await?,
         })
     }
 }
@@ -291,9 +296,10 @@ pub(crate) async fn collect_with_status<'a>(
     repositories: &[SelectedRepository],
     settings: &RunSettings,
     roster: impl Into<hr_roster::LatestRef<'a>>,
-) -> (RunHealth, Vec<CheckResult>) {
+) -> (RunHealth, Vec<CheckResult>, DependabotFeed) {
     let roster = roster.into();
     let started_at = Utc::now();
+    let mut feed = DependabotFeed::new(started_at);
     let transport = connection.transport();
     let described = match connection.credentials() {
         Ok(credentials) => {
@@ -325,6 +331,7 @@ pub(crate) async fn collect_with_status<'a>(
                     issue_query
                         .as_ref()
                         .map(|(label, since)| (label.as_str(), *since)),
+                    settings.dependabot_feed.is_some(),
                     PREPARE_TIMEOUT,
                 )
                 .await;
@@ -333,6 +340,11 @@ pub(crate) async fn collect_with_status<'a>(
             }
             Err(error) => Err(collect::gap(*error)),
         };
+        feed.add(
+            transport.server().host(),
+            repository.id.get(),
+            facts.as_ref().map_err(|gap| *gap),
+        );
         // The name GitHub shows now, once the repository was read; a rename or a transfer leaves
         // the name stored at selection behind.
         let current_name = facts.as_ref().map_or_else(
@@ -437,6 +449,10 @@ pub(crate) async fn collect_with_status<'a>(
             Utc::now(),
         ));
     }
+    if let (Ok((credentials, _)), Some(open)) = (&described, &settings.dependabot_feed) {
+        feed.ask_about_missing(transport, credentials, open, PREPARE_TIMEOUT)
+            .await;
+    }
     if let Ok((credentials, installation)) = &described
         && installation.organization
     {
@@ -462,7 +478,7 @@ pub(crate) async fn collect_with_status<'a>(
             .map(|result| naming_server(workspace, result, server.host()))
             .collect();
     }
-    (health, results)
+    (health, results, feed)
 }
 
 /// `result` with the GitHub Enterprise it was read from, which its target's name does not say. One
@@ -502,10 +518,9 @@ pub(crate) async fn collect_latest(
     repositories: &[SelectedRepository],
     settings: &RunSettings,
     roster: &hr_roster::Latest,
-) -> Vec<CheckResult> {
-    collect_with_status(connection, repositories, settings, roster)
-        .await
-        .1
+) -> (Vec<CheckResult>, DependabotFeed) {
+    let (_, results, feed) = collect_with_status(connection, repositories, settings, roster).await;
+    (results, feed)
 }
 
 /// Every organization rule's result on the installation's organization, in
