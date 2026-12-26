@@ -2695,6 +2695,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/aws/inspector-feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turns Amazon Inspector's findings in the vulnerability register on or off. The next run adds
+         *     them. Turning them off leaves what is in the register as it is.
+         */
+        post: operations["setAwsInspectorFeed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/aws/organization/accounts": {
         parameters: {
             query?: never;
@@ -20885,6 +20905,8 @@ export interface components {
             /** @description True when the connector was disconnected on the Connectors screen. */
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
+            /** @description Whether Amazon Inspector's findings enter the vulnerability register. */
+            inspectorFeed: components["schemas"]["VulnerabilityFeedSetting"];
             latestRun: components["schemas"]["AwsRun"] | null;
             /** @description The selected Regions; empty means every Region enabled for the account. */
             regions: string[];
@@ -20893,6 +20915,11 @@ export interface components {
             running: boolean;
             schedule: components["schemas"]["AwsSchedule"] | null;
             tests: components["schemas"]["AwsTest"][];
+        };
+        AwsInspectorFeedRequest: {
+            enabled: boolean;
+            memberId: string;
+            workspaceId: string;
         };
         AwsNotCheckedPermission: {
             action: string;
@@ -55502,6 +55529,11 @@ export interface components {
             sourceSeverity: components["schemas"]["VulnerabilitySeverity"] | null;
             /** Format: date-time */
             sourceSeverityAt: string | null;
+            /**
+             * Format: date-time
+             * @description Since when the connected scanner no longer lists the finding, without saying that it is fixed.
+             */
+            sourceUnlistedAt: string | null;
             status: components["schemas"]["VulnerabilityStatus"];
             timeliness: components["schemas"]["VulnerabilityTimeliness"];
             title: string;
@@ -55539,6 +55571,26 @@ export interface components {
             likelihoodList: components["schemas"]["LikelihoodList"];
             reviewerSelections: components["schemas"]["VulnerabilityReviewerSelection"][];
             vulnerability: components["schemas"]["Vulnerability"];
+        };
+        /**
+         * @description How much of the source the latest run read.
+         * @enum {string}
+         */
+        VulnerabilityFeedReadState: "complete" | "partial" | "not_scanning";
+        /** @description Whether a source's findings enter the register, and what its latest run read. */
+        VulnerabilityFeedSetting: {
+            enabled: boolean;
+            /**
+             * Format: date-time
+             * @description None until a run has read the source since it was turned on.
+             */
+            readAt: string | null;
+            readState: components["schemas"]["VulnerabilityFeedReadState"] | null;
+            /**
+             * Format: int32
+             * @description Findings the source has not rated yet. They are not in the register.
+             */
+            unratedCount: number | null;
         };
         /** @description Outcome of syncing one connector scan into the IAN-121 vulnerabilities register. */
         VulnerabilityFeedSyncSummary: {
@@ -70396,6 +70448,75 @@ export interface operations {
                 };
             };
             /** @description The account could not be removed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setAwsInspectorFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AwsInspectorFeedRequest"];
+            };
+        };
+        responses: {
+            /** @description The connection with the saved choice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AwsConnection"];
+                };
+            };
+            /** @description The request is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No AWS account is connected to this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The choice could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

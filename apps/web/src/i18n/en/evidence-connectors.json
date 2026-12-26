@@ -2353,7 +2353,20 @@
       "tryAgainWorkspaceSettingsNamesTheReason": "Try again. Workspace settings names the reason.",
       "usersAllowedToHoldAdministratorPermissionSets": "Users allowed to hold administrator permission sets.",
       "verifiedRegions": "Verified Regions",
-      "policyText": "Policy text"
+      "policyText": "Policy text",
+      "inspectorFeed": {
+        "switch": "Add Amazon Inspector findings",
+        "nextRun": "The next run adds them.",
+        "read": "Last read {{when}}.",
+        "partlyRead": "Last read {{when}}, not in full, so nothing unread was closed.",
+        "notScanning": "Amazon Inspector scans nothing in these accounts.",
+        "unrated_one": "{{amount}} finding has no severity yet and is left out.",
+        "unrated_other": "{{amount}} findings have no severity yet and are left out.",
+        "open": "Open list",
+        "turnedOn": "Findings are added from the next run.",
+        "turnedOff": "No more findings are added. Those already added stay.",
+        "saveFailed": "The setting could not be saved. Try again."
+      }
     },
     "azure": {
       "aRunIsAlreadyInProgressOrThe": "A run is in progress, or the connector is disconnected.",

@@ -1939,7 +1939,7 @@ pub const CATALOG_EC2_IMDSV2: CatalogRule = catalog(
         why_it_matters: Some(
             "Through a flaw in a web application, an attacker can fetch the server's AWS credentials when no token is needed.",
         ),
-        checks: "The metadata options of every EC2 instance in each selected Region, stopped ones included, as Security Hub CSPM EC2.8 does. An instance whose metadata service is off meets the test too. Terminated instances are skipped.",
+        checks: "The metadata options of every EC2 instance in each selected Region, stopped ones included. It is the setting Security Hub CSPM EC2.8 checks. An instance whose metadata service is off meets the test too. Terminated instances are skipped.",
         passes_when: "Every instance requires IMDSv2 or has its metadata service off, in every selected Region. Not applicable when there is no instance in any selected Region.",
         fails_when: "An instance also answers without a token (IMDSv1); the result names it.",
         insufficient_when: "EC2 did not report the metadata options of an instance, or is still applying a change to them. Also when the call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer.",

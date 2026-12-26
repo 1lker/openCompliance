@@ -12,6 +12,7 @@ pub(crate) mod essential_eight_constants;
 pub mod essential_eight_settings;
 pub(crate) mod identity_center_constants;
 pub mod identity_center_settings;
+pub(crate) mod inspector_feed;
 pub(crate) mod left_out;
 pub mod organization;
 pub mod posture_settings;
@@ -31,6 +32,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
 
+use open_compliance_connectors::vulnerability_feed_setting::{self, FeedSource};
+
 use crate::{
     config::setting,
     connector_contract::{
@@ -46,6 +49,7 @@ use crate::{
 use collect::Evaluation;
 use essential_eight_settings::EssentialEightSettings;
 use identity_center_settings::IdentityCenterSettings;
+use inspector_feed::InspectorFeed;
 use left_out::LeftOut;
 use sdk::{Session, SessionError};
 use source::CallError;
@@ -529,6 +533,8 @@ struct Reading {
     health: HealthChange,
     /// What members left out of the tests, with the tests that met each.
     left_out: Arc<LeftOut>,
+    /// What Inspector found, for the vulnerability register.
+    inspector_feed: Arc<InspectorFeed>,
 }
 
 fn session_failure(error: SessionError) -> (Failure, CallError, &'static str) {
@@ -643,22 +649,27 @@ pub(crate) fn run_health(
 /// Reads the account by the deadline: each test that does not finish by then is insufficient
 /// evidence, and the tests read before it keep their results. Returns the reading alongside the
 /// exact `finished_at` instant used for time-sensitive evaluations.
+#[allow(clippy::too_many_arguments)]
 async fn read(
     config: &Config,
     essential_eight: &EssentialEightSettings,
     identity_center: &IdentityCenterSettings,
     hr_roster: &hr_roster::Latest,
     left_out: LeftOut,
+    inspector_feed: InspectorFeed,
     started_at: DateTime<Utc>,
     deadline: tokio::time::Instant,
 ) -> (Reading, DateTime<Utc>) {
     let left_out = Arc::new(left_out);
+    let inspector_feed = Arc::new(inspector_feed);
     let configured = config.regions.clone().unwrap_or_default();
     let opened = tokio::time::timeout_at(deadline, Session::open(config))
         .await
         .unwrap_or(Err(SessionError::AssumeRole(CallError::Unavailable)));
     let session = match opened {
-        Ok(session) => session.leaving_out(Arc::clone(&left_out)),
+        Ok(session) => session
+            .leaving_out(Arc::clone(&left_out))
+            .feeding(Arc::clone(&inspector_feed)),
         Err(error) => {
             let (failure, call_error, call) = session_failure(error);
             let evaluations = collect::not_read(call_error, call, essential_eight, identity_center);
@@ -671,6 +682,7 @@ async fn read(
                     evaluations,
                     failure: Some(failure),
                     left_out,
+                    inspector_feed,
                 },
                 finished_at,
             );
@@ -699,6 +711,7 @@ async fn read(
                         evaluations,
                         failure: Some(Failure::RegionsUnreadable),
                         left_out,
+                        inspector_feed,
                     },
                     finished_at,
                 );
@@ -727,6 +740,7 @@ async fn read(
             evaluations,
             failure: None,
             left_out,
+            inspector_feed,
         },
         finished_at,
     )
@@ -852,6 +866,13 @@ pub(crate) async fn collect_run(
         hr_roster::latest_for_checks(&mut connection, &config.workspace, Utc::now()).await?;
     let configs = accounts::configs(&mut connection, config).await?;
     let left_out = left_out::read(&mut connection, &config.workspace).await?;
+    let feeds_register = vulnerability_feed_setting::read(
+        &mut connection,
+        &config.workspace,
+        FeedSource::AmazonInspector,
+    )
+    .await?
+    .enabled;
     drop(connection);
     let started_at = Utc::now();
     let accounts = futures_util::future::join_all(configs.into_iter().map(|(config, added_at)| {
@@ -871,6 +892,7 @@ pub(crate) async fn collect_run(
                 identity_center,
                 hr_roster,
                 left_out,
+                InspectorFeed::new(feeds_register),
                 started_at,
                 deadline,
             )
@@ -991,7 +1013,19 @@ async fn record(
     let mut runs = Vec::new();
     let mut read_ids = Vec::new();
     let mut health = Vec::new();
+    let mut feeds = Vec::new();
     for account in accounts {
+        if account.reading.inspector_feed.on() {
+            feeds.push((
+                account.config.account_id.clone(),
+                account.reading.inspector_feed.settle(
+                    &account.config.account_id,
+                    &account.config.label().to_string(),
+                    &account.reading.regions,
+                    started_at,
+                ),
+            ));
+        }
         read_ids.push(account.config.account_id.clone());
         health.push(account.reading.health);
         runs.push(record_account(connection, account, started_at).await?);
@@ -1071,6 +1105,18 @@ async fn record(
         if run.config.account_id == config.account_id {
             own_run = Some(id);
         }
+    }
+    // Last, since it holds the register's rows: health and test results are written before them.
+    if !feeds.is_empty() {
+        inspector_feed::store(
+            connection,
+            &config.workspace,
+            member,
+            &feeds,
+            feeds.len() == connected.len(),
+            started_at,
+        )
+        .await?;
     }
     own_run.ok_or_else(|| sqlx::Error::RowNotFound.into())
 }

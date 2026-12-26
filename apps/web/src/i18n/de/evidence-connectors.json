@@ -2353,7 +2353,20 @@
       "tryAgainWorkspaceSettingsNamesTheReason": "Versuchen Sie es erneut. Den Grund finden Sie in den Arbeitsbereichseinstellungen.",
       "usersAllowedToHoldAdministratorPermissionSets": "Benutzer, denen Berechtigungssätze für Administratoren zugewiesen werden dürfen.",
       "verifiedRegions": "Verifizierte Regionen",
-      "policyText": "Text der Richtlinie"
+      "policyText": "Text der Richtlinie",
+      "inspectorFeed": {
+        "switch": "Befunde von Amazon Inspector hinzufügen",
+        "nextRun": "Der nächste Lauf fügt sie hinzu.",
+        "read": "Zuletzt gelesen: {{when}}.",
+        "partlyRead": "Zuletzt am {{when}} unvollständig gelesen, daher wurde nichts Ungelesenes geschlossen.",
+        "notScanning": "Amazon Inspector scannt in diesen Konten nichts.",
+        "unrated_one": "{{amount}} Befund hat noch keinen Schweregrad und fehlt hier.",
+        "unrated_other": "{{amount}} Befunde haben noch keinen Schweregrad und fehlen hier.",
+        "open": "Liste öffnen",
+        "turnedOn": "Befunde werden ab dem nächsten Lauf hinzugefügt.",
+        "turnedOff": "Es kommen keine Befunde mehr hinzu. Vorhandene bleiben.",
+        "saveFailed": "Die Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut."
+      }
     },
     "azure": {
       "aRunIsAlreadyInProgressOrThe": "Ein Lauf ist bereits aktiv oder der Konnektor ist getrennt.",

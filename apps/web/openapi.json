@@ -18032,6 +18032,88 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/connectors/aws/inspector-feed": {
+      "post": {
+        "tags": [
+          "aws_connector::routes"
+        ],
+        "summary": "Turns Amazon Inspector's findings in the vulnerability register on or off. The next run adds\nthem. Turning them off leaves what is in the register as it is.",
+        "operationId": "setAwsInspectorFeed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AwsInspectorFeedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The connection with the saved choice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AwsConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No AWS account is connected to this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The choice could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/aws/organization/accounts": {
       "post": {
         "tags": [
@@ -126698,7 +126780,8 @@
           "running",
           "latestRun",
           "accounts",
-          "tests"
+          "tests",
+          "inspectorFeed"
         ],
         "properties": {
           "access": {
@@ -126727,6 +126810,10 @@
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorHealth"
+          },
+          "inspectorFeed": {
+            "$ref": "#/components/schemas/VulnerabilityFeedSetting",
+            "description": "Whether Amazon Inspector's findings enter the vulnerability register."
           },
           "latestRun": {
             "oneOf": [
@@ -126771,6 +126858,25 @@
             "items": {
               "$ref": "#/components/schemas/AwsTest"
             }
+          }
+        }
+      },
+      "AwsInspectorFeedRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         }
       },
@@ -244431,6 +244537,7 @@
           "severity",
           "sourceSeverity",
           "sourceSeverityAt",
+          "sourceUnlistedAt",
           "severityScale",
           "cvssScore",
           "cvssVector",
@@ -244701,6 +244808,14 @@
             ],
             "format": "date-time"
           },
+          "sourceUnlistedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when the connected scanner no longer lists the finding, without saying that it is fixed."
+          },
           "status": {
             "$ref": "#/components/schemas/VulnerabilityStatus"
           },
@@ -244835,6 +244950,56 @@
           },
           "vulnerability": {
             "$ref": "#/components/schemas/Vulnerability"
+          }
+        }
+      },
+      "VulnerabilityFeedReadState": {
+        "type": "string",
+        "description": "How much of the source the latest run read.",
+        "enum": [
+          "complete",
+          "partial",
+          "not_scanning"
+        ]
+      },
+      "VulnerabilityFeedSetting": {
+        "type": "object",
+        "description": "Whether a source's findings enter the register, and what its latest run read.",
+        "required": [
+          "enabled",
+          "readAt",
+          "readState",
+          "unratedCount"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "readAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "None until a run has read the source since it was turned on."
+          },
+          "readState": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VulnerabilityFeedReadState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unratedCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Findings the source has not rated yet. They are not in the register."
           }
         }
       },

@@ -160,7 +160,7 @@ const NON_PERSONAL: &[&str] = &[
     "site_key", "slug", "snapshotId", "soaVersionId", "source", "sourceAnswerId",
     "sourceBackupDigest", "sourceCoverage", "sourceDigest", "sourceDisconnectedAt", "sourceEdition", "sourceGroupId",
     "sourceGroupName", "sourceHash", "sourceId", "sourceKind", "sourceLabel", "sourceName", "sourceNote",
-    "sourcePolicyId", "sourceProvider", "sourceReference", "sourceSeverity", "sourceSeverityAt", "sourceTitle", "sourceUrl", "standing", "start",
+    "sourcePolicyId", "sourceProvider", "sourceReference", "sourceSeverity", "sourceSeverityAt", "sourceTitle", "sourceUnlistedAt", "sourceUrl", "standing", "start",
     "startOn", "startedAt", "starterControlId", "starterControlTitle", "starterControls", "startsOn", "state",
     "stateChangedAt", "statementId", "statementTitle", "status", "stepKey", "strategy", "subject",
     "submittedAt", "submittedByMemberId", "subprocessorsUrl", "summary", "supersededByScanId",

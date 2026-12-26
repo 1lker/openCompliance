@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 319] {
+fn writers() -> [Writer; 320] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -1157,6 +1157,13 @@ fn writers() -> [Writer; 319] {
             path: "/api/connectors/aws/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("aws_schedule_configured"),
+        },
+        Writer {
+            name: "let Amazon Inspector's findings into the register",
+            method: Method::POST,
+            path: "/api/connectors/aws/inspector-feed",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "enabled": true}),
+            event: Some("vulnerability_feed_turned_on"),
         },
         Writer {
             name: "verify the AWS connection",

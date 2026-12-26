@@ -581,6 +581,21 @@ pub(super) async fn nothing_unread_passes() {
             changed(r#""Resource""#, r#""NotResource""#),
             InsufficientEvidence,
         ),
+        // Plain HTTP carries no TLS version: only IfExists lets this condition match it.
+        (
+            changed(
+                r#""Bool":{"aws:SecureTransport":"false"}"#,
+                r#""NumericLessThanIfExists":{"s3:TlsVersion":"1.2"}"#,
+            ),
+            InsufficientEvidence,
+        ),
+        (
+            changed(
+                r#""Bool":{"aws:SecureTransport":"false"}"#,
+                r#""NumericLessThan":{"s3:TlsVersion":"1.2"}"#,
+            ),
+            Failed,
+        ),
         ("{}".to_owned(), InsufficientEvidence),
     ] {
         let mut fake = healthy();

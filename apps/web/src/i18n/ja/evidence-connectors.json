@@ -2353,7 +2353,20 @@
       "tryAgainWorkspaceSettingsNamesTheReason": "もう一度お試しください。原因はワークスペース設定に表示されます。",
       "usersAllowedToHoldAdministratorPermissionSets": "管理者権限セットの保持を許可するユーザーです。",
       "verifiedRegions": "検証済みのリージョン",
-      "policyText": "ポリシーの本文"
+      "policyText": "ポリシーの本文",
+      "inspectorFeed": {
+        "switch": "Amazon Inspectorの検出結果を追加",
+        "nextRun": "次回の実行で追加されます。",
+        "read": "最終読み取り：{{when}}。",
+        "partlyRead": "最終読み取り（{{when}}）は不完全だったため、未読のものは完了にしていません。",
+        "notScanning": "Amazon Inspectorはこれらのアカウントで何もスキャンしていません。",
+        "unrated_one": "重大度が未定の検出結果{{amount}}件は追加されていません。",
+        "unrated_other": "重大度が未定の検出結果{{amount}}件は追加されていません。",
+        "open": "一覧を開く",
+        "turnedOn": "検出結果は次回の実行から追加されます。",
+        "turnedOff": "検出結果は今後追加されません。追加済みのものは残ります。",
+        "saveFailed": "設定を保存できませんでした。もう一度お試しください。"
+      }
     },
     "azure": {
       "aRunIsAlreadyInProgressOrThe": "すでに実行中か、コネクタが切断されています。",

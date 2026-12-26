@@ -332,6 +332,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Access reviews** put the accounts of people who have left first, with their last day, and those of people whose HR
   system names a last day. The reviewer still decides, one account at a time. An account that more than one person
   may own gets no mark ([Access reviews](docs/access-reviews.md#review-and-remove-access)).
+- Findings of Amazon Inspector can enter **Vulnerabilities**, with an owner and a due date. Turn on **Add Amazon Inspector
+  findings** on the AWS page; it is off until then and needs no new permission. A finding closes only when Inspector has
+  scanned its resource, or says that it is gone, and no longer reports the finding, and never after a run that could not
+  read everything. One that Inspector drops without either says so on its record. Migration `0716_vulnerability_feeds`
+  ([AWS account setup](docs/connectors/aws-account-setup.md#inspector-findings-in-the-vulnerability-register)).
 
 ## 0.4.0 (2026-12-25)
 
