@@ -209,7 +209,7 @@ class RoleSwitchProbeTests(unittest.TestCase):
             }, panics=[])
 
         self.assertEqual(gaps(790), [])
-        self.assertEqual(gaps(90), ["malformed input"])
+        self.assertEqual(gaps(90), ["malformed input (most requests refused for a lost role or session)"])
 
 
 class PnpmLockfileAuditTests(unittest.TestCase):

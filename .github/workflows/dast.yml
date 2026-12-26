@@ -136,7 +136,7 @@ jobs:
           python3 scripts/security-scan/dynamic_gate.py "$RUNNER_TEMP/dast/dynamic.json" \
             --attack "$RUNNER_TEMP/dast/attack.json" --zap "$RUNNER_TEMP/dast/zap/zap-summary.json" \
             --api "$RUNNER_TEMP/dast/api/report.json" --app-log "$RUNNER_TEMP/dast/app.log" \
-            --sarif "$RUNNER_TEMP/dast/findings.sarif" >> "$GITHUB_STEP_SUMMARY" || status=$?
+            --sarif "$RUNNER_TEMP/dast/findings.sarif" | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
           if [ "$status" != 0 ]; then echo "::error::The scan needs a look; the run summary says where."; fi
           exit "$status"
       - name: Upload the findings where only maintainers see them
