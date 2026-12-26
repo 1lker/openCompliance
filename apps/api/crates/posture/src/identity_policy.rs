@@ -18,6 +18,10 @@ const RESOURCE_ACCOUNT: &str = "${aws:ResourceAccount}";
 const NAMED_ACCOUNT: &str = "account";
 /// What the ARN of the user who uses a policy ends with.
 const OWN_USER: &str = "/${aws:username}";
+/// What the names of service-linked roles start with. Only the AWS service they belong to can change
+/// their permissions.
+/// https://docs.aws.amazon.com/IAM/latest/UserGuide/using-service-linked-roles.html
+const SERVICE_LINKED_ROLES: &str = "role/aws-service-role/";
 /// The kind of resource an IAM user is.
 const USERS: &str = "user/";
 /// The version of the policy language that knows variables. An older one takes them as plain text.
@@ -130,6 +134,12 @@ fn cover(pattern: &str, kind: &str) -> Cover {
     {
         return Cover::Named;
     }
+    if fields
+        .get(5)
+        .is_some_and(|name| name.starts_with(SERVICE_LINKED_ROLES))
+    {
+        return Cover::None;
+    }
     // A wildcard also stands for colons, so only what comes before the first one is sure.
     let mut sure = fixed(pattern).splitn(4, ':');
     let arn = sure.next() == Some("arn");
@@ -223,6 +233,11 @@ impl<'p> Statement<'p> {
         self.resources
             .iter()
             .any(|one| ARNS.iter().any(|start| is_every_resource(one, start)))
+    }
+
+    /// Whether it allows every action on every resource.
+    fn is_everything(&self) -> bool {
+        self.allows && self.names_every_action() && self.names_every_resource()
     }
 
     /// Whether it allows everything but some actions or resources.
@@ -347,6 +362,46 @@ fn allowed(statements: &[Statement], action: &str, kind: &str) -> Reach {
     }
 }
 
+/// The statements of a policy document. None when it is not a policy that can be read.
+fn statements(policy: &Value) -> Option<Vec<Statement<'_>>> {
+    let statements = match policy.get("Statement")? {
+        Value::Array(many) => many.iter().collect::<Vec<_>>(),
+        one @ Value::Object(_) => vec![one],
+        _ => return None,
+    };
+    let variables = policy["Version"] == WITH_VARIABLES;
+    statements
+        .into_iter()
+        .enumerate()
+        .map(|(index, one)| Statement::read(index, one, variables))
+        .collect()
+}
+
+/// The furthest the statements together let their holder use one of `actions`.
+fn furthest(statements: &[Statement], actions: &[(&str, &str)]) -> Reach {
+    let reaches = actions
+        .iter()
+        .map(|(action, kind)| allowed(statements, action, kind));
+    reaches.max().unwrap_or(Reach::No)
+}
+
+/// Whether statements that allow all but a few things add up to full access, because the
+/// statements as a whole let their holder use IAM to give themselves those too.
+fn all_but_adds_up(statements: &[Statement]) -> Reach {
+    let mut all_but = statements.iter().filter(|one| one.is_all_but()).peekable();
+    if all_but.peek().is_none() {
+        return Reach::No;
+    }
+    let certain = all_but.any(|one| !one.conditional);
+    let rest = furthest(statements, &TAKING_OVER).max(allowed(statements, IAM_ACTIONS, ""));
+    let reach = furthest(statements, &SELF_GRANTING).max(rest.min(Reach::Unclear));
+    if certain {
+        reach
+    } else {
+        reach.min(Reach::Unclear)
+    }
+}
+
 /// The statements of a policy document that give full administrator access, each named by its
 /// position from 1 and its Sid. Such a statement allows every action on every resource, or, with
 /// `NotAction` or `NotResource`, all but a few while the document as a whole lets its holder use
@@ -355,44 +410,106 @@ fn allowed(statements: &[Statement], action: &str, kind: &str) -> Reach {
 /// condition, or only a part of IAM is open.
 pub fn full_admin_statements(document: &str) -> Option<Vec<String>> {
     let policy: Value = serde_json::from_str(document).ok()?;
-    let statements = match policy.get("Statement")? {
-        Value::Array(many) => many.iter().collect::<Vec<_>>(),
-        one @ Value::Object(_) => vec![one],
-        _ => return None,
-    };
-    let variables = policy["Version"] == WITH_VARIABLES;
-    let statements = statements
-        .into_iter()
-        .enumerate()
-        .map(|(index, one)| Statement::read(index, one, variables))
-        .collect::<Option<Vec<_>>>()?;
+    let statements = statements(&policy)?;
     let mut found: Vec<String> = statements
         .iter()
-        .filter(|one| one.allows && one.names_every_action() && one.names_every_resource())
+        .filter(|one| one.is_everything())
         .map(Statement::described)
         .collect();
-    let all_but: Vec<&Statement> = statements.iter().filter(|one| one.is_all_but()).collect();
-    if all_but.is_empty() {
-        return Some(found);
-    }
-    let widest = |actions: &[(&str, &str)]| {
-        let reaches = actions
-            .iter()
-            .map(|(action, kind)| allowed(&statements, action, kind));
-        reaches.max().unwrap_or(Reach::No)
-    };
-    let granting = widest(&SELF_GRANTING);
-    let rest = widest(&TAKING_OVER)
-        .max(allowed(&statements, IAM_ACTIONS, ""))
-        .min(Reach::Unclear);
-    let certain = all_but.iter().filter(|one| !one.conditional);
-    match granting.max(rest) {
+    match all_but_adds_up(&statements) {
         Reach::No => {}
-        Reach::Yes if certain.clone().next().is_some() => {
-            found.extend(certain.map(|one| one.described()));
-        }
-        _ if found.is_empty() => return None,
-        _ => {}
+        Reach::Yes => found.extend(
+            statements
+                .iter()
+                .filter(|one| one.is_all_but() && !one.conditional)
+                .map(Statement::described),
+        ),
+        Reach::Unclear if found.is_empty() => return None,
+        Reach::Unclear => {}
     }
     Some(found)
+}
+
+/// What all policies of one holder give together, each named by its place in the list.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Together {
+    /// Those that give full administrator access by themselves.
+    pub alone: Vec<usize>,
+    /// Where none does: those that give it with one another, because one allows all but a few things
+    /// and another one opens IAM.
+    pub added_up: Vec<usize>,
+    /// Those that cannot be read, or leave open whether they give it.
+    pub unjudged: Vec<usize>,
+}
+
+/// Weighs the documents of all policies one user, role or permission set holds, as
+/// [`full_admin_statements`] weighs the statements of one: what one policy leaves out another one
+/// can give back, and a `Deny` in one closes what another one allows.
+pub fn full_admin_together(documents: &[&str]) -> Together {
+    let policies: Vec<Option<Value>> = documents
+        .iter()
+        .map(|document| serde_json::from_str(document).ok())
+        .collect();
+    let mut together = Together::default();
+    // Every statement that could be read, and beside it the place of its policy.
+    let (mut read, mut places) = (Vec::new(), Vec::new());
+    for (place, policy) in policies.iter().enumerate() {
+        match policy.as_ref().and_then(statements) {
+            None => together.unjudged.push(place),
+            Some(own) => {
+                if own.iter().any(Statement::is_everything) {
+                    together.alone.push(place);
+                }
+                places.extend(own.iter().map(|_| place));
+                read.extend(own);
+            }
+        }
+    }
+    let reach = all_but_adds_up(&read);
+    if reach == Reach::No {
+        return together;
+    }
+    // Whether a statement opens IAM as far as they do together.
+    let opens_iam = |one: &Statement, actions: &[(&str, &str)]| {
+        one.allows
+            && actions.iter().any(|(action, kind)| {
+                allowed(&read, action, kind).min(one.reach(action, kind)) >= reach
+            })
+    };
+    // The places of the policies with a statement of which `holds` is true, each once.
+    let of = |holds: &dyn Fn(&Statement) -> bool| {
+        let mut found: Vec<usize> = read
+            .iter()
+            .zip(&places)
+            .filter(|(one, _)| holds(one))
+            .map(|(_, place)| *place)
+            .collect();
+        found.dedup();
+        found
+    };
+    if reach == Reach::Yes {
+        let all_but = of(&|one| one.is_all_but() && !one.conditional);
+        let opening = of(&|one| opens_iam(one, &SELF_GRANTING));
+        let (alone, others): (Vec<_>, Vec<_>) = all_but
+            .into_iter()
+            .partition(|place| opening.contains(place));
+        together.alone.extend(alone);
+        if together.alone.is_empty() {
+            together.added_up = others;
+            together.added_up.extend(opening);
+        }
+        together.alone.sort_unstable();
+        together.alone.dedup();
+    } else {
+        together.unjudged.extend(of(&|one| {
+            one.is_all_but()
+                || opens_iam(one, &SELF_GRANTING)
+                || opens_iam(one, &TAKING_OVER)
+                || opens_iam(one, &[(IAM_ACTIONS, "")])
+        }));
+    }
+    together.added_up.sort_unstable();
+    together.unjudged.sort_unstable();
+    together.unjudged.dedup();
+    together
 }

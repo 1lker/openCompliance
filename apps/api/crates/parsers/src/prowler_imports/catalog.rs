@@ -165,7 +165,7 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         "aws-iam-console-users-mfa",
         "aws-iam-console-users-mfa@1",
     ),
-    // The administrator and policy checks stay on version 1. Version 2 also judges a policy that
+    // The administrator and policy checks stay on version 1. Later ones also judge a policy that
     // allows all but the actions or resources it names, which an imported report does not say it did.
     entry(
         "iam_administrator_access_with_mfa",

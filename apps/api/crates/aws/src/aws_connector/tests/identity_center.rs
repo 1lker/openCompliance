@@ -1,8 +1,10 @@
 //! Comprehensive fixture, fail-closed, stress-export, secret-hygiene, and offline judged replay
 //! tests for the three AWS IAM Identity Center rules:
-//! - `aws-identity-center-privileged-access-approved@2`
+//! - `aws-identity-center-privileged-access-approved@3`
 //! - `aws-identity-center-leavers-deactivated@1`
 //! - `aws-identity-center-session-duration@1`
+
+use std::collections::HashMap;
 
 use chrono::{NaiveDate, TimeZone, Utc};
 
@@ -11,7 +13,7 @@ use super::{
     IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
     IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
     IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
-    IdentityCenterUserStatus, READ_ONLY, US, page,
+    IdentityCenterUserStatus, READ_ONLY, US, authorization, managed, page,
 };
 use crate::{
     aws_connector::identity_center_settings::IdentityCenterSettings,
@@ -372,8 +374,32 @@ pub(super) fn hold_unjudged_permission_set(fake: &mut Fake, holder: Option<&str>
     );
 }
 
+/// Gives somebody who is no approved administrator a permission set with these AWS managed
+/// policies. The account lists the last one when `listed` names the actions it allows.
+pub(super) fn hold_managed_policies(fake: &mut Fake, policies: &[&str], listed: Option<&str>) {
+    hold_unjudged_permission_set(fake, Some(CLEO_ID));
+    let [region, instance, set] = [US, INSTANCE_ARN, READONLY_PS_ARN].map(str::to_owned);
+    fake.sso_inline_policy
+        .insert((region.clone(), instance.clone(), set.clone()), Ok(None));
+    let arn = |name: &str| format!("arn:aws:iam::aws:policy/{name}");
+    let attached = policies.iter().map(|name| IdentityCenterManagedPolicy {
+        arn: arn(name),
+        name: Some((*name).to_owned()),
+    });
+    fake.sso_managed_policies
+        .insert((region, instance, set, None), page(attached.collect()));
+    if let (Some(actions), Some(name)) = (listed, policies.last()) {
+        let document = format!(
+            r#"{{"Version":"2012-10-17","Statement":{{"Effect":"Allow","Action":"{actions}","Resource":"*"}}}}"#
+        );
+        let mut items = authorization();
+        items.push(managed(&arn(name), name, 1, &document));
+        fake.authorization = HashMap::from([(None, page(items))]);
+    }
+}
+
 // ---------------------------------------------------------------------------
-// Rule 1: aws-identity-center-privileged-access-approved@2
+// Rule 1: aws-identity-center-privileged-access-approved@3
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------

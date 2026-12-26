@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 
-pub(crate) use open_compliance_posture::identity_policy::full_admin_statements;
+use open_compliance_posture::identity_policy::{
+    Together, full_admin_statements, full_admin_together,
+};
 
 use super::{Evaluation, Fact, Failure, Gap, IamFacts, REPORT, account_findings, fact, yes_no};
 use crate::{
@@ -72,48 +74,35 @@ impl Authorizations {
             .and_then(|policy| policy.document.as_deref())
     }
 
-    /// The policies that make one principal an administrator, and those that could not be
-    /// read, each named with where it comes from.
-    fn admin_rights(&self, principal: &Principal, through: &str, rights: &mut AdminRights) {
-        for arn in &principal.attached {
-            let name = policy_name(arn, self.policies.get(arn));
-            if arn.ends_with(ADMINISTRATOR_ACCESS) {
-                rights.through.push(format!("{name}{through}"));
-                continue;
+    /// The policies of one principal, each named with where it comes from.
+    fn held<'a>(&'a self, principal: &'a Principal, through: &str) -> Vec<HeldPolicy<'a>> {
+        let attached = principal.attached.iter().map(|arn| {
+            let policy = self.policies.get(arn);
+            HeldPolicy {
+                name: format!("{}{through}", policy_name(arn, policy)),
+                administrator: arn.ends_with(ADMINISTRATOR_ACCESS),
+                document: self.policy_document(arn),
             }
-            match self
-                .policies
-                .get(arn)
-                .and_then(|policy| policy.document.as_deref())
-                .and_then(full_admin_statements)
-            {
-                None => rights.unread.push(format!("{name}{through}")),
-                Some(statements) if statements.is_empty() => {}
-                Some(_) => rights.through.push(format!("{name}{through}")),
-            }
-        }
-        for policy in &principal.inline {
-            match full_admin_statements(&policy.document) {
-                None => rights
-                    .unread
-                    .push(format!("inline policy {}{through}", policy.name)),
-                Some(statements) if statements.is_empty() => {}
-                Some(_) => rights
-                    .through
-                    .push(format!("inline policy {}{through}", policy.name)),
-            }
-        }
+        });
+        let inline = principal.inline.iter().map(|policy| HeldPolicy {
+            name: format!("inline policy {}{through}", policy.name),
+            administrator: false,
+            document: Some(&policy.document),
+        });
+        attached.chain(inline).collect()
     }
 
     fn user_rights(&self, user: &Principal) -> AdminRights {
-        let mut rights = AdminRights::default();
-        self.admin_rights(user, "", &mut rights);
+        let mut held = self.held(user, "");
+        let mut missing = Vec::new();
         for group in &user.groups {
             match self.groups.get(group) {
-                Some(found) => self.admin_rights(found, &format!(" (group {group})"), &mut rights),
-                None => rights.unread.push(format!("group {group}")),
+                Some(found) => held.extend(self.held(found, &format!(" (group {group})"))),
+                None => missing.push(format!("group {group}")),
             }
         }
+        let mut rights = AdminRights::of(&held);
+        rights.unread.extend(missing);
         rights
     }
 
@@ -135,15 +124,56 @@ impl Authorizations {
     }
 }
 
-#[derive(Debug, Default)]
-struct AdminRights {
-    through: Vec<String>,
-    unread: Vec<String>,
+/// One of the policies somebody holds.
+pub(crate) struct HeldPolicy<'a> {
+    pub(crate) name: String,
+    /// Whether it is AWS managed `AdministratorAccess`.
+    pub(crate) administrator: bool,
+    /// None when it could not be read.
+    pub(crate) document: Option<&'a str>,
+}
+
+/// What makes somebody an administrator, and what may but could not be read or judged.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct AdminRights {
+    pub(crate) through: Vec<String>,
+    pub(crate) unread: Vec<String>,
+}
+
+impl AdminRights {
+    /// Weighs all policies one user or permission set holds together.
+    pub(crate) fn of(held: &[HeldPolicy]) -> Self {
+        let mut rights = Self::default();
+        let mut read = Vec::new();
+        for policy in held {
+            match policy.document {
+                _ if policy.administrator => rights.through.push(policy.name.clone()),
+                None => rights.unread.push(policy.name.clone()),
+                Some(document) => read.push((policy.name.as_str(), document)),
+            }
+        }
+        let documents: Vec<&str> = read.iter().map(|(_, document)| *document).collect();
+        let Together {
+            alone,
+            added_up,
+            unjudged,
+        } = full_admin_together(&documents);
+        let names = |places: Vec<usize>| places.into_iter().map(|place| read[place].0);
+        rights.through.extend(names(alone).map(str::to_owned));
+        if !added_up.is_empty() {
+            let names: Vec<&str> = names(added_up).collect();
+            rights
+                .through
+                .push(format!("{} together", names.join(" and ")));
+        }
+        rights.unread.extend(names(unjudged).map(str::to_owned));
+        rights
+    }
 }
 
 /// A managed policy's name, or the last part of its ARN when it was not listed or IAM left
 /// its name out: an IAM policy name never contains `/`.
-fn policy_name(arn: &str, policy: Option<&ManagedPolicy>) -> String {
+pub(crate) fn policy_name(arn: &str, policy: Option<&ManagedPolicy>) -> String {
     match policy {
         Some(policy) if !policy.name.is_empty() => policy.name.clone(),
         _ => arn.rsplit('/').next().unwrap_or(arn).to_owned(),

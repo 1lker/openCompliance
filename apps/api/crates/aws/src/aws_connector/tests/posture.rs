@@ -9,7 +9,7 @@ use super::{
     Fake, FlowLog, KmsKey, LeftOut, MetadataService, Outcome, Page, PolicyResource,
     RedshiftCluster, RegionalService, RuleIdentity, S3Bucket, S3BucketPolicyRead,
     SecurityGroupRule, US, Vpc, WEB_GROUP, evaluated, evaluated_in, healthy,
-    identity_center::{UNJUDGED_HOLDERS, hold_unjudged_permission_set},
+    identity_center::{UNJUDGED_HOLDERS, hold_managed_policies, hold_unjudged_permission_set},
     ingress, inline, left_out, page, principal, region_fact, regions, replay_eval, rules, settled,
 };
 use crate::aws_connector::sdk::posture::{certificates_page, distributions_page};
@@ -261,6 +261,17 @@ pub(super) async fn nothing_unread_passes() {
         ),
         (vec![allow("**", "arn:aws:*")], Failed),
         (vec![allow("*", "arn:aws:s3:::*")], Passed),
+        // Only the AWS service itself can change its service-linked role.
+        (
+            vec![
+                no_iam(),
+                allow(
+                    "iam:PutRolePolicy",
+                    "arn:aws:iam::*:role/aws-service-role/connect.amazonaws.com/*",
+                ),
+            ],
+            Passed,
+        ),
     ] {
         let statements: Vec<Value> = statements
             .into_iter()
@@ -287,6 +298,72 @@ pub(super) async fn nothing_unread_passes() {
         for rule in [rules::FULL_ADMIN_POLICIES, rules::ADMIN_USERS_MFA] {
             assert_outcome(&fake, rule, expected, &document).await;
         }
+    }
+
+    // The same holds for two policies of one user, here one of a group and one of their own. The
+    // test of policies judges each by itself.
+    for (of_group, own, administrator, policy) in [
+        (no_iam(), allow("iam:*", "*"), Failed, Passed),
+        (allow("iam:AttachUserPolicy", "*"), no_iam(), Failed, Passed),
+        (no_iam(), allow("iam:Get*", "*"), Passed, Passed),
+        (no_iam(), no_iam(), Passed, Passed),
+        (allow("iam:*", "*"), allow("ec2:*", "*"), Passed, Passed),
+        (
+            no_iam(),
+            with_mfa(allow("iam:*", "*")),
+            InsufficientEvidence,
+            Passed,
+        ),
+        (
+            no_iam(),
+            json!("unreadable"),
+            InsufficientEvidence,
+            InsufficientEvidence,
+        ),
+        (no_ec2(), deny("iam:*", "*"), Passed, Failed),
+        (no_ec2(), with_mfa(deny("iam:*", "*")), Failed, Failed),
+        (allow("*", "*"), deny("*", "*"), Failed, Failed),
+    ] {
+        let label = format!("{of_group} and {own}");
+        let document = |mut statement: Value| {
+            if statement.is_object() && statement["Effect"].is_null() {
+                statement["Effect"] = json!("Allow");
+            }
+            json!({ "Version": "2012-10-17", "Statement": statement }).to_string()
+        };
+        let mut user = principal("arjun", &[], vec![inline("own", &document(own))]);
+        user.groups = vec!["builders".to_owned()];
+        let group = principal("builders", &[], vec![inline("shared", &document(of_group))]);
+        let mut fake = healthy();
+        fake.authorization = HashMap::from([(
+            None,
+            page(vec![Authorization::User(user), Authorization::Group(group)]),
+        )]);
+        for user in &mut fake.report.as_mut().unwrap().users {
+            user.mfa_active &= user.name != "arjun";
+        }
+        assert_outcome(&fake, rules::ADMIN_USERS_MFA, administrator, &label).await;
+        assert_outcome(&fake, rules::FULL_ADMIN_POLICIES, policy, &label).await;
+    }
+
+    // And for the policies of one permission set. The account lists what some of them say.
+    for (policies, listed, expected) in [
+        (["PowerUserAccess", "IAMFullAccess"], None, Failed),
+        (["AWSMcpServiceActionsFullAccess", "Other"], None, Failed),
+        (
+            ["AWSCODAPermissionsBoundary", "IAMFullAccess"],
+            None,
+            Failed,
+        ),
+        (["PowerUserAccess", "Other"], None, InsufficientEvidence),
+        (["PowerUserAccess", "Other"], Some("iam:Put*"), Failed),
+        (["PowerUserAccess", "Other"], Some("iam:Get*"), Passed),
+        (["IAMFullAccess", "Other"], None, Passed),
+    ] {
+        let mut fake = healthy();
+        hold_managed_policies(&mut fake, &policies, listed);
+        let rule = rules::IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED;
+        assert_outcome(&fake, rule, expected, &format!("{policies:?} {listed:?}")).await;
     }
 
     for (holder, passes) in UNJUDGED_HOLDERS {
