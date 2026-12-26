@@ -267,6 +267,29 @@ export function FormDialog({
 
   const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
 
+  /** The last press that has not found a field to move to yet, and what had the focus then. */
+  const pressRef = useRef<{ form: HTMLFormElement; submittedFrom: Element | null } | null>(null);
+  const isSubmittingRef = useRef(isSubmitting);
+  isSubmittingRef.current = isSubmitting;
+
+  /** Moves to the first field that needs input, unless the person has gone to another control since the press. */
+  const focusFirstError = useCallback(() => {
+    const press = pressRef.current;
+    if (!press?.form.isConnected || isSubmittingRef.current) return;
+    const first = harvestFormErrors(press.form)[0];
+    if (!first) return;
+    pressRef.current = null;
+    if (!hasLeftSubmit(press.form, press.submittedFrom)) first.focus();
+  }, []);
+
+  // A save the server refused because of a field moves there once the answer is in, as in a drawer.
+  useEffect(() => {
+    if (!effectiveOpen) pressRef.current = null;
+    if (isSubmitting || !pressRef.current) return;
+    const frame = requestAnimationFrame(focusFirstError);
+    return () => cancelAnimationFrame(frame);
+  }, [effectiveOpen, isSubmitting, focusFirstError]);
+
   const stop = isSubmitting && !isClosing ? onStop : undefined;
   const isHeld = (isSubmitting && !stop) || isClosing;
   const close = (open: boolean) => { if (!open) (stop ?? requestClose)(); };
@@ -274,8 +297,7 @@ export function FormDialog({
   function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSubmitting || isClosing || blocked || refused.isSaveStarted()) return;
-    const form = event.currentTarget;
-    const submittedFrom = document.activeElement;
+    pressRef.current = { form: event.currentTarget, submittedFrom: document.activeElement };
     if (onMissing) {
       onMissing();
     } else {
@@ -283,9 +305,7 @@ export function FormDialog({
       onSubmit?.();
     }
     // A press that saved nothing because a field needs input moves there, as in a drawer.
-    requestAnimationFrame(() => {
-      if (form.isConnected && !hasLeftSubmit(form, submittedFrom)) harvestFormErrors(form)[0]?.focus();
-    });
+    requestAnimationFrame(focusFirstError);
   }
 
   const body = (

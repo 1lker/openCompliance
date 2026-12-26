@@ -8,7 +8,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - Forms: after a save that names missing fields, the focus stays on the control you moved to in the meantime. Pressing
-  **Cancel** with the keyboard right after such a save closes the form; now and then nothing happened.
+  **Cancel** with the keyboard right after such a save closes the form; now and then nothing happened. In a
+  dialog, a field the server refuses takes the focus once the answer is in, as in a side panel.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
