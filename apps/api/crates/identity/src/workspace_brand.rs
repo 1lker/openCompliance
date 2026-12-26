@@ -692,6 +692,29 @@ pub(crate) fn hidden_areas_value(hidden: &[String]) -> Result<Vec<String>, AppEr
         .collect())
 }
 
+/// The areas switched off and on stay with the event, so a change can be traced later.
+pub(crate) async fn record_areas_change(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    hidden: &[String],
+    shown: &[String],
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, workspace_areas_change)
+         VALUES ($1, $2, $3, jsonb_build_object('hidden', $4::text[], 'shown', $5::text[]))",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(EVENT_AREAS_CHANGED)
+    .bind(hidden)
+    .bind(shown)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 #[utoipa::path(
     put, path = "/api/workspace/areas", operation_id = "setWorkspaceAreas",
     request_body = WorkspaceAreas,
@@ -742,23 +765,20 @@ pub async fn set_areas(
                 .cloned()
                 .collect()
         };
-        // The areas switched off and on stay with the event, so a change can be traced later.
-        sqlx::query(
-            "WITH saved AS (
-                 UPDATE workspaces SET hidden_areas = $2 WHERE id = $1 RETURNING id
-             )
-             INSERT INTO access_events (workspace_id, member_id, kind, workspace_areas_change)
-             SELECT id, $3, $4, jsonb_build_object('hidden', $5::text[], 'shown', $6::text[]) FROM saved",
+        sqlx::query("UPDATE workspaces SET hidden_areas = $2 WHERE id = $1")
+            .bind(&member.workspace_id)
+            .bind(&hidden)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        record_areas_change(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            &only_in(&hidden, &current),
+            &only_in(&current, &hidden),
         )
-        .bind(&member.workspace_id)
-        .bind(&hidden)
-        .bind(&member.member_id)
-        .bind(EVENT_AREAS_CHANGED)
-        .bind(only_in(&hidden, &current))
-        .bind(only_in(&current, &hidden))
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+        .await?;
     }
     let brand = read_brand(&mut tx, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

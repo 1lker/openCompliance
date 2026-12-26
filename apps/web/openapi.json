@@ -67129,7 +67129,7 @@
             }
           },
           "400": {
-            "description": "Invalid workspace or administrator"
+            "description": "Invalid workspace, administrator or optional area"
           },
           "401": {
             "description": "A platform key is required",
@@ -204857,6 +204857,13 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "hiddenAreas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The optional areas the workspace starts without; empty when left out. Afterwards its own administrators decide."
           },
           "id": {
             "type": "string"

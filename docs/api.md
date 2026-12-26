@@ -426,6 +426,8 @@ Send JSON when creating a workspace. Choose a unique lowercase ID using letters,
 }
 ```
 
+Add `hiddenAreas` to start the company with a shorter menu, for example `["governance", "findings"]`. It accepts `vulnerabilities`, `governance`, `changes`, `internal-audits`, `privacy`, `soc2-documents`, `questionnaires`, `findings` and `trust-center`; any other name returns 400. Everything is in the menu when it is left out. Only the company's own administrators change it afterwards, under [Features](self-hosting.md#features).
+
 Deliver `invitationLink` privately to the named administrator. The fragment is a one-time credential. A duplicate ID returns 409 and never reissues a link. The platform key cannot read workspace records, evidence, member lists or Activity, or establish a member session.
 
 **Deletion is irreversible.** The deletion procedure removes signed documents and append-only history for that company. Ordinary edits and deletes remain forbidden on those records. Evidence objects shared with other workspaces are retained. There is no usable export of one workspace before you delete it: the export requests above are accepted, but no file is produced yet. [Workspace-scoped recovery is tracked separately in #1401](https://github.com/1lker/openCompliance/issues/1401). Installation backups contain all companies and must never be handed to a customer.

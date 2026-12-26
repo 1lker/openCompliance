@@ -12,6 +12,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   page is public or an access request waits.
 - **Five more features can leave the menu:** Changes, Internal audits and corrective actions, SOC 2 documents, Security
   questionnaires and External findings. Their Audits tabs leave with them. Upgrade applies migration 0727.
+- **Shared installations choose a company's first menu:** the platform API accepts `hiddenAreas` when it creates a
+  company, whose own administrators decide from then on.
 - **The first setup suggests a shorter menu:** its last page names the features the chosen frameworks do not use, with one
   button that takes them off the menu. Everything stays in it unless the button is pressed.
 - **An audit names the features not in the menu,** on its page and in its package, so an auditor knows what the team left

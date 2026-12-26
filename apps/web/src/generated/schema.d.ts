@@ -43111,6 +43111,8 @@ export interface components {
             administratorEmail: string;
             administratorName: string;
             displayName: string;
+            /** @description The optional areas the workspace starts without; empty when left out. Afterwards its own administrators decide. */
+            hiddenAreas?: string[];
             id: string;
         };
         PolicyAcknowledgementAssignment: {
@@ -111741,7 +111743,7 @@ export interface operations {
                     "application/json": components["schemas"]["PlatformInvitation"];
                 };
             };
-            /** @description Invalid workspace or administrator */
+            /** @description Invalid workspace, administrator or optional area */
             400: {
                 headers: {
                     [name: string]: unknown;
