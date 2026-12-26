@@ -8,6 +8,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -32,6 +33,7 @@ import { ControlSuggestionsNotice, RequirementSuggestions, useControlSuggestions
 import RequirementControlTests from "./RequirementControlTests";
 import RequirementCrosswalks from "./RequirementCrosswalks";
 import { FrameworkLevelButton } from "./FrameworkLevelButton";
+import { frameworkLevelName } from "./frameworkLevel";
 import { MarkRequirementNotApplicable, RequirementApplicability, mayDecideRequirement } from "./RequirementApplicability";
 import RequirementLevels from "./RequirementLevels";
 import {
@@ -59,6 +61,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { MappedControlFacts, RequirementSummary } from "../ui/layout/ReadinessRows";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
+  Actions,
   ContentStack,
   DividerRows,
   FilterBar,
@@ -93,6 +96,8 @@ import { ADOPT_STARTER_CONTROLS_REQUIRES, lacksViewCapability, meets, reachesSec
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 
 const PEEK_CONTROL_PREFIX = "control:";
+/** How many letters the two names of the level switch may have together before a 360 px phone cuts them. */
+const PHONE_SWITCH_CHARACTERS = 35;
 
 /** The tree's Status menu; with no status chosen every requirement shows. */
 const STATUS_OPTIONS: { value: Exclude<GapFilter, "all">; label: string }[] = [
@@ -158,6 +163,7 @@ function matchesFilter(
   filters: PackSearchFilters,
 ): boolean {
   if (requirement.state === "section") return false;
+  if (requirement.state === "outside_level" && filters.show !== "all") return false;
   const state = filters.state ?? "all";
   // One whose mapped controls are all excluded does not apply either, and the figure above counts it so.
   const isInState = requirement.state === state || (state === "not_applicable" && requirement.readiness === "not_applicable");
@@ -465,9 +471,17 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const requirements = view?.requirements ?? [];
   const facets = useMemo(() => deriveRequirementFacets(requirements), [requirements, t]);
   const activeFacets = useMemo(() => resolveFacetFilters(rawFacets, facets), [rawFacets, facets]);
+  // The list opens on the chosen level. A link to what is outside it, and that status, list everything.
+  const showsAll = useMemo(
+    () => searchParams.get("show") === "all" || filter === "outside_level" || (
+      requirement !== null && !requirementMatches(requirements, requirement, {})
+      && requirementMatches(requirements, requirement, { show: "all" })
+    ),
+    [searchParams, filter, requirements, requirement],
+  );
   const filters: PackSearchFilters = useMemo(
-    () => ({ state: filter, q: query, ...activeFacets }),
-    [filter, query, activeFacets],
+    () => ({ state: filter, q: query, show: showsAll ? "all" : undefined, ...activeFacets }),
+    [filter, query, showsAll, activeFacets],
   );
 
   const { keep, matches: shown } = useMemo(
@@ -542,6 +556,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [buildRequirementSearch, filters, missing, onNavigateSearch, selectedId]);
   const updateFilters = useCallback((patch: Partial<PackSearchFilters>) => {
     const nextFilters: PackSearchFilters = { ...filters, ...patch };
+    if (nextFilters.state === "outside_level") nextFilters.show = "all";
     const nextRequirement = requirementMatches(requirements, requirement, nextFilters)
       ? requirement ?? undefined
       : undefined;
@@ -562,7 +577,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [searchField, updateFilters]);
   const clearFilters = useCallback(() => {
     searchField.reset("");
-    const empty: PackSearchFilters = { state: "all", q: "" };
+    const empty: PackSearchFilters = { state: "all", q: "", show: filters.show };
     const nextRequirement = requirementMatches(requirements, requirement, empty)
       ? requirement ?? undefined
       : undefined;
@@ -570,7 +585,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       buildRequirementSearch(nextRequirement, undefined, period, empty),
       { replace: true, settled: true },
     );
-  }, [buildRequirementSearch, onNavigateSearch, period, requirement, requirements, searchField]);
+  }, [buildRequirementSearch, filters.show, onNavigateSearch, period, requirement, requirements, searchField]);
 
   // Drop a requirement from the URL once loaded data confirms it is not in the filtered requirement tree.
   useEffect(() => {
@@ -786,14 +801,40 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </FilterBar>
   );
 
+  const chosenLevel = view.counts.outsideLevel ? view.levels?.chosen : undefined;
+  const showAll = () => updateFilters({ q: searchField.takeCommittedDraft(), show: "all" });
+  const matchesOutsideLevel = !tree.length && !showsAll && visibleIdentifiers(requirements, { ...filters, show: "all" }).matches > 0;
+  // The figure above names the level in full; a phone leaves its privacy part out of the switch.
+  const levelLabel = chosenLevel && frameworkLevelName(narrow ? { ...chosenLevel, withPrivacy: false } : chosenLevel);
+  const everyLabel = t("frameworkLevel.allRequirements");
+  const isSwitchLong = narrow && `${levelLabel}${everyLabel}`.length > PHONE_SWITCH_CHARACTERS;
+  const levelViews = chosenLevel && (
+    <SegmentedControl
+      label={t("requirements")}
+      value={filters.show ?? "level"}
+      onChange={(value) => value === "all" ? showAll() : updateFilters({
+        q: searchField.takeCommittedDraft(), show: undefined, state: filter === "outside_level" ? "all" : filter,
+      })}
+    >
+      <SegmentedControlItem value="level" label={levelLabel ?? ""} />
+      <SegmentedControlItem value="all" label={isSwitchLong ? t("all") : everyLabel} />
+    </SegmentedControl>
+  );
+
   const requirementsRegion = (
     <ContentStack as="section" aria-label={t("requirements")}>
       {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
+      {levelViews}
       <RequirementOutline key={packKey(view.pack)} items={tree} isFiltered={isFiltering}
         stateKey={packKey(view.pack)} aria-label={t("requirements")} toolbar={toolbar} />
       {!tree.length && (
         <OcEmptyState variant={isFiltering ? "no-results" : "first-use"} keepsFilters
-          action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+          action={(
+            <Actions>
+              {matchesOutsideLevel && <Button label={t("frameworkLevel.allRequirements")} variant="secondary" onClick={showAll} />}
+              <Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />
+            </Actions>
+          )}>
           {t("noRequirementsMatch")}
         </OcEmptyState>
       )}
