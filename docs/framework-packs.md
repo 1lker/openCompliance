@@ -340,7 +340,11 @@ An audit against the framework is judged on one moment, and its figure, its leve
 | Open or closed, its period is over | At the end of the period's last day (UTC) |
 | Closed before that | At the moment it was closed |
 
-Trends and the framework page read a past day the same way: the records made and the test results in by then. What came later changes nothing, such as a new result, a resource left out of the tests or a disconnected source. A test marked as not applicable counts until that decision, and the frameworks active that day decide which tests are needed. Only the choice between every test and the needed ones (Settings › Workspace, Which tests count) keeps no earlier value, so today's holds.
+Trends and the framework page read a past day the same way: the records made and the test results in by then. What came later changes nothing, such as a new result, a resource left out of the tests or a disconnected source. A test marked as not applicable counts until that decision, and the frameworks active that day decide which tests are needed. Some choices keep no earlier value, so a past figure can still change with them:
+
+- The choice between every test and the needed ones (Settings › Workspace, Which tests count): today's holds.
+- A control mapped again after it was unmapped, or a policy linked again: the days in between read as mapped or linked.
+- A selected repository that was never read holds passes back. Once it is out of scope, earlier days no longer show that. Of a repository's times out of scope, only the latest is known.
 
 A past day has no figure, and the page says why, when:
 

@@ -74,7 +74,9 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    checks::{CheckStatus, SelfReportedSource, linked_result_may_be_lost, self_reported_json},
+    checks::{
+        CheckStatus, SelfReportedSource, erased_runs, linked_result_may_be_lost, self_reported_json,
+    },
     config::DueSoonWindow,
     control_register::{
         ORIGINAL_DEFINITION, TODAY_UTC,
@@ -1998,7 +2000,7 @@ pub async fn packs_with_lost_evidence(
 ) -> Result<HashSet<i64>, AppError> {
     const BEFORE: &str = "$3::timestamptz";
     let counted = counted_link_join("link", Some(BEFORE));
-    let lost = linked_result_may_be_lost("link", "counted", BEFORE);
+    let lost = linked_result_may_be_lost("erased", "link", "counted", BEFORE);
     let applies = |evidence: &str| {
         format!(
             "({evidence}.workspace_id, {evidence}.control_id) = (c.workspace_id, c.id) AND {standing}
@@ -2014,35 +2016,42 @@ pub async fn packs_with_lost_evidence(
         )
     };
     let found: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "WITH erased AS MATERIALIZED (
-             SELECT id FROM checks WHERE workspace_id = $1 AND tombstoned_at >= $3 AND checked_at < $3
+        "WITH erased AS MATERIALIZED ({erased}), affected AS MATERIALIZED (
+             SELECT c.id
+             FROM program_controls c
+             {revision}
+             WHERE c.workspace_id = $1
+               AND (EXISTS (
+                        SELECT 1 FROM control_document_pins pin
+                        JOIN evidence_document_versions stored
+                          ON (stored.workspace_id, stored.document_id, stored.version)
+                           = (pin.workspace_id, pin.document_id, pin.document_version)
+                        WHERE {pin_applies} AND pin.pinned_at < $3 AND stored.tombstoned_at >= $3
+                          -- A document that says why nothing applies counts as no evidence.
+                          AND NOT EXISTS (
+                              SELECT 1 FROM evidence_forms form
+                              WHERE (form.workspace_id, form.document_id, form.document_version)
+                                  = (pin.workspace_id, pin.document_id, pin.document_version)
+                                AND form.not_applicable))
+                    OR EXISTS (
+                        SELECT 1 FROM control_evidence_links link
+                        JOIN checks attached ON (attached.workspace_id, attached.id) = (link.workspace_id, link.check_id)
+                        WHERE {link_applies} AND link.linked_at < $3 AND attached.tombstoned_at >= $3)
+                    -- Asked once: most workspaces have deleted no result.
+                    OR (EXISTS (SELECT 1 FROM erased)
+                        AND EXISTS (
+                            SELECT 1 FROM control_evidence_links link
+                            {counted}
+                            WHERE {link_applies} AND link.linked_at < $3 AND {lost})))
          )
          SELECT DISTINCT r.pack_id
          FROM framework_requirement_mappings m
+         JOIN affected ON affected.id = m.control_id
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-         JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
-         {revision}
          WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND m.mapped_at < $3
-           AND (m.unmapped_at IS NULL OR m.unmapped_at >= $3)
-           AND (EXISTS (
-                    SELECT 1 FROM control_document_pins pin
-                    JOIN evidence_document_versions stored
-                      ON (stored.workspace_id, stored.document_id, stored.version)
-                       = (pin.workspace_id, pin.document_id, pin.document_version)
-                    WHERE {pin_applies} AND pin.pinned_at < $3 AND stored.tombstoned_at >= $3
-                      -- A document that says why nothing applies counts as no evidence.
-                      AND NOT EXISTS (
-                          SELECT 1 FROM evidence_forms form
-                          WHERE (form.workspace_id, form.document_id, form.document_version)
-                              = (pin.workspace_id, pin.document_id, pin.document_version)
-                            AND form.not_applicable))
-                -- Asked once: most workspaces have deleted no result.
-                OR (EXISTS (SELECT 1 FROM erased) AND EXISTS (
-                    SELECT 1 FROM control_evidence_links link
-                    {counted}
-                    WHERE {link_applies} AND link.linked_at < $3
-                      AND (link.check_id IN (SELECT id FROM erased) OR {lost}))))",
-        revision = control_revision_then("$3::timestamptz"),
+           AND (m.unmapped_at IS NULL OR m.unmapped_at >= $3)",
+        erased = erased_runs("$1", BEFORE),
+        revision = control_revision_then(BEFORE),
         pin_applies = applies("pin"),
         link_applies = applies("link"),
     )))
