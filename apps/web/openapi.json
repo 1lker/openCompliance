@@ -115937,6 +115937,7 @@
           "lacksSigner",
           "needsOtherDecision",
           "participantSigns",
+          "nextSigners",
           "formerManagers",
           "evidence",
           "suggestedControl"
@@ -115997,6 +115998,13 @@
           "needsOtherDecision": {
             "type": "boolean",
             "description": "Whether it lacks a signer only until somebody else decides the accounts with `decideAgain`\nagain."
+          },
+          "nextSigners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "The members who may sign the open review off. Empty for a viewer who reads only a part of the review."
           },
           "participantSigns": {
             "type": "boolean",
