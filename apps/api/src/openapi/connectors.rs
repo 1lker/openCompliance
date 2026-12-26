@@ -48,6 +48,7 @@ define_openapi! {
         github_repositories::routes::decisions,
         github_tests::routes::list,
         github_tests::routes::run_now,
+        github_tests::routes::set_dependabot_feed,
         github_tests::manifest::read,
         github_tests::manifest::convert,
         github_tests::manifest::installations,

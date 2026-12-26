@@ -581,7 +581,7 @@ pub(crate) async fn store(
     };
     let unrated = accounts.iter().map(|(_, feed)| feed.unrated).sum();
     vulnerability_feed_setting::note_reading(
-        connection, workspace, source, started_at, state, unrated,
+        connection, workspace, source, started_at, state, unrated, 0,
     )
     .await
 }

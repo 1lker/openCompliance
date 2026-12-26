@@ -892,6 +892,7 @@ async fn read_with_issues(
         &installation,
         NonZeroU64::new(REPOSITORY).unwrap(),
         query,
+        false,
         limit,
     );
     let repository = if limit == UNLIMITED {

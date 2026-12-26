@@ -115,6 +115,8 @@ fn facts(
             code_scanning: Some(Ok(Vec::new())),
             secret_scanning: Some(Ok(Vec::new())),
         },
+        unfixed_dependabot: None,
+        archived: false,
         visibility: Some("private".to_owned()),
         has_issues: Some(true),
         security_issues: None,
@@ -403,6 +405,10 @@ impl Synthetic {
             .route(
                 "/repositories/{id}/dependabot/alerts",
                 get(dependabot_alerts),
+            )
+            .route(
+                "/repos/{owner}/{name}/dependabot/alerts/{number}",
+                get(dependabot_alert),
             )
             .route(
                 "/repos/{owner}/{name}/code-scanning/alerts",
@@ -718,8 +724,16 @@ async fn dependabot_alerts(
     if let Some(refused) = not_accessible(&source, "vulnerability_alerts") {
         return refused;
     }
-    let (alerts, broken) =
-        source.with(|github| (github.dependabot_open.clone(), github.broken_cursor));
+    let (alerts, broken) = source.with(|github| {
+        // An alert that names no state is open.
+        let mut alerts = github.dependabot_open.clone();
+        alerts.retain(|alert| {
+            state
+                .split(',')
+                .any(|asked| asked == alert["state"].as_str().unwrap_or("open"))
+        });
+        (alerts, github.broken_cursor)
+    });
     let start: usize = after
         .strip_prefix('c')
         .and_then(|start| start.parse().ok())
@@ -741,6 +755,32 @@ async fn dependabot_alerts(
             .insert(header::LINK, link.parse().unwrap());
     }
     response
+}
+
+async fn dependabot_alert(
+    State(source): State<Synthetic>,
+    Path((owner, name, number)): Path<(String, String, u64)>,
+) -> Response {
+    if let Some(response) =
+        source.answer_response(format!("/repos/{owner}/{name}/dependabot/alerts/{number}"))
+    {
+        return response;
+    }
+    if let Some(refused) = not_accessible(&source, "vulnerability_alerts") {
+        return refused;
+    }
+    source
+        .with(|github| {
+            github
+                .dependabot_open
+                .iter()
+                .find(|alert| alert["number"] == number)
+                .cloned()
+        })
+        .map_or_else(
+            || StatusCode::NOT_FOUND.into_response(),
+            |alert| Json(alert).into_response(),
+        )
 }
 
 /// One page of `alerts`, two to a page, with the link to the next page by page number or, with
@@ -2209,6 +2249,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         "{report}"
     );
     assert_eq!(report["missingPermissions"], json!([]));
+    dependabot_feed::only_a_full_reading_closes(&source, &test).await;
     test.server.abort();
 }
 
@@ -2731,6 +2772,7 @@ async fn github_inventory_health(router: &Router, cookie: &str) -> (String, Valu
 
 mod alerts;
 mod code_security;
+mod dependabot_feed;
 mod linked_people;
 mod merged_checks;
 mod owners;

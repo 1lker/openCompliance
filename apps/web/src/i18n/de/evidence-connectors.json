@@ -2360,16 +2360,7 @@
       "policyText": "Text der Richtlinie",
       "inspectorFeed": {
         "switch": "Befunde von Amazon Inspector hinzufügen",
-        "nextRun": "Der nächste Lauf fügt sie hinzu.",
-        "read": "Zuletzt gelesen: {{when}}.",
-        "partlyRead": "Zuletzt am {{when}} unvollständig gelesen, daher wurde nichts Ungelesenes geschlossen.",
-        "notScanning": "Amazon Inspector scannt in diesen Konten nichts.",
-        "unrated_one": "{{amount}} Befund hat noch keinen Schweregrad und fehlt hier.",
-        "unrated_other": "{{amount}} Befunde haben noch keinen Schweregrad und fehlen hier.",
-        "open": "Liste öffnen",
-        "turnedOn": "Befunde werden ab dem nächsten Lauf hinzugefügt.",
-        "turnedOff": "Es kommen keine Befunde mehr hinzu. Vorhandene bleiben.",
-        "saveFailed": "Die Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut."
+        "notScanning": "Amazon Inspector scannt in diesen Konten nichts."
       }
     },
     "azure": {
@@ -3177,7 +3168,20 @@
       "notEverythingWasReadRunAgain": "Nicht alles wurde gelesen. Starten Sie den Lauf erneut.",
       "notEverythingWasReadRunAgainLater": "Nicht alles wurde gelesen. Starten Sie den Lauf später erneut.",
       "disconnectDeletesKey": "Durchläufe enden und der gespeicherte Schlüssel wird gelöscht. Frühere Ergebnisse bleiben.",
-      "testsNeedTokenAccess": "Die zugehörigen Tests entscheiden erst, wenn das Token diesen Zugriff hat."
+      "testsNeedTokenAccess": "Die zugehörigen Tests entscheiden erst, wenn das Token diesen Zugriff hat.",
+      "vulnerabilityFeed": {
+        "nextRun": "Der nächste Lauf fügt sie hinzu.",
+        "read": "Zuletzt gelesen: {{when}}.",
+        "partlyRead": "Zuletzt am {{when}} unvollständig gelesen, daher wurde nichts Ungelesenes geschlossen.",
+        "unrated_one": "{{amount}} Befund hat noch keinen Schweregrad und fehlt hier.",
+        "unrated_other": "{{amount}} Befunde haben noch keinen Schweregrad und fehlen hier.",
+        "waiting_one": "{{amount}} Befund, der in der Liste fehlt, wird beim nächsten Lauf geprüft.",
+        "waiting_other": "{{amount}} Befunde, die in der Liste fehlen, werden beim nächsten Lauf geprüft.",
+        "open": "Liste öffnen",
+        "turnedOn": "Befunde werden ab dem nächsten Lauf hinzugefügt.",
+        "turnedOff": "Es kommen keine Befunde mehr hinzu. Vorhandene bleiben.",
+        "saveFailed": "Die Einstellung konnte nicht gespeichert werden. Versuchen Sie es erneut."
+      }
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Für CrowdStrike Falcon läuft bereits eine Erfassung.",
@@ -3978,7 +3982,11 @@
       "noEmergencyChangeIsWaiting": "Zu diesem Pull Request wartet keine Notfalländerung auf Genehmigung. Prüfen Sie das Notfall-Label, beide Notfalleinstellungen des Tests zur Änderungsgenehmigung und die Frist.",
       "couldNotLoadEmergencyChanges": "Notfalländerungen konnten nicht geladen werden",
       "unlistedRepository": "Nicht aufgeführtes Repository",
-      "recordedBy": "Erfasst von"
+      "recordedBy": "Erfasst von",
+      "dependabotFeed": {
+        "switch": "Dependabot-Warnungen hinzufügen",
+        "notScanning": "Dependabot-Warnungen sind in allen ausgewählten Repositorys ausgeschaltet."
+      }
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Für GitLab läuft bereits eine Erfassung.",
