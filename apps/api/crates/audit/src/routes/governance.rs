@@ -152,6 +152,15 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_64K)),
         )
         .route(
+            "/vendors/{id}/ict-subcontractors",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::dora::subcontractors::list)
+                .put(
+                    Members(MANAGE_PROGRAM),
+                    vendors::dora::subcontractors::replace,
+                )
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
             "/vendors/{id}/revisions",
             route_guard::get(Members(READ_VENDORS), vendors::revisions)
                 .post(Members(MANAGE_PROGRAM), vendors::edit)

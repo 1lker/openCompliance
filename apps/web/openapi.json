@@ -107449,6 +107449,13 @@
                               "null"
                             ]
                           },
+                          "hasSubcontractors": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether a critical or important function depends on subcontractors of the provider; null\nwhile nobody said. Those recorded for the contract answer it too."
+                          },
                           "impact": {
                             "oneOf": [
                               {
@@ -107493,6 +107500,13 @@
                             ],
                             "description": "The reference of the contract this one belongs to, for a subsequent arrangement."
                           },
+                          "processesData": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Null while nobody said; countries of processing answer it too."
+                          },
                           "processingCountries": {
                             "type": "array",
                             "items": {
@@ -107531,6 +107545,14 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "renamedFrom": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The reference it had until this save, so that its subcontractors follow. It is not kept.",
+                            "writeOnly": true
                           },
                           "sensitivity": {
                             "oneOf": [
@@ -107794,6 +107816,13 @@
                                 "null"
                               ]
                             },
+                            "hasSubcontractors": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ],
+                              "description": "Whether a critical or important function depends on subcontractors of the provider; null\nwhile nobody said. Those recorded for the contract answer it too."
+                            },
                             "impact": {
                               "oneOf": [
                                 {
@@ -107838,6 +107867,13 @@
                               ],
                               "description": "The reference of the contract this one belongs to, for a subsequent arrangement."
                             },
+                            "processesData": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ],
+                              "description": "Null while nobody said; countries of processing answer it too."
+                            },
                             "processingCountries": {
                               "type": "array",
                               "items": {
@@ -107876,6 +107912,14 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "renamedFrom": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The reference it had until this save, so that its subcontractors follow. It is not kept.",
+                              "writeOnly": true
                             },
                             "sensitivity": {
                               "oneOf": [
@@ -108070,6 +108114,13 @@
                               "null"
                             ]
                           },
+                          "hasSubcontractors": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether a critical or important function depends on subcontractors of the provider; null\nwhile nobody said. Those recorded for the contract answer it too."
+                          },
                           "impact": {
                             "oneOf": [
                               {
@@ -108114,6 +108165,13 @@
                             ],
                             "description": "The reference of the contract this one belongs to, for a subsequent arrangement."
                           },
+                          "processesData": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Null while nobody said; countries of processing answer it too."
+                          },
                           "processingCountries": {
                             "type": "array",
                             "items": {
@@ -108152,6 +108210,14 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "renamedFrom": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The reference it had until this save, so that its subcontractors follow. It is not kept.",
+                            "writeOnly": true
                           },
                           "sensitivity": {
                             "oneOf": [
@@ -108401,6 +108467,25 @@
                               }
                             ]
                           },
+                          "parentCountry": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentLatinName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The parent has a row of its own in the register, so it needs a name and a country, unless\nanother record holds them."
+                          },
                           "person": {
                             "oneOf": [
                               {
@@ -108572,6 +108657,25 @@
                                 }
                               ]
                             },
+                            "parentCountry": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "parentLatinName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "parentName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The parent has a row of its own in the register, so it needs a name and a country, unless\nanother record holds them."
+                            },
                             "person": {
                               "oneOf": [
                                 {
@@ -108674,6 +108778,25 @@
                               }
                             ]
                           },
+                          "parentCountry": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentLatinName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The parent has a row of its own in the register, so it needs a name and a country, unless\nanother record holds them."
+                          },
                           "person": {
                             "oneOf": [
                               {
@@ -108743,6 +108866,396 @@
           },
           "409": {
             "description": "Stale section, reused request or ended vendor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/ict-subcontractors": {
+      "get": {
+        "tags": [
+          "vendors::dora::subcontractors"
+        ],
+        "operationId": "listVendorIctSubcontractors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The vendor's subcontractors, as the DORA register of information asks for them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "One subcontractor of the vendor.",
+                        "required": [
+                          "name",
+                          "provider",
+                          "contracts",
+                          "services",
+                          "servesVendor",
+                          "recipients"
+                        ],
+                        "properties": {
+                          "contracts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "References of the vendor's contracts it works under.",
+                            "maxItems": 100
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "Its registered name, which no other subcontractor of the vendor has."
+                          },
+                          "provider": {
+                            "$ref": "#/components/schemas/VendorIctProvider"
+                          },
+                          "recipients": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The names of the subcontractors it serves.",
+                            "maxItems": 99
+                          },
+                          "servesVendor": {
+                            "type": "boolean",
+                            "description": "Whether it serves the vendor itself."
+                          },
+                          "services": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/IctServiceType"
+                            },
+                            "maxItems": 19
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::dora::subcontractors"
+        ],
+        "operationId": "replaceVendorIctSubcontractors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "description": "One subcontractor of the vendor.",
+                          "required": [
+                            "name",
+                            "provider",
+                            "contracts",
+                            "services",
+                            "servesVendor",
+                            "recipients"
+                          ],
+                          "properties": {
+                            "contracts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "References of the vendor's contracts it works under.",
+                              "maxItems": 100
+                            },
+                            "name": {
+                              "type": "string",
+                              "description": "Its registered name, which no other subcontractor of the vendor has."
+                            },
+                            "provider": {
+                              "$ref": "#/components/schemas/VendorIctProvider"
+                            },
+                            "recipients": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The names of the subcontractors it serves.",
+                              "maxItems": 99
+                            },
+                            "servesVendor": {
+                              "type": "boolean",
+                              "description": "Whether it serves the vendor itself."
+                            },
+                            "services": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/IctServiceType"
+                              },
+                              "maxItems": 19
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "One subcontractor of the vendor.",
+                        "required": [
+                          "name",
+                          "provider",
+                          "contracts",
+                          "services",
+                          "servesVendor",
+                          "recipients"
+                        ],
+                        "properties": {
+                          "contracts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "References of the vendor's contracts it works under.",
+                            "maxItems": 100
+                          },
+                          "name": {
+                            "type": "string",
+                            "description": "Its registered name, which no other subcontractor of the vendor has."
+                          },
+                          "provider": {
+                            "$ref": "#/components/schemas/VendorIctProvider"
+                          },
+                          "recipients": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The names of the subcontractors it serves.",
+                            "maxItems": 99
+                          },
+                          "servesVendor": {
+                            "type": "boolean",
+                            "description": "Whether it serves the vendor itself."
+                          },
+                          "services": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/components/schemas/IctServiceType"
+                            },
+                            "maxItems": 19
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a wrong LEI, a passport or national number, two subcontractors with one name, or a chain that comes back to itself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request, ended vendor, or a recipient that is not in the list (`dora_subcontractor_in_use`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -153224,6 +153737,12 @@
           "provider_personal_number",
           "provider_country",
           "provider_parent",
+          "parent_name",
+          "parent_latin_name",
+          "parent_country",
+          "parent_lei",
+          "provider_conflict",
+          "provider_currency",
           "unique_reference",
           "overarching_contract",
           "services",
@@ -153238,6 +153757,8 @@
           "service_countries",
           "data_storage",
           "storage_countries",
+          "data_processing",
+          "processing_countries",
           "data_sensitivity",
           "reliance",
           "substitutability",
@@ -153247,6 +153768,10 @@
           "reintegration",
           "service_impact",
           "alternatives",
+          "subcontractors",
+          "subcontractor_contract",
+          "subcontractor_services",
+          "subcontractor_recipient",
           "function_activity",
           "function_criticality",
           "function_assessed",
@@ -153379,6 +153904,24 @@
           }
         }
       },
+      "DoraRegisterSubcontractor": {
+        "type": "object",
+        "required": [
+          "name",
+          "missing"
+        ],
+        "properties": {
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraGap"
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "DoraRegisterVendor": {
         "type": "object",
         "required": [
@@ -153387,7 +153930,8 @@
           "status",
           "catalogVendorId",
           "missing",
-          "contracts"
+          "contracts",
+          "subcontractors"
         ],
         "properties": {
           "catalogVendorId": {
@@ -153417,6 +153961,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/VendorStatus"
+          },
+          "subcontractors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraRegisterSubcontractor"
+            },
+            "description": "Its subcontractors; empty for a vendor without a contract."
           }
         }
       },
@@ -157772,6 +158323,7 @@
           "document_version_retained",
           "domain_already_listed",
           "dora_function_in_use",
+          "dora_subcontractor_in_use",
           "dpa_reference_required",
           "dpia_already_exists",
           "dpia_not_required",
@@ -245370,6 +245922,97 @@
             "type": "string"
           }
         }
+      },
+      "VendorIctProvider": {
+        "type": "object",
+        "description": "Who the vendor is as an ICT provider. Its registered name is the vendor's legal entity.",
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Never a passport or national number: revisions are kept, so nobody could erase it."
+          },
+          "codeType": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderCodeType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the head office is."
+          },
+          "hasParent": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether another company is its ultimate parent; null while nobody said."
+          },
+          "latinName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The registered name in Latin letters, where it is written in others."
+          },
+          "parentCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parentCodeType": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderCodeType",
+                "description": "An LEI or a EUID, as the parent is a company."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parentCountry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parentLatinName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parentName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The parent has a row of its own in the register, so it needs a name and a country, unless\nanother record holds them."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderPerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "VendorOwnerSkipReason": {
         "type": "string",
