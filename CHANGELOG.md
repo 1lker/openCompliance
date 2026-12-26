@@ -409,6 +409,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Tests](docs/tests.md#add-a-test-of-your-own)).
 - The Trust Center sends its files in pieces, as each reader takes them. A download whose reader has stopped taking it
   ends, and an address with many files open is asked to wait until some have arrived. The page says so.
+- Stored files that members download arrive the same way: evidence documents, redacted copies, audit attachments, training
+  material, files to sign, scan reports, finding reports and files in comments.
 - A **Websites** connector tests the encryption of your own public websites, wherever they are hosted: a trusted
   certificate, its renewal at least 14 days before it ends, no TLS 1.0 or 1.1, and a redirect from HTTP to HTTPS. An
   administrator lists the host names and saves a schedule; no credentials are needed. A name that leads to an address

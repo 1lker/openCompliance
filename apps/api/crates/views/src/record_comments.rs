@@ -1817,11 +1817,11 @@ pub async fn download_file(
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     let store = evidence_documents::storage(&state)?;
-    let bytes = evidence_documents::read_stored(store, &digest).await?;
+    let file = evidence_documents::stored_pieces(store, &digest).await?;
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,
-        bytes,
+        file,
     ))
 }
 
