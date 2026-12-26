@@ -867,7 +867,7 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             "account removed",
             "WITH records AS (UPDATE connector_check_records SET target_id='123456789012'
                               WHERE workspace_id=$1 AND target_id='pinned'),
-                  heads AS (UPDATE live_connector_heads SET target_id='123456789012'
+                  heads AS (DELETE FROM live_connector_heads
                             WHERE workspace_id=$1 AND target_id='pinned')
              INSERT INTO aws_accounts (workspace_id,account_id,name,role_arn,added_by_member_id,added_at,
                                        removed_by_member_id,removed_at)
@@ -875,8 +875,12 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
                      now()-interval '90 days','operator',now())",
             "WITH records AS (UPDATE connector_check_records SET target_id='pinned'
                               WHERE workspace_id=$1 AND target_id='123456789012'),
-                  heads AS (UPDATE live_connector_heads SET target_id='pinned'
-                            WHERE workspace_id=$1 AND target_id='123456789012')
+                  heads AS (INSERT INTO live_connector_heads
+                                (workspace_id,provider,rule_id,target_id,scope,check_id,checked_at)
+                            SELECT $1,provider,rule_id,'pinned','',id,checked_at
+                            FROM connector_check_records JOIN checks USING (workspace_id)
+                            WHERE workspace_id=$1 AND check_id=id AND target_id='123456789012'
+                            ORDER BY checked_at DESC,id DESC LIMIT 1)
              DELETE FROM aws_accounts WHERE workspace_id=$1",
         ),
         (

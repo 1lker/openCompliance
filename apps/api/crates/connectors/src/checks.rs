@@ -372,10 +372,11 @@ pub fn later_result(
     let newest_read = results.predicate("newest.status");
     let run_read = results.predicate("run.status");
     // Today's heads leave out an account removed since, so its runs are read themselves, as those of a
-    // past moment are.
+    // past moment are. `before` may be NULL, which is today too.
+    let removed = left_by_aws_account(workspace, "own.provider", "own.target_id", checked_at);
     let without_head = before.map_or_else(
-        || left_by_aws_account(workspace, "own.provider", "own.target_id", checked_at),
-        |before| format!("{before} IS NOT NULL"),
+        || removed.clone(),
+        |before| format!("({before} IS NOT NULL OR {removed})"),
     );
     let newer_head = format!(
         "CASE WHEN head.check_id IS NULL THEN {without_head} ELSE head.checked_at > {checked_at} END"
