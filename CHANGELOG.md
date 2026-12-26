@@ -7,6 +7,84 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+## 0.5.0 (2026-12-26)
+
+Open Compliance is still in **alpha**: keep backups, and read "In short" and "Before you update" first.
+
+This release fixes tests that passed although they should not have. Everyone should update soon. You can go straight to
+it from any earlier version; coming from 0.3.1 or older, read "Before you update" of 0.4.0 too.
+
+**New in this release**
+
+- **Vulnerabilities known to be exploited**, and how likely each one is to be. Findings of Amazon Inspector and
+  Dependabot can enter the register by themselves.
+- **Custom tests on your own data**, sent by a script, and tests that compare two sources.
+- **Reuse your controls** for another framework, choose the level you work towards, and mark a requirement as not
+  applicable.
+- **HiBob** and your own **websites** can be connected. New tests for AWS, Microsoft Entra ID and GitHub.
+- **DORA register of information** under **Vendors**, with a CSV file for each official table.
+- **Questions at the end of a training**, policy exceptions, and risks linked to assets.
+- **A first setup that starts with drafts** of controls, policies, risks and vendors.
+- **Direct Slack messages** and a malware scan of uploaded files, both off until you set them up.
+
+**In short: what may look different after the update**
+
+- **Some tests turn from passed to failed with the next run**, because they passed by mistake: AWS policies that allow
+  all but a few actions, and open ports behind a prefix list or split ranges. The new AWS tests and **Checks passed
+  before merge** on GitHub can fail too.
+- **Some tests turn from passed to insufficient evidence**: a misspelled name in a test's settings, a production branch
+  that does not exist, a list that was not read to its end, and **Every Entra ID user has MFA set up** without Entra ID
+  P1 or P2.
+- **Exceptions to three AWS tests end**: the ones on custom policies, on MFA for administrators and on approved Identity
+  Center administrators. Propose them again where they still hold.
+- **Linked results count differently.** One resource no longer counts twice, and a pass no longer closes a failure it
+  did not test again. Failed counts can go down, and a control can turn from green to insufficient evidence.
+- **Earlier days in Trends and the figure of a past audit can change**, because they now count the test results of that
+  day.
+- **The figure of a workspace that excludes ISO/IEC 27001 controls** in its approved Statement of Applicability can
+  change.
+- **Approved changes that nobody recorded as carried out** appear in **My work** at once.
+
+**Before you update**
+
+- **Back up first**, as before every update ([Before an update](docs/updates.md#before-an-update)). 0.4.0 refuses a
+  database that 0.5.0 has migrated.
+- **The first start takes longer.** On a server with a very long activity log it can be a minute or more until the app
+  answers.
+- **With Docker Compose, take the files of 0.5.0 too**, not only the image
+  ([steps](docs/updates.md#docker-compose-by-hand)). The bundled database has a newer image of PostgreSQL 16.
+- **Two new daily reads from GitHub**: the list of exploited vulnerabilities and the EPSS scores. Nothing about your
+  server is sent. `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` turns both off. The scores take about 40 MB in the
+  database.
+- **A narrower AWS role than `SecurityAudit`** needs more read permissions for the new tests. The entries on AWS below
+  name them.
+- **Reload pages that were open** before the update. Until then some of them cannot save.
+- A server that follows the image tag `0.4` stays on 0.4.x: move to `0.5` or `latest`.
+- **Scripts that use the API.** A body that does not fit `POST /api/v1/evidence`, `/connector-runs` or `/audit-handoffs`
+  is refused with `400` and JSON instead of `422` with plain text. Creating a DPIA record that would replace one with
+  more fields is refused: save the new version through `POST /api/privacy-assessments`.
+
+**After the update**
+
+- Look through the tests that changed after the next run, and check the names in the settings of the undecided ones.
+
+**Migrations** the update applies (44):
+`0681_policy_pictures`, `0682_questionnaire_import_undo`, `0683_returned_and_retest_notices`, `0684_left_out_parts`,
+`0685_organization_results_wait_for_no_repository`, `0686_drafts_from_setup`, `0687_policy_exceptions`,
+`0688_trust_center_request_confirmation`, `0689_retrospective_approval_links`, `0690_evidence_archive_activity`,
+`0691_hibob_connector`, `0692_disconnected_connector_settings`, `0693_known_exploited_vulnerabilities`,
+`0694_control_suggestion_decisions`, `0695_administrator_populations`, `0696_dora_register`,
+`0697_system_account_history`, `0698_control_suggestion_activity`, `0699_personal_link_and_access_deadline_activity`,
+`0700_failures_not_tested_again`, `0701_dora_register_functions`, `0702_finding_report_notices`,
+`0703_change_not_carried_out`, `0704_requirement_applicability`, `0705_framework_levels`, `0706_exploit_likelihood`,
+`0707_training_questions`, `0708_slack_direct_messages`, `0709_risk_assets`, `0710_access_review_departures`,
+`0711_device_statements`, `0712_return_activity`, `0713_dora_register_subcontractors`, `0714_websites_connector`,
+`0715_malware_refused_activity`, `0716_vulnerability_feeds`, `0717_custom_lists`, `0718_linked_failures_ended`,
+`0719_linked_failures_ended_together`, `0721_vulnerability_feed_waiting`, `0722_tests_followed_then`,
+`0723_past_links_and_scope`, `0724_dora_register_group`, `0725_audit_engagement_figures`.
+
+**Everything that changed**
+
 - The hints for uploading a questionnaire and for an auditor's samples are shorter. When an audit engagement is created,
   reviewers without a name show their ID, so they can be told apart.
 - **A control's page shows the state a linked check counts with.** The row of a linked check could read passed while the
