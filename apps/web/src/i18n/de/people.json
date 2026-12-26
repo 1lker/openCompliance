@@ -1137,6 +1137,7 @@
     "wrongType": "Ihr Kommentar wurde hinzugefügt. {{files}} konnte wegen eines unzulässigen Dateityps nicht angehängt werden.",
     "tooLarge": "Ihr Kommentar wurde hinzugefügt. {{files}} konnte wegen Überschreitung der Uploadgrenze nicht angehängt werden.",
     "noStorage": "Ihr Kommentar wurde hinzugefügt. {{files}} konnte nicht angehängt werden, da der Server keinen Dateispeicher hat.",
+    "scanRefused": "Ihr Kommentar wurde hinzugefügt. {{files}} konnte nicht angehängt werden. {{reason}}",
     "attachFailed": "Ihr Kommentar wurde hinzugefügt. {{files}} konnte nicht angehängt werden. Löschen Sie den Kommentar und fügen Sie ihn erneut hinzu, um es noch einmal zu versuchen.",
     "evidenceRequest": "Nachweisanfrage",
     "aMember": "ein Mitglied",

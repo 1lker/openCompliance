@@ -1137,6 +1137,7 @@
     "wrongType": "Je reactie is toegevoegd, maar {{files}} kon niet worden bijgevoegd. Dit bestandstype is niet toegestaan.",
     "tooLarge": "Je reactie is toegevoegd, maar {{files}} kon niet worden bijgevoegd. Het bestand overschrijdt de uploadlimiet.",
     "noStorage": "Je reactie is toegevoegd, maar {{files}} kon niet worden bijgevoegd. Deze server heeft geen bestandsopslag.",
+    "scanRefused": "Je reactie is toegevoegd, maar {{files}} kon niet worden bijgevoegd. {{reason}}",
     "attachFailed": "Je reactie is toegevoegd, maar {{files}} kon niet worden bijgevoegd. Wis de reactie en voeg deze opnieuw toe om het nog eens te proberen.",
     "evidenceRequest": "bewijsverzoek",
     "aMember": "een lid",

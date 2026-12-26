@@ -19,6 +19,7 @@ use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack,
     applicability::{self, Applicability},
     format::RequirementDetails,
+    levels::{self, FrameworkLevels},
     packs,
     readiness::{self, ControlEvidence, PreloadedPack, RequirementReadiness},
     section_sums_up,
@@ -56,6 +57,8 @@ pub(crate) enum RequirementState {
     Mapped,
     /// Decided as not applicable, whatever is mapped to it.
     NotApplicable,
+    /// Outside the level the workspace works towards, whatever is mapped to it.
+    OutsideLevel,
     /// Groups other requirements; its children carry the state.
     Section,
 }
@@ -146,6 +149,14 @@ pub(crate) struct StateCounts {
     no_control: usize,
     mapped: usize,
     not_applicable: usize,
+    /// Requirements outside the level the workspace works towards.
+    #[serde(skip_serializing_if = "is_none_counted")]
+    #[schema(required = false)]
+    outside_level: usize,
+}
+
+fn is_none_counted(count: &usize) -> bool {
+    *count == 0
 }
 
 /// A free-text citation on a control that is not yet mapped to this pack.
@@ -174,6 +185,11 @@ pub struct GapView {
     /// Requirements in pack order after filters; the ancestors of each match are kept for context.
     requirements: Vec<Requirement>,
     unmapped_citations: Vec<UnmappedCitation>,
+    /// The levels the framework sorts its requirements into, and the one in force. Absent on a preview
+    /// and on a framework without levels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    levels: Option<FrameworkLevels>,
 }
 
 #[derive(Deserialize)]
@@ -364,6 +380,7 @@ pub async fn requirements(
         HashMap::new()
     };
     let mut decided = applicability::of_pack(&mut tx, &member.workspace_id, pack.id).await?;
+    let levels = levels::of_pack(&mut tx, &member.workspace_id, &path, pack.id).await?;
     tx.commit().await.map_err(database_unavailable)?;
 
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
@@ -394,6 +411,9 @@ pub async fn requirements(
         {
             counts.not_applicable += 1;
             RequirementState::NotApplicable
+        } else if judged.requirements.get(&row.id) == Some(&RequirementReadiness::OutsideLevel) {
+            counts.outside_level += 1;
+            RequirementState::OutsideLevel
         } else if controls.is_empty() {
             counts.no_control += 1;
             RequirementState::NoControl
@@ -476,6 +496,7 @@ pub async fn requirements(
         counts,
         requirements,
         unmapped_citations,
+        levels,
     }))
 }
 
@@ -540,6 +561,7 @@ fn preview_response(
         counts,
         requirements,
         unmapped_citations: Vec::new(),
+        levels: None,
     }))
 }
 

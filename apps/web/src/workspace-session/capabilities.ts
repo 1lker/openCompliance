@@ -29,6 +29,7 @@ export const viewRequirements: Partial<Record<WorkspaceView, { route: string; re
   "google-cloud": { route: "GET /api/connectors/google-cloud", requires: "workspace_administration:workspace" },
   slack: { route: "GET /api/connectors/slack", requires: "workspace_administration:workspace" },
   "email-domains": { route: "GET /api/email-domains", requires: "workspace_administration:workspace" },
+  websites: { route: "GET /api/websites", requires: "workspace_administration:workspace" },
   "task-sync": { route: "GET /api/task-sync-settings", requires: "workspace_administration:workspace" },
   azure: { route: "GET /api/connectors/azure", requires: "workspace_administration:workspace" },
   aws: { route: "GET /api/connectors/aws", requires: "workspace_administration:workspace" },
@@ -252,6 +253,10 @@ export const sectionRequirements = {
   },
   decideApplicability: { route: "PUT /api/test-catalog/{ruleId}/applicability", requires: "approval:workspace" },
   decideAssetTests: { route: "PUT /api/assets/{id}/tests", requires: "program_management:workspace & approval:workspace" },
+  chooseFrameworkLevel: {
+    route: "PUT /api/framework-packs/{origin}/{framework}/{edition}/level",
+    requires: "program_management:workspace & approval:workspace",
+  },
   decideRequirementApplicability: {
     route: "PUT /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/applicability",
     requires: "program_management:workspace & approval:workspace",

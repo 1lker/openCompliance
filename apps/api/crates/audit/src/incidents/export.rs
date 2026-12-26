@@ -5,8 +5,11 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use open_compliance_core::register_csv_export::{
-    CsvSeparator, ExportQuery, RegisterCsv, moment, refuse_more, word,
+use open_compliance_core::{
+    file_turns,
+    register_csv_export::{
+        CsvSeparator, ExportQuery, RegisterCsv, moment, refuse_more, word, write_file,
+    },
 };
 
 use super::{
@@ -92,8 +95,10 @@ impl IncidentSummary {
         (status = 400, description = "A filter the list refuses, or a page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role or capability not allowed", body = ApiError),
+        (status = 409, description = "Another download of the member is being prepared (`download_in_progress`)", body = ApiError),
         (status = 422, description = "More than 50,000 incidents match (`export_too_large`)", body = ApiError),
-        (status = 500, description = "Incidents could not be read", body = ApiError)
+        (status = 500, description = "Incidents could not be read", body = ApiError),
+        (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export(
@@ -101,6 +106,7 @@ pub async fn export(
     headers: HeaderMap,
     query: RawQuery,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::large_download(&state, &headers).await?;
     let (mut tx, member, reader) = incident_member(&state, &headers).await?;
     let mut query = ExportQuery::read(query)?;
     let separator = query.take("separator")?.unwrap_or_default();
@@ -114,9 +120,12 @@ pub async fn export(
     tx.commit().await.map_err(errors::database_unavailable)?;
     refuse_more(has_more)?;
     people::as_seen_by(member.role, &mut incidents);
-    let mut file = RegisterCsv::new(separator, &HEADER);
-    for incident in &incidents {
-        file.row(&incident.cells());
-    }
-    Ok(file.download("incidents"))
+    write_file(turn, move || {
+        let mut file = RegisterCsv::new(separator, &HEADER);
+        for incident in &incidents {
+            file.row(&incident.cells());
+        }
+        file.download("incidents")
+    })
+    .await
 }

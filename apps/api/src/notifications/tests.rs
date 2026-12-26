@@ -232,10 +232,7 @@ async fn member(pool: &PgPool, workspace: &str, member: &str, role: Role, email:
 }
 
 async fn today(pool: &PgPool) -> NaiveDate {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
-        .fetch_one(pool)
-        .await
-        .unwrap()
+    open_compliance_core::test_support::utc_today(pool).await
 }
 
 /// An assignee with one request due tomorrow and one overdue.

@@ -350,6 +350,14 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
+            "/framework-packs/{origin}/{framework}/{edition}/level",
+            route_guard::put(
+                Members(APPROVE_AND_MANAGE_PROGRAM),
+                framework_packs::levels::choose,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/crosswalks",
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::crosswalks::read),
         )

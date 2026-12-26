@@ -31,7 +31,10 @@ use crate::{
     custom_tests::RULE_ID_PREFIX,
     errors::{database_unavailable, invalid},
     evidence_documents::readable_sql,
-    framework_packs::applicability::{self, NotApplicableRequirement},
+    framework_packs::{
+        applicability::{self, NotApplicableRequirement},
+        levels::{self, ChosenLevel},
+    },
     handoff_package::package::{PackageArtifact, PackageDocument, document_path, policy_path},
     people::person_json,
     route_guard::{READ_ISMS_APPROVALS, READ_POLICIES},
@@ -85,8 +88,11 @@ pub(super) struct Evidence {
     pub(super) coverage: Option<String>,
     /// The result it had when it was attached, for a check.
     pub(super) attached_result: Option<String>,
-    /// The later run passed, but its pass is too old to count or its source is disconnected.
-    pub(super) pass_lapsed: bool,
+    /// The status of the later run when its answer no longer counts: a pass that is too old, whose source
+    /// is disconnected, or whose target or test does not count in the workspace, or a run that left out
+    /// all that failed and no longer counts for one of the last two reasons, or a failure whose
+    /// target is no longer read.
+    pub(super) lapsed_run: Option<String>,
     /// When the later run that took the place of the attached result ended.
     pub(super) replaced_at: Option<DateTime<Utc>>,
     /// A failure deleted since may have replaced the pass: nothing can tell any more.
@@ -310,6 +316,8 @@ pub(super) struct Collected {
     pub(super) controls: Vec<Control>,
     /// The framework's requirements that do not apply; none in a single control's archive.
     pub(super) not_applicable: Vec<NotApplicableRequirement>,
+    /// The level of the framework the workspace works towards.
+    pub(super) level: Option<ChosenLevel>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) tests: Vec<TestResult>,
     pub(super) deleted_tests: Vec<DeletedResults>,
@@ -419,15 +427,21 @@ pub(super) async fn collect(
     let controls = controls(connection, member, subject).await?;
     let ids: Vec<i64> = controls.iter().map(|control| control.id).collect();
     let evidence = evidence(connection, member, &ids, window).await?;
-    let not_applicable = match subject {
+    let (not_applicable, level) = match subject {
         Subject::Framework(pack) => {
             // Those in force at the end of the period, as the framework's figure of that day counts them.
             let end = window
                 .and_then(|window| window.until.and_hms_opt(0, 0, 0))
                 .map(|end| end.and_utc());
-            applicability::listed(connection, &member.workspace_id, &[pack.id], end).await?
+            let workspace = &member.workspace_id;
+            (
+                applicability::listed(connection, workspace, &[pack.id], end).await?,
+                levels::chosen(connection, workspace, &[pack.id], end)
+                    .await?
+                    .remove(&pack.id),
+            )
         }
-        Subject::Control { .. } => Vec::new(),
+        Subject::Control { .. } => (Vec::new(), None),
     };
     let (tests, deleted_tests) = match window {
         None => (current_tests(connection, member, &ids).await?, Vec::new()),
@@ -472,6 +486,7 @@ pub(super) async fn collect(
     Ok(Collected {
         controls,
         not_applicable,
+        level,
         evidence,
         tests,
         deleted_tests,
@@ -581,7 +596,7 @@ async fn evidence(
                     CASE WHEN {pin_changed} IS NOT NULL
                          THEN COALESCE(pin.confirmed_control_revision, pin.control_revision) END AS control_revision,
                     false AS imported, false AS failure_deleted, NULL::text AS attached_result,
-                    false AS pass_lapsed
+                    NULL::text AS lapsed_run
              FROM control_document_pins pin
              JOIN evidence_documents document
                ON (document.workspace_id, document.id) = (pin.workspace_id, pin.document_id)
@@ -595,7 +610,7 @@ async fn evidence(
                     CASE WHEN {answer_readable} THEN answer.document_reference END,
                     answer.document_id, answer.document_version, stored.file_name, stored.size_bytes,
                     stored.content_digest, NULL, {answer_readable}, stored.tombstoned_at IS NOT NULL,
-                    answer.evidence_request_id, answer.control_revision, false, false, NULL, false
+                    answer.evidence_request_id, answer.control_revision, false, false, NULL, NULL
              FROM control_evidence_request_submissions answer
              JOIN evidence_document_versions stored
                ON (stored.workspace_id, stored.document_id, stored.version)
@@ -605,7 +620,7 @@ async fn evidence(
              SELECT 'record', manual.control_id, manual.title, manual.evidence_on, manual.covers_from,
                     manual.covers_to, manual.valid_until, NULL, NULL, NULL, NULL, manual.document_reference,
                     NULL, NULL, NULL, NULL, manual.document_digest, NULL, true, false, manual.id,
-                    manual.control_revision, false, false, NULL, false
+                    manual.control_revision, false, false, NULL, NULL
              FROM control_manual_evidence manual
              WHERE manual.workspace_id = $1 AND manual.control_id = ANY($2)
                -- An answer to a request counts once accepted, and one with a file is listed above.
@@ -624,10 +639,10 @@ async fn evidence(
                     receipt.tombstoned_at IS NOT NULL, link.id, link.control_revision,
                     COALESCE(record.target_id LIKE 'prowler:%', false),
                     counted.result::text = 'passed' AND {failure_deleted}, link.result::text,
-                    counted.result::text = 'insufficient_evidence' AND counted.check_id <> link.check_id
-                        AND EXISTS (SELECT 1 FROM checks lapsed
-                                    WHERE (lapsed.workspace_id, lapsed.id) = (link.workspace_id, counted.check_id)
-                                      AND lapsed.status = 'passed')
+                    CASE WHEN counted.result::text = 'insufficient_evidence' AND counted.check_id <> link.check_id
+                         THEN (SELECT lapsed.status::text FROM checks lapsed
+                               WHERE (lapsed.workspace_id, lapsed.id) = (link.workspace_id, counted.check_id)
+                                 AND lapsed.status <> 'insufficient_evidence') END
              FROM control_evidence_links link
              JOIN review_evidence_receipts receipt
                ON (receipt.workspace_id, receipt.check_id, receipt.evidence_revision_digest)
@@ -641,14 +656,14 @@ async fn evidence(
                     NULL, NULL, NULL, scan.reported_verdict, scan.reported_coverage, NULL, NULL,
                     scan.account_id || ' ' || scan.resource_id,
                     NULL, NULL, NULL, NULL, scan.source_digest, NULL, true, false, scan.id,
-                    scan.control_revision, true, false, NULL, false
+                    scan.control_revision, true, false, NULL, NULL
              FROM control_prowler_evidence scan
              WHERE scan.workspace_id = $1 AND scan.control_id = ANY($2)
              UNION ALL
              SELECT 'restore_drill', link.control_id, 'Restore drill', (drill.performed_at AT TIME ZONE 'UTC')::date,
                     NULL, NULL, NULL, CASE WHEN drill.verify_recovery_passed THEN 'passed' ELSE 'failed' END, NULL, NULL, NULL,
                     'backup sha256:' || drill.source_backup_digest,
-                    NULL, NULL, NULL, NULL, NULL, NULL, true, false, link.id, link.control_revision, false, false, NULL, false
+                    NULL, NULL, NULL, NULL, NULL, NULL, true, false, link.id, link.control_revision, false, false, NULL, NULL
              FROM control_restore_drill_links link
              JOIN restore_drills drill
                ON (drill.workspace_id, drill.id) = (link.workspace_id, link.restore_drill_id)

@@ -10,3 +10,4 @@ pub mod database;
 pub mod network;
 pub mod object_storage;
 pub mod resource_policy;
+pub mod rule_set;

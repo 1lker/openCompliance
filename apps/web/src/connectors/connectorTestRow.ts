@@ -38,6 +38,8 @@ export type ConnectorTestRow = {
   /** Settings a pass rests on that the source does not report. */
   enteredSettings?: readonly string[];
   checkedAt: string | null;
+  /** The oldest day among the results a row sums up, and the day it shows: not every target is read in every run. */
+  oldestCheckedAt?: string | null;
   checkId: string | null;
   /** A visible coverage fact supplied by the source, even alongside an insufficient result. */
   explicitCoverage?: { detail?: string };

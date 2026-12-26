@@ -44,7 +44,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { RecordNotFound } from "../ui/states";
 import { clearToasts, useActionToast } from "../ui/feedback";
-import { formatCount, isOpenEnded } from "../ui/format";
+import { formatCount, formatDate, isOpenEnded } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -69,7 +69,7 @@ import type { MemberRow, OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { opinionFact } from "./opinionNotice";
 import { loadHandoffExports } from "../handoff-package/transport";
-import { readinessWords } from "../framework-packs/Readiness";
+import { auditReadinessWords } from "../framework-packs/Readiness";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
 import AddEvidenceDrawer from "./AddEvidenceDrawer";
 import AssuranceChanges from "./AssuranceChanges";
@@ -136,6 +136,9 @@ import {
 } from "./ReviewerFeedbackForms";
 import EngagementResponsibilities from "./EngagementResponsibilities";
 import { RequirementsNotApplicable } from "./RequirementsNotApplicable";
+import { frameworkLevelName } from "../framework-packs/frameworkLevel";
+import { outsideLevelWords } from "../framework-packs/pack-display";
+import { translate as controlsText } from "../i18n/controlsFrameworks";
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
@@ -1252,9 +1255,19 @@ export function EngagementDetailSheet({
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
               <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
             </Mark>
+            {/* The figure below names its level itself; without one, as for an auditor, the level stands here. */}
+            {detail.frameworkLevel && !detail.frameworkReadiness && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {[
+                  frameworkLevelName(detail.frameworkLevel),
+                  outsideLevelWords(detail.frameworkLevel),
+                  controlsText("frameworkLevel.since", { date: formatDate(detail.frameworkLevel.chosenAt) }),
+                ].filter(Boolean).join(" · ")}
+              </Text>
+            )}
             {detail.frameworkReadiness && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                {readinessWords(detail.frameworkReadiness.figure, "short")} {auditT("asOf2")}{" "}
+                {auditReadinessWords(detail.frameworkReadiness)} {auditT("asOf2")}{" "}
                 <DateText value={detail.frameworkReadiness.judgedOn} />
               </Text>
             )}

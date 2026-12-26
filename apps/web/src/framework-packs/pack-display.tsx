@@ -8,10 +8,10 @@ import type { StatusTextSize } from "../ui/status/StatusMark";
 import { REQUIREMENT_FACETS, type RequirementFacetFilters } from "./requirementDetails";
 import { packKey, type PackKey, type PackSummary } from "./transport";
 
-export type GapFilter = "all" | "no_control" | "mapped" | "not_applicable";
+export type GapFilter = "all" | "no_control" | "mapped" | "not_applicable" | "outside_level";
 
 export function parseGapFilter(value: string | null): GapFilter {
-  return value === "no_control" || value === "mapped" || value === "not_applicable" ? value : "all";
+  return value === "no_control" || value === "mapped" || value === "not_applicable" || value === "outside_level" ? value : "all";
 }
 
 export type PackSearchFilters = {
@@ -102,6 +102,11 @@ export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin" | "assi
 /** Record lifecycle: on while the framework is active, a plain word otherwise. */
 export function PackStatus({ pack, size }: { pack: Pick<PackSummary, "active" | "activation">; size?: StatusTextSize }) {
   return <LifecycleText kind="framework" state={pack.active ? "active" : "not_active"} size={size} />;
+}
+
+/** How many requirements stand outside the chosen level, beside a count that leaves them out: "727 outside the level". */
+export function outsideLevelWords({ outsideLevel = 0 }: { outsideLevel?: number }): string | undefined {
+  return outsideLevel > 0 ? translate("frameworkLevel.outsideCount", { value: formatCount(outsideLevel) }) : undefined;
 }
 
 /** How many requirements do not apply, beside a count that leaves them out: "3 not applicable". Nothing when all apply. */

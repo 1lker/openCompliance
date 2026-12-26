@@ -157,11 +157,19 @@ evidence that has expired; its note says so."
         ),
         Subject::Control { .. } => String::new(),
     };
+    let level = found.level.as_ref().map_or_else(String::new, |level| {
+        format!(
+            "Level: {}, chosen by {} on {}\n",
+            one_line(&level.name),
+            one_line(level.chosen_by.name_or_not_set()),
+            level.chosen_at.date_naive()
+        )
+    });
     let mut out = format!(
         "Evidence archive
 
 {what}: {}
-Period: {period}
+{level}Period: {period}
 Made at: {}
 Made by: {}
 
@@ -176,9 +184,12 @@ controls.csv   {} controls{}
                A stored file's digest is the SHA-256 of its bytes; that of any other row is the one
                the workspace recorded.
                A check attached to a control reads as the latest run on the same target that
-               counts{by_then}: a passed one can read failed. A failed one reads passed only once
+               counts{by_then}: a passed one can read failed, and insufficient
+               evidence when the target of that failure is no longer read. A failed one reads passed only once
                it is proven fixed, and insufficient evidence when that proof no longer counts or a
-               later run could not read enough. The note says which run took its place.
+               later run could not read enough. Either reads not_applicable once all that failed is
+               left out of the tests, and insufficient evidence when that run no longer counts. The
+               note says which run took its place.
                Coverage says how much the source read: a result with partial or incomplete coverage
                says nothing about the rest. The note also says when evidence was attached to an
                earlier revision of the control
@@ -195,6 +206,9 @@ statements/    {} approved Statement of Applicability
         one_line(facts.written_by),
         found.controls.len(),
         match facts.subject {
+            Subject::Framework(_) if found.level.is_some() =>
+                " mapped to the framework's requirements. One without evidence is listed too,
+               and so is one mapped only to requirements outside the level",
             Subject::Framework(_) =>
                 " mapped to the framework's requirements. One without evidence is listed too",
             Subject::Control { .. } => "",
@@ -343,12 +357,23 @@ fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String 
             evidence.dated,
             at.date_naive()
         ));
-        if evidence.pass_lapsed {
-            notes.push(
-                "The later run passed, but it no longer counts: it is too old, or its source is \
-                 disconnected"
+        match evidence.lapsed_run.as_deref() {
+            Some("passed") => notes.push(
+                "The later run passed, but it no longer counts: it is too old, its source is \
+                 disconnected, or its target or test does not count in the workspace any more"
                     .to_owned(),
-            );
+            ),
+            Some("failed") => notes.push(
+                "The later run failed. Its target is no longer read, so nothing shows whether that was \
+                 fixed"
+                    .to_owned(),
+            ),
+            Some(_) => notes.push(
+                "In the later run all that failed was left out of the tests, but it no longer counts: \
+                 its source is disconnected, or its target or test does not count in the workspace any more"
+                    .to_owned(),
+            ),
+            None => {}
         }
     }
     if evidence.failure_deleted {

@@ -362,27 +362,56 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     a_past_day_doubts_pull_requests_while_a_window_was_not_read().await;
     a_past_day_doubts_passes_while_another_account_was_not_read().await;
     a_requirement_that_does_not_apply_leaves_every_figure_and_stays_listed().await;
+    a_chosen_level_counts_only_its_requirements_everywhere().await;
 }
 
 impl Fixture {
+    /// Adopts the starter control for change approval and answers its ID.
+    async fn adopt_change_approval(&self) -> String {
+        let soc2 = format!("{PACKS}/shipped/aicpa-soc2-security/2017/activation");
+        let on = activation(&self.workspace, "soc2-on", true);
+        call(&self.app, &soc2, Some(&self.operator), Some(on)).await;
+        let version = self.get("/api/starter-controls").await["version"].clone();
+        let (status, created) = call(
+            &self.app,
+            "/api/starter-controls/adoptions",
+            Some(&self.operator),
+            Some(
+                json!({"workspaceId":self.workspace,"memberId":"operator","requestId":"adopt",
+                "libraryVersion":version,"entryIds":["change-approval"],"ownerMemberId":"operator",
+                "packs":[{"framework":"aicpa-soc2-security","edition":"2017"}]}),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        created["adoption"]["created"][0]["controlId"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
     /// Decides whether `requirement` of the pack at `pack` applies.
     async fn decide(&self, pack: &str, requirement: &str, body: Value) -> (StatusCode, Value) {
-        let request = Request::put(format!("{pack}/requirements/{requirement}/applicability"))
-            .header(header::ORIGIN, ORIGIN)
-            .header(header::COOKIE, &self.operator)
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        let response = self.app.clone().oneshot(request).await.unwrap();
-        let status = response.status();
-        let answer = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-        (status, serde_json::from_slice(&answer).unwrap())
+        self.put(
+            format!("{pack}/requirements/{requirement}/applicability"),
+            body,
+        )
+        .await
+    }
+
+    async fn put(&self, path: String, body: Value) -> (StatusCode, Value) {
+        put_call(&self.app, &path, &self.operator, body).await
     }
 
     async fn get(&self, path: &str) -> Value {
         let (status, view) = call(&self.app, path, Some(&self.operator), None).await;
         assert_eq!(status, StatusCode::OK, "{path}: {view}");
         view
+    }
+
+    /// Chooses the level of the framework at `pack`.
+    async fn choose_level(&self, pack: &str, body: Value) -> (StatusCode, Value) {
+        self.put(format!("{pack}/level"), body).await
     }
 
     /// The figure's requirements that apply and that do not, today or on a period's last day.
@@ -395,6 +424,142 @@ impl Fixture {
             figure["notApplicable"].clone(),
         )
     }
+}
+
+pub(super) async fn put_call(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let request = Request::put(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let answer = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&answer).unwrap())
+}
+
+async fn a_chosen_level_counts_only_its_requirements_everywhere() {
+    let f = fixture().await;
+    let adopted = f.adopt_change_approval().await;
+    let cmmc = format!("{PACKS}/shipped/cmmc/2.0-32cfr170");
+    let (status, active) = call(
+        &f.app,
+        &format!("{cmmc}/activation"),
+        Some(&f.operator),
+        Some(activation(&f.workspace, "cmmc-on", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{active}");
+    // Applicable requirements in the figure, in the list of frameworks and in the open list, and
+    // those outside the level.
+    let counted = async || {
+        let figure = f.get(&format!("{cmmc}/readiness")).await["readiness"]["figure"].clone();
+        let gaps = f.get(&format!("{cmmc}/requirements")).await;
+        let packs = f.get(PACKS).await;
+        let listed = packs["packs"].as_array().unwrap();
+        let listed = listed.iter().find(|pack| pack["framework"] == "cmmc");
+        let listed = listed.unwrap();
+        assert_eq!(listed["readiness"], figure);
+        for count in [
+            &listed["requirementCount"],
+            &gaps["pack"]["requirementCount"],
+            &gaps["counts"]["noControl"],
+        ] {
+            assert_eq!(*count, figure["applicable"], "{listed}");
+        }
+        assert_eq!(
+            gaps["counts"].get("outsideLevel"),
+            figure.get("outsideLevel")
+        );
+        (figure["applicable"].clone(), figure["outsideLevel"].clone())
+    };
+    // The CMMC requirements offered for the adopted control: in the list, and on the control itself.
+    let offered = async || {
+        let library = f.get("/api/starter-controls").await;
+        let listed = library["mappingUpdates"].as_array().unwrap().iter();
+        let listed: Vec<Value> = listed
+            .flat_map(|update| update["requirements"].as_array().unwrap().clone())
+            .filter(|item| item["framework"] == "cmmc")
+            .map(|item| item["identifier"].clone())
+            .collect();
+        let path = format!("/api/starter-controls/controls/{adopted}/library-update");
+        let added = f.get(&path).await["addedRequirements"].clone();
+        let added = added.as_array().unwrap().iter();
+        let added: Vec<Value> = added
+            .filter(|item| item["framework"] == "cmmc" && item["packActive"] == true)
+            .map(|item| item["identifier"].clone())
+            .collect();
+        assert_eq!(listed, added);
+        listed
+    };
+    assert_eq!(counted().await, (json!(149), Value::Null));
+    let every_offer = offered().await;
+    let first = every_offer[0].as_str().unwrap();
+    for (applies, count) in [(false, every_offer.len() - 1), (true, every_offer.len())] {
+        let decision = json!({"applies":applies,"reason":"Synthetic reason."});
+        let (status, answer) = f.decide(&cmmc, first, decision).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert_eq!(offered().await.len(), count);
+    }
+    for refused in [
+        json!({"level":"L4"}),
+        json!({"level":"L2","withPrivacy":true}),
+    ] {
+        let (status, _) = f.choose_level(&cmmc, refused).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    // Another workspace's pack reads as one that does not exist.
+    let other = fixture().await;
+    f.import_pack(1).await;
+    assert_eq!(
+        other.choose_level(PACK, json!({"level":"L2"})).await,
+        other
+            .choose_level(&format!("{PACK}9"), json!({"level":"L2"}))
+            .await
+    );
+    let today = f.today().await;
+    let closed = f
+        .engagement("level", today, today + Days::new(5), true)
+        .await;
+    // Level 2 restates Level 1, and Level 3 adds to Level 2.
+    for (level, applicable, outside) in [("L1", 15, 134), ("L2", 110, 39), ("L3", 134, 15)] {
+        let (status, chosen) = f.choose_level(&cmmc, json!({"level":level})).await;
+        assert_eq!(status, StatusCode::OK, "{chosen}");
+        assert_eq!(chosen["levels"]["chosen"]["level"], level);
+        assert_eq!(counted().await, (json!(applicable), json!(outside)));
+        // Change approval belongs to Level 2, so Level 1 offers no mapping to it.
+        assert_eq!(offered().await.is_empty(), level == "L1");
+        if level == "L1" {
+            // An audit closed now keeps this level in its line and in its figure.
+            sqlx::query(
+                "UPDATE audit_engagements SET revoked_at = statement_timestamp(),
+                        revoked_by_member_id = 'operator',
+                        framework_pack_id = (SELECT id FROM framework_packs
+                                             WHERE workspace_id = $1 AND framework = 'cmmc')
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&f.workspace)
+            .bind(&closed)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        }
+        let audited = f.get(&format!("/api/audit-engagements/{closed}")).await;
+        let figure = &audited["frameworkReadiness"]["figure"];
+        assert_eq!(audited["frameworkLevel"]["level"], "L1");
+        assert_eq!(audited["frameworkLevel"]["outsideLevel"], 134);
+        assert_eq!(figure["level"]["level"], "L1");
+        assert_eq!(figure["applicable"], 15);
+    }
+    let (status, back) = f.choose_level(&cmmc, json!({"level":null})).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert_eq!(counted().await, (json!(149), Value::Null));
 }
 
 async fn a_requirement_that_does_not_apply_leaves_every_figure_and_stays_listed() {
@@ -598,6 +763,44 @@ impl Fixture {
         }
     }
 
+    /// Names the resources that the failed run `failure` failed on.
+    async fn failed_on(&self, failure: &str, resources: &[&str]) {
+        let resources: Vec<Value> = resources.iter().map(|id| json!({ "id": id })).collect();
+        sqlx::query(
+            "UPDATE connector_check_records SET record=$3 WHERE workspace_id=$1 AND check_id=$2",
+        )
+        .bind(&self.workspace)
+        .bind(failure)
+        .bind(json!({ "failingResources": resources }))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// Says that the run `run` left `resources` out of the tests.
+    async fn left_out(&self, run: &str, resources: &[&str]) {
+        sqlx::query(
+            "WITH listed AS (
+                 INSERT INTO assets (workspace_id,kind,provider,source,provider_id,name,state,
+                                     details,first_seen_at,last_seen_at,changed_at)
+                 VALUES ($1,'system','aws','example',$2,$2,'active','{}',now(),now(),now())
+                 RETURNING id
+             ), decided AS (
+                 INSERT INTO asset_events (workspace_id,asset_id,at,event,after,member_id)
+                 SELECT $1,id,now(),'left_out_of_tests','{\"reason\":\"A trial.\"}','operator' FROM listed
+                 RETURNING asset_id,id
+             )
+             INSERT INTO connector_check_left_out (workspace_id,check_id,asset_id,event_id,failed)
+             SELECT $1,$2,asset_id,id,$3 FROM decided",
+        )
+        .bind(&self.workspace)
+        .bind(run)
+        .bind(json!(resources))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
     /// A long-standing control checked by `rule`, with evidence of its own, so that only the test
     /// can keep its requirement from being met.
     async fn evidenced_control(&self, rule: &str) -> i64 {
@@ -719,6 +922,36 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
         .await;
     f.connector_run("run", RULE, "passed", RUN_DAYS_AGO).await;
     assert_eq!(f.met_by_day().await, [Some(1); 4]);
+    // The framework page and the audit read a period that ended yesterday as Trends reads that day.
+    let today = f.today().await;
+    let ended = f
+        .engagement("ended", today - Days::new(90), today, true)
+        .await;
+    let as_of_yesterday = async || {
+        let (status, then) = f.read_period(&ended).await;
+        assert_eq!(status, StatusCode::OK, "{then}");
+        let audited = f.get(&format!("/api/audit-engagements/{ended}")).await;
+        let audited = &audited["frameworkReadiness"];
+        assert_eq!(audited["figure"], then["readiness"]["figure"]);
+        assert_eq!(
+            audited["resultsDeleted"],
+            then["readiness"]["resultsDeleted"]
+        );
+        let deleted = audited["resultsDeleted"].as_bool().unwrap();
+        (!deleted).then(|| audited["figure"]["met"].as_i64().unwrap())
+    };
+    assert_eq!(as_of_yesterday().await, Some(1));
+    // Before the framework was added its figure is a gap, as in Trends.
+    for (added, was_active) in [(0, false), (400, true)] {
+        f.backdate("framework_pack_activations", "recorded_at", added, "TRUE")
+            .await;
+        let audited = f.get(&format!("/api/audit-engagements/{ended}")).await;
+        let (_, then) = f.read_period(&ended).await;
+        for readiness in [&audited["frameworkReadiness"], &then["readiness"]] {
+            assert_eq!(readiness["wasActive"], was_active, "{readiness}");
+        }
+        assert_eq!(f.met_by_day().await[2].is_some(), was_active);
+    }
 
     // A pass counts until a member disconnects its source, on a past day as today.
     assert_eq!(f.tests_this_week().await, [Some(0), Some(1), Some(0)]);
@@ -734,6 +967,7 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     .unwrap();
     assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
     assert_eq!(f.tests_this_week().await, [Some(0), Some(0), Some(1)]);
+    assert_eq!(as_of_yesterday().await, Some(0));
 
     // Connecting it again leaves the days without it as they were, and the old pass gone.
     for sql in [
@@ -755,10 +989,14 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     // Once retention has deleted the result, the days it counted on are a gap, never a figure.
     f.delete_result("run").await;
     assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
+    assert_eq!(as_of_yesterday().await, None);
 }
 
 /// A failed result somebody attaches today still held its control back on the days before.
 async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
+    const DISCONNECT: &str = "INSERT INTO connector_inventory
+             (workspace_id,provider,resources,updated_by_member_id,disconnected_by_member_id,disconnected_at)
+         VALUES ($1,'aws','{northwind-production}','operator','operator',statement_timestamp())";
     let f = fixture().await;
     let control = f.evidenced_control(RULE).await;
     assert_eq!(f.met_by_day().await, [Some(1); 4]);
@@ -781,6 +1019,29 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     assert_eq!(f.met_by_day().await, [Some(1); 4]);
     f.connector_run("run", RULE, "failed", RUN_DAYS_AGO).await;
     assert_eq!(f.met_by_day().await, [Some(0); 4]);
+    let today = f.today().await;
+    let ended = f
+        .engagement("ended", today - Days::new(90), today, true)
+        .await;
+    let (_, then) = f.read_period(&ended).await;
+    let missing = &then["readiness"]["checks"]["missing"];
+    assert_eq!(missing[0]["title"], "Synthetic run", "{then}");
+    // A test decided as not applicable holds nothing back from that day on, and still did before.
+    sqlx::query(
+        "INSERT INTO test_applicability_decisions (workspace_id,rule_id,applies,reason,decided_by_member_id,decided_at)
+         VALUES ($1,$2,false,'Not used here','operator',statement_timestamp()-interval '1 day')",
+    )
+    .bind(&f.workspace)
+    .bind(RULE)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.met_by_day().await, [Some(0), Some(0), Some(1), Some(1)]);
+    sqlx::query("DELETE FROM test_applicability_decisions WHERE workspace_id=$1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let (status, review) = call(&f.app, "/api/checks/run/review", Some(&f.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{review}");
     let (status, linked) = call(
@@ -906,7 +1167,7 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     }
 
     // A linked pass stops counting from the day a later run on its target failed, and a run that
-    // gives no answer does not bring it back. A closed audit period keeps what was linked.
+    // gives no answer does not bring it back. A closed audit period reads its last day the same way.
     let f = fixture().await;
     let control = f.evidenced_control("synthetic-rule-without-runs").await;
     let today = f.today().await;
@@ -986,7 +1247,273 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         }
         let (status, then) = f.read_period(&closed).await;
         assert_eq!(status, StatusCode::OK, "{then}");
-        assert_eq!(then["readiness"]["checks"]["met"], 1, "{run}: {then}");
+        let yesterday = met[met.len() - 2];
+        let figure = &then["readiness"]["figure"];
+        assert_eq!(figure["met"].as_i64(), yesterday, "{run}: {then}");
+    }
+    // Without the failure the pass would count on the days it had replaced it: they have no figure.
+    f.delete_result("failed").await;
+    assert_eq!(f.met_by_day().await, [Some(1), None, None, Some(1)]);
+    let (_, then) = f.read_period(&closed).await;
+    assert_eq!(then["readiness"]["resultsDeleted"], true, "{then}");
+    // Closing an audit changes nothing in its figure, and neither does anything after that.
+    let audit = async |name: &str| {
+        let audit = f
+            .engagement(name, today - Days::new(90), today + Days::new(5), true)
+            .await;
+        let audit = format!("/api/audit-engagements/{audit}");
+        let open = f.get(&audit).await["frameworkReadiness"].clone();
+        sqlx::query(
+            "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = 'operator'
+             WHERE workspace_id = $1 AND period_until > $2 AND revoked_at IS NULL",
+        )
+        .bind(&f.workspace)
+        .bind(today)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+        assert_eq!(f.get(&audit).await["frameworkReadiness"], open, "{name}");
+        (audit, open)
+    };
+    let mut audits = vec![(audit("passed").await, 1)];
+    f.next_run_on("pinned", "after-closing", "failed", 0).await;
+    f.failed_on("after-closing", &["trial"]).await;
+    assert_eq!(f.met_by_day().await.last(), Some(&Some(0)));
+    audits.push((audit("failed").await, 0));
+    // A failure ends without a pass once all that failed is left out of the tests, and the link
+    // then counts neither as failed nor as passed.
+    f.next_run_on("pinned", "failed-again", "failed", 0).await;
+    // The ways a target is no longer read, each with its way back.
+    const TARGET_GONE: [(&str, &str, &str); 2] = [
+        (
+            "account removed",
+            "WITH records AS (UPDATE connector_check_records SET target_id='123456789012'
+                              WHERE workspace_id=$1 AND target_id='pinned'),
+                  heads AS (DELETE FROM live_connector_heads
+                            WHERE workspace_id=$1 AND target_id='pinned')
+             INSERT INTO aws_accounts (workspace_id,account_id,name,role_arn,added_by_member_id,added_at,
+                                       removed_by_member_id,removed_at)
+             VALUES ($1,'123456789012','Trial','arn:aws:iam::123456789012:role/trial','operator',
+                     now()-interval '90 days','operator',now())",
+            "WITH records AS (UPDATE connector_check_records SET target_id='pinned'
+                              WHERE workspace_id=$1 AND target_id='123456789012'),
+                  heads AS (INSERT INTO live_connector_heads
+                                (workspace_id,provider,rule_id,target_id,scope,check_id,checked_at)
+                            SELECT $1,provider,rule_id,'pinned','',id,checked_at
+                            FROM connector_check_records JOIN checks USING (workspace_id)
+                            WHERE workspace_id=$1 AND check_id=id AND target_id='123456789012'
+                            ORDER BY checked_at DESC,id DESC LIMIT 1)
+             DELETE FROM aws_accounts WHERE workspace_id=$1",
+        ),
+        (
+            "out of scope",
+            "INSERT INTO connector_repositories_left (workspace_id,provider,repository_id,left_at)
+             VALUES ($1,'aws','pinned',now())",
+            "DELETE FROM connector_repositories_left WHERE workspace_id=$1",
+        ),
+    ];
+    // Out of scope, the failure counts no longer, but nothing shows it fixed: the pass before it does
+    // not speak again.
+    for (step, gone, back) in TARGET_GONE {
+        let execute = async |sql: &'static str| {
+            sqlx::query(sql)
+                .bind(&f.workspace)
+                .execute(&f.pool)
+                .await
+                .unwrap();
+        };
+        execute(gone).await;
+        let (_, read) = call(
+            &f.app,
+            &format!("/api/controls/{control}/tests"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        assert_eq!(
+            ["failedChecks", "insufficientChecks", "passedChecks"]
+                .map(|count| &read["health"][count]),
+            [&json!(0), &json!(1), &json!(0)],
+            "{step}: {read}"
+        );
+        let framework = f.read(&f.app).await;
+        assert_eq!(framework["readiness"]["checks"]["met"], 0, "{step}");
+        assert_eq!(f.met_by_day().await[3], Some(0), "{step}");
+        let zip = f.exported(control, None).await;
+        assert!(zip.contains("Its target is no longer read"), "{step}");
+        execute(back).await;
+    }
+    f.next_run_on("pinned", "emptied", "not_applicable", 0)
+        .await;
+    for (step, failed, result) in [
+        ("deleted", 1, ",failed,"),
+        ("left out", 0, ",not_applicable,"),
+    ] {
+        if failed == 0 {
+            f.failed_on("failed-again", &["trial"]).await;
+            f.left_out("emptied", &["trial"]).await;
+        }
+        let (_, read) = call(
+            &f.app,
+            &format!("/api/controls/{control}/tests"),
+            Some(&f.operator),
+            None,
+        )
+        .await;
+        let health = &read["health"];
+        assert_eq!(health["failedChecks"], failed, "{step}: {health}");
+        assert_eq!(health["passedChecks"], 0, "{step}: {health}");
+        let framework = f.read(&f.app).await;
+        let checks = &framework["readiness"]["checks"];
+        assert_eq!(
+            [&checks["met"], &checks["total"]],
+            [&json!(0), &json!(failed)],
+            "{step}"
+        );
+        let (_, links) = call(&f.app, &path, Some(&f.operator), None).await;
+        let newer = &links["links"][0]["newerResult"];
+        assert_eq!(newer["replacesPass"], failed == 1, "{step}: {newer}");
+        let zip = f.exported(control, None).await;
+        let row = zip
+            .lines()
+            .find(|line| line.contains(",Check result,"))
+            .unwrap();
+        assert!(row.contains(result), "{step}: {row}");
+    }
+    // The last audit was closed with everything left out. Disconnecting the source takes that back
+    // today, and in no audit closed before.
+    audits.push((audit("left out").await, 1));
+    sqlx::query(DISCONNECT)
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    assert_eq!(f.met_by_day().await.last(), Some(&Some(0)));
+    for ((audit, closed), met) in &audits {
+        assert_eq!(closed["figure"]["met"], *met, "{closed}");
+        assert_eq!(f.get(audit).await["frameworkReadiness"], *closed);
+    }
+    sqlx::query("DELETE FROM connector_inventory WHERE workspace_id=$1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    // Nothing else covers the control: a link that counts as not applicable is no evidence either.
+    sqlx::query("DELETE FROM control_manual_evidence WHERE workspace_id=$1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let (_, read) = call(
+        &f.app,
+        &format!("/api/controls/{control}/tests"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(read["health"]["state"], "never_provided", "{read}");
+    let framework = f.read(&f.app).await;
+    assert_eq!(framework["readiness"]["controls"]["met"], 0, "{framework}");
+    assert_eq!(f.met_by_day().await[3], Some(0));
+
+    // What was attached to the control counted on the days it was there, though somebody took it off
+    // since. Once it is deleted those days have no figure, and the days after still do.
+    for (deleted, met) in [
+        ("check", [Some(1), Some(0), Some(1), Some(1)]),
+        ("later check", [Some(0), Some(1), Some(1), Some(1)]),
+        ("document", [Some(1); 4]),
+    ] {
+        let f = fixture().await;
+        let control = f.evidenced_control("synthetic-rule-without-runs").await;
+        let (first, later) = match deleted {
+            "later check" => ("failed", "passed"),
+            _ => ("passed", "failed"),
+        };
+        if deleted == "document" {
+            sqlx::query(
+                "WITH document AS (
+                     INSERT INTO evidence_documents
+                         (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+                     VALUES ($1,'Review','internal','operator','operator','attached') RETURNING id
+                 ), stored AS (
+                     INSERT INTO evidence_document_versions
+                         (workspace_id,document_id,version,content_digest,size_bytes,content_type,
+                          file_name,uploaded_by_member_id,request_id)
+                     SELECT $1,id,1,repeat('d',64),1,'text/plain','review.txt','operator','attached'
+                     FROM document RETURNING document_id
+                 )
+                 INSERT INTO control_document_pins
+                     (workspace_id,control_id,control_revision,document_id,document_version,
+                      content_digest,evidence_on,pinned_by_member_id,pinned_at,request_id,
+                      removed_at,removed_by_member_id)
+                 SELECT $1,$2,1,document_id,1,repeat('d',64),current_date-10,'operator',
+                        statement_timestamp()-make_interval(days=>$3),'attached',
+                        statement_timestamp()-interval '1 day','operator'
+                 FROM stored",
+            )
+            .bind(&f.workspace)
+            .bind(control)
+            .bind(RUN_DAYS_AGO)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        } else {
+            f.connector_run("attached", RULE, first, RUN_DAYS_AGO).await;
+            f.next_run_on("attached", "later", later, 2).await;
+            let (_, review) = call(
+                &f.app,
+                "/api/checks/attached/review",
+                Some(&f.operator),
+                None,
+            )
+            .await;
+            let link = json!({
+                "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"attached",
+                "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+            });
+            let path = format!("/api/controls/{control}/evidence-links");
+            let (status, linked) = call(&f.app, &path, Some(&f.operator), Some(link)).await;
+            assert_eq!(status, StatusCode::CREATED, "{linked}");
+            sqlx::query(
+                "UPDATE control_evidence_links
+                 SET linked_at=checked_at,removed_at=statement_timestamp()-interval '1 day',
+                     removed_by_member_id='operator'
+                 WHERE workspace_id=$1",
+            )
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        }
+        assert_eq!(f.met_by_day().await, met, "{deleted}");
+        match deleted {
+            "check" => f.delete_result("attached").await,
+            "later check" => f.delete_result("later").await,
+            _ => {
+                f.backdate("evidence_document_versions", "tombstoned_at", 0, "TRUE")
+                    .await;
+            }
+        }
+        // The later run changed nothing before it ran.
+        let first_day = if deleted == "later check" {
+            Some(0)
+        } else {
+            None
+        };
+        assert_eq!(
+            f.met_by_day().await,
+            [first_day, None, Some(1), Some(1)],
+            "{deleted}"
+        );
+        let today = f.today().await;
+        let ended = f
+            .engagement("ended", today - Days::new(90), today - Days::new(1), true)
+            .await;
+        let (_, then) = f.read_period(&ended).await;
+        assert_eq!(
+            then["readiness"]["resultsDeleted"], true,
+            "{deleted}: {then}"
+        );
     }
 
     // A linked failure and the later runs on its target are one result of the control's own test,
@@ -1052,12 +1579,7 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             .await
             .unwrap();
     };
-    execute(
-        "INSERT INTO connector_inventory (workspace_id,provider,resources,updated_by_member_id,
-                                          disconnected_by_member_id,disconnected_at)
-         VALUES ($1,'aws','{northwind-production}','operator','operator',statement_timestamp())",
-    )
-    .await;
+    execute(DISCONNECT).await;
     counted("disconnected", [0, 1, 0]).await;
     execute("DELETE FROM connector_inventory WHERE workspace_id=$1").await;
     execute(
@@ -1070,6 +1592,49 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     assert!(zip.contains("The later run passed, but it no longer counts"));
     f.next_run_on("pinned", "broken", "failed", 0).await;
     counted("broken", [1, 0, 0]).await;
+    f.next_run_on("pinned", "left-out", "not_applicable", 0)
+        .await;
+    counted("not left out yet", [1, 0, 0]).await;
+    // The next failure read only a part. What it did not read was neither left out nor fixed.
+    f.failed_on("broken", &["trial", "other"]).await;
+    f.next_run_on("pinned", "broken-part", "failed", 0).await;
+    f.failed_on("broken-part", &["trial"]).await;
+    f.next_run_on("pinned", "part-left-out", "not_applicable", 0)
+        .await;
+    f.left_out("part-left-out", &["trial"]).await;
+    counted("a part left out", [1, 0, 0]).await;
+    f.next_run_on("pinned", "all-left-out", "not_applicable", 0)
+        .await;
+    f.left_out("all-left-out", &["trial", "other"]).await;
+    let (_, read) = call(
+        &f.app,
+        &format!("/api/controls/{control}/tests"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(read["health"]["failedChecks"], 0, "{read}");
+    assert_eq!(read["health"]["passedChecks"], 0, "{read}");
+    // Nobody reads a disconnected source any more, so it no longer says that all is left out.
+    // Nor do an account that was removed and a target that is out of scope.
+    let disconnect = (
+        "disconnected",
+        DISCONNECT,
+        "DELETE FROM connector_inventory WHERE workspace_id=$1",
+    );
+    for (step, gone, back) in [&[disconnect][..], &TARGET_GONE].concat() {
+        execute(gone).await;
+        counted(step, [0, 1, 0]).await;
+        let zip = f.exported(control, None).await;
+        assert!(zip.contains("all that failed was left out of the tests, but it no longer counts"));
+        execute(back).await;
+    }
+    // An unreadable run is no failure, and a pass since then speaks for what is still tested.
+    f.next_run_on("pinned", "unread-last", "insufficient_evidence", 0)
+        .await;
+    counted("unread-last", [0, 1, 0]).await;
+    f.next_run_on("pinned", "passed-last", "passed", 0).await;
+    counted("passed-last", [0, 0, 1]).await;
 
     // A period's own test results: a target that had nothing left to test does not bring back its
     // earlier pass, and a pass that was too old at the end of the period says so.

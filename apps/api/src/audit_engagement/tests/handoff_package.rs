@@ -733,7 +733,9 @@ async fn two_first_exports_at_once_sign_with_one_key() {
     hold_first_key(&f, &mut holder).await;
     let pid = backend(&mut holder).await;
     let exports = ["operator", "auditor"].map(|member| spawn_export(&f, member));
-    wait_for_blocked(&f.pool, &[pid], 2).await;
+    // One export waits behind the held first key. The other waits for the turn of the workspace, and
+    // must then find the key that the first one made.
+    wait_for_blocked(&f.pool, &[pid], 1).await;
     holder.rollback().await.unwrap();
     let mut fingerprints = Vec::new();
     for export in exports {

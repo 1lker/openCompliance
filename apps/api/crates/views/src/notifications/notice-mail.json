@@ -30,8 +30,8 @@
     "lineDueSoon": "{{title}} (Due soon, due {{date}})",
     "sourceGone": "Its source is no longer read, so it can be closed without proof",
     "approvedChanges": {
-      "one": "{{count}} approved change to carry out",
-      "other": "{{count}} approved changes to carry out"
+      "one": "{{count}} approved change to record",
+      "other": "{{count}} approved changes to record"
     },
     "stateComputer": "State your computer's settings",
     "more": "and {{count}} more",
@@ -167,8 +167,8 @@
     "lineDueSoon": "{{title}} (Son tarihi yakın: {{date}})",
     "sourceGone": "Kaynağı artık okunmuyor, bu yüzden kanıt göstermeden kapatılabilir",
     "approvedChanges": {
-      "one": "Uygulanacak {{count}} onaylı değişiklik",
-      "other": "Uygulanacak {{count}} onaylı değişiklik"
+      "one": "Kaydedilecek {{count}} onaylı değişiklik",
+      "other": "Kaydedilecek {{count}} onaylı değişiklik"
     },
     "stateComputer": "Bilgisayarınızın ayarlarını bildirin",
     "more": "ve {{count}} tane daha",
@@ -304,8 +304,8 @@
     "lineDueSoon": "{{title}} (Bald fällig, am {{date}})",
     "sourceGone": "Die Quelle wird nicht mehr gelesen, daher ist ein Abschluss ohne Nachweis möglich",
     "approvedChanges": {
-      "one": "{{count}} genehmigte Änderung umzusetzen",
-      "other": "{{count}} genehmigte Änderungen umzusetzen"
+      "one": "{{count}} genehmigte Änderung zu erfassen",
+      "other": "{{count}} genehmigte Änderungen zu erfassen"
     },
     "stateComputer": "Einstellungen Ihres Computers angeben",
     "more": "und {{count}} weitere",
@@ -441,8 +441,8 @@
     "lineDueSoon": "{{title}} (Échéance proche, le {{date}})",
     "sourceGone": "Sa source n’est plus lue, la tâche peut donc être clôturée sans preuve",
     "approvedChanges": {
-      "one": "{{count}} changement approuvé à mettre en œuvre",
-      "other": "{{count}} changements approuvés à mettre en œuvre"
+      "one": "{{count}} changement approuvé à enregistrer",
+      "other": "{{count}} changements approuvés à enregistrer"
     },
     "stateComputer": "Déclarer les réglages de votre ordinateur",
     "more": "et {{count}} de plus",
@@ -578,8 +578,8 @@
     "lineDueSoon": "{{title}} (Próximo a vencer, fecha límite: {{date}})",
     "sourceGone": "Su origen ya no se lee, por lo que se puede cerrar sin evidencia",
     "approvedChanges": {
-      "one": "{{count}} cambio aprobado por implementar",
-      "other": "{{count}} cambios aprobados por implementar"
+      "one": "{{count}} cambio aprobado por registrar",
+      "other": "{{count}} cambios aprobados por registrar"
     },
     "stateComputer": "Declarar los ajustes de su ordenador",
     "more": "y {{count}} más",
@@ -715,8 +715,8 @@
     "lineDueSoon": "{{title}} (In scadenza il {{date}})",
     "sourceGone": "La fonte non viene più letta, quindi è possibile chiudere l’attività senza evidenze",
     "approvedChanges": {
-      "one": "{{count}} modifica approvata da attuare",
-      "other": "{{count}} modifiche approvate da attuare"
+      "one": "{{count}} modifica approvata da registrare",
+      "other": "{{count}} modifiche approvate da registrare"
     },
     "stateComputer": "Dichiarare le impostazioni del proprio computer",
     "more": "e altri {{count}}",
@@ -852,8 +852,8 @@
     "lineDueSoon": "{{title}} (Prazo próximo: {{date}})",
     "sourceGone": "A origem não é mais lida, então é possível encerrar sem evidência",
     "approvedChanges": {
-      "one": "{{count}} mudança aprovada a implementar",
-      "other": "{{count}} mudanças aprovadas a implementar"
+      "one": "{{count}} mudança aprovada a registrar",
+      "other": "{{count}} mudanças aprovadas a registrar"
     },
     "stateComputer": "Declarar as configurações do seu computador",
     "more": "e mais {{count}}",
@@ -989,8 +989,8 @@
     "lineDueSoon": "{{title}} (Deadline nadert: {{date}})",
     "sourceGone": "De bron wordt niet meer gelezen, dus je kunt dit zonder bewijs afsluiten",
     "approvedChanges": {
-      "one": "{{count}} goedgekeurde wijziging uit te voeren",
-      "other": "{{count}} goedgekeurde wijzigingen uit te voeren"
+      "one": "{{count}} goedgekeurde wijziging vast te leggen",
+      "other": "{{count}} goedgekeurde wijzigingen vast te leggen"
     },
     "stateComputer": "De instellingen van je computer opgeven",
     "more": "en nog {{count}}",
@@ -1126,8 +1126,8 @@
     "lineDueSoon": "{{title}}（期限間近、期限：{{date}}）",
     "sourceGone": "情報源の読み取りが終了しているため、証拠なしで完了できます",
     "approvedChanges": {
-      "one": "未実施の承認済み変更 {{count}}件",
-      "other": "未実施の承認済み変更 {{count}}件"
+      "one": "未記録の承認済み変更 {{count}}件",
+      "other": "未記録の承認済み変更 {{count}}件"
     },
     "stateComputer": "自分のコンピューターの設定を申告",
     "more": "ほか{{count}}件",

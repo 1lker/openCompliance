@@ -8,14 +8,16 @@ import { countryChoices } from "./choices";
 import { codeTypes, companyCodeTypes, isLatin, isPersonalNumber, people } from "./facts";
 import type { IctProvider } from "./transport";
 
-export function ProviderFields({ row, change, isDisabled, missingStatus, countries, legalName }: {
+export function ProviderFields({ row, change, isDisabled, missingStatus, countries, legalName, title }: {
   row: IctProvider;
   change: (next: Partial<IctProvider>) => void;
   isDisabled: boolean;
-  missingStatus: (field: "code" | "latinName" | "parentCode") => MissingStatus | undefined;
+  missingStatus: (field: "code" | "latinName" | "parentCode" | "parentName" | "parentLatinName") => MissingStatus | undefined;
   countries: readonly string[];
   /** The vendor's legal entity: a name in Latin letters is asked for only where this one is written in others. */
   legalName: string;
+  /** The heading of its first section, where that is not the vendor itself. */
+  title?: string;
 }) {
   const { t } = useTranslation("dora-register");
   const countryOptions = useMemo(() => countryChoices(countries), [countries]);
@@ -25,7 +27,7 @@ export function ProviderFields({ row, change, isDisabled, missingStatus, countri
   const isPersonal = isPersonalNumber(row.codeType);
   return (
     <OpenFacts>
-      <FormSection title={t("provider")}>
+      <FormSection title={title ?? t("provider")}>
         <OpenChoice label={t("fact.provider_person")} value={row.person} isDisabled={isDisabled}
           options={people.map((value) => ({ value, label: t(`people.${value}`) }))} onChange={(person) => change({ person })} />
         <FieldPair>
@@ -46,12 +48,22 @@ export function ProviderFields({ row, change, isDisabled, missingStatus, countri
       <FormSection title={t("fact.provider_parent")}>
         <YesNoChoice label={t("hasParent")} value={row.hasParent} isDisabled={isDisabled} onChange={(hasParent) => change({ hasParent })} />
         {row.hasParent && (
-          <FieldPair>
-            <OpenChoice label={t("codeType")} value={row.parentCodeType} isDisabled={isDisabled}
-              options={kinds(row.parentCodeType, true)} onChange={(parentCodeType) => change({ parentCodeType })} />
-            <TextInput label={t("parentCode")} value={row.parentCode ?? ""} isDisabled={isDisabled} status={missingStatus("parentCode")}
-              onChange={(parentCode) => change({ parentCode: parentCode || null })} />
-          </FieldPair>
+          <>
+            <FieldPair>
+              <OpenChoice label={t("codeType")} value={row.parentCodeType} isDisabled={isDisabled}
+                options={kinds(row.parentCodeType, true)} onChange={(parentCodeType) => change({ parentCodeType })} />
+              <TextInput label={t("parentCode")} value={row.parentCode ?? ""} isDisabled={isDisabled} status={missingStatus("parentCode")}
+                onChange={(parentCode) => change({ parentCode: parentCode || null })} />
+            </FieldPair>
+            <TextInput label={t("fact.parent_name")} description={t("parentHint")} value={row.parentName ?? ""} isDisabled={isDisabled}
+              status={missingStatus("parentName")} onChange={(parentName) => change({ parentName: parentName || null })} />
+            {(!isLatin(row.parentName ?? "") || row.parentLatinName) && (
+              <TextInput label={t("fact.parent_latin_name")} value={row.parentLatinName ?? ""} isDisabled={isDisabled}
+                status={missingStatus("parentLatinName")} onChange={(parentLatinName) => change({ parentLatinName: parentLatinName || null })} />
+            )}
+            <OpenChoice label={t("fact.parent_country")} value={row.parentCountry} options={countryOptions} hasSearch isDisabled={isDisabled}
+              onChange={(parentCountry) => change({ parentCountry })} />
+          </>
         )}
       </FormSection>
     </OpenFacts>

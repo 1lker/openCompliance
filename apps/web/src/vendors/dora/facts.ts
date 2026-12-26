@@ -1,4 +1,4 @@
-import type { DoraEntity, DoraFunction, IctContract, IctProvider } from "./transport";
+import type { DoraEntity, DoraFunction, IctContract, IctProvider, IctSubcontractor } from "./transport";
 
 /** Every value a field takes, checked against the API's own list by the type. */
 function every<T extends string>(values: Record<T, true>): readonly T[] {
@@ -52,8 +52,9 @@ export const EMPTY_CONTRACT: IctContract = {
   reference: "", arrangement: "standalone", overarchingReference: null, services: [], startsOn: null, isOpenEnded: false,
   endsOn: null, endReason: null, currency: null, annualCost: null, functions: [], supportsCritical: null, noticeDays: null,
   providerNoticeDays: null, governingLaw: null, serviceCountries: [], storesData: null, storageCountries: [],
-  processingCountries: [], sensitivity: null, reliance: null, substitutability: null, substitutionBarrier: null,
+  processesData: null, processingCountries: [], sensitivity: null, reliance: null, substitutability: null, substitutionBarrier: null,
   isAudited: null, lastAuditOn: null, hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null,
+  hasSubcontractors: null,
 };
 
 export const EMPTY_FUNCTION: DoraFunction = {
@@ -63,8 +64,10 @@ export const EMPTY_FUNCTION: DoraFunction = {
 
 export const EMPTY_PROVIDER: IctProvider = {
   person: null, codeType: null, code: null, latinName: null, country: null, hasParent: null, parentCodeType: null,
-  parentCode: null,
+  parentCode: null, parentName: null, parentLatinName: null, parentCountry: null,
 };
+
+export const EMPTY_SUBCONTRACTOR: IctSubcontractor = { name: "", provider: EMPTY_PROVIDER, contracts: [], services: [], servesVendor: true, recipients: [] };
 
 const LEI_FORM = /^[0-9A-Z]{20}$/;
 
@@ -109,6 +112,10 @@ export function isCriticalContract(contract: IctContract, functions: readonly Do
 export const isHardToSubstitute = ({ substitutability }: IctContract) =>
   substitutability === "not_substitutable" || substitutability === "highly_complex";
 
+/** Whether the provider processes data. A contract saved before the form asked has countries only. */
+export const processesData = (contract: IctContract): boolean | null =>
+  contract.processesData ?? (contract.processingCountries.length > 0 ? true : null);
+
 /**
  * The contract without the facts its answers leave no place for. Where it names its functions, it keeps those that only
  * a critical function needs: another function's assessment must not delete them unseen.
@@ -127,10 +134,12 @@ export function contractToSave(contract: IctContract): IctContract {
     alternativeProvider: contract.alternatives === "yes" ? contract.alternativeProvider : null,
     ...(!isCritical && {
       noticeDays: null, providerNoticeDays: null, governingLaw: null, serviceCountries: [], storesData: null,
-      processingCountries: [], reliance: null, substitutability: null, substitutionBarrier: null, isAudited: null, lastAuditOn: null,
-      hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null,
+      processesData: null, processingCountries: [], reliance: null, substitutability: null, substitutionBarrier: null, isAudited: null, lastAuditOn: null,
+      hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null, hasSubcontractors: null,
     }),
     ...(!stores && { storageCountries: [], sensitivity: null }),
+    ...(isCritical && { processesData: processesData(contract) }),
+    ...(!processesData(contract) && { processingCountries: [] }),
   };
 }
 
@@ -142,5 +151,27 @@ export function providerToSave(provider: IctProvider): IctProvider {
     codeType: provider.code?.trim() || isPersonalNumber(provider.codeType) ? provider.codeType : null,
     parentCode: hasParent ? provider.parentCode : null,
     parentCodeType: hasParent && provider.parentCode?.trim() ? provider.parentCodeType : null,
+    parentName: hasParent ? provider.parentName : null,
+    parentLatinName: hasParent ? provider.parentLatinName : null,
+    parentCountry: hasParent ? provider.parentCountry : null,
   };
 }
+
+export const subcontractorToSave = (row: IctSubcontractor): IctSubcontractor =>
+  ({ ...row, name: row.name.trim(), provider: providerToSave(row.provider) });
+
+/** The subcontractors that `name` can serve: the others, without those that serve it, directly or through one another. */
+export function possibleRecipients(name: string | undefined, all: readonly IctSubcontractor[]): string[] {
+  const servedBy = new Map(all.map((row) => [row.name, row.recipients]));
+  const ofName = new Set(name === undefined ? [] : [name]);
+  // Those that serve one already found, until no more come: the list holds no circle.
+  for (let found = 0; found !== ofName.size;) {
+    found = ofName.size;
+    for (const [other, recipients] of servedBy) if (recipients.some((recipient) => ofName.has(recipient))) ofName.add(other);
+  }
+  return all.map((row) => row.name).filter((other) => !ofName.has(other));
+}
+
+/** The list with one row renamed, so that the subcontractors that serve it still name it. */
+export const withRecipientRenamed = (rows: readonly IctSubcontractor[], from: string, to: string): IctSubcontractor[] =>
+  rows.map((row) => ({ ...row, recipients: row.recipients.map((name) => name === from ? to : name) }));

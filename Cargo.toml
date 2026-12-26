@@ -24,6 +24,7 @@ getrandom = "0.4"
 hickory-resolver = { version = "0.26", default-features = false, features = ["tokio", "system-config", "dnssec-aws-lc-rs"] }
 sha2 = "0.11"
 similar = { version = "3", default-features = false, features = ["text"] }
+http-body = "1"
 idna = "1"
 url = "2"
 jsonwebtoken = { version = "12.0", features = ["aws_lc_rs"] }
@@ -49,10 +50,11 @@ serde_path_to_error = "0.1"
 oauth2 = { version = "5", default-features = false, features = ["reqwest"] }
 openidconnect = { version = "4.1", default-features = false, features = ["reqwest", "timing-resistant-secret-traits"] }
 serde = { version = "1", features = ["derive"] }
+socket2 = { version = "0.6", features = ["all"] }
 sqlx = { version = "0.9", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
 tar = { version = "0.4", default-features = false }
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["compression-gzip", "fs", "set-header"] }
 tracing = "0.1"
@@ -111,6 +113,7 @@ open-compliance-google = { path = "apps/api/crates/google" }
 open-compliance-azure = { path = "apps/api/crates/azure" }
 open-compliance-google-cloud = { path = "apps/api/crates/google-cloud" }
 open-compliance-email-domain = { path = "apps/api/crates/email-domain" }
+open-compliance-websites = { path = "apps/api/crates/websites" }
 open-compliance-slack = { path = "apps/api/crates/slack" }
 open-compliance-identity = { path = "apps/api/crates/identity" }
 open-compliance-controls = { path = "apps/api/crates/controls" }

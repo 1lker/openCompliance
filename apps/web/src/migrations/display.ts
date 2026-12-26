@@ -8,6 +8,7 @@ import type {
   ObservationPeriod,
   SourcePlatform,
 } from "./transport";
+import { fileScanRefusals } from "../shared/fileScan";
 
 const KB = 1024;
 const MB = KB * KB;
@@ -135,6 +136,7 @@ export function migrationErrorMessage(
   action: "preview" | "import",
   sourcePlatform: SourcePlatform = "ciso_assistant",
 ): string {
+  if (code && Object.hasOwn(fileScanRefusals, code)) return fileScanRefusals[code]!;
   switch (code) {
     case "archive_empty":
       return translate(`migrations.labels.error.empty.${sourcePlatform}`);

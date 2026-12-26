@@ -2,9 +2,12 @@
 //!
 //! The answer stays `400` with its code and gains `field` and `problem`. It names a field and never
 //! repeats a value, because a value may be private. A refusal that concerns no single field, such as
-//! text that is not JSON, is answered without them.
+//! text that is not JSON, is answered without them; JSON that breaks at a field's value may name it.
 
-use axum::extract::rejection::{JsonRejection, QueryRejection};
+use axum::{
+    extract::rejection::{BytesRejection, JsonRejection, QueryRejection},
+    http::StatusCode,
+};
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{DeserializeOwned, Error as _},
@@ -105,9 +108,34 @@ pub fn read_fields<T: DeserializeOwned>(body: &Value) -> Result<T, AppError> {
 /// `400 invalid_request` for a body axum refused, with the field that does not fit.
 pub fn refused_body(rejection: JsonRejection) -> AppError {
     let found = deserializer_error::<serde_json::Error>(&rejection)
-        .filter(|error| error.inner().is_data())
+        .filter(|error| {
+            // A number where a fixed word belongs is reported as a syntax error, not as data.
+            error.inner().is_data() || error.inner().to_string().starts_with(EXPECTED_VALUE)
+        })
         .and_then(|error| refused_field(&error.path().to_string(), &error.inner().to_string()));
     refusal(found)
+}
+
+/// How `serde_json` starts its message for a value no enum can be read from.
+const EXPECTED_VALUE: &str = "expected value";
+
+/// [`refused_body`], but a body over the route's limit answers `413 payload_too_large`.
+pub fn refused_token_body(rejection: JsonRejection) -> AppError {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        AppError::payload_too_large(ErrorCode::PayloadTooLarge)
+    } else {
+        refused_body(rejection)
+    }
+}
+
+/// `413 payload_too_large` for a body over the route's limit, or `400 invalid_request` for one that
+/// did not arrive whole.
+pub fn refused_bytes(rejection: BytesRejection) -> AppError {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        AppError::payload_too_large(ErrorCode::PayloadTooLarge)
+    } else {
+        AppError::invalid()
+    }
 }
 
 /// `400 invalid_request` for a query string axum refused, with the parameter that does not fit.

@@ -1703,6 +1703,17 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
             (json!("open_change_record"), json!(1))
         ]
     );
+    // The register lists the ones each member's row counts.
+    for (cookie, filter, total) in [
+        (&requester_cookie, "work=mine&workState=overdue", 2),
+        (&peer_cookie, "work=mine&workState=overdue", 1),
+        (&peer_cookie, "work=no_owner", 1),
+        (&peer_cookie, "work=everyone&workState=overdue", 2),
+        (&peer_cookie, "work=everyone&workState=waiting", 0),
+    ] {
+        let (_, page) = call(&app, &format!("/api/changes?{filter}"), Some(cookie), None).await;
+        assert_eq!(page["total"], total, "{filter}: {page}");
+    }
     let requester = Member::new(
         &ws,
         "req-operator",
@@ -1716,7 +1727,7 @@ async fn members_lacking_register_view_permission_see_zero_register_items() {
         .unwrap()
         .email(ORIGIN, "en");
     assert_eq!(
-        digest.matches("2 approved changes to carry out").count(),
+        digest.matches("2 approved changes to record").count(),
         1,
         "{digest}"
     );

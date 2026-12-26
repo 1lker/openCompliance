@@ -14,13 +14,15 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::file_pieces::held_body;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
     DEFAULT_TITLE, IntakeForm, MAX_ACCESS_DAYS, Visitor, bind_actor, branding, extras, is_blocked,
-    limit_intake, mail, mailbox_key, nda_pdf, record_download, subscriptions::SubscriptionLanguage,
+    limit_intake, mail, mailbox_key, nda_pdf, open_downloads, record_download,
+    subscriptions::SubscriptionLanguage,
 };
 use crate::{
     AppError, AppState, ErrorCode,
@@ -2418,6 +2420,7 @@ pub async fn accept_terms(
         (status = 403, description = "The confidentiality terms must be accepted first", body = crate::ApiError),
         (status = 404, description = "Unknown link, or the document is not part of this grant or was withdrawn", body = crate::ApiError),
         (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = crate::ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match the digest (document_unavailable), or the PDF cannot carry the requester's line and is not served: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = crate::ApiError),
         (status = 503, description = "Document storage is not configured, or there is not enough memory to watermark the PDF (pdf_insufficient_memory)", body = crate::ApiError)
     )
@@ -2426,6 +2429,7 @@ pub async fn download(
     State(state): State<AppState>,
     method: Method,
     Path((slug, token, id)): Path<(String, String, String)>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     public_slug(&state, &slug)?;
     if !valid_id(&id) {
@@ -2467,23 +2471,23 @@ pub async fn download(
     .ok_or_else(not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    // An operator accepted that this encrypted file goes out without the line, so it is sent as stored.
-    let slot = match unstamped {
-        true => None,
-        false => Some(watermark::reserve(&content_type).await),
-    };
+    let place = open_downloads::download(&visitor)?;
     let store = evidence_documents::storage(&state)?;
-    let bytes = store.read(&digest).await.map_err(|_| {
-        tracing::error!("Granted Trust Center document bytes are missing or changed");
-        AppError::internal(ErrorCode::DocumentUnavailable)
-    })?;
-    // A HEAD request is stamped too, so that it answers as a GET would; it sends no file, so it
-    // is not a download.
-    let bytes = match slot {
-        None => bytes,
-        Some(slot) => slot
+    // An operator accepted that this encrypted file goes out without the line, so it is sent as
+    // stored, like every file that is not a PDF.
+    let body = if unstamped || !watermark::stamps(&content_type) {
+        evidence_documents::stored_pieces(store, &digest)
+            .await?
+            .body(Vec::new(), place)
+    } else {
+        let slot = watermark::reserve(&content_type).await;
+        let stored = evidence_documents::read_stored(store, &digest).await?;
+        let size = stored.len();
+        // A HEAD request is stamped too, so that it answers as a GET would; it sends no file, so
+        // it is not a download.
+        let stamped = slot
             .served(
-                bytes,
+                stored,
                 watermark::line(&grant.requester_email, &grant.title, Utc::now()),
             )
             .await
@@ -2497,7 +2501,16 @@ pub async fn download(
                 } else {
                     AppError::internal(reason.code())
                 }
-            })?,
+            })?;
+        // The line follows the stored file, so only what was added stays in memory.
+        let added = stamped
+            .get(size..)
+            .ok_or_else(|| AppError::internal(ErrorCode::DocumentUnavailable))?
+            .to_vec();
+        drop(stamped);
+        evidence_documents::stored_pieces(store, &digest)
+            .await?
+            .body(added, place)
     };
     if method != Method::HEAD {
         record_download(&state, &slug, &id, version, Some(&grant.id)).await;
@@ -2505,7 +2518,7 @@ pub async fn download(
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,
-        bytes,
+        body,
     ))
 }
 
@@ -2606,12 +2619,14 @@ pub async fn nda_record(
     responses(
         (status = 200, description = "The requester's own PDF record of accepting the confidentiality terms", content_type = "application/pdf", body = Vec<u8>),
         (status = 404, description = "Unknown link, or the terms were not accepted", body = crate::ApiError),
-        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError)
+        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = crate::ApiError)
     )
 )]
 pub async fn public_nda_record(
     State(state): State<AppState>,
     Path((slug, token)): Path<(String, String)>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     public_slug(&state, &slug)?;
     let mut tx = state
@@ -2627,7 +2642,7 @@ pub async fn public_nda_record(
     Ok(evidence_documents::attachment(
         "application/pdf",
         &nda_pdf::file_name(&grant.id),
-        bytes,
+        held_body(bytes, open_downloads::download(&visitor)?),
     ))
 }
 

@@ -82,6 +82,9 @@ const EU: &str = "eu-west-1";
 const US: &str = "us-east-1";
 const MULTI: &str = "arn:aws:cloudtrail:us-east-1:111122223333:trail/organization-audit";
 
+/// A prefix list, the version asked for and the page token.
+type ListPage = (String, Option<i64>, Option<String>);
+
 type Answer<T> = Result<T, CallError>;
 type DbPage = Answer<Page<DbResource>>;
 type InventoryEntry = BTreeMap<String, String>;
@@ -134,6 +137,9 @@ struct Fake {
     standards: HashMap<(String, Option<String>), Answer<Page<StandardStatus>>>,
     authorization: HashMap<Option<String>, Answer<Page<Authorization>>>,
     group_rules: HashMap<(String, Option<String>), Answer<Page<SecurityGroupRule>>>,
+    /// The entries of prefix lists.
+    prefix_lists: HashMap<ListPage, Answer<Page<String>>>,
+    prefix_list_version: Answer<Option<i64>>,
     /// The network interfaces of a security group, by Region and group.
     interfaces: HashMap<(String, String), Answer<Page<NetworkInterface>>>,
     volumes: HashMap<(String, Option<String>), Answer<Page<Volume>>>,
@@ -406,6 +412,7 @@ fn ingress(rule_id: &str, from: i32, to: i32, source: &str) -> SecurityGroupRule
         to_port: Some(to),
         cidr_ipv4: Some(source.to_owned()),
         cidr_ipv6: None,
+        prefix_list: None,
     }
 }
 
@@ -616,6 +623,8 @@ fn healthy() -> Fake {
         standards: HashMap::new(),
         authorization: HashMap::from([(None, page(authorization()))]),
         group_rules: HashMap::new(),
+        prefix_lists: HashMap::new(),
+        prefix_list_version: Err(CallError::Denied),
         interfaces: HashMap::new(),
         volumes: HashMap::new(),
         snapshots: HashMap::new(),
@@ -1013,6 +1022,18 @@ impl Source for Fake {
         token: Option<String>,
     ) -> Answer<Page<SecurityGroupRule>> {
         get(&self.group_rules, &(region.to_owned(), token))
+    }
+    async fn prefix_list_entries(
+        &self,
+        _region: &str,
+        list: &str,
+        version: Option<i64>,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(&self.prefix_lists, &(list.to_owned(), version, token))
+    }
+    async fn prefix_list_version(&self, _region: &str, _list: &str) -> Answer<Option<i64>> {
+        self.prefix_list_version
     }
     async fn group_interfaces(
         &self,
@@ -2983,6 +3004,20 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<SecurityGroupRule>> {
         self.0.security_group_rules(region, token).await
+    }
+    async fn prefix_list_entries(
+        &self,
+        region: &str,
+        list: &str,
+        version: Option<i64>,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0
+            .prefix_list_entries(region, list, version, token)
+            .await
+    }
+    async fn prefix_list_version(&self, region: &str, list: &str) -> Answer<Option<i64>> {
+        self.0.prefix_list_version(region, list).await
     }
     async fn group_interfaces(
         &self,

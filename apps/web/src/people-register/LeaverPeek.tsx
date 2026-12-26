@@ -56,6 +56,7 @@ import { todayUtc } from "./today";
 import { useProofDocument } from "./useProofDocument";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
+import { fileScanRefusal } from "../shared/fileScan";
 
 /** The status of a refusal because the record changed in the meantime. */
 const CONFLICT = 409;
@@ -227,7 +228,7 @@ export default function LeaverPeek({
     if (code === "offboarding_already_confirmed") return t(task ? "leaverPeek.confirmedItem" : "leaverPeek.confirmedRemoval");
     if (code === "document_type_not_allowed" || code === "document_too_large") return t("leaverPeek.proofRefused");
     if (isNotFoundError(failure)) return t(task ? "leaverPeek.inapplicableItem" : "leaverPeek.inapplicableSystem");
-    return fallback;
+    return fileScanRefusal(failure) ?? fallback;
   };
   const fail = (failure: unknown, fallback: string) => {
     const text = failureText(failure, fallback, () => setOpened(null));

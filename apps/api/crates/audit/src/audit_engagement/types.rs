@@ -23,6 +23,7 @@ use crate::{
     evidence_retention::{redactions::RedactionSummary, types::RestrictedExportClass},
     framework_packs::{
         applicability::{self, AuditedApplicability, NotApplicableRequirement},
+        levels::{self, AuditedLevel},
         readiness::ReadinessFigure,
     },
     people::{NamesPeople, PersonRef},
@@ -458,6 +459,11 @@ pub struct AuditEngagementDetail {
     #[serde(skip_serializing_if = "is_zero")]
     #[schema(required = false)]
     pub(super) requirements_excluded_in_statement: u32,
+    /// The level of the engagement's framework the workspace works towards, on the day the
+    /// readiness figure is judged on. The requirements outside it do not count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(super) framework_level: Option<AuditedLevel>,
     /// Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,
     /// follow-ups, responses, and resolutions.
     pub(super) feedback_count: i64,
@@ -475,8 +481,14 @@ pub struct AuditEngagementDetail {
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EngagementFrameworkReadiness {
-    /// UTC day the readiness figure was judged on: the last day of a closed period or today.
+    /// UTC day the readiness figure was judged on: today, or the last day of a period that is over,
+    /// or the day the engagement was closed when that came first.
     pub judged_on: NaiveDate,
+    /// Whether a test result or an evidence document that counted on that day has been deleted since:
+    /// the figure can read too low without it, and too high where it was a failure.
+    pub results_deleted: bool,
+    /// Whether the framework was active on that day: before it was added there is no figure.
+    pub was_active: bool,
     pub figure: ReadinessFigure,
 }
 
@@ -585,9 +597,9 @@ pub(super) fn is_zero(count: &u32) -> bool {
 }
 
 impl AuditEngagement {
-    /// The moment that decides which requirements did not apply in this engagement: the end of its
-    /// period once that is over, or when it was closed if that came first. `None` while it is open and
-    /// its period runs.
+    /// The moment this engagement is judged before: its figure, the requirements that did not apply and
+    /// the level. The end of its period once that is over, or when it was closed if that came first.
+    /// `None` while it is open and its period runs.
     pub(super) fn decided_before(&self) -> Option<DateTime<Utc>> {
         let period_end = (self.period_state == PeriodState::Ended)
             .then(|| self.period_until.and_time(NaiveTime::MIN).and_utc());
@@ -607,6 +619,25 @@ pub(super) async fn requirements_not_applicable(
         return Ok(AuditedApplicability::default());
     };
     applicability::for_audit(
+        connection,
+        &engagement.workspace_id,
+        pack.origin,
+        &pack.framework,
+        &pack.edition,
+        engagement.decided_before(),
+    )
+    .await
+}
+
+/// The level of the engagement's framework the workspace works towards, as the audit team reads it.
+pub(super) async fn framework_level(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<Option<AuditedLevel>, AppError> {
+    let Some(pack) = &engagement.framework_pack else {
+        return Ok(None);
+    };
+    levels::for_audit(
         connection,
         &engagement.workspace_id,
         pack.origin,

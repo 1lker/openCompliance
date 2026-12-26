@@ -139,8 +139,10 @@ impl Posthog {
         project: u64,
         deadline: Instant,
     ) -> [Source; 8] {
-        let Ok(Ok(session)) = tokio::time::timeout_at(deadline, self.session()).await else {
-            return std::array::from_fn(|_| Source::gap(SourceError::Unavailable));
+        let session = match tokio::time::timeout_at(deadline, self.session()).await {
+            Ok(Ok(session)) => session,
+            Ok(Err(error)) => return std::array::from_fn(|_| Source::gap(error)),
+            Err(_) => return std::array::from_fn(|_| Source::gap(SourceError::Unavailable)),
         };
         let root = format!("/api/organizations/{org}/");
         let api = Api {
@@ -269,7 +271,14 @@ impl Posthog {
             .await
             .map_err(|_| SourceError::Unavailable)?
             .collect();
-        if addresses.is_empty() || addresses.iter().any(|a| is_non_public_ip(a.ip())) {
+        if addresses.iter().any(|a| is_non_public_ip(a.ip())) {
+            tracing::warn!(
+                host,
+                "PostHog's name leads to an address that is not allowed; use an address that is reachable from the internet"
+            );
+            return Err(SourceError::AddressRefused);
+        }
+        if addresses.is_empty() {
             return Err(SourceError::Unavailable);
         }
         builder

@@ -281,5 +281,7 @@ async fn a_replication_group_without_a_settled_encryption_state_is_a_gap_never_a
         replay_eval(&fake, rules::RDS_BACKUPS, evaluation, fake.now_utc).unwrap(),
         Outcome::InsufficientEvidence
     );
-    super::posture::nothing_unread_passes().await;
+    // Boxed: together the runs in these would overflow the stack of a test thread.
+    Box::pin(super::posture::nothing_unread_passes()).await;
+    Box::pin(super::posture::open_ports_are_judged_by_every_range()).await;
 }

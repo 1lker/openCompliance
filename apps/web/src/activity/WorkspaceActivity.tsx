@@ -50,6 +50,7 @@ import {
   isSystemActor,
   namedTargets,
   linkedEvidenceText,
+  refusedFileName,
   responsibilitySummary,
   systemActorLabel,
 } from "./eventLabels";
@@ -524,7 +525,7 @@ export default function WorkspaceActivity({
       ? { id: source, displayName: access.displayName }
       : source;
     const affected = affectedPerson(event);
-    const changed = responsibilitySummary(event) ?? linkedEvidenceText(event) ?? changedValue(event)?.value;
+    const changed = responsibilitySummary(event) ?? linkedEvidenceText(event) ?? changedValue(event)?.value ?? refusedFileName(event);
     const about = [
       // The entry names whom it was done to beside the record; on phones the peek says whether they left.
       affected !== undefined && (typeof affected === "string"

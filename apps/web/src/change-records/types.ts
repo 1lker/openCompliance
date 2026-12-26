@@ -21,6 +21,12 @@ export type ChangeOutcome = "successful" | "rolled_back" | "failed";
 
 export type ChangeSource = "manual" | "csv_import" | "automation_api";
 
+/** Whose approved changes without a recorded implementation, by the scopes of My work. */
+export type ChangeWork = components["schemas"]["ChangeWork"];
+
+/** The groups of My work those changes stand in. */
+export type ChangeWorkState = components["schemas"]["ChangeWorkState"];
+
 /** The register's order. The API also accepts a cursor for `newest`; the register pages every order by number. */
 export type ChangeSort = "needs_action" | "newest" | "title_asc" | "title_desc" | "date_desc" | "date_asc";
 
@@ -142,10 +148,18 @@ export interface ChangeRecordDetail {
 export interface ChangeListPage {
   changes: ChangeRecord[];
   total: number;
+  /** Names the approved changes the filters match; null when they cannot be ended from this list. */
+  matchingDigest: string | null;
   nextAfter: string | null;
   /** Whether another page follows under the period, filters and order. */
   hasMore: boolean;
   settings: ChangeSettings;
+}
+
+/** The approved changes a list matched when it was read. */
+export interface MatchingChanges {
+  digest: string;
+  count: number;
 }
 
 export interface ChangeListFilters {
@@ -157,6 +171,8 @@ export interface ChangeListFilters {
   category?: ChangeCategory | null;
   systemId?: string | null;
   source?: ChangeSource | null;
+  work?: ChangeWork | null;
+  workState?: ChangeWorkState | null;
   sort?: ChangeSort;
   /** Page number, from 1, in every order. */
   page?: number;
