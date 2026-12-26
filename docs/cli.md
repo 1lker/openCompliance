@@ -2,6 +2,15 @@
 
 Releases after 0.5.0 hold the `oc` command for Linux and macOS as `open-compliance-cli-X.Y.Z-PLATFORM.tar.gz`, each with a signed [build provenance](maintainers.md#verify-a-release). To build it yourself, run `cargo install --locked --path apps/cli` from the repository root. Set `OPEN_COMPLIANCE_URL` to your deployment origin, for example `https://compliance.example.org`. Supply a personal API token or service account token in `OPEN_COMPLIANCE_API_TOKEN` through your CI secret store. Never pass credentials on the command line. The client accepts HTTP only on loopback and never follows redirects. It does not store credentials.
 
+Check the file you downloaded before you unpack it, with the [GitHub CLI](https://cli.github.com). `PLATFORM` is `linux-x86_64`, `linux-aarch64`, `macos-aarch64` or `macos-x86_64`:
+
+```sh
+gh attestation verify open-compliance-cli-X.Y.Z-PLATFORM.tar.gz --repo 1lker/openCompliance \
+  --cert-identity https://github.com/1lker/openCompliance/.github/workflows/release.yml@refs/tags/vX.Y.Z
+```
+
+The macOS files carry no Apple signature, so macOS may refuse `oc` when a browser downloaded it. Only after the check above has passed, allow this one file with `xattr -d com.apple.quarantine oc`. Leave Gatekeeper itself on.
+
 Create a **new** token in **Settings → API tokens** and select only the scopes your job needs. Deselect **Read status** if unused. Old tokens keep their grants. To change grants, issue a replacement, update the secret and revoke the old token. Assistant tokens and OAuth grants are separate.
 
 | Command | Required scope | REST operation |
@@ -117,7 +126,7 @@ jobs:
 - Put the newest release in place of `vX.Y.Z`, the first one after 0.5.0. Better still, name the commit of that release, `check-plan@COMMIT # vX.Y.Z`: GitHub then runs the same Action even if somebody moves the tag. `git rev-parse 'vX.Y.Z^{commit}'` prints it. The first line of `git ls-remote` is the hash of the tag itself, which is another one.
 - Run it on `pull_request`, never on `pull_request_target`: a plan runs code of the pull request, and that event hands it your secrets.
 - `strict: true` fails also when something cannot be decided. `strict` and `only-new` take `true` or `false` and nothing else. `settings` names a settings file. `oc` names a command that is already on the runner, for one without internet access.
-- To keep the findings in code scanning, pass the output `sarif` to `github/codeql-action/upload-sarif`, with the permission `security-events: write`. Add `if: always()`, because the check ends with an error when it finds one.
+- To keep the findings in code scanning, pass the output `sarif` to `github/codeql-action/upload-sarif`, with the permission `security-events: write`. Add `if: always()`, because the check ends with an error when it finds one. The upload warns about an "inconsistent fingerprint value" for each finding. That is expected: the check sets its own from the test and the address, so that GitHub keeps apart the resources of one `for_each`, which share a line.
 - The Action runs on Linux and macOS.
 
 Elsewhere, call `oc` yourself. Three options write the same answer for GitHub, or for a tool that reads SARIF. They need no token and post nothing.
@@ -126,9 +135,9 @@ Elsewhere, call `oc` yourself. Three options write the same answer for GitHub, o
 oc check plan plan.json --only-new --annotations --summary "$GITHUB_STEP_SUMMARY" --sarif oc.sarif
 ```
 
-- `--annotations` prints workflow commands behind the text, so GitHub shows each finding beside its line of code: an error for one that fails the check, a warning for another one, a notice for one with an exception. GitHub shows ten of each for a step.
+- `--annotations` prints workflow commands behind the text, so GitHub shows each finding beside its line of code: an error for one that fails the check, a warning for another one, a notice for one with an exception. GitHub shows ten of each for a step, so what is broken comes before what cannot be decided, and new faults before old ones.
 - `--summary FILE` adds the findings to a Markdown file, with the requirements each one breaks. It names up to 100 in each table.
-- `--sarif FILE` writes SARIF 2.1.0 for GitHub code scanning. Results that are in order are not in it. A finding whose line is not known, because the code is not at hand, stands at line 1 of `plan.json`.
+- `--sarif FILE` writes SARIF 2.1.0 for GitHub code scanning. Results that are in order are not in it. What cannot be decided has a rule of its own there, the ID of the test with `/undecided` behind it, so dismissing the question does not dismiss a later fault. When a broken finding can no longer be decided, code scanning therefore shows the fault as fixed and opens the question beside it. A finding whose line is not known, because the code is not at hand or does not match the plan, stands at line 1 of `plan.json` and says so.
 
 Names from the plan are escaped in each format, because a pull request can hold code nobody has read yet.
 
