@@ -152352,11 +152352,16 @@
         "type": "object",
         "required": [
           "access",
-          "revision"
+          "revision",
+          "levelEnded"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "levelEnded": {
+            "type": "boolean",
+            "description": "Whether the level chosen for the edition before ended with this one, which has no requirement of\nit: every requirement counts again."
           },
           "revision": {
             "type": "integer",
