@@ -7,8 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- The hints for uploading a questionnaire and for an auditor's samples are shorter. When the list of reviewers can't be
-  read, two people without a name taken over from an earlier audit show their ID, so they can be told apart.
+- The hints for uploading a questionnaire and for an auditor's samples are shorter. When an audit engagement is created,
+  reviewers without a name show their ID, so they can be told apart.
 - **A control's page shows the state a linked check counts with.** The row of a linked check could read passed while the
   control counted it as failed or as insufficient evidence, or failed after a later run proved it fixed. It now shows what
   the control counts, and beside it the result it was linked with and the newer one, also when the AWS account of the

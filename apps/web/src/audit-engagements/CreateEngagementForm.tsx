@@ -15,7 +15,7 @@ import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { parsePackKey } from "../framework-packs/transport";
-import { memberInSentence, memberOptionDescription } from "../people/personRecord";
+import { memberInSentence, memberLabel, memberOptionDescription, type NamedMember } from "../people/personRecord";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { ENGAGEMENT_RECORDS_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
@@ -249,6 +249,16 @@ function CreateEngagementIso27001Choices({
 
 function refusalSummary(count: number) {
   return translate("counts.selectedRecordCannotBeIncluded", { count, value: inlineCount(count) });
+}
+
+/** A reviewer to choose: by name and, for a field that shows labels only, by a name that tells two nameless people apart. */
+function reviewerOption(member: NamedMember, contactEmail?: string | null): PickerPerson & { inSentence: string } {
+  return {
+    memberId: member.memberId,
+    displayName: memberLabel(member),
+    detail: memberOptionDescription(member, contactEmail),
+    inSentence: memberInSentence(member),
+  };
 }
 
 /** The operating period being entered, kept while a point-in-time type is chosen. */
@@ -609,21 +619,13 @@ function CreateEngagementForm({
     && !accessEndsInPast;
   const listedReviewers = reviewerDirectory.status === "ready"
     ? reviewerDirectory.reviewers.filter((member) => member.memberId !== access.memberId)
-      .map((member): PickerPerson => ({
-        memberId: member.memberId,
-        displayName: member.displayName ?? "",
-        detail: memberOptionDescription(member, member.contactEmail),
-      }))
+      .map((member) => reviewerOption(member, member.contactEmail))
     : [];
   // The people taken over have a name also while the list of reviewers cannot be read.
   const reviewerOptions = [...listedReviewers, ...(earlier?.source?.reviewers ?? [])
     .filter(({ person, availability }) => availability === "available" && person.id !== access.memberId
       && !listedReviewers.some(({ memberId }) => memberId === person.id))
-    .map(({ person }): PickerPerson => ({
-      memberId: person.id,
-      displayName: person.displayName,
-      detail: memberOptionDescription({ memberId: person.id, displayName: person.displayName }),
-    }))];
+    .map(({ person: { id, displayName } }) => reviewerOption({ memberId: id, displayName }))];
   const titleValid = isValidTitle(normalizedTitle);
   const evidenceCount = countEvidenceSelections(pinned, windowSample, iso27001SoaVersionId, riskSnapshotIds)
     + selectedVendors.length
@@ -1298,7 +1300,7 @@ function CreateEngagementForm({
               label={auditT("otherReviewers")}
               placeholder={auditT("searchByName")}
               options={reviewerOptions.filter(({ memberId }) => memberId !== leadMemberId)
-                .map((member) => ({ value: member.memberId, label: memberInSentence(member) }))}
+                .map((member) => ({ value: member.memberId, label: member.inSentence }))}
               value={sortedOtherReviewerIds}
               onChange={setOtherReviewerIds}
               isOptional
