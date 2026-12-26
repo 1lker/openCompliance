@@ -3769,6 +3769,26 @@ a:has(.oc-break-at-separators) {
   font-weight: var(--font-weight-semibold);
 }
 
+/* A link in a line of facts takes the size of its line, so that it stands on the same baseline as the facts beside it. */
+.oc-facts-line .oc-text-link > .astryx-text {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  /* The line is lower than the link's body text was, so an unseen edge keeps its touch target at 20 px or more. */
+  .oc-facts-line .oc-text-link {
+    position: relative;
+  }
+
+  .oc-facts-line .oc-text-link::after {
+    content: "";
+    position: absolute;
+    inset-block: calc(-1 * var(--spacing-0-5));
+    inset-inline: 0;
+  }
+}
+
 /* A long link in a row's facts is cut at the row's end like text; as a box of its own it would leave only the ellipsis. */
 .oc-list-row-meta .oc-facts-line .oc-text-link {
   display: inline;
