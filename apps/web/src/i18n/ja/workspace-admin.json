@@ -3223,12 +3223,19 @@
     "part": "各機能の内容",
     "loadError": "各機能の内容を読み込めませんでした",
     "refreshError": "各機能の内容を更新できませんでした",
+    "waiting": {
+      "public_page": "公開ページが公開中です",
+      "waiting_requests": "決定待ちのリクエストがあります",
+      "unapproved_documents": "承認待ちの下書きがあります",
+      "open_questionnaires": "未完了の質問票があります",
+      "visitor_questionnaires": "トラストセンターで質問票を受け付けています"
+    },
     "blocked": {
       "public_page": "メニューから外すには、先に公開ページを閉じてください",
       "waiting_requests": "メニューから外すには、先に保留中のリクエストを処理してください",
       "unapproved_documents": "メニューから外すには、先に下書きの文書を承認してください",
       "open_questionnaires": "メニューから外すには、先に未完了の質問票を完了してください",
-      "visitor_questionnaires": "メニューから外すには、先に Trust Center での質問票の受付を止めてください"
+      "visitor_questionnaires": "メニューから外すには、先に トラストセンターでの質問票の受付を止めてください"
     }
   },
   "branding": {

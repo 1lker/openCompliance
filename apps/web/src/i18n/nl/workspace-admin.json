@@ -3223,6 +3223,13 @@
     "part": "De inhoud van de functies",
     "loadError": "De inhoud van de functies kon niet worden geladen",
     "refreshError": "De inhoud van de functies kon niet worden vernieuwd",
+    "waiting": {
+      "public_page": "De openbare pagina staat online",
+      "waiting_requests": "Aanvragen wachten op een beslissing",
+      "unapproved_documents": "Conceptdocumenten wachten op goedkeuring",
+      "open_questionnaires": "Er zijn open vragenlijsten",
+      "visitor_questionnaires": "Het Trust Center neemt vragenlijsten aan"
+    },
     "blocked": {
       "public_page": "Sluit eerst de openbare pagina om dit uit het menu te halen",
       "waiting_requests": "Beslis eerst over wachtende aanvragen om dit uit het menu te halen",

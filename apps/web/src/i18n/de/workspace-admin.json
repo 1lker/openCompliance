@@ -3223,6 +3223,13 @@
     "part": "Inhalt der Funktionen",
     "loadError": "Der Inhalt der Funktionen konnte nicht geladen werden",
     "refreshError": "Der Inhalt der Funktionen konnte nicht aktualisiert werden",
+    "waiting": {
+      "public_page": "Die öffentliche Seite ist online",
+      "waiting_requests": "Anfragen warten auf eine Entscheidung",
+      "unapproved_documents": "Dokumententwürfe warten auf Freigabe",
+      "open_questionnaires": "Fragebögen sind offen",
+      "visitor_questionnaires": "Das Trust Center nimmt Fragebögen an"
+    },
     "blocked": {
       "public_page": "Zum Entfernen aus dem Menü zuerst die öffentliche Seite schließen",
       "waiting_requests": "Zum Entfernen aus dem Menü zuerst über wartende Anfragen entscheiden",

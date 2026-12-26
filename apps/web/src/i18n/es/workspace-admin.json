@@ -3293,8 +3293,12 @@
       "questionnaires": "Los cuestionarios de seguridad de los clientes y la biblioteca de sus respuestas.",
       "findings": "Hallazgos de evaluadores externos, como una prueba de penetración, con sus correcciones y nuevas pruebas."
     },
-    "open": "{{count}} pendientes",
-    "overdue": "{{count}} vencidos",
+    "open_one": "{{count}} pendiente",
+    "open_many": "{{count}} pendientes",
+    "open_other": "{{count}} pendientes",
+    "overdue_one": "{{count}} vencido",
+    "overdue_many": "{{count}} vencidos",
+    "overdue_other": "{{count}} vencidos",
     "usedBy": "Para {{frameworks}}",
     "hint": "Las funciones que quite salen del menú de su equipo; sus registros se conservan.",
     "always": "Siempre en el menú",
@@ -3310,12 +3314,19 @@
     "part": "El contenido de las funciones",
     "loadError": "No se pudo cargar el contenido de las funciones",
     "refreshError": "No se pudo actualizar el contenido de las funciones",
+    "waiting": {
+      "public_page": "Su página pública está abierta",
+      "waiting_requests": "Hay solicitudes por resolver",
+      "unapproved_documents": "Hay borradores por aprobar",
+      "open_questionnaires": "Hay cuestionarios abiertos",
+      "visitor_questionnaires": "El Centro de confianza acepta cuestionarios"
+    },
     "blocked": {
       "public_page": "Para quitarla del menú, cierre primero su página pública",
       "waiting_requests": "Para quitarla del menú, resuelva primero sus solicitudes pendientes",
       "unapproved_documents": "Para quitarla del menú, apruebe primero sus borradores",
       "open_questionnaires": "Para quitarla del menú, complete primero sus cuestionarios abiertos",
-      "visitor_questionnaires": "Para quitarla del menú, detenga primero la carga de cuestionarios en el Trust Center"
+      "visitor_questionnaires": "Para quitarla del menú, detenga primero la carga de cuestionarios en el Centro de confianza"
     }
   },
   "branding": {

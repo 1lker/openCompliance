@@ -3223,12 +3223,19 @@
     "part": "Özelliklerin içeriği",
     "loadError": "Özelliklerin içeriği yüklenemedi",
     "refreshError": "Özelliklerin içeriği yenilenemedi",
+    "waiting": {
+      "public_page": "Herkese açık sayfası yayında",
+      "waiting_requests": "Karar bekleyen istekler var",
+      "unapproved_documents": "Onay bekleyen taslak belgeler var",
+      "open_questionnaires": "Açık anketler var",
+      "visitor_questionnaires": "Güven Merkezi anket kabul ediyor"
+    },
     "blocked": {
       "public_page": "Menüden kaldırmak için önce herkese açık sayfasını kapatın",
       "waiting_requests": "Menüden kaldırmak için bekleyen isteklerini karara bağlayın",
       "unapproved_documents": "Menüden kaldırmak için taslak belgelerini onaylayın",
       "open_questionnaires": "Menüden kaldırmak için açık anketlerini tamamlayın",
-      "visitor_questionnaires": "Menüden kaldırmak için Trust Center’da anket yüklemeyi kapatın"
+      "visitor_questionnaires": "Menüden kaldırmak için Güven Merkezi’nde anket yüklemeyi kapatın"
     }
   },
   "branding": {

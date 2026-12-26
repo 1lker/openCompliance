@@ -3223,6 +3223,13 @@
     "part": "What each feature holds",
     "loadError": "What each feature holds could not be loaded",
     "refreshError": "What each feature holds could not be refreshed",
+    "waiting": {
+      "public_page": "Its public page is open",
+      "waiting_requests": "Requests wait for a decision",
+      "unapproved_documents": "Draft documents wait for approval",
+      "open_questionnaires": "Questionnaires are open",
+      "visitor_questionnaires": "The Trust Center accepts questionnaires"
+    },
     "blocked": {
       "public_page": "Close its public page to take it off the menu",
       "waiting_requests": "Decide its waiting requests to take it off the menu",

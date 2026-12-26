@@ -3310,12 +3310,19 @@
     "part": "O conteúdo dos recursos",
     "loadError": "Não foi possível carregar o conteúdo dos recursos",
     "refreshError": "Não foi possível atualizar o conteúdo dos recursos",
+    "waiting": {
+      "public_page": "A página pública está no ar",
+      "waiting_requests": "Há solicitações aguardando decisão",
+      "unapproved_documents": "Há rascunhos aguardando aprovação",
+      "open_questionnaires": "Há questionários abertos",
+      "visitor_questionnaires": "A Central de Confiança aceita questionários"
+    },
     "blocked": {
       "public_page": "Para tirar do menu, feche antes a página pública",
       "waiting_requests": "Para tirar do menu, decida antes as solicitações pendentes",
       "unapproved_documents": "Para tirar do menu, aprove antes os rascunhos de documentos",
       "open_questionnaires": "Para tirar do menu, conclua antes os questionários abertos",
-      "visitor_questionnaires": "Para tirar do menu, encerre antes o envio de questionários no Trust Center"
+      "visitor_questionnaires": "Para tirar do menu, encerre antes o envio de questionários na Central de Confiança"
     }
   },
   "branding": {

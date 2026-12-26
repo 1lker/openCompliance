@@ -18,7 +18,9 @@ use crate::{
 /// What the settings page knows about one optional area.
 struct AreaFacts {
     /// The shipped frameworks with a requirement whose proof is kept in the area, by pack framework
-    /// ID, with the name a reader knows them by.
+    /// ID, with the name a reader knows them by. Read from the text of every pack, so a new pack needs
+    /// its lines here. A requirement that names the area as only one of several ways does not count:
+    /// SOC 2 CC4.1 accepts continuous monitoring in place of internal audits.
     frameworks: &'static [(&'static str, &'static str)],
     /// My work's kinds that are open until somebody finishes them.
     tasks: &'static [WorkKind],
@@ -70,6 +72,11 @@ fn facts(area: &str) -> AreaFacts {
                 ("nist-csf", "NIST CSF"),
                 ("eu-nis2", "NIS2"),
                 ("eu-dora", "DORA"),
+                ("nist-sp-800-53", "NIST SP 800-53"),
+                ("fedramp", "FedRAMP"),
+                ("hipaa-security-rule", "HIPAA"),
+                ("fr-hds", "HDS"),
+                ("tr-big-rehberi", "BİG Rehberi"),
             ],
             tasks: &[],
             reviews: &[
@@ -81,6 +88,7 @@ fn facts(area: &str) -> AreaFacts {
         },
         "privacy" => AreaFacts {
             frameworks: &[
+                ISO_27001,
                 ("eu-gdpr", "GDPR"),
                 ("uk-gdpr", "UK GDPR"),
                 ("tr-kvkk", "KVKK"),
@@ -89,6 +97,10 @@ fn facts(area: &str) -> AreaFacts {
                 ("iso-iec-27701", "ISO 27701"),
                 ("aicpa-soc2-privacy", "SOC 2 Privacy"),
                 ("fr-hds", "HDS"),
+                ("ferpa", "FERPA"),
+                ("eu-ai-act", "EU AI Act"),
+                ("nist-sp-800-53", "NIST SP 800-53"),
+                ("tr-big-rehberi", "BİG Rehberi"),
             ],
             tasks: &[WorkKind::DataSubjectRequest, WorkKind::PrivacyApproval],
             reviews: &[
@@ -111,6 +123,8 @@ fn facts(area: &str) -> AreaFacts {
                 ("eu-nis2", "NIS2"),
                 ("eu-dora", "DORA"),
                 ("ftc-safeguards", "FTC Safeguards Rule"),
+                ("nist-csf", "NIST CSF"),
+                ("tr-big-rehberi", "BİG Rehberi"),
             ],
             tasks: &[WorkKind::ChangeRecord, WorkKind::ChangeApproval],
             reviews: &[],
@@ -123,6 +137,16 @@ fn facts(area: &str) -> AreaFacts {
                 ("iso-22301", "ISO 22301"),
                 ("eu-dora", "DORA"),
                 ("fr-hds", "HDS"),
+                ("iso-iec-27701", "ISO 27701"),
+                ("iso-iec-42001", "ISO 42001"),
+                ("eu-nis2", "NIS2"),
+                ("eu-ai-act", "EU AI Act"),
+                ("eu-cra", "Cyber Resilience Act"),
+                ("eu-gdpr", "GDPR"),
+                ("uk-gdpr", "UK GDPR"),
+                ("tr-kvkk", "KVKK"),
+                ("ccpa-cpra", "CCPA and CPRA"),
+                ("nydfs-500", "NYDFS Part 500"),
             ],
             tasks: &[
                 WorkKind::InternalAudit,
@@ -157,6 +181,10 @@ fn facts(area: &str) -> AreaFacts {
                 ("nydfs-500", "NYDFS Part 500"),
                 ("ftc-safeguards", "FTC Safeguards Rule"),
                 ("tr-big-rehberi", "BİG Rehberi"),
+                ("nist-sp-800-171", "NIST SP 800-171"),
+                ("fedramp", "FedRAMP"),
+                ("eu-nis2", "NIS2"),
+                ("ccpa-cpra", "CCPA and CPRA"),
             ],
             tasks: &[WorkKind::Finding],
             reviews: &[],

@@ -3310,6 +3310,13 @@
     "part": "Le contenu des fonctionnalités",
     "loadError": "Impossible de charger le contenu des fonctionnalités",
     "refreshError": "Impossible d’actualiser le contenu des fonctionnalités",
+    "waiting": {
+      "public_page": "Sa page publique est en ligne",
+      "waiting_requests": "Des demandes attendent une décision",
+      "unapproved_documents": "Des brouillons attendent une approbation",
+      "open_questionnaires": "Des questionnaires sont ouverts",
+      "visitor_questionnaires": "Le Trust Center accepte des questionnaires"
+    },
     "blocked": {
       "public_page": "Pour retirer du menu, fermez d’abord la page publique",
       "waiting_requests": "Pour retirer du menu, traitez d’abord les demandes en attente",

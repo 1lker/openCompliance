@@ -57,6 +57,8 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
   const note = (use: AreaUse) => [
     use.frameworks.length > 0 && t("areas.usedBy", { frameworks: listed(use.frameworks) }),
     work(use),
+    // Only a feature that is off its menu gets here with a reason: the work came after it was taken off.
+    use.blocked && t(`areas.waiting.${use.blocked}`),
   ].filter(Boolean).join(" · ") || undefined;
 
   function change(area: HideableArea, shown: boolean) {
