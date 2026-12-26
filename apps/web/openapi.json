@@ -103862,6 +103862,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Another register is being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"

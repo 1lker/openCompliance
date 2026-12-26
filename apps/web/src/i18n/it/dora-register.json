@@ -6,6 +6,7 @@
   "downloaded": "Registro DORA scaricato.",
   "downloadFailed": "Impossibile scaricare il registro DORA.",
   "downloadTooLarge": "Il registro supera le 200.000 righe. Controlla i contratti con molte funzioni, servizi e paesi.",
+  "downloadBusy": "È in corso il download di un altro registro DORA. Riprova tra poco.",
   "limit": "Il download non è un pacchetto di segnalazione per un’autorità.",
   "empty": "Nessun contratto TIC registrato",
   "entity": "Entità finanziaria",

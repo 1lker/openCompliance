@@ -6,6 +6,7 @@
   "downloaded": "DORA-Register heruntergeladen.",
   "downloadFailed": "Das DORA-Register konnte nicht heruntergeladen werden.",
   "downloadTooLarge": "Das Register hat über 200.000 Zeilen. Prüfen Sie Verträge mit vielen Funktionen, Diensten und Ländern.",
+  "downloadBusy": "Ein anderes DORA-Register wird gerade heruntergeladen. Versuchen Sie es gleich erneut.",
   "limit": "Der Download ist kein Meldepaket für eine Behörde.",
   "empty": "Keine IKT-Verträge erfasst",
   "entity": "Finanzunternehmen",

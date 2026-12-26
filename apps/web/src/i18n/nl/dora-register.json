@@ -6,6 +6,7 @@
   "downloaded": "DORA-register gedownload.",
   "downloadFailed": "Het DORA-register kon niet worden gedownload.",
   "downloadTooLarge": "Het register heeft meer dan 200.000 rijen. Controleer contracten met veel functies, diensten en landen.",
+  "downloadBusy": "Er wordt al een ander DORA-register gedownload. Probeer het zo opnieuw.",
   "limit": "De download is geen aanleverpakket voor een autoriteit.",
   "empty": "Geen ICT-contracten vastgelegd",
   "entity": "Financiële entiteit",
