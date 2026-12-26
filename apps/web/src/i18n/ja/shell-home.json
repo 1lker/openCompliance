@@ -789,6 +789,7 @@
     "requestedTaskFinished": "依頼したタスクの完了",
     "returnedForChanges": "修正のため差し戻し",
     "retestReady": "再テスト可能",
+    "findingReported": "テストの報告が記録されました",
     "oneAttempt": "1回のみ試行、再試行なし"
   },
   "inbox": {

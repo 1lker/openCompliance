@@ -256,6 +256,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   over HTTP and can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
 - An access review whose accounts are all finished names who can sign it off.
+- When a tester reports on an external finding, the member who assigned it and its remediation owner, when they manage the
+  program, are told the outcome, for example that it is still open. When neither does, everyone who manages it is told.
+  Webhooks send this as `finding_reported`. Migration `0702_finding_report_notices`.
 
 ## 0.4.0 (2026-12-25)
 
