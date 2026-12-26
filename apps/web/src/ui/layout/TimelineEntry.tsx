@@ -157,11 +157,11 @@ function ChangeValue({ change }: { change: TimelineChange }) {
       <TightStack>
         <div className="oc-timeline-change">
           <Text type="supporting" color="secondary">{commonText("timeline.was")}</Text>
-          {change.before}
+          <div className="oc-timeline-value">{change.before}</div>
         </div>
         <div className="oc-timeline-change">
           <Text type="supporting" color="secondary">{commonText("timeline.now")}</Text>
-          {change.after}
+          <div className="oc-timeline-value">{change.after}</div>
         </div>
       </TightStack>
     );
