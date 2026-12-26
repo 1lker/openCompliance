@@ -851,6 +851,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
          -- only the other AWS account was read. So they may have been theirs.
          INSERT INTO system_account_reads (workspace_id, provider, scope, read_at, aws_accounts)
              VALUES ('{workspace}', 'sentry', repeat('0', 64), now() - interval '3 days', NULL),
+                    ('{workspace}', 'sentry', repeat('0', 64), now() + interval '8 days', NULL),
                     ('{workspace}', 'aws', repeat('0', 64), now() - interval '3 days', '{{111111111111}}'),
                     ('{workspace}', 'aws', repeat('0', 64), now() + interval '5 days', '{{111111111111}}');
          INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
@@ -859,6 +860,15 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
                      now() + interval '6 days', now() + interval '6 days'),
                     ('{workspace}', 'aws', repeat('0', 64), '222222222222/added', 'hire.added', 'secret.hire@example.test', '{{admin}}', 'high', false,
                      now() + interval '6 days', now() + interval '6 days');
+         -- The reads stopped covering that account, so nobody knows whether it has closed.
+         UPDATE system_account_history SET unread_since = now() + interval '7 days'
+             WHERE workspace_id = '{workspace}' AND account_key = 'paused';
+         INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
+                 blocked, first_read_at, last_read_at)
+             VALUES ('{workspace}', 'sentry', repeat('0', 64), 'paused', 'pause.second', 'second.pause@example.test', '{{admin}}', 'high', false,
+                     now() - interval '3 days', now() - interval '3 days'),
+                    ('{workspace}', 'sentry', repeat('0', 64), 'paused', 'pause.first', 'first.pause@example.test', '{{admin}}', 'high', false,
+                     now() - interval '4 days', now() - interval '4 days');
          -- The closed account under an older address, and before that somebody else's.
          INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
                  blocked, first_read_at, last_read_at)
@@ -1021,6 +1031,8 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             "aws unlisted",
             "okta closed",
             "sentry unlisted",
+            "sentry unlisted",
+            "sentry unlisted",
             "slack closed",
             "slack closed",
             "slack open",
@@ -1105,6 +1117,8 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             StatusCode::OK,
             "",
         ),
+        (json!(["hire.paused"]), StatusCode::OK, ""),
+        (json!(["pause.second"]), StatusCode::OK, ""),
     ] {
         if expected == StatusCode::OK {
             sqlx::query(
@@ -1119,11 +1133,11 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             .unwrap();
         }
         let ids: Vec<Value> = match &account {
-            Value::Array(emails) => left
+            Value::Array(names) => left
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter(|row| emails.contains(&row["email"]))
+                .filter(|row| names.contains(&row["email"]) || names.contains(&row["account"]))
                 .map(|row| row["id"].clone())
                 .collect(),
             id => vec![id.clone()],
@@ -1143,17 +1157,18 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|row| row["account"].as_str().unwrap())
+        .map(|row| format!("{} {}", row["account"], row["state"]).replace('"', ""))
         .collect();
+    // What is left of an account goes on saying what was known before the later entries went.
     assert_eq!(
         left,
         [
-            "hire.added",
-            "hire.paused",
-            "hire.middle",
-            "hire.last",
-            "second",
-            "hire.late"
+            "hire.added unlisted",
+            "pause.first unlisted",
+            "hire.middle closed",
+            "hire.last closed",
+            "second closed",
+            "hire.late open"
         ]
     );
     let others: Vec<String> = sqlx::query_scalar(

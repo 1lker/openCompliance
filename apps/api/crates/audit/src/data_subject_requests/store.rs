@@ -3318,11 +3318,12 @@ async fn load_kept_entries(
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH run AS MATERIALIZED ({SHARED_ACCOUNTS}),
          found AS (
-             SELECT run.person_id, account.provider, account.account_key, NULL::bigint AS entry_id, account.id AS row_id
+             SELECT run.person_id, account.provider, account.account_key, NULL::bigint AS entry_id, account.id AS row_id,
+                    NULL AS state
              FROM run CROSS JOIN LATERAL jsonb_array_elements_text(run.accounts->'listed') AS listed(id)
              JOIN system_accounts account ON (account.workspace_id, account.id) = ($1, listed.id::bigint)
              UNION
-             SELECT run.person_id, account.provider, account.account_key, account.id, NULL
+             SELECT run.person_id, account.provider, account.account_key, account.id, NULL, run.accounts->>'state'
              FROM run CROSS JOIN LATERAL jsonb_array_elements_text(
                  COALESCE(run.accounts->'past', '[]') || COALESCE(run.accounts->'left', '[]')) AS past(id)
              JOIN system_account_history account ON (account.workspace_id, account.id) = ($1, past.id::bigint)),
@@ -3349,11 +3350,14 @@ async fn load_kept_entries(
                     account.id = ANY(kept.entries) OR COALESCE(said.is_found, false) AS is_found,
                     said.id IS NOT NULL AND said.closed_at IS NULL AND said.superseded_at IS NULL AS is_live,
                     CASE WHEN said.superseded_at IS NULL AND said.id IS NOT NULL THEN said.state
-                         WHEN account.closed_at IS NOT NULL OR EXISTS (
+                         WHEN EXISTS (
                              SELECT 1 FROM listed
                              WHERE (listed.provider, listed.account_key) = (account.provider, account.account_key)
                                AND listed.closed_at IS NOT NULL)
                          THEN 'closed'
+                         -- What was known when a later entry was removed: nothing else tells how it ended.
+                         WHEN removed_after.state IS NOT NULL THEN removed_after.state
+                         WHEN account.closed_at IS NOT NULL THEN 'closed'
                          -- A read that closed the account at once leaves no date on the entry before it. Where
                          -- another entry follows, the account went on, and nobody knows how it ended.
                          WHEN COALESCE(account.unlisted_since, account.unread_since) IS NULL AND EXISTS (
@@ -3373,6 +3377,9 @@ async fn load_kept_entries(
                ON (said.provider, said.account_key, said.last_listed_at, said.account)
                   = (account.provider, account.account_key, account.last_read_at, account.account)
               AND said.email IS NOT DISTINCT FROM account.email AND said.linked_members = account.linked_members
+             -- 'unlisted' sorts last, so it wins where two removals knew different things.
+             CROSS JOIN LATERAL (
+                 SELECT max(found.state) AS state FROM found WHERE found.entry_id = account.id) AS removed_after
              WHERE account.account IS NOT NULL AND account.erased_person_id IS NULL
                AND (account.id = ANY(kept.entries) OR NOT {came_back})
              UNION ALL
@@ -3539,14 +3546,25 @@ pub async fn remove_kept_account(
         .await?
         .into_iter()
         .partition(|entry| ids.contains(&entry.account.id.as_str()));
-    // The removal clears what tied the rest of an account to the request, which goes on listing it.
-    let left: Vec<i64> = left
-        .iter()
-        .filter(|left| {
-            gone.iter()
-                .any(|gone| gone.account.group_id == left.account.group_id)
+    // The removal clears what tied the rest of an account to the request, which goes on listing it, and
+    // what told whether the account had closed.
+    let mut rest: BTreeMap<&str, (&KeptEntry, Vec<i64>)> = BTreeMap::new();
+    for entry in &left {
+        let is_of_removed = gone
+            .iter()
+            .any(|gone| gone.account.group_id == entry.account.group_id);
+        if let (true, Some(id)) = (is_of_removed, entry.entry_id) {
+            rest.entry(&entry.account.group_id)
+                .or_insert((entry, Vec::new()))
+                .1
+                .push(id);
+        }
+    }
+    let left: Vec<_> = rest
+        .values()
+        .map(|(entry, ids)| {
+            json!({ "person": entry.person_id, "left": ids, "state": entry.account.state })
         })
-        .filter_map(|left| left.entry_id)
         .collect();
     if !left.is_empty() {
         sqlx::query(
@@ -3559,7 +3577,7 @@ pub async fn remove_kept_account(
         )
         .bind(workspace_id)
         .bind(dsr_id)
-        .bind(json!([{ "person": gone.first().and_then(|gone| gone.person_id), "left": left }]))
+        .bind(json!(left))
         .execute(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
