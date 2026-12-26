@@ -425,6 +425,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([API](docs/api.md#records-from-your-own-systems)).
 - **Fleet:** more placeholder serial numbers, such as `Not Available`, `INVALID` or `1234567890`, no longer count as one
   machine. Two hosts that share one are now both judged, so a test that passed may fail.
+- An archive import or a new nonconformity that is sent again after midnight UTC is recognised as the same request, also
+  when it named no date. It was refused as a request ID used twice.
 
 ## 0.4.0 (2026-12-25)
 
