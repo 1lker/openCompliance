@@ -252,6 +252,7 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
             { label: t("toDecide"), count: inTabs.to_decide.length, variant: "open" },
           ]}
         />
+        {detail.leaversUnread && <Text type="supporting" color="secondary">{t("leaversUnread")}</Text>}
       </TightStack>
       <ViewTabs
         label={t("accounts")}

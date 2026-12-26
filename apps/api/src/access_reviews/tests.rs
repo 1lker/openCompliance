@@ -2871,8 +2871,8 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
     }
 }
 
-/// An account is marked while its one owner has left or has a last day ahead. Only those who may read
-/// the people records learn the day, and only they learn of a departure that is still ahead.
+/// An account is marked while its one owner has left or has a last day in the HR system. Only those who
+/// may read the people records learn the day, and only they learn what the HR system alone says.
 async fn marks_who_left(fixture: &Fixture, path: &str) {
     let marks = async |cookie: &str, account: &str| {
         let (status, body) = call(&fixture.app, path, Some(cookie), None).await;
@@ -2909,24 +2909,72 @@ async fn marks_who_left(fixture: &Fixture, path: &str) {
         .await;
     assert_eq!(marks(&fixture.priya, "lena-fischer").await, left);
 
-    // They came back, and the HR system then names a last day.
+    // Nobody keeps the access of a leaver together with other accounts.
+    let review = path.strip_prefix(REVIEWS).unwrap().trim_matches('/');
+    let (_, body) = call(&fixture.app, path, Some(&fixture.omar), None).await;
+    let both = ["lena-fischer", "tomas-berg"].map(|account| account_id(&body, account));
+    let both = both.each_ref().map(String::as_str);
+    let (status, body) = fixture.keep(&fixture.omar, "omar", review, &both).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "access_review_person_left");
+
+    // The HR system was read after their last day and calls them active, so they came back.
+    let hr = async |status: &str, last_day: Option<chrono::NaiveDate>, days_old: i32| {
+        sqlx::query(
+            "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+             SELECT $1, 'personio', read_at, true, jsonb_build_object(
+                 'complete', true, 'asOf', read_at, 'people', jsonb_build_array(jsonb_build_object(
+                     'id', '1', 'status', $2::text, 'sourceStatus', $2::text, 'startDate', '2020-01-01',
+                     'endDate', $3::date, 'workEmail', 'lena-fischer')))
+             FROM (SELECT statement_timestamp() - make_interval(days => $4) AS read_at) moment
+             ON CONFLICT (workspace_id, provider)
+             DO UPDATE SET as_of = EXCLUDED.as_of, roster = EXCLUDED.roster",
+        )
+        .bind(&fixture.workspace)
+        .bind(status)
+        .bind(last_day)
+        .bind(days_old)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    };
+    let today: chrono::NaiveDate = today.parse().unwrap();
+    let earlier = today - chrono::Days::new(2);
+    let later = today + chrono::Days::new(30);
+    hr("active", None, 0).await;
+    assert_eq!(marks(&fixture.omar, "lena-fischer").await, day_hidden);
+    run("UPDATE policy_directory_people SET left_on = left_on - 1, left_at = left_at - interval '1 day'
+         WHERE workspace_id = $1 AND display_name = 'Lena Fischer'")
+        .await;
+    assert_eq!(marks(&fixture.omar, "lena-fischer").await, Value::Null);
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, Value::Null);
+
+    // The people records say that they work here. What the HR system says is for administrators.
     run(
         "UPDATE policy_directory_people SET active = true, left_on = NULL, left_at = NULL
          WHERE workspace_id = $1 AND display_name = 'Lena Fischer'",
     )
     .await;
-    assert_eq!(marks(&fixture.priya, "lena-fischer").await, Value::Null);
-    run("INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
-         VALUES ($1, 'personio', statement_timestamp(), true, jsonb_build_object(
-             'complete', true, 'asOf', statement_timestamp(), 'people', jsonb_build_array(jsonb_build_object(
-                 'id', '1', 'status', 'active', 'sourceStatus', 'active', 'startDate', '2020-01-01',
-                 'endDate', '2999-12-31', 'workEmail', 'lena-fischer'))))")
-        .await;
-    assert_eq!(
-        marks(&fixture.priya, "lena-fischer").await,
-        json!({ "state": "leaving", "lastDay": "2999-12-31" })
-    );
-    assert_eq!(marks(&fixture.omar, "lena-fischer").await, Value::Null);
+    for (status, last_day, state) in [
+        ("active", Some(later), "leaving"),
+        ("active", Some(earlier), "last_day_passed"),
+        ("leaver", Some(earlier), "left"),
+        ("leaver", None, "left"),
+    ] {
+        hr(status, last_day, 0).await;
+        assert_eq!(
+            marks(&fixture.priya, "lena-fischer").await,
+            json!({ "state": state, "lastDay": last_day })
+        );
+        assert_eq!(marks(&fixture.omar, "lena-fischer").await, Value::Null);
+    }
+    // A list this old says nothing, and only administrators are told.
+    hr("leaver", Some(earlier), 8).await;
+    for (cookie, told) in [(&fixture.priya, true), (&fixture.omar, false)] {
+        assert_eq!(marks(cookie, "lena-fischer").await, Value::Null);
+        let (_, body) = call(&fixture.app, path, Some(cookie), None).await;
+        assert_eq!(body["leaversUnread"], told);
+    }
     run("DELETE FROM hr_rosters WHERE workspace_id = $1").await;
     run("DELETE FROM policy_directory_people WHERE workspace_id = $1 AND display_name = 'Lena Fischer'")
         .await;

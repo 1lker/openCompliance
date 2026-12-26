@@ -352,6 +352,10 @@ pub struct AccessReviewDetail {
     pub participant_signs: bool,
     /// The members who may sign the open review off. Empty for a viewer who reads only a part of the review.
     pub next_signers: Vec<PersonRef>,
+    /// Whether the list of the HR system or identity provider that people come from is missing,
+    /// incomplete or too old, so that some who left or are leaving may carry no mark. False for a
+    /// viewer who may not read the people records.
+    pub leavers_unread: bool,
     /// When somebody who took part signs or signed: the program managers who could have signed
     /// instead, but lost that role or left the workspace after the review started. Empty for a viewer
     /// who reads only a part of the review.
@@ -866,10 +870,15 @@ async fn read_detail(
             .iter()
             .any(|again| again.to_string() == account.id);
     }
-    if open {
-        departures::mark(&mut *connection, member, id, &mut accounts)
+    let departures = if open {
+        departures::read(&mut *connection, member, id)
             .await
-            .map_err(errors::database_unavailable)?;
+            .map_err(errors::database_unavailable)?
+    } else {
+        departures::Departures::default()
+    };
+    for account in &mut accounts {
+        account.departure = departures.of(&account.id);
     }
     let mut next_signers = if open && all_accounts {
         work::read_signers(&mut *connection, &member.workspace_id, id)
@@ -911,6 +920,7 @@ async fn read_detail(
         needs_other_decision: !decide_again.is_empty(),
         participant_signs: signers.participants_only,
         next_signers,
+        leavers_unread: departures.unread,
         former_managers,
         evidence: added,
         suggested_control,

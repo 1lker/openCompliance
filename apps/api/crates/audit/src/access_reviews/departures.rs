@@ -1,5 +1,6 @@
 //! Marks the accounts of an open review whose person has left or is about to. The mark is worked
-//! out on every read, so somebody who came back loses it, and it decides nothing.
+//! out on every read, so somebody who came back loses it. It proposes: all it stops is keeping the
+//! access of somebody who left in one decision with other accounts.
 
 use std::collections::HashMap;
 
@@ -8,11 +9,13 @@ use open_compliance_connectors::hr_roster::{self, MatchKey, Status};
 
 use super::*;
 
-/// Whether the person has left or still works here with a last day ahead.
+/// Whether the person has left, or what the HR system's last day says about somebody it still calls
+/// active: that it has passed, or that it is today or ahead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AccessReviewDepartureState {
     Left,
+    LastDayPassed,
     Leaving,
 }
 
@@ -21,7 +24,8 @@ pub enum AccessReviewDepartureState {
 #[serde(rename_all = "camelCase")]
 pub struct AccessReviewDeparture {
     pub state: AccessReviewDepartureState,
-    /// Their last day. Null for a viewer who may not read when people leave.
+    /// Their last day. Null for a viewer who may not read when people leave, or when the HR system
+    /// names none.
     #[schema(required = true)]
     pub last_day: Option<NaiveDate>,
 }
@@ -31,6 +35,31 @@ struct Owner {
     account_id: String,
     email: Option<String>,
     left_on: Option<NaiveDate>,
+    /// The first day, when somebody recorded it.
+    joined_on: Option<NaiveDate>,
+}
+
+/// The departures of an open review's accounts, as one viewer may know them.
+#[derive(Default)]
+pub(super) struct Departures {
+    by_account: HashMap<String, AccessReviewDeparture>,
+    /// The workspace has a source of people, but its list is missing, incomplete or too old to say
+    /// who left or is leaving. Only for a viewer who reads the people records.
+    pub(super) unread: bool,
+}
+
+impl Departures {
+    pub(super) fn of(&self, account_id: &str) -> Option<AccessReviewDeparture> {
+        self.by_account.get(account_id).cloned()
+    }
+
+    /// Whether the viewer sees that the account's person is gone. Somebody who is only leaving does
+    /// not count: a refusal must not tell of a departure that is still planned.
+    pub(super) fn gone(&self, account_id: &str) -> bool {
+        self.by_account
+            .get(account_id)
+            .is_some_and(|departure| departure.state != AccessReviewDepartureState::Leaving)
+    }
 }
 
 /// The one person each account belongs to, by the rule of the accounts under People: somebody who
@@ -57,7 +86,8 @@ const OWNERS: &str = "WITH accounts AS (
                      WHEN count(*) = 1 THEN min(id) END AS person_id
          FROM matches GROUP BY account_id
      )
-     SELECT person.account_id::text AS account_id, person.email, person.left_on
+     SELECT person.account_id::text AS account_id, person.email, person.left_on,
+            CASE WHEN person.joined_on_known THEN person.joined_on END AS joined_on
      FROM owners
      JOIN matches person ON (person.account_id, person.id) = (owners.account_id, owners.person_id)
      WHERE person.active
@@ -77,54 +107,88 @@ const OWNERS: &str = "WITH accounts AS (
                              = ($1, listed.provider, listed.account_id)
                        ORDER BY decision.id DESC LIMIT 1) IS DISTINCT FROM 'left'))";
 
-/// Sets the departure of each account of the open review `id`. The viewer's own accounts get none.
+/// Reads the departures of the open review `id`. The viewer's own accounts get none.
 ///
-/// Every reviewer learns that somebody left, because the decision rests on it. The day is for those
-/// who read the leavers under People, and a last day ahead only for those who read the people
-/// records it comes from.
-pub(super) async fn mark(
+/// Every reviewer learns that somebody the people records list as a leaver left, because the
+/// decision rests on it. The day is for those who read the leavers under People. What only the HR
+/// system says is for those who read the people records.
+pub(super) async fn read(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,
-    accounts: &mut [AccessReviewAccount],
-) -> Result<(), sqlx::Error> {
-    let owners: HashMap<String, Owner> = sqlx::query_as::<_, Owner>(OWNERS)
+) -> Result<Departures, sqlx::Error> {
+    let owners: Vec<Owner> = sqlx::query_as(OWNERS)
         .bind(&member.workspace_id)
         .bind(id)
         .bind(&member.member_id)
         .fetch_all(&mut *connection)
-        .await?
-        .into_iter()
-        .map(|owner| (owner.account_id.clone(), owner))
-        .collect();
+        .await?;
+    if owners.is_empty() {
+        return Ok(Departures::default());
+    }
     let now = Utc::now();
     let today = now.date_naive();
-    let recorded = if member.reads_people_records() && !owners.is_empty() {
-        hr_roster::latest_for_checks(connection, &member.workspace_id, now).await?
-    } else {
-        hr_roster::Latest::None
-    };
-    let roster = recorded.single().map(|recorded| &recorded.roster);
-    let planned = |owner: &Owner| {
-        let person = roster?.find(MatchKey::WorkEmail, owner.email.as_deref()?)?;
-        person
-            .end_date
-            .filter(|day| person.status == Status::Active && *day >= today)
-    };
-    for account in accounts {
-        account.departure = owners
-            .get(&account.id)
-            .and_then(|owner| match owner.left_on {
-                Some(day) if day <= today => Some(AccessReviewDeparture {
+    let latest = hr_roster::latest_for_checks(&mut *connection, &member.workspace_id, now).await?;
+    let recorded = latest.single();
+    let reads_people = member.reads_people_records();
+    let unread = reads_people
+        && match recorded {
+            Some(recorded) => !recorded.roster.complete,
+            None => !hr_roster::connected_hr_systems(connection, &member.workspace_id)
+                .await?
+                .is_empty(),
+        };
+    let by_account = owners
+        .into_iter()
+        .filter_map(|owner| {
+            let listed = recorded.and_then(|recorded| {
+                let email = owner.email.as_deref()?;
+                recorded.roster.find(MatchKey::WorkEmail, email)
+            });
+            // An HR system that was read after the last day and calls the person active says that
+            // they came back. An identity provider's active account says only that nobody closed it.
+            let returned = |left_on: NaiveDate| {
+                recorded.is_some_and(|recorded| {
+                    hr_roster::is_provider(recorded.provider)
+                        && recorded.roster.as_of.date_naive() > left_on
+                }) && listed.is_some_and(|person| {
+                    person.status == Status::Active
+                        && person.end_date.is_none_or(|day| day >= today)
+                })
+            };
+            let departure = match owner.left_on {
+                Some(day) if day > today => None,
+                Some(day) if !returned(day) => Some(AccessReviewDeparture {
                     state: AccessReviewDepartureState::Left,
                     last_day: manages_program(member).then_some(day),
                 }),
-                Some(_) => None,
-                None => planned(owner).map(|day| AccessReviewDeparture {
-                    state: AccessReviewDepartureState::Leaving,
-                    last_day: Some(day),
-                }),
-            });
+                _ if reads_people => listed.and_then(|person| by_hr(person, &owner, today)),
+                _ => None,
+            };
+            departure.map(|departure| (owner.account_id, departure))
+        })
+        .collect();
+    Ok(Departures { by_account, unread })
+}
+
+/// What the source of people says about somebody the people records list as working here.
+fn by_hr(
+    person: &hr_roster::Person,
+    owner: &Owner,
+    today: NaiveDate,
+) -> Option<AccessReviewDeparture> {
+    let last_day = person.end_date;
+    // They started again after the last day the source still names.
+    if last_day.is_some_and(|day| owner.joined_on.is_some_and(|joined| joined > day)) {
+        return None;
     }
-    Ok(())
+    let state = match (person.status, last_day) {
+        (Status::Active | Status::Leaver, Some(day)) if day >= today => {
+            AccessReviewDepartureState::Leaving
+        }
+        (Status::Leaver, _) => AccessReviewDepartureState::Left,
+        (Status::Active, Some(_)) => AccessReviewDepartureState::LastDayPassed,
+        _ => return None,
+    };
+    Some(AccessReviewDeparture { state, last_day })
 }

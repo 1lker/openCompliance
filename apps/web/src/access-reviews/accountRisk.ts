@@ -39,11 +39,15 @@ export function lastActivityLabel(account: AccessReviewAccount): string {
   return translate(account.provider === CONSOLE_SIGN_IN_ONLY ? "lastConsoleSignIn" : "lastActive");
 }
 
+const DEPARTURE_WITH_DAY = {
+  left: "personLeftOn", last_day_passed: "personLastDayWas", leaving: "personLeavesOn",
+} as const satisfies Record<NonNullable<AccessReviewAccount["departure"]>["state"], string>;
+
 /** That the account's person left or is leaving, with the day when the reader may know it. */
 export function departureText({ departure }: Pick<AccessReviewAccount, "departure">): string | undefined {
   if (!departure) return undefined;
   if (!departure.lastDay) return translate("personLeft");
-  return translate(departure.state === "left" ? "personLeftOn" : "personLeavesOn", { date: formatDate(departure.lastDay) });
+  return translate(DEPARTURE_WITH_DAY[departure.state], { date: formatDate(departure.lastDay) });
 }
 
 /** What the review's own data says about an account, as of the day its list was taken. */
