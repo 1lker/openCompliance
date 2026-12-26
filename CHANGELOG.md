@@ -300,6 +300,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - When a tester reports on an external finding, the member who assigned it and its remediation owner, when they manage the
   program, are told the outcome, for example that it is still open. When neither does, everyone who manages it is told.
   Webhooks send this as `finding_reported`. Migration `0702_finding_report_notices`.
+- A policy's pages say each fact once: the effective date, the title, the number of people asked and the
+  acknowledgement no longer stand twice on one screen.
 
 ## 0.4.0 (2026-12-25)
 
