@@ -15,7 +15,10 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_core::workspace_logo::{self, StoredLogo};
+use open_compliance_core::{
+    file_turns,
+    workspace_logo::{self, StoredLogo},
+};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::{IntoParams, ToSchema};
@@ -34,7 +37,7 @@ pub(super) use render::{Document, render};
 use super::{
     PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT,
     comparison::state_label,
-    pictures::{self, Pictures},
+    pictures::{self, FILE_PICTURES_BYTES_MAX, Pictures},
     require_policy, revision, revision_number,
     second_text::whole,
     summary,
@@ -260,8 +263,8 @@ pub struct Report {
 }
 
 /// The bytes of `report` as a PDF, written away from the request threads. A character no bundled
-/// face carries prints as U+FFFD.
-pub async fn report_bytes(report: Report) -> Result<Vec<u8>, AppError> {
+/// face carries prints as U+FFFD. The writing holds `turn` until it ends.
+pub async fn report_bytes(report: Report, turn: impl Send + 'static) -> Result<Vec<u8>, AppError> {
     let Report {
         title,
         facts,
@@ -269,6 +272,7 @@ pub async fn report_bytes(report: Report) -> Result<Vec<u8>, AppError> {
         footer,
     } = report;
     tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let document = Document {
             title: title.clone(),
             facts,
@@ -393,8 +397,9 @@ pub async fn revision_pdf(
         (status=200,description="One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",content_type="application/pdf",body=Vec<u8>),
         (status=401,description="Sign-in required",body=ApiError),
         (status=409,description="No policy has a revision in force",body=ApiError),
-        (status=422,description="The PDF cannot show some characters of the texts",body=MissingCharacters),
-        (status=500,description="Policies could not be read or written as PDF",body=ApiError)
+        (status=422,description="The PDF cannot show some characters of the texts, or the policies hold more than 32 MiB of pictures (`export_too_large`, without `characters`)",body=MissingCharacters),
+        (status=500,description="Policies could not be read or written as PDF",body=ApiError),
+        (status=503,description="Other downloads are being put together (`server_busy`); try again shortly",body=ApiError)
     )
 )]
 pub async fn in_force_pdf(
@@ -402,6 +407,7 @@ pub async fn in_force_pdf(
     query: Result<Query<PdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::large_download().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| super::invalid())?;
     let policies: Vec<PolicySummary> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -412,6 +418,7 @@ pub async fn in_force_pdf(
     .await
     .map_err(errors::database_unavailable)?;
     let mut documents = Vec::with_capacity(policies.len());
+    let mut picture_bytes = 0;
     for policy in &policies {
         let Some(number) = policy.in_force_revision else {
             continue;
@@ -422,6 +429,10 @@ pub async fn in_force_pdf(
             .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?;
         let saved = revision(&mut tx, &member, id, number).await?;
         let pictures = revision_pictures(&mut tx, &member.workspace_id, &saved).await?;
+        picture_bytes += pictures.size();
+        if picture_bytes > FILE_PICTURES_BYTES_MAX {
+            return Err(errors::unprocessable(ErrorCode::ExportTooLarge));
+        }
         documents.push((
             saved.title.to_lowercase(),
             id,
@@ -437,15 +448,17 @@ pub async fn in_force_pdf(
     }
     documents.sort_by(|left, right| (&left.0, left.1).cmp(&(&right.0, right.1)));
     let today = Utc::now().date_naive();
-    respond(
+    let documents = documents
+        .into_iter()
+        .map(|(_, _, document)| document)
+        .collect();
+    let bytes = written_in_turn(
         "Policies in force".to_owned(),
-        documents
-            .into_iter()
-            .map(|(_, _, document)| document)
-            .collect(),
-        &format!("policies-in-force-{today}.pdf"),
+        documents,
         logo,
         &query,
+        turn,
     )
-    .await
+    .await?;
+    Ok(attachment(&format!("policies-in-force-{today}.pdf"), bytes))
 }

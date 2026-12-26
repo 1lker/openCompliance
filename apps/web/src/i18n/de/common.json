@@ -39,6 +39,9 @@
     "now": "Jetzt",
     "changedTo": "geändert zu"
   },
+  "download": {
+    "serverBusy": "Der Server ist ausgelastet. Versuchen Sie den Download in einer Minute erneut."
+  },
   "dialog": {
     "back": "Zurück",
     "otherActions": "Weitere Aktionen",

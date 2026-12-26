@@ -1,5 +1,5 @@
-//! Turns for reading large files. Each reader bounds what one file may take; the turns bound how many
-//! files are read at once.
+//! Turns for reading and writing large files. Each reader or writer bounds what one file may take;
+//! the turns bound how many files are in memory at once.
 
 use std::{sync::Arc, sync::LazyLock, time::Duration};
 
@@ -16,6 +16,13 @@ const WORD_POLICY_TURNS: usize = 1;
 /// The longest a Word policy waits for its turn. The web app sets no limit on an upload, and the
 /// pictures of one file take a few seconds.
 const WORD_POLICY_TURN_WAIT: Duration = Duration::from_secs(30);
+/// Downloads put together at once, whatever they hold: each keeps all its rows or pictures in memory
+/// until its file is written. Two, so that one company's long file does not keep every other company
+/// of a shared server waiting.
+const LARGE_DOWNLOAD_TURNS: usize = 2;
+/// The longest a download waits for its turn: half of what the web app gives one
+/// (`LARGE_DOWNLOAD_TIMEOUT_MS`), so that the file can still be written in the other half.
+const LARGE_DOWNLOAD_TURN_WAIT: Duration = Duration::from_secs(30);
 /// The longest a request waits for its turn: half of what the web app gives a preview
 /// (`REQUEST_TIMEOUT_MS`), so that the file can still be read in the other half.
 const TURN_WAIT: Duration = Duration::from_secs(5);
@@ -26,6 +33,8 @@ static ARCHIVES: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(ARCHIVE_TURNS)));
 static WORD_POLICIES: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(WORD_POLICY_TURNS)));
+static LARGE_DOWNLOADS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(LARGE_DOWNLOAD_TURNS)));
 
 async fn turn(
     of: &LazyLock<Arc<Semaphore>>,
@@ -54,4 +63,11 @@ pub async fn migration_archive() -> Result<OwnedSemaphorePermit, AppError> {
 /// connection while waiting, and move the turn into the blocking task that reads.
 pub async fn word_policy() -> Result<OwnedSemaphorePermit, AppError> {
     turn(&WORD_POLICIES, WORD_POLICY_TURN_WAIT).await
+}
+
+/// The turn to put a large download together, or `503 server_busy`. All of them share one count.
+/// Take it before the database transaction, keep it until the file is written, and move it into a
+/// blocking task that writes, which goes on when the client has left.
+pub async fn large_download() -> Result<OwnedSemaphorePermit, AppError> {
+    turn(&LARGE_DOWNLOADS, LARGE_DOWNLOAD_TURN_WAIT).await
 }

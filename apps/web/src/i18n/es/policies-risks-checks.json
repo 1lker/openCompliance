@@ -405,6 +405,7 @@
     "aPolicy": "Una política",
     "readSelectedFailed": "No se pudieron leer las políticas seleccionadas. Inténtelo de nuevo.",
     "downloadInForceFailed": "No se pudieron descargar las políticas vigentes. Inténtelo de nuevo.",
+    "downloadInForceTooLarge": "Las imágenes de estas políticas son demasiado grandes para un solo archivo. Descargue las políticas una por una.",
     "policiesUnavailable": "Políticas no disponibles",
     "accessDenied": "Su acceso actual al espacio de trabajo no le permite consultar las políticas. Solicite acceso a un administrador del espacio de trabajo si lo necesita.",
     "actionsUntilLoaded": "Empezar con plantilla y Nueva política no estarán disponibles hasta que se cargue el registro.",

@@ -39,6 +39,9 @@
     "now": "Ahora",
     "changedTo": "cambiado a"
   },
+  "download": {
+    "serverBusy": "El servidor está ocupado. Vuelva a intentar la descarga en un minuto."
+  },
   "dialog": {
     "back": "Atrás",
     "otherActions": "Otras acciones",

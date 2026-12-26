@@ -8,8 +8,11 @@ use axum::{
     response::Response,
 };
 use chrono::NaiveDate;
-use open_compliance_core::register_csv_export::{
-    CsvSeparator, ExportQuery, RegisterCsv, day, list, moment, refuse_more, word,
+use open_compliance_core::{
+    file_turns,
+    register_csv_export::{
+        CsvSeparator, ExportQuery, RegisterCsv, day, list, moment, refuse_more, word, write_file,
+    },
 };
 
 use super::{
@@ -117,7 +120,8 @@ fn cells(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 422, description = "More than 50,000 vulnerabilities match (`export_too_large`)", body = ApiError),
-        (status = 500, description = "Vulnerabilities could not be read", body = ApiError)
+        (status = 500, description = "Vulnerabilities could not be read", body = ApiError),
+        (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export(
@@ -126,6 +130,7 @@ pub async fn export(
     headers: HeaderMap,
     query: RawQuery,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::large_download().await?;
     let (mut tx, member, reader) = vulnerability_reader(&state, &headers).await?;
     let mut query = ExportQuery::read(query)?;
     let separator = query.take("separator")?.unwrap_or_default();
@@ -134,10 +139,13 @@ pub async fn export(
     let page = read_page(&mut tx, member, reader, query, due_soon, EXPORT_ROWS_MAX).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     refuse_more(page.has_more)?;
-    let mut file = RegisterCsv::new(separator, &HEADER);
-    let list_day = page.exploited_list.released_at.map(|at| at.date_naive());
-    for item in &page.vulnerabilities {
-        file.row(&cells(item, list_day, &file));
-    }
-    Ok(file.download("vulnerabilities"))
+    write_file(turn, move || {
+        let mut file = RegisterCsv::new(separator, &HEADER);
+        let list_day = page.exploited_list.released_at.map(|at| at.date_naive());
+        for item in &page.vulnerabilities {
+            file.row(&cells(item, list_day, &file));
+        }
+        file.download("vulnerabilities")
+    })
+    .await
 }

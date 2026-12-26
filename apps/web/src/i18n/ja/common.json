@@ -39,6 +39,9 @@
     "now": "変更後",
     "changedTo": "次に変更"
   },
+  "download": {
+    "serverBusy": "サーバーが混み合っています。1分ほど待ってから、もう一度ダウンロードしてください。"
+  },
   "dialog": {
     "back": "戻る",
     "otherActions": "その他の操作",

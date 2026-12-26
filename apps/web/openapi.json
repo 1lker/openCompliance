@@ -3759,6 +3759,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "workspace_administration:workspace | program_management:workspace"
@@ -6401,6 +6411,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace | reviewer"
@@ -6476,6 +6496,16 @@
           },
           "500": {
             "description": "Handoff preview or selected evidence unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -36668,6 +36698,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "contribution:own_controls"
@@ -53600,6 +53640,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace | reviewer"
@@ -69634,8 +69684,28 @@
               }
             }
           },
+          "422": {
+            "description": "The file would hold more than 50,000 rows (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "New hires could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -70585,8 +70655,28 @@
               }
             }
           },
+          "422": {
+            "description": "The file would hold more than 50,000 rows (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Leavers could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -73093,7 +73183,7 @@
             }
           },
           "422": {
-            "description": "The PDF cannot show some characters of the texts",
+            "description": "The PDF cannot show some characters of the texts, or the policies hold more than 32 MiB of pictures (`export_too_large`, without `characters`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73104,6 +73194,16 @@
           },
           "500": {
             "description": "Policies could not be read or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -79541,6 +79641,16 @@
           },
           "500": {
             "description": "Risks could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -104010,6 +104120,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
@@ -109656,6 +109776,16 @@
           },
           "500": {
             "description": "Vulnerabilities could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {

@@ -39,6 +39,9 @@
     "now": "Şimdi",
     "changedTo": "şuna değişti"
   },
+  "download": {
+    "serverBusy": "Sunucu şu anda meşgul. Bir dakika sonra yeniden indirin."
+  },
   "dialog": {
     "back": "Geri",
     "otherActions": "Diğer işlemler",

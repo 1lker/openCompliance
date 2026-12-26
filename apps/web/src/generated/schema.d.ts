@@ -58786,6 +58786,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     applyAssetImport: {
@@ -60819,6 +60828,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     previewAuditHandoff: {
@@ -60880,6 +60898,15 @@ export interface operations {
             };
             /** @description Handoff preview or selected evidence unavailable */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -85938,6 +85965,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     reassignControlOwners: {
@@ -99054,6 +99090,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     listIncidentFollowUps: {
@@ -111479,8 +111524,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The file would hold more than 50,000 rows (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description New hires could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -112196,8 +112259,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description The file would hold more than 50,000 rows (`export_too_large`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Leavers could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -114195,7 +114276,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The PDF cannot show some characters of the texts */
+            /** @description The PDF cannot show some characters of the texts, or the policies hold more than 32 MiB of pictures (`export_too_large`, without `characters`) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -114206,6 +114287,15 @@ export interface operations {
             };
             /** @description Policies could not be read or written as PDF */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -119082,6 +119172,15 @@ export interface operations {
             };
             /** @description Risks could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -138746,6 +138845,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     applyVendorImport: {
@@ -142422,6 +142530,15 @@ export interface operations {
             };
             /** @description Vulnerabilities could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other downloads are being put together (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

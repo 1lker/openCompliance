@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { isAuthError, readApiError, ApiError } from "../shared/apiError";
+import { translate as commonText } from "../i18n/common";
+import { isAuthError, isServerBusyError, readApiError, ApiError } from "../shared/apiError";
 import { csvSeparator, parseFilename, saveBlob } from "../shared/download";
-import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { formatCount } from "../ui/format";
 
@@ -24,7 +25,7 @@ async function fetchRegisterCsv(register: keyof typeof EXPORT_PATHS, listParams:
   for (const name of PAGING) params.delete(name);
   params.set("separator", csvSeparator());
   const response = await fetch(`${EXPORT_PATHS[register]}?${params}`, {
-    cache: "no-store", signal: withRequestTimeout(undefined, EXPORT_TIMEOUT_MS),
+    cache: "no-store", signal: withRequestTimeout(undefined, LARGE_DOWNLOAD_TIMEOUT_MS),
   });
   if (!response.ok) throw await readApiError(response);
   return {
@@ -63,7 +64,7 @@ export function useRegisterCsv(
       (failure: unknown) => {
         if (isAuthError(failure)) onAccessChange(failure);
         else if (failure instanceof ApiError && failure.code === "export_too_large") toast.failed(t("export.tooLarge"));
-        else toast.failed(t("export.failed"), { retry: download });
+        else toast.failed(isServerBusyError(failure) ? commonText("download.serverBusy") : t("export.failed"), { retry: download });
       },
     ).finally(() => setDownloading(false));
   };

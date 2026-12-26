@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
+import { translate as commonText } from "../i18n/common";
 import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
-import { ApiError } from "../shared/apiError";
+import { ApiError, apiErrorCode, isServerBusyError } from "../shared/apiError";
 import RegisterImportDrawer from "../register-import/RegisterImportDrawer";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Page, ViewTabs } from "../ui/layout";
@@ -14,7 +15,7 @@ import { Notice } from "../ui/states/Notice";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import AccountList from "./AccountList";
 import AddNewHireDialog from "./AddNewHireDialog";
@@ -105,11 +106,13 @@ export default function PeopleView({
       : [exportOffboarding, t("peopleView.leaversExportedAsCSV"), t("peopleView.couldNotExportLeavers")] as const;
     setExporting(true);
     const controller = new AbortController();
-    void read(access, route.period, withRequestTimeout(controller.signal)).then(
+    void read(access, route.period, withRequestTimeout(controller.signal, LARGE_DOWNLOAD_TIMEOUT_MS)).then(
       ({ blob, filename }) => { saveBlob(blob, filename); toast.done(done); },
       (failure: unknown) => {
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onScopeError(failure);
-        else toast.failed(failed);
+        else toast.failed(isServerBusyError(failure) ? commonText("download.serverBusy")
+          : apiErrorCode(failure) === "export_too_large" ? t("export.tooLarge", { ns: "register-import" })
+          : failed);
       },
     ).finally(() => setExporting(false));
   };

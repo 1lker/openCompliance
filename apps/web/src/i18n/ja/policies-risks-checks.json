@@ -405,6 +405,7 @@
     "aPolicy": "方針",
     "readSelectedFailed": "選択した方針を読み取れませんでした。再試行してください。",
     "downloadInForceFailed": "発効中の方針をダウンロードできませんでした。再試行してください。",
+    "downloadInForceTooLarge": "これらの方針の画像は大きすぎて1つのファイルに収まりません。方針を1件ずつダウンロードしてください。",
     "policiesUnavailable": "方針を利用できません",
     "accessDenied": "現在のワークスペース権限では方針を利用できません。必要な場合はワークスペース管理者に依頼してください。",
     "actionsUntilLoaded": "台帳が読み込まれるまで「テンプレートから作成」と「新しい方針」は利用できません。",

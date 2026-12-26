@@ -405,6 +405,7 @@
     "aPolicy": "Bir politika",
     "readSelectedFailed": "Seçilen politikalar okunamadı. Tekrar deneyin.",
     "downloadInForceFailed": "Yürürlükteki politikalar indirilemedi. Tekrar deneyin.",
+    "downloadInForceTooLarge": "Bu politikalardaki resimler tek dosya için çok büyük. Politikaları tek tek indirin.",
     "policiesUnavailable": "Politikalar kullanılamıyor",
     "accessDenied": "Çalışma alanındaki mevcut izinlerinizle politikalara erişemezsiniz. Erişim gerekiyorsa çalışma alanı yöneticisine başvurun.",
     "actionsUntilLoaded": "Liste yüklenene kadar Şablondan başla ve Yeni politika seçenekleri kullanılamaz.",

@@ -39,6 +39,9 @@
     "now": "Now",
     "changedTo": "changed to"
   },
+  "download": {
+    "serverBusy": "The server is busy. Try the download again in a minute."
+  },
   "dialog": {
     "back": "Back",
     "otherActions": "Other actions",

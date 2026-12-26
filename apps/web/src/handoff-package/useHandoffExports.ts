@@ -1,3 +1,4 @@
+import { translate as commonText } from "../i18n/common";
 import { translate } from "../i18n/incidents-actions-registers";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -18,6 +19,7 @@ const refusals: Record<string, string> = {
   get handoff_signing_key_unreadable() { return translate("theSigningKeyCannotBeOpenedWith"); },
   get audit_handoff_too_large() { return `${translate("handoffTooLarge")} ${translate("handoffTooLargeNext")}`; },
   get audit_handoff_pictures_too_large() { return translate("handoffPicturesTooLarge"); },
+  get server_busy() { return commonText("download.serverBusy"); },
   get redacted_derivative_required() { return translate("redactedCopiesAreRequiredBeforeExportingThis"); },
 };
 
