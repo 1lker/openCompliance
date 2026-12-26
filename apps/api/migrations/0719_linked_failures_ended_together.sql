@@ -16,7 +16,8 @@ DECLARE
     newest_resources text[];
     ending int; -- the latest run that ended it
     ending_left jsonb;
-    others text[]; -- the older failures that this run did not end by itself
+    clean_pass timestamptz;
+    others text[]; -- the older failures that neither this run ended by itself nor a clean pass followed
     speaks boolean;
     at_time timestamptz := COALESCE(p_before, statement_timestamp());
 BEGIN
@@ -94,17 +95,29 @@ BEGIN
     SELECT COALESCE(jsonb_agg(item), '[]') INTO ending_left
     FROM connector_check_left_out skipped, jsonb_array_elements(skipped.failed) item
     WHERE (skipped.workspace_id, skipped.check_id) = (p_workspace, ids[ending]) AND NOT skipped.gone;
+    -- A pass with nothing left out or passed over proves any failure before it fixed.
+    FOR place IN REVERSE array_length(ids, 1)..1 LOOP
+        CONTINUE WHEN states[place] <> 'passed' OR NOT covered[place];
+        IF NOT EXISTS (SELECT 1 FROM connector_check_left_out skipped
+                       WHERE (skipped.workspace_id, skipped.check_id) = (p_workspace, ids[place])
+                         AND NOT skipped.gone)
+           AND NOT EXISTS (SELECT 1 FROM connector_check_untested untested
+                           WHERE (untested.workspace_id, untested.check_id) = (p_workspace, ids[place])) THEN
+            clean_pass := times[place];
+            EXIT;
+        END IF;
+    END LOOP;
     others := ARRAY(
         SELECT standing.id
         FROM (
             SELECT run.id, connector_check_failing_resources(failure.record) AS resources
-            FROM unnest(ids[:newest - 1], states[:newest - 1]) AS run(id, status)
+            FROM unnest(ids[:newest - 1], times[:newest - 1], states[:newest - 1]) AS run(id, checked_at, status)
             CROSS JOIN LATERAL (
                 SELECT own.record FROM connector_check_records own
                 WHERE (own.workspace_id, own.check_id) = (p_workspace, run.id)
                 OFFSET 0
             ) failure
-            WHERE run.status = 'failed'
+            WHERE run.status = 'failed' AND (clean_pass IS NULL OR run.checked_at >= clean_pass)
             OFFSET 0 -- Reads the resources of each record once.
         ) standing
         WHERE cardinality(standing.resources) = 0 OR NOT to_jsonb(standing.resources) <@ ending_left);
