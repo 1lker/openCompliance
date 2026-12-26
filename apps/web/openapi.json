@@ -62999,7 +62999,7 @@
           {
             "name": "channel",
             "in": "query",
-            "description": "Only deliveries on this channel: email, webhook, slack or teams",
+            "description": "Only deliveries on this channel: email, webhook, slack, teams or slack_direct",
             "required": false,
             "schema": {
               "type": "string"
@@ -63913,6 +63913,296 @@
           },
           "500": {
             "description": "Workspace notification settings could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/slack-messages": {
+      "get": {
+        "tags": [
+          "notifications::slack_direct"
+        ],
+        "operationId": "getSlackMessages",
+        "responses": {
+          "200": {
+            "description": "Whether members get their notices as direct Slack messages, and in which Slack workspace; never the token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackMessages"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The setting could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "notifications::slack_direct"
+        ],
+        "operationId": "putSlackMessages",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlackMessagesInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Slack accepted the token; members can get their notices as direct messages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackMessages"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a Slack bot token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Slack refused the token, a permission is missing, the server has no encryption secret, or this server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Slack did not answer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "notifications::slack_direct"
+        ],
+        "operationId": "deleteSlackMessages",
+        "responses": {
+          "200": {
+            "description": "The token is deleted; members get no more direct Slack messages",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlackMessages"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This server cannot change it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The token could not be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/notifications/slack-messages/test": {
+      "post": {
+        "tags": [
+          "notifications::slack_direct"
+        ],
+        "operationId": "testSlackMessages",
+        "responses": {
+          "202": {
+            "description": "A test message to the signed-in administrator is queued; the delivery log says how it ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDeliveryDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration access or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Direct Slack messages are not set up, or collection is paused; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The test message could not be queued",
             "content": {
               "application/json": {
                 "schema": {
@@ -146232,7 +146522,7 @@
           },
           "channel": {
             "type": "string",
-            "description": "`email`, `webhook`, `slack` or `teams`."
+            "description": "`email`, `webhook`, `slack`, `teams` or `slack_direct` (a direct message to the recipient)."
           },
           "choice": {
             "type": [
@@ -155896,6 +156186,7 @@
           "slack_connection_changed",
           "slack_enterprise_install_unavailable",
           "slack_exchange_failed",
+          "slack_permission_missing",
           "slack_revoke_failed",
           "slack_run_unavailable",
           "slack_seal_unavailable",
@@ -186327,7 +186618,8 @@
           "source",
           "defaultChoice",
           "inApp",
-          "defaultInApp"
+          "defaultInApp",
+          "slack"
         ],
         "properties": {
           "category": {
@@ -186349,11 +186641,44 @@
             "type": "boolean",
             "description": "Whether it shows in the member's in-app inbox."
           },
+          "slack": {
+            "type": "boolean",
+            "description": "Whether it is sent as a direct Slack message, once `slackConnected`."
+          },
           "source": {
             "$ref": "#/components/schemas/ChoiceSource",
             "description": "`member` when the member chose the email choice; otherwise whose default applies."
           }
         }
+      },
+      "MyNotificationChoiceInput": {
+        "type": "object",
+        "required": [
+          "category",
+          "choice",
+          "inApp"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/NotificationCategory"
+          },
+          "choice": {
+            "$ref": "#/components/schemas/Choice",
+            "description": "How it reaches the member by email."
+          },
+          "inApp": {
+            "type": "boolean",
+            "description": "Whether it shows in the in-app inbox."
+          },
+          "slack": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it is sent as a direct Slack message; left out, the member's choice stays."
+          }
+        },
+        "additionalProperties": false
       },
       "MyNotificationPreferences": {
         "type": "object",
@@ -186365,7 +186690,9 @@
           "digestHourUtc",
           "weeklyDigestDay",
           "emailConfigured",
-          "hasContactEmail"
+          "hasContactEmail",
+          "slackConnected",
+          "slackProblem"
         ],
         "properties": {
           "access": {
@@ -186394,6 +186721,17 @@
           "hasContactEmail": {
             "type": "boolean",
             "description": "True when the member has a contact email on file."
+          },
+          "slackConnected": {
+            "type": "boolean",
+            "description": "True when the workspace sends direct Slack messages."
+          },
+          "slackProblem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the newest direct Slack message found nobody to send it to: `slack_person_not_found`\nor `slack_person_unclear`."
           },
           "weeklyDigestDay": {
             "type": "integer",
@@ -225701,6 +226039,112 @@
           }
         }
       },
+      "SlackMessages": {
+        "type": "object",
+        "description": "Direct Slack messages to members, as Settings shows them.",
+        "required": [
+          "access",
+          "connection",
+          "createAppUrl",
+          "canSaveSecrets",
+          "canChange"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "canChange": {
+            "type": "boolean",
+            "description": "False on an example or read-only server."
+          },
+          "canSaveSecrets": {
+            "type": "boolean",
+            "description": "The server can seal a token (it has an encryption secret)."
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlackMessagesConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createAppUrl": {
+            "type": "string",
+            "description": "Opens Slack's form for a new app, filled in with the permissions the messages need."
+          }
+        }
+      },
+      "SlackMessagesConnection": {
+        "type": "object",
+        "description": "The Slack workspace whose members get direct messages. The token is never returned.",
+        "required": [
+          "teamName",
+          "connectedAt",
+          "extraPermissions",
+          "tokenOpens",
+          "lastStatus",
+          "lastFailure",
+          "lastAttemptAt"
+        ],
+        "properties": {
+          "connectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "extraPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Permissions the token holds beyond the ones the messages need."
+          },
+          "lastAttemptAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "lastFailure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the newest attempt did not deliver."
+          },
+          "lastStatus": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`sent`, `failed` or `pending` (retrying) for the newest message Slack was asked to deliver."
+          },
+          "teamName": {
+            "type": "string"
+          },
+          "tokenOpens": {
+            "type": "boolean",
+            "description": "False when the token no longer opens (the encryption secret changed): it has to be entered\nagain."
+          }
+        }
+      },
+      "SlackMessagesInput": {
+        "type": "object",
+        "description": "The bot token of the Slack app an administrator created for the messages.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
       "SlackPlan": {
         "type": "string",
         "description": "The Slack plan as the API exposes it: `auth.test` names an Enterprise organization, and\nsays nothing to tell Free, Pro and Business+ apart.",
@@ -239556,7 +240000,7 @@
           "categories": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/NotificationChoiceInput"
+              "$ref": "#/components/schemas/MyNotificationChoiceInput"
             },
             "description": "Choices for some or all of the member's categories; a category left out keeps its choice."
           },

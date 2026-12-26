@@ -93,6 +93,7 @@
     "backupGuide": "Open the backup guide",
     "choose": "Choose which emails you get:",
     "turnOff": "Turn off these emails:",
+    "slackChoose": "Choose which Slack messages you get",
     "page": {
       "digestHeading": {
         "one": "You have {{count}} item to do",
@@ -228,6 +229,7 @@
     "backupGuide": "Yedek kılavuzunu aç",
     "choose": "Hangi e-postaları alacağınızı seçin:",
     "turnOff": "Bu e-postaları kapatın:",
+    "slackChoose": "Hangi Slack mesajlarını alacağınızı seçin",
     "page": {
       "digestHeading": {
         "one": "{{count}} işiniz var",
@@ -363,6 +365,7 @@
     "backupGuide": "Anleitung zur Sicherung öffnen",
     "choose": "Wählen Sie, welche E-Mails Sie erhalten:",
     "turnOff": "Diese E-Mails abschalten:",
+    "slackChoose": "Wählen Sie, welche Slack-Nachrichten Sie erhalten",
     "page": {
       "digestHeading": {
         "one": "Sie haben {{count}} Aufgabe",
@@ -498,6 +501,7 @@
     "backupGuide": "Ouvrir le guide de sauvegarde",
     "choose": "Choisissez les e-mails que vous recevez :",
     "turnOff": "Désactiver ces e-mails :",
+    "slackChoose": "Choisissez les messages Slack que vous recevez",
     "page": {
       "digestHeading": {
         "one": "Vous avez {{count}} tâche",
@@ -633,6 +637,7 @@
     "backupGuide": "Abrir la guía de copias de seguridad",
     "choose": "Elija qué correos recibe:",
     "turnOff": "Desactivar estos correos:",
+    "slackChoose": "Elija qué mensajes de Slack recibe",
     "page": {
       "digestHeading": {
         "one": "Tiene {{count}} tarea",
@@ -768,6 +773,7 @@
     "backupGuide": "Apri la guida ai backup",
     "choose": "Scegliere quali email ricevere:",
     "turnOff": "Disattivare queste email:",
+    "slackChoose": "Scegliere quali messaggi Slack ricevere",
     "page": {
       "digestHeading": {
         "one": "C’è {{count}} attività",
@@ -903,6 +909,7 @@
     "backupGuide": "Abrir o guia de backup",
     "choose": "Escolha quais e-mails você recebe:",
     "turnOff": "Desativar estes e-mails:",
+    "slackChoose": "Escolha quais mensagens do Slack você recebe",
     "page": {
       "digestHeading": {
         "one": "Você tem {{count}} tarefa",
@@ -1038,6 +1045,7 @@
     "backupGuide": "Back-uphandleiding openen",
     "choose": "Kies welke e-mails je krijgt:",
     "turnOff": "Deze e-mails uitzetten:",
+    "slackChoose": "Kies welke Slack-berichten je krijgt",
     "page": {
       "digestHeading": {
         "one": "Je hebt {{count}} taak",
@@ -1173,6 +1181,7 @@
     "backupGuide": "バックアップのガイドを開く",
     "choose": "受け取るメールを選ぶ：",
     "turnOff": "これらのメールを停止する：",
+    "slackChoose": "受け取るSlackメッセージを選ぶ",
     "page": {
       "digestHeading": {
         "one": "作業が{{count}}件あります",

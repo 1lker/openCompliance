@@ -20,6 +20,7 @@ use super::{
     destinations, inbox,
     message::{Ask, Failures, Message, NEW_HIRE_OVERDUE, OFFBOARDING_OVERDUE, format_date},
     notice_mail::Said,
+    slack_direct,
     store::{self, NewDelivery},
     transport::Failure,
     worker::{self, BeforeSetup},
@@ -230,6 +231,8 @@ async fn deliver(
                 .extend_from_slice(group);
         }
     }
+    let slack_connected_at = slack_direct::connected_at(connection, workspace).await?;
+    let before_setup = BeforeSetup::slack(slack_connected_at, first.occurred_at);
     for (member, events) in own_events {
         let mut own = sqlx::Acquire::begin(&mut *connection).await?;
         let queued = async {
@@ -244,7 +247,7 @@ async fn deliver(
                 &member,
                 &key,
                 &message,
-                BeforeSetup::default(),
+                before_setup,
             )
             .await
         }

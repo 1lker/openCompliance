@@ -642,6 +642,8 @@
     "passkey_removed": "Geçiş anahtarı kaldırıldı",
     "people_source_changed": "Kişi kaynağı değiştirildi",
     "people_source_decided": "Kişi kaynağındaki hesaplar gözden geçirildi",
+    "slack_messages_connected": "Slack doğrudan mesajları kuruldu",
+    "slack_messages_removed": "Slack doğrudan mesajları kaldırıldı",
     "email_settings_saved": "E-posta gönderimi kuruldu",
     "email_settings_removed": "E-posta gönderimi kaldırıldı",
     "password_reset_requested": "Şifre sıfırlama bağlantısı istendi",

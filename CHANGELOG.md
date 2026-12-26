@@ -19,6 +19,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Management, where no role can be activated on demand. Migration `0695_administrator_populations`
   ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
+- Members can get their own notices as **direct Slack messages**. An administrator sets it up under **Settings >
+  Notifications** with a Slack app of its own, which can find a person by email address and write to them, and reads no
+  messages. The Slack connector keeps its permissions. Each member turns it on or off per kind of event. Without one
+  certain match in Slack nothing is sent, and the delivery log says so. Migration `0708_slack_direct_messages`
+  ([Notifications](docs/notifications.md#direct-slack-messages)).
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
   rest are shorter.
 - While ISO/IEC 27001 is not active, its page says how many versions of the Statement of Applicability are kept.
@@ -246,8 +251,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
 - **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
-  requirements without one, and why. Accept or dismiss them one by one or together, and Activity lists each decision
-  (#2609). Migration `0698_control_suggestion_activity`.
+  requirements without one, and why. Accept or dismiss them one by one or together, and Activity lists each decision.
+  Migration `0698_control_suggestion_activity`.
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.

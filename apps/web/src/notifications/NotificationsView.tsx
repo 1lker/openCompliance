@@ -31,6 +31,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  Notice,
   Page,
   PageFailure,
   Region,
@@ -58,6 +59,7 @@ import { testRecipientText } from "./NotificationsAction";
 import { recordLabels } from "./recordLabels";
 import { Destinations } from "./Destinations";
 import { EmailChannelActions, emailRelaySummary, setsUpEmailHere, useEmailSettings } from "./EmailSetup";
+import { SlackMessagesActions, useSlackMessages } from "./SlackMessages";
 import { ReminderDrawer, weekdayLabel } from "./ReminderDrawer";
 import type { ChoiceSource, NotificationChoice } from "./choicesTransport";
 import { choiceLabel, MyNotificationChoices, WorkspaceNotificationDefaults } from "./NotificationChoices";
@@ -119,6 +121,7 @@ const channelLabels: Record<LogChannel, string> = {
   get webhook() { return t("notifications.webhook"); },
   get slack() { return t("nav.slack"); },
   get teams() { return t("notifications.microsoftTeams"); },
+  get slack_direct() { return t("notifications.slackMessages.channel"); },
 };
 
 const channelNotSetUpConsequence: Record<DeliveryChannel, string> = {
@@ -137,6 +140,9 @@ const failureLabels: Record<DeliveryFailure, string> = {
   get before_setup() { return t("notifications.raisedBeforeThisChannelWasSet"); },
   get blocked_destination() { return t("notifications.addressNotAllowed"); },
   get opted_out() { return t("notifications.turnedOffByTheMember"); },
+  get slack_person_not_found() { return t("notifications.slackMessages.personNotFound"); },
+  get slack_person_unclear() { return t("notifications.slackMessages.personUnclear"); },
+  get slack_access_refused() { return t("notifications.slackMessages.accessRefused"); },
 };
 
 const sourceLabels: Record<ChoiceSource, string> = {
@@ -259,6 +265,19 @@ function ChannelRow({ channel, channels, settings, summary, actions }: {
   const healthKey: ChannelHealthState = (state?.health as ChannelHealthState | undefined)
     ?? (settings?.[channel] ? "connected" : "not_set_up");
   const health = channelHealth[healthKey];
+  return (
+    <ChannelStateRow label={channelLabels[channel]} state={state} health={health} summary={summary} actions={actions} />
+  );
+}
+
+/** One channel: how its last message went, its state and its actions. */
+function ChannelStateRow({ label, state, health, summary, actions }: {
+  label: string;
+  state?: Pick<ChannelHealth, "lastStatus" | "lastFailure" | "lastAttemptAt">;
+  health: ConnectorHealth;
+  summary?: ReactNode;
+  actions?: ReactNode;
+}) {
   const failure = state?.lastFailure ? failureLabels[state.lastFailure as DeliveryFailure] : null;
   const lastMessage = !state?.lastAttemptAt ? (
     t("notifications.noMessagesYet")
@@ -274,7 +293,7 @@ function ChannelRow({ channel, channels, settings, summary, actions }: {
   );
   return (
     <SettingRow
-      label={channelLabels[channel]}
+      label={label}
       description={summary ? <InlineFacts items={[summary, lastMessage]} /> : lastMessage}
       value={actions
         ? <InlineRow justify="end"><ConnectorHealthText state={health} />{actions}</InlineRow>
@@ -723,6 +742,59 @@ function ChannelsSection({ shown, access, onChanged }: {
   );
 }
 
+/**
+ * Direct Slack messages to members, through a Slack app of the workspace's own. Absent on an example server, which
+ * can set up none.
+ */
+function SlackMessagesSection({ access, onChanged }: { access: WorkspaceAccess; onChanged: () => void }) {
+  const query = useSlackMessages(access);
+  const settings = query.data;
+  if (query.isError) {
+    return (
+      <SettingsGroup title={t("notifications.slackMessages.title")} headingId="notifications-slack-messages">
+        <PageFailure
+          kind="load"
+          headingLevel={3}
+          title={t("notifications.slackMessages.loadFailed")}
+          isRetrying={query.isFetching}
+          onRetry={() => void query.refetch()}
+        />
+      </SettingsGroup>
+    );
+  }
+  if (!settings || (!settings.connection && !settings.canChange)) return null;
+  const { connection } = settings;
+  const actions = settings.canChange
+    ? <SlackMessagesActions access={access} settings={settings} onChanged={onChanged} /> : undefined;
+  const label = t("notifications.slackMessages.workspace");
+  const isWorking = connection?.tokenOpens && (!connection.lastStatus || connection.lastStatus === "sent");
+  return (
+    <SettingsGroup title={t("notifications.slackMessages.title")} headingId="notifications-slack-messages">
+      {connection && connection.extraPermissions.length > 0 && (
+        <Notice
+          status="warning"
+          title={t("notifications.slackMessages.extra", { permissions: connection.extraPermissions.join(", ") })}
+        />
+      )}
+      <SettingRows aria-label={t("notifications.slackMessages.title")}>
+        {!connection ? (
+          <SettingRow label={label} description={t("notifications.slackMessages.notSetUp")} value={actions} />
+        ) : !connection.tokenOpens ? (
+          <SettingRow label={label} description={t("notifications.slackMessages.tokenLost")} value={actions} />
+        ) : (
+          <ChannelStateRow
+            label={label}
+            state={connection}
+            health={isWorking ? "verified" : "degraded"}
+            summary={connection.teamName}
+            actions={actions}
+          />
+        )}
+      </SettingRows>
+    </SettingsGroup>
+  );
+}
+
 /** Settings, Notifications, for a member who does not administer the workspace: their own choices only. */
 export function MemberNotificationsView({ access }: { access: WorkspaceAccess }) {
   return (
@@ -808,6 +880,7 @@ export default function NotificationsView({ controller }: { controller: Notifica
     <Page type="settings" isBusy={state.kind === "loading"} notice={notice}>
       {personal}
       <ChannelsSection shown={shown} access={access} onChanged={refresh} />
+      {access && <SlackMessagesSection access={access} onChanged={refresh} />}
       {access && (
         <Destinations
           access={access}
