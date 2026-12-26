@@ -11,7 +11,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `deploy/compose/malware-scan.yaml`, and set `OPEN_COMPLIANCE_MALWARE_SCANNER`. A file is then kept only after the
   scanner found nothing in it. While the scanner does not answer, uploads are refused with the reason, so no unscanned
   file can pass for a clean one. Files stored before are not scanned
-  ([Malware scan](docs/evidence-documents.md#malware-scan)). Migration `1220_malware_refused_activity`.
+  ([Malware scan](docs/evidence-documents.md#malware-scan)). Migration `0715_malware_refused_activity`.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

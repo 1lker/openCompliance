@@ -979,6 +979,11 @@ export function namedTargetsOnce(event: ActivityEvent): NamedTarget[] {
   return named.map((target) => (target === primary[0] ? { ...target, isKindSaid: true } : target));
 }
 
+/** The name of the file the malware scan refused. There is no record to link: the file was never stored. */
+export function refusedFileName(event: ActivityEvent): string | undefined {
+  return event.programRecord?.id === REFUSED_FILE ? event.programRecord.displayName ?? undefined : undefined;
+}
+
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
 export function namedTargets(event: ActivityEvent): NamedTarget[] {
   const named: NamedTarget[] = [];
@@ -1160,7 +1165,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     if (id === REFUSED_FILE) {
       if (name !== null) named.push({ label: translate("refusedFile"), value: name });
       if (event.programRecord.currentName !== null) {
-        named.push({ label: translate("scanFinding"), value: event.programRecord.currentName, machine: true });
+        named.push({ label: translate("scanFinding"), value: event.programRecord.currentName });
       }
     } else if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
       named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });

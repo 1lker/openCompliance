@@ -16833,6 +16833,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "File could not be stored",
             "content": {
@@ -16844,7 +16854,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -39702,6 +39712,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Document could not be stored",
             "content": {
@@ -39713,7 +39733,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -45845,6 +45865,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Document could not be stored",
             "content": {
@@ -45856,7 +45886,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -46283,6 +46313,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Version could not be stored",
             "content": {
@@ -46294,7 +46334,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -46817,6 +46857,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Redacted derivative could not be stored",
             "content": {
@@ -46828,7 +46878,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -49082,6 +49132,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "File could not be stored",
             "content": {
@@ -49093,7 +49153,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -61170,6 +61230,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Migration could not be recorded",
             "content": {
@@ -61181,7 +61251,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is required for evidence files in this archive",
+            "description": "Private document storage is required for evidence files in this archive, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -72996,7 +73066,7 @@
             }
           },
           "422": {
-            "description": "A Word file that cannot be read (archive_invalid)",
+            "description": "A Word file that cannot be read (archive_invalid), or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73016,7 +73086,7 @@
             }
           },
           "503": {
-            "description": "Another Word file is being read (server_busy); try again shortly",
+            "description": "Another Word file is being read (server_busy); try again shortly. Or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -83696,6 +83766,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "File could not be stored",
             "content": {
@@ -83707,7 +83787,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84611,7 +84691,7 @@
             }
           },
           "422": {
-            "description": "Unsupported Prowler version, unsupported provider, mismatched AWS account, or future observation timestamp",
+            "description": "Unsupported Prowler version, unsupported provider, mismatched AWS account, or future observation timestamp, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -84631,7 +84711,7 @@
             }
           },
           "503": {
-            "description": "Private evidence storage is not configured",
+            "description": "Private evidence storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -86667,8 +86747,28 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -89002,6 +89102,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Document could not be stored",
             "content": {
@@ -89013,7 +89123,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -90619,8 +90729,28 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Security questionnaire could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -92953,11 +93083,21 @@
             }
           },
           "422": {
-            "description": "The signed PDF could not show some characters of the text or the title",
+            "description": "The signed PDF could not show some characters of the text or the title, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MissingCharacters"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Signing is not set up, or the malware scanner did not answer (malware_scanner_unavailable)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -98077,7 +98217,7 @@
             }
           },
           "422": {
-            "description": "The PDF record of accepted terms could not show some characters of the new terms",
+            "description": "The PDF record of accepted terms could not show some characters of the new terms, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -98088,6 +98228,16 @@
           },
           "500": {
             "description": "Trust Center settings could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -98841,6 +98991,16 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
             "content": {
@@ -98862,7 +99022,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -99697,7 +99857,7 @@
             }
           },
           "422": {
-            "description": "The evidence date or the declared period ends after the upload (evidence_date_after_upload)",
+            "description": "The evidence date or the declared period ends after the upload (evidence_date_after_upload), or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
             "content": {
               "application/json": {
                 "schema": {
@@ -99727,7 +99887,7 @@
             }
           },
           "503": {
-            "description": "Private document storage is not configured",
+            "description": "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -113392,8 +113552,28 @@
               }
             }
           },
+          "422": {
+            "description": "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "The logo could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The malware scanner did not answer (malware_scanner_unavailable)",
             "content": {
               "application/json": {
                 "schema": {
@@ -154535,6 +154715,8 @@
           "test_can_answer",
           "false_positive_already_decided",
           "false_positive_pending",
+          "file_malware_found",
+          "file_not_scannable",
           "fleet_run_in_progress",
           "pdf_characters_missing",
           "people_list_empty",
@@ -154748,6 +154930,7 @@
           "link_already_ended",
           "link_changed",
           "malformed_csv",
+          "malware_scanner_unavailable",
           "managed_identity_config_is_operator_only",
           "management_review_attendees_required",
           "management_review_completed",
@@ -201986,6 +202169,7 @@
           "qualys_vmdr_workspace",
           "tls_certificate",
           "evidence_directory",
+          "malware_scanner",
           "nightly_backup",
           "clock_skew",
           "database_role",

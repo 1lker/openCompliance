@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isOutcomeUnknown } from "../data/queryClient";
+import { apiErrorCode } from "../shared/apiError";
 import { POLICY_IMPORT_BODY_BYTES } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { FilesField } from "../ui/forms/FilesField";
@@ -23,7 +24,8 @@ const WORD = ".docx";
 const EXTENSIONS = [".md", ".markdown", WORD, PDF];
 
 /** Why a file did not become a draft. */
-export type ImportFailure = "type" | "unreadable" | "too_large" | "empty" | "page" | "locked" | "failed" | "unconfirmed";
+export type ImportFailure = "type" | "unreadable" | "too_large" | "empty" | "page" | "locked" | "malware" | "not_scannable" | "scanner"
+  | "failed" | "unconfirmed";
 export type PolicyImportOutcome = {
   drafts: PolicyRevision[];
   failed: { name: string; reason: ImportFailure; /** The page the reason `page` is about. */ page?: number }[];
@@ -39,6 +41,9 @@ const FAILURE_LABELS: Record<Exclude<ImportFailure, "page">, string> = {
   get too_large() { return translate("policies.tooLargeToImport"); },
   get empty() { return translate("policies.noTextToImport"); },
   get locked() { return translate("policies.passwordProtected"); },
+  get malware() { return translate("policies.malwareFound"); },
+  get not_scannable() { return translate("policies.scanCannotRead"); },
+  get scanner() { return translate("policies.scanNotAnswering"); },
   get failed() { return translate("policies.couldNotBeSaved"); },
   get unconfirmed() { return translate("policies.importNotConfirmed"); },
 };
@@ -115,6 +120,11 @@ export function importSummary({ drafts, failed, toCheck }: PolicyImportOutcome):
 
 /** The server refuses a file it cannot read as its extension says with the same status as a wrong extension. */
 function failureOf(file: File, failure: unknown): ImportFailure {
+  switch (apiErrorCode(failure)) {
+    case "file_malware_found": return "malware";
+    case "file_not_scannable": return "not_scannable";
+    case "malware_scanner_unavailable": return "scanner";
+  }
   // Without the server's own answer the draft may have been saved.
   if (!(failure instanceof ApiError) || isOutcomeUnknown(failure)) return "unconfirmed";
   if (failure.status === 415) {

@@ -48,12 +48,12 @@ ClamAV keeps its signatures in memory: plan [3 to 4 GB](https://docs.clamav.net/
 
 So while the scanner is down, nobody can upload, and no file waits unscanned or looks clean. The rest of the app works. **Setup check** under **Settings > Server health** shows whether the scanner answers. The app starts without it, and logs a warning. An address that cannot be one stops the start.
 
-Scanned are documents and their new versions, evidence sent for a control or a request, files on comments, training material and proof, report files, redacted copies, signed and own agreements, customer questionnaires (also from visitors of the Trust Center), Prowler reports, evidence files in an imported archive, the workspace logo and the Trust Center icon. A file that a Trust Center visitor sends is refused in the same way, but only the server's log records it.
+Scanned are documents and their new versions, evidence sent for a control or a request, files on comments, training material and proof, report files, redacted copies, policies imported as Word or Markdown, signed and own agreements, customer questionnaires (also from visitors of the Trust Center), Prowler reports, evidence files in an imported archive, the workspace logo and the Trust Center icon. A file that a Trust Center visitor sends is refused in the same way, but only the server's log records it.
 
 Not scanned are:
 
 - files stored before you set the scanner. Nothing in the app says that they are clean. Run `clamscan -r` over the evidence directory to check them;
-- files the app reads once and does not keep, such as CSV lists, framework packs and policy text;
+- files the app reads once and does not keep, such as CSV lists, framework packs and answers imported from an old questionnaire;
 - files that the app makes itself or collects from a connector.
 
 A scanner finds what its signatures know. A file that passed is not proven harmless.
