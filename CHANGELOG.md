@@ -20,6 +20,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Management, where no role can be activated on demand. Migration `0695_administrator_populations`
   ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
+- Members can get their own notices as **direct Slack messages**. An administrator sets it up under **Settings >
+  Notifications** with a Slack app of its own, which can find a person by email address and write to them, and reads no
+  messages. The Slack connector keeps its permissions. Each member turns it on or off per kind of event. Without one
+  certain match in Slack nothing is sent, and the delivery log says so. Migration `0708_slack_direct_messages`
+  ([Notifications](docs/notifications.md#direct-slack-messages)).
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
   rest are shorter.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
@@ -117,6 +122,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
   sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
   again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
+- The email about an assignment says what the record asks for, such as uploading the evidence, and when it is due.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
   Workspaces whose destinations take long to answer come after the others. AI notes on new evidence go out for several
   workspaces at the same time too.

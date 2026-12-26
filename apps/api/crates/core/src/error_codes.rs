@@ -750,6 +750,7 @@ define_error_codes! {
     SlackConnectionChanged => "slack_connection_changed",
     SlackEnterpriseInstallUnavailable => "slack_enterprise_install_unavailable",
     SlackExchangeFailed => "slack_exchange_failed",
+    SlackPermissionMissing => "slack_permission_missing",
     SlackRevokeFailed => "slack_revoke_failed",
     SlackRunUnavailable => "slack_run_unavailable",
     SlackSealUnavailable => "slack_seal_unavailable",

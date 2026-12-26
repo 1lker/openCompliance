@@ -1,3 +1,8 @@
+use std::collections::HashMap;
+
+use chrono::NaiveDate;
+use sqlx::PgConnection;
+
 use super::Source;
 use crate::route_guard::{ANY_INTERNAL_MEMBER, MANAGE_PROGRAM};
 
@@ -176,4 +181,58 @@ fn owned_or_stuck(column: &str) -> String {
         " AND ({column} = $2 OR ({column} IS NOT NULL AND NOT ({})))",
         program_member(column)
     )
+}
+
+/// SQL: the open remediation tasks of the member. Read from the table and not from My work's source, which
+/// leaves out what the queue's precomputed inputs say.
+const OWN_REMEDIATIONS: &str = "SELECT id::text AS id,due_on FROM remediation_tasks
+     WHERE workspace_id=$1 AND owner_member_id=$2 AND verified_at IS NULL";
+
+/// The kinds `assigned_due_days` reads whose records always have a due date: one it leaves out is no longer the
+/// member's open work.
+pub(crate) const ALWAYS_DATED: [&str; 5] = [
+    "evidence_request",
+    "ad_hoc_task",
+    "risk_treatment_item",
+    "nonconformity",
+    "management_review_action",
+];
+
+/// The last day of each dated piece of work that is assigned to the member, by the kind and the ID a
+/// notice about the assignment names.
+pub(crate) async fn assigned_due_days(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<HashMap<(String, String), NaiveDate>, sqlx::Error> {
+    let read = [
+        ("evidence_request", (evidence_requests::SOURCE.items)()),
+        ("audit_request", (audit_requests::ANSWERS.items)()),
+        ("training", (trainings::SOURCE.items)()),
+        ("ad_hoc_task", (ad_hoc_tasks::SOURCE.items)()),
+        ("risk_treatment_item", (treatment_items::SOURCE.items)()),
+        ("incident_follow_up", (incidents::FOLLOW_UPS.items)()),
+        ("nonconformity", (governance::CORRECTIVE_ACTIONS.items)()),
+        (
+            "management_review_action",
+            (dated_registers::MANAGEMENT_REVIEW_ACTIONS.items)(),
+        ),
+        ("vulnerability", (vulnerabilities::SOURCE.items)()),
+        ("remediation_task", OWN_REMEDIATIONS.to_owned()),
+    ]
+    .map(|(kind, items)| {
+        format!(
+            "SELECT '{kind}',item.id,item.due_on FROM ({items}) item WHERE item.due_on IS NOT NULL"
+        )
+    })
+    .join(" UNION ALL ");
+    let days: Vec<(String, String, NaiveDate)> = sqlx::query_as(sqlx::AssertSqlSafe(read))
+        .bind(workspace)
+        .bind(member)
+        .fetch_all(connection)
+        .await?;
+    Ok(days
+        .into_iter()
+        .map(|(kind, id, due_on)| ((kind, id), due_on))
+        .collect())
 }
