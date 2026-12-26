@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "Grupo: {{sourceGroupName}}",
   "group": "Grupo",
   "direct": "Directo",
+  "excludedInStatement": "Excluidos en la declaración de aplicabilidad: {{value}}",
   "noReasonRecorded": "Sin motivo registrado",
   "noDueDate": "Sin fecha de vencimiento",
   "couldNotLoadThisAcknowledgementRoster": "No se pudo cargar esta lista de acuses de recibo.",

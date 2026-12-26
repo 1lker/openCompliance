@@ -12,13 +12,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
   others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
   counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
-  `1130_framework_levels`.
+  `0705_framework_levels`.
 - **One requirement of a framework can be marked as not applicable**, with a reason. It leaves the framework's figure and
   everything that asks for work on it, never counts as met, and stays listed with the reason, who decided and when, also
   for auditors, in the audit package and in the evidence ZIP. An approver who manages the program decides, and can take it
   back. What the approved ISO/IEC 27001 Statement of Applicability excludes now leaves the figure too, so the figure of a
-  workspace with exclusions can change ([Framework packs](docs/framework-packs.md#requirements-that-do-not-apply)).
-  Migration `1120_requirement_applicability`.
+  workspace with exclusions can change, also for past days in Trends ([Framework packs](docs/framework-packs.md#requirements-that-do-not-apply)).
+  Migration `0704_requirement_applicability`.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

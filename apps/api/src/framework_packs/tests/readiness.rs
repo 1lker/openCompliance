@@ -532,6 +532,29 @@ async fn a_requirement_that_does_not_apply_leaves_every_figure_and_stays_listed(
     let audited = f.get(&format!("/api/audit-engagements/{open}")).await;
     assert_eq!(audited["requirementsNotApplicable"][0]["identifier"], "R2");
     assert_eq!(audited["requirementsNotApplicable"][0]["reason"], REASON);
+    // Switching the framework off later takes nothing out of an audit that was closed before.
+    sqlx::query(
+        "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(&open)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for (request, active) in [("ops-off", false), ("ops-on", true)] {
+        let (status, switched) = call(
+            &f.app,
+            &format!("{PACK}/activation"),
+            Some(&f.operator),
+            Some(activation(&f.workspace, request, active)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{switched}");
+        let kept = f.get(&format!("/api/audit-engagements/{open}")).await;
+        assert_eq!(kept["requirementsNotApplicable"][0]["identifier"], "R2");
+    }
+    // The period of the other one ended before the decision, so its figure and its list have none.
     sqlx::query(
         "UPDATE audit_engagements SET revoked_at = statement_timestamp() - interval '1 day',
                 revoked_by_member_id = 'operator'

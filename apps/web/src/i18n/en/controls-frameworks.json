@@ -1871,6 +1871,7 @@
   "mappedRequirement": "{{value}} mapped to {{second}}.",
   "importSummary": "{{value}} requirements ready to import as {{second}} ({{third}}).",
   "percentageOfTotal": "{{value}}% · {{second}} of {{third}}",
+  "notApplicableCount": "{{value}} not applicable",
   "dueSoonSuffix": " · {{value}} due soon",
   "readinessSummary": "{{value}}% ready · {{second}} of {{third}} requirements met{{fourth}}",
   "namedRatio": "{{value}}: {{second}} of {{third}}",
@@ -2128,6 +2129,7 @@
     "save": "Save level",
     "saved": "Level saved.",
     "couldNotSave": "The level could not be saved. Try again.",
+    "outsideCount": "{{value}} outside the level",
     "outside": "Outside the level",
     "outsideSentence_one": "{{total}} is outside the chosen level ({{level}}).",
     "outsideSentence_other": "{{total}} are outside the chosen level ({{level}})."
@@ -2144,6 +2146,7 @@
     "reason": "Reason",
     "placeholder": "For example, we do not process card payments.",
     "consequence": "It leaves the count and never counts as met. Auditors see the reason.",
+    "auditorQuestions": "An auditor will question leaving this one out.",
     "reasonMissing": "Write why it does not apply.",
     "takeBackTitle": "Take this decision back?",
     "takeBackBody": "{{value}} counts again. The decision stays in the history.",

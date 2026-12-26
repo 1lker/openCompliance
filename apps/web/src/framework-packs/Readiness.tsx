@@ -46,7 +46,7 @@ import { PolicyGapText } from "../ui/status/PolicyGapText";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import { StatusMark } from "../ui/status/StatusMark";
 import { FrameworkOutcome } from "./FrameworkOutcome";
-import { packHref } from "./pack-display";
+import { leftOutWords, packHref } from "./pack-display";
 import type { AuditPeriod, ControlPeriods, FrameworkReadiness, PackKey, ReadinessFigure, ReadinessReading, Requirement } from "./transport";
 
 /** The lists a readiness part opens, by their `missing` search value. */
@@ -64,7 +64,10 @@ export function parseMissingPart(value: string | null): MissingPart | undefined 
  */
 export function readinessWords(figure: ReadinessFigure, length: "long" | "short") {
   if (figure.percent === null || figure.percent === undefined) return translate("noRequirementApplies");
-  if (length === "short") return translate("percentageOfTotal", { value: figure.percent, second: figure.met, third: figure.applicable });
+  if (length === "short") {
+    return [translate("percentageOfTotal", { value: figure.percent, second: figure.met, third: figure.applicable }), leftOutWords(figure)]
+      .filter(Boolean).join(" · ");
+  }
   const dueSoon = figure.dueSoon > 0 ? translate("dueSoonSuffix", { value: figure.dueSoon }) : "";
   return translate("readinessSummary", { value: figure.percent, second: figure.met, third: figure.applicable, fourth: dueSoon });
 }
@@ -90,7 +93,9 @@ export function ReadinessFigure({ figure, isLabelHidden }: { figure: ReadinessFi
 /** The fact under a readiness bar: the count it draws. The bar shows the share, so no percentage repeats it. */
 function readinessFigureFacts(figure: ReadinessFigure): readonly [ReactNode] {
   return [
-    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>{translate("partOfTotal", { value: figure.met, second: figure.applicable })}</Text>,
+    <Text key="count" type="supporting" color="secondary" hasTabularNumbers>
+      {[translate("partOfTotal", { value: figure.met, second: figure.applicable }), leftOutWords(figure)].filter(Boolean).join(" · ")}
+    </Text>,
   ];
 }
 

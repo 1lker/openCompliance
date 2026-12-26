@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { Text } from "@astryxdesign/core/Text";
 import { hrefForViewSearch } from "../routes/paths";
+import { formatCount } from "../ui/format";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { StatusTextSize } from "../ui/status/StatusMark";
 import { REQUIREMENT_FACETS, type RequirementFacetFilters } from "./requirementDetails";
@@ -101,4 +102,14 @@ export function OriginLabel({ pack }: { pack: Pick<PackSummary, "origin" | "assi
 /** Record lifecycle: on while the framework is active, a plain word otherwise. */
 export function PackStatus({ pack, size }: { pack: Pick<PackSummary, "active" | "activation">; size?: StatusTextSize }) {
   return <LifecycleText kind="framework" state={pack.active ? "active" : "not_active"} size={size} />;
+}
+
+/** How many requirements stand outside the chosen level, beside a count that leaves them out: "727 outside the level". */
+export function outsideLevelWords(figure: { outsideLevel: number }): string | undefined {
+  return figure.outsideLevel > 0 ? translate("frameworkLevel.outsideCount", { value: formatCount(figure.outsideLevel) }) : undefined;
+}
+
+/** How many requirements do not apply, beside a count that leaves them out: "3 not applicable". Nothing when all apply. */
+export function leftOutWords(figure: { notApplicable: number }): string | undefined {
+  return figure.notApplicable > 0 ? translate("notApplicableCount", { value: formatCount(figure.notApplicable) }) : undefined;
 }

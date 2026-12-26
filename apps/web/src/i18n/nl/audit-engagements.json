@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "Groep: {{sourceGroupName}}",
   "group": "Groep",
   "direct": "Direct",
+  "excludedInStatement": "Uitgesloten in de verklaring van toepasselijkheid: {{value}}",
   "noReasonRecorded": "Geen reden vastgelegd",
   "noDueDate": "Geen uiterste datum",
   "couldNotLoadThisAcknowledgementRoster": "Kan deze bevestigingslijst niet laden.",

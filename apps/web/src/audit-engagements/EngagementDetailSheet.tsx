@@ -966,6 +966,8 @@ export function EngagementDetailSheet({
     || engagement.frameworkPack?.framework === "iso-iec-27001";
   const canReviewSelections = access.role === "reviewer" && !locked;
   const requirementsNotApplicable = canReadPinned ? detail.requirementsNotApplicable ?? [] : [];
+  const excludedInStatement = canReadPinned ? detail.requirementsExcludedInStatement ?? 0 : 0;
+  const hasNotApplicableSection = requirementsNotApplicable.length > 0 || excludedInStatement > 0;
   const pinnedPolicies = canReadPinned ? detail.policies ?? [] : [];
   const pinnedPolicyRosters = canReadPinned ? detail.policyRosters ?? [] : [];
   const pinnedControls = canReadPinned ? detail.controls ?? [] : [];
@@ -1675,7 +1677,7 @@ export function EngagementDetailSheet({
     || hasRiskSnapshotsSection
     || responsibilitiesShared
     || pinnedStatement
-    || requirementsNotApplicable.length > 0
+    || hasNotApplicableSection
     || Boolean(detail.githubWindowSample),
   );
   // A failed read is shown inside the tab, but does not create the tab on its own.
@@ -2347,7 +2349,9 @@ export function EngagementDetailSheet({
               />
             )}
 
-            {requirementsNotApplicable.length > 0 && <RequirementsNotApplicable requirements={requirementsNotApplicable} />}
+            {hasNotApplicableSection && (
+              <RequirementsNotApplicable requirements={requirementsNotApplicable} excludedInStatement={excludedInStatement} />
+            )}
 
             {hasResponsibilitiesSection && (
               <EngagementResponsibilities

@@ -13,7 +13,7 @@ import {
   type FamilyEntry, type FamilyMember, type FrameworkEntry,
 } from "./frameworkFamilies";
 import { frameworkLevelName } from "./frameworkLevel";
-import { formatPackEdition, OriginLabel, packHref } from "./pack-display";
+import { formatPackEdition, leftOutWords, OriginLabel, packHref } from "./pack-display";
 import type { components } from "../generated/schema";
 import { readinessWords } from "./Readiness";
 import { packKey, type PackSummary } from "./transport";
@@ -123,12 +123,13 @@ function currentEvidence(pack?: PackSummary) {
 function row(entry: FrameworkEntry, props: Props): ReadinessRow {
   const pack = entryPack(entry);
   const figure = entryReadiness(entry);
+  const note = entryRequirementCount(entry) === 0 ? translate("noRequirements") : figure && leftOutWords(figure);
   const base: ReadinessRow = {
     key: entry.key,
     label: entryName(entry),
     mark: pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : undefined,
     name: nameLink(entry, props),
-    meta: entryRequirementCount(entry) === 0 ? <>{entryMeta(entry)} · {translate("noRequirements")}</> : entryMeta(entry),
+    meta: note ? <>{entryMeta(entry)} · {note}</> : entryMeta(entry),
     total: figure?.applicable ?? 0,
     segments: segments(figure),
     figure: figureText(figure),

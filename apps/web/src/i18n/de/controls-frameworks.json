@@ -1871,6 +1871,7 @@
   "mappedRequirement": "{{value}} wurde {{second}} zugeordnet.",
   "importSummary": "Bereit zum Import als {{second}} ({{third}}). Anzahl der Anforderungen: {{value}}.",
   "percentageOfTotal": "{{value}} % · {{second}} von {{third}}",
+  "notApplicableCount": "{{value}} nicht anwendbar",
   "dueSoonSuffix": " · {{value}} bald fällig",
   "readinessSummary": "Vorbereitungsstand {{value}} % · {{second}} von {{third}} Anforderungen erfüllt{{fourth}}",
   "namedRatio": "{{value}}: {{second}} von {{third}}",
@@ -2128,6 +2129,7 @@
     "save": "Stufe speichern",
     "saved": "Stufe gespeichert.",
     "couldNotSave": "Die Stufe konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "outsideCount": "{{value}} außerhalb der Stufe",
     "outside": "Außerhalb der Stufe",
     "outsideSentence_one": "{{total}} liegt außerhalb der gewählten Stufe ({{level}}).",
     "outsideSentence_other": "{{total}} liegen außerhalb der gewählten Stufe ({{level}})."
@@ -2144,6 +2146,7 @@
     "reason": "Grund",
     "placeholder": "Zum Beispiel: Wir verarbeiten keine Kartenzahlungen.",
     "consequence": "Sie zählt nicht mehr mit und gilt nie als erfüllt. Prüfer sehen den Grund.",
+    "auditorQuestions": "Ein Auditor wird diesen Ausschluss hinterfragen.",
     "reasonMissing": "Geben Sie an, warum sie nicht anwendbar ist.",
     "takeBackTitle": "Diese Entscheidung zurücknehmen?",
     "takeBackBody": "{{value}} zählt wieder mit. Die Entscheidung bleibt im Verlauf.",

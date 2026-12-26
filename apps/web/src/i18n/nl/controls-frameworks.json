@@ -1871,6 +1871,7 @@
   "mappedRequirement": "{{value}} gekoppeld aan {{second}}.",
   "importSummary": "{{value}} eisen gereed voor import als {{second}} ({{third}}).",
   "percentageOfTotal": "{{value}}% · {{second}} van {{third}}",
+  "notApplicableCount": "{{value}} niet van toepassing",
   "dueSoonSuffix": " · {{value}} binnenkort vereist",
   "readinessSummary": "{{value}}% voorbereid · aan {{second}} van {{third}} eisen voldaan{{fourth}}",
   "namedRatio": "{{value}}: {{second}} van {{third}}",
@@ -2128,6 +2129,7 @@
     "save": "Niveau opslaan",
     "saved": "Niveau opgeslagen.",
     "couldNotSave": "Het niveau kon niet worden opgeslagen. Probeer het opnieuw.",
+    "outsideCount": "{{value}} buiten het niveau",
     "outside": "Buiten het niveau",
     "outsideSentence_one": "{{total}} valt buiten het gekozen niveau ({{level}}).",
     "outsideSentence_other": "{{total}} vallen buiten het gekozen niveau ({{level}})."
@@ -2144,6 +2146,7 @@
     "reason": "Reden",
     "placeholder": "Bijvoorbeeld: we verwerken geen kaartbetalingen.",
     "consequence": "De eis telt niet meer mee en geldt nooit als vervuld. Auditors zien de reden.",
+    "auditorQuestions": "Een auditor zal deze uitsluiting ter discussie stellen.",
     "reasonMissing": "Geef aan waarom de eis niet van toepassing is.",
     "takeBackTitle": "Dit besluit intrekken?",
     "takeBackBody": "{{value}} telt weer mee. Het besluit blijft in de geschiedenis staan.",

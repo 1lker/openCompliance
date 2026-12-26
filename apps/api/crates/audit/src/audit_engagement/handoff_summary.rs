@@ -682,6 +682,13 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
             .collect();
         table(&mut content, shown.heading, &header, rows);
     }
+    let excluded = &handoff["requirementsExcludedInStatement"];
+    if excluded.is_u64() {
+        let _ = writeln!(
+            content,
+            "\nRequirements excluded in the Statement of Applicability: {excluded}."
+        );
+    }
     table(
         &mut content,
         "Finding reports",

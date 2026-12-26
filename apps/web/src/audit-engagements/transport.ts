@@ -639,6 +639,10 @@ export async function getAuditEngagement(
     && (!Array.isArray(requirementsNotApplicable) || !requirementsNotApplicable.every(isNotApplicableRequirement))) {
     throw new Error("Invalid audit engagement detail");
   }
+  const requirementsExcludedInStatement = payload.requirementsExcludedInStatement;
+  if (requirementsExcludedInStatement !== undefined && !isNonNegativeSafeInteger(requirementsExcludedInStatement)) {
+    throw new Error("Invalid audit engagement detail");
+  }
   if (payload.hasFeedback !== undefined && typeof payload.hasFeedback !== "boolean") {
     throw new ControlScopeError();
   }
@@ -689,6 +693,7 @@ export async function getAuditEngagement(
     ...(frameworkReadiness != null ? { frameworkReadiness } : {}),
     ...(frameworkLevel ? { frameworkLevel } : {}),
     ...(requirementsNotApplicable?.length ? { requirementsNotApplicable } : {}),
+    ...(requirementsExcludedInStatement ? { requirementsExcludedInStatement } : {}),
     ...(hasFeedback ? { hasFeedback: true } : {}),
     ...(feedbackCount !== undefined ? { feedbackCount } : {}),
     ...(reviewSummary && { reviewSummary }),

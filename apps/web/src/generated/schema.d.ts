@@ -20060,9 +20060,14 @@ export interface components {
             /** @description Where each record stands with the reviewer. The ledger itself is read in pages. */
             recordFeedback: components["schemas"]["RecordFeedback"];
             /**
+             * Format: int32
+             * @description How many requirements of the framework the approved Statement of Applicability excludes on that day.
+             */
+            requirementsExcludedInStatement?: number;
+            /**
              * @description Requirements of the engagement's framework that the workspace decided do not apply, with who
-             *     decided it, when and why: those in force now, or when the engagement was closed. The Statement
-             *     of Applicability is a record of its own.
+             *     decided it, when and why, on the day the readiness figure is judged on. The Statement of
+             *     Applicability is a record of its own.
              */
             requirementsNotApplicable?: components["schemas"]["NotApplicableRequirement"][];
             /**
@@ -32454,6 +32459,12 @@ export interface components {
              *     answers and decisions, and the shared thread. Internal owners, dates and notes stay out.
              */
             requests?: components["schemas"]["HandoffAuditRequest"][];
+            /**
+             * Format: int32
+             * @description How many requirements of the framework the approved Statement of Applicability excludes. The
+             *     statement gives the reasons.
+             */
+            requirementsExcludedInStatement?: number;
             /**
              * @description Requirements of the engagement's framework that the workspace decided do not apply, with who
              *     decided it, when and why. People are named without their membership status.
@@ -53174,6 +53185,16 @@ export interface components {
             applicable: number;
             /** Format: int64 */
             met: number;
+            /**
+             * Format: int64
+             * @description Requirements that did not apply then; never counted as met.
+             */
+            notApplicable: number;
+            /**
+             * Format: int64
+             * @description Requirements outside the level of the framework chosen then.
+             */
+            outsideLevel: number;
         };
         /**
          * @description One step of the period, both days counted (UTC). The first and the last may be shorter than
