@@ -11,6 +11,7 @@ use crate::{
     AppError,
     control_register::policies::pdf::{self, Report},
     handoff_package::{format::HANDOFF_FILE, manifest::EngagementHeader},
+    people::NAME_NOT_SET,
 };
 
 /// Rows a list shows; the rest are read in `handoff.json`.
@@ -407,16 +408,24 @@ fn checks(handoff: &Value) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// A person by display name. The ID follows a name that is not set, so two such people stay apart.
+pub(super) fn person(display_name: Option<&str>, member_id: &str) -> String {
+    match display_name.map(str::trim) {
+        Some(name) if !name.is_empty() => name.to_owned(),
+        _ => format!("{NAME_NOT_SET} ({member_id})"),
+    }
+}
+
 fn team(handoff: &Value) -> Vec<Vec<String>> {
     list(handoff, "auditTeam")
         .iter()
         .map(|reviewer| {
-            let name = reviewer["displayName"]
-                .as_str()
-                .or_else(|| reviewer["memberId"].as_str())
-                .unwrap_or_default();
+            let name = person(
+                reviewer["displayName"].as_str(),
+                reviewer["memberId"].as_str().unwrap_or_default(),
+            );
             vec![
-                plain(name),
+                plain(&name),
                 if reviewer["lead"] == true {
                     "Lead auditor"
                 } else {
@@ -428,6 +437,18 @@ fn team(handoff: &Value) -> Vec<Vec<String>> {
             ]
         })
         .collect()
+}
+
+/// A finding report by its finding's title. A withdrawn one is named by its ID, because its title
+/// is not in the package.
+fn report_name(report: &Value) -> String {
+    report["findingTitle"].as_str().map_or_else(
+        || {
+            let id = report["findingId"].as_str().unwrap_or_default();
+            plain(&format!("Withdrawn report ({id})"))
+        },
+        plain,
+    )
 }
 
 /// The finding reports, also those withdrawn since they were selected.
@@ -442,7 +463,7 @@ fn reports(handoff: &Value) -> Vec<Vec<String>> {
                 (cell(report, Words("/outcome")), "/assessedOn")
             };
             vec![
-                cell(report, Text("/findingId")),
+                report_name(report),
                 outcome,
                 cell(report, Day(on)),
                 cell(report, Text("/summary")),
@@ -526,6 +547,12 @@ const RECORD_PLACES: &[RecordPlace] = &[
             ("/evidenceRevisionDigest", "/evidenceRevisionDigest"),
         ],
         "/evidence/title",
+    ),
+    (
+        "report",
+        "reports",
+        &[("/findingId", "/findingId"), ("/id", "/reportId")],
+        "/findingTitle",
     ),
     (
         "manual_evidence",
@@ -695,17 +722,17 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
     let feedback = list(handoff, "feedback")
         .iter()
         .map(|event| {
-            let author = event["authorDisplayName"]
-                .as_str()
-                .or_else(|| event["authorMemberId"].as_str())
-                .unwrap_or_default();
+            let author = person(
+                event["authorDisplayName"].as_str(),
+                event["authorMemberId"].as_str().unwrap_or_default(),
+            );
             let kind = event["disposition"]
                 .as_str()
                 .or_else(|| event["kind"].as_str())
                 .unwrap_or_default();
             vec![
                 cell(event, Day("/recordedAt")),
-                plain(author),
+                plain(&author),
                 words(kind),
                 record_of(handoff, &event["selection"]),
                 cell(event, Text("/message")),

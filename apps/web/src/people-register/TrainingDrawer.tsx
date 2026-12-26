@@ -30,6 +30,7 @@ import { MissingNote } from "../ui/forms/useMissingInput";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { materialLabels } from "./MyTrainingPeek";
 import type { Lesson } from "./TrainingCatalogue";
+import { readQuestions, TrainingQuestionFields, type DraftQuestion, type QuestionProblem } from "./TrainingQuestionFields";
 import { trainingQuery, trainingsQuery } from "./queries";
 import {
   createTraining,
@@ -40,10 +41,21 @@ import {
   type TrainingInput,
   type TrainingMaterialFile,
   type TrainingMaterialKind,
+  type TrainingQuestion,
 } from "./transport";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
-type Field = "title" | "lesson" | "url" | "file" | "dueDays" | "audience";
+type Field = "title" | "lesson" | "url" | "file" | "questions" | "dueDays" | "audience";
+
+/** A training with the questions people answer now, right answers included. */
+export type EditedTraining = Training & { questions: TrainingQuestion[] };
+
+export function editedTraining({ training, questionVersions }: TrainingDetail): EditedTraining {
+  return {
+    ...training,
+    questions: questionVersions.find((item) => item.version === training.questionVersion)?.questions ?? [],
+  };
+}
 
 const MATERIAL_KINDS: readonly TrainingMaterialKind[] = ["video", "link", "file", "text"];
 
@@ -83,12 +95,13 @@ type TrainingValues = {
   materialUrl: string;
   /** The stored file, or the chosen one, which has no ID yet. */
   materialFile: { id: string | null; fileName: string } | null;
+  questions: DraftQuestion[];
   dueDays: string;
   renewal: string;
   audience: { everyone: boolean; groupIds: string[]; personIds: string[] };
 };
 
-function valuesOf(training: Training): TrainingValues {
+function valuesOf(training: EditedTraining): TrainingValues {
   const { everyone, groups, people } = training.audience;
   return {
     title: training.title,
@@ -98,6 +111,7 @@ function valuesOf(training: Training): TrainingValues {
     materialFile: training.materialFile
       ? { id: training.materialFile.id, fileName: training.materialFile.fileName }
       : null,
+    questions: training.questions,
     dueDays: String(training.dueDays),
     renewal: training.renewalMonths ? String(training.renewalMonths) : "once",
     audience: { everyone, groupIds: groups.map((group) => group.id), personIds: people.map((person) => person.id) },
@@ -105,7 +119,8 @@ function valuesOf(training: Training): TrainingValues {
 }
 
 const VALUE_KEYS = [
-  "title", "description", "materialKind", "materialUrl", "materialFile", "dueDays", "renewal", "audience",
+  "title", "description", "materialKind", "materialUrl", "materialFile", "questions", "dueDays", "renewal",
+  "audience",
 ] as const satisfies readonly (keyof TrainingValues)[];
 
 /** Whether `value` is an http(s) address with a host and no credentials, as the server accepts. */
@@ -134,7 +149,7 @@ export default function TrainingDrawer({
 }: {
   access: WorkspaceAccess;
   /** The training to edit; null starts a new one. */
-  training: Training | null;
+  training: EditedTraining | null;
   lesson?: Lesson;
   onClose: () => void;
   onSaved: (detail: TrainingDetail) => void;
@@ -153,6 +168,8 @@ export default function TrainingDrawer({
   const [materialFile, setMaterialFile] = useState<File | null>(null);
   const fileLimits = useQuery(trainingsQuery(access)).data?.fileLimits ?? null;
   const storedFile = useRef<{ file: File; requestId: string; stored?: TrainingMaterialFile } | null>(null);
+  const [questions, setQuestions] = useState<DraftQuestion[]>(training?.questions ?? []);
+  const [questionProblem, setQuestionProblem] = useState<QuestionProblem | null>(null);
   const [dueDays, setDueDays] = useState(String(training?.dueDays ?? 30));
   const [renewal, setRenewal] = useState(training?.renewalMonths ? String(training.renewalMonths) : training ? "once" : "12");
   const [everyone, setEveryone] = useState(training ? training.audience.everyone : !lesson);
@@ -182,7 +199,7 @@ export default function TrainingDrawer({
   const peoplePicker = useAudiencePeoplePicker({ access, enabled: !everyone, activeOnly: true, seedPeople, onScopeError: refuse });
 
   /** Someone else saved this training meanwhile: keep what was typed, take the rest, and show both. */
-  function showSavedChanges(opened: Training, saved: Training) {
+  function showSavedChanges(opened: EditedTraining, saved: EditedTraining) {
     const named = [saved, opened];
     const groupName = (id: string) => groupsPicker.knownById.get(id)?.name
       ?? named.flatMap((item) => item.audience.groups).find((group) => group.id === id)?.name;
@@ -198,6 +215,12 @@ export default function TrainingDrawer({
       { key: "materialKind", label: t("trainingDrawer.material"), show: (values) => materialLabels[values.materialKind] },
       { key: "materialUrl", label: t("trainingDrawer.address"), show: (values) => values.materialUrl || null },
       { key: "materialFile", label: t("trainingDrawer.file"), show: (values) => values.materialFile?.fileName ?? null },
+      {
+        key: "questions",
+        label: t("trainingDrawer.questions"),
+        show: (values) => values.questions
+          .map((item) => `${item.question} ${item.answer === null ? "" : item.options[item.answer] ?? ""}`.trim()).join("; ") || null,
+      },
       { key: "dueDays", label: t("trainingDrawer.daysToComplete"), show: (values) => values.dueDays },
       {
         key: "renewal",
@@ -215,7 +238,7 @@ export default function TrainingDrawer({
       },
     ];
     const typed: TrainingValues = {
-      title, description, materialKind, materialUrl, dueDays, renewal,
+      title, description, materialKind, materialUrl, questions, dueDays, renewal,
       materialFile: materialFile ? { id: null, fileName: materialFile.name } : valuesOf(opened).materialFile,
       audience: { everyone, groupIds, personIds },
     };
@@ -225,6 +248,7 @@ export default function TrainingDrawer({
     setDescription(draft.description);
     setMaterialKind(draft.materialKind);
     setMaterialUrl(draft.materialUrl);
+    setQuestions(draft.questions);
     setDueDays(draft.dueDays);
     setRenewal(draft.renewal);
     setEveryone(draft.audience.everyone);
@@ -250,16 +274,20 @@ export default function TrainingDrawer({
       const problem = materialFileProblem(materialFile, fileLimits);
       if (problem) next.file = problem;
     }
+    const asked = readQuestions(questions);
+    setQuestionProblem("problem" in asked ? asked.problem : null);
+    if ("problem" in asked) next.questions = asked.problem.message;
     if (!(days >= 1 && days <= 365)) next.dueDays = translate("trainingDrawer.enter1To365Days");
     if (!everyone && groupIds.length === 0 && personIds.length === 0) next.audience = translate("trainingDrawer.chooseEveryoneAGroupOrAPerson");
     setProblems(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length || "problem" in asked) return;
 
     const input: TrainingInput = {
       title: trimmedTitle,
       description: description.trim() || undefined,
       materialKind,
       ...(needsUrl ? { materialUrl: url } : {}),
+      questions: asked.questions,
       dueDays: days,
       renewalMonths: renewal === "once" ? undefined : Number(renewal),
       audience: everyone ? { everyone: true, groupIds: [], personIds: [] } : { everyone: false, groupIds, personIds },
@@ -293,9 +321,9 @@ export default function TrainingDrawer({
         return saveOverRead({
           opened: training,
           save: (read) => updateTraining(access, read, sent, withRequestTimeout(controller.signal)),
-          reload: async () => (
-            await queryClient.fetchQuery({ ...trainingQuery(access, training.id), staleTime: 0 })
-          ).training,
+          reload: async () => editedTraining(
+            await queryClient.fetchQuery({ ...trainingQuery(access, training.id), staleTime: 0 }),
+          ),
           changesForm: (saved) => hasSavedChanges(valuesOf(training), valuesOf(saved), VALUE_KEYS),
         });
       }
@@ -313,7 +341,7 @@ export default function TrainingDrawer({
       (caught: unknown) => {
         if (controller.signal.aborted) return;
         if (training && caught instanceof RecordChangedError) {
-          showSavedChanges(training, caught.saved as Training);
+          showSavedChanges(training, caught.saved as EditedTraining);
           return;
         }
         const failure = caught instanceof MaterialUploadError ? caught.failure : caught;
@@ -326,6 +354,7 @@ export default function TrainingDrawer({
           || (failure instanceof ApiError && (failure.status === 401 || failure.status === 403))) refuse(failure);
         else if (code === "training_title_taken") setProblems({ title: translate("trainingDrawer.anotherTrainingHasThisName") });
         else if (code === "training_limit") setError(translate("trainingDrawer.trainingLimit"));
+        else if (code === "training_questions_invalid") setError(translate("trainingDrawer.questionsRefused"));
         else if (code === "training_material_url_invalid") setProblems({ url: translate("trainingDrawer.enterAnAddressThatStartsWithHttps") });
         else if (code === "training_material_file_unknown") {
           storedFile.current = null;
@@ -355,8 +384,9 @@ export default function TrainingDrawer({
       || groupIds.join() !== training.audience.groups.map((group) => group.id).join()
       || personIds.join() !== training.audience.people.map((person) => person.id).join()
       || renewal !== (training.renewalMonths ? String(training.renewalMonths) : "once")
+      || JSON.stringify(questions) !== JSON.stringify(training.questions)
     : title !== (lesson?.title ?? "") || description !== (lesson?.body ?? "")
-      || Boolean(materialUrl || materialFile || groupIds.length || personIds.length)
+      || Boolean(materialUrl || materialFile || groupIds.length || personIds.length || questions.length)
       || everyone !== !lesson || dueDays !== "30" || renewal !== "12";
 
   return (
@@ -436,6 +466,12 @@ export default function TrainingDrawer({
         />
       )}
       </FormSection>
+      <TrainingQuestionFields
+        questions={questions}
+        problem={questionProblem}
+        isDisabled={busy}
+        onChange={(next) => { setQuestions(next); setQuestionProblem(null); }}
+      />
       <FormSection title={t("panelSections.schedule")}>
       <FieldPair>
       <TextInput

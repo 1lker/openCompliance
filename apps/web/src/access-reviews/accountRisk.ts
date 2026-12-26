@@ -1,5 +1,5 @@
 import { translate } from "../i18n/accessReviews";
-import { formatCount } from "../ui/format";
+import { formatCount, formatDate } from "../ui/format";
 import { listText, systemName } from "./accountText";
 import { roleReach } from "./roleReach";
 import type { AccessReview, AccessReviewAccount } from "./transport";
@@ -22,8 +22,10 @@ export type Attention = "first" | "high" | "unknown" | "plain" | "listed";
 
 export type AccountRisk = {
   attention: Attention;
-  /** What stands out, as facts the system reported. */
+  /** What stands out, as facts the system or the people records reported. */
   flags: string[];
+  /** The flag of a person who left or is leaving. */
+  departure?: string;
   /** Whether the system's own roles say that the account can change everything or who has access. */
   isHighAccess: boolean;
   /** Whether one of the flags is that nobody signed in for long, which says more than the date. */
@@ -37,6 +39,17 @@ export function lastActivityLabel(account: AccessReviewAccount): string {
   return translate(account.provider === CONSOLE_SIGN_IN_ONLY ? "lastConsoleSignIn" : "lastActive");
 }
 
+const DEPARTURE_WITH_DAY = {
+  left: "personLeftOn", last_day_passed: "personLastDayWas", leaving: "personLeavesOn",
+} as const satisfies Record<NonNullable<AccessReviewAccount["departure"]>["state"], string>;
+
+/** That the account's person left or is leaving, with the day when the reader may know it. */
+export function departureText({ departure }: Pick<AccessReviewAccount, "departure">): string | undefined {
+  if (!departure) return undefined;
+  if (!departure.lastDay) return translate("personLeft");
+  return translate(DEPARTURE_WITH_DAY[departure.state], { date: formatDate(departure.lastDay) });
+}
+
 /** What the review's own data says about an account, as of the day its list was taken. */
 export function accountRisk(account: AccessReviewAccount, { asOf, source }: Pick<AccessReview, "asOf" | "source">): AccountRisk {
   const isConsoleOnly = account.provider === CONSOLE_SIGN_IN_ONLY;
@@ -44,7 +57,9 @@ export function accountRisk(account: AccessReviewAccount, { asOf, source }: Pick
     ? Math.floor((Date.parse(asOf) - Date.parse(account.lastActivity)) / MS_PER_DAY)
     : null;
   const isIdle = idleDays !== null && idleDays > UNUSED_AFTER_DAYS;
+  const departure = departureText(account);
   const flags = [
+    departure,
     account.mfa === false && translate("noMfa"),
     isIdle && translate(isConsoleOnly ? "unusedConsoleDays" : "unusedDays", { count: idleDays, formattedCount: formatCount(idleDays) }),
   ].filter((flag): flag is string => Boolean(flag));
@@ -61,7 +76,7 @@ export function accountRisk(account: AccessReviewAccount, { asOf, source }: Pick
     : reach === "high" ? "high"
     : missing.length > 0 ? "unknown"
     : account.provider ? "plain" : "listed";
-  return { attention, flags, isHighAccess: reach === "high", isIdle, missing };
+  return { attention, flags, departure, isHighAccess: reach === "high", isIdle, missing };
 }
 
 /** What each connected system left out for every one of its accounts here: said once for a group, not on each row. */
