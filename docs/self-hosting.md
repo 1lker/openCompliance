@@ -315,6 +315,8 @@ Compose runs `app`, `db`, and `proxy` without container memory or process limits
 | `OPEN_COMPLIANCE_PROXY_MEM_LIMIT` | Memory limit (`mem_limit`) for the `proxy` service (`compose.https.yaml`) | Off (unlimited) |
 | `OPEN_COMPLIANCE_PROXY_PIDS_LIMIT` | Process and thread limit (`pids_limit`) for the `proxy` service (`compose.https.yaml`) | Off (unlimited) |
 
+At startup the server raises its soft limit of open files to 65,536, or to the hard limit where that is lower, and logs `Open files allowed` with the limit in force. To allow it fewer, lower the hard limit, for example with `ulimits.nofile` in a Compose override.
+
 ## Workspace settings
 
 ### My work

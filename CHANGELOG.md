@@ -442,6 +442,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   framework switched on or off, counts from that day on, in Trends too. Your choice of which tests count holds for past
   days as it is set today. No record changes. Migration `0722_tests_followed_then`
   ([Framework packs](docs/framework-packs.md#readiness)).
+- The server raises its limit of open files at startup, up to 65,536 where the host allows it, and logs the limit in force
+  ([self-hosting](docs/self-hosting.md#optional-container-resource-limits)).
 
 ## 0.4.0 (2026-12-25)
 
