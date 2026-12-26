@@ -16,7 +16,6 @@ pub fn hex_lower(bytes: impl AsRef<[u8]>) -> String {
     out
 }
 
-/// Computes lowercase 64-char hex SHA-256 over raw bytes.
 /// The 32 bytes a SHA-256 digest in hexadecimal stands for.
 pub fn sha256_from_hex(digest: &str) -> Option<[u8; 32]> {
     let mut bytes = [0; 32];
@@ -29,6 +28,7 @@ pub fn sha256_from_hex(digest: &str) -> Option<[u8; 32]> {
     Some(bytes)
 }
 
+/// Computes lowercase 64-char hex SHA-256 over raw bytes.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex_lower(Sha256::digest(bytes))
 }
