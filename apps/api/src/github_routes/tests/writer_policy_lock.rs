@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 320] {
+fn writers() -> [Writer; 324] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -337,6 +337,13 @@ fn writers() -> [Writer; 320] {
             method: Method::PUT,
             path: "/api/vendors/dora-register/entity",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"requestId":"dora-lock","expectedRevision":0,"entity":{}}),
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's functions",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/functions",
+            body: vendor_section_body,
             event: None,
         },
         Writer {
@@ -617,6 +624,13 @@ fn writers() -> [Writer; 320] {
             path: "/api/test-catalog/slack.owner-admin-count/applicability",
             body: |_, _| json!({"applies": false, "reason": "Slack is not in use."}),
             event: Some("test_not_applicable"),
+        },
+        Writer {
+            name: "decide whether a requirement applies",
+            method: Method::PUT,
+            path: "/api/framework-packs/shipped/aicpa-soc2-privacy/2017/requirements/P1.1/applicability",
+            body: |_, _| json!({"applies": false, "reason": "No personal data is collected."}),
+            event: Some("framework_requirement_not_applicable"),
         },
         Writer {
             name: "record a remediation fix",
@@ -1150,6 +1164,13 @@ fn writers() -> [Writer; 320] {
             path: "/api/connectors/aws/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("aws_schedule_configured"),
+        },
+        Writer {
+            name: "let Amazon Inspector's findings into the register",
+            method: Method::POST,
+            path: "/api/connectors/aws/inspector-feed",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "enabled": true}),
+            event: Some("vulnerability_feed_turned_on"),
         },
         Writer {
             name: "verify the AWS connection",
@@ -2838,6 +2859,19 @@ fn writers() -> [Writer; 320] {
                 })
             },
             event: Some("dsr_updated"),
+        },
+        Writer {
+            name: "remove an account an erasure kept",
+            method: Method::POST,
+            path: "/api/data-subject-requests/1/erasure/kept-accounts/remove",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "accountIds": ["listed:1"],
+                })
+            },
+            event: Some("dsr_erasure_executed"),
         },
         Writer {
             name: "assign owners to work queue items in bulk",

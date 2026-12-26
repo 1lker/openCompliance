@@ -1502,7 +1502,7 @@
   "applicableExcluded": "Anwendbar / Ausgeschlossen",
   "approvedBy": "Genehmigt von",
   "lastUpdatedBy": "Zuletzt aktualisiert von",
-  "annexAControls93": "Maßnahmen aus Anhang A (93)",
+  "annexAControls": "Maßnahmen aus Anhang A",
   "selectAnyRowToRecordApplicabilityJustification": "Zeile auswählen, um Anwendbarkeit, Begründung, Status und Maßnahmen zu erfassen.",
   "approvedVersionEntriesAreImmutableSelectAny": "Genehmigte Einträge sind unveränderlich. Zum Lesen eine Zeile auswählen.",
   "filterAnnexAControls": "Maßnahmen aus Anhang A filtern",
@@ -2320,5 +2320,6 @@
   "notRecorded": "Nicht erfasst",
   "closedOrOwnedStayUnchanged": "Geschlossene Vorfälle und solche dieses Mitglieds bleiben unverändert.",
   "riskLinked": "Mit einem Risiko verknüpft",
-  "riskUnlinked": "Verknüpfung mit einem Risiko aufgehoben"
+  "riskUnlinked": "Verknüpfung mit einem Risiko aufgehoben",
+  "requirementsNotApplicable": "Nicht anwendbare Anforderungen"
 }

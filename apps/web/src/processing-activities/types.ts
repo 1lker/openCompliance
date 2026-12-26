@@ -318,6 +318,7 @@ export const processingActivityErrorKeys: Record<string, string> = {
   revision_changed: "processing.errors.revision_changed",
   request_id_reused: "processing.errors.request_id_reused",
   dpia_not_required: "processing.errors.dpia_not_required",
+  dpia_already_exists: "processing.errors.dpia_already_exists",
   dpia_override_requires_reason_and_approver:
     "processing.errors.dpia_override_requires_reason_and_approver",
   independent_approver_required: "processing.errors.independent_approver_required",

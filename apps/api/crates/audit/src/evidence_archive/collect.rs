@@ -31,6 +31,7 @@ use crate::{
     custom_tests::RULE_ID_PREFIX,
     errors::{database_unavailable, invalid},
     evidence_documents::readable_sql,
+    framework_packs::applicability::{self, NotApplicableRequirement},
     handoff_package::package::{PackageArtifact, PackageDocument, document_path, policy_path},
     people::person_json,
     route_guard::{READ_ISMS_APPROVALS, READ_POLICIES},
@@ -307,6 +308,8 @@ impl Statement {
 
 pub(super) struct Collected {
     pub(super) controls: Vec<Control>,
+    /// The framework's requirements that do not apply; none in a single control's archive.
+    pub(super) not_applicable: Vec<NotApplicableRequirement>,
     pub(super) evidence: Vec<Evidence>,
     pub(super) tests: Vec<TestResult>,
     pub(super) deleted_tests: Vec<DeletedResults>,
@@ -416,6 +419,16 @@ pub(super) async fn collect(
     let controls = controls(connection, member, subject).await?;
     let ids: Vec<i64> = controls.iter().map(|control| control.id).collect();
     let evidence = evidence(connection, member, &ids, window).await?;
+    let not_applicable = match subject {
+        Subject::Framework(pack) => {
+            // Those in force at the end of the period, as the framework's figure of that day counts them.
+            let end = window
+                .and_then(|window| window.until.and_hms_opt(0, 0, 0))
+                .map(|end| end.and_utc());
+            applicability::listed(connection, &member.workspace_id, &[pack.id], end).await?
+        }
+        Subject::Control { .. } => Vec::new(),
+    };
     let (tests, deleted_tests) = match window {
         None => (current_tests(connection, member, &ids).await?, Vec::new()),
         Some(window) => tests_within(connection, member, &ids, window).await?,
@@ -435,8 +448,14 @@ pub(super) async fn collect(
     let mut pictures_left_out = BTreeMap::new();
     let mut picture_bytes = MAX_PICTURE_BYTES;
     for policy in &policies {
-        let files =
-            policy_files(connection, &member.workspace_id, policy, &mut picture_bytes).await?;
+        let files = policy_files(
+            connection,
+            &member.workspace_id,
+            policy,
+            exceptions_when(window),
+            &mut picture_bytes,
+        )
+        .await?;
         if !files.pictures_left_out.is_empty() {
             pictures_left_out.insert(files.document.path.clone(), files.pictures_left_out);
         }
@@ -452,6 +471,7 @@ pub(super) async fn collect(
     };
     Ok(Collected {
         controls,
+        not_applicable,
         evidence,
         tests,
         deleted_tests,
@@ -1048,20 +1068,36 @@ async fn statement_in_force(
     .map_err(database_unavailable)
 }
 
+/// Which days the exceptions named beside a policy were in force on.
+pub(super) const fn exceptions_when(window: Option<EvidenceWindow>) -> &'static str {
+    if window.is_some() {
+        "during the period"
+    } else {
+        "when the archive was made"
+    }
+}
+
 async fn policies_in_force(
     connection: &mut PgConnection,
     member: &Member,
     links: &[PolicyLink],
     window: Option<EvidenceWindow>,
 ) -> Result<Vec<SelectedPolicy>, AppError> {
-    let window = match window {
-        Some(window) => window,
-        None => {
-            let today = Utc::now().date_naive();
-            EvidenceWindow::period(today, today.succ_opt().ok_or_else(invalid)?)
-        }
-    };
     let ids: BTreeSet<i64> = links.iter().map(|link| link.policy_id).collect();
     let ids: Vec<i64> = ids.into_iter().collect();
-    policies::in_force_texts(connection, &member.workspace_id, &ids, window).await
+    if let Some(window) = window {
+        return policies::in_force_texts(connection, &member.workspace_id, &ids, window).await;
+    }
+    let today = Utc::now().date_naive();
+    let today = EvidenceWindow::period(today, today.succ_opt().ok_or_else(invalid)?);
+    let mut held = policies::in_force_texts(connection, &member.workspace_id, &ids, today).await?;
+    // An exception ended earlier today was in force on this day, but is not any more.
+    for policy in &mut held {
+        if let Some(exceptions) = &mut policy.exceptions {
+            exceptions
+                .retain(|exception| exception.end.is_none() && !exception.ended_by_retirement());
+            policy.exception_count = exceptions.len();
+        }
+    }
+    Ok(held)
 }

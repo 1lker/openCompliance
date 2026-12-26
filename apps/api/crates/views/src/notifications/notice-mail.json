@@ -29,6 +29,10 @@
     "lineOverdue": "{{title}} (Overdue, due {{date}})",
     "lineDueSoon": "{{title}} (Due soon, due {{date}})",
     "sourceGone": "Its source is no longer read, so it can be closed without proof",
+    "approvedChanges": {
+      "one": "{{count}} approved change to carry out",
+      "other": "{{count}} approved changes to carry out"
+    },
     "more": "and {{count}} more",
     "workCount": {
       "one": "{{count}} item assigned to you due soon or overdue.",
@@ -37,6 +41,23 @@
     "updateCount": {
       "one": "{{count}} update since your last digest.",
       "other": "{{count}} updates since your last digest."
+    },
+    "asks": {
+      "evidence_request": "Upload the evidence",
+      "remediation_task": "Fix the problem",
+      "audit_request": "Prepare the answer for the auditor",
+      "external_finding": "Test it and record your report",
+      "training": "Complete the training",
+      "ad_hoc_task": "Complete the task",
+      "risk_treatment_item": "Carry out this step of the risk treatment",
+      "incident_follow_up": "Carry out this follow-up",
+      "nonconformity": "Correct the cause and record what you did",
+      "management_review_action": "Carry out this decision of the management review",
+      "vulnerability": "Assess it and record the fix",
+      "incident": "Lead the response",
+      "control": "You answer for this control and its evidence",
+      "risk": "You answer for this risk and its reviews",
+      "vendor": "You answer for this vendor and its reviews"
     },
     "collectionSubject": "scheduled collection incomplete {{count}} times in a row",
     "collection": "The scheduled GitHub collection was incomplete {{count}} times in a row, most recently on {{date}}.",
@@ -72,6 +93,7 @@
     "backupGuide": "Open the backup guide",
     "choose": "Choose which emails you get:",
     "turnOff": "Turn off these emails:",
+    "slackChoose": "Choose which Slack messages you get",
     "page": {
       "digestHeading": {
         "one": "You have {{count}} item to do",
@@ -143,6 +165,10 @@
     "lineOverdue": "{{title}} (Gecikti, son tarih {{date}})",
     "lineDueSoon": "{{title}} (Son tarihi yakın: {{date}})",
     "sourceGone": "Kaynağı artık okunmuyor, bu yüzden kanıt göstermeden kapatılabilir",
+    "approvedChanges": {
+      "one": "Uygulanacak {{count}} onaylı değişiklik",
+      "other": "Uygulanacak {{count}} onaylı değişiklik"
+    },
     "more": "ve {{count}} tane daha",
     "workCount": {
       "one": "Size atanan, son tarihi yaklaşan veya geçen {{count}} iş var.",
@@ -151,6 +177,23 @@
     "updateCount": {
       "one": "Son özetinizden bu yana {{count}} güncelleme var.",
       "other": "Son özetinizden bu yana {{count}} güncelleme var."
+    },
+    "asks": {
+      "evidence_request": "Kanıtı yükleyin",
+      "remediation_task": "Sorunu giderin",
+      "audit_request": "Denetçiye verilecek yanıtı hazırlayın",
+      "external_finding": "Test edin ve raporunuzu kaydedin",
+      "training": "Eğitimi tamamlayın",
+      "ad_hoc_task": "Görevi tamamlayın",
+      "risk_treatment_item": "Risk işlemenin bu adımını yerine getirin",
+      "incident_follow_up": "Bu takip işini yerine getirin",
+      "nonconformity": "Nedeni giderin ve ne yaptığınızı kaydedin",
+      "management_review_action": "Yönetim gözden geçirmesinin bu kararını yerine getirin",
+      "vulnerability": "Değerlendirin ve düzeltmeyi kaydedin",
+      "incident": "Müdahaleyi yönetin",
+      "control": "Bu kontrolden ve kanıtından siz sorumlusunuz",
+      "risk": "Bu riskten ve incelemelerinden siz sorumlusunuz",
+      "vendor": "Bu tedarikçiden ve incelemelerinden siz sorumlusunuz"
     },
     "collectionSubject": "Zamanlanmış toplama art arda {{count}} kez tamamlanmadı",
     "collection": "Zamanlanmış GitHub toplaması art arda {{count}} kez tamamlanmadı. En son: {{date}}.",
@@ -186,6 +229,7 @@
     "backupGuide": "Yedek kılavuzunu aç",
     "choose": "Hangi e-postaları alacağınızı seçin:",
     "turnOff": "Bu e-postaları kapatın:",
+    "slackChoose": "Hangi Slack mesajlarını alacağınızı seçin",
     "page": {
       "digestHeading": {
         "one": "{{count}} işiniz var",
@@ -257,6 +301,10 @@
     "lineOverdue": "{{title}} (Überfällig, fällig am {{date}})",
     "lineDueSoon": "{{title}} (Bald fällig, am {{date}})",
     "sourceGone": "Die Quelle wird nicht mehr gelesen, daher ist ein Abschluss ohne Nachweis möglich",
+    "approvedChanges": {
+      "one": "{{count}} genehmigte Änderung umzusetzen",
+      "other": "{{count}} genehmigte Änderungen umzusetzen"
+    },
     "more": "und {{count}} weitere",
     "workCount": {
       "one": "{{count}} Ihnen zugewiesene Aufgabe ist bald fällig oder überfällig.",
@@ -265,6 +313,23 @@
     "updateCount": {
       "one": "{{count}} Mitteilung seit Ihrer letzten Übersicht.",
       "other": "{{count}} Mitteilungen seit Ihrer letzten Übersicht."
+    },
+    "asks": {
+      "evidence_request": "Laden Sie den Nachweis hoch",
+      "remediation_task": "Beheben Sie das Problem",
+      "audit_request": "Bereiten Sie die Antwort für den Prüfer vor",
+      "external_finding": "Testen Sie und erfassen Sie Ihren Bericht",
+      "training": "Schließen Sie die Schulung ab",
+      "ad_hoc_task": "Schließen Sie die Aufgabe ab",
+      "risk_treatment_item": "Setzen Sie diesen Schritt der Risikobehandlung um",
+      "incident_follow_up": "Erledigen Sie diese Nachverfolgung",
+      "nonconformity": "Beheben Sie die Ursache und erfassen Sie, was Sie getan haben",
+      "management_review_action": "Setzen Sie diesen Beschluss der Managementbewertung um",
+      "vulnerability": "Bewerten Sie die Schwachstelle und erfassen Sie die Korrektur",
+      "incident": "Leiten Sie die Reaktion",
+      "control": "Sie sind für diese Maßnahme und ihre Nachweise verantwortlich",
+      "risk": "Sie sind für dieses Risiko und seine Überprüfungen verantwortlich",
+      "vendor": "Sie sind für diesen Anbieter und seine Überprüfungen verantwortlich"
     },
     "collectionSubject": "Geplante Erfassung {{count}}-mal in Folge unvollständig",
     "collection": "Die geplante GitHub-Erfassung war {{count}}-mal in Folge unvollständig, zuletzt am {{date}}.",
@@ -300,6 +365,7 @@
     "backupGuide": "Anleitung zur Sicherung öffnen",
     "choose": "Wählen Sie, welche E-Mails Sie erhalten:",
     "turnOff": "Diese E-Mails abschalten:",
+    "slackChoose": "Wählen Sie, welche Slack-Nachrichten Sie erhalten",
     "page": {
       "digestHeading": {
         "one": "Sie haben {{count}} Aufgabe",
@@ -371,6 +437,10 @@
     "lineOverdue": "{{title}} (En retard, échéance le {{date}})",
     "lineDueSoon": "{{title}} (Échéance proche, le {{date}})",
     "sourceGone": "Sa source n’est plus lue, la tâche peut donc être clôturée sans preuve",
+    "approvedChanges": {
+      "one": "{{count}} changement approuvé à mettre en œuvre",
+      "other": "{{count}} changements approuvés à mettre en œuvre"
+    },
     "more": "et {{count}} de plus",
     "workCount": {
       "one": "{{count}} tâche qui vous est attribuée arrive à échéance ou est en retard.",
@@ -379,6 +449,23 @@
     "updateCount": {
       "one": "{{count}} mise à jour depuis votre dernier récapitulatif.",
       "other": "{{count}} mises à jour depuis votre dernier récapitulatif."
+    },
+    "asks": {
+      "evidence_request": "Importez la preuve",
+      "remediation_task": "Corrigez le problème",
+      "audit_request": "Préparez la réponse pour l’auditeur",
+      "external_finding": "Testez et enregistrez votre rapport",
+      "training": "Terminez la formation",
+      "ad_hoc_task": "Terminez la tâche",
+      "risk_treatment_item": "Réalisez cette étape du traitement du risque",
+      "incident_follow_up": "Réalisez cette action de suivi",
+      "nonconformity": "Corrigez la cause et enregistrez ce que vous avez fait",
+      "management_review_action": "Mettez en œuvre cette décision de la revue de direction",
+      "vulnerability": "Évaluez-la et enregistrez la correction",
+      "incident": "Dirigez la réponse",
+      "control": "Vous êtes responsable de cette mesure et de ses preuves",
+      "risk": "Vous êtes responsable de ce risque et de ses examens",
+      "vendor": "Vous êtes responsable de ce fournisseur et de ses examens"
     },
     "collectionSubject": "collecte planifiée incomplète {{count}} fois de suite",
     "collection": "La collecte GitHub planifiée a été incomplète {{count}} fois de suite, la dernière fois le {{date}}.",
@@ -414,6 +501,7 @@
     "backupGuide": "Ouvrir le guide de sauvegarde",
     "choose": "Choisissez les e-mails que vous recevez :",
     "turnOff": "Désactiver ces e-mails :",
+    "slackChoose": "Choisissez les messages Slack que vous recevez",
     "page": {
       "digestHeading": {
         "one": "Vous avez {{count}} tâche",
@@ -485,6 +573,10 @@
     "lineOverdue": "{{title}} (Vencido, fecha límite: {{date}})",
     "lineDueSoon": "{{title}} (Próximo a vencer, fecha límite: {{date}})",
     "sourceGone": "Su origen ya no se lee, por lo que se puede cerrar sin evidencia",
+    "approvedChanges": {
+      "one": "{{count}} cambio aprobado por implementar",
+      "other": "{{count}} cambios aprobados por implementar"
+    },
     "more": "y {{count}} más",
     "workCount": {
       "one": "Tiene asignado {{count}} elemento próximo a vencer o vencido.",
@@ -493,6 +585,23 @@
     "updateCount": {
       "one": "{{count}} novedad desde su último resumen.",
       "other": "{{count}} novedades desde su último resumen."
+    },
+    "asks": {
+      "evidence_request": "Suba la evidencia",
+      "remediation_task": "Corrija el problema",
+      "audit_request": "Prepare la respuesta para el auditor",
+      "external_finding": "Haga la prueba y registre su informe",
+      "training": "Complete la formación",
+      "ad_hoc_task": "Complete la tarea",
+      "risk_treatment_item": "Lleve a cabo este paso del tratamiento del riesgo",
+      "incident_follow_up": "Lleve a cabo este seguimiento",
+      "nonconformity": "Corrija la causa y registre lo que ha hecho",
+      "management_review_action": "Lleve a cabo esta decisión de la revisión por la dirección",
+      "vulnerability": "Evalúela y registre la corrección",
+      "incident": "Dirija la respuesta",
+      "control": "Usted responde de este control y de su evidencia",
+      "risk": "Usted responde de este riesgo y de sus revisiones",
+      "vendor": "Usted responde de este proveedor y de sus revisiones"
     },
     "collectionSubject": "recopilación programada incompleta {{count}} veces seguidas",
     "collection": "La recopilación programada de GitHub quedó incompleta {{count}} veces seguidas; la última, el {{date}}.",
@@ -528,6 +637,7 @@
     "backupGuide": "Abrir la guía de copias de seguridad",
     "choose": "Elija qué correos recibe:",
     "turnOff": "Desactivar estos correos:",
+    "slackChoose": "Elija qué mensajes de Slack recibe",
     "page": {
       "digestHeading": {
         "one": "Tiene {{count}} tarea",
@@ -599,6 +709,10 @@
     "lineOverdue": "{{title}} (In ritardo, scadenza {{date}})",
     "lineDueSoon": "{{title}} (In scadenza il {{date}})",
     "sourceGone": "La fonte non viene più letta, quindi è possibile chiudere l’attività senza evidenze",
+    "approvedChanges": {
+      "one": "{{count}} modifica approvata da attuare",
+      "other": "{{count}} modifiche approvate da attuare"
+    },
     "more": "e altri {{count}}",
     "workCount": {
       "one": "{{count}} elemento assegnato è in scadenza o in ritardo.",
@@ -607,6 +721,23 @@
     "updateCount": {
       "one": "{{count}} aggiornamento dall’ultimo riepilogo.",
       "other": "{{count}} aggiornamenti dall’ultimo riepilogo."
+    },
+    "asks": {
+      "evidence_request": "Caricare le evidenze",
+      "remediation_task": "Risolvere il problema",
+      "audit_request": "Preparare la risposta per l’auditor",
+      "external_finding": "Eseguire il test e registrare il rapporto",
+      "training": "Completare la formazione",
+      "ad_hoc_task": "Completare l’attività",
+      "risk_treatment_item": "Eseguire questo passo del trattamento del rischio",
+      "incident_follow_up": "Eseguire questo approfondimento",
+      "nonconformity": "Correggere la causa e registrare che cosa è stato fatto",
+      "management_review_action": "Attuare questa decisione del riesame della direzione",
+      "vulnerability": "Valutare la vulnerabilità e registrare la correzione",
+      "incident": "Guidare la risposta",
+      "control": "È responsabile di questo controllo e delle sue evidenze",
+      "risk": "È responsabile di questo rischio e dei suoi riesami",
+      "vendor": "È responsabile di questo fornitore e dei suoi riesami"
     },
     "collectionSubject": "raccolta pianificata incompleta {{count}} volte di seguito",
     "collection": "La raccolta GitHub pianificata è risultata incompleta {{count}} volte di seguito, l’ultima il {{date}}.",
@@ -642,6 +773,7 @@
     "backupGuide": "Apri la guida ai backup",
     "choose": "Scegliere quali email ricevere:",
     "turnOff": "Disattivare queste email:",
+    "slackChoose": "Scegliere quali messaggi Slack ricevere",
     "page": {
       "digestHeading": {
         "one": "C’è {{count}} attività",
@@ -713,6 +845,10 @@
     "lineOverdue": "{{title}} (Em atraso, prazo: {{date}})",
     "lineDueSoon": "{{title}} (Prazo próximo: {{date}})",
     "sourceGone": "A origem não é mais lida, então é possível encerrar sem evidência",
+    "approvedChanges": {
+      "one": "{{count}} mudança aprovada a implementar",
+      "other": "{{count}} mudanças aprovadas a implementar"
+    },
     "more": "e mais {{count}}",
     "workCount": {
       "one": "{{count}} item atribuído a você está com prazo próximo ou em atraso.",
@@ -721,6 +857,23 @@
     "updateCount": {
       "one": "{{count}} atualização desde o seu último resumo.",
       "other": "{{count}} atualizações desde o seu último resumo."
+    },
+    "asks": {
+      "evidence_request": "Envie a evidência",
+      "remediation_task": "Corrija o problema",
+      "audit_request": "Prepare a resposta para o auditor",
+      "external_finding": "Faça o teste e registre seu relatório",
+      "training": "Conclua o treinamento",
+      "ad_hoc_task": "Conclua a tarefa",
+      "risk_treatment_item": "Execute esta etapa do tratamento de risco",
+      "incident_follow_up": "Execute este acompanhamento",
+      "nonconformity": "Corrija a causa e registre o que você fez",
+      "management_review_action": "Execute esta decisão da análise crítica pela direção",
+      "vulnerability": "Avalie e registre a correção",
+      "incident": "Conduza a resposta",
+      "control": "Você responde por este controle e suas evidências",
+      "risk": "Você responde por este risco e suas análises",
+      "vendor": "Você responde por este fornecedor e suas análises"
     },
     "collectionSubject": "coleta agendada incompleta {{count}} vezes seguidas",
     "collection": "A coleta agendada do GitHub ficou incompleta {{count}} vezes seguidas, a última em {{date}}.",
@@ -756,6 +909,7 @@
     "backupGuide": "Abrir o guia de backup",
     "choose": "Escolha quais e-mails você recebe:",
     "turnOff": "Desativar estes e-mails:",
+    "slackChoose": "Escolha quais mensagens do Slack você recebe",
     "page": {
       "digestHeading": {
         "one": "Você tem {{count}} tarefa",
@@ -827,6 +981,10 @@
     "lineOverdue": "{{title}} (Te laat, deadline {{date}})",
     "lineDueSoon": "{{title}} (Deadline nadert: {{date}})",
     "sourceGone": "De bron wordt niet meer gelezen, dus je kunt dit zonder bewijs afsluiten",
+    "approvedChanges": {
+      "one": "{{count}} goedgekeurde wijziging uit te voeren",
+      "other": "{{count}} goedgekeurde wijzigingen uit te voeren"
+    },
     "more": "en nog {{count}}",
     "workCount": {
       "one": "{{count}} item dat aan je is toegewezen heeft een naderende of verstreken deadline.",
@@ -835,6 +993,23 @@
     "updateCount": {
       "one": "{{count}} update sinds je vorige overzicht.",
       "other": "{{count}} updates sinds je vorige overzicht."
+    },
+    "asks": {
+      "evidence_request": "Upload het bewijs",
+      "remediation_task": "Los het probleem op",
+      "audit_request": "Bereid het antwoord voor de auditor voor",
+      "external_finding": "Test het en leg je rapport vast",
+      "training": "Rond de training af",
+      "ad_hoc_task": "Voltooi de taak",
+      "risk_treatment_item": "Voer deze stap van de risicobehandeling uit",
+      "incident_follow_up": "Voer deze opvolging uit",
+      "nonconformity": "Neem de oorzaak weg en leg vast wat je hebt gedaan",
+      "management_review_action": "Voer dit besluit van de directiebeoordeling uit",
+      "vulnerability": "Beoordeel de kwetsbaarheid en leg de oplossing vast",
+      "incident": "Leid de respons",
+      "control": "Je bent verantwoordelijk voor deze maatregel en het bewijs ervan",
+      "risk": "Je bent verantwoordelijk voor dit risico en de beoordelingen ervan",
+      "vendor": "Je bent verantwoordelijk voor deze leverancier en de beoordelingen ervan"
     },
     "collectionSubject": "geplande verzameling {{count}} keer op rij onvolledig",
     "collection": "De geplande GitHub-verzameling was {{count}} keer op rij onvolledig, voor het laatst op {{date}}.",
@@ -870,6 +1045,7 @@
     "backupGuide": "Back-uphandleiding openen",
     "choose": "Kies welke e-mails je krijgt:",
     "turnOff": "Deze e-mails uitzetten:",
+    "slackChoose": "Kies welke Slack-berichten je krijgt",
     "page": {
       "digestHeading": {
         "one": "Je hebt {{count}} taak",
@@ -941,6 +1117,10 @@
     "lineOverdue": "{{title}}（期限超過、期限：{{date}}）",
     "lineDueSoon": "{{title}}（期限間近、期限：{{date}}）",
     "sourceGone": "情報源の読み取りが終了しているため、証拠なしで完了できます",
+    "approvedChanges": {
+      "one": "未実施の承認済み変更 {{count}}件",
+      "other": "未実施の承認済み変更 {{count}}件"
+    },
     "more": "ほか{{count}}件",
     "workCount": {
       "one": "あなたに割り当てられた期限間近または期限超過の項目が{{count}}件あります。",
@@ -949,6 +1129,23 @@
     "updateCount": {
       "one": "前回のダイジェスト以降の更新が{{count}}件あります。",
       "other": "前回のダイジェスト以降の更新が{{count}}件あります。"
+    },
+    "asks": {
+      "evidence_request": "証拠をアップロードしてください",
+      "remediation_task": "問題を修正してください",
+      "audit_request": "監査人への回答を準備してください",
+      "external_finding": "テストを行い、報告を記録してください",
+      "training": "研修を修了してください",
+      "ad_hoc_task": "タスクを完了してください",
+      "risk_treatment_item": "リスク対応のこの手順を実施してください",
+      "incident_follow_up": "この事後対応を実施してください",
+      "nonconformity": "原因を是正し、実施した内容を記録してください",
+      "management_review_action": "マネジメントレビューのこの決定を実施してください",
+      "vulnerability": "評価し、修正を記録してください",
+      "incident": "対応を主導してください",
+      "control": "この管理策とその証拠の責任者です",
+      "risk": "このリスクとそのレビューの責任者です",
+      "vendor": "このベンダーとそのレビューの責任者です"
     },
     "collectionSubject": "定期収集が{{count}}回連続で未完了",
     "collection": "GitHubの定期収集が{{count}}回連続で未完了です。直近は{{date}}です。",
@@ -984,6 +1181,7 @@
     "backupGuide": "バックアップのガイドを開く",
     "choose": "受け取るメールを選ぶ：",
     "turnOff": "これらのメールを停止する：",
+    "slackChoose": "受け取るSlackメッセージを選ぶ",
     "page": {
       "digestHeading": {
         "one": "作業が{{count}}件あります",

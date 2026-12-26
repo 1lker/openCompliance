@@ -2678,6 +2678,27 @@ fn overdue_issues(inputs: &Inputs, assessment: &SlaAssessment) -> Option<Vec<Fai
         .collect()
 }
 
+/// The open issues the deadline test passes over because their project is deactivated, named as its
+/// failures name them.
+fn issues_of_inactive_projects(inputs: &Inputs) -> Vec<String> {
+    let inactive: BTreeSet<&str> = inputs
+        .projects
+        .iter()
+        .filter(|project| project.status != "active")
+        .map(|project| project.id.as_str())
+        .collect();
+    inputs
+        .issues
+        .iter()
+        .filter(|issue| {
+            issue.status == "open"
+                && (issue.project_status.as_deref() == Some("inactive")
+                    || inactive.contains(issue.scan_item_id.as_str()))
+        })
+        .map(|issue| format!("issue/{}", issue.id))
+        .collect()
+}
+
 /// Builds the connector-contract [`CheckResult`] for `snyk.repositories-monitored@1` using a
 /// pre-evaluated compact judged payload so `store::write_run` never re-runs rule evaluation.
 pub(crate) fn monitored_result_with_judged(
@@ -3035,6 +3056,7 @@ pub(crate) fn sla_result_with_judged(
         workspace,
         result.with_failing_resources(overdue_issues(inputs, assessment)),
     )
+    .passing_over(issues_of_inactive_projects(inputs))
 }
 
 /// Builds the connector-contract [`CheckResult`] for `snyk.critical-high-within-sla@1`, trimming

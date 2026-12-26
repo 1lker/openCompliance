@@ -140,6 +140,11 @@ function validChecklistEvidence(item: Record<string, unknown>): boolean {
   return item.evidence === "not_verified" && item.confirmation === null && item.removedOn === null;
 }
 
+function isVendorChange(value: unknown): boolean {
+  return isRecord(value) && isNonBlankString(value.name) && typeof value.added === "boolean" && isTimestamp(value.at)
+    && isRecord(value.by) && typeof value.by.id === "string" && isPersonOf(value.by, value.by.id);
+}
+
 function isOffboardingRecord(value: unknown): value is OffboardingRecord {
   if (!isRecord(value) || !isRecord(value.person)) return false;
   const { person } = value;
@@ -149,6 +154,7 @@ function isOffboardingRecord(value: unknown): value is OffboardingRecord {
     && isControlDate(value.deadlineOn) && isOneOf(STATES, value.state)
     && isCount(value.counts, ["systems", "onTime", "late", "open", "overdue"])
     && Array.isArray(value.items) && value.items.every(isItem)
+    && Array.isArray(value.vendorChanges) && value.vendorChanges.every(isVendorChange)
     && Array.isArray(value.samples) && value.samples.every(isSample)
     && typeof value.undoable === "boolean" && (value.appMembership === null || isOneOf(MEMBERSHIPS, value.appMembership))
     && (value.closedRole === null || isClosedRole(value.closedRole));

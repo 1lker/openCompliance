@@ -9,6 +9,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::NaiveDate;
+use open_compliance_core::invalid_field::refused_body;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
@@ -263,7 +264,7 @@ pub async fn append(
 ) -> Result<(StatusCode, Json<ProgramRiskResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
-    let Json(request) = payload.map_err(|_| invalid())?;
+    let Json(request) = payload.map_err(refused_body)?;
     let expected_revision = request.expected_revision;
     let expected_next_review_on = request.expected_next_review_on;
     let preserve_scenarios = request.scenarios.is_none();

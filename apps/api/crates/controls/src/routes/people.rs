@@ -218,6 +218,11 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(ANY_MEMBER), training::download_my_material),
         )
         .route(
+            "/trainings/{id}/answers",
+            route_guard::post(Members(ANY_MEMBER), training::questions::answer_mine)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/trainings/{id}/complete",
             route_guard::post(Members(ANY_MEMBER), training::complete_mine)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
