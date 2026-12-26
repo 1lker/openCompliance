@@ -4781,9 +4781,35 @@ fn results_with_waf_version(
     ]
 }
 
-/// All 10 Wave-1 [`CheckResult`]s for one run in `workspace`, in [`RULES`] order.
+/// The tests that judge zones only while [`Zone::in_scope`].
+const ZONE_TESTS: [RuleIdentity; 4] = [
+    SSL_MODE_FULL_STRICT,
+    ALWAYS_USE_HTTPS,
+    MIN_TLS_VERSION,
+    WAF_MANAGED_RULES_ENABLED,
+];
+
+/// All 10 Wave-1 [`CheckResult`]s for one run in `workspace`, in [`RULES`] order. Those on zones tell
+/// which zones they passed over, such as a paused one, named as their failures name them.
 pub fn results(workspace: &str, inputs: &Inputs) -> Vec<CheckResult> {
+    let passed_over = || {
+        let zones = inputs.zones.iter().map(|entry| &entry.zone);
+        zones
+            .filter(|zone| !zone.in_scope())
+            .map(|zone| format!("zone/{}", zone.id))
+            .collect()
+    };
     results_with_waf_version(workspace, inputs, WafRuleVersion::V2)
+        .into_iter()
+        .map(|result| {
+            let rule = result.collection().rule.id;
+            if ZONE_TESTS.iter().any(|test| test.id == rule) {
+                result.passing_over(passed_over())
+            } else {
+                result
+            }
+        })
+        .collect()
 }
 
 fn assess_with_waf_version(

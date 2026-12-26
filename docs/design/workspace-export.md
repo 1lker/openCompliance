@@ -148,7 +148,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `control_evidence_request_periods`, `control_evidence_request_reassignments`, `control_evidence_request_reviews`, `control_evidence_request_submissions`, `control_evidence_requests`, `control_framework_references`, `control_manual_evidence`, `control_prowler_evidence`, `control_suggestion_decisions` |
 | Export · workspace_id | `control_restore_drill_links`, `control_scope_links`, `cookie_sites`, `crowdstrike_falcon_check_schedules`, `crowdstrike_falcon_runs`, `custom_rule_results`, `custom_rule_versions`, `custom_rules` |
 | Export · workspace_id | `data_subject_request_requesters`, `data_subject_requests`, `datadog_check_schedules`, `datadog_runs`, `deel_check_schedules`, `deel_runs`, `deleted_connector_results`, `device_rosters`, `digitalocean_check_schedules` |
-| Export · workspace_id | `digitalocean_connections`, `digitalocean_runs`, `document_seal_keys`, `document_signature_requests`, `document_signatures`, `doppler_check_schedules`, `doppler_runs`, `dora_register_entity_revisions`, `dpia_additional_activities` |
+| Export · workspace_id | `digitalocean_connections`, `digitalocean_runs`, `document_seal_keys`, `document_signature_requests`, `document_signatures`, `doppler_check_schedules`, `doppler_runs`, `dora_register_entity_revisions`, `dora_register_function_revisions`, `dpia_additional_activities` |
 | Export · workspace_id | `dsr_affected_systems`, `dsr_clock_pauses`, `dsr_erasure_retained_items`, `dsr_erasure_runs`, `dsr_events`, `dsr_workspace_settings`, `email_domain_runs`, `email_domain_schedules` |
 | Export · workspace_id | `email_domains`, `entra_admin_accounts`, `entra_admin_roster`, `entra_check_schedules`, `entra_roster_decisions`, `entra_roster_state`, `entra_runs`, `evidence_document_versions` |
 | Export · workspace_id | `evidence_documents`, `evidence_forms`, `evidence_legal_holds`, `evidence_lifecycle_event_details`, `evidence_prechecks`, `evidence_redactions`, `evidence_retention_rules`, `evidence_retention_runs`, `evidence_retention_tombstones` |
@@ -185,7 +185,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `signing_recipients`, `signing_requests`, `signing_views`, `slack_connections`, `slack_runs`, `snowflake_check_schedules`, `snowflake_runs`, `snyk_check_schedules` |
 | Export · workspace_id | `snyk_runs` |
 | Export · workspace_id | `soc2_document_approvals`, `soc2_document_revisions`, `soc2_document_signed_copies`, `soc2_documents` |
-| Export · workspace_id | `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs`, `system_account_sources`, `system_accounts` |
+| Export · workspace_id | `sophos_central_check_schedules`, `sophos_central_runs`, `starter_control_updates`, `starter_risk_adoption_entries`, `starter_risk_adoptions`, `supabase_check_schedules`, `supabase_runs`, `system_account_history`, `system_account_reads`, `system_account_sources`, `system_accounts` |
 | Export · workspace_id | `tailscale_check_schedules`, `tailscale_runs`, `task_sync_links`, `task_sync_settings`, `tenable_vm_check_schedules`, `tenable_vm_runs`, `terraform_check_schedules`, `terraform_runs`, `test_applicability_decisions`, `test_owners`, `test_settings` |
 | Export · workspace_id | `training_audience`, `training_completion_snapshots`, `training_completions`, `training_events`, `training_material_files`, `trainings`, `trust_center_access_request_documents`, `trust_center_access_requests` |
 | Export · workspace_id | `trust_center_commitments`, `trust_center_document_downloads`, `trust_center_documents`, `trust_center_faqs`, `trust_center_frameworks`, `trust_center_links`, `trust_center_nda_versions`, `trust_center_policies`, `trust_center_settings` |
@@ -193,7 +193,7 @@ Center decisions as history without reinstating access or publication.
 | Export · workspace_id | `vendor_section_revisions`, `vendor_signal_changes`, `vendor_signal_domains`, `vendor_suggestion_decisions`, `vendor_transfer_assessments`, `vendors`, `vercel_check_schedules`, `vercel_runs`, `vulnerabilities`, `vulnerability_acceptances` |
 | Export · workspace_id | `vulnerability_false_positive_proposals`, `vulnerability_history`, `vulnerability_import_batches`, `vulnerability_policies`, `vulnerability_policy_updates`, `vulnerability_reviewer_selections`, `workspace_ai_assistant_access`, `workspace_custom_roles` |
 | Export · workspace_id | `workspace_cookie_consent_retention`, `workspace_lifecycle`, `workspace_member_profiles`, `workspace_members`, `workspace_notice_retention`, `workspace_notification_defaults`, `workspace_notification_settings`, `workspace_periods`, `workspace_saml`, `workspace_session_settings`, `workspace_sign_in_providers` |
-| Export · workspace_id | `workspace_smtp_config`, `workspace_test_selections`, `zendesk_check_schedules`, `zendesk_runs` |
+| Export · workspace_id | `workspace_slack_messages`, `workspace_smtp_config`, `workspace_test_selections`, `zendesk_check_schedules`, `zendesk_runs` |
 
 ## Package and custody
 

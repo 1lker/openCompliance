@@ -145,6 +145,7 @@
     "roster": "Lista de ejemplo (vista previa)",
     "linkPassword": "Enlace de inicio de sesión o contraseña",
     "linkPasswordPasskey": "Enlace de inicio de sesión, contraseña o llave de acceso",
+    "linkPasskey": "Enlace de inicio de sesión o llave de acceso",
     "identity": "Identidad del espacio de trabajo",
     "signInAndAccess": "Inicio de sesión y acceso",
     "signInAdministratorsOnly": "Solo los miembros con los permisos de Administrador pueden cambiar los proveedores de inicio de sesión y SAML.",
@@ -1880,6 +1881,7 @@
       "upload_evidence": "Subir evidencia",
       "record_report": "Registrar informe original",
       "record_retest": "Registrar nueva prueba",
+      "implement_change": "Registrar implementación",
       "assign_remediation": "Asignar corrección",
       "review_control": "Revisar control",
       "open_check": "Abrir comprobación",
@@ -1898,6 +1900,9 @@
       "management_review": "Revisión por la dirección programada",
       "internal_audit": "Auditoría interna programada"
     },
+    "carryOutChanges_one": "Implementar {{value}} cambio aprobado",
+    "carryOutChanges_other": "Implementar {{value}} cambios aprobados",
+    "carryOutChanges_many": "Implementar {{value}} cambios aprobados",
     "reviewControls_one": "Revisar {{value}} control",
     "reviewControls_many": "Revisar {{value}} controles",
     "reviewControls_other": "Revisar {{value}} controles",
@@ -3038,7 +3043,7 @@
       "classes": "Reglas de conservación por clase de evidencia",
       "due": "Próximo vencimiento el <date/>",
       "updated": "Actualizado el <date/>",
-      "updatedBy": "Actualizado el <date/> por <person/>"
+      "updatedBy": "Actualizado el <date/> <by><word>por</word> <person/></by>"
     },
     "page": {
       "run": "Aplicar conservación ahora",
