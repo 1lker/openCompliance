@@ -2131,7 +2131,7 @@
     "saved": "Niveau opgeslagen.",
     "couldNotSave": "Het niveau kon niet worden opgeslagen. Probeer het opnieuw.",
     "outsideCount": "{{value}} buiten het niveau",
-    "ended": "Er geldt geen niveau meer, dus elke vereiste telt mee.",
+    "ended": "Het gekozen niveau geldt niet meer.",
     "since": "sinds {{date}}",
     "outside": "Buiten het niveau",
     "outsideSentence_one": "{{total}} valt buiten het gekozen niveau ({{level}}).",

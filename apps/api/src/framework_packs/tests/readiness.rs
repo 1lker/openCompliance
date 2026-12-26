@@ -366,6 +366,30 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
 }
 
 impl Fixture {
+    /// Adopts the starter control for change approval and answers its ID.
+    async fn adopt_change_approval(&self) -> String {
+        let soc2 = format!("{PACKS}/shipped/aicpa-soc2-security/2017/activation");
+        let on = activation(&self.workspace, "soc2-on", true);
+        call(&self.app, &soc2, Some(&self.operator), Some(on)).await;
+        let version = self.get("/api/starter-controls").await["version"].clone();
+        let (status, created) = call(
+            &self.app,
+            "/api/starter-controls/adoptions",
+            Some(&self.operator),
+            Some(
+                json!({"workspaceId":self.workspace,"memberId":"operator","requestId":"adopt",
+                "libraryVersion":version,"entryIds":["change-approval"],"ownerMemberId":"operator",
+                "packs":[{"framework":"aicpa-soc2-security","edition":"2017"}]}),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        created["adoption"]["created"][0]["controlId"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
     /// Decides whether `requirement` of the pack at `pack` applies.
     async fn decide(&self, pack: &str, requirement: &str, body: Value) -> (StatusCode, Value) {
         self.put(
@@ -422,6 +446,7 @@ pub(super) async fn put_call(
 
 async fn a_chosen_level_counts_only_its_requirements_everywhere() {
     let f = fixture().await;
+    let adopted = f.adopt_change_approval().await;
     let cmmc = format!("{PACKS}/shipped/cmmc/2.0-32cfr170");
     let (status, active) = call(
         &f.app,
@@ -454,7 +479,34 @@ async fn a_chosen_level_counts_only_its_requirements_everywhere() {
         );
         (figure["applicable"].clone(), figure["outsideLevel"].clone())
     };
+    // The CMMC requirements offered for the adopted control: in the list, and on the control itself.
+    let offered = async || {
+        let library = f.get("/api/starter-controls").await;
+        let listed = library["mappingUpdates"].as_array().unwrap().iter();
+        let listed: Vec<Value> = listed
+            .flat_map(|update| update["requirements"].as_array().unwrap().clone())
+            .filter(|item| item["framework"] == "cmmc")
+            .map(|item| item["identifier"].clone())
+            .collect();
+        let path = format!("/api/starter-controls/controls/{adopted}/library-update");
+        let added = f.get(&path).await["addedRequirements"].clone();
+        let added = added.as_array().unwrap().iter();
+        let added: Vec<Value> = added
+            .filter(|item| item["framework"] == "cmmc" && item["packActive"] == true)
+            .map(|item| item["identifier"].clone())
+            .collect();
+        assert_eq!(listed, added);
+        listed
+    };
     assert_eq!(counted().await, (json!(149), Value::Null));
+    let every_offer = offered().await;
+    let first = every_offer[0].as_str().unwrap();
+    for (applies, count) in [(false, every_offer.len() - 1), (true, every_offer.len())] {
+        let decision = json!({"applies":applies,"reason":"Synthetic reason."});
+        let (status, answer) = f.decide(&cmmc, first, decision).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert_eq!(offered().await.len(), count);
+    }
     for refused in [
         json!({"level":"L4"}),
         json!({"level":"L2","withPrivacy":true}),
@@ -481,6 +533,8 @@ async fn a_chosen_level_counts_only_its_requirements_everywhere() {
         assert_eq!(status, StatusCode::OK, "{chosen}");
         assert_eq!(chosen["levels"]["chosen"]["level"], level);
         assert_eq!(counted().await, (json!(applicable), json!(outside)));
+        // Change approval belongs to Level 2, so Level 1 offers no mapping to it.
+        assert_eq!(offered().await.is_empty(), level == "L1");
         if level == "L1" {
             // An audit closed now keeps this level in its line and in its figure.
             sqlx::query(

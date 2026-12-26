@@ -2131,7 +2131,7 @@
     "saved": "Level saved.",
     "couldNotSave": "The level could not be saved. Try again.",
     "outsideCount": "{{value}} outside the level",
-    "ended": "No level applies now, so every requirement counts.",
+    "ended": "The chosen level no longer applies.",
     "since": "since {{date}}",
     "outside": "Outside the level",
     "outsideSentence_one": "{{total}} is outside the chosen level ({{level}}).",
