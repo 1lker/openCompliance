@@ -344,6 +344,8 @@ Trends and the framework page read a past day the same way: the records made and
 
 - The choice between every test and the needed ones (Settings › Workspace, Which tests count): today's holds.
 - Changes made before the workspace was updated to the version with migration `0723_past_links_and_scope`: a control mapped or a policy linked again reads as if it had never been off, a repository taken out of scope unread as if it had never held passes back, and only the latest time a repository was out of scope is known. Since then every change counts from its day.
+- An AWS account that was removed and later added again through the connector's own settings: its earlier removal is not known.
+- In a workspace with more than 100,000 older test results, a past day may miss results from before the days shown, for an account or a test that was removed since.
 
 A past day has no figure, and the page says why, when:
 
