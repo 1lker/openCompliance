@@ -2685,7 +2685,7 @@
     "olderPageFailed": "Kan oudere {{label}} niet laden.",
     "loading": "{{label}} laden",
     "loadOlder": "Oudere {{label}} laden",
-    "reasons": "Opname: {{entry}} Uitfasering: {{retirement}}",
+    "reasons": "Opname: {{entry}} · Uitfasering: {{retirement}}",
     "enteredBy": "Toegevoegd door <person/> op <date/>",
     "retiredBy": "Uitgefaseerd door <person/> op <date/>",
     "correctedBy": "Gecorrigeerd door <person/> op <date/>",

@@ -5066,7 +5066,7 @@
       "everyManagedComputerIsOnboardedToDefenderFor": "Tutti i computer gestiti sono registrati in Defender for Endpoint e inviano dati",
       "exceededTheRetryBudgetAfterRequestsWereThrottled": "ha esaurito i tentativi dopo la limitazione delle richieste. Attendere qualche istante e ripetere l’esecuzione.",
       "excludedDeviceNames": "Nomi dei dispositivi esclusi",
-      "failingComputersCanBeExemptedOnlyAfterAn": "Per esentare i computer che non hanno superato la verifica, bisogna prima confermare i dispositivi esclusi o non selezionarne alcuno in",
+      "failingComputersCanBeExemptedOnlyAfterAn": "Per esentare i computer che non hanno superato la verifica, bisogna prima confermare i dispositivi esclusi o scegliere «Nessuno» in",
       "grantAdminConsentOnTheAppRegistrationAnd": ". Concedere il consenso dell’amministratore nella registrazione dell’app e ripetere l’esecuzione.",
       "grantTenantAdminConsentOnTheAppRegistration": ". Nella registrazione dell’app concedere il consenso dell’amministratore del tenant per le autorizzazioni dell’applicazione Microsoft Graph",
       "grantTenantAdminConsentOnTheEntraApp": "Nella registrazione dell’app Entra concedere il consenso dell’amministratore del tenant per WindowsDefenderATP",

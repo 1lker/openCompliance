@@ -2762,7 +2762,7 @@
     "olderPageFailed": "No se pudo cargar el historial anterior de {{label}}.",
     "loading": "Cargando {{label}}",
     "loadOlder": "Cargar {{label}} anteriores",
-    "reasons": "Entrada: {{entry}} Retirada: {{retirement}}",
+    "reasons": "Entrada: {{entry}} · Retirada: {{retirement}}",
     "enteredBy": "Registrada por <person/> el <date/>",
     "retiredBy": "Retirada por <person/> el <date/>",
     "correctedBy": "Corregida por <person/> el <date/>",

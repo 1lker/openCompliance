@@ -2685,7 +2685,7 @@
     "olderPageFailed": "Ältere Einträge für {{label}} konnten nicht geladen werden.",
     "loading": "{{label}} wird geladen",
     "loadOlder": "Ältere Einträge für {{label}} laden",
-    "reasons": "Aufnahme: {{entry}} Stilllegung: {{retirement}}",
+    "reasons": "Aufnahme: {{entry}} · Stilllegung: {{retirement}}",
     "enteredBy": "Erfasst von <person/> am <date/>",
     "retiredBy": "Stillgelegt von <person/> am <date/>",
     "correctedBy": "Korrigiert von <person/> am <date/>",

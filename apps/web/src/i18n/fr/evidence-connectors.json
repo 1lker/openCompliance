@@ -5066,7 +5066,7 @@
       "everyManagedComputerIsOnboardedToDefenderFor": "Chaque ordinateur géré est intégré à Defender for Endpoint et transmet des données",
       "exceededTheRetryBudgetAfterRequestsWereThrottled": "a épuisé les tentatives disponibles après une limitation du débit des requêtes. Patientez un instant et relancez l’exécution.",
       "excludedDeviceNames": "Noms des appareils exclus",
-      "failingComputersCanBeExemptedOnlyAfterAn": "Pour exempter des ordinateurs en échec, il faut d’abord confirmer les appareils exclus ou préciser qu’il n’y a aucune exclusion dans",
+      "failingComputersCanBeExemptedOnlyAfterAn": "Pour exempter des ordinateurs en échec, il faut d’abord confirmer les appareils exclus ou choisir « Aucune » dans",
       "grantAdminConsentOnTheAppRegistrationAnd": ". Accordez le consentement administrateur à l’application inscrite et relancez l’exécution.",
       "grantTenantAdminConsentOnTheAppRegistration": ". Accordez à l’application inscrite le consentement de l’administrateur du locataire pour les autorisations d’application Microsoft Graph",
       "grantTenantAdminConsentOnTheEntraApp": "Accordez à l’application inscrite dans Entra le consentement de l’administrateur du locataire pour WindowsDefenderATP",
