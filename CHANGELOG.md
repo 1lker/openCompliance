@@ -33,10 +33,13 @@ it from any earlier version; coming from 0.3.1 or older, read "Before you update
   all but a few actions, and open ports behind a prefix list or split ranges. The new AWS tests and **Checks passed
   before merge** on GitHub can fail too.
 - **Some tests turn from passed to insufficient evidence**: a misspelled name in a test's settings, a production branch
-  that does not exist, a list that was not read to its end, and **Every Entra ID user has MFA set up** without Entra ID
-  P1 or P2.
-- **Exceptions to three AWS tests end**: the ones on custom policies, on MFA for administrators and on approved Identity
-  Center administrators. Propose them again where they still hold.
+  that does not exist, or a list that was not read to its end.
+- **A new test, Every Entra ID user has MFA set up**, counts for the starter control **Authentication standard**. A
+  control that passes today can turn to insufficient evidence without Entra ID P1 or P2, and to failed where people use
+  MFA at another identity provider, such as Okta.
+- **Exceptions to six AWS tests end**: the ones on custom policies, on MFA for administrators, on approved Identity
+  Center administrators, and on open ports (remote administration, high-risk and Redshift). Propose them again where
+  they still hold.
 - **Linked results count differently.** One resource no longer counts twice, and a pass no longer closes a failure it
   did not test again. Failed counts can go down, and a control can turn from green to insufficient evidence.
 - **Earlier days in Trends and the figure of a past audit can change**, because they now count the test results of that
@@ -405,8 +408,9 @@ it from any earlier version; coming from 0.3.1 or older, read "Before you update
   that let everyone in only together, such as `0.0.0.0/1` and `128.0.0.0/1`, now fail too, for IPv4 and IPv6. So does a
   security group that leaves out only private or reserved addresses, or admits `2000::/3`, which holds every public IPv6
   address. This covers the tests on remote administration ports, high-risk ports and Redshift ports. **Such groups turn
-  from passed to failed with the next run.** The AWS managed `SecurityAudit` policy already covers the new reads; a narrower role needs
-  `ec2:GetManagedPrefixListEntries` and `ec2:DescribeManagedPrefixLists`
+  from passed to failed with the next run.** The three tests have a new version, and **approved exceptions do not carry
+  over to it**: propose them again where they still hold. The AWS managed `SecurityAudit` policy already covers the new
+  reads; a narrower role needs `ec2:GetManagedPrefixListEntries` and `ec2:DescribeManagedPrefixLists`
   ([AWS account setup](docs/connectors/aws-account-setup.md#open-to-the-whole-internet)).
 - Five new AWS tests: KMS keys rotate automatically, every VPC in use has a working flow log, certificates in use are not
   about to expire (30 days unless you change it), and CloudFront distributions require HTTPS and have a web application

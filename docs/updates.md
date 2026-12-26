@@ -79,16 +79,16 @@ The database image is not part of an update. `compose.yaml` pins PostgreSQL 16, 
 Each published image is signed by the workflow that built it. The [cloud install](../deploy/cloud/README.md#updates) can check that signature on every update. Docker Compose, Watchtower and Helm don't check it, so do it yourself when your policy asks for it. You need `jq` and the [GitHub CLI](https://cli.github.com), but no GitHub account. In the checkout of the release:
 
 ```sh
-scripts/verify-image.sh 0.4.0
+scripts/verify-image.sh 0.5.0
 ```
 
-It prints the version with the exact image behind it, `0.4.0@sha256:…`, or says why it refuses.
+It prints the version with the exact image behind it, `0.5.0@sha256:…`, or says why it refuses.
 
-- **Docker Compose:** `scripts/verify-image.sh --update 0.4.0` checks the image, then writes that line to `.env` and starts it. It takes the place of steps 2 and 3 [above](#docker-compose-by-hand). A refused image changes nothing.
+- **Docker Compose:** `scripts/verify-image.sh --update 0.5.0` checks the image, then writes that line to `.env` and starts it. It takes the place of steps 2 and 3 [above](#docker-compose-by-hand). A refused image changes nothing.
 - **Helm:** use the printed line as `image.tag`, and upgrade only when the check passed. Add your release's other [options](helm.md#upgrade):
 
   ```sh
-  tag=$(scripts/verify-image.sh 0.4.0) && helm upgrade office "$CHART" -n compliance -f site.yaml \
+  tag=$(scripts/verify-image.sh 0.5.0) && helm upgrade office "$CHART" -n compliance -f site.yaml \
     --set-string image.tag="$tag" --wait --timeout 35m
   ```
 
