@@ -196,7 +196,8 @@ impl Report {
     /// level for a step, so what fails comes first.
     pub fn annotations(&self, texts: &Texts) -> String {
         let mut lines: Vec<&Line> = self.open().collect();
-        lines.sort_by_key(|line| !self.fails(line));
+        // GitHub shows only the first ten of a level, so what is new must not stand behind old faults.
+        lines.sort_by_key(|line| (!self.fails(line), line.since != Since::New));
         let commands = lines.iter().map(|line| {
             let level = match self.level(line) {
                 "note" => "notice",
