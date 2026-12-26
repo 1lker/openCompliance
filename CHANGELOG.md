@@ -276,6 +276,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Webhooks send this as `finding_reported`. Migration `0702_finding_report_notices`.
 - A policy's pages say each fact once: the effective date, the title, the number of people asked and the
   acknowledgement no longer stand twice on one screen.
+- The summary of an audit package names a finding report by its finding's title instead of an ID, and `handoff.json` carries
+  that title as `findingTitle`. A withdrawn report keeps the ID only. A person without a name reads "Name not set" with
+  their ID. **Audits** says "No open engagements" when closed ones exist, and pickers show the ID of a person without a
+  name, so two of them can be told apart.
 
 ## 0.4.0 (2026-12-25)
 

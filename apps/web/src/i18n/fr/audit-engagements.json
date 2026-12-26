@@ -34,6 +34,7 @@
   "closed": "Mission close",
   "noMatchingEngagements": "Aucune mission correspondante",
   "noAuditEngagementsMatchYourCurrentSearchOrStatus": "Aucune mission d’audit ne correspond à votre recherche ou au statut choisi.",
+  "noOpenEngagements": "Aucune mission ouverte",
   "noClosedEngagements": "Aucune mission close",
   "anEngagementMovesHereOnceItIsCompletedOr": "Une mission apparaît ici lorsqu’elle est terminée ou que l’accès de l’équipe d’audit prend fin.",
   "theEvidenceCouldNotBeAddedTryAgain": "Impossible d’ajouter la preuve. Réessayez.",

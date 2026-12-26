@@ -34,6 +34,7 @@
   "closed": "Gesloten",
   "noMatchingEngagements": "Geen overeenkomende auditopdrachten",
   "noAuditEngagementsMatchYourCurrentSearchOrStatus": "Geen auditopdrachten voor je zoekopdracht of statusfilter.",
+  "noOpenEngagements": "Geen open opdrachten",
   "noClosedEngagements": "Geen gesloten opdrachten",
   "anEngagementMovesHereOnceItIsCompletedOr": "Een opdracht verschijnt hier zodra deze is voltooid of de toegang van het auditteam eindigt.",
   "theEvidenceCouldNotBeAddedTryAgain": "Kan bewijs niet toevoegen. Probeer het opnieuw.",
