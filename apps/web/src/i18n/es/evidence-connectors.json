@@ -2414,17 +2414,7 @@
       "policyText": "Texto de la política",
       "inspectorFeed": {
         "switch": "Añadir los hallazgos de Amazon Inspector",
-        "nextRun": "La próxima ejecución los añade.",
-        "read": "Última lectura: {{when}}.",
-        "partlyRead": "Última lectura incompleta ({{when}}): no se cerró nada sin leer.",
-        "notScanning": "Amazon Inspector no analiza nada en estas cuentas.",
-        "unrated_one": "{{amount}} hallazgo aún no tiene gravedad y no se añade.",
-        "unrated_many": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
-        "unrated_other": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
-        "open": "Abrir la lista",
-        "turnedOn": "Los hallazgos se añadirán desde la próxima ejecución.",
-        "turnedOff": "No se añaden más hallazgos. Los ya añadidos se conservan.",
-        "saveFailed": "No se pudo guardar el ajuste. Inténtelo de nuevo."
+        "notScanning": "Amazon Inspector no analiza nada en estas cuentas."
       }
     },
     "azure": {
@@ -3245,7 +3235,22 @@
       "notEverythingWasReadRunAgain": "No se leyó todo. Repita la ejecución.",
       "notEverythingWasReadRunAgainLater": "No se leyó todo. Repita la ejecución más tarde.",
       "disconnectDeletesKey": "Las ejecuciones se detienen y la clave guardada se elimina. Los resultados anteriores se conservan.",
-      "testsNeedTokenAccess": "Las pruebas afectadas no pueden decidir hasta que el token tenga este acceso."
+      "testsNeedTokenAccess": "Las pruebas afectadas no pueden decidir hasta que el token tenga este acceso.",
+      "vulnerabilityFeed": {
+        "nextRun": "La próxima ejecución los añade.",
+        "read": "Última lectura: {{when}}.",
+        "partlyRead": "Última lectura incompleta ({{when}}): no se cerró nada sin leer.",
+        "unrated_one": "{{amount}} hallazgo aún no tiene gravedad y no se añade.",
+        "unrated_many": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
+        "unrated_other": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
+        "waiting_one": "{{amount}} hallazgo que falta en la lista se comprobará en la próxima ejecución.",
+        "waiting_many": "{{amount}} hallazgos que faltan en la lista se comprobarán en la próxima ejecución.",
+        "waiting_other": "{{amount}} hallazgos que faltan en la lista se comprobarán en la próxima ejecución.",
+        "open": "Abrir la lista",
+        "turnedOn": "Los hallazgos se añadirán desde la próxima ejecución.",
+        "turnedOff": "No se añaden más hallazgos. Los ya añadidos se conservan.",
+        "saveFailed": "No se pudo guardar el ajuste. Inténtelo de nuevo."
+      }
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Ya hay una ejecución de CrowdStrike Falcon en curso.",
@@ -4059,7 +4064,11 @@
       "noEmergencyChangeIsWaiting": "Esta pull request no tiene ningún cambio de emergencia pendiente de aprobación. Compruebe la etiqueta de emergencia, los dos ajustes de emergencia de la prueba de aprobación de cambios y la fecha límite.",
       "couldNotLoadEmergencyChanges": "No se pudieron cargar los cambios de emergencia",
       "unlistedRepository": "Repositorio no listado",
-      "recordedBy": "Registrado por"
+      "recordedBy": "Registrado por",
+      "dependabotFeed": {
+        "switch": "Añadir las alertas de Dependabot",
+        "notScanning": "Las alertas de Dependabot están desactivadas en todos los repositorios seleccionados."
+      }
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Ya hay una recopilación de GitLab en curso.",

@@ -122,6 +122,28 @@ function draftFits(draft: Draft, choice: CustomTestFieldChoice | undefined): boo
 /** The source alone, without what the form knows about it. */
 const placeOf = ({ source, sourceList }: CustomTestPlace): CustomTestPlace => ({ source, ...(sourceList ? { sourceList } : {}) });
 
+/**
+ * A source as the form offers it. A list sent without records names no fact and no key, so it keeps those the saved
+ * conditions read: the test can still be renamed or edited.
+ */
+function withSaved(item: CustomTestSourceChoice, saved: readonly CustomTestCondition[], matchBy?: CustomTestMatchKey): CustomTestSourceChoice {
+  const fields = new Map<string, CustomTestFieldChoice>();
+  for (const { field, key, columnType, operator } of saved) {
+    const id = choiceKey({ field, key });
+    const known = fields.get(id);
+    const operators = known?.operators ?? [];
+    fields.set(id, {
+      field, ...(key == null ? {} : { key }), valueType: columnType ?? known?.valueType ?? (UNSET_OPERATORS.has(operator) ? "none" : "text"),
+      operators: operators.includes(operator) ? operators : [...operators, operator], options: [],
+    });
+  }
+  return {
+    ...item,
+    fields: item.fields.length > 0 ? item.fields : [...fields.values()],
+    matchKeys: item.matchKeys.length > 0 || !matchBy ? item.matchKeys : [matchBy],
+  };
+}
+
 /** What both sources can be matched by, in the order the first one lists it. */
 function sharedKeys(judged: CustomTestSourceChoice, other: CustomTestSourceChoice): CustomTestMatchKey[] {
   return placeKey(judged) === placeKey(other) ? [] : judged.matchKeys.filter((key) => other.matchKeys.includes(key));
@@ -250,10 +272,17 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
   }, [focusInvalid]);
   const serverError = useServerError(error ?? "", null);
 
-  const chosen = source ? sources.data?.find((item) => placeKey(item) === placeKey(source)) : undefined;
+  const saved = rule?.conditions;
+  const offered = sources.data?.map((item) => {
+    const matchBy = saved?.comparedWith?.matchBy;
+    if (saved && placeKey(item) === placeKey(saved)) return withSaved(item, [...saved.appliesTo, ...saved.passesWhen], matchBy);
+    return saved?.comparedWith && placeKey(item) === placeKey(saved.comparedWith)
+      ? withSaved(item, saved.comparedWith.having, matchBy) : item;
+  });
+  const chosen = source ? offered?.find((item) => placeKey(item) === placeKey(source)) : undefined;
   const choices = chosen?.fields ?? [];
   // The sources whose records can be told to be the same as this one's.
-  const comparable = chosen ? sources.data?.filter((item) => sharedKeys(chosen, item).length > 0) ?? [] : [];
+  const comparable = chosen ? offered?.filter((item) => sharedKeys(chosen, item).length > 0) ?? [] : [];
   const compared = comparison ? comparable.find((item) => placeKey(item) === placeKey(comparison)) : undefined;
   const comparedChoices = compared?.fields ?? [];
   const conditions: CustomTestConditions | null = source

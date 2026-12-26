@@ -2360,16 +2360,7 @@
       "policyText": "Policy text",
       "inspectorFeed": {
         "switch": "Add Amazon Inspector findings",
-        "nextRun": "The next run adds them.",
-        "read": "Last read {{when}}.",
-        "partlyRead": "Last read {{when}}, not in full, so nothing unread was closed.",
-        "notScanning": "Amazon Inspector scans nothing in these accounts.",
-        "unrated_one": "{{amount}} finding has no severity yet and is left out.",
-        "unrated_other": "{{amount}} findings have no severity yet and are left out.",
-        "open": "Open list",
-        "turnedOn": "Findings are added from the next run.",
-        "turnedOff": "No more findings are added. Those already added stay.",
-        "saveFailed": "The setting could not be saved. Try again."
+        "notScanning": "Amazon Inspector scans nothing in these accounts."
       }
     },
     "azure": {
@@ -3177,7 +3168,20 @@
       "notEverythingWasReadRunAgain": "Not everything was read. Run again.",
       "notEverythingWasReadRunAgainLater": "Not everything was read. Run again later.",
       "disconnectDeletesKey": "Runs stop and the stored key is deleted. Earlier results stay.",
-      "testsNeedTokenAccess": "Affected tests cannot decide until the token has this access."
+      "testsNeedTokenAccess": "Affected tests cannot decide until the token has this access.",
+      "vulnerabilityFeed": {
+        "nextRun": "The next run adds them.",
+        "read": "Last read {{when}}.",
+        "partlyRead": "Last read {{when}}, not in full, so nothing unread was closed.",
+        "unrated_one": "{{amount}} finding has no severity yet and is left out.",
+        "unrated_other": "{{amount}} findings have no severity yet and are left out.",
+        "waiting_one": "{{amount}} finding missing from the list is checked in the next run.",
+        "waiting_other": "{{amount}} findings missing from the list are checked in the next run.",
+        "open": "Open list",
+        "turnedOn": "Findings are added from the next run.",
+        "turnedOff": "No more findings are added. Those already added stay.",
+        "saveFailed": "The setting could not be saved. Try again."
+      }
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "A CrowdStrike Falcon run is already in progress.",
@@ -3978,7 +3982,11 @@
       "noEmergencyChangeIsWaiting": "This pull request has no emergency change waiting for approval. Check the emergency label, both emergency settings of the change approval test, and the deadline.",
       "couldNotLoadEmergencyChanges": "Could not load emergency changes",
       "unlistedRepository": "Unlisted repository",
-      "recordedBy": "Recorded by"
+      "recordedBy": "Recorded by",
+      "dependabotFeed": {
+        "switch": "Add Dependabot alerts",
+        "notScanning": "Dependabot alerts are off in every selected repository."
+      }
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "A GitLab collection run is already in progress.",

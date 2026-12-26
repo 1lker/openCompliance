@@ -2352,7 +2352,7 @@
     "uploadFailed": "Anket yüklenemedi. Tekrar deneyin.",
     "upload": "Yükle",
     "file": "Dosya",
-    "fileHint": "Bir CSV dosyası, Excel çalışma kitabı (.xlsx), Word belgesi (.docx) veya PDF (.pdf). Uygulamanın sunduğu herhangi bir dilde “Soru” başlıklı sütunu olan her sayfa veya tablo okunur; dosyayı seçtikten sonra sütunları değiştirebilirsiniz. Belgelerde metin olarak yazılmış sorular da okunur. PDF'lerde ne sorduğunu belirten her form alanı okunur. Böyle alanları olmayan PDF'ler belge gibi okunur.",
+    "fileHint": "CSV, Excel (.xlsx), Word (.docx) veya PDF dosyası. Uygulamanın herhangi bir dilinde “Soru” başlıklı sütunu olan her sayfa veya tablo okunur; dosyayı seçtikten sonra sütunları değiştirebilirsiniz. Belgelerde ve form alanı olmayan PDF'lerde metin olarak yazılmış sorular ile ne sorduğunu belirten PDF form alanları da okunur.",
     "name": "Ad",
     "senderHint": "Anketi talep eden müşteri veya potansiyel müşteri.",
     "dueDate": "Son tarih (UTC)",

@@ -2458,6 +2458,7 @@
     "previewFailed": "Não foi possível gerar a prévia. Tente novamente.",
     "tally": "{{passed}} aprovados, {{failed}} reprovados, {{undecided}} indefinidos",
     "noneApply": "Nenhum recurso corresponde aos filtros.",
+    "emptyList": "A lista está vazia.",
     "incomplete": "A última coleta não leu toda a fonte, portanto a evidência é insuficiente.",
     "outdated": "A última coleta é antiga demais, portanto a evidência é insuficiente.",
     "passes": "Aprovado",

@@ -2360,16 +2360,7 @@
       "policyText": "ポリシーの本文",
       "inspectorFeed": {
         "switch": "Amazon Inspectorの検出結果を追加",
-        "nextRun": "次回の実行で追加されます。",
-        "read": "最終読み取り：{{when}}。",
-        "partlyRead": "最終読み取り（{{when}}）は不完全だったため、未読のものは完了にしていません。",
-        "notScanning": "Amazon Inspectorはこれらのアカウントで何もスキャンしていません。",
-        "unrated_one": "重大度が未定の検出結果{{amount}}件は追加されていません。",
-        "unrated_other": "重大度が未定の検出結果{{amount}}件は追加されていません。",
-        "open": "一覧を開く",
-        "turnedOn": "検出結果は次回の実行から追加されます。",
-        "turnedOff": "検出結果は今後追加されません。追加済みのものは残ります。",
-        "saveFailed": "設定を保存できませんでした。もう一度お試しください。"
+        "notScanning": "Amazon Inspectorはこれらのアカウントで何もスキャンしていません。"
       }
     },
     "azure": {
@@ -3177,7 +3168,20 @@
       "notEverythingWasReadRunAgain": "すべては読み取れていません。再実行してください。",
       "notEverythingWasReadRunAgainLater": "すべては読み取れていません。後で再実行してください。",
       "disconnectDeletesKey": "実行が停止し、保存済みのキーは削除されます。以前の結果は残ります。",
-      "testsNeedTokenAccess": "トークンにこのアクセス権が付くまで、該当するテストは判定できません。"
+      "testsNeedTokenAccess": "トークンにこのアクセス権が付くまで、該当するテストは判定できません。",
+      "vulnerabilityFeed": {
+        "nextRun": "次回の実行で追加されます。",
+        "read": "最終読み取り：{{when}}。",
+        "partlyRead": "最終読み取り（{{when}}）は不完全だったため、未読のものは完了にしていません。",
+        "unrated_one": "重大度が未定の検出結果{{amount}}件は追加されていません。",
+        "unrated_other": "重大度が未定の検出結果{{amount}}件は追加されていません。",
+        "waiting_one": "一覧にない検出結果{{amount}}件は次回の実行で確認します。",
+        "waiting_other": "一覧にない検出結果{{amount}}件は次回の実行で確認します。",
+        "open": "一覧を開く",
+        "turnedOn": "検出結果は次回の実行から追加されます。",
+        "turnedOff": "検出結果は今後追加されません。追加済みのものは残ります。",
+        "saveFailed": "設定を保存できませんでした。もう一度お試しください。"
+      }
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "CrowdStrike Falconはすでに実行中です。",
@@ -3978,7 +3982,11 @@
       "noEmergencyChangeIsWaiting": "このプルリクエストには承認待ちの緊急変更がありません。緊急ラベル、変更承認テストの2つの緊急設定、期限を確認してください。",
       "couldNotLoadEmergencyChanges": "緊急変更を読み込めませんでした",
       "unlistedRepository": "一覧にないリポジトリ",
-      "recordedBy": "記録者"
+      "recordedBy": "記録者",
+      "dependabotFeed": {
+        "switch": "Dependabotアラートを追加",
+        "notScanning": "選択したすべてのリポジトリでDependabotアラートがオフです。"
+      }
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "GitLabの収集はすでに実行中です。",

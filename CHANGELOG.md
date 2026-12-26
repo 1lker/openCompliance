@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The hints for uploading a questionnaire and for an auditor's samples are shorter. When an audit engagement is created,
+  reviewers without a name show their ID, so they can be told apart.
 - **A control's page shows the state a linked check counts with.** The row of a linked check could read passed while the
   control counted it as failed or as insufficient evidence, or failed after a later run proved it fixed. It now shows what
   the control counts, and beside it the result it was linked with and the newer one, also when the AWS account of the
@@ -393,7 +395,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   control **Change approval**, so one that passes today can also change to insufficient evidence, for example when checks
   became required less than 7 days ago. A run that cannot reach every repository keeps the last result of the others for up
   to 6 days, while it still counts and their rules stay the same, and a repository read after a longer wait is read back
-  to its last full reading, up to 28 days. The GitHub page shows the oldest day among the repositories a test sums up
+  to its last full reading, up to 28 days. The GitHub page shows the oldest day among the repositories a test sums up.
+  A later pass does not verify the task on a failed merge, which only left the period: close that task yourself
   ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
 - **People** > **Devices** can ask people without a managed computer to state their own computer's settings: disk
   encryption, screen lock, automatic updates and malware protection. They answer in **My work**, with 14 days from the
@@ -472,6 +475,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   follows as `previousId`.
 - Recording a failed or undecided test result no longer slows down with every result a new workspace already has: the
   first runs after an install, or of a new workspace on a server that already has others, finish sooner.
+- Dependabot alerts of the selected repositories can enter **Vulnerabilities**, with an owner and a due date. Turn on **Add
+  Dependabot alerts** on the GitHub page; it is off until then and needs no new permission. An alert that GitHub calls fixed
+  closes, and nothing closes in a repository that could not be read to the end. Migration `0721_vulnerability_feed_waiting`
+  ([GitHub App setup](docs/connectors/github-app-setup.md#dependabot-alerts-in-the-vulnerability-register)).
 
 ## 0.4.0 (2026-12-25)
 
