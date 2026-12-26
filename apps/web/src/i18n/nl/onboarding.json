@@ -161,7 +161,12 @@
     "ownControls": "Je maatregelen doornemen",
     "ownControlsDetail": "Draag elke maatregel over aan wie hem uitvoert.",
     "drafts": "Je beleidsconcepten afmaken",
-    "draftsDetail": "Vul aan wat ontbreekt en stuur ze ter goedkeuring."
+    "draftsDetail": "Vul aan wat ontbreekt en stuur ze ter goedkeuring.",
+    "featuresUnused": "Niet gebruikt door je frameworks: {{features}}",
+    "featuresOff": "Uit het menu gehaald: {{features}}",
+    "featuresDetail": "Het menu van je team wordt korter. Terugzetten kan in Instellingen.",
+    "featuresTurnOff": "Uit het menu halen",
+    "featuresTurnOn": "In menu tonen"
   },
   "preview": {
     "caption": "Je werkruimte op basis van je antwoorden",

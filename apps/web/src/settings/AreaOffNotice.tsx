@@ -29,7 +29,7 @@ function AreaOff({ access, hiddenAreas, area }: { access: WorkspaceAccess; hidde
       title={t("areas.off", { area: areaLabel(area) })}
       action={meets(access, "workspace_administration:workspace") ? (
         <Button label={t("areas.turnOn")} variant="secondary" isLoading={save.isPending}
-          onClick={() => void save.mutateAsync({ area, shown: true }).then(focusPageTitle, () => undefined)} />
+          onClick={() => void save.mutateAsync({ areas: [area], shown: true }).then(focusPageTitle, () => undefined)} />
       ) : undefined}
     />
   );

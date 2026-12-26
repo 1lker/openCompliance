@@ -161,7 +161,12 @@
     "ownControls": "管理策を確認",
     "ownControlsDetail": "それぞれを実際の担当者に割り当ててください。",
     "drafts": "方針の下書きを仕上げる",
-    "draftsDetail": "残りの項目を入力し、承認に送ってください。"
+    "draftsDetail": "残りの項目を入力し、承認に送ってください。",
+    "featuresUnused": "選択したフレームワークで使わない機能：{{features}}",
+    "featuresOff": "メニューから外しました：{{features}}",
+    "featuresDetail": "チームのメニューが短くなります。設定で元に戻せます。",
+    "featuresTurnOff": "メニューから外す",
+    "featuresTurnOn": "メニューに表示"
   },
   "preview": {
     "caption": "回答に応じたワークスペースのプレビュー",

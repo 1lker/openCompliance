@@ -64,7 +64,7 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
     if (save.isPending) return;
     const use = usage.data?.[area];
     if (!shown && use && (use.frameworks.length > 0 || use.open > 0)) setAsked({ area, use });
-    else save.mutate({ area, shown });
+    else save.mutate({ areas: [area], shown });
   }
 
   return (
@@ -74,7 +74,7 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
           <ToggleRows aria-label={group.title}>
             {areas.map((area) => {
               const use = usage.data?.[area];
-              const isOn = save.isPending && save.variables.area === area
+              const isOn = save.isPending && save.variables.areas.includes(area)
                 ? save.variables.shown
                 : !hidden?.includes(area);
               const isHeld = isOn && Boolean(use?.blocked);
@@ -114,7 +114,7 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
         actionVariant="primary"
         cancelLabel={t("areas.keepOn")}
         onConfirm={() => {
-          if (asked) save.mutate({ area: asked.area, shown: false });
+          if (asked) save.mutate({ areas: [asked.area], shown: false });
           setAsked(null);
         }}
       />

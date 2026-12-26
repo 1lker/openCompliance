@@ -12,6 +12,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   page is public or an access request waits.
 - **Five more features can leave the menu:** Changes, Internal audits and corrective actions, SOC 2 documents, Security
   questionnaires and External findings. Their Audits tabs leave with them. Upgrade applies migration 0727.
+- **The first setup suggests a shorter menu:** its last page names the features the chosen frameworks do not use, with one
+  button that takes them off the menu. Everything stays in it unless the button is pressed.
 - **An audit names the features not in the menu,** on its page and in its package, so an auditor knows what the team left
   out of its menu.
 - **Features taken off the menu** are named in **Activity**, with who did it. Their pages say that they are not in the

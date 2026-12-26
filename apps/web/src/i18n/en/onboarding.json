@@ -161,7 +161,12 @@
     "ownControls": "Look through your controls",
     "ownControlsDetail": "Hand each one to the person who runs it.",
     "drafts": "Finish your policy drafts",
-    "draftsDetail": "Fill in what is left, then send them for approval."
+    "draftsDetail": "Fill in what is left, then send them for approval.",
+    "featuresUnused": "Not used by your frameworks: {{features}}",
+    "featuresOff": "Taken off the menu: {{features}}",
+    "featuresDetail": "Your team’s menu gets shorter. Settings brings them back.",
+    "featuresTurnOff": "Take off the menu",
+    "featuresTurnOn": "Show in menu"
   },
   "preview": {
     "caption": "Your workspace, as you answer",

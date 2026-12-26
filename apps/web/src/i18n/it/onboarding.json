@@ -164,7 +164,12 @@
     "ownControls": "Esamina i controlli",
     "ownControlsDetail": "Affidare ciascuno alla persona che lo esegue.",
     "drafts": "Completa le bozze delle politiche",
-    "draftsDetail": "Inserire ciò che manca, poi inviarle per l’approvazione."
+    "draftsDetail": "Inserire ciò che manca, poi inviarle per l’approvazione.",
+    "featuresUnused": "Non usato dai tuoi framework: {{features}}",
+    "featuresOff": "Tolto dal menu: {{features}}",
+    "featuresDetail": "Il menu del tuo team si accorcia. Si ripristinano nelle impostazioni.",
+    "featuresTurnOff": "Togli dal menu",
+    "featuresTurnOn": "Mostra nel menu"
   },
   "preview": {
     "caption": "Anteprima dell’area di lavoro in base alle risposte",

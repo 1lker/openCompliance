@@ -52,6 +52,7 @@ import { Notice } from "../ui/states";
 import { sessionNamesKeys, useSessionNames, type SessionNames } from "../workspace-session/sessionNames";
 import { ProgramStep, useProgramStart } from "./ProgramStep";
 import { createProgram, ledgerPicks, NO_PICKS, PROGRAM_GROUPS, type ProgramPicks } from "./programStart";
+import { UnusedFeatures } from "./UnusedFeatures";
 import { readWebsiteProfile, websiteAddress, websiteHost } from "./websiteProfile";
 
 const TOOLS_STEP = 3;
@@ -590,6 +591,7 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
               ? { key: "policies", lead: t("done.drafts"), supporting: t("done.draftsDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> }
               : { key: "policies", lead: t("done.policies"), supporting: t("done.policiesDetail"), action: <ActionLink href={workspaceHref("policies")} label={t("done.policiesAction")} /> },
           ]} />
+          {picked.length > 0 && <UnusedFeatures access={access} answers={answers} />}
         </OnboardingStep>
         <OnboardingFooter start={<Button label={t("done.open")} variant="primary" onClick={onClose} />}>{null}</OnboardingFooter>
       </>
