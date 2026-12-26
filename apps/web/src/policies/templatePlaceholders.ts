@@ -98,12 +98,22 @@ export function parsePlaceholderFields(tokens: readonly string[]): PlaceholderFi
   return fields;
 }
 
-/**
- * `values` as they go into a policy's text, which is Markdown: `*Star* Ltd` keeps its stars. An underscore shows as
- * typed anyway, and a mark before it would break a web address.
- */
+/** Characters that open Markdown wherever they stand. */
+const INLINE_MARK = /[\\`*[<]/g;
+/** An underscore at the edge of a word, which the policy's PDF reads as emphasis. */
+const EDGE_UNDERSCORE = /(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu;
+/** Where a mark goes in a text that would open a heading, list item, quote or table: before its sign, or before the dot of its number (`1. FC`, `1.5 Degrees`). */
+const LEADING_MARK = /^(?:\d+(?=[.)])|(?=[#>+|~-]))/;
+
+/** A typed value as Markdown that shows the same characters. A web address keeps its underscores, or its link would break. */
+function valueInMarkdown(value: string): string {
+  const escaped = value.trim().replace(INLINE_MARK, "\\$&");
+  return (value.includes("://") ? escaped : escaped.replace(EDGE_UNDERSCORE, "\\_")).replace(LEADING_MARK, "$&\\");
+}
+
+/** `values` as they go into a policy's text, which is Markdown: `*Star* Ltd` keeps its stars and `1. FC Example` its number. */
 export function valuesInMarkdown(values: Record<string, string>): Record<string, string> {
-  return Object.fromEntries(Object.entries(values).map(([token, value]) => [token, value.replace(/[\\`*[<]/g, "\\$&")]));
+  return Object.fromEntries(Object.entries(values).map(([token, value]) => [token, valueInMarkdown(value)]));
 }
 
 /**
