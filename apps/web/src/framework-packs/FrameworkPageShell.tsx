@@ -16,7 +16,7 @@ import { isGdprFramework } from "../gdpr/transport";
 import AssessmentsPage from "../hipaa-risk-assessment/AssessmentsPage";
 import { isHipaaPack, RISK_ASSESSMENT_TAB, riskAssessmentTabHref } from "../hipaa-risk-assessment/route";
 import Iso27001IsmsWorkspace from "../iso27001-isms/Iso27001IsmsWorkspace";
-import { iso27001IsmsKeys, iso27001ReadinessQuery } from "../iso27001-isms/queries";
+import { iso27001IsmsKeys, iso27001ReadinessQuery, iso27001SoaListQuery } from "../iso27001-isms/queries";
 import { ISO27001_PACK_KEY, parseIso27001Route, type Iso27001Section } from "../iso27001-isms/route";
 import { workspaceHref } from "../routes/paths";
 import { ShellActionsContext, useOwnPageHeader, useShellActions } from "../routes/workspaceRouteContext";
@@ -176,6 +176,13 @@ export default function FrameworkPageShell({
     ...iso27001ReadinessQuery(access, isoRoute.engagementId),
     enabled: fetchIsoReadinessInShell,
     meta: fetchIsoReadinessInShell ? { shellBackground: true } : undefined,
+  });
+
+  // While ISO 27001 is not active its page says that an earlier Statement of Applicability is still there.
+  const readsKeptStatements = isIso && packSummary?.active === false;
+  const keptStatements = useQuery({
+    ...iso27001SoaListQuery(access, readsKeptStatements),
+    meta: readsKeptStatements ? { shellBackground: true } : undefined,
   });
 
   // Requirements shows its own suggestions; ISO 27001 and GDPR open on an overview, which shows them too.
@@ -377,6 +384,9 @@ export default function FrameworkPageShell({
 
   // Case A — Pack is INACTIVE: preview its requirements inline with ZERO inner sidebar (critical for ISO/IEC 27001).
   if (!packSummary.active) {
+    const keptCount = readsKeptStatements ? keptStatements.data?.length : undefined;
+    const keptStatementsText = keptCount ? t("soaVersionsKept", { count: keptCount })
+      : readsKeptStatements && keptStatements.isError ? t("soaVersionsNotLoaded") : null;
     const canActivate =
       access.workspaceId !== "demo"
       && meets(access, "program_management:workspace");
@@ -410,7 +420,7 @@ export default function FrameworkPageShell({
             />
           ) : undefined}
           plainFacts
-          leadFacts={[t("status")]}
+          leadFacts={[t("status"), t("statementOfApplicability")]}
           facts={(
             <Facts
               placement="page"
@@ -418,6 +428,10 @@ export default function FrameworkPageShell({
               items={[
                 { label: t("requirements"), value: <Text hasTabularNumbers>{packSummary.requirementCount}</Text> },
                 { label: t("status"), value: <LifecycleText kind="framework" state="not_active" /> },
+                ...(keptStatementsText ? [{
+                  label: t("statementOfApplicability"),
+                  value: <Text hasTabularNumbers>{keptStatementsText}</Text>,
+                }] : []),
               ]}
             />
           )}

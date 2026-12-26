@@ -25,6 +25,8 @@ export type AudiencePickerProps = {
   groupsHasMore?: boolean;
   groupsLoadingMore?: boolean;
   onLoadMoreGroups?: () => void;
+  /** Opens the form for a new group; absent where the picker only chooses. */
+  onNewGroup?: () => void;
   groupsError?: string;
   onRetryGroups?: () => void;
   peopleHasMore?: boolean;
@@ -72,6 +74,7 @@ export default function AudiencePicker({
   groupsHasMore = false,
   groupsLoadingMore = false,
   onLoadMoreGroups,
+  onNewGroup,
   groupsError,
   onRetryGroups,
   peopleHasMore = false,
@@ -251,16 +254,21 @@ export default function AudiencePicker({
             onRetry={onRetryGroups}
           />
         )}
-        {groupsHasMore && onLoadMoreGroups && (
+        {(onNewGroup || (groupsHasMore && onLoadMoreGroups)) && (
           <Actions>
-            <Button
-              type="button"
-              label={t("ack.loadMoreGroups")}
-              variant="ghost"
-              isLoading={groupsLoadingMore}
-              isDisabled={isDisabled}
-              onClick={onLoadMoreGroups}
-            />
+            {onNewGroup && (
+              <Button type="button" label={t("ack.newAudienceGroup")} variant="ghost" isDisabled={isLoading || isDisabled} onClick={onNewGroup} />
+            )}
+            {groupsHasMore && onLoadMoreGroups && (
+              <Button
+                type="button"
+                label={t("ack.loadMoreGroups")}
+                variant="ghost"
+                isLoading={groupsLoadingMore}
+                isDisabled={isDisabled}
+                onClick={onLoadMoreGroups}
+              />
+            )}
           </Actions>
         )}
       </TightStack>

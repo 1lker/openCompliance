@@ -17,7 +17,7 @@ import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { characterCount } from "../catalog";
 import { formatInlineCount } from "../labels";
 import { countryChoices, countryName } from "./choices";
-import { OpenChoice } from "./Choice";
+import { OpenChoice, OpenFacts } from "./Choice";
 import { entityKinds, isLei } from "./facts";
 import { doraRegisterKey } from "./queries";
 import { readDoraRegister, saveDoraEntity, type DoraEntity, type DoraRegister } from "./transport";
@@ -96,15 +96,17 @@ export function EntityDrawer({ access, register, onAccessChange, onClose }: {
       isDirty={isDirty} disabledReason={isDirty ? undefined : tVendor("changeRequired")} onMissing={showMissing} error={error}
       onSubmit={submit} onClose={onClose}>
       {newer.changes.length > 0 && <SavedChangesNotice changes={newer.changes} />}
-      <FormSection>
-        {text("name", t("fact.entity_name"))}
-        {text("lei", t("fact.entity_lei"), { description: t("leiHint") })}
-        <OpenChoice label={t("fact.entity_country")} value={draft.country} options={countries} hasSearch isDisabled={save.isPending}
-          onChange={(country) => change({ country })} />
-        <OpenChoice label={t("fact.entity_kind")} value={draft.kind} hasSearch isDisabled={save.isPending}
-          options={entityKinds.map((value) => ({ value, label: t(`entityKinds.${value}`) }))} onChange={(kind) => change({ kind })} />
-        {text("authority", t("authority"), { isOptional: true })}
-      </FormSection>
+      <OpenFacts>
+        <FormSection>
+          {text("name", t("fact.entity_name"))}
+          {text("lei", t("fact.entity_lei"), { description: t("leiHint") })}
+          <OpenChoice label={t("fact.entity_country")} value={draft.country} options={countries} hasSearch isDisabled={save.isPending}
+            onChange={(country) => change({ country })} />
+          <OpenChoice label={t("fact.entity_kind")} value={draft.kind} hasSearch isDisabled={save.isPending}
+            options={entityKinds.map((value) => ({ value, label: t(`entityKinds.${value}`) }))} onChange={(kind) => change({ kind })} />
+          {text("authority", t("authority"), { isOptional: true })}
+        </FormSection>
+      </OpenFacts>
     </FormDrawer>
   );
 }

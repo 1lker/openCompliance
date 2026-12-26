@@ -135,11 +135,7 @@ async fn reassigning_three_requests_at_once_moves_them_to_the_new_owners_my_work
     let priya = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
     let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
-    let today: NaiveDate =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: NaiveDate = open_compliance_core::test_support::utc_today(&pool).await;
     let fixture = Fixture {
         app: app.clone(),
         workspace: workspace.clone(),
@@ -356,11 +352,7 @@ async fn a_retry_that_races_the_first_bulk_call_reads_its_answer() {
     let workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let _priya = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
-    let today: NaiveDate =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: NaiveDate = open_compliance_core::test_support::utc_today(&pool).await;
     let fixture = Fixture {
         app: app.clone(),
         workspace: workspace.clone(),
@@ -427,11 +419,7 @@ async fn a_new_due_date_before_today_is_refused_as_at_request_creation() {
     let app = router(&pool);
     let workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
-    let today: NaiveDate =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: NaiveDate = open_compliance_core::test_support::utc_today(&pool).await;
     let fixture = Fixture {
         app: app.clone(),
         workspace: workspace.clone(),
@@ -487,11 +475,7 @@ async fn a_due_date_change_answers_retries_reuse_skips_and_refusals() {
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
     let _priya = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
-    let today: NaiveDate =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: NaiveDate = open_compliance_core::test_support::utc_today(&pool).await;
     let fixture = Fixture {
         app: app.clone(),
         workspace: workspace.clone(),
@@ -642,11 +626,7 @@ async fn the_bulk_actions_read_another_workspace_as_missing_and_roll_back_the_wh
     let _priya = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
     let foreign = sign_in(&pool, &app, &other_workspace, "operator", Role::Operator).await;
     let _outsider = sign_in(&pool, &app, &other_workspace, "outsider", Role::Operator).await;
-    let today: NaiveDate =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: NaiveDate = open_compliance_core::test_support::utc_today(&pool).await;
     let fixture = Fixture {
         app: app.clone(),
         workspace: workspace.clone(),

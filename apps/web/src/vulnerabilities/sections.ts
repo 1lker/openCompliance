@@ -97,6 +97,9 @@ function byUrgency(a: Vulnerability, b: Vulnerability): number {
 /** The day CISA listed it; empty, which sorts before every day, when it did not. */
 const listedOn = (item: Vulnerability) => item.knownExploited[0]?.addedOn ?? "";
 
+/** Its highest EPSS score; without one it sorts after a score of zero. */
+const likelihood = (item: Vulnerability) => item.exploitLikelihood?.probability ?? -1;
+
 /** The server's orders (`ORDER BY` of each sort), to merge the reads of a section that is read in parts. */
 const ORDERS: Record<VulnerabilitySort, (a: Vulnerability, b: Vulnerability) => number> = {
   urgency: byUrgency,
@@ -106,6 +109,7 @@ const ORDERS: Record<VulnerabilitySort, (a: Vulnerability, b: Vulnerability) => 
   due_asc: (a, b) => a.dueDate.localeCompare(b.dueDate) || byNewest(a, b),
   due_desc: (a, b) => b.dueDate.localeCompare(a.dueDate) || byNewest(a, b),
   exploited_first: (a, b) => listedOn(b).localeCompare(listedOn(a)) || byUrgency(a, b),
+  likelihood_first: (a, b) => likelihood(b) - likelihood(a) || byUrgency(a, b),
 };
 
 export type VulnerabilitySection = {
@@ -214,7 +218,7 @@ export function useVulnerabilitySections(
   const failed = reads.filter((result) => result.failure);
   const loadedAts = reads.map((result) => result.loadedAt).filter((at): at is number => at !== undefined);
   const data: VulnerabilityListPage | undefined = loaded && firstPage && summary
-    ? { access, vulnerabilities: sections.flatMap((section) => section.rows), nextBefore: null, hasMore: false, summary, exploitedList: firstPage.exploitedList }
+    ? { access, vulnerabilities: sections.flatMap((section) => section.rows), nextBefore: null, hasMore: false, summary, exploitedList: firstPage.exploitedList, likelihoodList: firstPage.likelihoodList }
     : undefined;
 
   return {

@@ -755,7 +755,7 @@ async fn any_workspace_member_can_read_and_acknowledge_only_their_own_assignment
             "decision": "approved",
             "reason": "Ready for distribution.",
             "singleOperator": true,
-            "effectiveFrom": sqlx::query_scalar::<_, String>("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date::text").fetch_one(&pool).await.unwrap()
+            "effectiveFrom": open_compliance_core::test_support::utc_today(&pool).await
         })),
     )
     .await;
@@ -927,11 +927,7 @@ async fn non_participant_acknowledgement_cross_workspace_deactivated_and_revoked
     let rev_b = sign_in(&pool, &app, &ws_b, "rev-b", Role::Reviewer).await;
     let test_b = sign_in(&pool, &app, &ws_b, "test-b", Role::Tester).await;
     let hidden = (StatusCode::NOT_FOUND, json!({"error": "not_found"}));
-    let today: String =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date::text")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today = open_compliance_core::test_support::utc_today(&pool).await;
 
     // Publish policy rev 1 in ws_a.
     let (status, created) = call(

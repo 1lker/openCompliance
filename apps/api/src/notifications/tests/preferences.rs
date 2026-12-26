@@ -95,6 +95,8 @@ fn choice_of<'a>(body: &'a Value, category: &str) -> Option<&'a Value> {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn a_new_member_gets_role_defaults_and_digest_choices_wait_for_the_digest() {
     with_isolated_pool("oc_notify_default", |pool| async move {
+        // The days of the digests are counted from one today.
+        open_compliance_core::test_support::utc_today(&pool).await;
         let (port, received) = fake_smtp().await;
         let config = config(Some(port), None);
         let workspace = unique("notify-default");

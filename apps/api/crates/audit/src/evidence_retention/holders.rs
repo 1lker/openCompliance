@@ -554,7 +554,8 @@ pub async fn evaluate_blockers(
                 | PeopleRecordRef::PeopleJoinsScreeningImport(_)
                 | PeopleRecordRef::PeopleJoinsTrainingImport(_)
                 | PeopleRecordRef::VendorContact(_)
-                | PeopleRecordRef::AccountAsset(_),
+                | PeopleRecordRef::AccountAsset(_)
+                | PeopleRecordRef::CustomListRecord(_),
             )
             | None => {}
         },
@@ -1252,6 +1253,23 @@ async fn lookup_record_inner(
                     .await?
                     .map(|row| (row, CanonicalLockKey::AccountAsset(asset_id)))
             }
+            Some(PeopleRecordRef::CustomListRecord(id)) => {
+                let lock = if for_share { " FOR SHARE" } else { "" };
+                let sql = format!(
+                    "SELECT COALESCE(name, email, record_key) AS label,
+                            read_at AS recorded_at,
+                            retention_due_at,
+                            NULL::timestamptz AS tombstoned_at
+                     FROM custom_list_records
+                     WHERE workspace_id = $1 AND id = $2{lock}"
+                );
+                sqlx::query_as::<_, LookupRow>(sqlx::AssertSqlSafe(&sql[..]))
+                    .bind(workspace_id)
+                    .bind(id)
+                    .fetch_optional(connection)
+                    .await?
+                    .map(|row| (row, CanonicalLockKey::CustomListRecord(id)))
+            }
             Some(PeopleRecordRef::OktaAdmin(user_id)) => {
                 let lock = if for_share { " FOR SHARE" } else { "" };
                 let sql = format!(
@@ -1359,7 +1377,7 @@ async fn lookup_record_inner(
     operation_id = "getRecordRetentionStatus",
     params(
         ("evidence_class" = EvidenceRetentionClass, Path, description = "Evidence retention class"),
-        ("record_id" = String, Path, description = "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)")
+        ("record_id" = String, Path, description = "Record identifier within the evidence class (`<check_id>` for connector_receipts; `<document_id>:v<version>` for uploaded_documents; `member:<id>`, `google_admin:<uid>`, `hr_roster:<provider>`, `azure_devops_identity:<key>`, `azure_devops_pr_author:<repo>:<pr_id>`, `bitbucket_identity:<uuid>`, `gitlab_identity:<project_id>:<user>`, `gitlab_mr_author:<project_id>:<mr_iid>`, `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`, `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`, `account_asset:<asset_id>`, `custom_list_record:<record_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or `person:<person_id>` for people_records — using `:sha256:<64-hex>` for long code-host keys; `<event_id>` for activity_log)")
     ),
     responses(
         (status = 200, description = "Scheduled retention date, tombstone timestamp, and active holders for the record", body = RecordRetentionStatusResponse),

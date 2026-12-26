@@ -36,7 +36,11 @@
     "requested_task_finished": "La tâche que vous avez demandée est terminée : {{title}}",
     "returned_for_changes": "{{title}} vous a été renvoyé pour modification",
     "returned_unassigned": "{{title}} a été renvoyé et doit être réattribué",
-    "retest_ready": "La correction est vérifiée, vous pouvez retester : {{title}}"
+    "retest_ready": "La correction est vérifiée, vous pouvez retester : {{title}}",
+    "finding_confirmed": "Le test a confirmé le constat : {{title}}",
+    "finding_resolved": "Résolu selon le nouveau test : {{title}}",
+    "finding_still_open": "Toujours ouvert selon le nouveau test : {{title}}",
+    "finding_inconclusive": "Le nouveau test n’est pas concluant : {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "Ensuite, votre Trust Center n’affiche ce référentiel que par son nom, sans statut.",

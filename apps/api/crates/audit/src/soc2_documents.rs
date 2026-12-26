@@ -1524,7 +1524,8 @@ fn printed(row: &Row) -> Document {
         (status = 403, description = "Access denied", body = ApiError),
         (status = 404, description = "Document or revision not found in this workspace", body = ApiError),
         (status = 422, description = "The PDF cannot show some characters of the text", body = MissingCharacters),
-        (status = 500, description = "Export unavailable", body = ApiError)
+        (status = 500, description = "Export unavailable", body = ApiError),
+        (status = 503, description = "Other documents are being written (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export(
@@ -1533,6 +1534,7 @@ pub async fn export(
     headers: HeaderMap,
     payload: Result<Json<ExportSoc2Document>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    let turn = open_compliance_core::file_turns::document(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
@@ -1548,6 +1550,7 @@ pub async fn export(
     let format = input.format;
     let allow_missing_characters = input.allow_missing_characters;
     let bytes = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
         match format {
             Soc2DocumentFormat::Docx => {

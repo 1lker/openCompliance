@@ -125,6 +125,7 @@ mod tenable_vm;
 mod test_catalog;
 mod test_tickets;
 mod vercel;
+mod websites;
 mod workspace_activity;
 mod workspace_brand;
 mod workspace_name;

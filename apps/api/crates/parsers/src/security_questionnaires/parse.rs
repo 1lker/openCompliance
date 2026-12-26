@@ -220,7 +220,23 @@ impl Layout {
 pub struct SheetChoice {
     pub name: String,
     pub layout: Layout,
+    /// What the person joined and split, for the text of a PDF only.
+    pub changes: Option<QuestionChanges>,
 }
+
+/// Which of the questions found in a sheet the person joined, and where they split one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QuestionChanges {
+    /// How many questions the person saw, so that no change meets another list.
+    pub found: usize,
+    /// The questions, from 0, that go on with the one above them.
+    pub joined: BTreeSet<usize>,
+    /// The question, from 0, and the sign in it, from 0, where another question starts.
+    pub splits: BTreeSet<(usize, usize)>,
+}
+
+/// The most questions the text of a PDF may hold: far more than any questionnaire asks.
+const PDF_QUESTIONS_MAX: usize = 10_000;
 
 /// A column as the preview shows it: its header and the first value below it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -456,7 +472,24 @@ fn without_hint(cell: &str) -> &str {
 
 /// The questions in `bytes`, an Excel workbook (a ZIP archive) or UTF-8 CSV text.
 pub fn parse(bytes: Vec<u8>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
-    parse_file(bytes, false)
+    parse_file(File::Sent(bytes), false)
+}
+
+/// The questions in the text of a PDF without form fields, in the parts the person chose or else
+/// in all that surely have some.
+pub fn parse_pdf_text(
+    markdown: Vec<u8>,
+    choices: Option<&[SheetChoice]>,
+) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+    let file = File::PdfText(markdown);
+    let questions = match choices {
+        None => parse_file(file, false),
+        Some(choices) => read_chosen(file, choices, Purpose::Fill),
+    }?;
+    if questions.len() > PDF_QUESTIONS_MAX {
+        return Err(ParseFailure::TooLarge);
+    }
+    Ok(questions)
 }
 
 /// The questions of the sheets the person chose, in workbook order.
@@ -464,7 +497,7 @@ pub fn parse_chosen(
     bytes: Vec<u8>,
     choices: &[SheetChoice],
 ) -> Result<Vec<ParsedQuestion>, ParseFailure> {
-    read_chosen(bytes, choices, Purpose::Fill)
+    read_chosen(File::Sent(bytes), choices, Purpose::Fill)
 }
 
 /// The questions of the chosen sheets of an answered questionnaire, each with what is `written`
@@ -479,11 +512,11 @@ pub fn parse_answered(
     {
         return Err(ParseFailure::UnknownChoice);
     }
-    read_chosen(bytes, choices, Purpose::Read)
+    read_chosen(File::Sent(bytes), choices, Purpose::Read)
 }
 
 fn read_chosen(
-    bytes: Vec<u8>,
+    file: File,
     choices: &[SheetChoice],
     purpose: Purpose,
 ) -> Result<Vec<ParsedQuestion>, ParseFailure> {
@@ -515,16 +548,22 @@ fn read_chosen(
     if choices.is_empty() {
         return Err(ParseFailure::UnknownChoice);
     }
+    let is_pdf_text = matches!(file, File::PdfText(_));
+    if !is_pdf_text && choices.iter().any(|choice| choice.changes.is_some()) {
+        return Err(ParseFailure::UnknownChoice);
+    }
     let mut read = Vec::new();
-    each_sheet(bytes, purpose, |name, rows, about| {
+    each_sheet(file, purpose, |name, rows, about| {
         let Some(choice) = choices.iter().find(|choice| choice.name == name) else {
             return Ok(());
         };
         let rows = rows.ok_or(ParseFailure::UnknownChoice)?;
-        read.push((
-            name.to_owned(),
-            questions(name, rows, choice.layout, layout(rows, about), about)?,
-        ));
+        let found = questions(name, rows, choice.layout, layout(rows, about), about)?;
+        let found = match &choice.changes {
+            Some(changes) => rearranged(&found, changes)?,
+            None => found,
+        };
+        read.push((name.to_owned(), found));
         Ok(())
     })?;
     if read.len() != choices.len() {
@@ -533,21 +572,120 @@ fn read_chosen(
     combine(read)
 }
 
+/// The questions as the person joined and split them. The person sends places only, so the text is
+/// what was found: one space goes in where two questions are joined, and the space around a split
+/// goes away. Each stands in the section of the question it starts in.
+fn rearranged(
+    found: &[ParsedQuestion],
+    changes: &QuestionChanges,
+) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+    let QuestionChanges { joined, splits, .. } = changes;
+    if found.len() != changes.found
+        || joined.contains(&0)
+        || joined.last().is_some_and(|last| *last >= found.len())
+        || splits.last().is_some_and(|(last, _)| *last >= found.len())
+        || found.len() + splits.len() > PDF_QUESTIONS_MAX
+    {
+        return Err(ParseFailure::UnknownChoice);
+    }
+    let mut questions: Vec<ParsedQuestion> = Vec::with_capacity(found.len() + splits.len());
+    let mut add = |part: &str, section: &Option<String>| {
+        let question = text(part, TEXT_MAX)?.ok_or(ParseFailure::UnknownChoice)?;
+        questions.push(ParsedQuestion {
+            section: section.clone(),
+            question,
+            spot: None,
+            written: None,
+        });
+        Ok(())
+    };
+    // The question that may still go on, with the section it starts in.
+    let mut open: Option<(String, &Option<String>)> = None;
+    for (index, asked) in found.iter().enumerate() {
+        let mut wanted = splits
+            .range((index, 0)..=(index, usize::MAX))
+            .map(|(_, at)| *at)
+            .peekable();
+        let mut from = 0;
+        let mut before = None;
+        let mut parts = Vec::new();
+        for (at, (byte, sign)) in asked.question.char_indices().enumerate() {
+            if wanted.next_if_eq(&at).is_some() {
+                let is_between_words = before.is_some_and(|before| {
+                    is_space(before) || is_unspaced(before) || is_unspaced(sign)
+                });
+                if !is_between_words {
+                    return Err(ParseFailure::UnknownChoice);
+                }
+                parts.push(&asked.question[from..byte]);
+                from = byte;
+            }
+            before = Some(sign);
+        }
+        if wanted.next().is_some() {
+            return Err(ParseFailure::UnknownChoice);
+        }
+        parts.push(&asked.question[from..]);
+        for (place, part) in parts.into_iter().enumerate() {
+            match &mut open {
+                Some((above, _)) if place == 0 && joined.contains(&index) => {
+                    let is_close = above.ends_with(is_unspaced) && part.starts_with(is_unspaced);
+                    if !is_close {
+                        above.push(' ');
+                    }
+                    above.push_str(part);
+                }
+                _ => {
+                    if let Some((above, section)) = open.take() {
+                        add(&above, section)?;
+                    }
+                    open = Some((part.to_owned(), &asked.section));
+                }
+            }
+        }
+    }
+    if let Some((above, section)) = open {
+        add(&above, section)?;
+    }
+    Ok(questions)
+}
+
+/// Whether a sign shows as nothing between two words. A byte order mark does too.
+fn is_space(sign: char) -> bool {
+    sign.is_whitespace() || sign == '\u{feff}'
+}
+
+/// Whether a sign belongs to Chinese or Japanese writing, which puts no spaces between words. The
+/// browser shows a joined question by the same rule (`questionEdits.ts`).
+fn is_unspaced(sign: char) -> bool {
+    matches!(sign, '\u{2e80}'..='\u{312f}' | '\u{3190}'..='\u{a4cf}' | '\u{f900}'..='\u{faff}'
+        | '\u{ff00}'..='\u{ff9f}' | '\u{20000}'..='\u{3ffff}')
+}
+
 /// Every sheet of `bytes` with where its questions are, how many there are, and whether an upload
 /// with no chosen sheets reads it.
 pub fn preview(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
-    preview_for(bytes, Purpose::Fill)
+    preview_for(File::Sent(bytes), Purpose::Fill)
+}
+
+/// The same for the text of a PDF without form fields.
+pub fn preview_pdf_text(markdown: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
+    let sheets = preview_for(File::PdfText(markdown), Purpose::Fill)?;
+    if sheets.iter().map(|sheet| sheet.found.len()).sum::<usize>() > PDF_QUESTIONS_MAX {
+        return Err(ParseFailure::TooLarge);
+    }
+    Ok(sheets)
 }
 
 /// The same for an answered questionnaire, whose questions say what is `written` beside them.
 pub fn preview_answered(bytes: Vec<u8>) -> Result<Vec<SheetPreview>, ParseFailure> {
-    preview_for(bytes, Purpose::Read)
+    preview_for(File::Sent(bytes), Purpose::Read)
 }
 
-fn preview_for(bytes: Vec<u8>, purpose: Purpose) -> Result<Vec<SheetPreview>, ParseFailure> {
+fn preview_for(file: File, purpose: Purpose) -> Result<Vec<SheetPreview>, ParseFailure> {
     let mut previews = Vec::new();
     let mut layouts = Vec::new();
-    each_sheet(bytes, purpose, |name, rows, about| {
+    each_sheet(file, purpose, |name, rows, about| {
         let Some(rows) = rows else {
             layouts.push(None);
             previews.push(SheetPreview {
@@ -605,7 +743,7 @@ pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
     {
         return None;
     }
-    let found = parse_file(bytes, true).ok()?;
+    let found = parse_file(File::Sent(bytes), true).ok()?;
     (found.len() <= VISITOR_QUESTIONS_MAX
         && found.iter().all(|q| {
             !q.question.contains('\0') && !q.section.as_deref().unwrap_or_default().contains('\0')
@@ -616,7 +754,7 @@ pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
 /// Reads every sheet's questions as the sheet is read, so only one sheet's cells are held at a
 /// time. A visitor's file is refused as soon as the sheets it would be read from hold more questions
 /// than it may send: the sheets with a question header, or when none has one, the plain lists.
-fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+fn parse_file(file: File, visitor: bool) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     let mut sheets = Vec::new();
     let (mut headed, mut any_headed, mut listed, mut lists_over) = (0, false, 0, false);
     let purpose = if visitor {
@@ -624,7 +762,7 @@ fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, Pars
     } else {
         Purpose::Fill
     };
-    each_sheet(bytes, purpose, |name, rows, about| {
+    each_sheet(file, purpose, |name, rows, about| {
         let Some(rows) = rows else {
             sheets.push((name.to_owned(), None, Ok(Vec::new())));
             return Ok(());
@@ -674,6 +812,14 @@ fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, Pars
     combine(read)
 }
 
+/// A questionnaire's file as it reaches the server.
+enum File {
+    /// As the customer sent it.
+    Sent(Vec<u8>),
+    /// The text of a PDF without form fields, as Markdown.
+    PdfText(Vec<u8>),
+}
+
 /// What a file is read for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Purpose {
@@ -721,13 +867,24 @@ fn finds_questions(layout: &Layout, rows: &[(u32, Row)], about: About<'_>) -> bo
 /// `None` when its cells could not be read, then drops them; CSV text is one sheet with no name.
 /// A visitor's workbook with a sheet that cannot be read is refused.
 fn each_sheet(
-    bytes: Vec<u8>,
+    file: File,
     purpose: Purpose,
     mut read: impl FnMut(&str, Option<&[(u32, Row)]>, About<'_>) -> Result<(), ParseFailure>,
 ) -> Result<(), ParseFailure> {
     let visitor = purpose == Purpose::Visit;
-    if document::is_document(&bytes) {
-        return document::Source::read(bytes, visitor)
+    let is_pdf_text = matches!(file, File::PdfText(_));
+    let bytes = match file {
+        File::Sent(bytes) | File::PdfText(bytes) => bytes,
+    };
+    if is_pdf_text || document::is_document(&bytes) {
+        let source = if is_pdf_text {
+            String::from_utf8(bytes)
+                .ok()
+                .map(|text| document::Source::of_pdf_text(&text))
+        } else {
+            document::Source::read(bytes, visitor)
+        };
+        return source
             .and_then(|source| {
                 document::each_sheet(&source, purpose == Purpose::Read, |part| {
                     let about = About {
@@ -2147,8 +2304,7 @@ fn columns(rows: &[(u32, Row)], header_row: Option<u32>) -> Vec<ColumnPreview> {
 
 pub fn text(value: &str, maximum: usize) -> Result<Option<String>, ParseFailure> {
     // A byte order mark shows as nothing, so alone it is no text.
-    let value =
-        value.trim_matches(|character: char| character.is_whitespace() || character == '\u{feff}');
+    let value = value.trim_matches(is_space);
     if value.is_empty() {
         return Ok(None);
     }
@@ -3102,6 +3258,7 @@ mod tests {
         let choose = |name: &str, layout| SheetChoice {
             name: name.into(),
             layout,
+            changes: None,
         };
         // Choosing the section by hand does not open the customer's text to an answer.
         let again =
@@ -3120,6 +3277,69 @@ mod tests {
                 .question,
             "Danke."
         );
+        // The text of a PDF: a table that goes on over a page and has a title in it, one whose
+        // empty answers left no cells, and numbered questions of which one has no question mark.
+        let pdf = "# Review\n\n| No | Question | Answer |\n| --- | --- | --- |\n| Access |\n| 1 | MFA \\| SSO? |  |\n\n| 2 | Describe leavers |  |\n| --- | --- | --- |\n\n## Backups\n\n### Question\n\n### Answer\n\nHow often?\n\nList the tools\n\n# General\n\n1. Who leads?\n2. Describe the team\n\n## For internal use only\n\nThank you.";
+        let asked: Vec<_> = parse_pdf_text(pdf.into(), None)
+            .unwrap()
+            .into_iter()
+            .map(|asked| asked.question)
+            .collect();
+        assert_eq!(
+            asked,
+            [
+                "MFA | SSO?",
+                "Describe leavers",
+                "How often?",
+                "List the tools",
+                "1. Who leads?",
+                "2. Describe the team",
+            ]
+        );
+        // The person splits the first question and joins its end with the next one: the text stays.
+        let listed = "| Area | Question |\n| --- | --- |\n| Access | MFA? Who |\n| Access | approves? |\n| Backups | 復元は？頻度 |\n| Backups | は？ |";
+        let changed = |found, joined: &[usize], splits: &[(usize, usize)]| {
+            let sheet = preview_pdf_text(listed.into()).unwrap().remove(0);
+            let mut choice = choose(&sheet.name, sheet.layout);
+            choice.layout.section_column = Some(0);
+            choice.changes = Some(QuestionChanges {
+                found,
+                joined: joined.iter().copied().collect(),
+                splits: splits.iter().copied().collect(),
+            });
+            parse_pdf_text(listed.into(), Some(&[choice]))
+        };
+        let kept: Vec<_> = changed(4, &[1, 3], &[(0, 5), (2, 4)])
+            .unwrap()
+            .into_iter()
+            .map(|asked| (asked.section.unwrap_or_default(), asked.question))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                ("Access", "MFA?"),
+                ("Access", "Who approves?"),
+                ("Backups", "復元は？"),
+                ("Backups", "頻度は？"),
+            ]
+            .map(|(section, question)| (section.to_owned(), question.to_owned()))
+        );
+        for (found, joined, splits) in [
+            // Another list, no question above the first one or past the last, and a split inside a
+            // word, before the first sign or past the end.
+            (3, &[][..], &[][..]),
+            (4, &[0], &[]),
+            (4, &[4], &[]),
+            (4, &[], &[(0, 2)]),
+            (4, &[], &[(0, 0)]),
+            (4, &[], &[(0, 8)]),
+            (4, &[], &[(4, 1)]),
+        ] {
+            assert_eq!(
+                changed(found, joined, splits),
+                Err(ParseFailure::UnknownChoice)
+            );
+        }
         for wrong in [
             vec![choose("Fehlt", layout(None, Some(0), None))],
             vec![choose("Zugriff", layout(Some(1), None, None))],

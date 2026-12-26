@@ -411,7 +411,7 @@ fn in_period(issue: &SecurityIssue, window_from: DateTime<Utc>) -> bool {
     }
 }
 
-fn clean_inline(text: &str) -> String {
+pub(super) fn clean_inline(text: &str) -> String {
     text.chars()
         .map(|ch| if ch.is_control() { ' ' } else { ch })
         .collect::<String>()
@@ -420,7 +420,7 @@ fn clean_inline(text: &str) -> String {
         .join(" ")
 }
 
-fn fact(key: String, label: &str, detail: String) -> (String, String, String) {
+pub(super) fn fact(key: String, label: &str, detail: String) -> (String, String, String) {
     (key, label.to_owned(), detail)
 }
 

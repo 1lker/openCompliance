@@ -13,8 +13,13 @@ export const EMAILED_WRITE_TIMEOUT_MS = 20_000;
 export const EXTENDED_REQUEST_TIMEOUT_MS = 15_000;
 /** Longest creating an audit engagement, adding evidence to it, or previewing or downloading its package may take: each can read 300 records. */
 export const ENGAGEMENT_RECORDS_TIMEOUT_MS = 60_000;
-/** Longest an export download (Google Directory, assets) may take before the client gives up on it. */
+/** Longest an export download (Google Directory) may take before the client gives up on it. */
 export const EXPORT_TIMEOUT_MS = 20_000;
+/**
+ * Longest a large download (a register, the policies in force) or a document written on request may take: the server
+ * writes few at a time and lets a request wait up to 30 seconds for its turn.
+ */
+export const LARGE_DOWNLOAD_TIMEOUT_MS = 60_000;
 /**
  * Longest reading an uploaded file's bytes for its in-app preview may take: a file can be as large as the upload limit,
  * so it gets longer than an export.

@@ -11,6 +11,7 @@ pub mod check_review;
 pub mod check_review_store;
 pub mod connector_record;
 pub mod control_register;
+pub mod custom_lists;
 pub mod custom_rules;
 pub mod custom_tests;
 pub mod devices;
@@ -53,11 +54,14 @@ use open_compliance_bitbucket::bitbucket;
 use open_compliance_clerk::clerk;
 use open_compliance_cloudflare::cloudflare;
 use open_compliance_confluence::confluence;
-use open_compliance_connectors::{checks, connector_contract, test_settings, training_roster};
+use open_compliance_connectors::{
+    checks, connector_contract, device_roster, hr_roster, people_list, roster_age, test_settings,
+    training_roster,
+};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, evidence_store,
-    file_turns, http_defaults, installation_identity, limits, notices, notification_events,
-    oidc_provider, page_cursor, people, route_guard, valid_id, validation,
+    file_turns, http_defaults, installation_identity, limits, malware_scan, notices,
+    notification_events, oidc_provider, page_cursor, people, route_guard, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;
@@ -106,6 +110,7 @@ use open_compliance_tailscale::tailscale;
 use open_compliance_tenable_vm::tenable_vm;
 use open_compliance_terraform::terraform;
 use open_compliance_vercel::vercel;
+use open_compliance_websites::websites;
 use open_compliance_zendesk::zendesk;
 
 pub use routes::routes;

@@ -35,7 +35,7 @@ use crate::{
     evidence_documents::{
         attachment, discard_unreferenced_object, lock_evidence_object_shared, validate_file_name,
     },
-    evidence_store,
+    evidence_store, malware_scan,
     validation::positive_id,
 };
 
@@ -216,9 +216,9 @@ pub async fn list_imports(
         (status = 409, description = "No AWS account configured for workspace Prowler imports, or scan source digest was previously tombstoned (evidence_tombstoned)", body = ApiError),
         (status = 413, description = "Report exceeds maximum evidence object size", body = ProwlerImportErrorBody),
         (status = 415, description = "Content-Type must be application/json", body = ApiError),
-        (status = 422, description = "Unsupported Prowler version, unsupported provider, mismatched AWS account, or future observation timestamp", body = ProwlerImportErrorBody),
+        (status = 422, description = "Unsupported Prowler version, unsupported provider, mismatched AWS account, or future observation timestamp, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ProwlerImportErrorBody),
         (status = 500, description = "Prowler scan import could not be stored", body = ApiError),
-        (status = 503, description = "Private evidence storage is not configured", body = ApiError)
+        (status = 503, description = "Private evidence storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn import_scan(
@@ -269,6 +269,7 @@ pub async fn import_scan(
         raw_bytes.extend_from_slice(&data);
     }
 
+    malware_scan::check(&state.pool, &member, &file_name, &raw_bytes).await?;
     let raw_bytes = Arc::new(raw_bytes);
     let parse_bytes = Arc::clone(&raw_bytes);
     let parsed = tokio::task::spawn_blocking(move || {
@@ -508,7 +509,7 @@ pub async fn download_source(
         .evidence_store
         .as_ref()
         .ok_or_else(|| AppError::service_unavailable(ErrorCode::ProwlerStorageUnavailable))?;
-    let bytes = crate::evidence_documents::read_stored_or_tombstoned(
+    let file = crate::evidence_documents::stored_pieces_or_tombstoned(
         &mut *tx,
         evidence_store,
         crate::evidence_documents::StoredBlobRow::ProwlerScanImport {
@@ -522,7 +523,7 @@ pub async fn download_source(
     store::record_source_download_event(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    let mut response = attachment("application/json", &file_name, bytes);
+    let mut response = attachment("application/json", &file_name, file);
     if let Ok(digest_header) = HeaderValue::from_str(&format!("sha256:{source_sha256}")) {
         response
             .headers_mut()

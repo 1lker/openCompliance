@@ -304,6 +304,7 @@ services:
       OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT: "${OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT:-}"
       OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES: "${OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES:-}"
       OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES: "${OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES:-}"
+      OPEN_COMPLIANCE_MALWARE_SCANNER: "${OPEN_COMPLIANCE_MALWARE_SCANNER:-}"
       OPEN_COMPLIANCE_DUE_SOON_DAYS: "${OPEN_COMPLIANCE_DUE_SOON_DAYS:-}"
       OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES:
       OPEN_COMPLIANCE_MIGRATION_MAX_ARCHIVE_BYTES:
@@ -418,6 +419,9 @@ services:
       interval: 2s
       timeout: 3s
       retries: 15
+      # A first start on a slow disk, or recovery after a power cut, can take minutes. A failed check
+      # does not count until then, the first good one ends the wait, and a database that exits fails at once.
+      start_period: 10m
     volumes:
       - db-data:/var/lib/postgresql/data
     networks:
