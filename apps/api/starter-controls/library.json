@@ -1,6 +1,6 @@
 {
   "formatVersion": 1,
-  "version": 96,
+  "version": 97,
   "name": "Open Compliance starter controls",
   "note": "Written by the Open Compliance project in its own words. Requirements are named only by their codes in the shipped framework packs; no standard text is reproduced. Review intervals are suggestions for the team to change.",
   "entries": [
@@ -3243,6 +3243,7 @@
         "github.stale-approvals-dismissed@1",
         "github.force-push-and-deletion-blocked@1",
         "github.required-status-checks@1",
+        "github.merged-with-passing-checks@1",
         "github.code-owner-review-required@1",
         "vercel-git-fork-protection@1",
         "ado-merged-pr-approved@1",

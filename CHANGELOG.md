@@ -346,6 +346,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Risks and assets are linked.** A risk lists the assets it is about, and an asset has a **Risks** tab; a link can be
   added or removed on either page by members who manage the program, and both histories keep the change ([Risks](docs/risks.md#link-the-assets-at-risk)).
   Migration `0709_risk_assets`.
+- **Checks passed before merge**, a new GitHub test. For every pull request merged into the default branch in the last 7
+  days it reads how GitHub itself judged the required checks at that moment, and fails when one had not passed, for
+  example because someone bypassed the rule. A merge GitHub keeps no record for never passes. It needs no new permission.
+  A team that lets administrators bypass required checks will see it fail after the update. The test counts for the starter
+  control **Change approval**, so one that passes today can also change to insufficient evidence, for example when checks
+  became required less than 7 days ago
+  ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
 
 ## 0.4.0 (2026-12-25)
 

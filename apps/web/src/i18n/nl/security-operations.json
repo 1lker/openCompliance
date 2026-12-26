@@ -471,6 +471,7 @@
       "github-accounts-linked-to-current-people@1": "Achtergebleven accounts kunnen buitenstaanders toegang tot privécode geven.",
       "github-default-code-security-configuration@1": "Zonder de teaminstellingen kunnen belangrijke beveiligingscontroles in een repository ontbreken.",
       "github-security-issues-resolved-within-time@1": "Een gemeld beveiligingsprobleem kan gebruikers in gevaar brengen als het niet op tijd wordt verholpen.",
+      "github-merged-with-passing-checks@1": "Wie de regels mag omzeilen, kan een wijziging samenvoegen die haar controles nooit heeft doorstaan.",
       "github-change-approval@1": "Een laatste beoordeling kan riskante wijzigingen na een eerdere goedkeuring aan het licht brengen.",
       "github-change-approval@2": "Een laatste beoordeling kan riskante wijzigingen na een eerdere goedkeuring aan het licht brengen."
     },
