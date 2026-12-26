@@ -179,6 +179,7 @@ function isSheetPreview(value: unknown): value is SheetPreview {
       && (column.header === null || isCustomerText(column.header)) && (column.sample === null || isCustomerText(column.sample)))
     && isNonNegativeSafeInteger(value.questionCount) && isNonNegativeSafeInteger(value.withoutCell) && value.withoutCell <= value.questionCount
     && isNonNegativeSafeInteger(value.answerCount) && value.answerCount <= value.questionCount
+    && Array.isArray(value.questions) && value.questions.every(isCustomerText)
     && (value.problem === null || isOneOf(SHEET_PROBLEMS, value.problem))
     && typeof value.readByDefault === "boolean";
 }
@@ -232,11 +233,11 @@ export async function createQuestionnaire(access: WorkspaceAccess, input: NewQue
 
 /**
  * Reads a file's sheets and where their questions are, or what the fields of a PDF ask; nothing is stored. A
- * questionnaire that was `answered` before is read for its answers too.
+ * questionnaire that was `answered` before is read for its answers too, and with `pdfText` the file is the text of a PDF.
  */
-export async function previewQuestionnaire(access: WorkspaceAccess, file: string, signal: AbortSignal, answered = false,
-): Promise<{ sheets: SheetPreview[]; form: FormPreview | null; fileProblem: FileProblem | null }> {
-  const { sheets, form, fileProblem } = await requestControlPayload(`${questionnairesPath}/preview`, access, body(access, "POST", { file, answered }, signal));
+export async function previewQuestionnaire(access: WorkspaceAccess, file: string, signal: AbortSignal,
+  { answered = false, pdfText = false } = {}): Promise<{ sheets: SheetPreview[]; form: FormPreview | null; fileProblem: FileProblem | null }> {
+  const { sheets, form, fileProblem } = await requestControlPayload(`${questionnairesPath}/preview`, access, body(access, "POST", { file, answered, pdfText }, signal));
   if (!Array.isArray(sheets) || !sheets.every(isSheetPreview) || !(form === null || isFormPreview(form)) || !isFileProblem(fileProblem)) {
     throw new Error("Invalid questionnaire preview");
   }

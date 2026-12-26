@@ -144,6 +144,7 @@ fn disabled_target() -> Target {
         qualys_vmdr: ConnectorSetup::Disabled,
         evidence_directory: None,
         backup_status: None,
+        malware_scanner: Ok(None),
         thresholds: Thresholds::from_environment(),
     }
 }

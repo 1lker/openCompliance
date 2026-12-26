@@ -95,7 +95,7 @@ One step creates a server in your own account with HTTPS, a separate data disk a
 
 ### Connect your tools
 
-58 read-only connectors collect evidence on a schedule, from AWS, Google Cloud and Azure to GitHub, Okta, Jira and Slack.
+59 read-only connectors collect evidence on a schedule, from AWS, Google Cloud and Azure to GitHub, Okta, Jira and Slack.
 
 <p align="center">
   <picture>

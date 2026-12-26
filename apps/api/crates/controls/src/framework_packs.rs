@@ -13,12 +13,15 @@ use crate::{
 
 pub use open_compliance_parsers::framework_packs::{catalogue, format, publisher};
 
+pub mod applicability;
 pub mod control_tests;
 pub mod crosswalks;
 pub mod editor;
 pub mod families;
 pub mod gaps;
+pub mod levels;
 pub mod packs;
+pub mod past_tests;
 pub mod readiness;
 pub mod suggestions;
 

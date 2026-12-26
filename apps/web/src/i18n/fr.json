@@ -201,6 +201,7 @@
     "google-cloud": "Connectez-vous pour consulter Google Cloud",
     "slack": "Connectez-vous pour consulter Slack",
     "email-domains": "Connectez-vous pour voir les domaines de messagerie",
+    "websites": "Connectez-vous pour voir les sites web",
     "azure": "Connectez-vous pour voir la connexion Azure",
     "aws": "Connectez-vous pour voir le compte AWS",
     "entra": "Connectez-vous pour consulter Microsoft Entra ID",

@@ -39,6 +39,10 @@
     "now": "Şimdi",
     "changedTo": "şuna değişti"
   },
+  "download": {
+    "serverBusy": "Sunucu şu anda meşgul. Bir dakika sonra yeniden indirin.",
+    "inProgress": "Başka bir indirme hazırlanıyor. O bitince yeniden deneyin."
+  },
   "dialog": {
     "back": "Geri",
     "otherActions": "Diğer işlemler",
@@ -555,6 +559,11 @@
       "docx": "Word belgesi",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "Zararlı yazılım taraması bu dosyada bir şey buldu, bu yüzden dosya kaydedilmedi.",
+    "notScannable": "Zararlı yazılım taraması bu dosyanın tamamına bakamıyor, örneğin dosya parolalı olduğu için. Dosya kaydedilmedi.",
+    "unavailable": "Zararlı yazılım taraması yanıt vermiyor, bu yüzden dosya kaydedilmedi. Daha sonra yeniden deneyin."
   },
   "pdfCharacters": {
     "title": "Bu PDF'te bazı karakterler eksik",

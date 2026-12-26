@@ -365,9 +365,9 @@ The server does not start with any other value. `OPEN_COMPLIANCE_VENDOR_BREACH_N
 
 ### Known exploited vulnerabilities
 
-Once a day the server reads the whole [CISA catalogue of known exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) from CISA's repository on GitHub (`raw.githubusercontent.com/cisagov/kev-data`) and compares it with the register in its own database. The request names no vulnerability and carries nothing about the installation.
+Once a day the server reads the whole [CISA catalogue of known exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) from CISA's repository on GitHub (`raw.githubusercontent.com/cisagov/kev-data`) and compares it with the register in its own database. It reads the [EPSS scores](https://www.first.org/epss/) of all CVEs the same way, about 3 MB a day, from their publisher's repository on GitHub (`raw.githubusercontent.com/empiricalsec/epss_scores`). The requests name no vulnerability and carry nothing about the installation. The scores take about 40 MB in the database and 2 MB in a backup.
 
-Set `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` on a closed network. The server then uses the list that came with its release, so each update brings a newer one. The server does not start with a value other than on or off.
+Set `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` on a closed network. It stops both reads. The server then uses the list and the scores that came with its release, so updates bring newer ones: the list with each release, the scores about once a month. The server does not start with a value other than on or off.
 
 ### Send feedback
 

@@ -52,11 +52,7 @@ async fn assigned_evidence_requests_preserve_old_scope_and_accept_one_custody_su
     let (status, beta_evidence) =
         call(&app, &beta_manual, Some(&foreign), Some(beta_evidence)).await;
     assert_eq!(status, StatusCode::CREATED, "{beta_evidence}");
-    let utc_today: NaiveDate =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let utc_today: NaiveDate = open_compliance_core::test_support::utc_today(&pool).await;
     let create = json!({"workspaceId":workspace,"memberId":"issuer","requestId":"request-existing","expectedRevision":1,
         "assigneeMemberId":"assignee","prompt":"  Send the original release record. ","dueOn":utc_today});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));

@@ -20,6 +20,7 @@ const STATE_FORMS: Record<ChangeState, Exclude<StatusForm, "badge">> = {
   implemented: "done",
   implemented_without_approval: "attention",
   closed: "plain",
+  not_carried_out: "plain",
   rejected: "plain",
 };
 

@@ -1,5 +1,6 @@
 //! Command-line dispatch for operator subcommands and server entry point.
 
+mod connections;
 mod database_copy;
 mod key_service;
 mod open_files;

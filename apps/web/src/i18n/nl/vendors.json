@@ -48,6 +48,14 @@
       "empty": "Geen gegevens van de aanbieder vastgelegd",
       "saved": "Gegevens aanbieder bijgewerkt"
     },
+    "ictSubcontractors": {
+      "title": "ICT-onderaannemers",
+      "add": "ICT-onderaannemer toevoegen",
+      "edit": "ICT-onderaannemer bewerken",
+      "empty": "Geen ICT-onderaannemers vastgelegd",
+      "hint": "Alleen die waarvan een kritieke of belangrijke functie afhangt.",
+      "saved": "ICT-onderaannemers bijgewerkt"
+    },
     "role": "Rol",
     "member": "Lid van de werkruimte",
     "responsibility": "Verantwoordelijkheid",
