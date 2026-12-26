@@ -33,7 +33,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   evidence lacks it. Once its source is disconnected, or its target or test no longer counts in the workspace, it
   counts as insufficient evidence. Trends reads past days the same way, so earlier days can change after the update. In
   the evidence ZIP, the note on a later pass that no longer counts also names a target or test that does not count in the
-  workspace. Migration `0718_linked_failures_ended`.
+  workspace. Migrations `0718_linked_failures_ended` and `1040_linked_failures_ended_together`.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
