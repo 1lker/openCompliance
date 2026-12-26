@@ -220,7 +220,7 @@ impl From<TombstoneRow> for RetentionTombstone {
     }
 }
 
-use super::types::RetentionBlocker;
+use super::types::{BlockerKind, RetentionBlocker};
 use crate::new_hires::{NOT_HELD_OTHER, before_other_came_sql};
 use crate::system_accounts::{
     PERSON_ACCOUNT as SYSTEM_ACCOUNT, history as system_account_history, of_other,
@@ -261,6 +261,23 @@ pub(crate) async fn lock_lifecycle_shared(
     Ok(())
 }
 
+/// [`lock_lifecycle_shared`] without waiting; whether the lock was free.
+async fn try_lock_lifecycle_shared(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    class: EvidenceRetentionClass,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT pg_try_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':' || $2, 0)
+         )",
+    )
+    .bind(workspace_id)
+    .bind(class.as_str())
+    .fetch_one(connection)
+    .await
+}
+
 /// Level 2 exclusive lock (`L2(X)`): acquired in deterministic `EvidenceRetentionClass::ALL` order
 /// before retention or DSR erasure begins scanning/deleting records.
 pub(crate) async fn lock_lifecycle_exclusive(
@@ -283,10 +300,47 @@ pub(crate) async fn lock_lifecycle_exclusive(
 }
 
 /// The classes an audit's framework figure rests on, in lock order.
-const AUDIT_FIGURE_CLASSES: [EvidenceRetentionClass; 2] = [
+pub(crate) const AUDIT_FIGURE_CLASSES: [EvidenceRetentionClass; 2] = [
     EvidenceRetentionClass::ConnectorReceipts,
     EvidenceRetentionClass::UploadedDocuments,
 ];
+
+/// The audit that keeps the records of [`AUDIT_FIGURE_CLASSES`] from being deleted, because its framework
+/// figure cannot be stored. While a deletion runs, which stores the figures itself, nothing is tried.
+pub(crate) async fn audit_figure_blocker(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    due_soon: Option<DueSoonWindow>,
+) -> Result<Option<RetentionBlocker>, AppError> {
+    for class in AUDIT_FIGURE_CLASSES {
+        if !try_lock_lifecycle_shared(connection, workspace_id, class)
+            .await
+            .map_err(database_unavailable)?
+        {
+            return Ok(None);
+        }
+    }
+    let Some(id) =
+        crate::framework_packs::kept_figures::cannot_be_kept(connection, workspace_id, due_soon)
+            .await?
+    else {
+        return Ok(None);
+    };
+    let label: String = sqlx::query_scalar(
+        "SELECT title FROM audit_engagements WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(workspace_id)
+    .bind(&id)
+    .fetch_one(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(Some(RetentionBlocker {
+        kind: BlockerKind::AuditFigure,
+        id,
+        label,
+        reason: Some("The framework figure of this ended audit could not be stored".to_owned()),
+    }))
+}
 
 /// Holds back every deletion that could change an audit's framework figure (`L2(S)` of the two classes
 /// it rests on) while the audit is closed: a deletion before it is over sees no closed audit, and one
@@ -4579,6 +4633,7 @@ pub(super) async fn execute_retention_step(
 pub async fn preview(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     query: Result<Query<RetentionPreviewQuery>, QueryRejection>,
 ) -> Result<Json<RetentionPreviewResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -4597,6 +4652,20 @@ pub async fn preview(
     let candidates = due_candidates(&mut tx, &member.workspace_id, query.evidence_class)
         .await
         .map_err(database_unavailable)?;
+
+    let audit_figure = if candidates
+        .iter()
+        .any(|candidate| AUDIT_FIGURE_CLASSES.contains(&candidate.evidence_class))
+    {
+        audit_figure_blocker(
+            &mut tx,
+            &member.workspace_id,
+            window.map(|Extension(window)| window),
+        )
+        .await?
+    } else {
+        None
+    };
 
     let mut eligible_count: i64 = 0;
     let mut held_count: i64 = 0;
@@ -4625,7 +4694,7 @@ pub async fn preview(
             held_count += 1;
             continue;
         }
-        let blockers = evaluate_blockers(
+        let mut blockers = evaluate_blockers(
             &mut tx,
             &member.workspace_id,
             candidate.evidence_class,
@@ -4633,6 +4702,9 @@ pub async fn preview(
         )
         .await
         .map_err(database_unavailable)?;
+        if AUDIT_FIGURE_CLASSES.contains(&candidate.evidence_class) {
+            blockers.extend(audit_figure.clone());
+        }
 
         if blockers.is_empty() {
             eligible_count += 1;

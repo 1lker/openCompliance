@@ -53,6 +53,7 @@ const VALID_BLOCKER_KINDS: ReadonlySet<string> = new Set<BlockerKind>([
   "open_remediation",
   "trust_center_publication",
   "soc2_signed_copy",
+  "audit_figure",
   "legal_hold",
   "active_member",
 ]);

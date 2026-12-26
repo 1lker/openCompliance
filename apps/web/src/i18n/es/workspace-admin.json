@@ -2967,6 +2967,7 @@
       "open_remediation": "Tarea de corrección abierta",
       "trust_center_publication": "Publicación del Centro de confianza",
       "soc2_signed_copy": "Documento SOC 2 firmado",
+      "audit_figure": "Cifra de auditoría",
       "legal_hold": "Retención legal",
       "active_member": "Miembro activo del espacio de trabajo"
     },
@@ -3262,6 +3263,7 @@
       "pinned": "Fijado como evidencia actual de un control",
       "linked": "Vinculado a la evidencia actual de un control",
       "selected": "Seleccionado en un encargo de auditoría abierto",
+      "figureNotStored": "No se pudo guardar la cifra del marco de esta auditoría terminada",
       "published": "Publicado en el Centro de confianza activo",
       "signedCopy": "Copia firmada de un documento SOC 2",
       "remediation": "Referenciado por una tarea de corrección abierta",

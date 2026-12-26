@@ -133676,7 +133676,8 @@
           "legal_hold",
           "active_member",
           "open_remediation",
-          "soc2_signed_copy"
+          "soc2_signed_copy",
+          "audit_figure"
         ]
       },
       "BrandAccent": {
@@ -222431,7 +222432,7 @@
           },
           "auditFigureNotStored": {
             "type": "boolean",
-            "description": "Whether due connector results and uploaded documents are kept for now, because the framework\nfigure of an audit that is over cannot be stored."
+            "description": "Whether due connector results and uploaded documents are kept for now, because the framework\nfigure of an audit that is over cannot be stored. False where neither has a retention period, and\nwhile the installation is paused and so deletes nothing by itself."
           },
           "canConfigureRetention": {
             "type": "boolean"

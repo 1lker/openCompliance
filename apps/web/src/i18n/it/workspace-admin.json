@@ -2967,6 +2967,7 @@
       "open_remediation": "Attività di intervento correttivo aperta",
       "trust_center_publication": "Pubblicazione sul Trust Center",
       "soc2_signed_copy": "Documento SOC 2 firmato",
+      "audit_figure": "Cifra dell'audit",
       "legal_hold": "Blocco per motivi legali",
       "active_member": "Membro attivo dell’area di lavoro"
     },
@@ -3262,6 +3263,7 @@
       "pinned": "Fissato alle evidenze attuali di un controllo",
       "linked": "Collegato alle evidenze attuali di un controllo",
       "selected": "Selezionato in un incarico di audit aperto",
+      "figureNotStored": "Non è stato possibile salvare la cifra del framework di questo audit concluso",
       "published": "Pubblicato sul Trust Center attivo",
       "signedCopy": "Copia firmata di un documento SOC 2",
       "remediation": "Citato in un’attività di intervento correttivo aperta",

@@ -2888,6 +2888,7 @@
       "open_remediation": "Openstaande hersteltaak",
       "trust_center_publication": "Trust Center-publicatie",
       "soc2_signed_copy": "Ondertekend SOC 2-document",
+      "audit_figure": "Auditcijfer",
       "legal_hold": "Juridische bewaarplicht",
       "active_member": "Actief werkruimtelid"
     },
@@ -3175,6 +3176,7 @@
       "pinned": "Vastgezet bij het huidige bewijs van een maatregel",
       "linked": "Gekoppeld aan het huidige bewijs van een maatregel",
       "selected": "Geselecteerd in een openstaande auditopdracht",
+      "figureNotStored": "Het cijfer van het normenkader van deze afgeronde audit kon niet worden opgeslagen",
       "published": "Gepubliceerd in het actieve Trust Center",
       "signedCopy": "Ondertekend exemplaar van een SOC 2-document",
       "remediation": "Vermeld in een openstaande hersteltaak",

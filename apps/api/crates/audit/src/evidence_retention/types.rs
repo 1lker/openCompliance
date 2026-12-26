@@ -19,9 +19,6 @@ use crate::{
 /// Pause between two scheduled retention passes. Periods are counted in whole days, so a pass
 /// every few minutes keeps them, and a pass looks again at every record that something holds.
 pub(crate) const RETENTION_INTERVAL: std::time::Duration = std::time::Duration::from_secs(600);
-/// How long after an audit ended the overview says that its figure cannot be stored: two scheduled
-/// passes have tried by then.
-pub(crate) const AUDIT_FIGURE_OVERDUE: chrono::Duration = chrono::Duration::minutes(25);
 /// Records one scheduled transaction deletes. A first run over a long history then commits its
 /// progress as it goes, and a restart does not begin again.
 pub(crate) const SCHEDULED_DELETIONS_PER_RUN: usize = 5000;
@@ -175,6 +172,8 @@ pub enum BlockerKind {
     ActiveMember,
     OpenRemediation,
     Soc2SignedCopy,
+    /// An audit that is over and whose framework figure, which may rest on the record, cannot be stored.
+    AuditFigure,
 }
 
 /// One active holder blocking deletion of an evidence record.
@@ -629,7 +628,8 @@ pub struct RetentionOverviewResponse {
     #[schema(required = true)]
     pub last_run: Option<RetentionRunSummary>,
     /// Whether due connector results and uploaded documents are kept for now, because the framework
-    /// figure of an audit that is over cannot be stored.
+    /// figure of an audit that is over cannot be stored. False where neither has a retention period, and
+    /// while the installation is paused and so deletes nothing by itself.
     pub audit_figure_not_stored: bool,
 }
 

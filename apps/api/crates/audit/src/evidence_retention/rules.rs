@@ -5,7 +5,7 @@
 //! transaction and emits `retention_rule_updated` in Activity.
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
@@ -17,14 +17,16 @@ use super::{
     activity::{
         EVENT_RETENTION_RULE_UPDATED, LifecycleEvent, TARGET_RETENTION_RULE, record_lifecycle_event,
     },
+    engine::{AUDIT_FIGURE_CLASSES, audit_figure_blocker},
     types::{
-        AUDIT_FIGURE_OVERDUE, DeletionTrigger, EvidenceRetentionClass, MIN_RETENTION_DAYS,
-        RetentionOverviewResponse, RetentionRuleResponse, RetentionRuleSummary,
-        RetentionRunSummary, UpdateRetentionRuleRequest, bind_actor,
+        DeletionTrigger, EvidenceRetentionClass, MIN_RETENTION_DAYS, RetentionOverviewResponse,
+        RetentionRuleResponse, RetentionRuleSummary, RetentionRunSummary,
+        UpdateRetentionRuleRequest, bind_actor,
     },
 };
 use crate::{
     ApiError, AppError, AppState, access,
+    config::DueSoonWindow,
     errors::{database_input, database_unavailable, invalid},
     limits::TEXT_MAX,
     people::{PersonRef, person_sql},
@@ -778,7 +780,11 @@ async fn bulk_update_retention_due_at(
 pub async fn overview(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
 ) -> Result<Json<RetentionOverviewResponse>, AppError> {
+    let paused = open_compliance_core::installation_identity::is_paused(&state.pool)
+        .await
+        .map_err(database_unavailable)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
 
     let mut rules = Vec::with_capacity(EvidenceRetentionClass::ALL.len());
@@ -829,12 +835,17 @@ pub async fn overview(
     let cookie_consents = super::kept_records::cookie_consents(&mut tx, &member.workspace_id)
         .await
         .map_err(database_unavailable)?;
-    let audit_figure_not_stored = crate::framework_packs::kept_figures::cannot_be_kept(
-        &mut tx,
-        &member.workspace_id,
-        AUDIT_FIGURE_OVERDUE,
-    )
-    .await?;
+    let audit_figure_not_stored = !paused
+        && rules.iter().any(|rule| {
+            AUDIT_FIGURE_CLASSES.contains(&rule.evidence_class) && rule.retention_days.is_some()
+        })
+        && audit_figure_blocker(
+            &mut tx,
+            &member.workspace_id,
+            window.map(|Extension(window)| window),
+        )
+        .await?
+        .is_some();
     tx.commit().await.map_err(database_unavailable)?;
 
     let can_configure_retention = member.has_privacy();

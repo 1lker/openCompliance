@@ -2967,6 +2967,7 @@
       "open_remediation": "Tâche de remédiation ouverte",
       "trust_center_publication": "Publication du Trust Center",
       "soc2_signed_copy": "Document SOC 2 signé",
+      "audit_figure": "Chiffre d’audit",
       "legal_hold": "Gel juridique",
       "active_member": "Membre actif de l’espace de travail"
     },
@@ -3262,6 +3263,7 @@
       "pinned": "Épinglé aux preuves actuelles d’une mesure",
       "linked": "Lié aux preuves actuelles d’une mesure",
       "selected": "Sélectionné dans une mission d’audit ouverte",
+      "figureNotStored": "Le chiffre du référentiel de cet audit terminé n’a pas pu être enregistré",
       "published": "Publié sur le Trust Center actif",
       "signedCopy": "Exemplaire signé d’un document SOC 2",
       "remediation": "Référencé par une tâche de remédiation ouverte",

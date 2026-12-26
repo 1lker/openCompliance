@@ -2888,6 +2888,7 @@
       "open_remediation": "未完了の是正タスク",
       "trust_center_publication": "トラストセンターでの公開",
       "soc2_signed_copy": "署名済み SOC 2 文書",
+      "audit_figure": "監査の数値",
       "legal_hold": "訴訟ホールド",
       "active_member": "有効なワークスペースメンバー"
     },
@@ -3175,6 +3176,7 @@
       "pinned": "管理策の現在の証拠に固定済み",
       "linked": "管理策の現在の証拠にリンク済み",
       "selected": "進行中の監査案件で選択済み",
+      "figureNotStored": "終了したこの監査のフレームワークの数値を保存できませんでした",
       "published": "有効なトラストセンターで公開中",
       "signedCopy": "SOC 2 文書の署名済みの写し",
       "remediation": "未完了の是正タスクが参照中",

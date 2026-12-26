@@ -2888,6 +2888,7 @@
       "open_remediation": "Offene Aufgabe zur Behebung",
       "trust_center_publication": "Veröffentlichung im Trust Center",
       "soc2_signed_copy": "Unterzeichnetes SOC-2-Dokument",
+      "audit_figure": "Audit-Zahl",
       "legal_hold": "Aufbewahrungssperre",
       "active_member": "Aktives Mitglied des Arbeitsbereichs"
     },
@@ -3175,6 +3176,7 @@
       "pinned": "An aktuelle Nachweise einer Maßnahme angeheftet",
       "linked": "Mit aktuellen Nachweisen einer Maßnahme verknüpft",
       "selected": "In einem offenen Auditauftrag ausgewählt",
+      "figureNotStored": "Die Rahmenwerk-Zahl dieses beendeten Audits konnte nicht gespeichert werden",
       "published": "Im aktiven Trust Center veröffentlicht",
       "signedCopy": "Unterzeichnetes Exemplar eines SOC-2-Dokuments",
       "remediation": "Von einer offenen Aufgabe zur Behebung referenziert",

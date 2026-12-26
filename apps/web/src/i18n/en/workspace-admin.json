@@ -2888,6 +2888,7 @@
       "open_remediation": "Open remediation task",
       "trust_center_publication": "Trust Center publication",
       "soc2_signed_copy": "Signed SOC 2 document",
+      "audit_figure": "Audit figure",
       "legal_hold": "Legal hold",
       "active_member": "Active workspace member"
     },
@@ -3175,6 +3176,7 @@
       "pinned": "Pinned to a control's current evidence",
       "linked": "Linked to a control's current evidence",
       "selected": "Selected in an open audit engagement",
+      "figureNotStored": "The framework figure of this ended audit could not be stored",
       "published": "Published on the active Trust Center",
       "signedCopy": "Signed copy of a SOC 2 document",
       "remediation": "Referenced by an open remediation task",

@@ -2888,6 +2888,7 @@
       "open_remediation": "Açık düzeltme görevi",
       "trust_center_publication": "Güven Merkezi yayını",
       "soc2_signed_copy": "İmzalı SOC 2 belgesi",
+      "audit_figure": "Denetim sonucu",
       "legal_hold": "Yasal saklama",
       "active_member": "Etkin çalışma alanı üyesi"
     },
@@ -3175,6 +3176,7 @@
       "pinned": "Bir kontrolün güncel kanıtlarına sabitlendi",
       "linked": "Bir kontrolün güncel kanıtlarıyla ilişkilendirildi",
       "selected": "Açık bir denetim çalışmasında seçildi",
+      "figureNotStored": "Biten bu denetimin çerçeve sonucu saklanamadı",
       "published": "Etkin Güven Merkezi’nde yayımlandı",
       "signedCopy": "Bir SOC 2 belgesinin imzalı kopyası",
       "remediation": "Açık bir düzeltme görevinde bu kayda atıfta bulunuldu",

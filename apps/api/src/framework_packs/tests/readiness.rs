@@ -1057,14 +1057,31 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
         .err()
         .unwrap();
     assert_eq!(refused.code(), crate::ErrorCode::AuditFigureNotStored);
-    let overview = f.get("/api/retention/overview").await;
-    assert_eq!(overview["auditFigureNotStored"], true, "{overview}");
+    let not_stored =
+        || async { f.get("/api/retention/overview").await["auditFigureNotStored"].clone() };
+    assert_eq!(not_stored().await, false, "nothing is ever deleted");
+    sqlx::query(
+        "INSERT INTO evidence_retention_rules
+             (workspace_id,evidence_class,retention_days,updated_by_member_id)
+         VALUES ($1,'connector_receipts',365,'operator')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(not_stored().await, true);
+    let preview = f.get("/api/retention/preview").await;
+    assert_eq!(preview["eligibleCount"], 0, "{preview}");
+    assert_eq!(preview["held"][0]["blockers"][0]["kind"], "audit_figure");
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "DROP FUNCTION {refusal}() CASCADE"
     )))
     .execute(&f.pool)
     .await
     .unwrap();
+    // A figure that only waits for the next pass is no failure.
+    assert_eq!(not_stored().await, false);
+    assert_eq!(f.get("/api/retention/preview").await["eligibleCount"], 1);
     // An audit closed just now is not left for the next pass, and a run does not wait for a member who
     // is adding evidence to an audit: that member would wait for the run in turn.
     let closed_now = f

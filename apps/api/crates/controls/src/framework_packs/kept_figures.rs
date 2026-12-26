@@ -8,7 +8,7 @@
 //! Only a figure today's rules can still work out is stored: where the framework was not active then, or
 //! something the figure rests on is already gone, the row says so and there is no figure.
 
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use sqlx::{Connection, FromRow, PgConnection, PgPool, types::Json as DbJson};
 
 use super::{
@@ -266,8 +266,8 @@ pub async fn keep_due(
 
 /// [`keep_due`] in the transaction of a retention run or an erasure, which holds the evidence lifecycle
 /// locks and is about to delete. Also an audit that ended a moment ago is stored now, since waiting would
-/// lose it. Returns whether every figure is stored: if not, what a figure rests on
-/// must not be deleted, except by an erasure a person has a right to.
+/// lose it. Returns whether every figure is stored: if not, what a figure rests on must not be deleted,
+/// except by an erasure a person has a right to.
 pub async fn keep_before_deletion(
     connection: &mut PgConnection,
     workspace: &str,
@@ -288,17 +288,22 @@ pub async fn keep_before_deletion(
     Ok(kept_all)
 }
 
-/// Whether an audit has been over for longer than `after` without a stored figure: storing it fails.
+/// The id of an audit that is over and whose figure cannot be stored: storing it is tried here and taken
+/// back. An audit that only waits for the next pass is none.
 pub async fn cannot_be_kept(
     connection: &mut PgConnection,
     workspace: &str,
-    after: Duration,
-) -> Result<bool, AppError> {
-    let limit = Utc::now() - after;
-    Ok(over(connection, workspace)
-        .await?
-        .iter()
-        .any(|audit| audit.decided_before < limit))
+    window: Option<DueSoonWindow>,
+) -> Result<Option<String>, AppError> {
+    for audit in over(connection, workspace).await? {
+        let mut step = connection.begin().await.map_err(database_unavailable)?;
+        let tried = keep(&mut step, &audit, window).await;
+        step.rollback().await.map_err(database_unavailable)?;
+        if tried.is_err() {
+            return Ok(Some(audit.engagement_id));
+        }
+    }
+    Ok(None)
 }
 
 /// Whether an audit's period ended while the deletion ran, after its figures were stored: midnight

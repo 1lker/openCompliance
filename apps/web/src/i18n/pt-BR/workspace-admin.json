@@ -2967,6 +2967,7 @@
       "open_remediation": "Tarefa de correção em aberto",
       "trust_center_publication": "Publicação na Central de Confiança",
       "soc2_signed_copy": "Documento SOC 2 assinado",
+      "audit_figure": "Número da auditoria",
       "legal_hold": "Retenção legal",
       "active_member": "Membro ativo do espaço de trabalho"
     },
@@ -3262,6 +3263,7 @@
       "pinned": "Fixado na evidência atual de um controle",
       "linked": "Vinculado à evidência atual de um controle",
       "selected": "Selecionado em um trabalho de auditoria em aberto",
+      "figureNotStored": "Não foi possível salvar o número do framework desta auditoria encerrada",
       "published": "Publicado na Central de Confiança ativa",
       "signedCopy": "Cópia assinada de um documento SOC 2",
       "remediation": "Referenciado por uma tarefa de correção em aberto",
