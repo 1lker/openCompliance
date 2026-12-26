@@ -2,6 +2,15 @@
 
 Releases after 0.5.0 hold the `oc` command for Linux and macOS as `open-compliance-cli-X.Y.Z-PLATFORM.tar.gz`, each with a signed [build provenance](maintainers.md#verify-a-release). To build it yourself, run `cargo install --locked --path apps/cli` from the repository root. Set `OPEN_COMPLIANCE_URL` to your deployment origin, for example `https://compliance.example.org`. Supply a personal API token or service account token in `OPEN_COMPLIANCE_API_TOKEN` through your CI secret store. Never pass credentials on the command line. The client accepts HTTP only on loopback and never follows redirects. It does not store credentials.
 
+Check the file you downloaded before you unpack it, with the [GitHub CLI](https://cli.github.com). `PLATFORM` is `linux-x86_64`, `linux-aarch64`, `macos-aarch64` or `macos-x86_64`:
+
+```sh
+gh attestation verify open-compliance-cli-X.Y.Z-PLATFORM.tar.gz --repo 1lker/openCompliance \
+  --cert-identity https://github.com/1lker/openCompliance/.github/workflows/release.yml@refs/tags/vX.Y.Z
+```
+
+The macOS files carry no Apple signature, so macOS may refuse `oc` when a browser downloaded it. Only after the check above has passed, allow this one file with `xattr -d com.apple.quarantine oc`. Leave Gatekeeper itself on.
+
 Create a **new** token in **Settings → API tokens** and select only the scopes your job needs. Deselect **Read status** if unused. Old tokens keep their grants. To change grants, issue a replacement, update the secret and revoke the old token. Assistant tokens and OAuth grants are separate.
 
 | Command | Required scope | REST operation |
