@@ -19,7 +19,7 @@ Dependabot (`.github/dependabot.yml`) opens update pull requests every Monday fo
 
 - `dynamic_check.py`: every API operation without a session and with every role that may not call it; session, cookie and one-time code handling; upload and download hardening; CSRF; CORS.
 - `attack_check.py`: fills the example with records, then a second workspace's administrator calls every route that takes an id with the first workspace's ids and with made-up ones (the answers must match byte for byte), and sends every write with a body that names the first workspace or its records. The first workspace's rows must stay the same in every table, compared from the moment the app's background jobs have settled, which the script waits for, and a marker in its texts must not turn up in any answer. Narrower roles open by id each record their own lists leave out.
-- OWASP ZAP: passive rules, signed out and as each example role.
+- OWASP ZAP: passive rules, signed out and as each example role. It takes some digits inside a SHA-256 digest for a card number; `zap_scan.py` drops such an alert only when the digits stand nowhere else in the answer.
 - `api_input.sh`: Schemathesis sends malformed and random input to every operation in `apps/web/openapi.json`. A server error counts, except a 503, with which the app says that a feature is not set up, and a 502 or 504 on an operation whose contract states it: the scanned app is cut off, so no outside service answers it. The session length setting gets a few fixed malformed values instead, because a random one can end the session the scan runs in.
 - The app's own log: any panic during all of this.
 

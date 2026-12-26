@@ -5,6 +5,7 @@ import collections
 import http.client
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -12,6 +13,9 @@ import urllib.request
 
 # How long ZAP may take, after the last request of a pass, to read the answers it still holds.
 PASSIVE_WAIT_SECONDS = 600
+# ZAP's rule "PII Disclosure", which looks for card numbers.
+PII_RULE = "10062"
+DIGEST = re.compile(r"[0-9a-f]{64}")
 EXCLUDED_PATH_PREFIXES = (
     "/api/session",
     "/api/example/session",
@@ -97,6 +101,23 @@ def collect_all_alerts(zap_api_fn, target, page_size=5000):
         if len(batch) < page_size:
             break
     return alerts
+
+
+def is_part_of_digest(evidence, body):
+    """Whether every place where the text stands in the answer lies inside a hexadecimal digest."""
+    runs = [run for run in re.findall(r"[0-9A-Za-z]+", body) if evidence in run]
+    return bool(runs) and all(DIGEST.fullmatch(run) for run in runs)
+
+
+def without_card_numbers_in_digests(alerts, zap_api):
+    """ZAP takes thirteen digits in a row for a card number, also in the middle of a SHA-256 digest."""
+    def is_digest(alert):
+        if alert.get("pluginId") != PII_RULE or not alert.get("evidence"):
+            return False
+        message = zap_api("core/view/message/", {"id": alert["messageId"]})["message"]
+        return is_part_of_digest(alert["evidence"], message["responseBody"])
+
+    return [alert for alert in alerts if not is_digest(alert)]
 
 
 def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir):
@@ -250,7 +271,7 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
 
         alive_after = check_session_alive(cookie_pair) if cookie_pair else None
         total_messages, api_200 = collect_pass_messages(zap_api, target)
-        alerts = collect_all_alerts(zap_api, target)
+        alerts = without_card_numbers_in_digests(collect_all_alerts(zap_api, target), zap_api)
         risks = collections.Counter(a.get("risk", "Unknown") for a in alerts)
         with open(os.path.join(out_dir, f"alerts-{label}.json"), "w", encoding="utf-8") as fh:
             json.dump(
@@ -278,6 +299,10 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
             "authenticated_200_ok": len(api_200) > 0,
             "alert_count": len(alerts),
             "risk_counts": dict(risks),
+            "high_alerts": sorted({
+                f"{a.get('alert')} at {a.get('method')} {urllib.parse.urlsplit(a.get('url', '')).path}"
+                for a in alerts if a.get("risk") == "High"
+            }),
         }
         clear_replacer()
 

@@ -160,7 +160,7 @@ def dynamic_gaps(dyn):
 
 def zap_findings(zap):
     return [
-        {"rule": "zap-high", "detail": f"{count} High alerts; run scripts/security-scan.sh --area 5 to see them", **at_operation("ZAP", label)}
+        {"rule": "zap-high", "detail": f"{count} High alerts: {'; '.join(result['high_alerts'][:5])}", **at_operation("ZAP", label)}
         for label, result in zap["passes"].items()
         if (count := int(result["risk_counts"].get("High", 0)))
     ]
