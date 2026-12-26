@@ -139,6 +139,8 @@
   "emptyTokensHint": "Creare un token per consentire a uno script o a uno strumento interno di usare questa area di lavoro.",
   "entireEvidenceClass": "Intera classe di evidenza",
   "erasureResult": "{{deleted}} eliminati con marcatore di cancellazione, {{retained}} conservati con base giuridica",
+  "auditFigure": "Cifra dell'audit",
+  "auditFigureLost": "Forse persa: non è stato possibile salvarla prima",
   "event": "Evento",
   "events": {
     "access_issued": "Accesso concesso",

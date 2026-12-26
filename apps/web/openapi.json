@@ -92943,7 +92943,7 @@
             }
           },
           "409": {
-            "description": "Another retention run is already in progress for this workspace, or requestId was already used for a different retention run",
+            "description": "Another retention run is already in progress for this workspace, requestId was already used for a different retention run, the figure of an ended audit could not be stored first (audit_figure_not_stored), or an audit ended during the run (audit_ended_during_run)",
             "content": {
               "application/json": {
                 "schema": {
@@ -133846,7 +133846,8 @@
           "legal_hold",
           "active_member",
           "open_remediation",
-          "soc2_signed_copy"
+          "soc2_signed_copy",
+          "audit_figure"
         ]
       },
       "BrandAccent": {
@@ -160814,6 +160815,8 @@
           "assessment_version_open",
           "assurance_type_dates_mismatch",
           "audit_completion_fields_required",
+          "audit_ended_during_run",
+          "audit_figure_not_stored",
           "audit_handoff_pictures_too_large",
           "audit_handoff_too_large",
           "audit_handoff_unavailable",
@@ -222618,7 +222621,8 @@
           "cookieConsents",
           "activeHoldCount",
           "tombstoneCount",
-          "lastRun"
+          "lastRun",
+          "auditFigureNotStored"
         ],
         "properties": {
           "access": {
@@ -222627,6 +222631,10 @@
           "activeHoldCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "auditFigureNotStored": {
+            "type": "boolean",
+            "description": "Whether due connector results and uploaded documents are kept for now, because the framework\nfigure of an audit that is over cannot be stored. False where neither has a retention period, and\nwhile the installation is paused and so deletes nothing by itself."
           },
           "canConfigureRetention": {
             "type": "boolean"

@@ -21,6 +21,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Features taken off the menu** are named in **Activity**, with who did it. Their pages say that they are not in the
   menu, search no longer offers to create records there, and external reviewers keep them in their menu. Upgrade applies
   migration 0726.
+- **Retention goes on when an audit's figure cannot be stored.** Until now the whole workspace waited. Now only connector
+  receipts and uploaded documents are kept until it is stored; people records and the Activity log are deleted on time.
+  **Settings > Evidence retention** says so and lists these records as held, with the audit. **Activity** shows when an
+  erasure may have lost an audit's figure, and a run during which an audit ends gives that reason
+  ([Framework packs](docs/framework-packs.md#readiness)).
 - **AWS administrators are found when two policies add up.** The tests on MFA for IAM administrators and on approved
   administrators in IAM Identity Center now weigh all policies of a user, those of their groups included, or of a
   permission set together. `PowerUserAccess` with `IAMFullAccess` counts as administrator access and the result names

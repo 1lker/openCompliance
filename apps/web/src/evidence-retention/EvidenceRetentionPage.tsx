@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../i18n";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
@@ -202,11 +203,11 @@ export default function EvidenceRetentionPage({
       {
         onSuccess: (result) => {
           rotateRunRequestId();
-          toast.done(
-            t("retention.page.completed", {
-              deleted: formatNumber(result.deletedCount), held: formatNumber(result.heldCount),
-            }),
-          );
+          const completed = t("retention.page.completed", {
+            deleted: formatNumber(result.deletedCount), held: formatNumber(result.heldCount),
+          });
+          const isPutOff = Array.isArray(result.run.summary.putOffClasses) && result.run.summary.putOffClasses.length > 0;
+          toast.done(isPutOff ? `${completed} ${t("retention.page.putOff")}` : completed);
           setRunDialogOpen(false);
           setRunReason("");
           setRunError("");
@@ -420,6 +421,8 @@ export default function EvidenceRetentionPage({
       description={overview ? t("retention.page.lastSummary") : t("retention.page.retry")}
       onRetry={() => void overviewQuery.refetch()}
     />
+  ) : overview?.auditFigureNotStored ? (
+    <Banner status="warning" title={t("retention.page.putOff")} description={t("retention.page.putOffWhy")} />
   ) : undefined;
 
   return (

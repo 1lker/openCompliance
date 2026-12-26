@@ -138,6 +138,8 @@
   "emptyTokensHint": "Create one to let a script or internal tool use this workspace.",
   "entireEvidenceClass": "Entire evidence class",
   "erasureResult": "{{deleted}} deleted to tombstones, {{retained}} retained with legal basis",
+  "auditFigure": "Audit figure",
+  "auditFigureLost": "May be lost: it could not be stored first",
   "event": "Event",
   "events": {
     "access_issued": "Access granted",

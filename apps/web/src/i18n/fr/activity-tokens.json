@@ -139,6 +139,8 @@
   "emptyTokensHint": "Créez un jeton pour permettre à un script ou à un outil interne d’utiliser cet espace de travail.",
   "entireEvidenceClass": "Toute la catégorie de preuves",
   "erasureResult": "Traces de suppression conservées : {{deleted}}. Fiches conservées sur une base légale : {{retained}}.",
+  "auditFigure": "Chiffre d’audit",
+  "auditFigureLost": "Peut-être perdu : il n’a pas pu être enregistré avant",
   "event": "Événement",
   "events": {
     "access_issued": "Accès accordé",

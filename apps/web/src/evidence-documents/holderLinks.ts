@@ -23,6 +23,7 @@ export function retentionHolderHref(
     case "control_pin":
       return blocker.id && opensEvery("controls", access) ? recordLinkFor("control", blocker.id)?.href ?? null : null;
     case "open_engagement":
+    case "audit_figure":
       return blocker.id && opensEvery("engagements", access) ? recordLinkFor("engagement", blocker.id)?.href ?? null : null;
     case "trust_center_publication":
       return opensEvery("trust-center", access) ? recordLinkFor("trust_center", null)?.href ?? null : null;

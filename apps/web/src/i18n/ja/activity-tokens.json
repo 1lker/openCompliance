@@ -138,6 +138,8 @@
   "emptyTokensHint": "スクリプトや社内ツールでこのワークスペースを使用するにはトークンを作成してください。",
   "entireEvidenceClass": "証拠区分全体",
   "erasureResult": "{{deleted}}件は削除の記録のみを残し、{{retained}}件は法的根拠に基づいて保存",
+  "auditFigure": "監査の数値",
+  "auditFigureLost": "失われた可能性があります: 事前に保存できませんでした",
   "event": "イベント",
   "events": {
     "access_issued": "アクセス権を付与",

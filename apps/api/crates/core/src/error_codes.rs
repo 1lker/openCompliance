@@ -80,6 +80,8 @@ define_error_codes! {
     AssessmentVersionOpen => "assessment_version_open",
     AssuranceTypeDatesMismatch => "assurance_type_dates_mismatch",
     AuditCompletionFieldsRequired => "audit_completion_fields_required",
+    AuditEndedDuringRun => "audit_ended_during_run",
+    AuditFigureNotStored => "audit_figure_not_stored",
     AuditHandoffPicturesTooLarge => "audit_handoff_pictures_too_large",
     AuditHandoffTooLarge => "audit_handoff_too_large",
     AuditHandoffUnavailable => "audit_handoff_unavailable",
