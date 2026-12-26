@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -174,7 +175,14 @@ export function DecideAccountDialog({ access, reviewId, account: opened, label, 
       {account.earlierDecisions.length > 0 && <TightStack><EarlierDecisions account={account} /></TightStack>}
       {(account.provider || departure) && (
         <Facts placement="peek">
-          {departure && <MetadataListItem label={t("accountPerson")}>{departure}</MetadataListItem>}
+          {departure && (
+            <MetadataListItem label={t("accountPerson")}>
+              <TightStack>
+                <Text>{departure}</Text>
+                {account.departure?.hrActive && <Text>{t("personHrActive")}</Text>}
+              </TightStack>
+            </MetadataListItem>
+          )}
           {account.provider && (
             <>
               <MetadataListItem label={t("system")}>

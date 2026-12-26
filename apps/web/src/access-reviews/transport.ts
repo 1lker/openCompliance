@@ -122,7 +122,8 @@ function isEarlierDecision(value: unknown): boolean {
 }
 
 function isDeparture(value: unknown): value is NonNullable<AccessReviewAccount["departure"]> {
-  return isRecord(value) && isOneOf(DEPARTURES, value.state) && isOptional(value.lastDay, isControlDate);
+  return isRecord(value) && isOneOf(DEPARTURES, value.state) && isOptional(value.lastDay, isControlDate)
+    && typeof value.hrActive === "boolean";
 }
 
 function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {

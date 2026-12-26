@@ -116,13 +116,14 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
         <>
           <DecisionValue>{t("kept")}</DecisionValue>
           <DecisionFlags reasons={risk.departure ? [risk.departure] : []} />
-          <DecisionLines lines={[decided, system && !account.isMember && t("needsConfirmation")]} />
+          <DecisionLines lines={[account.departure?.hrActive && t("personHrActive"), decided, system && !account.isMember && t("needsConfirmation")]} />
           {decidedOn}
         </>
       ) : isWaiting ? (
         // Who left comes first, then always the same two facts in the same order, so a list of accounts is scanned and not read.
         <>
           <DecisionFlags reasons={[...(risk.departure ? [risk.departure] : []), ...(risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : [])]} />
+          <DecisionLines lines={[account.departure?.hrActive && t("personHrActive")]} />
           {account.mfa === false ? <DecisionFlags reasons={[t("noMfa")]} /> : <DecisionLines lines={[mfa]} />}
           {risk.isIdle ? <DecisionFlags reasons={risk.flags.slice(-1)} /> : <DecisionLines lines={[unknown("activity") ?? lastUse]} />}
           <DecisionLines lines={[account.decidedBy && t("secondDecision", { person: personFact(account.decidedBy) }), unknown("role"), account.own && t(account.serviceAccount ? "ownService" : "own"), account.own && ownDecider]} />

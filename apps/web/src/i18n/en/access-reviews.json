@@ -312,6 +312,7 @@
   "personLeftOn": "Left on {{date}}",
   "personLastDayWas": "Last day was {{date}}",
   "personLeavesOn": "Leaves on {{date}}",
+  "personHrActive": "HR system still says active",
   "leaversUnread": "People data is out of date or incomplete. Some leavers may be missing.",
   "accountPerson": "Person",
   "noMfa": "No MFA",

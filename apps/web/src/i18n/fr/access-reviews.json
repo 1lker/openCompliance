@@ -327,6 +327,7 @@
   "personLeftOn": "Départ le {{date}}",
   "personLastDayWas": "Dernier jour : {{date}}",
   "personLeavesOn": "Partira le {{date}}",
+  "personHrActive": "Toujours actif dans le système RH",
   "leaversUnread": "Les données du personnel sont anciennes ou incomplètes. Des départs peuvent manquer.",
   "accountPerson": "Personne",
   "noMfa": "Pas de MFA",

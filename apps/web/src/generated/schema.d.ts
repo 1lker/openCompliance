@@ -17656,6 +17656,11 @@ export interface components {
         /** @description What the people records say about the person an account belongs to. */
         AccessReviewDeparture: {
             /**
+             * @description The people records say that they left, but the HR system, read after their last day, still
+             *     calls them active. False for a viewer who may not read the people records.
+             */
+            hrActive: boolean;
+            /**
              * Format: date
              * @description Their last day. Null for a viewer who may not read when people leave, or when the HR system
              *     names none.

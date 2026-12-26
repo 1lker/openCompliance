@@ -2892,8 +2892,8 @@ async fn marks_who_left(fixture: &Fixture, path: &str) {
     run("INSERT INTO policy_directory_people (workspace_id, display_name, email, active, left_on, left_at)
          VALUES ($1, 'Lena Fischer', 'Lena-Fischer', false, (statement_timestamp() AT TIME ZONE 'UTC')::date, statement_timestamp())")
         .await;
-    let left = json!({ "state": "left", "lastDay": today });
-    let day_hidden = json!({ "state": "left", "lastDay": null });
+    let left = json!({ "state": "left", "lastDay": today, "hrActive": false });
+    let day_hidden = json!({ "state": "left", "lastDay": null, "hrActive": false });
     assert_eq!(marks(&fixture.priya, "lena-fischer").await, left);
     assert_eq!(marks(&fixture.omar, "lena-fischer").await, day_hidden);
 
@@ -2909,16 +2909,6 @@ async fn marks_who_left(fixture: &Fixture, path: &str) {
         .await;
     assert_eq!(marks(&fixture.priya, "lena-fischer").await, left);
 
-    // Nobody keeps the access of a leaver together with other accounts.
-    let review = path.strip_prefix(REVIEWS).unwrap().trim_matches('/');
-    let (_, body) = call(&fixture.app, path, Some(&fixture.omar), None).await;
-    let both = ["lena-fischer", "tomas-berg"].map(|account| account_id(&body, account));
-    let both = both.each_ref().map(String::as_str);
-    let (status, body) = fixture.keep(&fixture.omar, "omar", review, &both).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{body}");
-    assert_eq!(body["error"], "access_review_person_left");
-
-    // The HR system was read after their last day and calls them active, so they came back.
     let hr = async |status: &str, last_day: Option<chrono::NaiveDate>, days_old: i32| {
         sqlx::query(
             "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
@@ -2942,12 +2932,24 @@ async fn marks_who_left(fixture: &Fixture, path: &str) {
     let earlier = today - chrono::Days::new(2);
     let later = today + chrono::Days::new(30);
     hr("active", None, 0).await;
-    assert_eq!(marks(&fixture.omar, "lena-fischer").await, day_hidden);
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, left);
+    // An HR system that lags behind takes no mark off, and only administrators read that it does.
     run("UPDATE policy_directory_people SET left_on = left_on - 1, left_at = left_at - interval '1 day'
          WHERE workspace_id = $1 AND display_name = 'Lena Fischer'")
         .await;
-    assert_eq!(marks(&fixture.omar, "lena-fischer").await, Value::Null);
-    assert_eq!(marks(&fixture.priya, "lena-fischer").await, Value::Null);
+    assert_eq!(
+        marks(&fixture.priya, "lena-fischer").await,
+        json!({ "state": "left", "lastDay": today - chrono::Days::new(1), "hrActive": true })
+    );
+    assert_eq!(marks(&fixture.omar, "lena-fischer").await, day_hidden);
+    // Nobody keeps the access of a leaver together with other accounts.
+    let review = path.strip_prefix(REVIEWS).unwrap().trim_matches('/');
+    let (_, body) = call(&fixture.app, path, Some(&fixture.omar), None).await;
+    let both = ["lena-fischer", "tomas-berg"].map(|account| account_id(&body, account));
+    let both = both.each_ref().map(String::as_str);
+    let (status, body) = fixture.keep(&fixture.omar, "omar", review, &both).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "access_review_person_left");
 
     // The people records say that they work here. What the HR system says is for administrators.
     run(
@@ -2964,7 +2966,7 @@ async fn marks_who_left(fixture: &Fixture, path: &str) {
         hr(status, last_day, 0).await;
         assert_eq!(
             marks(&fixture.priya, "lena-fischer").await,
-            json!({ "state": state, "lastDay": last_day })
+            json!({ "state": state, "lastDay": last_day, "hrActive": false })
         );
         assert_eq!(marks(&fixture.omar, "lena-fischer").await, Value::Null);
     }

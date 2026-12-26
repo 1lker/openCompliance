@@ -312,6 +312,7 @@
   "personLeftOn": "Vertrokken op {{date}}",
   "personLastDayWas": "Laatste dag was {{date}}",
   "personLeavesOn": "Vertrekt op {{date}}",
+  "personHrActive": "Nog actief in het HR-systeem",
   "leaversUnread": "De personeelsgegevens zijn verouderd of onvolledig. Er kunnen vertrokken mensen ontbreken.",
   "accountPerson": "Persoon",
   "noMfa": "Geen MFA",

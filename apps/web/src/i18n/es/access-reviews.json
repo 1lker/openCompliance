@@ -327,6 +327,7 @@
   "personLeftOn": "Salida el {{date}}",
   "personLastDayWas": "Su último día fue el {{date}}",
   "personLeavesOn": "Se va el {{date}}",
+  "personHrActive": "Sigue activo en el sistema de RR. HH.",
   "leaversUnread": "Los datos de personal están desactualizados o incompletos. Pueden faltar bajas.",
   "accountPerson": "Persona",
   "noMfa": "Sin MFA",

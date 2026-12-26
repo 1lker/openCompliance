@@ -1,5 +1,5 @@
 //! Marks the accounts of an open review whose person has left or is about to. The mark is worked
-//! out on every read, so somebody who came back loses it. It proposes: all it stops is keeping the
+//! out on every read, so somebody who is reopened in the people records loses it. It proposes: all it stops is keeping the
 //! access of somebody who left in one decision with other accounts.
 
 use std::collections::HashMap;
@@ -28,6 +28,9 @@ pub struct AccessReviewDeparture {
     /// names none.
     #[schema(required = true)]
     pub last_day: Option<NaiveDate>,
+    /// The people records say that they left, but the HR system, read after their last day, still
+    /// calls them active. False for a viewer who may not read the people records.
+    pub hr_active: bool,
 }
 
 #[derive(FromRow)]
@@ -145,25 +148,28 @@ pub(super) async fn read(
                 let email = owner.email.as_deref()?;
                 recorded.roster.find(MatchKey::WorkEmail, email)
             });
-            // An HR system that was read after the last day and calls the person active says that
-            // they came back. An identity provider's active account says only that nobody closed it.
-            let returned = |left_on: NaiveDate| {
-                recorded.is_some_and(|recorded| {
-                    hr_roster::is_provider(recorded.provider)
-                        && recorded.roster.as_of.date_naive() > left_on
-                }) && listed.is_some_and(|person| {
-                    person.status == Status::Active
-                        && person.end_date.is_none_or(|day| day >= today)
-                })
+            // Only somebody who reopens the person in People takes the mark off: an HR system that
+            // lags behind says active for a while after somebody left.
+            let hr_active = |left_on: NaiveDate| {
+                reads_people
+                    && recorded.is_some_and(|recorded| {
+                        hr_roster::is_provider(recorded.provider)
+                            && recorded.roster.as_of.date_naive() > left_on
+                    })
+                    && listed.is_some_and(|person| {
+                        person.status == Status::Active
+                            && person.end_date.is_none_or(|day| day >= today)
+                    })
             };
             let departure = match owner.left_on {
                 Some(day) if day > today => None,
-                Some(day) if !returned(day) => Some(AccessReviewDeparture {
+                Some(day) => Some(AccessReviewDeparture {
                     state: AccessReviewDepartureState::Left,
+                    hr_active: hr_active(day),
                     last_day: manages_program(member).then_some(day),
                 }),
-                _ if reads_people => listed.and_then(|person| by_hr(person, &owner, today)),
-                _ => None,
+                None if reads_people => listed.and_then(|person| by_hr(person, &owner, today)),
+                None => None,
             };
             departure.map(|departure| (owner.account_id, departure))
         })
@@ -190,5 +196,9 @@ fn by_hr(
         (Status::Active, Some(_)) => AccessReviewDepartureState::LastDayPassed,
         _ => return None,
     };
-    Some(AccessReviewDeparture { state, last_day })
+    Some(AccessReviewDeparture {
+        state,
+        last_day,
+        hr_active: false,
+    })
 }

@@ -115939,9 +115939,14 @@
         "description": "What the people records say about the person an account belongs to.",
         "required": [
           "state",
-          "lastDay"
+          "lastDay",
+          "hrActive"
         ],
         "properties": {
+          "hrActive": {
+            "type": "boolean",
+            "description": "The people records say that they left, but the HR system, read after their last day, still\ncalls them active. False for a viewer who may not read the people records."
+          },
           "lastDay": {
             "type": [
               "string",

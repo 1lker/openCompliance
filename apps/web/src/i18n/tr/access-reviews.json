@@ -312,6 +312,7 @@
   "personLeftOn": "Ayrılma tarihi: {{date}}",
   "personLastDayWas": "Son günü: {{date}}",
   "personLeavesOn": "Ayrılacağı tarih: {{date}}",
+  "personHrActive": "İK sisteminde hâlâ aktif",
   "leaversUnread": "Personel verisi eski veya eksik. Bazı ayrılanlar görünmeyebilir.",
   "accountPerson": "Kişi",
   "noMfa": "MFA yok",

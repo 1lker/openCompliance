@@ -312,6 +312,7 @@
   "personLeftOn": "退職日：{{date}}",
   "personLastDayWas": "最終出勤日：{{date}}",
   "personLeavesOn": "退職予定日：{{date}}",
+  "personHrActive": "人事システムでは在籍中",
   "leaversUnread": "人事データが古いか不完全です。退職者が表示されていない可能性があります。",
   "accountPerson": "本人",
   "noMfa": "MFAなし",
