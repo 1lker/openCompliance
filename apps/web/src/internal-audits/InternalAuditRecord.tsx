@@ -529,6 +529,7 @@ export default function InternalAuditRecord({
       {tab === "findings" && (
         <Region
           title={t("findings")}
+          isTitleHidden
           actions={canMutate
             ? <Button label={t("recordFinding")} variant="secondary" onClick={() => onAddFinding(detail)} />
             : undefined}

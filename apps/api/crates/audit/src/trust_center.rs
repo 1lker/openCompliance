@@ -26,6 +26,7 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents::{self, require_nameable},
     limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, EMAIL_MAX, TEXT_MAX, TITLE_MAX},
+    malware_scan,
     outbound_mail::Mailer,
     people::{PersonRef, person_json},
     route_guard, valid_id,
@@ -70,6 +71,8 @@ pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
             + NDA_TEXT_MAX
             + 2 * branding::SENDER_LIST_MAX * EMAIL_MAX)
     + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;
+/// What Activity calls a refused favicon: the app sends the file without its name.
+const FAVICON_NAME: &str = "favicon";
 /// Longest confidentiality terms (NDA) text, in Unicode scalar values.
 pub const NDA_TEXT_MAX: usize = 10_000;
 /// Default and bounds of how many days an approved access request stays open.
@@ -1238,8 +1241,9 @@ fn json_rejection(rejection: JsonRejection) -> AppError {
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided)", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
-        (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms", body = crate::control_register::policies::pdf::MissingCharacters),
-        (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
+        (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = crate::control_register::policies::pdf::MissingCharacters),
+        (status = 500, description = "Trust Center settings could not be stored", body = ApiError),
+        (status = 503, description = "The malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn update_settings(
@@ -1247,8 +1251,13 @@ pub async fn update_settings(
     headers: HeaderMap,
     payload: Result<Json<UpdateTrustCenterSettings>, JsonRejection>,
 ) -> Result<Json<TrustCenterSettingsResponse>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(json_rejection)?;
+    if let Some(Some(raw)) = &input.favicon {
+        let bytes = branding::favicon(raw)?.bytes;
+        malware_scan::check(&state.pool, &member, FAVICON_NAME, &bytes).await?;
+    }
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     if (input.privacy_requests_enabled.is_some() || input.questionnaire_uploads_enabled.is_some())
         && !member.has_workspace_administration()

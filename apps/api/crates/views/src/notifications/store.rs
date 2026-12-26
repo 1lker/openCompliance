@@ -26,8 +26,14 @@ pub(crate) const EMAIL: &str = "email";
 pub(crate) const WEBHOOK: &str = "webhook";
 pub(crate) const SLACK: &str = "slack";
 pub(crate) const TEAMS: &str = "teams";
+/// A direct Slack message to one member.
+pub(crate) const SLACK_DIRECT: &str = "slack_direct";
 /// Every delivery channel admitted by `notification_deliveries`.
-pub(crate) const CHANNELS: [&str; 4] = [EMAIL, WEBHOOK, SLACK, TEAMS];
+pub(crate) const CHANNELS: [&str; 5] = [EMAIL, WEBHOOK, SLACK, TEAMS, SLACK_DIRECT];
+/// Whether a message on `channel` is read by its recipient alone; the others reach a shared place.
+pub(crate) fn is_personal(channel: &str) -> bool {
+    matches!(channel, EMAIL | SLACK_DIRECT)
+}
 /// Every state a delivery can be in, as stored.
 pub(crate) const STATUSES: [&str; 4] = ["pending", "sent", "failed", "suppressed"];
 
@@ -212,8 +218,7 @@ pub(crate) async fn enqueue(
     connection: &mut PgConnection,
     delivery: NewDelivery<'_>,
 ) -> Result<Option<i64>, sqlx::Error> {
-    // Only an email is read by its recipient alone.
-    let shared = (delivery.channel != EMAIL).then(|| delivery.message.shared());
+    let shared = (!is_personal(delivery.channel)).then(|| delivery.message.shared());
     let message = shared.as_ref().unwrap_or(delivery.message);
     sqlx::query_scalar(
         "INSERT INTO notification_deliveries
@@ -357,7 +362,8 @@ pub(crate) struct CollectionAlert {
 
 /// Takes up to `limit` collection alerts that scheduled collection raised and nobody has
 /// handed to delivery yet, restricted to workspaces that have either a server channel or an
-/// enabled destination subscribed to `connector_health`. Each alert is taken once; the caller
+/// enabled destination subscribed to `connector_health`, or that sent direct Slack messages when the
+/// alert was raised. Each alert is taken once; the caller
 /// queues its messages in the same transaction.
 pub(crate) async fn take_collection_alerts(
     connection: &mut PgConnection,
@@ -374,6 +380,10 @@ pub(crate) async fn take_collection_alerts(
                      WHERE nd.workspace_id = ca.workspace_id
                        AND nd.enabled = true
                        AND nd.events @> ARRAY['connector_health']::text[]
+                 ) OR EXISTS (
+                     SELECT 1 FROM workspace_slack_messages direct
+                     WHERE direct.workspace_id = ca.workspace_id
+                       AND direct.connected_at <= ca.raised_at
                  ))
                ORDER BY ca.raised_at, ca.id
                LIMIT $2
@@ -401,6 +411,14 @@ pub(crate) struct Claimed {
     pub(crate) now_epoch: i64,
 }
 
+/// Which deliveries a worker takes. Slack is asked for each person before a direct message leaves,
+/// so those go on their own and a slow Slack holds up no email, webhook or channel message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lane {
+    Main,
+    SlackDirect,
+}
+
 /// The workspaces served lately, in the order in which they get their next turn, and which of them
 /// used more than their share of the sending time.
 #[derive(Default)]
@@ -409,7 +427,7 @@ pub(crate) struct Recent<'a> {
     pub(crate) over_share: Vec<bool>,
 }
 
-/// Leases the next delivery that is due, in one workspace or in all but the `busy` ones, and counts
+/// Leases the next delivery of a `lane` that is due, in one workspace or in all but the `busy` ones, and counts
 /// the attempt. The lease covers that one attempt only, so it cannot run out while earlier messages
 /// are sent, and two workers never send the same delivery while it runs. The workspaces over their
 /// share come last, in the order of `recent`. Before them, a workspace with a message that did not
@@ -420,6 +438,7 @@ pub(crate) async fn claim_next(
     workspace: Option<&str>,
     busy: &[String],
     recent: &Recent<'_>,
+    lane: Lane,
     lease_seconds: i32,
 ) -> Result<Option<Claimed>, sqlx::Error> {
     sqlx::query_as(
@@ -438,10 +457,12 @@ pub(crate) async fn claim_next(
                )) AND status = 'pending' AND next_attempt_at <= statement_timestamp()
                  AND ($2::text IS NULL OR workspace_id = $2)
                  AND workspace_id <> ALL($3)
+                 AND (channel = 'slack_direct') = $6
                  AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
                ORDER BY CASE WHEN over_share THEN place END NULLS FIRST, workspace_id IN (
                    SELECT waiting.workspace_id FROM notification_deliveries waiting
                    WHERE waiting.status = 'pending'
+                     AND (waiting.channel = 'slack_direct') = $6
                      AND waiting.next_attempt_at > statement_timestamp()
                ), place NULLS FIRST, next_attempt_at, id
                LIMIT 1
@@ -456,6 +477,7 @@ pub(crate) async fn claim_next(
     .bind(busy)
     .bind(&recent.workspaces)
     .bind(&recent.over_share)
+    .bind(lane == Lane::SlackDirect)
     .fetch_optional(connection)
     .await
 }
@@ -564,7 +586,7 @@ pub(crate) struct Delivery {
     pub(crate) id: i64,
     /// `work_digest`, `collection_incomplete`, `policy_acknowledgement_reminder` or `test`.
     pub(crate) event: String,
-    /// `email`, `webhook`, `slack` or `teams`.
+    /// `email`, `webhook`, `slack`, `teams` or `slack_direct` (a direct message to the recipient).
     pub(crate) channel: String,
     #[schema(required = true)]
     pub(crate) recipient_member_id: Option<String>,
@@ -655,13 +677,14 @@ pub(crate) struct LastAttempt {
     pub(crate) at: DateTime<Utc>,
 }
 
-/// The newest attempted delivery of each server-configured channel, across the whole log:
+/// The newest attempted delivery of each of these channels without a destination, across the whole log:
 /// messages never attempted (suppressed, or still queued) say nothing about the channel, and
 /// workspace-configured destinations — including deleted ones whose `destination_id` was cleared
 /// while keeping `destination_name_snapshot` — track their own health separately.
 pub(crate) async fn last_attempts(
     connection: &mut PgConnection,
     workspace: &str,
+    channels: &[&str],
 ) -> Result<Vec<LastAttempt>, sqlx::Error> {
     sqlx::query_as(
         "SELECT c.channel, d.status, d.failure, d.at
@@ -678,7 +701,7 @@ pub(crate) async fn last_attempts(
              LIMIT 1) d",
     )
     .bind(workspace)
-    .bind([EMAIL, WEBHOOK])
+    .bind(channels)
     .fetch_all(connection)
     .await
 }

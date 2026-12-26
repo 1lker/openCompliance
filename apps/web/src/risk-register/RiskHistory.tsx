@@ -9,6 +9,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { assetHref } from "../assets/route";
+import { assetLine } from "../assets/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -27,6 +29,7 @@ import {
   Timeline,
   TimelineEntry,
 } from "../ui/layout";
+import { TextLink } from "../ui/layout/TextLink";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { riskRegisterKeys } from "./queries";
@@ -35,6 +38,7 @@ import {
   listRiskRevisions,
   treatmentStrategies,
   type Risk,
+  type RiskAssetLinkEvent,
   type RiskLifecycleEvent,
   type RiskReviewRecord,
 } from "./transport";
@@ -311,10 +315,27 @@ function ReviewEntry({ review }: { review: RiskReviewRecord }) {
   );
 }
 
+function AssetLinkEntry({ event }: { event: RiskAssetLinkEvent }) {
+  const { t } = useTranslation("policies-risks-checks");
+  return (
+    <TimelineEntry
+      icon="oc:draft"
+      title={event.linked ? t("riskAssets.linkedEvent") : t("riskAssets.unlinkedEvent")}
+      at={<DateText value={event.recordedAt} withTime />}
+      by={[personInSentence(event.recordedBy)]}
+    >
+      <TextLink href={assetHref(event.assetId, null)}>{event.name}</TextLink>
+      <Text as="p" color="secondary">{assetLine(event)}</Text>
+    </TimelineEntry>
+  );
+}
+
 type TimelineItem =
   | { key: string; kind: "revision"; timestamp: string; revision: number; rank: 0; risk: Risk }
   | { key: string; kind: "lifecycle"; timestamp: string; revision: number; rank: 1; event: RiskLifecycleEvent }
-  | { key: string; kind: "review"; timestamp: string; revision: number; rank: 1; review: RiskReviewRecord };
+  | { key: string; kind: "review"; timestamp: string; revision: number; rank: 1; review: RiskReviewRecord }
+  /** A link is made to the risk, not to one of its revisions. */
+  | { key: string; kind: "assetLink"; timestamp: string; revision: 0; rank: 1; assetLink: RiskAssetLinkEvent };
 
 export default function RiskHistory({ current, access, onAccessError }: {
   current: Risk;
@@ -411,6 +432,15 @@ export default function RiskHistory({ current, access, onAccessError }: {
         rank: 1,
         review,
       })),
+      ...[...new Map((data?.pages ?? []).flatMap((page) => page.assetLinks.map((link) => [link.id, link] as const))).values()]
+        .map((assetLink): TimelineItem => ({
+          key: `asset:${assetLink.id}`,
+          kind: "assetLink",
+          timestamp: assetLink.recordedAt,
+          revision: 0,
+          rank: 1,
+          assetLink,
+        })),
     ];
 
     combined.sort((left, right) => {
@@ -443,6 +473,8 @@ export default function RiskHistory({ current, access, onAccessError }: {
               />
             ) : entry.kind === "review" ? (
               <ReviewEntry key={entry.key} review={entry.review} />
+            ) : entry.kind === "assetLink" ? (
+              <AssetLinkEntry key={entry.key} event={entry.assetLink} />
             ) : (
               <LifecycleEntry key={entry.key} event={entry.event} />
             )

@@ -173,6 +173,10 @@ struct RequirementCount {
     met: i64,
     /// Requirements that applied then.
     applicable: i64,
+    /// Requirements that did not apply then; never counted as met.
+    not_applicable: i64,
+    /// Requirements outside the level of the framework chosen then.
+    outside_level: i64,
 }
 
 /// One active framework over the period.
@@ -1193,10 +1197,14 @@ fn added_up<'a>(
                 let known = sum.unwrap_or(RequirementCount {
                     met: 0,
                     applicable: 0,
+                    not_applicable: 0,
+                    outside_level: 0,
                 });
                 *sum = Some(RequirementCount {
                     met: known.met + figure.met,
                     applicable: known.applicable + figure.applicable,
+                    not_applicable: known.not_applicable + figure.not_applicable,
+                    outside_level: known.outside_level + figure.outside_level,
                 });
             }
         }
@@ -1382,6 +1390,8 @@ async fn compute(
                 .push(figures.remove(&pack.id).map(|figure| RequirementCount {
                     met: figure.met,
                     applicable: figure.applicable,
+                    not_applicable: figure.not_applicable,
+                    outside_level: figure.outside_level,
                 }));
         }
     }
