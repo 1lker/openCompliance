@@ -2,6 +2,7 @@
 
 mod database_copy;
 mod key_service;
+mod open_files;
 mod schedulers;
 mod server;
 
@@ -236,6 +237,7 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
         return run_access_command(&pool, command).await;
     }
 
+    open_files::allow_many();
     let mut startup = startup.expect("server startup configuration was validated before startup");
     let encryption_secret = open_compliance_core::server_secret::configure()?;
     if let Err(error) =
