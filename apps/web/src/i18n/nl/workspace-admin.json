@@ -3199,7 +3199,12 @@
       "vulnerabilities": "Bevindingen uit scanners en penetratietests, met hun hersteltermijnen.",
       "governance": "De registers van wettelijke en contractuele verplichtingen, van AI-systemen en van bedrijfsprocessen met hun hersteldoelen.",
       "privacy": "Verzoeken van betrokkenen, verwerkingsactiviteiten en beoordelingen voor de GDPR, UK GDPR en KVKK.",
-      "trust-center": "De openbare pagina die je beleid en documenten met klanten deelt."
+      "trust-center": "De openbare pagina die je beleid en documenten met klanten deelt.",
+      "changes": "Wijzigingen aan systemen met hun goedkeuring, en noodwijzigingen die achteraf zijn goedgekeurd.",
+      "internal-audits": "Interne audits, directiebeoordelingen en afwijkingen met corrigerende maatregelen.",
+      "soc2-documents": "De systeembeschrijving, directieverklaring en overbruggingsbrief voor een SOC 2-rapport.",
+      "questionnaires": "Beveiligingsvragenlijsten van klanten en de bibliotheek met uw antwoorden.",
+      "findings": "Bevindingen van externe testers, zoals een penetratietest, met oplossingen en hertests."
     },
     "open": "{{count}} open",
     "overdue": "{{count}} te laat",
@@ -3219,7 +3224,10 @@
     "refreshError": "De inhoud van de functies kon niet worden vernieuwd",
     "blocked": {
       "public_page": "Sluit eerst de openbare pagina om dit uit het menu te halen",
-      "waiting_requests": "Beslis eerst over wachtende aanvragen om dit uit het menu te halen"
+      "waiting_requests": "Beslis eerst over wachtende aanvragen om dit uit het menu te halen",
+      "unapproved_documents": "Keur eerst de conceptdocumenten goed om dit uit het menu te halen",
+      "open_questionnaires": "Rond eerst de open vragenlijsten af om dit uit het menu te halen",
+      "visitor_questionnaires": "Stop eerst het uploaden van vragenlijsten in het Trust Center om dit uit het menu te halen"
     }
   },
   "branding": {

@@ -7,7 +7,13 @@ import { STALE_TIME } from "../shared/queryTiming";
 import { withRequestTimeout } from "../shared/timeouts";
 import { HIDEABLE_AREAS, type HideableArea } from "../workspace-nav";
 
-const AREA_BLOCKS = ["public_page", "waiting_requests"] as const;
+const AREA_BLOCKS = [
+  "public_page",
+  "waiting_requests",
+  "unapproved_documents",
+  "open_questionnaires",
+  "visitor_questionnaires",
+] as const;
 
 /** What switching one feature off puts out of sight. */
 export type AreaUse = {

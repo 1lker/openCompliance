@@ -3286,7 +3286,12 @@
       "vulnerabilities": "Hallazgos de escáneres y pruebas de penetración, con sus plazos de corrección.",
       "governance": "Los registros de obligaciones legales y contractuales, de sistemas de IA y de procesos de negocio con sus metas de recuperación.",
       "privacy": "Solicitudes de interesados, actividades de tratamiento y evaluaciones para GDPR, UK GDPR y KVKK.",
-      "trust-center": "La página pública que comparte sus políticas y documentos con los clientes."
+      "trust-center": "La página pública que comparte sus políticas y documentos con los clientes.",
+      "changes": "Cambios en los sistemas con su aprobación y cambios de emergencia aprobados después.",
+      "internal-audits": "Auditorías internas, revisiones por la dirección y no conformidades con sus acciones correctivas.",
+      "soc2-documents": "La descripción del sistema, la declaración de la dirección y la carta puente de un informe SOC 2.",
+      "questionnaires": "Los cuestionarios de seguridad de los clientes y la biblioteca de sus respuestas.",
+      "findings": "Hallazgos de evaluadores externos, como una prueba de penetración, con sus correcciones y nuevas pruebas."
     },
     "open": "{{count}} pendientes",
     "overdue": "{{count}} vencidos",
@@ -3306,7 +3311,10 @@
     "refreshError": "No se pudo actualizar el contenido de las funciones",
     "blocked": {
       "public_page": "Para quitarla del menú, cierre primero su página pública",
-      "waiting_requests": "Para quitarla del menú, resuelva primero sus solicitudes pendientes"
+      "waiting_requests": "Para quitarla del menú, resuelva primero sus solicitudes pendientes",
+      "unapproved_documents": "Para quitarla del menú, apruebe primero sus borradores",
+      "open_questionnaires": "Para quitarla del menú, complete primero sus cuestionarios abiertos",
+      "visitor_questionnaires": "Para quitarla del menú, detenga primero la carga de cuestionarios en el Trust Center"
     }
   },
   "branding": {

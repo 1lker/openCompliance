@@ -14,9 +14,14 @@ import { useWorkspaceRead } from "./workspaceReads";
 
 const isHideable = (key: string): key is HideableArea => HIDEABLE_AREAS.some((area) => area === key);
 
-/** The features by the menu section they stand in, so a reader finds each where the menu has it. */
+const AUDIT_TABS = ["soc2-documents", "questionnaires", "findings"] as const;
+
+/** The features by the menu section they stand in, so a reader finds each where the menu has it: a tab under its page. */
 const GROUPS = workflowNavGroups
-  .map((group) => ({ group, areas: group.items.filter(isHideable) }))
+  .map((group) => ({
+    group,
+    areas: group.items.flatMap((key) => (key === "audits" ? [...AUDIT_TABS] : [key])).filter(isHideable),
+  }))
   .filter(({ areas }) => areas.length > 0);
 
 /**

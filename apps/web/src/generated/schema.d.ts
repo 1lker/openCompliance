@@ -19838,7 +19838,7 @@ export interface components {
          * @description Why an area cannot be switched off now.
          * @enum {string}
          */
-        AreaBlock: "public_page" | "waiting_requests";
+        AreaBlock: "public_page" | "waiting_requests" | "unapproved_documents" | "open_questionnaires" | "visitor_questionnaires";
         /** @description One optional area and what switching it off puts out of sight. */
         AreaUse: {
             /** @description The area, as `hiddenAreas` names it. */
@@ -150084,7 +150084,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The hidden areas changed since expectedHidden (`revision_changed`), or the Trust Center is to be switched off while its page is public or a request waits (`area_in_use`) */
+            /** @description The hidden areas changed since expectedHidden (`revision_changed`), or an area is to be switched off while it holds work no other screen shows, such as a public Trust Center or an open questionnaire (`area_in_use`) */
             409: {
                 headers: {
                     [name: string]: unknown;

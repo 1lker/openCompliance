@@ -10,6 +10,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Settings has a Features page.** Each feature a workspace can take off its menu says which active frameworks use it
   and what work is open, and taking it off asks first when it has either. The Trust Center stays in the menu while its
   page is public or an access request waits.
+- **Five more features can leave the menu:** Changes, Internal audits and corrective actions, SOC 2 documents, Security
+  questionnaires and External findings. Their Audits tabs leave with them. Upgrade applies migration 0727.
 - **Features taken off the menu** are named in **Activity**, with who did it. Their pages say that they are not in the
   menu, search no longer offers to create records there, and external reviewers keep them in their menu. Upgrade applies
   migration 0726.

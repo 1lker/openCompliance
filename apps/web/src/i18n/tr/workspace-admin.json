@@ -3199,7 +3199,12 @@
       "vulnerabilities": "Tarayıcılardan ve sızma testlerinden gelen bulgular ve giderme süreleri.",
       "governance": "Yasal ve sözleşmesel yükümlülüklerin, yapay zekâ sistemlerinin ve kurtarma hedefleriyle birlikte iş süreçlerinin kayıtları.",
       "privacy": "GDPR, UK GDPR ve KVKK için ilgili kişi başvuruları, veri işleme faaliyetleri ve değerlendirmeler.",
-      "trust-center": "Politikalarınızı ve belgelerinizi müşterilerle paylaşan herkese açık sayfa."
+      "trust-center": "Politikalarınızı ve belgelerinizi müşterilerle paylaşan herkese açık sayfa.",
+      "changes": "Sistemlerdeki değişiklikler ve onayları, sonradan onaylanan acil değişiklikler.",
+      "internal-audits": "İç denetimler, yönetimin gözden geçirmeleri ve düzeltici faaliyetleriyle uygunsuzluklar.",
+      "soc2-documents": "SOC 2 raporu için sistem açıklaması, yönetim beyanı ve köprü mektubu.",
+      "questionnaires": "Müşterilerin güvenlik anketleri ve yanıtlarınızın kitaplığı.",
+      "findings": "Sızma testi gibi dış testlerin bulguları, giderilmeleri ve yeniden testleri."
     },
     "open": "{{count}} açık",
     "overdue": "{{count}} gecikmiş",
@@ -3219,7 +3224,10 @@
     "refreshError": "Özelliklerin içeriği yenilenemedi",
     "blocked": {
       "public_page": "Menüden kaldırmak için önce herkese açık sayfasını kapatın",
-      "waiting_requests": "Menüden kaldırmak için bekleyen isteklerini karara bağlayın"
+      "waiting_requests": "Menüden kaldırmak için bekleyen isteklerini karara bağlayın",
+      "unapproved_documents": "Menüden kaldırmak için taslak belgelerini onaylayın",
+      "open_questionnaires": "Menüden kaldırmak için açık anketlerini tamamlayın",
+      "visitor_questionnaires": "Menüden kaldırmak için Trust Center’da anket yüklemeyi kapatın"
     }
   },
   "branding": {

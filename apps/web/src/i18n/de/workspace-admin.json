@@ -3199,7 +3199,12 @@
       "vulnerabilities": "Feststellungen aus Scannern und Penetrationstests mit ihren Behebungsfristen.",
       "governance": "Die Register der gesetzlichen und vertraglichen Pflichten, der KI-Systeme und der Geschäftsprozesse mit ihren Wiederherstellungszielen.",
       "privacy": "Anfragen betroffener Personen, Verarbeitungstätigkeiten und Bewertungen für GDPR, UK GDPR und KVKK.",
-      "trust-center": "Die öffentliche Seite, die Ihre Richtlinien und Dokumente mit Kunden teilt."
+      "trust-center": "Die öffentliche Seite, die Ihre Richtlinien und Dokumente mit Kunden teilt.",
+      "changes": "Änderungen an Systemen mit ihrer Freigabe und nachträglich freigegebene Notfalländerungen.",
+      "internal-audits": "Interne Audits, Managementbewertungen und Nichtkonformitäten mit Korrekturmaßnahmen.",
+      "soc2-documents": "Systembeschreibung, Erklärung der Leitung und Bridge Letter für einen SOC-2-Bericht.",
+      "questionnaires": "Sicherheitsfragebögen von Kunden und die Bibliothek Ihrer Antworten.",
+      "findings": "Feststellungen externer Prüfer, etwa aus einem Penetrationstest, mit Behebung und Nachtest."
     },
     "open": "{{count}} offen",
     "overdue": "{{count}} überfällig",
@@ -3219,7 +3224,10 @@
     "refreshError": "Der Inhalt der Funktionen konnte nicht aktualisiert werden",
     "blocked": {
       "public_page": "Zum Entfernen aus dem Menü zuerst die öffentliche Seite schließen",
-      "waiting_requests": "Zum Entfernen aus dem Menü zuerst über wartende Anfragen entscheiden"
+      "waiting_requests": "Zum Entfernen aus dem Menü zuerst über wartende Anfragen entscheiden",
+      "unapproved_documents": "Zum Entfernen aus dem Menü zuerst die Dokumententwürfe freigeben",
+      "open_questionnaires": "Zum Entfernen aus dem Menü zuerst die offenen Fragebögen abschließen",
+      "visitor_questionnaires": "Zum Entfernen aus dem Menü zuerst das Hochladen von Fragebögen im Trust Center beenden"
     }
   },
   "branding": {

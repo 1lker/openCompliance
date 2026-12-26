@@ -28,6 +28,9 @@ struct AreaFacts {
     has_records: &'static str,
 }
 
+/// The ID My work gives the next audit or review of a yearly rhythm, which has no record yet.
+const CADENCE_ID: &str = "cadence";
+
 const SOC2: (&str, &str) = ("aicpa-soc2-security", "SOC 2");
 const ISO_27001: (&str, &str) = ("iso-iec-27001", "ISO 27001");
 
@@ -96,6 +99,69 @@ fn facts(area: &str) -> AreaFacts {
             has_records: "(EXISTS (SELECT FROM processing_activities r WHERE r.workspace_id = $1)
                   OR EXISTS (SELECT FROM data_subject_requests r WHERE r.workspace_id = $1))",
         },
+        "changes" => AreaFacts {
+            frameworks: &[
+                SOC2,
+                ISO_27001,
+                ("pci-dss", "PCI DSS"),
+                ("nist-sp-800-53", "NIST SP 800-53"),
+                ("nist-sp-800-171", "NIST SP 800-171"),
+                ("cmmc", "CMMC"),
+                ("fedramp", "FedRAMP"),
+                ("eu-nis2", "NIS2"),
+                ("eu-dora", "DORA"),
+                ("ftc-safeguards", "FTC Safeguards Rule"),
+            ],
+            tasks: &[WorkKind::ChangeRecord, WorkKind::ChangeApproval],
+            reviews: &[],
+            has_records: "EXISTS (SELECT FROM change_records r WHERE r.workspace_id = $1)",
+        },
+        // Management reviews are in the same registers and go with it.
+        "internal-audits" => AreaFacts {
+            frameworks: &[
+                ISO_27001,
+                ("iso-22301", "ISO 22301"),
+                ("eu-dora", "DORA"),
+                ("fr-hds", "HDS"),
+            ],
+            tasks: &[
+                WorkKind::InternalAudit,
+                WorkKind::ManagementReview,
+                WorkKind::ManagementReviewAction,
+                WorkKind::CorrectiveAction,
+            ],
+            reviews: &[],
+            has_records: "(EXISTS (SELECT FROM internal_audits r WHERE r.workspace_id = $1)
+                  OR EXISTS (SELECT FROM management_reviews r WHERE r.workspace_id = $1)
+                  OR EXISTS (SELECT FROM nonconformities r WHERE r.workspace_id = $1))",
+        },
+        // Neither SOC 2 documents nor questionnaires are a kind of My work: `area_block` refuses while one is open.
+        "soc2-documents" => AreaFacts {
+            frameworks: &[SOC2],
+            tasks: &[],
+            reviews: &[],
+            has_records: "EXISTS (SELECT FROM soc2_documents r WHERE r.workspace_id = $1)",
+        },
+        "questionnaires" => AreaFacts {
+            frameworks: &[],
+            tasks: &[],
+            reviews: &[],
+            has_records: "EXISTS (SELECT FROM security_questionnaires r WHERE r.workspace_id = $1)",
+        },
+        "findings" => AreaFacts {
+            frameworks: &[
+                ("pci-dss", "PCI DSS"),
+                ("nist-sp-800-53", "NIST SP 800-53"),
+                ("cmmc", "CMMC"),
+                ("eu-dora", "DORA"),
+                ("nydfs-500", "NYDFS Part 500"),
+                ("ftc-safeguards", "FTC Safeguards Rule"),
+                ("tr-big-rehberi", "BİG Rehberi"),
+            ],
+            tasks: &[WorkKind::Finding],
+            reviews: &[],
+            has_records: "EXISTS (SELECT FROM external_findings r WHERE r.workspace_id = $1)",
+        },
         // The Trust Center belongs to no framework, and its requests are no kind of My work, so it is
         // refused while one waits: `area_block`.
         "trust-center" => AreaFacts {
@@ -139,14 +205,17 @@ pub struct AreasInUse {
     areas: Vec<AreaUse>,
 }
 
-/// SQL: the open and overdue records of the kinds of work in workspace `$1`, counted once each.
+/// SQL: the open and overdue records of the kinds of work in workspace `$1`. A record two kinds of work
+/// ask about, such as an emergency change that waits for its approval, counts once.
 fn work_sql(facts: &AreaFacts) -> Option<String> {
     let overdue = date_overdue("item.due_on");
+    let planned = format!("(item.id <> '{CADENCE_ID}' OR {overdue})");
     let items = SOURCES
         .iter()
         .filter_map(|source| {
             let counted = if facts.tasks.contains(&source.kind) {
-                "TRUE"
+                // The yearly rhythm of audits and reviews is no record yet: it counts once its date has passed.
+                &planned
             } else if facts.reviews.contains(&source.kind) {
                 &overdue
             } else {
@@ -154,13 +223,17 @@ fn work_sql(facts: &AreaFacts) -> Option<String> {
             };
             let items = (source.everyone_items?)();
             Some(format!(
-                "SELECT {overdue} AS overdue FROM ({items}) item WHERE {counted}"
+                "SELECT item.id, item.title, {overdue} AS overdue FROM ({items}) item WHERE {counted}"
             ))
         })
         .collect::<Vec<_>>()
         .join(" UNION ALL ");
     (!items.is_empty()).then(|| {
-        format!("SELECT count(*), count(*) FILTER (WHERE work.overdue) FROM ({items}) work")
+        format!(
+            "SELECT count(*), count(*) FILTER (WHERE record.overdue)
+             FROM (SELECT bool_or(work.overdue) AS overdue FROM ({items}) work
+                   GROUP BY work.id, work.title) record"
+        )
     })
 }
 

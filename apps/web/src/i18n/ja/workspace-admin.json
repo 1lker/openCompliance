@@ -3199,7 +3199,12 @@
       "vulnerabilities": "スキャナーやペネトレーションテストの指摘事項と、その是正期限。",
       "governance": "法的・契約上の義務、AIシステム、および復旧目標を定めた業務プロセスの台帳。",
       "privacy": "GDPR、UK GDPR、KVKKに関するデータ主体からの請求、処理活動、評価。",
-      "trust-center": "方針や文書を顧客と共有する公開ページ。"
+      "trust-center": "方針や文書を顧客と共有する公開ページ。",
+      "changes": "システムの変更とその承認、事後に承認された緊急変更。",
+      "internal-audits": "内部監査、マネジメントレビュー、不適合とその是正処置。",
+      "soc2-documents": "SOC 2 レポート用のシステム記述書、経営者の主張書、ブリッジレター。",
+      "questionnaires": "顧客のセキュリティ質問票と回答ライブラリ。",
+      "findings": "侵入テストなど外部テスターの検出事項と、その修正および再テスト。"
     },
     "open": "未完了 {{count}} 件",
     "overdue": "期限超過 {{count}} 件",
@@ -3219,7 +3224,10 @@
     "refreshError": "各機能の内容を更新できませんでした",
     "blocked": {
       "public_page": "メニューから外すには、先に公開ページを閉じてください",
-      "waiting_requests": "メニューから外すには、先に保留中のリクエストを処理してください"
+      "waiting_requests": "メニューから外すには、先に保留中のリクエストを処理してください",
+      "unapproved_documents": "メニューから外すには、先に下書きの文書を承認してください",
+      "open_questionnaires": "メニューから外すには、先に未完了の質問票を完了してください",
+      "visitor_questionnaires": "メニューから外すには、先に Trust Center での質問票の受付を止めてください"
     }
   },
   "branding": {

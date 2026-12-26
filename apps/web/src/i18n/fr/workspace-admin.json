@@ -3286,7 +3286,12 @@
       "vulnerabilities": "Constats issus des scanners et des tests d’intrusion, avec leurs délais de remédiation.",
       "governance": "Les registres des obligations légales et contractuelles, des systèmes d’IA et des processus métier avec leurs objectifs de reprise.",
       "privacy": "Demandes d’exercice des droits, activités de traitement et analyses pour le GDPR, l’UK GDPR et la KVKK.",
-      "trust-center": "La page publique qui partage vos politiques et documents avec vos clients."
+      "trust-center": "La page publique qui partage vos politiques et documents avec vos clients.",
+      "changes": "Les changements des systèmes avec leur approbation, et les changements urgents approuvés après coup.",
+      "internal-audits": "Audits internes, revues de direction et non-conformités avec leurs actions correctives.",
+      "soc2-documents": "La description du système, la déclaration de la direction et la lettre de liaison d’un rapport SOC 2.",
+      "questionnaires": "Les questionnaires de sécurité des clients et la bibliothèque de vos réponses.",
+      "findings": "Les constats de testeurs externes, comme un test d’intrusion, avec leurs corrections et nouveaux tests."
     },
     "open": "{{count}} en cours",
     "overdue": "{{count}} en retard",
@@ -3306,7 +3311,10 @@
     "refreshError": "Impossible d’actualiser le contenu des fonctionnalités",
     "blocked": {
       "public_page": "Pour retirer du menu, fermez d’abord la page publique",
-      "waiting_requests": "Pour retirer du menu, traitez d’abord les demandes en attente"
+      "waiting_requests": "Pour retirer du menu, traitez d’abord les demandes en attente",
+      "unapproved_documents": "Pour retirer du menu, approuvez d’abord les brouillons",
+      "open_questionnaires": "Pour retirer du menu, terminez d’abord les questionnaires ouverts",
+      "visitor_questionnaires": "Pour retirer du menu, arrêtez d’abord l’envoi de questionnaires sur le Trust Center"
     }
   },
   "branding": {

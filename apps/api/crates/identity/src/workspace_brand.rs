@@ -530,11 +530,23 @@ pub async fn set_brand(
 }
 
 /// The optional areas a workspace may switch off, in the navigation's order. Every other area
-/// (controls, frameworks, policies, risks, vendors, incidents, changes, access reviews, evidence,
-/// tests, connectors, audits) is part of every program and always stays in the navigation.
-pub const HIDEABLE_AREAS: &[&str] = &["vulnerabilities", "governance", "privacy", TRUST_CENTER];
+/// (controls, frameworks, policies, risks, vendors, incidents, access reviews, evidence, tests,
+/// connectors, audit engagements) is part of every program and always stays in the navigation.
+pub const HIDEABLE_AREAS: &[&str] = &[
+    "vulnerabilities",
+    "governance",
+    "changes",
+    "internal-audits",
+    "privacy",
+    SOC2_DOCUMENTS,
+    QUESTIONNAIRES,
+    "findings",
+    TRUST_CENTER,
+];
 
-/// The one optional area whose waiting work is on no other screen.
+// The optional areas whose waiting work is on no other screen: see `area_block`.
+const SOC2_DOCUMENTS: &str = "soc2-documents";
+const QUESTIONNAIRES: &str = "questionnaires";
 const TRUST_CENTER: &str = "trust-center";
 
 /// An area's English name, for a file that leaves the app.
@@ -542,7 +554,12 @@ pub fn area_name(area: &str) -> &str {
     match area {
         "vulnerabilities" => "Vulnerabilities",
         "governance" => "Governance",
+        "changes" => "Changes",
+        "internal-audits" => "Internal audits and corrective actions",
         "privacy" => "Privacy",
+        SOC2_DOCUMENTS => "SOC 2 documents",
+        QUESTIONNAIRES => "Security questionnaires",
+        "findings" => "External findings",
         TRUST_CENTER => "Trust Center",
         other => other,
     }
@@ -556,6 +573,12 @@ pub enum AreaBlock {
     PublicPage,
     /// It holds requests that wait for a decision and are listed nowhere else.
     WaitingRequests,
+    /// It holds a document whose latest revision nobody approved.
+    UnapprovedDocuments,
+    /// It holds a questionnaire that is not completed.
+    OpenQuestionnaires,
+    /// Visitors of the public Trust Center may send questionnaires to it.
+    VisitorQuestionnaires,
 }
 
 /// What stands in the way of switching `area` off: work that no other screen would show any more.
@@ -565,23 +588,51 @@ pub async fn area_block(
     workspace: &str,
     area: &str,
 ) -> Result<Option<AreaBlock>, AppError> {
-    if area != TRUST_CENTER {
-        return Ok(None);
-    }
-    let (public, waiting): (bool, bool) = sqlx::query_as(concat!(
-        "SELECT ",
-        trust_center_is_public_sql!("$1"),
-        ", EXISTS (SELECT FROM trust_center_access_requests request
-                   WHERE request.workspace_id = $1 AND request.status = 'pending')"
-    ))
-    .bind(workspace)
-    .fetch_one(connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    Ok(if public {
-        Some(AreaBlock::PublicPage)
+    // Whether each reason stands, in the order they are told: the first one that does.
+    let (reasons, sql): ([AreaBlock; 2], &'static str) = match area {
+        TRUST_CENTER => (
+            [AreaBlock::PublicPage, AreaBlock::WaitingRequests],
+            concat!(
+                "SELECT ",
+                trust_center_is_public_sql!("$1"),
+                ", EXISTS (SELECT FROM trust_center_access_requests request
+                           WHERE request.workspace_id = $1 AND request.status = 'pending')"
+            ),
+        ),
+        QUESTIONNAIRES => (
+            [
+                AreaBlock::OpenQuestionnaires,
+                AreaBlock::VisitorQuestionnaires,
+            ],
+            "SELECT EXISTS (SELECT FROM security_questionnaires questionnaire
+                            WHERE questionnaire.workspace_id = $1 AND questionnaire.completed_at IS NULL),
+                    EXISTS (SELECT FROM trust_center_settings settings
+                            WHERE settings.workspace_id = $1 AND settings.public_visible
+                              AND settings.questionnaire_uploads_enabled)",
+        ),
+        SOC2_DOCUMENTS => (
+            [AreaBlock::UnapprovedDocuments; 2],
+            "SELECT EXISTS (
+                 SELECT FROM soc2_documents document
+                 WHERE document.workspace_id = $1 AND NOT EXISTS (
+                     SELECT FROM soc2_document_approvals approval
+                     WHERE (approval.workspace_id, approval.document_id) = (document.workspace_id, document.id)
+                       AND approval.revision = (
+                           SELECT max(latest.revision) FROM soc2_document_revisions latest
+                           WHERE (latest.workspace_id, latest.document_id) = (document.workspace_id, document.id)))),
+                    FALSE",
+        ),
+        _ => return Ok(None),
+    };
+    let (first, second): (bool, bool) = sqlx::query_as(sql)
+        .bind(workspace)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(if first {
+        Some(reasons[0])
     } else {
-        waiting.then_some(AreaBlock::WaitingRequests)
+        second.then_some(reasons[1])
     })
 }
 
@@ -621,7 +672,7 @@ pub(crate) fn hidden_areas_value(hidden: &[String]) -> Result<Vec<String>, AppEr
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only workspace administrators choose the areas, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Unavailable in this mode", body = ApiError),
-        (status = 409, description = "The hidden areas changed since expectedHidden (`revision_changed`), or the Trust Center is to be switched off while its page is public or a request waits (`area_in_use`)", body = ApiError),
+        (status = 409, description = "The hidden areas changed since expectedHidden (`revision_changed`), or an area is to be switched off while it holds work no other screen shows, such as a public Trust Center or an open questionnaire (`area_in_use`)", body = ApiError),
         (status = 500, description = "The areas could not be saved", body = ApiError)
     )
 )]

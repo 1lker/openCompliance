@@ -3286,7 +3286,12 @@
       "vulnerabilities": "Rilievi da scanner e penetration test, con le relative scadenze di correzione.",
       "governance": "I registri degli obblighi legali e contrattuali, dei sistemi di IA e dei processi aziendali con i relativi obiettivi di ripristino.",
       "privacy": "Richieste degli interessati, attività di trattamento e valutazioni per GDPR, UK GDPR e KVKK.",
-      "trust-center": "La pagina pubblica che condivide politiche e documenti con i clienti."
+      "trust-center": "La pagina pubblica che condivide politiche e documenti con i clienti.",
+      "changes": "Modifiche ai sistemi con la loro approvazione e modifiche urgenti approvate in seguito.",
+      "internal-audits": "Audit interni, riesami della direzione e non conformità con le azioni correttive.",
+      "soc2-documents": "La descrizione del sistema, l’attestazione della direzione e la bridge letter per un report SOC 2.",
+      "questionnaires": "I questionari di sicurezza dei clienti e la raccolta delle tue risposte.",
+      "findings": "Rilievi di tester esterni, come un penetration test, con correzioni e nuovi test."
     },
     "open": "{{count}} in corso",
     "overdue": "{{count}} in ritardo",
@@ -3306,7 +3311,10 @@
     "refreshError": "Impossibile aggiornare il contenuto delle funzionalità",
     "blocked": {
       "public_page": "Per toglierla dal menu, chiudi prima la sua pagina pubblica",
-      "waiting_requests": "Per toglierla dal menu, decidi prima le richieste in attesa"
+      "waiting_requests": "Per toglierla dal menu, decidi prima le richieste in attesa",
+      "unapproved_documents": "Per toglierla dal menu, approva prima le bozze dei documenti",
+      "open_questionnaires": "Per toglierla dal menu, completa prima i questionari aperti",
+      "visitor_questionnaires": "Per toglierla dal menu, blocca prima il caricamento di questionari nel Trust Center"
     }
   },
   "branding": {

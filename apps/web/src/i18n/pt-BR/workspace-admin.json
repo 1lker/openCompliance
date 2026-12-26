@@ -3286,7 +3286,12 @@
       "vulnerabilities": "Constatações de scanners e testes de intrusão, com seus prazos de correção.",
       "governance": "Os registros de obrigações legais e contratuais, de sistemas de IA e de processos de negócio com suas metas de recuperação.",
       "privacy": "Solicitações de titulares, atividades de tratamento e avaliações para GDPR, UK GDPR e KVKK.",
-      "trust-center": "A página pública que compartilha suas políticas e documentos com clientes."
+      "trust-center": "A página pública que compartilha suas políticas e documentos com clientes.",
+      "changes": "Mudanças nos sistemas com sua aprovação e mudanças de emergência aprovadas depois.",
+      "internal-audits": "Auditorias internas, análises críticas da direção e não conformidades com suas ações corretivas.",
+      "soc2-documents": "A descrição do sistema, a declaração da administração e a carta-ponte de um relatório SOC 2.",
+      "questionnaires": "Os questionários de segurança dos clientes e a biblioteca das suas respostas.",
+      "findings": "Achados de testadores externos, como um teste de invasão, com correções e novos testes."
     },
     "open": "{{count}} em aberto",
     "overdue": "{{count}} em atraso",
@@ -3306,7 +3311,10 @@
     "refreshError": "Não foi possível atualizar o conteúdo dos recursos",
     "blocked": {
       "public_page": "Para tirar do menu, feche antes a página pública",
-      "waiting_requests": "Para tirar do menu, decida antes as solicitações pendentes"
+      "waiting_requests": "Para tirar do menu, decida antes as solicitações pendentes",
+      "unapproved_documents": "Para tirar do menu, aprove antes os rascunhos de documentos",
+      "open_questionnaires": "Para tirar do menu, conclua antes os questionários abertos",
+      "visitor_questionnaires": "Para tirar do menu, encerre antes o envio de questionários no Trust Center"
     }
   },
   "branding": {
