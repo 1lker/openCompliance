@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use super::{
     requirements::Requirement,
-    verdict::{Reason, Verdict},
+    verdict::{Reason, Since, Verdict},
 };
 
 /// How many frameworks a finding names in the text when none was chosen.
@@ -21,12 +21,25 @@ pub struct Line {
     pub place: Option<String>,
     pub changes: bool,
     pub verdict: Verdict,
+    pub since: Since,
     pub reasons: Vec<Reason>,
+    /// What cannot be told beside a fault, and was not so before.
+    pub besides: Vec<Reason>,
     pub requirements: Vec<Requirement>,
 }
 
+/// A fault that is gone after the change.
+pub struct Repaired {
+    pub rule: String,
+    pub title: String,
+    pub address: String,
+}
+
 pub struct Report {
+    /// Whether a fault from before the change does not make the command fail.
+    pub only_new: bool,
     pub lines: Vec<Line>,
+    pub repaired: Vec<Repaired>,
     /// The tests left out because no chosen framework asks for them.
     pub left_out: usize,
     /// The resources of the plan, and how many of them a test reads.
@@ -61,11 +74,14 @@ fn fill(messages: &Value, key: &str, values: &[(&str, String)]) -> String {
 }
 
 fn reasons(messages: &Value, reasons: &[Reason]) -> String {
-    reasons
-        .iter()
-        .map(|reason| fill(messages, reason.key, &reason.values))
-        .collect::<Vec<_>>()
-        .join(" ")
+    let mut texts: Vec<String> = Vec::new();
+    for reason in reasons {
+        let text = fill(messages, reason.key, &reason.values);
+        if !texts.contains(&text) {
+            texts.push(text);
+        }
+    }
+    texts.join(" ")
 }
 
 impl Report {
@@ -73,6 +89,14 @@ impl Report {
         self.lines
             .iter()
             .filter(|line| line.verdict == verdict)
+            .count()
+    }
+
+    /// The broken results that this change brings.
+    fn brought(&self) -> usize {
+        self.lines
+            .iter()
+            .filter(|line| line.verdict == Verdict::Broken && line.since == Since::New)
             .count()
     }
 
@@ -90,14 +114,37 @@ impl Report {
                 ]
             )
         );
-        for (verdict, heading) in [
-            (Verdict::Broken, "checkBroken"),
-            (Verdict::Undecided, "checkUndecided"),
+        let (new, repaired) = (self.brought(), self.repaired.len());
+        let old = self.count(Verdict::Broken) - new;
+        if new + old + repaired > 0 {
+            let _ = writeln!(
+                text,
+                "{}",
+                fill(
+                    messages,
+                    "checkSince",
+                    &[
+                        ("new", new.to_string()),
+                        ("old", old.to_string()),
+                        ("repaired", repaired.to_string()),
+                    ]
+                )
+            );
+        }
+        if self.only_new && old > 0 {
+            let _ = writeln!(text, "{}", number("checkOnlyNew", old));
+        }
+        for (verdict, since, heading) in [
+            (Verdict::Broken, Some(Since::New), "checkBrokenNew"),
+            (Verdict::Broken, Some(Since::Before), "checkBrokenBefore"),
+            (Verdict::Undecided, None, "checkUndecided"),
         ] {
             let mut lines = self
                 .lines
                 .iter()
-                .filter(|line| line.verdict == verdict)
+                .filter(|line| {
+                    line.verdict == verdict && since.is_none_or(|since| line.since == since)
+                })
                 .peekable();
             if lines.peek().is_some() {
                 let _ = write!(text, "\n{}\n", number(heading, 0));
@@ -116,9 +163,21 @@ impl Report {
                     fill(messages, "checkTest", &[("title", line.title.clone())]),
                     self.requirements(messages, &line.requirements),
                 );
-                if !line.changes {
-                    let _ = writeln!(text, "    {}", number("checkNotChanged", 0));
+                if !line.besides.is_empty() {
+                    let values = [("reasons", reasons(messages, &line.besides))];
+                    let _ = writeln!(text, "    {}", fill(messages, "checkBesides", &values));
                 }
+            }
+        }
+        if !self.repaired.is_empty() {
+            let _ = write!(text, "\n{}\n\n", number("checkRepaired", 0));
+            for line in &self.repaired {
+                let _ = writeln!(
+                    text,
+                    "  {}\n    {}",
+                    plain(&line.address),
+                    fill(messages, "checkTest", &[("title", line.title.clone())])
+                );
             }
         }
         let _ = write!(
@@ -172,6 +231,8 @@ impl Report {
             "broken": self.count(Verdict::Broken),
             "undecided": self.count(Verdict::Undecided),
             "inOrder": self.count(Verdict::InOrder),
+            "brokenByThisChange": self.brought(),
+            "repairedByThisChange": self.repaired.len(),
             "testsLeftOut": self.left_out,
             "resourcesRead": self.read,
             "resourcesInPlan": self.resources,
@@ -184,12 +245,20 @@ impl Report {
                 "place": line.place.as_deref().map(plain),
                 "changedByPlan": line.changes,
                 "result": line.verdict.code(),
+                "since": (line.verdict != Verdict::InOrder).then(|| line.since.code()),
                 "reason": reasons(messages, &line.reasons),
+                "undecidedBesides": (!line.besides.is_empty())
+                    .then(|| reasons(messages, &line.besides)),
                 "requirements": line.requirements.iter().map(|requirement| json!({
                     "framework": requirement.framework,
                     "edition": requirement.edition,
                     "ids": requirement.ids,
                 })).collect::<Vec<_>>(),
+            })).collect::<Vec<_>>(),
+            "repaired": self.repaired.iter().map(|line| json!({
+                "test": line.rule,
+                "title": line.title,
+                "address": plain(&line.address),
             })).collect::<Vec<_>>(),
         })
     }

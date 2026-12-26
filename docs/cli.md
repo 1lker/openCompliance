@@ -44,10 +44,18 @@ It asks 15 of the [tests the AWS connector runs](connectors/aws-account-setup.md
 
 Each result is one of three. **Breaks a requirement**: the code sets something the requirement does not allow. **Cannot be decided**: the plan does not hold the value yet, the value is marked as sensitive, or the code leaves it to AWS. **In order**: the plan settles it. The number of undecided results is always printed.
 
+The plan also holds how each resource is before the change, so `oc` asks the same tests about that. A broken requirement is **new with this change**, or it was **already so before**; one that is gone after the change is listed as **repaired**. A fault counts as already there only when the test found it before too and the change touches nothing the test read for it, on the resource or on what protects it, such as a public access block. A fault that was already there is still broken. With `--only-new` it does not fail the command, so a team with old faults can start at once:
+
+```sh
+oc check plan plan.json --only-new
+```
+
+So a change next to an old fault can make it count as new although nothing got worse. Three changes that only close something stay old: fewer of the same open ports, a policy that loses statements that allow something, and more days of backups.
+
 | Exit status | Meaning |
 | --- | --- |
 | 0 | No requirement is broken. Some results may be undecided. |
-| 1 | A requirement is broken. With `--strict`, also when a result is undecided. |
+| 1 | A requirement is broken. With `--strict`, also when a result is undecided. With `--only-new`, only when this change brings it. |
 | 2 | Nothing was checked: the file is not a plan, the plan failed or covers only some resources, as with `-target`, or no test supports a requirement of a chosen framework. |
 
 - `--framework KEY` limits the answer to a framework, and can be repeated. A test that no chosen framework asks for is left out, and the number left out is printed.

@@ -99,6 +99,7 @@ impl Answers<'_, '_> {
             rule,
             resource,
             seen,
+            reads: self.plan.reads.take(),
         });
     }
 }
@@ -145,7 +146,7 @@ fn given(
     };
     plan.earlier
         .iter()
-        .any(|other| other.kind == kind && other.before[names] == *name && gave(other))
+        .any(|other| other.kind == kind && other.peek(names) == name && gave(other))
 }
 
 /// The running resource has something that neither its own code nor another resource of the code

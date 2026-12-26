@@ -2,7 +2,7 @@
 //! will exist after it, and what the plan says about each of their settings.
 //! https://developer.hashicorp.com/terraform/internals/json-format
 
-use std::collections::HashSet;
+use std::{cell::RefCell, collections::HashSet, rc::Rc};
 
 use serde_json::Value;
 
@@ -82,9 +82,52 @@ enum State {
     After,
     /// What it was, for one that leaves the code and goes on running as it is.
     LeftRunning,
+    /// What it was, to tell what was already so.
+    Before,
 }
 
-/// A resource, or a data source, as it is after the plan.
+/// Which settings of which of the plan's changes a judgement read: the place of the change in the
+/// plan, and the name.
+pub type Read = (usize, String);
+
+/// Writes down what the tests read, so that a fault is called old only when nothing it was judged
+/// on changes. Every read counts. A test that finds that a resource has nothing to do with the
+/// one it judges drops what it read of it, with [`Reads::during`].
+#[derive(Default)]
+pub struct Reads(RefCell<Vec<Read>>);
+
+impl Reads {
+    pub fn note(&self, change: usize, name: &str) {
+        self.0.borrow_mut().push((change, name.to_owned()));
+    }
+
+    pub fn add(&self, reads: &[Read]) {
+        self.0.borrow_mut().extend_from_slice(reads);
+    }
+
+    /// All that was read since the last time.
+    pub fn take(&self) -> Vec<Read> {
+        self.0.take()
+    }
+
+    /// What `work` reads, apart from what was read so far.
+    pub fn during<T>(&self, work: impl FnOnce() -> T) -> (T, Vec<Read>) {
+        let so_far = self.take();
+        let done = work();
+        (done, self.0.replace(so_far))
+    }
+}
+
+/// What this plan changes of what a judgement read.
+#[derive(Default)]
+pub struct Changed {
+    /// The settings of the judged resource.
+    pub own: Vec<String>,
+    /// Whether something about another resource changes.
+    pub others: bool,
+}
+
+/// A resource, or a data source, as it is before or after the plan.
 #[derive(Clone)]
 pub struct Resource<'a> {
     pub address: &'a str,
@@ -109,14 +152,20 @@ pub struct Resource<'a> {
     /// Its part of the plan's configuration, when the plan holds one.
     pub code: Option<&'a Value>,
     sources: &'a Sources,
+    /// The place of its change in the plan.
+    pub change: usize,
+    reads: Rc<Reads>,
 }
 
 /// A managed resource as it is before the plan, also one that this plan destroys. One the code
 /// only lets go of is left out: what it gave another resource stays.
+#[derive(Clone)]
 pub struct Earlier<'a> {
     pub address: &'a str,
     pub kind: &'a str,
-    pub before: &'a Value,
+    before: &'a Value,
+    change: usize,
+    reads: Rc<Reads>,
     /// Whether this plan destroys it, also to make another one in its place.
     pub destroyed: bool,
     /// Whether the other one is made after it is gone. A destroy that comes later may take away
@@ -126,8 +175,22 @@ pub struct Earlier<'a> {
     pub provider: Option<&'a str>,
 }
 
+impl<'a> Earlier<'a> {
+    pub fn read(&self, name: &str) -> &'a Value {
+        self.reads.note(self.change, name);
+        self.peek(name)
+    }
+
+    /// The same without writing it down, to find out whether this one matters at all.
+    pub fn peek(&self, name: &str) -> &'a Value {
+        &self.before[name]
+    }
+}
+
 pub struct Plan<'a> {
     pub root: &'a Value,
+    changes: &'a [Value],
+    pub reads: Rc<Reads>,
     /// The provider blocks of the code, by their key.
     providers: &'a Value,
     pub resources: Vec<Resource<'a>>,
@@ -234,7 +297,8 @@ impl<'a> Plan<'a> {
             _ => return Err("checkNotPlan"),
         };
         let mut earlier = Vec::new();
-        for change in changes {
+        let reads = Rc::new(Reads::default());
+        for (at, change) in changes.iter().enumerate() {
             let before = &change["change"]["before"];
             let left = leaves_running(change);
             if change["mode"] == "managed" && before.is_object() && !has_action(change, FORGET) {
@@ -242,7 +306,9 @@ impl<'a> Plan<'a> {
                 earlier.push(Earlier {
                     address: change["address"].as_str().ok_or("checkNotPlan")?,
                     destroyed: has_action(change, "delete"),
-                    provider: Self::resource(root, change, sources, State::After)
+                    change: at,
+                    reads: Rc::clone(&reads),
+                    provider: Self::resource(root, (at, change), sources, State::After, &reads)
                         .flatten()
                         .and_then(|resource| resource.provider()),
                     made_again: first == "delete" && has_action(change, "create"),
@@ -251,11 +317,11 @@ impl<'a> Plan<'a> {
                 });
             }
             for state in [State::After, State::LeftRunning] {
-                if state == State::LeftRunning && !(left && before.is_object()) {
+                if state == State::LeftRunning && !left {
                     continue;
                 }
-                if let Some(resource) =
-                    Self::resource(root, change, sources, state).ok_or("checkNotPlan")?
+                if let Some(resource) = Self::resource(root, (at, change), sources, state, &reads)
+                    .ok_or("checkNotPlan")?
                 {
                     resources.push(resource);
                 }
@@ -263,6 +329,8 @@ impl<'a> Plan<'a> {
         }
         let plan = Self {
             root,
+            changes,
+            reads,
             providers: &document["configuration"]["provider_config"],
             resources,
             earlier,
@@ -290,6 +358,53 @@ impl<'a> Plan<'a> {
             }
         }
         Ok(plan)
+    }
+
+    /// The same resources as they are before the plan, to tell what was already so.
+    pub fn before(&self) -> Self {
+        let read = |change| {
+            Self::resource(self.root, change, self.sources, State::Before, &self.reads).flatten()
+        };
+        let resources = self.changes.iter().enumerate().filter_map(read).collect();
+        Self {
+            root: self.root,
+            changes: self.changes,
+            reads: Rc::clone(&self.reads),
+            providers: self.providers,
+            resources,
+            earlier: self.earlier.clone(),
+            sources: self.sources,
+            states_complete: self.states_complete,
+            other_code: self.other_code,
+        }
+    }
+
+    /// What this plan changes of what a judgement of `resource` read. What is made, destroyed, let
+    /// go of or known only at apply has changed as a whole. The judged resource itself is as it
+    /// was when the code lets go of it.
+    pub fn changed(&self, reads: &[Read], resource: &Resource) -> Changed {
+        const IN_PLACE: [&str; 2] = ["no-op", "update"];
+        let mut changed = Changed::default();
+        for (at, name) in reads {
+            let own = *at == resource.change;
+            let change = &self.changes[*at]["change"];
+            let actions = change["actions"].as_array().into_iter().flatten();
+            let in_place = actions
+                .filter_map(Value::as_str)
+                .all(|action| IN_PLACE.contains(&action));
+            let same = if own && resource.left_running {
+                true
+            } else {
+                in_place
+                    && !marked(&change["after_unknown"][name])
+                    && no_wider(name, &change["before"][name], &change["after"][name])
+            };
+            if !same && own {
+                changed.own.push(name.clone());
+            }
+            changed.others |= !same && !own;
+        }
+        changed
     }
 
     /// Whether a resource of the code that has exactly one instance is missing from `held`, the
@@ -343,13 +458,14 @@ impl<'a> Plan<'a> {
         })
     }
 
-    /// One resource change. `Some(None)` for a resource that is gone after the plan, None for an
-    /// entry that cannot be read.
+    /// One resource change. `Some(None)` for a resource that does not exist on that side of the
+    /// plan, None for an entry that cannot be read.
     fn resource(
         root: &'a Value,
-        entry: &'a Value,
+        (at, entry): (usize, &'a Value),
         sources: &'a Sources,
         state: State,
+        reads: &Rc<Reads>,
     ) -> Option<Option<Resource<'a>>> {
         let change = &entry["change"];
         let actions: Vec<&str> = change["actions"]
@@ -357,19 +473,27 @@ impl<'a> Plan<'a> {
             .iter()
             .map(Value::as_str)
             .collect::<Option<_>>()?;
-        if state == State::After && matches!(actions.as_slice(), ["delete"] | [FORGET]) {
+        let gone = match state {
+            State::After => matches!(actions.as_slice(), ["delete"] | [FORGET]),
+            State::LeftRunning => !change["before"].is_object(),
+            // A copy that an earlier apply left behind has the same address as the real one.
+            State::Before => !change["before"].is_object() || !entry["deposed"].is_null(),
+        };
+        if gone {
             return Some(None);
         }
         let [values, unknown, sensitive] = match state {
             State::After => ["after", "after_unknown", "after_sensitive"].map(|part| &change[part]),
-            State::LeftRunning => [&change["before"], &Value::Null, &change["before_sensitive"]],
+            State::LeftRunning | State::Before => {
+                [&change["before"], &Value::Null, &change["before_sensitive"]]
+            }
         };
         let module = module_steps(entry["module_address"].as_str().unwrap_or_default())?;
         let (kind, name) = (entry["type"].as_str()?, entry["name"].as_str()?);
         let mode = entry["mode"].as_str()?;
         // The code no longer describes one that it let go of, only what may come in its place.
         let code = module_code(root, &module)
-            .filter(|_| state == State::After)
+            .filter(|_| state != State::LeftRunning)
             .and_then(|module| {
                 module["resources"].as_array()?.iter().find(|resource| {
                     resource["type"] == kind && resource["name"] == name && resource["mode"] == mode
@@ -395,6 +519,8 @@ impl<'a> Plan<'a> {
             sensitive,
             code,
             sources,
+            change: at,
+            reads: Rc::clone(reads),
         }))
     }
 
@@ -417,11 +543,52 @@ impl<'a> Plan<'a> {
             && self.sources.is_one_account(first)
     }
 
+    /// Every managed resource, to be judged by itself: what was read for the one before is
+    /// dropped.
+    pub fn each<'p>(&'p self) -> impl Iterator<Item = &'p Resource<'a>> {
+        self.resources
+            .iter()
+            .filter(|resource| !resource.data)
+            .inspect(|_| drop(self.reads.take()))
+    }
+
     /// The managed resources of the given kinds.
     pub fn of<'p>(&'p self, kinds: &'p [&str]) -> impl Iterator<Item = &'p Resource<'a>> {
         self.resources
             .iter()
             .filter(|resource| !resource.data && kinds.contains(&resource.kind))
+    }
+}
+
+/// Whether a setting certainly lets in no more, and keeps no less, after a change than before.
+fn no_wider(name: &str, before: &Value, after: &Value) -> bool {
+    if before == after {
+        return true;
+    }
+    match name {
+        // A policy that only loses statements that allow something.
+        "policy" => {
+            let read = |text: &Value| {
+                let mut policy: Value = serde_json::from_str(text.as_str()?).ok()?;
+                let Value::Array(statements) = policy.as_object_mut()?.remove("Statement")? else {
+                    return None;
+                };
+                Some((policy, statements))
+            };
+            let (Some((rest, had)), Some((rest_now, has))) = (read(before), read(after)) else {
+                return false;
+            };
+            rest == rest_now
+                && has.iter().all(|one| had.contains(one))
+                && had
+                    .iter()
+                    .all(|one| has.contains(one) || one["Effect"] == "Allow")
+        }
+        "backup_retention_period" => match (before.as_u64(), after.as_u64()) {
+            (Some(before), Some(after)) => after >= before,
+            _ => false,
+        },
+        _ => false,
     }
 }
 
@@ -456,6 +623,12 @@ pub fn module_code<'a>(root: &'a Value, path: &[Step]) -> Option<&'a Value> {
 
 impl<'a> Resource<'a> {
     pub fn setting(&self, name: &str) -> Setting<'a> {
+        self.reads.note(self.change, name);
+        self.peek(name)
+    }
+
+    /// The same without writing it down, to find out whether this one matters at all.
+    pub fn peek(&self, name: &str) -> Setting<'a> {
         let (unknown, sensitive) = (self.unknown(name), self.sensitive(name));
         if *sensitive == true {
             return Setting::Sensitive;

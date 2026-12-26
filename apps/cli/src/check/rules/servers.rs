@@ -24,7 +24,7 @@ const METADATA: &str = "metadata_options";
 
 pub fn judge(answers: &mut Answers) {
     let plan = answers.plan;
-    for resource in plan.resources.iter().filter(|resource| !resource.data) {
+    for resource in plan.each() {
         match resource.kind {
             INSTANCE => {
                 answers.add(METADATA_TOKENS, resource, metadata(resource));
@@ -49,14 +49,13 @@ pub fn judge(answers: &mut Answers) {
             VOLUME => {
                 let mut seen = Seen::default();
                 let copied = !resource.setting("snapshot_id").is_empty();
-                encrypted(
-                    plan,
-                    resource,
-                    resource.setting("encrypted"),
+                let disk = Disk {
+                    name: VOLUME,
+                    encrypted: resource.setting("encrypted"),
                     copied,
-                    resource.created,
-                    &mut seen,
-                );
+                    new: resource.created,
+                };
+                encrypted(plan, resource, &disk, &mut seen);
                 answers.add(VOLUMES_ENCRYPTED, resource, seen);
             }
             _ => {}
@@ -117,12 +116,28 @@ fn disks(plan: &Plan, instance: &Resource) -> Seen {
                         _ if hidden(&instance.unknown(name)[at], "encrypted") => Setting::AtApply,
                         value => Setting::Known(value),
                     };
-                    encrypted(plan, instance, setting, false, instance.created, &mut seen);
+                    let disk = Disk {
+                        // The provider fills in the device of the root disk later.
+                        name: disk["device_name"]
+                            .as_str()
+                            .filter(|_| name != OWN_DISKS[0])
+                            .unwrap_or(name),
+                        encrypted: setting,
+                        copied: false,
+                        new: instance.created,
+                    };
+                    encrypted(plan, instance, &disk, &mut seen);
                 }
             }
             // Every instance has a root disk, described or not.
             setting if name == OWN_DISKS[0] => {
-                encrypted(plan, instance, setting, false, instance.created, &mut seen);
+                let disk = Disk {
+                    name,
+                    encrypted: setting,
+                    copied: false,
+                    new: instance.created,
+                };
+                encrypted(plan, instance, &disk, &mut seen);
             }
             Setting::Unset => {}
             setting => seen.unclear.extend(unknown(setting, name)),
@@ -183,7 +198,13 @@ fn template_disks(plan: &Plan, template: &Resource) -> Seen {
                 Some(stated) => Setting::Known(stated),
                 None => Setting::Unset,
             };
-            encrypted(plan, template, setting, copied, true, &mut seen);
+            let disk = Disk {
+                name: mapping["device_name"].as_str().unwrap_or(MAPPINGS),
+                encrypted: setting,
+                copied,
+                new: true,
+            };
+            encrypted(plan, template, &disk, &mut seen);
         }
     }
     seen
@@ -194,38 +215,42 @@ fn hidden(marks: &Value, name: &str) -> bool {
     *marks == true || marks[name] == true
 }
 
+/// A disk as the code describes it.
+struct Disk<'a> {
+    /// What tells it from the other disks of the same resource.
+    name: &'a str,
+    encrypted: Setting<'a>,
+    /// Whether it may come from a snapshot, whose copy keeps its encryption.
+    copied: bool,
+    /// Whether it does not run yet.
+    new: bool,
+}
+
 /// Judges one disk. `encrypted = false` does not switch off the encryption the account turns on
 /// by default, but that default only counts for a disk that is made while it is on.
-fn encrypted(
-    plan: &Plan,
-    resource: &Resource,
-    setting: Setting,
-    copied: bool,
-    new: bool,
-    seen: &mut Seen,
-) {
-    let stated = match setting {
+fn encrypted(plan: &Plan, resource: &Resource, disk: &Disk, seen: &mut Seen) {
+    let stated = match disk.encrypted {
         Setting::Known(value) => value.as_bool(),
         _ => None,
     };
     if stated == Some(true) {
         return;
     }
-    let default = if new {
+    let default = if disk.new {
         default_encryption(plan, resource)
     } else {
         Default::NotInPlan
     };
-    match (default, setting) {
+    match (default, disk.encrypted) {
         (Default::On, _) => {}
         // Terraform may make the disk before it turns the default on.
         (Default::TurnedOn, _) => seen.unclear("whyDiskOrder"),
         (Default::Unclear, _) => seen.unclear("whyDiskDefaultUnclear"),
         // A copy of an encrypted snapshot is encrypted.
-        _ if copied => seen.unclear("whyCopiedDisk"),
+        _ if disk.copied => seen.unclear("whyCopiedDisk"),
         _ if stated == Some(false) => {
-            seen.breaks("whyDiskNotEncrypted");
-            if new {
+            seen.breaks(Reason::from("whyDiskNotEncrypted").with("disk", disk.name));
+            if disk.new {
                 seen.breaks("whyDiskDefault");
             }
         }
@@ -249,10 +274,17 @@ enum Default {
 }
 
 fn default_encryption(plan: &Plan, resource: &Resource) -> Default {
-    let gone = plan
-        .earlier
-        .iter()
-        .any(|gone| gone.kind == DEFAULT_ENCRYPTION && gone.destroyed);
+    // One of another provider block does not count, and may still be of this account.
+    for default in plan.of(&[DEFAULT_ENCRYPTION]) {
+        default.setting("enabled");
+    }
+    let mut gone = false;
+    for default in &plan.earlier {
+        if default.kind == DEFAULT_ENCRYPTION && default.destroyed {
+            default.read("enabled");
+            gone = true;
+        }
+    }
     let mut found = Default::NotInPlan;
     for default in plan
         .of(&[DEFAULT_ENCRYPTION])

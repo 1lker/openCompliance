@@ -42,7 +42,7 @@ const UNSET_CLUSTER_DAYS: u64 = 1;
 
 pub fn judge(answers: &mut Answers) {
     let plan = answers.plan;
-    for resource in plan.resources.iter().filter(|resource| !resource.data) {
+    for resource in plan.each() {
         let instance = resource.kind == INSTANCE;
         if instance || MEMBERS.contains(&resource.kind) {
             answers.add(DATABASES_NOT_PUBLIC, resource, public(resource));

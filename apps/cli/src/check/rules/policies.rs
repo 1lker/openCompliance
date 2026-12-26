@@ -50,7 +50,7 @@ const WHAT: [&str; 5] = [
 
 pub fn judge(answers: &mut Answers) {
     let plan = answers.plan;
-    for resource in plan.resources.iter().filter(|resource| !resource.data) {
+    for resource in plan.each() {
         for (rule, kind, given_by) in [
             (QUEUES_NOT_PUBLIC, QUEUE, QUEUE_POLICY),
             (TOPICS_NOT_PUBLIC, TOPIC, TOPIC_POLICY),
@@ -110,7 +110,7 @@ fn inline(plan: &Plan, role: &Resource) -> Seen {
                         }
                         None => plan.has_one_provider(),
                     };
-                    account && other.before["name"] == policy["name"]
+                    account && other.read("name") == &policy["name"]
                 }) {
                     let mut own = Seen::default();
                     weigh(policy[POLICY].as_str(), &mut own);
@@ -157,7 +157,7 @@ pub fn everyone(
     if resource.repeats(setting) {
         let parse = |text: &str| serde_json::from_str::<Value>(text).ok();
         let running = parse(&document);
-        let same = |other: &Earlier| other.before[setting].as_str().and_then(parse) == running;
+        let same = |other: &Earlier| other.read(setting).as_str().and_then(parse) == running;
         if given_by.is_some_and(|given_by| given(plan, resource, given_by, same)) {
             return Openness::Closed;
         }

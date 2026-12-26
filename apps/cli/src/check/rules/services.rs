@@ -24,7 +24,7 @@ const BEHAVIORS: [&str; 2] = ["default_cache_behavior", "ordered_cache_behavior"
 
 pub fn judge(answers: &mut Answers) {
     let plan = answers.plan;
-    for resource in plan.resources.iter().filter(|resource| !resource.data) {
+    for resource in plan.each() {
         let (rule, seen) = match resource.kind {
             FILE_SYSTEM => (FILE_SYSTEMS_ENCRYPTED, Some(file_system(resource))),
             KEY => (KEYS_ROTATE, key(resource)),

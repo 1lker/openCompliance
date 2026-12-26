@@ -47,10 +47,7 @@ pub fn judge(answers: &mut Answers) {
 
 fn watch(answers: &mut Answers, test: &'static str, watched: &[i32]) {
     let plan = answers.plan;
-    for resource in &plan.resources {
-        if resource.data {
-            continue;
-        }
+    for resource in plan.each() {
         let mut seen = Seen::default();
         match resource.kind {
             kind if GROUPS.contains(&kind) => {
@@ -77,6 +74,7 @@ fn watch(answers: &mut Answers, test: &'static str, watched: &[i32]) {
                     rules.push(rule);
                 }
                 weigh(&rules, watched, &mut seen);
+                read_lists(plan, &rules);
                 if repeats && !seen.broken.is_empty() {
                     seen.unclear.append(&mut seen.broken);
                     seen.unclear(set_outside(INGRESS));
@@ -84,15 +82,51 @@ fn watch(answers: &mut Answers, test: &'static str, watched: &[i32]) {
             }
             RULE => match resource.setting("type") {
                 Setting::Known(kind) if kind == "ingress" => {
-                    weigh(&[rule(resource)], watched, &mut seen)
+                    let rules = [rule(resource)];
+                    weigh(&rules, watched, &mut seen);
+                    read_lists(plan, &rules);
                 }
                 Setting::Known(_) => continue,
                 setting => seen.unclear.extend(unknown(setting, "type")),
             },
-            INGRESS_RULE => weigh(&[rule(resource)], watched, &mut seen),
+            INGRESS_RULE => {
+                let rules = [rule(resource)];
+                weigh(&rules, watched, &mut seen);
+                read_lists(plan, &rules);
+            }
             _ => continue,
         }
         answers.add(test, resource, seen);
+    }
+}
+
+/// Reads the prefix lists the rules let in. What is in a list is not judged, but a rule does not
+/// let in the same when it changes.
+fn read_lists(plan: &Plan, rules: &[Inbound]) {
+    let named: Vec<&Range> = rules.iter().flat_map(|rule| &rule.lists).collect();
+    if named.is_empty() {
+        return;
+    }
+    for (kind, id) in [
+        ("aws_ec2_managed_prefix_list", "id"),
+        ("aws_ec2_managed_prefix_list_entry", "prefix_list_id"),
+    ] {
+        let another = |own: &Value| {
+            let own = own.as_str().map(str::to_owned);
+            own.is_some() && !named.iter().any(|name| name.is_none() || **name == own)
+        };
+        for list in plan.of(&[kind]) {
+            if !matches!(list.peek(id), Setting::Known(own) if another(own)) {
+                list.setting("entry");
+                list.setting("cidr");
+            }
+        }
+        for list in plan.earlier.iter().filter(|list| list.kind == kind) {
+            if !another(list.peek(id)) {
+                list.read("entry");
+                list.read("cidr");
+            }
+        }
     }
 }
 
@@ -129,11 +163,11 @@ fn left_outside(plan: &Plan, group: &Resource, watched: &[i32], rule: &mut Inbou
         .earlier
         .iter()
         .filter(|other| {
-            [RULE, INGRESS_RULE].contains(&other.kind) && other.before["security_group_id"] == *id
+            [RULE, INGRESS_RULE].contains(&other.kind) && other.peek("security_group_id") == id
         })
-        .filter(|other| other.kind != RULE || other.before["type"] == "ingress")
+        .filter(|other| other.kind != RULE || other.read("type") == "ingress")
         .map(|other| {
-            let read = |name: &str| match &other.before[name] {
+            let read = |name: &str| match other.read(name) {
                 Value::Null => Part::Unset,
                 value => Part::Known(value),
             };
@@ -174,7 +208,12 @@ fn left_outside(plan: &Plan, group: &Resource, watched: &[i32], rule: &mut Inbou
 
 fn protocol(rule: &Inbound) -> Option<String> {
     match rule.protocol {
-        Part::Known(name) => name.as_str().map(str::to_ascii_lowercase),
+        Part::Known(name) => name.as_str().map(|name| match name {
+            // The numbers of the two protocols that have ports.
+            "6" => "tcp".to_owned(),
+            "17" => "udp".to_owned(),
+            name => name.to_ascii_lowercase(),
+        }),
         _ => None,
     }
 }
@@ -269,7 +308,8 @@ fn weigh(rules: &[Inbound], watched: &[i32], seen: &mut Seen) {
                     seen.breaks(
                         Reason::from("whyPortsOpen")
                             .with("ports", ports.join(", "))
-                            .with("source", range.as_deref().unwrap_or_default()),
+                            .with("source", range.as_deref().unwrap_or_default())
+                            .with("protocol", protocol(rule).unwrap_or_default()),
                     );
                 }
             }
@@ -287,10 +327,14 @@ fn weigh(rules: &[Inbound], watched: &[i32], seen: &mut Seen) {
             .filter(|range| whole_internet(range).is_none())
             .collect();
         if cover_internet(&parts) {
+            let mut protocols: Vec<String> = rules.iter().filter_map(protocol).collect();
+            protocols.sort_unstable();
+            protocols.dedup();
             seen.breaks(
                 Reason::from("whyPortsOpen")
                     .with("ports", port.to_string())
-                    .with("source", parts.join(", ")),
+                    .with("source", parts.join(", "))
+                    .with("protocol", protocols.join(", ")),
             );
         }
     }

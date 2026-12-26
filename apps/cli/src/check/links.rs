@@ -90,9 +90,10 @@ fn follow_parent<'p, 'a>(
         .resources
         .iter()
         .filter(|parent| !parent.data && parent.kind == kind)
-        .filter(|parent| match parent.setting(by) {
-            Setting::Known(own) => own == name,
+        .filter(|parent| match parent.peek(by) {
+            Setting::Known(own) if own == name => matches!(parent.setting(by), Setting::Known(_)),
             Setting::Sensitive => {
+                parent.setting(by);
                 unread = true;
                 false
             }

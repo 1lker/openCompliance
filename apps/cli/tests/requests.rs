@@ -496,6 +496,27 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
             );
         }
     }
+    // A fault from before the change stays broken, and `--only-new` lets it through. It does not
+    // let through what the change makes worse.
+    let days = |days: u8| serde_json::json!({"backup_retention_period": days});
+    for (before, after, counts, status) in [
+        (3, 3, [1, 0, 0], 0),
+        (3, 2, [1, 1, 0], 1),
+        (0, 8, [0, 0, 1], 0),
+    ] {
+        let mut now = database(days(after), none());
+        now["change"]["actions"] = serde_json::json!(["update"]);
+        now["change"]["before"] = database(days(before), none())["change"]["after"].clone();
+        now["change"]["before_sensitive"] = serde_json::json!({"password": true});
+        let plan = plan(&[now]);
+        let (code, found) = check_plan(executable, &plan, &["--only-new", "--source", source]);
+        let seen = ["broken", "brokenByThisChange", "repairedByThisChange"]
+            .map(|count| found[count].as_u64().unwrap());
+        assert_eq!((seen, code), (counts, status), "{before} to {after} days");
+        assert!(!found.to_string().contains(secret));
+        let (code, _) = check_plan(executable, &plan, &["--source", source]);
+        assert_eq!(code, i32::from(counts[0] > 0), "{before} to {after} days");
+    }
     assert_eq!(
         check_plan(
             executable,
