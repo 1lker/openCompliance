@@ -15,10 +15,27 @@ use crate::{
     validation::positive_id,
 };
 
-/// Reads stored bytes from `EvidenceStore` without holding a database row lock across disk I/O.
-/// If the read fails, re-checks `tombstoned_at` on the owning row and maps a tombstoned row to
-/// `409 evidence_tombstoned`, while preserving `500` (`unavailable_code`) when the row is still
+/// The stored file for a digest, sent in pieces, without holding a database row lock across disk
+/// I/O. If it cannot be read, re-checks `tombstoned_at` on the owning row and maps a tombstoned row
+/// to `409 evidence_tombstoned`, while preserving `500` (`unavailable_code`) when the row is still
 /// live, missing, or the fallback lookup fails.
+pub async fn stored_pieces_or_tombstoned<'e, E>(
+    executor: E,
+    store: &EvidenceStore,
+    row: StoredBlobRow<'_>,
+    digest: &str,
+    unavailable_code: ErrorCode,
+) -> Result<FilePieces, AppError>
+where
+    E: sqlx::PgExecutor<'e>,
+{
+    match store.pieces(digest).await {
+        Ok(file) => Ok(file),
+        Err(_) => Err(unreadable(executor, row, unavailable_code).await),
+    }
+}
+
+/// [`stored_pieces_or_tombstoned`] for work that needs the whole file in memory.
 pub async fn read_stored_or_tombstoned<'e, E>(
     executor: E,
     store: &EvidenceStore,
@@ -29,9 +46,21 @@ pub async fn read_stored_or_tombstoned<'e, E>(
 where
     E: sqlx::PgExecutor<'e>,
 {
-    if let Ok(bytes) = store.read(digest).await {
-        return Ok(bytes);
+    match store.read(digest).await {
+        Ok(bytes) => Ok(bytes),
+        Err(_) => Err(unreadable(executor, row, unavailable_code).await),
     }
+}
+
+/// Why the stored file of `row` could not be read.
+async fn unreadable<'e, E>(
+    executor: E,
+    row: StoredBlobRow<'_>,
+    unavailable_code: ErrorCode,
+) -> AppError
+where
+    E: sqlx::PgExecutor<'e>,
+{
     let tombstoned: bool = match row {
         StoredBlobRow::DocumentVersion {
             workspace_id,
@@ -82,13 +111,13 @@ where
     .flatten()
     .unwrap_or(false);
     if tombstoned {
-        return Err(conflict(ErrorCode::EvidenceTombstoned));
+        return conflict(ErrorCode::EvidenceTombstoned);
     }
     tracing::error!(
         code = unavailable_code.as_str(),
         "Stored evidence bytes are missing or changed"
     );
-    Err(AppError::internal(unavailable_code))
+    AppError::internal(unavailable_code)
 }
 
 /// The stored bytes for a digest, checked against it on read.

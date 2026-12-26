@@ -20,6 +20,7 @@
     "add": "Nog een ondertekenaar toevoegen",
     "explain": "Wanneer iedereen heeft ondertekend, kunnen de aanvrager en de ondertekenaars één verzegelde pdf met een voltooiingscertificaat downloaden.",
     "createFailed": "Het verzoek kon niet worden verstuurd. Controleer de gepubliceerde versie en de geselecteerde leden.",
+    "serverBusy": "De server is bezet en er is niets opgeslagen. Probeer het over een minuut opnieuw.",
     "uploadFailed": "Deze pdf kon niet worden geaccepteerd. Exporteer een afgevlakte, onversleutelde pdf zonder kruisverwijzingsstreams, objectstreams, actieve inhoud, formulieren, links of annotaties en probeer het opnieuw.",
     "hash": "SHA-256 van het document",
     "sign": "Document ondertekenen",
@@ -2346,6 +2347,12 @@
     "days": "dagen",
     "removeCondition": "Voorwaarde {{number}} verwijderen",
     "incompleteCondition": "Voer een geldige waarde in.",
+    "columnNow": {
+      "text": "{{column}} is nu tekst. Kies de kolom opnieuw.",
+      "number": "{{column}} is nu een getal. Kies de kolom opnieuw.",
+      "yes_no": "{{column}} is nu ja of nee. Kies de kolom opnieuw.",
+      "gone": "{{column}} wordt niet meer verzonden."
+    },
     "preview": "Voorbeeld",
     "runPreview": "Resultaat bekijken",
     "previewHint": "Gebruikt de laatst verzamelde gegevens. Er wordt niets opgeslagen.",

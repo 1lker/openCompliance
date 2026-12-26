@@ -150,10 +150,11 @@
     "submittedBy": "Enviado por",
     "screeningWaits": "Triagem da DPIA à espera de {{name}}",
     "dpiaWaits": "DPIA à espera de {{name}}",
+    "dpiaSent": "DPIA enviada para {{name}}",
     "screeningSentEvent": "Triagem da DPIA enviada para aprovação · {{outcome}}",
     "approverHint": "A pessoa aprova pela própria conta. Até lá, o registro fica em espera.",
     "notRequired": "A atividade passou por nova triagem e não precisa mais de uma DPIA. Não há nada para aprovar.",
-    "screeningChanged": "A atividade passou por nova triagem depois do envio desta DPIA. Registre uma nova DPIA e envie-a para aprovação.",
+    "screeningChanged": "A atividade passou por nova triagem depois do envio desta DPIA. Atualize a DPIA e envie-a novamente para aprovação.",
     "vendorEnded": "A relação com este fornecedor terminou, então esta avaliação não pode mais ser aprovada."
   },
   "aiDraft": {
@@ -518,6 +519,7 @@
     "purpose": "Finalidade",
     "controllerDetails": "Detalhes do controlador",
     "controllerHint": "Controlador, controlador conjunto ou representante, com contato.",
+    "lawfulness": "Licitude",
     "legalBasis": "Bases legais",
     "notSet": "Não definido",
     "legalBasisHint": "Sem ela, uma atividade de controlador é sinalizada.",
@@ -611,6 +613,7 @@
       "completed": "DPIA concluída"
     },
     "noDpiaYet": "Nenhuma DPIA registrada ainda",
+    "dpiaBeforeScreening": "A DPIA mais recente é anterior à nova triagem.",
     "dpiaDraft": "Rascunho da DPIA",
     "continueDraft": "Continuar rascunho",
     "continueDpiaDraft": "Continuar o rascunho da DPIA",
@@ -725,7 +728,7 @@
       "engagement_closed": "Este trabalho de auditoria está encerrado e já não pode ser alterado.",
       "role_not_allowed": "Sua função não permite esta ação.",
       "not_found": "O registro ou item vinculado não pôde ser encontrado neste espaço de trabalho.",
-      "dpia_already_exists": "Esta atividade tem um rascunho de DPIA. Feche este formulário e continue o rascunho."
+      "dpia_already_exists": "A DPIA desta atividade contém mais dados do que este formulário. Feche-o e abra-o novamente."
     },
     "days": "dias",
     "download": "baixar",

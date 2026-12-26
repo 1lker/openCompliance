@@ -134,7 +134,7 @@
   "controlRange_many": "{{shown}} dos {{total}} controles",
   "statementTitleLimit": "Digite um título de até {{limit}} caracteres.",
   "rationaleLimit": "Use até {{limit}} caracteres em cada justificativa da declaração.",
-  "allControls": "Ver todos os {{total}} controles",
+  "allControls": "Ver todos os controles",
   "findingCouldNotBeRefreshed": "Não foi possível atualizar a constatação",
   "couldNotLoadExternalFindings": "Não foi possível carregar as constatações externas",
   "theFindingsCouldNotBeRetrievedTryAgain": "Não foi possível obter as constatações. Tente novamente.",

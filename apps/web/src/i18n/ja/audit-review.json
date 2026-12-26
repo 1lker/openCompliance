@@ -118,7 +118,7 @@
   "controlRange_other": "管理策 {{shown}} / {{total}} 件",
   "statementTitleLimit": "タイトルを{{limit}}文字以内で入力してください。",
   "rationaleLimit": "宣言書の各根拠は{{limit}}文字以内にしてください。",
-  "allControls": "管理策全{{total}}件を表示",
+  "allControls": "すべての管理策を表示",
   "findingCouldNotBeRefreshed": "指摘事項を更新できませんでした",
   "couldNotLoadExternalFindings": "外部指摘事項を読み込めませんでした",
   "theFindingsCouldNotBeRetrievedTryAgain": "指摘事項を取得できませんでした。再試行してください。",

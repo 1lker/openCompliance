@@ -723,7 +723,7 @@ async fn serve_redacted(
     resolved: redactions::ResolvedDocumentRedaction,
 ) -> Result<Response, AppError> {
     let store = evidence_documents::storage(state)?;
-    let bytes = evidence_documents::read_stored_or_tombstoned(
+    let file = evidence_documents::stored_pieces_or_tombstoned(
         &mut *tx,
         store,
         evidence_documents::StoredBlobRow::DocumentRedaction {
@@ -746,7 +746,7 @@ async fn serve_redacted(
     Ok(redactions::redacted_attachment(
         &resolved.content_type,
         &resolved.file_name,
-        bytes,
+        file,
         &resolved.summary.original_digest,
         &resolved.summary.redacted_digest,
     ))
@@ -760,7 +760,7 @@ async fn serve_original(
     doc: DownloadableDocument,
 ) -> Result<Response, AppError> {
     let store = evidence_documents::storage(state)?;
-    let bytes = evidence_documents::read_stored_or_tombstoned(
+    let file = evidence_documents::stored_pieces_or_tombstoned(
         &mut *tx,
         store,
         evidence_documents::StoredBlobRow::DocumentVersion {
@@ -784,7 +784,7 @@ async fn serve_original(
     Ok(evidence_documents::attachment(
         &doc.content_type,
         &doc.file_name,
-        bytes,
+        file,
     ))
 }
 

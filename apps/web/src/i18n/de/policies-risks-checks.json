@@ -20,6 +20,7 @@
     "add": "Weiteren Unterzeichner hinzufügen",
     "explain": "Wenn alle unterzeichnet haben, können die anfragende Person und die Unterzeichner ein versiegeltes PDF mit Abschlusszertifikat herunterladen.",
     "createFailed": "Die Anfrage konnte nicht gesendet werden. Prüfen Sie die veröffentlichte Version und die ausgewählten Mitglieder.",
+    "serverBusy": "Der Server ist ausgelastet, es wurde nichts gespeichert. Versuchen Sie es in einer Minute erneut.",
     "uploadFailed": "Dieses PDF konnte nicht angenommen werden. Exportieren Sie ein reduziertes, unverschlüsseltes PDF ohne Querverweis-Streams, Objekt-Streams, aktive Inhalte, Formulare, Links oder Anmerkungen und versuchen Sie es erneut.",
     "hash": "SHA-256 des Dokuments",
     "sign": "Dokument unterzeichnen",
@@ -2346,6 +2347,12 @@
     "days": "Tage",
     "removeCondition": "Bedingung {{number}} entfernen",
     "incompleteCondition": "Geben Sie einen gültigen Wert ein.",
+    "columnNow": {
+      "text": "{{column}} ist jetzt Text. Wählen Sie die Spalte neu.",
+      "number": "{{column}} ist jetzt eine Zahl. Wählen Sie die Spalte neu.",
+      "yes_no": "{{column}} ist jetzt Ja oder Nein. Wählen Sie die Spalte neu.",
+      "gone": "{{column}} wird nicht mehr gesendet."
+    },
     "preview": "Vorschau",
     "runPreview": "Ergebnis anzeigen",
     "previewHint": "Nutzt die zuletzt erfassten Daten. Es wird nichts gespeichert.",

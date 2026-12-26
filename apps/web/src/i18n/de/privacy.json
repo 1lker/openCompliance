@@ -148,10 +148,11 @@
     "submittedBy": "Eingereicht von",
     "screeningWaits": "DSFA-Vorprüfung wartet auf {{name}}",
     "dpiaWaits": "DSFA wartet auf {{name}}",
+    "dpiaSent": "DSFA an {{name}} gesendet",
     "screeningSentEvent": "DSFA-Vorprüfung zur Genehmigung gesendet · {{outcome}}",
     "approverHint": "Die Person genehmigt über ihr eigenes Konto. Bis dahin wartet der Eintrag.",
     "notRequired": "Die Verarbeitungstätigkeit wurde erneut geprüft und braucht keine DSFA mehr. Es gibt nichts zu genehmigen.",
-    "screeningChanged": "Die Verarbeitungstätigkeit wurde erneut geprüft, nachdem diese DSFA gesendet wurde. Erfassen Sie eine neue DSFA und senden Sie sie zur Genehmigung.",
+    "screeningChanged": "Die Verarbeitungstätigkeit wurde erneut geprüft, nachdem diese DSFA gesendet wurde. Aktualisieren Sie die DSFA und senden Sie sie erneut zur Genehmigung.",
     "vendorEnded": "Die Beziehung zu diesem Anbieter ist beendet. Diese Bewertung kann nicht mehr genehmigt werden."
   },
   "aiDraft": {
@@ -511,6 +512,7 @@
     "purpose": "Zweck",
     "controllerDetails": "Angaben zum Verantwortlichen",
     "controllerHint": "Verantwortlicher, gemeinsam Verantwortlicher oder Vertreter, mit Kontaktdaten.",
+    "lawfulness": "Rechtmäßigkeit",
     "legalBasis": "Rechtsgrundlage",
     "notSet": "Nicht festgelegt",
     "legalBasisHint": "Ohne sie wird eine Tätigkeit als Verantwortlicher markiert.",
@@ -604,6 +606,7 @@
       "completed": "DSFA abgeschlossen"
     },
     "noDpiaYet": "Noch keine DSFA dokumentiert",
+    "dpiaBeforeScreening": "Die letzte DSFA stammt aus der Zeit vor der neuen Vorprüfung.",
     "dpiaDraft": "DSFA-Entwurf",
     "continueDraft": "Entwurf fortsetzen",
     "continueDpiaDraft": "DSFA-Entwurf fortsetzen",
@@ -718,7 +721,7 @@
       "engagement_closed": "Dieser Auditauftrag ist geschlossen und kann nicht mehr geändert werden.",
       "role_not_allowed": "Ihre Rolle erlaubt diese Aktion nicht.",
       "not_found": "Der Datensatz oder der verknüpfte Eintrag wurde in diesem Arbeitsbereich nicht gefunden.",
-      "dpia_already_exists": "Für diese Tätigkeit gibt es einen DSFA-Entwurf. Schließen Sie dieses Formular und setzen Sie den Entwurf fort."
+      "dpia_already_exists": "Die DSFA dieser Tätigkeit enthält mehr Angaben als dieses Formular. Schließen Sie es und öffnen Sie es erneut."
     },
     "days": "Tage",
     "download": "herunterladen",

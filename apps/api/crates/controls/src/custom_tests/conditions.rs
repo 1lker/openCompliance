@@ -288,6 +288,8 @@ impl Condition {
                 let (operators, value_type) = kind.choices();
                 operators.contains(&self.operator).then_some(value_type)?
             }
+            // A column that never held a value has no type; whether it is set can still be asked.
+            (Field::Column, None) if !self.operator.takes_value() => ValueType::None,
             (Field::Column, None) | (_, Some(_)) => return None,
             (field, None) => field.value_type(),
         };
@@ -335,6 +337,15 @@ impl Condition {
         format!("{field} {} {value}", self.operator.text())
     }
 
+    /// Whether `fact` is a column's value of another type than the condition was written for, so that
+    /// it leaves the condition open. Only a column can change its type: every other field has one,
+    /// whatever its source sends.
+    pub(super) fn is_other_type(&self, fact: &Fact) -> bool {
+        !matches!(fact, Fact::Unknown | Fact::Unset)
+            && !matches!(self.operator, Operator::IsSet | Operator::IsNotSet)
+            && self.column_type.is_some_and(|kind| !fact.is_a(kind))
+    }
+
     /// Whether `fact` meets the condition at `at`; `None` when the fact leaves it open.
     pub(super) fn judge(&self, fact: &Fact, at: DateTime<Utc>) -> Option<bool> {
         let expected = self.value.as_deref().unwrap_or_default().to_lowercase();
@@ -346,9 +357,8 @@ impl Condition {
             // What is known to be missing is and holds nothing.
             (Operator::IsNot | Operator::DoesNotContain, Fact::Unset) => Some(true),
             (_, Fact::Unset) => Some(false),
-            // Values of two types are neither the same nor different. Only a column can change its
-            // type: every other field has one, whatever its source sends.
-            (_, fact) if self.column_type.is_some_and(|kind| !fact.is_a(kind)) => None,
+            // Values of two types are neither the same nor different.
+            (_, fact) if self.is_other_type(fact) => None,
             (Operator::Is, Fact::YesNo(value)) => Some(expected == value.to_string()),
             (Operator::IsNot, Fact::YesNo(value)) => Some(expected != value.to_string()),
             (Operator::Is, Fact::Number(value)) => Some(number(&expected) == Some(*value)),

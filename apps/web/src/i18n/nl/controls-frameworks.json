@@ -88,6 +88,8 @@
   "noChecksMatch": "Geen overeenkomende controles",
   "searchChecks": "Controles zoeken",
   "linkedResultPassed": "Gekoppeld resultaat: geslaagd, <date/>",
+  "linkedResultFailed": "Gekoppeld resultaat: mislukt, <date/>",
+  "linkedResultInsufficient": "Gekoppeld resultaat: onvoldoende bewijs, <date/>",
   "newerResult": "Nieuwer resultaat, <date/>",
   "waitingForReview": "Wacht op beoordeling",
   "loadOlderChecks": "Oudere controles laden",

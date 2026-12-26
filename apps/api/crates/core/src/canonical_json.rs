@@ -16,6 +16,18 @@ pub fn hex_lower(bytes: impl AsRef<[u8]>) -> String {
     out
 }
 
+/// The 32 bytes a SHA-256 digest in hexadecimal stands for.
+pub fn sha256_from_hex(digest: &str) -> Option<[u8; 32]> {
+    let mut bytes = [0; 32];
+    if digest.len() != 2 * bytes.len() || !digest.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+        return None;
+    }
+    for (at, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&digest[2 * at..2 * at + 2], 16).ok()?;
+    }
+    Some(bytes)
+}
+
 /// Computes lowercase 64-char hex SHA-256 over raw bytes.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex_lower(Sha256::digest(bytes))

@@ -29,7 +29,7 @@ use crate::{
         schedule::POLL_INTERVAL,
     },
     control_register::PAGE_SIZE,
-    custom_lists::{self, ListRecord, Sent},
+    custom_lists::{self, ColumnType, ListRecord, Sent},
     device_roster,
     hr_roster::{self, Latest, Status},
     roster_age,
@@ -137,8 +137,27 @@ pub struct Evaluation {
     #[serde(default)]
     #[schema(required = false)]
     pub open_digest: Option<String>,
+    /// The columns that a condition reads and that the list no longer holds as the condition was
+    /// written for, so that it decides nothing until the test is edited.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed_columns: Vec<ChangedColumn>,
     /// The first resources, failed ones first, then undecided ones. A preview adds passed ones.
     pub resources: Vec<Resource>,
+}
+
+/// A list's column that changed since a condition on it was written.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = CustomTestChangedColumn)]
+pub struct ChangedColumn {
+    pub name: String,
+    /// The list that holds it, when the test reads two.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub list_name: Option<String>,
+    /// The type of its values now; null when the list is sent without the column.
+    #[serde(rename = "type")]
+    #[schema(required = true)]
+    pub kind: Option<ColumnType>,
 }
 
 impl Evaluation {
@@ -808,6 +827,42 @@ fn unread_names(names: &HashMap<String, String>, collected: &Collected) -> Vec<S
         .collect()
 }
 
+/// Adds the columns that `conditions` read and that the send of `read` no longer holds, or holds
+/// with values of another type.
+fn note_changed_columns(
+    changed: &mut Vec<ChangedColumn>,
+    conditions: &[Condition],
+    records: &[Record],
+    read: &Collected,
+    names_list: bool,
+) {
+    let Some(sent) = read.sent.as_ref().filter(|_| !records.is_empty()) else {
+        return;
+    };
+    for condition in conditions {
+        let Some(name) = condition
+            .key
+            .as_ref()
+            .filter(|_| condition.field == Field::Column)
+        else {
+            continue;
+        };
+        let column = sent.columns.iter().find(|column| column.name == *name);
+        let is_other_type = |record: &Record| condition.is_other_type(&record.fact(condition));
+        if column.is_some() && !records.iter().any(is_other_type) {
+            continue;
+        }
+        let column = ChangedColumn {
+            name: name.clone(),
+            list_name: names_list.then(|| sent.name.clone()),
+            kind: column.and_then(|column| column.kind),
+        };
+        if !changed.contains(&column) {
+            changed.push(column);
+        }
+    }
+}
+
 /// Judges every resource of what was read.
 pub(super) async fn judge(
     connection: &mut PgConnection,
@@ -823,12 +878,34 @@ pub(super) async fn judge(
     } = read;
     let names = account_names(connection, workspace, source).await?;
     let listed = records(connection, workspace, conditions.place(), &mut collected).await?;
+    let mut changed_columns = Vec::new();
+    let reads_two_lists = source == Source::CustomList
+        && conditions
+            .compared_with
+            .as_ref()
+            .is_some_and(|comparison| comparison.source == Source::CustomList);
+    for group in [&conditions.applies_to, &conditions.passes_when] {
+        note_changed_columns(
+            &mut changed_columns,
+            group,
+            &listed,
+            &collected,
+            reads_two_lists,
+        );
+    }
     let mut sends: Vec<Sent> = collected.sent.take().into_iter().collect();
     let mut others = Others::default();
     let compared = match (&conditions.compared_with, compared) {
         (Some(comparison), Some((other, Some(mut read)))) => {
             let names = account_names(connection, workspace, other.source).await?;
             let listed = records(connection, workspace, other, &mut read).await?;
+            note_changed_columns(
+                &mut changed_columns,
+                &comparison.having,
+                &listed,
+                &read,
+                reads_two_lists,
+            );
             sends.extend(read.sent.take());
             let keys: Vec<Option<String>> = listed
                 .iter()
@@ -869,6 +946,7 @@ pub(super) async fn judge(
         failed: 0,
         undecided: 0,
         open_digest: None,
+        changed_columns,
         resources: Vec::new(),
     };
     // Nothing is said about a match in a source that decides nothing.
@@ -1019,7 +1097,7 @@ fn shortfall(evaluation: &Evaluation, conditions: &Conditions) -> Option<String>
 
 fn summary(evaluation: &Evaluation, conditions: &Conditions) -> String {
     let (_, plural) = conditions.names();
-    let judged = format!(
+    let mut judged = format!(
         "{} {plural} listed; the test applies to {}: {} passed, {} failed, {} undecided.",
         evaluation.listed,
         evaluation.applies,
@@ -1027,6 +1105,20 @@ fn summary(evaluation: &Evaluation, conditions: &Conditions) -> String {
         evaluation.failed,
         evaluation.undecided
     );
+    for column in &evaluation.changed_columns {
+        let list = column
+            .list_name
+            .as_ref()
+            .map_or_else(String::new, |list| format!(" of \"{list}\""));
+        let now = column.kind.map_or_else(
+            || "is no longer sent".to_owned(),
+            |kind| format!("holds {} now", kind.text()),
+        );
+        judged += &format!(
+            " The column \"{}\"{list} {now}, so the test has to be edited.",
+            column.name
+        );
+    }
     match shortfall(evaluation, conditions) {
         Some(faults) => format!("{faults} Of the resources: {judged}"),
         None => judged,

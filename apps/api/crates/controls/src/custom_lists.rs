@@ -68,6 +68,15 @@ pub enum ColumnType {
 }
 
 impl ColumnType {
+    /// What a receipt calls its values.
+    pub(crate) fn text(self) -> &'static str {
+        match self {
+            Self::YesNo => "yes or no",
+            Self::Number => "numbers",
+            Self::Text => "text",
+        }
+    }
+
     /// How a condition of a test may compare the column, and with what.
     pub(crate) fn choices(self) -> (&'static [Operator], ValueType) {
         use Operator::*;
@@ -99,8 +108,10 @@ impl ColumnType {
 #[schema(as = CustomListColumn)]
 pub struct Column {
     pub name: String,
+    /// The type its values have, or had when it last held any; null while it never held one.
     #[serde(rename = "type")]
-    pub kind: ColumnType,
+    #[schema(required = true)]
+    pub kind: Option<ColumnType>,
 }
 
 /// SQL: whether a record was erased since the latest send, so that the list is no longer whole.
@@ -113,13 +124,15 @@ const ERASED: &str = "(SELECT count(*) FROM custom_list_records record
 #[derive(Clone, Debug, FromRow)]
 pub(crate) struct Sent {
     pub list_id: i64,
-    name: String,
+    pub name: String,
     pub read_at: DateTime<Utc>,
     pub complete: bool,
     pub erased: bool,
     pub record_count: i32,
     previous_count: Option<i32>,
     token_name: String,
+    #[sqlx(json)]
+    pub columns: Vec<Column>,
 }
 
 fn outdated(read_at: DateTime<Utc>) -> bool {
@@ -191,7 +204,8 @@ pub(crate) async fn latest_send(
     }
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT list.id AS list_id, list.name, list.read_at, list.complete, {ERASED} AS erased,
-                list.record_count, list.previous_count, token.name AS token_name
+                list.record_count, list.previous_count, token.name AS token_name,
+                list.columns
          FROM custom_lists list
          JOIN api_tokens token
            ON (token.workspace_id, token.id) = (list.workspace_id, list.api_token_id)
@@ -901,12 +915,21 @@ impl Rows {
         }
         rows.columns = columns
             .into_iter()
-            .map(|(name, kind)| Column {
-                name,
-                kind: kind.unwrap_or(ColumnType::Text),
-            })
+            .map(|(name, kind)| Column { name, kind })
             .collect();
         Ok(rows)
+    }
+
+    /// Gives a column that holds no value the type it had in the send before.
+    fn keep_types(&mut self, before: &[Column]) {
+        for column in &mut self.columns {
+            column.kind = column.kind.or_else(|| {
+                before
+                    .iter()
+                    .find(|other| other.name == column.name)
+                    .and_then(|other| other.kind)
+            });
+        }
     }
 }
 
@@ -933,6 +956,7 @@ struct LockedList {
     api_token_id: Option<i64>,
     idempotency_key: Option<String>,
     request_digest: Option<Vec<u8>>,
+    columns: DbJson<Vec<Column>>,
     now: DateTime<Utc>,
 }
 
@@ -1014,12 +1038,12 @@ async fn store(
     digest: &[u8],
     read_at: DateTime<Utc>,
     complete: bool,
-    rows: Rows,
+    mut rows: Rows,
 ) -> Result<(StatusCode, SentCustomList), AppError> {
     let workspace = &token.workspace_id;
     lock_people_records(tx, workspace).await?;
     let locked: LockedList = sqlx::query_as(
-        "SELECT name, read_at, received_at, api_token_id, idempotency_key, request_digest,
+        "SELECT name, read_at, received_at, api_token_id, idempotency_key, request_digest, columns,
                 clock_timestamp() AS now
          FROM custom_lists WHERE workspace_id = $1 AND id = $2
          FOR NO KEY UPDATE",
@@ -1052,6 +1076,7 @@ async fn store(
                 ),
             );
         }
+        rows.keep_types(&locked.columns.0);
         replace(tx, workspace, list, read_at, &rows).await?;
         sqlx::query(
             "UPDATE custom_lists

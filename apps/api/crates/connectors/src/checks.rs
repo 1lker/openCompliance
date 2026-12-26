@@ -402,7 +402,7 @@ pub fn later_result(
               -- Follows from the same target; it lets `live_connector_heads_repository` find the row directly.
               AND split_part(head.target_id, '#', 1) = split_part(own.target_id, '#', 1)
              LEFT JOIN checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
-             CROSS JOIN LATERAL (SELECT COALESCE({head_known} AND {newest_read}, FALSE) AS value) answered
+             CROSS JOIN LATERAL (SELECT COALESCE(newest.id IS NOT NULL AND {head_known} AND {newest_read}, FALSE) AS value) answered
              CROSS JOIN LATERAL (
                  SELECT newest.id, newest.status, newest.checked_at WHERE answered.value
                  UNION ALL
@@ -1050,8 +1050,9 @@ fn left_by_aws_account_at(
 ) -> String {
     format!(
         "({provider} = 'aws' AND EXISTS (
-            SELECT 1 FROM aws_accounts account
+            SELECT 1 FROM aws_account_times account
             WHERE (account.workspace_id, account.account_id) = ({workspace}, {target})
+              AND (account.over_at IS NULL OR account.over_at >= {at})
               AND (account.removed_at < {at}
                    OR (account.added_at < {at} AND {checked_at} < account.added_at))))"
     )

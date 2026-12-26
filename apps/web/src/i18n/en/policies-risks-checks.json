@@ -20,6 +20,7 @@
     "add": "Add another signer",
     "explain": "When everyone signs, the requester and signers can download one sealed PDF with a completion certificate.",
     "createFailed": "Could not send the request. Check the published revision and selected members.",
+    "serverBusy": "The server is busy and nothing was saved. Try again in a minute.",
     "uploadFailed": "Could not accept this PDF. Export a flattened, unencrypted PDF without cross-reference streams, object streams, active content, forms, links or annotations and try again.",
     "hash": "Document SHA-256",
     "sign": "Sign document",
@@ -2346,6 +2347,12 @@
     "days": "days",
     "removeCondition": "Remove condition {{number}}",
     "incompleteCondition": "Enter a valid value.",
+    "columnNow": {
+      "text": "{{column}} is now text. Choose it again.",
+      "number": "{{column}} is now a number. Choose it again.",
+      "yes_no": "{{column}} is now yes or no. Choose it again.",
+      "gone": "{{column}} is no longer sent."
+    },
     "preview": "Preview",
     "runPreview": "Preview result",
     "previewHint": "Uses the data collected last. Nothing is saved.",

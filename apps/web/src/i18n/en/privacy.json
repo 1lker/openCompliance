@@ -148,10 +148,11 @@
     "submittedBy": "Submitted by",
     "screeningWaits": "DPIA screening waiting for {{name}}",
     "dpiaWaits": "DPIA waiting for {{name}}",
+    "dpiaSent": "DPIA sent to {{name}}",
     "screeningSentEvent": "DPIA screening sent for approval · {{outcome}}",
     "approverHint": "They approve from their own account. Until then the record waits.",
     "notRequired": "The activity was screened again and no longer needs a DPIA, so there is nothing to approve.",
-    "screeningChanged": "The activity was screened again after this DPIA was sent. Record a new DPIA and send it for approval.",
+    "screeningChanged": "The activity was screened again after this DPIA was sent. Update the DPIA and send it for approval again.",
     "vendorEnded": "The relationship with this vendor has ended, so this assessment can no longer be approved."
   },
   "aiDraft": {
@@ -511,6 +512,7 @@
     "purpose": "Purpose",
     "controllerDetails": "Controller details",
     "controllerHint": "Controller, joint controller or representative, with contact details.",
+    "lawfulness": "Lawfulness",
     "legalBasis": "Legal basis",
     "notSet": "Not set",
     "legalBasisHint": "A controller activity without one is flagged.",
@@ -604,6 +606,7 @@
       "completed": "DPIA completed"
     },
     "noDpiaYet": "No DPIA recorded yet",
+    "dpiaBeforeScreening": "The latest DPIA is from before the new screening.",
     "dpiaDraft": "DPIA draft",
     "continueDraft": "Continue draft",
     "continueDpiaDraft": "Continue DPIA draft",
@@ -718,7 +721,7 @@
       "engagement_closed": "This audit engagement is closed and can no longer be changed.",
       "role_not_allowed": "Your role does not permit this action.",
       "not_found": "The record or linked item could not be found in this workspace.",
-      "dpia_already_exists": "This activity has a DPIA draft. Close this form and continue the draft."
+      "dpia_already_exists": "This activity’s DPIA holds more than this form shows. Close the form and open it again."
     },
     "days": "days",
     "download": "download",

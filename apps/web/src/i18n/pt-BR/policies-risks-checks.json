@@ -20,6 +20,7 @@
     "add": "Adicionar outro signatário",
     "explain": "Quando todos assinarem, o solicitante e os signatários poderão baixar um PDF selado com um certificado de conclusão.",
     "createFailed": "Não foi possível enviar a solicitação. Confira a revisão publicada e os membros selecionados.",
+    "serverBusy": "O servidor está ocupado e nada foi salvo. Tente novamente em um minuto.",
     "uploadFailed": "Não foi possível aceitar este PDF. Exporte um PDF achatado e sem criptografia, sem fluxos de referência cruzada, fluxos de objetos, conteúdo ativo, formulários, links ou anotações, e tente novamente.",
     "hash": "SHA-256 do documento",
     "sign": "Assinar documento",
@@ -2445,6 +2446,12 @@
     "days": "dias",
     "removeCondition": "Remover condição {{number}}",
     "incompleteCondition": "Insira um valor válido.",
+    "columnNow": {
+      "text": "{{column}} agora é texto. Escolha-a novamente.",
+      "number": "{{column}} agora é um número. Escolha-a novamente.",
+      "yes_no": "{{column}} agora é sim ou não. Escolha-a novamente.",
+      "gone": "{{column}} não é mais enviado."
+    },
     "preview": "Prévia",
     "runPreview": "Pré-visualizar resultado",
     "previewHint": "Usa os últimos dados coletados. Nada é salvo.",

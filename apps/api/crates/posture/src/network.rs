@@ -116,3 +116,88 @@ pub fn cover_internet(ranges: &[&str]) -> bool {
 fn last_address(bits: u32) -> u128 {
     1u128.checked_shl(bits).map_or(u128::MAX, |size| size - 1)
 }
+
+/// One value of a rule that infrastructure code describes.
+#[derive(Clone, Copy, Debug)]
+pub enum Part<T> {
+    Known(T),
+    Unset,
+    /// It exists only once the code is applied, or must not be read.
+    Unknown,
+}
+
+/// One inbound rule and one of its source ranges, as infrastructure code describes them.
+#[derive(Clone, Copy, Debug)]
+pub struct DescribedRule<'a> {
+    pub protocol: Part<&'a str>,
+    pub from_port: Part<i32>,
+    pub to_port: Part<i32>,
+    pub source: Part<&'a str>,
+}
+
+/// What a described rule opens to the whole internet.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Opens {
+    /// None of the watched ports, whatever the unknown values become.
+    Nothing,
+    Ports(Vec<i32>),
+    /// It may open a watched port, depending on a source that is not known.
+    UnknownSource,
+    /// It is open to the whole internet, and which ports it opens is not known.
+    UnknownPorts,
+}
+
+/// Judges a described rule with [`open_ports`], first with everything unknown taken as wide open:
+/// only a rule that opens nothing even then opens nothing for sure.
+pub fn described_opens(rule: DescribedRule<'_>, watched: &[i32]) -> Opens {
+    let source = match rule.source {
+        Part::Known(range) => whole_internet(range),
+        Part::Unset => None,
+        Part::Unknown => Some(ANYWHERE_IPV4),
+    };
+    let protocol = match rule.protocol {
+        Part::Known(protocol) if protocol.eq_ignore_ascii_case("all") => EVERY_PROTOCOL.to_owned(),
+        Part::Known(protocol) => protocol.to_ascii_lowercase(),
+        Part::Unset | Part::Unknown => EVERY_PROTOCOL.to_owned(),
+    };
+    let port = |part: Part<i32>| match part {
+        Part::Known(port) => Some(port),
+        Part::Unset | Part::Unknown => None,
+    };
+    let ports = open_ports(
+        InboundRule {
+            protocol: &protocol,
+            from_port: port(rule.from_port),
+            to_port: port(rule.to_port),
+            cidr_ipv4: source,
+            cidr_ipv6: source,
+        },
+        watched,
+    );
+    if ports.is_empty() {
+        Opens::Nothing
+    } else if matches!(rule.source, Part::Unknown) {
+        Opens::UnknownSource
+    } else if matches!(rule.protocol, Part::Unknown)
+        || protocol != EVERY_PROTOCOL
+            && [rule.from_port, rule.to_port]
+                .iter()
+                .any(|part| matches!(part, Part::Unknown))
+    {
+        Opens::UnknownPorts
+    } else {
+        Opens::Ports(ports)
+    }
+}
+
+/// The usual spelling of a range that holds every address, None for any other range.
+pub fn whole_internet(range: &str) -> Option<&'static str> {
+    let (address, prefix) = range.trim().split_once('/')?;
+    if prefix.parse() != Ok(0u8) {
+        return None;
+    }
+    match address.parse().ok()? {
+        IpAddr::V4(_) => Some(ANYWHERE_IPV4),
+        IpAddr::V6(_) => Some(ANYWHERE_IPV6),
+    }
+}

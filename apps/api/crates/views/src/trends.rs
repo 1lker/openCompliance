@@ -17,11 +17,12 @@
 //!   that counted has been deleted since ([`packs_missing_results`]): without it the figure can read
 //!   too low, and too high where it was a failure.
 //!
-//! Three things of the past can't be read any more, and the screen and the PDF say so: a
-//! disconnection that ended before reconnections were recorded is not known, of a repository only
-//! the latest time it was out of scope is, and whether the workspace counted every test or only the
-//! needed ones on a past day is not recorded, so today's choice counts throughout. The test counts
-//! show the tests followed today; the requirements read the ones that counted at the end of each step.
+//! Three things of the past can't be read any more, as the screen or the docs say: a disconnection that ended
+//! before reconnections were recorded is not known, the former dates of mappings, policy links and
+//! repository scope are kept since migration 0723 only, and whether the workspace counted every test
+//! or only the needed ones on a past day is not recorded, so today's choice counts throughout. The
+//! test counts show the tests followed today; the requirements read the ones that counted at the end
+//! of each step.
 //! There is no figure across frameworks and none for the workspace.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -972,7 +973,8 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 422, description = "The PDF cannot show some characters of the text", body = MissingCharacters),
-        (status = 500, description = "The report could not be read or written as PDF", body = ApiError)
+        (status = 500, description = "The report could not be read or written as PDF", body = ApiError),
+        (status = 503, description = "Other documents are being written (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn pdf(
@@ -981,6 +983,7 @@ pub async fn pdf(
     headers: HeaderMap,
     query: Result<Query<TrendsPdfQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
+    let file = open_compliance_core::file_turns::document(&state, &headers).await?;
     let report = turn().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -995,5 +998,5 @@ pub async fn pdf(
         .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
     drop(report);
-    report::respond(&trends, logo, query.allow_missing_characters).await
+    report::respond(&trends, logo, query.allow_missing_characters, file).await
 }

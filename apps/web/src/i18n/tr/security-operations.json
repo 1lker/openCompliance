@@ -816,6 +816,7 @@
     "more": "Sonuçları daraltmak için adın birkaç harfini daha yazın."
   },
   "vulnerabilities": {
+    "assessment": "Değerlendirme",
     "exploited": {
       "label": "Saldırılarda kullanılıyor",
       "row": "Saldırılarda kullanılıyor, listeye giriş <date/>",

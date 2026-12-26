@@ -148,10 +148,11 @@
     "submittedBy": "Onaya gönderen",
     "screeningWaits": "{{name}} onayını bekleyen DPIA ön değerlendirmesi",
     "dpiaWaits": "{{name}} onayını bekleyen DPIA",
+    "dpiaSent": "{{name}} onayına gönderilen DPIA",
     "screeningSentEvent": "DPIA ön değerlendirmesi onaya gönderildi · {{outcome}}",
     "approverHint": "Bu kişi kendi hesabından onaylar. O zamana kadar kayıt bekler.",
     "notRequired": "Faaliyetin ön değerlendirmesi yenilendi ve artık DPIA gerekmiyor, onaylanacak bir şey yok.",
-    "screeningChanged": "Bu DPIA gönderildikten sonra faaliyetin ön değerlendirmesi yenilendi. Yeni bir DPIA kaydedip onaya gönderin.",
+    "screeningChanged": "Bu DPIA gönderildikten sonra faaliyetin ön değerlendirmesi yenilendi. DPIA'yı güncelleyip yeniden onaya gönderin.",
     "vendorEnded": "Bu tedarikçiyle ilişki sona erdi, bu değerlendirme artık onaylanamaz."
   },
   "aiDraft": {
@@ -511,6 +512,7 @@
     "purpose": "Amaç",
     "controllerDetails": "Veri sorumlusu bilgileri",
     "controllerHint": "Veri sorumlusu, ortak sorumlu veya temsilci, iletişim bilgileriyle.",
+    "lawfulness": "Hukuka uygunluk",
     "legalBasis": "Hukuki dayanak",
     "notSet": "Belirtilmedi",
     "legalBasisHint": "Yoksa veri sorumlusu faaliyeti işaretlenir.",
@@ -604,6 +606,7 @@
       "completed": "DPIA tamamlandı"
     },
     "noDpiaYet": "Henüz DPIA kaydı yok",
+    "dpiaBeforeScreening": "Son DPIA, yeni ön değerlendirmeden önceye ait.",
     "dpiaDraft": "DPIA taslağı",
     "continueDraft": "Taslağa devam et",
     "continueDpiaDraft": "DPIA taslağına devam et",
@@ -718,7 +721,7 @@
       "engagement_closed": "Bu denetim çalışması kapatıldı ve artık değiştirilemez.",
       "role_not_allowed": "Rolünüz bu işleme izin vermiyor.",
       "not_found": "Kayıt veya bağlı öğe bu çalışma alanında bulunamadı.",
-      "dpia_already_exists": "Bu faaliyetin bir DPIA taslağı var. Bu formu kapatıp taslağa devam edin."
+      "dpia_already_exists": "Bu faaliyetin DPIA'sında bu formda olmayan bilgiler var. Formu kapatıp yeniden açın."
     },
     "days": "gün",
     "download": "indir",

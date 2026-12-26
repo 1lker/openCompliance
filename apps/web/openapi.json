@@ -46536,6 +46536,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
@@ -58839,6 +58849,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -59788,6 +59808,16 @@
           },
           "500": {
             "description": "SoA export or activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -68213,6 +68243,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
@@ -69514,7 +69554,7 @@
             }
           },
           "409": {
-            "description": "Latest screening did not require a DPIA (dpia_not_required), the newest version is an unfinished draft (dpia_already_exists), another version was saved since the one read (revision_changed), or request ID reused",
+            "description": "Latest screening did not require a DPIA (dpia_not_required), the newest version came from the full form and holds more than this record (dpia_already_exists; save the new version through POST /api/privacy-assessments with its previousId), another version was saved since the one read (revision_changed), or request ID reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -78605,6 +78645,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace | approval:workspace"
@@ -82558,6 +82608,16 @@
           },
           "500": {
             "description": "Snapshot export or activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -95438,7 +95498,7 @@
             }
           },
           "503": {
-            "description": "Signing is not set up, or the malware scanner did not answer (malware_scanner_unavailable)",
+            "description": "Signing is not set up, the malware scanner did not answer (malware_scanner_unavailable), or other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -96290,6 +96350,16 @@
           },
           "500": {
             "description": "Export unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -100920,6 +100990,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "413": {
             "description": "The body is too large",
             "content": {
@@ -100932,6 +101012,16 @@
           },
           "429": {
             "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being prepared (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -119288,6 +119378,16 @@
           },
           "500": {
             "description": "The report could not be read or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -142793,6 +142893,29 @@
         },
         "additionalProperties": false
       },
+      "CountedResult": {
+        "type": "object",
+        "description": "The result a linked check counts with, where that is not the one it was linked with.",
+        "required": [
+          "result",
+          "checkedAt",
+          "runResult"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the run that decides it was checked."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "runResult": {
+            "$ref": "#/components/schemas/CheckStatus",
+            "description": "What that run said itself. It can differ from `result`: a failure whose target is no longer\nread counts as insufficient evidence."
+          }
+        }
+      },
       "CoverageFreshness": {
         "type": "string",
         "enum": [
@@ -147126,7 +147249,15 @@
             "type": "string"
           },
           "type": {
-            "$ref": "#/components/schemas/CustomListColumnType"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomListColumnType",
+                "description": "The type its values have, or had when it last held any; null while it never held one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -147725,6 +147856,37 @@
           "retired"
         ]
       },
+      "CustomTestChangedColumn": {
+        "type": "object",
+        "description": "A list's column that changed since a condition on it was written.",
+        "required": [
+          "name",
+          "type"
+        ],
+        "properties": {
+          "listName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The list that holds it, when the test reads two."
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomListColumnType",
+                "description": "The type of its values now; null when the list is sent without the column."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "CustomTestComparedSource": {
         "type": "object",
         "description": "The second source of a test as it was read. It decides nothing unless it was collected whole,\nrecently, and lists something.",
@@ -147954,6 +148116,13 @@
             "type": "integer",
             "description": "Those the test applies to: passed, failed and undecided together.",
             "minimum": 0
+          },
+          "changedColumns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestChangedColumn"
+            },
+            "description": "The columns that a condition reads and that the list no longer holds as the condition was\nwritten for, so that it decides nothing until the test is edited."
           },
           "collectedAt": {
             "type": "string",
@@ -162232,6 +162401,17 @@
           "controlRevision": {
             "type": "integer",
             "format": "int32"
+          },
+          "counted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CountedResult",
+                "description": "The result the control counts the link with, in the list only; absent while that is `result`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "evidenceRevisionDigest": {
             "type": "string"
@@ -208953,7 +209133,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DpiaRecord",
-                "description": "The newest DPIA version while it waits for its approver."
+                "description": "The newest DPIA version when it was sent for approval and nobody decided it. Its approver can approve it while its screening is the latest one."
               },
               {
                 "type": "null"

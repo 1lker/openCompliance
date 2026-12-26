@@ -573,7 +573,7 @@ pub async fn list_dpia_records(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin, capability, session binding, or self-approval refused (when another eligible DPIA approver exists or singleOperator is not confirmed)", body = ApiError),
         (status = 404, description = "Activity, linked risk, or approver unavailable in this scope", body = ApiError),
-        (status = 409, description = "Latest screening did not require a DPIA (dpia_not_required), the newest version is an unfinished draft (dpia_already_exists), another version was saved since the one read (revision_changed), or request ID reused", body = ApiError),
+        (status = 409, description = "Latest screening did not require a DPIA (dpia_not_required), the newest version came from the full form and holds more than this record (dpia_already_exists; save the new version through POST /api/privacy-assessments with its previousId), another version was saved since the one read (revision_changed), or request ID reused", body = ApiError),
         (status = 500, description = "DPIA record could not be stored", body = ApiError)
     )
 )]

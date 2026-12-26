@@ -829,6 +829,7 @@
     "more": "Specifichi meglio il nome per filtrare i risultati."
   },
   "vulnerabilities": {
+    "assessment": "Valutazione",
     "exploited": {
       "label": "Sfruttamento noto",
       "row": "Sfruttamento noto, in elenco dal <date/>",

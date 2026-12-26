@@ -20,6 +20,7 @@
     "add": "Añadir otro firmante",
     "explain": "Cuando todos firmen, el solicitante y los firmantes podrán descargar un PDF sellado con un certificado de finalización.",
     "createFailed": "No se pudo enviar la solicitud. Revise la revisión publicada y los miembros seleccionados.",
+    "serverBusy": "El servidor está ocupado y no se ha guardado nada. Vuelva a intentarlo en un minuto.",
     "uploadFailed": "No se pudo aceptar este PDF. Exporte un PDF acoplado y sin cifrar, sin flujos de referencias cruzadas, flujos de objetos, contenido activo, formularios, enlaces ni anotaciones, e inténtelo de nuevo.",
     "hash": "SHA-256 del documento",
     "sign": "Firmar documento",
@@ -2445,6 +2446,12 @@
     "days": "días",
     "removeCondition": "Quitar la condición {{number}}",
     "incompleteCondition": "Introduzca un valor válido.",
+    "columnNow": {
+      "text": "{{column}} ahora es texto. Vuelva a elegirla.",
+      "number": "{{column}} ahora es un número. Vuelva a elegirla.",
+      "yes_no": "{{column}} ahora es sí o no. Vuelva a elegirla.",
+      "gone": "{{column}} ya no se envía."
+    },
     "preview": "Vista previa",
     "runPreview": "Ver resultado previo",
     "previewHint": "Usa los últimos datos recopilados. No se guarda nada.",

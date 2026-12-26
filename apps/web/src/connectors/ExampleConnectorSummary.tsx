@@ -167,6 +167,7 @@ export function ExampleConnectorSummary({ provider, access }: {
       />
       <OutcomeBody>
         <ConnectorTestGroups
+          isUnderOutcome
           rows={rows}
           action={entries.length > 0 ? <ActionLink href={workspaceHref("tests", { provider })} label={t("connectors.openOnTests")} /> : undefined}
         />

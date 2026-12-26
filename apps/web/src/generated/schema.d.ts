@@ -25107,6 +25107,20 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description The result a linked check counts with, where that is not the one it was linked with. */
+        CountedResult: {
+            /**
+             * Format: date-time
+             * @description When the run that decides it was checked.
+             */
+            checkedAt: string;
+            result: components["schemas"]["CheckStatus"];
+            /**
+             * @description What that run said itself. It can differ from `result`: a failure whose target is no longer
+             *     read counts as insufficient evidence.
+             */
+            runResult: components["schemas"]["CheckStatus"];
+        };
         /** @enum {string} */
         CoverageFreshness: "unknown" | "unscheduled" | "current" | "stale";
         /** @description How far complete collection trails the database clock. */
@@ -26386,7 +26400,7 @@ export interface components {
         /** @description A column of a list's records. */
         CustomListColumn: {
             name: string;
-            type: components["schemas"]["CustomListColumnType"];
+            type: components["schemas"]["CustomListColumnType"] | null;
         };
         /**
          * @description What the values of a column are; text when they differ.
@@ -26588,6 +26602,13 @@ export interface components {
          * @enum {string}
          */
         CustomRuleState: "reported" | "not_reported" | "source_disconnected" | "retired";
+        /** @description A list's column that changed since a condition on it was written. */
+        CustomTestChangedColumn: {
+            /** @description The list that holds it, when the test reads two. */
+            listName?: string | null;
+            name: string;
+            type: components["schemas"]["CustomListColumnType"] | null;
+        };
         /**
          * @description The second source of a test as it was read. It decides nothing unless it was collected whole,
          *     recently, and lists something.
@@ -26665,6 +26686,11 @@ export interface components {
         CustomTestEvaluation: {
             /** @description Those the test applies to: passed, failed and undecided together. */
             applies: number;
+            /**
+             * @description The columns that a condition reads and that the list no longer holds as the condition was
+             *     written for, so that it decides nothing until the test is edited.
+             */
+            changedColumns?: components["schemas"]["CustomTestChangedColumn"][];
             /**
              * Format: date-time
              * @description When the source was last collected.
@@ -30581,6 +30607,7 @@ export interface components {
             checkedAt: string;
             /** Format: int32 */
             controlRevision: number;
+            counted?: components["schemas"]["CountedResult"] | null;
             evidenceRevisionDigest: string;
             id: string;
             /** Format: date-time */
@@ -95454,6 +95481,15 @@ export interface operations {
                     "application/json": components["schemas"]["MissingCharacters"];
                 };
             };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     download: {
@@ -104940,6 +104976,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     listIsmsRegisterSuggestions: {
@@ -105700,6 +105745,15 @@ export interface operations {
             };
             /** @description SoA export or activity could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -112265,6 +112319,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     listPrivacyAssessments: {
@@ -113199,7 +113262,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Latest screening did not require a DPIA (dpia_not_required), the newest version is an unfinished draft (dpia_already_exists), another version was saved since the one read (revision_changed), or request ID reused */
+            /** @description Latest screening did not require a DPIA (dpia_not_required), the newest version came from the full form and holds more than this record (dpia_already_exists; save the new version through POST /api/privacy-assessments with its previousId), another version was saved since the one read (revision_changed), or request ID reused */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -120233,6 +120296,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     publishProgramPolicyRevision: {
@@ -123257,6 +123329,15 @@ export interface operations {
             };
             /** @description Snapshot export or activity could not be recorded */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -133480,7 +133561,7 @@ export interface operations {
                     "application/json": components["schemas"]["MissingCharacters"];
                 };
             };
-            /** @description Signing is not set up, or the malware scanner did not answer (malware_scanner_unavailable) */
+            /** @description Signing is not set up, the malware scanner did not answer (malware_scanner_unavailable), or other documents are being written (`server_busy`); try again shortly */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -134203,6 +134284,15 @@ export interface operations {
             };
             /** @description Export unavailable */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -138049,6 +138139,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Another download of the member is being prepared (`download_in_progress`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description The body is too large */
             413: {
                 headers: {
@@ -138060,6 +138159,15 @@ export interface operations {
             };
             /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other downloads are being prepared (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -151569,6 +151677,15 @@ export interface operations {
             };
             /** @description The report could not be read or written as PDF */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

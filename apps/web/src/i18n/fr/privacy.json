@@ -150,10 +150,11 @@
     "submittedBy": "Soumise par",
     "screeningWaits": "Évaluation préalable à la DPIA en attente de {{name}}",
     "dpiaWaits": "DPIA en attente de {{name}}",
+    "dpiaSent": "DPIA envoyée à {{name}}",
     "screeningSentEvent": "Évaluation préalable à la DPIA envoyée pour approbation · {{outcome}}",
     "approverHint": "La personne approuve depuis son propre compte. D’ici là, l’enregistrement reste en attente.",
     "notRequired": "L’activité a été réévaluée et ne nécessite plus de DPIA : il n’y a rien à approuver.",
-    "screeningChanged": "L’activité a été réévaluée après l’envoi de cette DPIA. Enregistrez une nouvelle DPIA et envoyez-la pour approbation.",
+    "screeningChanged": "L’activité a été réévaluée après l’envoi de cette DPIA. Mettez à jour la DPIA et renvoyez-la pour approbation.",
     "vendorEnded": "La relation avec ce fournisseur a pris fin : cette évaluation ne peut plus être approuvée."
   },
   "aiDraft": {
@@ -518,6 +519,7 @@
     "purpose": "Finalité",
     "controllerDetails": "Détails du responsable du traitement",
     "controllerHint": "Responsable, responsable conjoint ou représentant, avec ses coordonnées.",
+    "lawfulness": "Licéité",
     "legalBasis": "Base juridique",
     "notSet": "Non défini",
     "legalBasisHint": "Sans elle, une activité de responsable est signalée.",
@@ -611,6 +613,7 @@
       "completed": "DPIA terminée"
     },
     "noDpiaYet": "Aucune DPIA consignée pour le moment",
+    "dpiaBeforeScreening": "La dernière DPIA est antérieure à la réévaluation de cette activité.",
     "dpiaDraft": "Brouillon de la DPIA",
     "continueDraft": "Continuer le brouillon",
     "continueDpiaDraft": "Continuer le brouillon de la DPIA",
@@ -725,7 +728,7 @@
       "engagement_closed": "Cette mission d’audit est terminée et ne peut plus être modifiée.",
       "role_not_allowed": "Votre rôle ne permet pas cette action.",
       "not_found": "L’enregistrement ou l’élément lié n’a pas pu être trouvé dans cet espace de travail.",
-      "dpia_already_exists": "Cette activité a un brouillon de DPIA. Fermez ce formulaire et continuez le brouillon."
+      "dpia_already_exists": "La DPIA de cette activité contient plus d’informations que ce formulaire. Fermez-le et rouvrez-le."
     },
     "days": "jours",
     "download": "télécharger",
