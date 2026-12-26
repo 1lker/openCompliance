@@ -6,6 +6,7 @@ use axum::{
     http::{Request, header},
 };
 use chrono::{Days, NaiveDate};
+use open_compliance_core::scratch_database::ScratchPool;
 use tempfile::TempDir;
 use tower::ServiceExt;
 
@@ -40,7 +41,10 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
-    let pool = crate::test_support::connect_and_migrate_env(DATABASE).await;
+    fixture_on(crate::test_support::connect_and_migrate_env(DATABASE).await).await
+}
+
+async fn fixture_on(pool: PgPool) -> Fixture {
     let root = tempfile::tempdir().unwrap();
     fs::set_permissions(root.path(), fs::Permissions::from_mode(0o700)).unwrap();
     let state = |evidence_store| AppState {
@@ -69,6 +73,22 @@ async fn fixture() -> Fixture {
 }
 
 impl Fixture {
+    fn scheduled_run(
+        &self,
+        evidence_class: Option<EvidenceRetentionClass>,
+    ) -> ExecuteRunParams<'_> {
+        ExecuteRunParams {
+            workspace_id: &self.workspace,
+            actor_member_id: "operator",
+            trigger: DeletionTrigger::Schedule,
+            evidence_class,
+            reason: None,
+            request_id: None,
+            request_digest: None,
+            due_soon: None,
+        }
+    }
+
     /// The database's UTC date, which readiness judges freshness on.
     async fn today(&self) -> NaiveDate {
         sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
@@ -358,6 +378,14 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     assert!(periods_of(&then, "Quarterly control").is_some(), "{then}");
 
     a_past_day_counts_an_automated_item_through_the_controls_own_test().await;
+    let url = std::env::var(DATABASE).unwrap();
+    ScratchDatabase::run_scratch_pool(
+        ScratchDatabase::migrated(&url, &open_compliance_migrations::MIGRATOR),
+        "oc_figure_refused",
+        10,
+        |scratch| async move { evidence_stays_while_an_audits_figure_cannot_be_stored(scratch).await },
+    )
+    .await;
     a_failure_attached_later_holds_the_days_before_it_was_attached().await;
     a_custom_test_checks_a_control_from_the_day_it_named_it().await;
     a_test_the_library_gains_checks_an_adopted_control_from_that_day().await;
@@ -1019,69 +1047,6 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     .unwrap();
     let (_, before) = f.read_period(&kept).await;
     assert!(before["readiness"]["kept"].is_null(), "{before}");
-    let run_of = |evidence_class| ExecuteRunParams {
-        workspace_id: &f.workspace,
-        actor_member_id: "operator",
-        trigger: DeletionTrigger::Schedule,
-        evidence_class,
-        reason: None,
-        request_id: None,
-        request_digest: None,
-        due_soon: None,
-    };
-    // While a figure cannot be stored, what it rests on stays and the other classes are still worked on.
-    let refusal = format!("\"refuse {}\"", f.workspace);
-    for sql in [
-        format!(
-            "CREATE FUNCTION {refusal}() RETURNS trigger LANGUAGE plpgsql
-             AS $$ BEGIN RAISE EXCEPTION 'no figure can be stored'; END $$"
-        ),
-        format!(
-            "CREATE TRIGGER {refusal} BEFORE INSERT ON audit_engagement_figures FOR EACH ROW
-             WHEN (NEW.workspace_id='{}') EXECUTE FUNCTION {refusal}()",
-            f.workspace
-        ),
-    ] {
-        sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
-            .execute(&f.pool)
-            .await
-            .unwrap();
-    }
-    let run = execute_retention_run(&f.pool, None, run_of(None))
-        .await
-        .unwrap();
-    assert_eq!(run.deleted_count, 0);
-    let class = EvidenceRetentionClass::ConnectorReceipts;
-    let refused = execute_retention_run(&f.pool, None, run_of(Some(class)))
-        .await
-        .err()
-        .unwrap();
-    assert_eq!(refused.code(), crate::ErrorCode::AuditFigureNotStored);
-    let not_stored =
-        || async { f.get("/api/retention/overview").await["auditFigureNotStored"].clone() };
-    assert_eq!(not_stored().await, false, "nothing is ever deleted");
-    sqlx::query(
-        "INSERT INTO evidence_retention_rules
-             (workspace_id,evidence_class,retention_days,updated_by_member_id)
-         VALUES ($1,'connector_receipts',365,'operator')",
-    )
-    .bind(&f.workspace)
-    .execute(&f.pool)
-    .await
-    .unwrap();
-    assert_eq!(not_stored().await, true);
-    let preview = f.get("/api/retention/preview").await;
-    assert_eq!(preview["eligibleCount"], 0, "{preview}");
-    assert_eq!(preview["held"][0]["blockers"][0]["kind"], "audit_figure");
-    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "DROP FUNCTION {refusal}() CASCADE"
-    )))
-    .execute(&f.pool)
-    .await
-    .unwrap();
-    // A figure that only waits for the next pass is no failure.
-    assert_eq!(not_stored().await, false);
-    assert_eq!(f.get("/api/retention/preview").await["eligibleCount"], 1);
     // An audit closed just now is not left for the next pass, and a run does not wait for a member who
     // is adding evidence to an audit: that member would wait for the run in turn.
     let closed_now = f
@@ -1109,7 +1074,7 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
         .unwrap();
     let run = tokio::time::timeout(
         std::time::Duration::from_secs(20),
-        execute_retention_run(&f.pool, None, run_of(None)),
+        execute_retention_run(&f.pool, None, f.scheduled_run(None)),
     )
     .await
     .expect("the run waits for no audit's row")
@@ -1149,6 +1114,67 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
             assert_eq!(audited["figure"], before["readiness"]["figure"]);
         }
     }
+}
+
+/// While an audit's figure cannot be stored, what it rests on stays and the other classes are still worked
+/// on. Needs a database of its own: a trigger refuses every figure.
+async fn evidence_stays_while_an_audits_figure_cannot_be_stored(scratch: ScratchPool) {
+    let f = fixture_on(scratch.pool().clone()).await;
+    f.long_standing_control().await;
+    f.connector_run("run", RULE, "passed", RUN_DAYS_AGO).await;
+    let today = f.today().await;
+    f.engagement("ended", today - Days::new(90), today, true)
+        .await;
+    sqlx::query(
+        "UPDATE checks SET retention_due_at=statement_timestamp()-interval '1 day'
+         WHERE workspace_id=$1 AND id='run'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(
+        "CREATE FUNCTION refuse_figure() RETURNS trigger LANGUAGE plpgsql
+         AS $$ BEGIN RAISE EXCEPTION 'no figure can be stored'; END $$;
+         CREATE TRIGGER refuse_figure BEFORE INSERT ON audit_engagement_figures
+         FOR EACH ROW EXECUTE FUNCTION refuse_figure()",
+    )
+    .execute(scratch.pool())
+    .await
+    .unwrap();
+    let run = execute_retention_run(&f.pool, None, f.scheduled_run(None))
+        .await
+        .unwrap();
+    assert_eq!(run.deleted_count, 0);
+    let class = Some(EvidenceRetentionClass::ConnectorReceipts);
+    let refused = execute_retention_run(&f.pool, None, f.scheduled_run(class))
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(refused.code(), crate::ErrorCode::AuditFigureNotStored);
+    let not_stored =
+        || async { f.get("/api/retention/overview").await["auditFigureNotStored"].clone() };
+    assert_eq!(not_stored().await, false, "nothing is ever deleted");
+    sqlx::query(
+        "INSERT INTO evidence_retention_rules
+             (workspace_id,evidence_class,retention_days,updated_by_member_id)
+         VALUES ($1,'connector_receipts',365,'operator')",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(not_stored().await, true);
+    let preview = f.get("/api/retention/preview").await;
+    assert_eq!(preview["eligibleCount"], 0, "{preview}");
+    assert_eq!(preview["held"][0]["blockers"][0]["kind"], "audit_figure");
+    sqlx::raw_sql("DROP FUNCTION refuse_figure() CASCADE")
+        .execute(scratch.pool())
+        .await
+        .unwrap();
+    // A figure that only waits for the next pass is no failure.
+    assert_eq!(not_stored().await, false);
+    assert_eq!(f.get("/api/retention/preview").await["eligibleCount"], 1);
 }
 
 /// A failed result somebody attaches today still held its control back on the days before.
