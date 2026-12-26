@@ -5,7 +5,10 @@
 //! text that is not JSON, is answered without them.
 
 use axum::extract::rejection::JsonRejection;
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{
+    Deserialize, Deserializer, Serialize,
+    de::{DeserializeOwned, Error as _},
+};
 use serde_json::{Value, json};
 use utoipa::ToSchema;
 
@@ -18,7 +21,7 @@ const FIELD_MAX: usize = 100;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum FieldProblem {
-    /// The field is required and was left out.
+    /// The field was left out and is required, always or because of another field that was sent.
     Missing,
     /// The request takes no field of this name.
     Unknown,
@@ -40,14 +43,17 @@ pub struct InvalidFieldError {
     problem: Option<FieldProblem>,
 }
 
-fn refusal(code: ErrorCode, found: Option<(String, FieldProblem)>) -> AppError {
-    let refused = AppError::invalid_code(code);
+fn refusal(found: Option<(String, FieldProblem)>) -> AppError {
+    let refused = AppError::invalid();
     match found {
-        Some((field, problem)) => AppError::with_payload(
-            refused.status(),
-            code,
-            json!({"error": code.as_str(), "field": field, "problem": problem}),
-        ),
+        Some((field, problem)) => {
+            let code = ErrorCode::InvalidRequest;
+            AppError::with_payload(
+                refused.status(),
+                code,
+                json!({"error": code.as_str(), "field": field, "problem": problem}),
+            )
+        }
         None => refused,
     }
 }
@@ -67,7 +73,9 @@ fn refused_field(path: &str, message: &str) -> Option<(String, FieldProblem)> {
         Some((name, problem))
     });
     let (field, problem) = match (path, named) {
-        (Some(path), Some((name, problem))) if path.rsplit('.').next() != Some(name) => {
+        (Some(path), Some((name, problem)))
+            if !(path == name || path.ends_with(&format!(".{name}"))) =>
+        {
             (format!("{path}.{name}"), problem)
         }
         (Some(path), Some((_, problem))) => (path.to_owned(), problem),
@@ -83,13 +91,13 @@ fn refused_field(path: &str, message: &str) -> Option<(String, FieldProblem)> {
     .then_some((field, problem))
 }
 
-/// Reads `body` as `T`, or answers `400 <code>` with the field that does not fit.
-pub fn read_fields<T: DeserializeOwned>(body: &Value, code: ErrorCode) -> Result<T, AppError> {
+/// Reads `body` as `T`, or answers `400 invalid_request` with the field that does not fit.
+pub fn read_fields<T: DeserializeOwned>(body: &Value) -> Result<T, AppError> {
     serde_path_to_error::deserialize(body).map_err(|error| {
-        refusal(
-            code,
-            refused_field(&error.path().to_string(), &error.inner().to_string()),
-        )
+        refusal(refused_field(
+            &error.path().to_string(),
+            &error.inner().to_string(),
+        ))
     })
 }
 
@@ -103,7 +111,7 @@ pub fn refused_body(rejection: JsonRejection) -> AppError {
                 .is_data()
                 .then(|| refused_field(&error.path().to_string(), &error.inner().to_string()))
                 .flatten();
-            return refusal(ErrorCode::InvalidRequest, found);
+            return refusal(found);
         }
         source = error.source();
     }
@@ -121,10 +129,7 @@ pub trait InField {
 impl InField for AppError {
     fn in_field(self, field: &str) -> Self {
         if self.is_plain_invalid() {
-            refusal(
-                ErrorCode::InvalidRequest,
-                Some((field.to_owned(), FieldProblem::Invalid)),
-            )
+            refusal(Some((field.to_owned(), FieldProblem::Invalid)))
         } else {
             self
         }
@@ -142,24 +147,40 @@ pub fn invalid_field(field: &str) -> AppError {
     AppError::invalid().in_field(field)
 }
 
-/// How [`named_fields!`] starts its message, which [`refused_field`] reads.
+/// `400 invalid_request` that says `field` was left out, though what else was sent requires it.
+pub fn missing_field(field: &str) -> AppError {
+    refusal(Some((field.to_owned(), FieldProblem::Missing)))
+}
+
+/// How [`read_named`] starts its message, which [`refused_field`] reads.
+const NAMED: &str = "invalid field `";
+
+/// Reads one field and names it, with the place inside it, when it does not fit. Used through
+/// [`named_fields!`].
 #[doc(hidden)]
-pub const NAMED: &str = "invalid field `";
+pub fn read_named<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    deserializer: D,
+    field: &str,
+) -> Result<T, D::Error> {
+    serde_path_to_error::deserialize(deserializer).map_err(|error| {
+        let inside = error.path().to_string();
+        let inside = match inside.as_str() {
+            "." => String::new(),
+            unknown if unknown.contains('?') => String::new(),
+            index if index.starts_with('[') => index.to_owned(),
+            name => format!(".{name}"),
+        };
+        D::Error::custom(format_args!("{NAMED}{field}{inside}`"))
+    })
+}
 
 /// Deserializers for the fields of a struct that others flatten, where serde would lose the name:
 /// `named_fields! { applicability: Applicability = "applicability" }`.
 #[macro_export]
 macro_rules! named_fields {
-    ($($(#[$note:meta])* $function:ident: $type:ty = $field:literal),+ $(,)?) => {$(
-        $(#[$note])*
+    ($($function:ident: $type:ty = $field:literal),+ $(,)?) => {$(
         fn $function<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<$type, D::Error> {
-            <$type as serde::Deserialize>::deserialize(deserializer).map_err(|_| {
-                <D::Error as serde::de::Error>::custom(format_args!(
-                    "{}{}`",
-                    $crate::invalid_field::NAMED,
-                    $field
-                ))
-            })
+            $crate::invalid_field::read_named(deserializer, $field)
         }
     )+};
 }

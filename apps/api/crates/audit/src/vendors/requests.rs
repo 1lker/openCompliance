@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use axum::Extension;
 use chrono::{Datelike, NaiveDate};
-use open_compliance_core::invalid_field::{InField, invalid_field};
+use open_compliance_core::invalid_field::{InField, invalid_field, missing_field};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
@@ -420,11 +420,11 @@ impl VendorFields {
                 "dpaSignedOn",
             ),
         ] {
-            if reference.is_none() && signed_on.is_some() {
-                return Err(invalid_field(reference_field));
-            }
-            if reference.is_some() != signed_on.is_some() || !valid_date(signed_on) {
-                return Err(invalid_field(date_field));
+            match (reference, signed_on) {
+                (None, Some(_)) => return Err(missing_field(reference_field)),
+                (Some(_), None) => return Err(missing_field(date_field)),
+                _ if !valid_date(signed_on) => return Err(invalid_field(date_field)),
+                _ => {}
             }
         }
         Ok(())

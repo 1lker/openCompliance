@@ -286,7 +286,7 @@ pub async fn approve(
     input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)
         .in_field("dpaExemptionReason")?;
     if !valid_date(Some(input.approved_on)) {
-        return Err(invalid());
+        return Err(invalid_field("approvedOn"));
     }
     let digest = request_digest("approve", &input)?;
     revise(
@@ -449,7 +449,7 @@ pub async fn change_owner(
     let writer = writer(&state, &headers).await?;
     let Json(input) = payload.map_err(refused_body)?;
     if !valid_id(&input.owner_member_id) {
-        return Err(invalid());
+        return Err(invalid_field("ownerMemberId"));
     }
     let digest = request_digest("owner", &input)?;
     let owner_member_id = &input.owner_member_id;

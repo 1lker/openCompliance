@@ -3,7 +3,7 @@
 //! evidence. The rules for freshness and periods live here so readiness, the period list and the
 //! recurring-request job share one definition.
 
-use open_compliance_core::invalid_field::invalid_field;
+use open_compliance_core::invalid_field::{invalid_field, missing_field};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::{
@@ -203,7 +203,10 @@ impl EvidenceSchedule {
             }
         }
         let periodic = self.evidence_cadence == Some(EvidenceCadence::PeriodicManual);
-        if periodic != self.evidence_interval.is_some() {
+        if periodic && self.evidence_interval.is_none() {
+            return Err(missing_field("evidenceInterval"));
+        }
+        if !periodic && self.evidence_interval.is_some() {
             return Err(invalid_field("evidenceInterval"));
         }
         if let Some(days) = self.evidence_grace_days {

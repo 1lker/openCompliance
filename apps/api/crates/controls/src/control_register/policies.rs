@@ -7,7 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use open_compliance_core::invalid_field::{InField, invalid_field, refused_body};
+use open_compliance_core::invalid_field::{InField, invalid_field, missing_field, refused_body};
 use open_compliance_core::trust_center_is_public_sql;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -1173,7 +1173,7 @@ pub async fn revise(
         Some(class) => Some(change(class, input.change_reason.as_deref())?),
         None => {
             if input.change_reason.is_some() {
-                return Err(invalid());
+                return Err(missing_field("changeClass"));
             }
             None
         }
@@ -1246,7 +1246,7 @@ pub async fn revise(
                 _ => {}
             }
             if current.revision == 1 && optional_change.is_some() {
-                return Err(invalid());
+                return Err(invalid_field("changeClass"));
             }
             let effective_change = match optional_change {
                 Some(next_change) => Some(next_change),
@@ -1370,7 +1370,7 @@ pub async fn revise(
         .await
         .map_err(errors::database_unavailable)?;
         if has_published && optional_change.is_none() {
-            return Err(invalid());
+            return Err(missing_field("changeClass"));
         }
         let current = revision(&mut tx, &member, id, input.expected_revision).await?;
         let (second, outdated) = second_change.apply(&current, &title, &content);
@@ -1454,7 +1454,7 @@ fn change(class: PolicyChangeClass, reason: Option<&str>) -> Result<PolicyChange
         .transpose()
         .in_field("changeReason")?;
     if class == PolicyChangeClass::Minor && reason.is_none() {
-        return Err(invalid_field("changeReason"));
+        return Err(missing_field("changeReason"));
     }
     Ok(PolicyChange { class, reason })
 }

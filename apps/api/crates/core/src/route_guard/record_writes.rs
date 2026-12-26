@@ -585,7 +585,7 @@ macro_rules! write {
             payload: Result<Json<Value>, JsonRejection>,
         ) -> Result<Response, AppError> {
             let Json(body) = payload.map_err(refused_body)?;
-            read_fields::<$input>(&body, ErrorCode::InvalidRequest)?;
+            read_fields::<$input>(&body)?;
             let path = format!($target $(, positive_id(&$id)?)?);
             Call { state, internal, extensions, headers }.send(Scope::$scope, path, body).await
         }

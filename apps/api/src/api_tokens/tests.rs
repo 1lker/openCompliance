@@ -1899,6 +1899,14 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             "dpaReference",
             Some(json!("s3cret")),
             "dpaSignedOn",
+            "missing",
+        ),
+        (
+            "write_vendors",
+            &vendor,
+            "risk",
+            Some(json!({"inherent": "s3cret"})),
+            "risk.inherent",
             "invalid",
         ),
     ] {
