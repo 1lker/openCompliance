@@ -162,7 +162,8 @@ const DAY_CHANGE_MARGIN_SECONDS: f64 = 60.0;
 
 /// Today's UTC date on the database clock, for a test that the app must judge on the same day.
 /// When the day is about to end it waits for the next one, so a test that starts just before
-/// midnight does not end on another day than it began.
+/// midnight does not end on another day than it began. Call it once, at the start of the test, and
+/// pass the day on: a second call can wait too, and then answers another day than the first.
 pub async fn utc_today(pool: &PgPool) -> NaiveDate {
     loop {
         let (today, seconds_left): (NaiveDate, f64) = sqlx::query_as(
