@@ -105,8 +105,8 @@ export function PackStatus({ pack, size }: { pack: Pick<PackSummary, "active" | 
 }
 
 /** How many requirements stand outside the chosen level, beside a count that leaves them out: "727 outside the level". */
-export function outsideLevelWords(figure: { outsideLevel: number }): string | undefined {
-  return figure.outsideLevel > 0 ? translate("frameworkLevel.outsideCount", { value: formatCount(figure.outsideLevel) }) : undefined;
+export function outsideLevelWords({ outsideLevel = 0 }: { outsideLevel?: number }): string | undefined {
+  return outsideLevel > 0 ? translate("frameworkLevel.outsideCount", { value: formatCount(outsideLevel) }) : undefined;
 }
 
 /** How many requirements do not apply, beside a count that leaves them out: "3 not applicable". Nothing when all apply. */

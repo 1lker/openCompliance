@@ -462,12 +462,37 @@ async fn a_chosen_level_counts_only_its_requirements_everywhere() {
             .choose_level(&format!("{PACK}9"), json!({"level":"L2"}))
             .await
     );
+    let today = f.today().await;
+    let closed = f
+        .engagement("level", today, today + Days::new(5), true)
+        .await;
     // Level 2 restates Level 1, and Level 3 adds to Level 2.
     for (level, applicable, outside) in [("L1", 15, 134), ("L2", 110, 39), ("L3", 134, 15)] {
         let (status, chosen) = f.choose_level(&cmmc, json!({"level":level})).await;
         assert_eq!(status, StatusCode::OK, "{chosen}");
         assert_eq!(chosen["levels"]["chosen"]["level"], level);
         assert_eq!(counted().await, (json!(applicable), json!(outside)));
+        if level == "L1" {
+            // An audit closed now keeps this level in its line and in its figure.
+            sqlx::query(
+                "UPDATE audit_engagements SET revoked_at = statement_timestamp(),
+                        revoked_by_member_id = 'operator',
+                        framework_pack_id = (SELECT id FROM framework_packs
+                                             WHERE workspace_id = $1 AND framework = 'cmmc')
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&f.workspace)
+            .bind(&closed)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        }
+        let audited = f.get(&format!("/api/audit-engagements/{closed}")).await;
+        let figure = &audited["frameworkReadiness"]["figure"];
+        assert_eq!(audited["frameworkLevel"]["level"], "L1");
+        assert_eq!(audited["frameworkLevel"]["outsideLevel"], 134);
+        assert_eq!(figure["level"]["level"], "L1");
+        assert_eq!(figure["applicable"], 15);
     }
     let (status, back) = f.choose_level(&cmmc, json!({"level":null})).await;
     assert_eq!(status, StatusCode::OK, "{back}");

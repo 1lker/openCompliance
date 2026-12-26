@@ -20032,7 +20032,7 @@ export interface components {
              *     follow-ups, responses, and resolutions.
              */
             feedbackCount: number;
-            frameworkLevel?: components["schemas"]["ChosenLevel"] | null;
+            frameworkLevel?: components["schemas"]["AuditedLevel"] | null;
             frameworkReadiness?: components["schemas"]["EngagementFrameworkReadiness"] | null;
             githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
             governanceRecords?: components["schemas"]["GovernanceRevision"][];
@@ -20433,6 +20433,14 @@ export interface components {
             owner: components["schemas"]["PersonRef"];
             ownerMemberId: string;
             title: string;
+        };
+        /** @description The level in force for an audit, with what it leaves out. */
+        AuditedLevel: components["schemas"]["ChosenLevel"] & {
+            /**
+             * Format: int64
+             * @description Requirements outside the level, without those decided as not applicable: the figure's count.
+             */
+            outsideLevel: number;
         };
         /** @description An approved exception to a policy that was in force during an audit's window. */
         AuditedPolicyException: {
@@ -32407,7 +32415,7 @@ export interface components {
             feedback: components["schemas"]["AuditFeedbackEvent"][];
             /** Format: int32 */
             formatVersion: number;
-            frameworkLevel?: components["schemas"]["ChosenLevel"] | null;
+            frameworkLevel?: components["schemas"]["AuditedLevel"] | null;
             githubRepositories?: components["schemas"]["GitHubRepositoryReport"] | null;
             githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
             governanceRecords?: components["schemas"]["GovernanceRevision"][];

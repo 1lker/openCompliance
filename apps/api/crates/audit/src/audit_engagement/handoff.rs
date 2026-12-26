@@ -57,7 +57,7 @@ use crate::{
     external_findings::Report,
     framework_packs::{
         applicability::{AuditedApplicability, NotApplicableRequirement},
-        levels::ChosenLevel,
+        levels::AuditedLevel,
     },
     handoff_package::{
         format::SUMMARY_FILE,
@@ -209,7 +209,7 @@ struct CollectedHandoff {
     iso27001_soa: Option<Iso27001SoaExport>,
     requirements_not_applicable: Vec<NotApplicableRequirement>,
     requirements_excluded_in_statement: u32,
-    framework_level: Option<ChosenLevel>,
+    framework_level: Option<AuditedLevel>,
     risk_snapshots: Vec<RiskAssessmentSnapshot>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
     checks: Vec<HandoffCheck>,
@@ -351,7 +351,7 @@ pub struct Handoff {
     /// when. The person is named without their membership status.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
-    framework_level: Option<ChosenLevel>,
+    framework_level: Option<AuditedLevel>,
     /// Selected frozen Risk Assessment Snapshots, newest first. People are named without their
     /// membership status.
     #[serde(skip_serializing_if = "Vec::is_empty")]

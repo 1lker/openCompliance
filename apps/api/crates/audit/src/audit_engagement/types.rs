@@ -23,7 +23,7 @@ use crate::{
     evidence_retention::{redactions::RedactionSummary, types::RestrictedExportClass},
     framework_packs::{
         applicability::{self, AuditedApplicability, NotApplicableRequirement},
-        levels::{self, ChosenLevel},
+        levels::{self, AuditedLevel},
         readiness::ReadinessFigure,
     },
     people::{NamesPeople, PersonRef},
@@ -463,7 +463,7 @@ pub struct AuditEngagementDetail {
     /// readiness figure is judged on. The requirements outside it do not count.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
-    pub(super) framework_level: Option<ChosenLevel>,
+    pub(super) framework_level: Option<AuditedLevel>,
     /// Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,
     /// follow-ups, responses, and resolutions.
     pub(super) feedback_count: i64,
@@ -595,10 +595,9 @@ pub(super) fn is_zero(count: &u32) -> bool {
 }
 
 impl AuditEngagement {
-    /// The moment this engagement is judged before: its figure, the requirements that did not apply
-    /// and the level. It is the end of its
-    /// period once that is over, or when it was closed if that came first. `None` while it is open and
-    /// its period runs.
+    /// The moment this engagement is judged before: its figure, the requirements that did not apply and
+    /// the level. The end of its period once that is over, or when it was closed if that came first.
+    /// `None` while it is open and its period runs.
     pub(super) fn decided_before(&self) -> Option<DateTime<Utc>> {
         let period_end = (self.period_state == PeriodState::Ended)
             .then(|| self.period_until.and_time(NaiveTime::MIN).and_utc());
@@ -632,7 +631,7 @@ pub(super) async fn requirements_not_applicable(
 pub(super) async fn framework_level(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Option<ChosenLevel>, AppError> {
+) -> Result<Option<AuditedLevel>, AppError> {
     let Some(pack) = &engagement.framework_pack else {
         return Ok(None);
     };

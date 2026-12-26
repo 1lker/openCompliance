@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -72,7 +73,8 @@ function LevelDialog({ access, pack, levels, onChosen, onAccessChange, onClose }
       isDirty={level !== (levels.chosen?.level ?? EVERY_REQUIREMENT) || withPrivacy !== (levels.chosen?.withPrivacy ?? false)}
       error={saving.isError ? t(hasPackChanged ? "requirementApplicability.packChanged" : "frameworkLevel.couldNotSave") : undefined}
     >
-      <RadioList label={t("level")} isLabelHidden description={t("frameworkLevel.effect")} value={level} isDisabled={saving.isPending} onChange={setLevel}>
+      <Text color="secondary">{t("frameworkLevel.effect")}</Text>
+      <RadioList label={t("level")} isLabelHidden value={level} isDisabled={saving.isPending} onChange={setLevel}>
         {[
           <RadioListItem key={EVERY_REQUIREMENT} value={EVERY_REQUIREMENT} label={t("frameworkLevel.every", { value: formatInlineCount(levels.requirementCount) })} />,
           ...levels.options.map((option) => (

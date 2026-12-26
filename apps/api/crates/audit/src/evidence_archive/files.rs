@@ -202,6 +202,9 @@ statements/    {} approved Statement of Applicability
         one_line(facts.written_by),
         found.controls.len(),
         match facts.subject {
+            Subject::Framework(_) if found.level.is_some() =>
+                " mapped to the framework's requirements. One without evidence is listed too,
+               and so is one mapped only to requirements outside the level",
             Subject::Framework(_) =>
                 " mapped to the framework's requirements. One without evidence is listed too",
             Subject::Control { .. } => "",

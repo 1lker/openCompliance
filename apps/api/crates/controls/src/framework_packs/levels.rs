@@ -163,6 +163,22 @@ impl NamesPeople for ChosenLevel {
     }
 }
 
+/// The level in force for an audit, with what it leaves out.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditedLevel {
+    #[serde(flatten)]
+    pub chosen: ChosenLevel,
+    /// Requirements outside the level, without those decided as not applicable: the figure's count.
+    pub outside_level: i64,
+}
+
+impl NamesPeople for AuditedLevel {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        self.chosen.people()
+    }
+}
+
 /// A level that can be chosen, with the requirements it counts.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -336,7 +352,7 @@ pub async fn for_audit(
     framework: &str,
     edition: &str,
     before: Option<DateTime<Utc>>,
-) -> Result<Option<ChosenLevel>, AppError> {
+) -> Result<Option<AuditedLevel>, AppError> {
     let pack: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM framework_packs
          WHERE workspace_id = $1 AND origin = $2 AND framework = $3 AND edition = $4",
@@ -351,13 +367,32 @@ pub async fn for_audit(
     let Some(pack) = pack else {
         return Ok(None);
     };
-    Ok(chosen(connection, workspace, &[pack], before)
+    let Some(chosen) = chosen(&mut *connection, workspace, &[pack], before)
         .await?
-        .remove(&pack))
+        .remove(&pack)
+    else {
+        return Ok(None);
+    };
+    let outside_level = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM framework_pack_requirements r
+         WHERE r.workspace_id = $1 AND r.pack_id = $2 AND NOT {REQUIREMENT_IS_SECTION}
+           AND r.id IN (SELECT requirement_id FROM requirements_outside_level($1, $3))
+           AND r.id NOT IN (SELECT requirement_id FROM requirements_not_applicable($1, $3))"
+    )))
+    .bind(workspace)
+    .bind(pack)
+    .bind(before)
+    .fetch_one(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(Some(AuditedLevel {
+        chosen,
+        outside_level,
+    }))
 }
 
 /// Keeps the level chosen for the earlier edition of the workspace's own framework, with who chose it
-/// and when.
+/// and when. An edition that marks no levels offers none, so every requirement counts there.
 pub(super) async fn carry_over(
     connection: &mut PgConnection,
     workspace: &str,
@@ -373,6 +408,9 @@ pub(super) async fn carry_over(
          WHERE choice.workspace_id = $1 AND choice.pack_id = (
              SELECT max(p.id) FROM framework_packs p
              WHERE p.workspace_id = $1 AND p.origin = 'custom' AND p.framework = $2 AND p.id < $3)
+           AND EXISTS (SELECT 1 FROM framework_pack_requirements r
+                       WHERE (r.workspace_id, r.pack_id) = ($1, $3)
+                         AND requirement_level_marks(r.details) IS NOT NULL)
          ORDER BY choice.id DESC LIMIT 1",
     )
     .bind(workspace)
