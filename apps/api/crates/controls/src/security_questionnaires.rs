@@ -273,6 +273,11 @@ pub struct CreateSecurityQuestionnaire {
     /// The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a Word document
     /// (.docx), a PDF with form fields or CSV text.
     pub file: String,
+    /// The file is the text of a PDF without form fields, written as Markdown by the browser that
+    /// read its pages. Its answers are exported as CSV.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub pdf_text: bool,
     /// The file's name, which it keeps when it is given back with the answers. Absent names it
     /// after the title.
     #[serde(default)]
@@ -336,7 +341,13 @@ pub struct PreviewSecurityQuestionnaire {
     /// The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with
     /// form fields or CSV text.
     pub file: String,
-    /// The questionnaire was answered before and is read for its answers. A PDF is refused then.
+    /// The file is the text of a PDF without form fields, written as Markdown by the browser that
+    /// read its pages. Its answers are exported as CSV.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub pdf_text: bool,
+    /// The questionnaire was answered before and is read for its answers. A PDF and its
+    /// text are refused then.
     #[serde(default)]
     #[schema(required = false)]
     pub answered: bool,
@@ -373,7 +384,7 @@ pub struct QuestionnaireSheetPreview {
     /// The sheet's name; in a Word document the line above a table. Empty for CSV text, and for
     /// the questions a document asks outside its tables.
     pub name: String,
-    /// The number of a Word document's table, when no line above names it.
+    /// The number of a table in a Word document or a PDF, when no line above names it.
     #[schema(required = true)]
     pub table_number: Option<u32>,
     /// The header row's number (from 1), found or suggested. Null reads every row.
@@ -395,6 +406,8 @@ pub struct QuestionnaireSheetPreview {
     pub columns: Vec<QuestionnaireColumnPreview>,
     /// How many questions the found columns read.
     pub question_count: usize,
+    /// Those questions, for the text of a PDF only: a person compares them with its pages.
+    pub questions: Vec<String>,
     /// How many of them have no cell for their answer in the file, when it can be given back.
     pub without_cell: usize,
     /// How many of them have an answer beside them, in a file read for its answers.
@@ -868,6 +881,9 @@ impl CreateSecurityQuestionnaire {
         let sheets: Option<Vec<parse::SheetChoice>> = self
             .sheets
             .map(|sheets| sheets.into_iter().map(Into::into).collect());
+        if self.pdf_text && workbook::is_archive(&bytes) {
+            return Err(errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable));
+        }
         let file = if form::is_pdf(&bytes) {
             if sheets.is_some() {
                 return Err(errors::invalid());
@@ -880,6 +896,9 @@ impl CreateSecurityQuestionnaire {
             tokio::task::spawn_blocking(move || {
                 let _turn = turn;
                 let questions = match sheets {
+                    sheets if self.pdf_text => {
+                        parse::parse_pdf_text(bytes.clone(), sheets.as_deref())
+                    }
                     None => parse::parse(bytes.clone()),
                     Some(sheets) => parse::parse_chosen(bytes.clone(), &sheets),
                 }?;
@@ -954,6 +973,9 @@ pub async fn preview(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(input.file.trim())
         .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
+    if input.pdf_text && (input.answered || workbook::is_archive(&bytes)) {
+        return Err(errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable));
+    }
     let keeps_files = state.evidence_store.is_some();
     if form::is_pdf(&bytes) {
         if input.answered {
@@ -978,9 +1000,10 @@ pub async fn preview(
     }
     // A large workbook takes a while to read: off the async workers, like the other file imports.
     let turn = file_turns::workbook().await?;
+    let is_pdf_text = input.pdf_text;
     let (sheets, file_problem, is_document) = tokio::task::spawn_blocking(move || {
         let _turn = turn;
-        let is_document = document::is_document(&bytes);
+        let is_document = input.pdf_text || document::is_document(&bytes);
         if input.answered {
             // Nothing is written into this file, so no cell is looked for.
             let sheets = parse::preview_answered(bytes)?;
@@ -988,12 +1011,16 @@ pub async fn preview(
             return Ok((sheets, None, is_document));
         }
         let problem = original::problem(&bytes, false, keeps_files);
-        let mut sheets = parse::preview(bytes.clone())?;
-        let found: Vec<_> = sheets
-            .iter_mut()
-            .flat_map(|sheet| std::mem::take(&mut sheet.found))
-            .collect();
+        let mut sheets = if input.pdf_text {
+            parse::preview_pdf_text(bytes.clone())
+        } else {
+            parse::preview(bytes.clone())
+        }?;
         let mut asked = if problem.is_none() {
+            let found: Vec<_> = sheets
+                .iter_mut()
+                .flat_map(|sheet| std::mem::take(&mut sheet.found))
+                .collect();
             original::locate(bytes.clone(), false, &found)
         } else {
             Vec::new()
@@ -1045,7 +1072,9 @@ pub async fn preview(
                     }
                     Err(_) => (0, Some(QuestionnaireSheetProblem::NoQuestions)),
                 };
+                let questions = sheet.found.iter().filter(|_| is_pdf_text);
                 QuestionnaireSheetPreview {
+                    questions: questions.map(|asked| asked.question.clone()).collect(),
                     answer_count: sheet
                         .found
                         .iter()

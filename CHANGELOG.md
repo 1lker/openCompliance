@@ -374,6 +374,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
   that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
   `0705_framework_levels`.
+- An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
+  form names the pages to compare, and your answers are exported as CSV. A scan is still refused
+  ([Trust Center](docs/trust-center.md#give-the-customers-own-excel-word-or-pdf-file-back)).
 
 ## 0.4.0 (2026-12-25)
 
