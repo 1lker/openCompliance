@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 319] {
+fn writers() -> [Writer; 326] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -337,6 +337,13 @@ fn writers() -> [Writer; 319] {
             method: Method::PUT,
             path: "/api/vendors/dora-register/entity",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"requestId":"dora-lock","expectedRevision":0,"entity":{}}),
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's functions",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/functions",
+            body: vendor_section_body,
             event: None,
         },
         Writer {
@@ -610,6 +617,13 @@ fn writers() -> [Writer; 319] {
             path: "/api/program/people-source/by-hand/withdraw",
             body: |_, _| json!({}),
             event: Some("people_list_confirmation_withdrawn"),
+        },
+        Writer {
+            name: "ask people about their own computers",
+            method: Method::PUT,
+            path: "/api/program/device-statements/asking",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "asking": true}),
+            event: Some("device_statements_requested"),
         },
         Writer {
             name: "decide whether a test applies",
@@ -1164,6 +1178,13 @@ fn writers() -> [Writer; 319] {
             path: "/api/connectors/aws/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("aws_schedule_configured"),
+        },
+        Writer {
+            name: "let Amazon Inspector's findings into the register",
+            method: Method::POST,
+            path: "/api/connectors/aws/inspector-feed",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "enabled": true}),
+            event: Some("vulnerability_feed_turned_on"),
         },
         Writer {
             name: "verify the AWS connection",
@@ -2044,6 +2065,27 @@ fn writers() -> [Writer; 319] {
             event: None,
         },
         Writer {
+            name: "link assets to a risk",
+            method: Method::POST,
+            path: "/api/program/risks/1/assets",
+            body: |_, _| json!({"assetIds": ["1"]}),
+            event: None,
+        },
+        Writer {
+            name: "unlink an asset from a risk",
+            method: Method::DELETE,
+            path: "/api/program/risks/1/assets/1",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "link risks to an asset",
+            method: Method::POST,
+            path: "/api/assets/1/risks",
+            body: |_, _| json!({"riskIds": ["1"]}),
+            event: None,
+        },
+        Writer {
             name: "create a migration upload session",
             method: Method::POST,
             path: "/api/migrations/uploads",
@@ -2831,6 +2873,19 @@ fn writers() -> [Writer; 319] {
                 })
             },
             event: Some("dsr_updated"),
+        },
+        Writer {
+            name: "remove an account an erasure kept",
+            method: Method::POST,
+            path: "/api/data-subject-requests/1/erasure/kept-accounts/remove",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "accountIds": ["listed:1"],
+                })
+            },
+            event: Some("dsr_erasure_executed"),
         },
         Writer {
             name: "assign owners to work queue items in bulk",

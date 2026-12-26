@@ -5055,6 +5055,51 @@ mod routes {
         .unwrap();
         assert_eq!(replayed.check_id, check_id);
         assert_eq!(replayed.outcome, Outcome::Failed);
+
+        // A pass while the machine is stopped does not prove the failure fixed, so its task stays
+        // open and may be closed without proof. A pass that tests the machine again proves it.
+        sqlx::query(
+            "INSERT INTO remediation_tasks
+                (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+                 owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+             VALUES ($1, 'connector_check', connector_check_subject($1, $2), $2, $2,
+                     'priya', 'priya', 'priya', 'medium', current_date, current_date)",
+        )
+        .bind(&workspace)
+        .bind(&check_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let machines = format!("{COMPUTE}/projects/{PROJECT}/aggregated/instances");
+        let mut stopped = source;
+        let mut listed = stopped.responses[&machines].clone().unwrap();
+        listed["items"][format!("zones/{ZONE}")]["instances"][0]["status"] = json!("TERMINATED");
+        stopped.set(machines, Ok(listed));
+        for (source, proves) in [(&stopped, false), (&compliant_now(), true)] {
+            run::collect_and_record(&pool, &config, source, None)
+                .await
+                .unwrap();
+            let (status, proven, closable): (String, bool, bool) = sqlx::query_as(
+                "SELECT latest.status::text, connector_check_fixed_by($1, $2) IS NOT NULL,
+                        EXISTS (SELECT 1 FROM removed_connector_check_records
+                                WHERE (workspace_id, check_id) = ($1, $2) AND left_out)
+                 FROM connector_check_records record
+                 JOIN checks latest
+                   ON (latest.workspace_id, latest.id) = (record.workspace_id, record.check_id)
+                 WHERE record.workspace_id = $1 AND record.rule_id = $3
+                 ORDER BY latest.checked_at DESC LIMIT 1",
+            )
+            .bind(&workspace)
+            .bind(&check_id)
+            .bind(rules::OSCONFIG_APP_CONTROL_POLICIES.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(
+                (status.as_str(), proven, closable),
+                ("passed", proves, !proves)
+            );
+        }
     }
 
     #[tokio::test]

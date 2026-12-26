@@ -2066,7 +2066,6 @@ export function EngagementDetailSheet({
         {showEvidence && (
           <Region
             title={auditT("selectedEvidenceHeading")}
-            meta={selectedEvidenceCount > 0 && inlineCount(selectedEvidenceCount)}
             headingId="selected-evidence-heading"
             level={2}
             isTitleHidden={!hasReviewSummary && !addEvidence}

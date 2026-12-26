@@ -1292,6 +1292,23 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
     assert_eq!(no_key.status, StatusCode::BAD_REQUEST);
     assert_eq!(no_key.error(), "idempotency_key_required");
 
+    // A refused change names the field and never repeats what was sent.
+    let mut unknown_category = payload.clone();
+    unknown_category["category"] = json!("s3cret");
+    let refused = send(
+        &app,
+        Method::POST,
+        V1_CHANGES,
+        Auth::Token(&change_token, Some("refused-change")),
+        Some(unknown_category),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        refused.body,
+        json!({"error": "invalid_request", "field": "category", "problem": "invalid"})
+    );
+
     // Valid token + Idempotency-Key creates change with automation_api metadata.
     let created = send(
         &app,
@@ -1862,6 +1879,89 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         "rejected edit: {}",
         edit_rejected.text
     );
+
+    // An approved change nobody will carry out ends with a reason, and never as an implementation.
+    let end =
+        json!({ "requestId": "edit-guard-end-d", "reason": "The provider withdrew the feature" });
+    let not_approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id_c}/not-carried-out"),
+        Auth::Session(&alice),
+        Some(end.clone()),
+    )
+    .await;
+    assert_eq!(not_approved.error(), "invalid_state_transition");
+    let created_d = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "edit-guard-d",
+            "title": "Preview feature switch",
+            "category": "saas-security-configuration",
+            "changeType": "standard",
+            "submit": true,
+        })),
+    )
+    .await;
+    assert_eq!(created_d.body["change"]["state"], "approved");
+    let path_d = format!(
+        "{CHANGES}/{}",
+        created_d.body["change"]["id"].as_str().unwrap()
+    );
+    let end_path = format!("{path_d}/not-carried-out");
+    let without_reason = send(
+        &app,
+        Method::POST,
+        &end_path,
+        Auth::Session(&alice),
+        Some(json!({ "requestId": "edit-guard-end-d", "reason": " " })),
+    )
+    .await;
+    assert_eq!(without_reason.status, StatusCode::BAD_REQUEST);
+    for _ in 0..2 {
+        let ended = send(
+            &app,
+            Method::POST,
+            &end_path,
+            Auth::Session(&bob),
+            Some(end.clone()),
+        )
+        .await;
+        assert_eq!(ended.status, StatusCode::OK, "{}", ended.text);
+        let change = &ended.body["change"];
+        assert_eq!(change["state"], "not_carried_out");
+        assert_eq!(change["closureNote"], "The provider withdrew the feature");
+        assert_eq!(change["closedBy"]["id"], "bob");
+        assert!(change["closedAt"].is_string() && change["implementedAt"].is_null());
+        assert_eq!(
+            change["checklist"].as_array().unwrap()[3..],
+            [true, false, false]
+        );
+    }
+    let late = send(
+        &app,
+        Method::POST,
+        &format!("{path_d}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "edit-guard-impl-d",
+            "actualAt": "2026-12-06T10:00:00Z",
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(late.error(), "invalid_state_transition");
+    let detail = send(&app, Method::GET, &path_d, Auth::Session(&alice), None).await;
+    let actions: Vec<_> = detail.body["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["action"] == "not_carried_out")
+        .collect();
+    assert_eq!(actions.len(), 1, "{}", detail.text);
 }
 
 #[tokio::test]

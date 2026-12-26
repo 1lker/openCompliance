@@ -1,4 +1,5 @@
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use open_compliance_core::invalid_field::InField;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::{IntoParams, ToSchema};
@@ -35,6 +36,8 @@ pub enum ChangeState {
     Implemented,
     ImplementedWithoutApproval,
     Closed,
+    /// Approved, then ended with a reason without ever being carried out.
+    NotCarriedOut,
     Rejected,
 }
 
@@ -47,6 +50,7 @@ impl ChangeState {
             Self::Implemented => "implemented",
             Self::ImplementedWithoutApproval => "implemented_without_approval",
             Self::Closed => "closed",
+            Self::NotCarriedOut => "not_carried_out",
             Self::Rejected => "rejected",
         }
     }
@@ -88,6 +92,7 @@ pub enum ChangeHistoryAction {
     ImplementedWithoutApproval,
     Closed,
     ClosedWithoutApproval,
+    NotCarriedOut,
     Imported,
     ApiRecorded,
 }
@@ -105,6 +110,7 @@ impl ChangeHistoryAction {
             Self::ImplementedWithoutApproval => "implemented_without_approval",
             Self::Closed => "closed",
             Self::ClosedWithoutApproval => "closed_without_approval",
+            Self::NotCarriedOut => "not_carried_out",
             Self::Imported => "imported",
             Self::ApiRecorded => "api_recorded",
         }
@@ -330,7 +336,7 @@ pub enum ChangeSort {
     DateDesc,
     /// Earliest change date first (actual, else planned, else recorded), then newest first.
     DateAsc,
-    /// Changes awaiting approval first, then the other open changes, then closed and rejected
+    /// Changes awaiting approval first, then the other open changes, then the finished
     /// ones; each group by planned date, earliest first (no planned date last), then newest first.
     NeedsAction,
 }
@@ -345,7 +351,7 @@ impl ChangeSort {
             Self::DateAsc => "COALESCE(c.actual_at, c.planned_at, c.created_at) ASC, c.id DESC",
             Self::NeedsAction => {
                 "CASE WHEN c.state = 'awaiting_approval' THEN 0 \
-                      WHEN c.state IN ('closed', 'rejected') THEN 2 \
+                      WHEN c.state IN ('closed', 'not_carried_out', 'rejected') THEN 2 \
                       ELSE 1 END ASC, \
                  c.planned_at ASC NULLS LAST, c.id DESC"
             }
@@ -580,6 +586,14 @@ pub struct CloseChangeRequest {
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeNotCarriedOutRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub reason: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateChangeSettings {
     pub emergency_approval_window_hours: i32,
 }
@@ -641,15 +655,21 @@ pub(crate) fn validate_change_fields(
     linked_ticket_ref: Option<&str>,
     checklist: Option<Vec<bool>>,
 ) -> Result<ValidChangeFields, AppError> {
-    let title = text(title, TITLE_MAX)?;
-    let description = empty_or_bounded_text(Some(description), TEXT_MAX)?;
-    let system_scope_entry_id = parse_optional_record_id(system_scope_entry_id)?;
-    let planned_at = planned_at.map(valid_timestamp).transpose()?;
-    let risk_impact_note = empty_or_bounded_text(risk_impact_note, TEXT_MAX)?;
-    let testing_note = empty_or_bounded_text(testing_note, TEXT_MAX)?;
-    let rollback_plan = empty_or_bounded_text(rollback_plan, TEXT_MAX)?;
-    let linked_ticket_ref = optional_bounded_text(linked_ticket_ref, TICKET_REF_MAX)?;
-    let checklist = validate_checklist(checklist)?;
+    let title = text(title, TITLE_MAX).in_field("title")?;
+    let description = empty_or_bounded_text(Some(description), TEXT_MAX).in_field("description")?;
+    let system_scope_entry_id =
+        parse_optional_record_id(system_scope_entry_id).in_field("systemScopeEntryId")?;
+    let planned_at = planned_at
+        .map(valid_timestamp)
+        .transpose()
+        .in_field("plannedAt")?;
+    let risk_impact_note =
+        empty_or_bounded_text(risk_impact_note, TEXT_MAX).in_field("riskImpactNote")?;
+    let testing_note = empty_or_bounded_text(testing_note, TEXT_MAX).in_field("testingNote")?;
+    let rollback_plan = empty_or_bounded_text(rollback_plan, TEXT_MAX).in_field("rollbackPlan")?;
+    let linked_ticket_ref =
+        optional_bounded_text(linked_ticket_ref, TICKET_REF_MAX).in_field("linkedTicketRef")?;
+    let checklist = validate_checklist(checklist).in_field("checklist")?;
     Ok(ValidChangeFields {
         title,
         description,

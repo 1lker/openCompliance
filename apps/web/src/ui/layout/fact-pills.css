@@ -77,6 +77,10 @@
   box-shadow: none;
   font-weight: var(--font-weight-normal);
 }
+/* The pull that starts a link's label on the content line answers the button padding that a pill takes away. */
+.oc-lead-facts .oc-action-flush {
+  margin-inline-start: 0;
+}
 .oc-lead-facts :is(button, a[href]) {
   position: relative;
   min-inline-size: 0;
