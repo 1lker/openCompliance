@@ -294,8 +294,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   asks for, recorded on the vendors you already have. The tab names what each contract, provider and the financial entity
   still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
   package. Record the functions your ICT services support, assess the services behind the critical ones, and name the
-  subcontractors those depend on. Migrations `0696_dora_register`, `0701_dora_register_functions` and
-  `0713_dora_register_subcontractors`
+  subcontractors those depend on. A group keeps its companies and branches in one register, with who signs and who uses
+  each contract. Migrations `0696_dora_register`, `0701_dora_register_functions`, `0713_dora_register_subcontractors` and
+  `0724_dora_register_group`
   ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
 - **Fixed: AWS policies that allow all but a few actions or resources passed as harmless.** Such a policy (`NotAction`,
   `NotResource`) gives full administrator access as long as it leaves IAM open, because its holder can use IAM to get

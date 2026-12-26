@@ -20,7 +20,7 @@ import type { Vendor } from "../transport";
 import { countryName, countryNames } from "./choices";
 import { ContractFields } from "./ContractFields";
 import {
-  contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, EMPTY_SUBCONTRACTOR, functionLabel, isCriticalContract, isLei, isPersonalNumber, possibleRecipients, processesData,
+  companiesOf, contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, EMPTY_SUBCONTRACTOR, functionLabel, isCriticalContract, isLei, isPersonalNumber, possibleRecipients, processesData,
   providerToSave, subcontractorToSave,
 } from "./facts";
 import { ProviderFields } from "./ProviderFields";
@@ -107,8 +107,15 @@ function ContractDrawer(props: Props) {
   const places = (codes: string[]) => codes.length > 0 ? countryNames(codes) : none;
   const register = useQuery(doraRegisterQuery(props.access)).data;
   const functions = register?.functions.map((entry) => entry.function) ?? [];
+  const companies = register ? companiesOf(register, t("unnamedEntity")) : [];
+  const users = [...companies, ...(register?.group ?? []).filter(({ unit }) => unit.isBranch).map(({ unit }) => ({ number: unit.number!, name: unit.name }))];
+  const userNames = (numbers: number[]) => users.filter(({ number }) => numbers.includes(number)).map(({ name }) => name).join(", ") || none;
+  const recorded = [...register?.vendors ?? [], ...register?.withoutContract ?? []];
+  const isIntraGroup = recorded.some(({ id, isIntraGroup }) => id === props.vendor.id && isIntraGroup);
+  // The provider in the group relies on contracts with others, never on its own.
+  const linkable = recorded.filter(({ id }) => id !== props.vendor.id).flatMap(({ contracts }) => contracts.map(({ reference }) => reference));
   const functionNames = (numbers: number[]) =>
-    functions.filter(({ number }) => number != null && numbers.includes(number)).map(functionLabel).join(", ") || none;
+    functions.filter(({ number }) => number != null && numbers.includes(number)).map((entry) => functionLabel(entry, companies)).join(", ") || none;
   const { current, row, change, submit, isDirty, changes } = useDraft<IctContract>(props, EMPTY_CONTRACT, [
     { key: "reference", label: t("reference"), show: (row) => <bdi>{row.reference}</bdi> },
     { key: "arrangement", label: t("arrangement"), show: (row) => t(`arrangements.${row.arrangement}`) },
@@ -142,7 +149,10 @@ function ContractDrawer(props: Props) {
     { key: "alternatives", label: t("fact.alternatives"), show: (row) => row.alternatives ? t(`assessments.${row.alternatives}`) : none },
     { key: "alternativeProvider", label: t("alternativeProvider"), show: (row) => row.alternativeProvider ?? none },
     { key: "hasSubcontractors", label: t("hasSubcontractors"), show: (row) => answer(row.hasSubcontractors) },
-  ], contractToSave);
+    { key: "signedBy", label: t("fact.contract_signer"), show: (row) => row.signedBy == null ? none : userNames([row.signedBy]) },
+    { key: "users", label: t("fact.contract_users"), show: (row) => userNames(row.users) },
+    { key: "linkedContracts", label: t("fact.linked_contract"), show: (row) => row.linkedContracts.join(", ") || none },
+  ], (row) => contractToSave(row, isIntraGroup));
   const subcontractors = useQuery(vendorSectionQuery(props.access, props.vendor.id, "ictSubcontractors")).data?.items ?? [];
   const hasRecordedSubcontractor = !!current && subcontractors.some((item) => "contracts" in item && item.contracts.includes(current.reference));
   const isTaken = props.base.items.some((item, at) =>
@@ -166,7 +176,8 @@ function ContractDrawer(props: Props) {
       onMissing={showMissing} error={props.error} onSubmit={submit} onClose={props.onClose}>
       {changes.length > 0 && <SavedChangesNotice changes={changes} />}
       <ContractFields row={row} change={change} isDisabled={props.busy} missingStatus={missingStatus}
-        countries={register?.countries ?? []} functions={functions} hasRecordedSubcontractor={hasRecordedSubcontractor}
+        countries={register?.countries ?? []} functions={functions} companies={companies} users={users}
+        linkable={isIntraGroup ? linkable : undefined} hasRecordedSubcontractor={hasRecordedSubcontractor}
         overarching={(register?.overarchingReferences ?? []).filter((reference) => reference !== row.reference.trim())} />
     </FormDrawer>
   );

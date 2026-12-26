@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 332] {
+fn writers() -> [Writer; 333] {
     [
         Writer {
             name: "list a website",
@@ -378,6 +378,13 @@ fn writers() -> [Writer; 332] {
             name: "replace the DORA register's functions",
             method: Method::PUT,
             path: "/api/vendors/dora-register/functions",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's group",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/group",
             body: vendor_section_body,
             event: None,
         },
