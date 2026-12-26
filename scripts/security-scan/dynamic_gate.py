@@ -70,8 +70,10 @@ PANIC = re.compile(r"panicked at (\S+?):(\d+):\d+:\s*(.*)")
 # operations, each centred in a line of underscores.
 TOOL_ERRORS = re.compile(r"^=+ ERRORS =+$(.*?)(?=^=+ [A-Z]+ =+$|\Z)", re.MULTILINE | re.DOTALL)
 TOOL_ERROR_OPERATION = re.compile(r"^_+ ([A-Z]+ /\S*) _+$", re.MULTILINE)
-# GitHub cuts long alert texts; the first errors are enough to repeat one.
+# GitHub cuts long alert texts; the start of an error is enough to repeat it.
 TOOL_ERROR_TEXT_MAX = 4_000
+# Somebody has to close each of these alerts, so more operations than this share one.
+MOST_TOOL_ERROR_ALERTS = 20
 
 RULES = {
     "session-required": ("A route answered without a valid session", HIGH),
@@ -224,18 +226,29 @@ def tool_error_findings(api, output):
     """Requests that Schemathesis could not carry through, such as one that got no answer in time.
 
     The JSON report only counts them. Its text output names the operation and the request, so that part
-    goes into the private alert. One alert holds all of a night, and other operations make another one."""
+    goes into private alerts: one per operation, which stays the same alert however the mix changes.
+    When very many fail, the app was in trouble as a whole, and one alert lists them."""
     if not api["errors"]:
         return []
-    section = TOOL_ERRORS.search(output)
-    text = section[1].strip() if section else "the text output does not say more"
     kinds = ", ".join(f"{error['title']} ({error['count']})" for error in api["errors"])
-    return [{
-        "rule": "tool-error",
-        "place": " ".join(sorted(TOOL_ERROR_OPERATION.findall(text)) or [kinds]),
-        "detail": f"{kinds}. Seed {api['seed']}. {text[:TOOL_ERROR_TEXT_MAX]}",
-        **at_operation("Schemathesis", "errors"),
-    }]
+    section = TOOL_ERRORS.search(output)
+    _, *parts = TOOL_ERROR_OPERATION.split(section[1] if section else "")
+    texts = dict(zip(parts[::2], parts[1::2]))
+    if not 0 < len(texts) <= MOST_TOOL_ERROR_ALERTS:
+        named = f"{len(texts)} operations: {', '.join(texts)}" if texts else "The text output names no operation"
+        return [{
+            "rule": "tool-error",
+            "detail": f"{kinds}. Schemathesis seed {api['seed']}. {named}",
+            **at_operation("Schemathesis", "errors"),
+        }]
+    return [
+        {
+            "rule": "tool-error",
+            "detail": f"Schemathesis seed {api['seed']}. {text.strip()[:TOOL_ERROR_TEXT_MAX]}",
+            **at_operation(*operation.split(" ", 1)),
+        }
+        for operation, text in texts.items()
+    ]
 
 
 def attack_lines(attack):
@@ -275,15 +288,15 @@ def api_lines(api):
     ]
 
 
-def api_gaps(api, panics):
+def api_gaps(api):
     """Each reason by its own name, because the public summary shows no more than that."""
     tested, selected = api["operations"]["tested"], api["operations"]["selected"]
     gaps = []
     if not selected or tested < LEAST_OPERATIONS_TESTED * selected:
         gaps.append("malformed input (too few operations reached)")
     if judged_share(api) < LEAST_INPUT_JUDGED:
-        gaps.append("malformed input (most requests refused for a lost role or session)")
-    if api["errors"] and not panics:
+        gaps.append("malformed input (too few requests judged by their content)")
+    if api["errors"]:
         gaps.append("malformed input (requests that Schemathesis could not carry through)")
     return gaps
 
@@ -356,11 +369,10 @@ def main():
     if args.api:
         # Random input: a night that misses a fault does not show that it is gone.
         def input_findings(api):
-            # A panic leaves its request unanswered and is a finding already.
-            return api_findings(api) + ([] if panics else tool_error_findings(api, output))
+            return api_findings(api) + tool_error_findings(api, output)
 
         output = read_text(os.path.join(os.path.dirname(args.api), "output.txt"))
-        take("input", args.api, "malformed input", input_findings, lambda api: api_gaps(api, panics), api_lines)
+        take("input", args.api, "malformed input", input_findings, api_gaps, api_lines)
         finished = [scan for scan in finished if scan != "input"]
     if args.zap:
         take("zap", args.zap, "OWASP ZAP", zap_findings, zap_gaps, zap_lines)

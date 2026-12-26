@@ -206,10 +206,10 @@ class RoleSwitchProbeTests(unittest.TestCase):
                 "test_cases": {"generated": 1000},
                 "valid_rates": {"POST /api/changes": {"fuzzing": outcomes}},
                 "errors": [],
-            }, panics=[])
+            })
 
         self.assertEqual(gaps(790), [])
-        self.assertEqual(gaps(90), ["malformed input (most requests refused for a lost role or session)"])
+        self.assertEqual(gaps(90), ["malformed input (too few requests judged by their content)"])
 
 
 class PnpmLockfileAuditTests(unittest.TestCase):
