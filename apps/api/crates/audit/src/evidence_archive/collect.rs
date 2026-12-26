@@ -86,7 +86,8 @@ pub(super) struct Evidence {
     pub(super) attached_result: Option<String>,
     /// The status of the later run when its answer no longer counts: a pass that is too old, whose source
     /// is disconnected, or whose target or test does not count in the workspace, or a run that left out
-    /// all that failed and no longer counts for one of the last two reasons.
+    /// all that failed and no longer counts for one of the last two reasons, or a failure whose
+    /// target is no longer read.
     pub(super) lapsed_run: Option<String>,
     /// When the later run that took the place of the attached result ended.
     pub(super) replaced_at: Option<DateTime<Utc>>,
