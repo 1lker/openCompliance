@@ -9,6 +9,7 @@ import { createRequestId } from "../../shared/requestId";
 import { RecordChangedError, saveOverRead, type SavedField } from "../../shared/savedChanges";
 import { withRequestTimeout } from "../../shared/timeouts";
 import { useActionToast } from "../../ui/feedback";
+import { formatCount } from "../../ui/format";
 import { FormSection } from "../../ui/forms/FormSection";
 import { SavedChangesNotice } from "../../ui/forms/SavedChangesNotice";
 import { useMissingInput } from "../../ui/forms/useMissingInput";
@@ -16,9 +17,11 @@ import { useNewerRecord } from "../../ui/forms/useNewerRecord";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { characterCount } from "../catalog";
 import { formatInlineCount } from "../labels";
+import { AssetFields } from "./AssetFields";
 import { countryChoices, countryName } from "./choices";
 import { OpenChoice, OpenFacts } from "./Choice";
-import { entityKinds, isLei } from "./facts";
+import { companiesOf, entityKinds, isLei, MAINTAINER, possibleParents } from "./facts";
+import { PlaceChoice } from "./PlaceChoice";
 import { doraRegisterKey } from "./queries";
 import { readDoraRegister, saveDoraEntity, type DoraEntity, type DoraRegister } from "./transport";
 
@@ -47,12 +50,17 @@ export function EntityDrawer({ access, register, onAccessChange, onClose }: {
     setDraft((last) => ({ ...last, ...next }));
   };
   const none = tVendor("noneRecorded");
+  const companies = companiesOf(register, t("unnamedEntity"));
+  const nameOf = (parent: number | null | undefined) => companies.find((company) => company.number === parent)?.name ?? none;
   const fields: SavedField<DoraEntity>[] = [
     { key: "name", label: t("fact.entity_name"), show: ({ name }) => name ? <bdi>{name}</bdi> : none },
     { key: "lei", label: t("fact.entity_lei"), show: ({ lei }) => lei ?? none },
     { key: "country", label: t("fact.entity_country"), show: ({ country }) => country ? countryName(country) : none },
     { key: "kind", label: t("fact.entity_kind"), show: ({ kind }) => kind ? t(`entityKinds.${kind}`) : none },
     { key: "authority", label: t("authority"), show: ({ authority }) => authority ?? none },
+    { key: "place", label: t("fact.direct_parent"), show: ({ place }) => place.isUltimateParent ? t("ultimateParent") : nameOf(place.parent) },
+    { key: "totalAssets", label: t("fact.total_assets"), show: ({ totalAssets }) => totalAssets == null ? none : formatCount(totalAssets) },
+    { key: "currency", label: t("currency"), show: ({ currency }) => currency ?? none },
   ];
   const save = useMutation({
     mutationFn: () => saveOverRead({
@@ -81,9 +89,11 @@ export function EntityDrawer({ access, register, onAccessChange, onClose }: {
   }
   const limit = tVendor("characterLimit", { number: formatInlineCount(TITLE_MAX) });
   const tooLong = (value: string | null | undefined) => characterCount(value?.trim() ?? "") > TITLE_MAX;
-  const { showMissing, missingStatus } = useMissingInput<"name" | "lei" | "authority">(
+  const { showMissing, missingStatus } = useMissingInput<"name" | "lei" | "authority" | "currency">(
     tooLong(draft.name) ? ["name", limit] : draft.lei?.trim() && !isLei(draft.lei) ? ["lei", t("wrongLei")]
-      : tooLong(draft.authority) ? ["authority", limit] : null,
+      : register.group.some(({ unit }) => !!draft.lei?.trim() && unit.code?.toUpperCase() === draft.lei.trim().toUpperCase()) ? ["lei", t("codeTaken")]
+      : tooLong(draft.authority) ? ["authority", limit]
+        : draft.totalAssets != null && !draft.currency ? ["currency", tVendor("records.required")] : null,
   );
   const countries = useMemo(() => countryChoices(register.countries), [register.countries]);
   const isDirty = !sameEntity(draft, read.entity);
@@ -104,6 +114,11 @@ export function EntityDrawer({ access, register, onAccessChange, onClose }: {
             onChange={(country) => change({ country })} />
           <OpenChoice label={t("fact.entity_kind")} value={draft.kind} hasSearch isDisabled={save.isPending}
             options={entityKinds.map((value) => ({ value, label: t(`entityKinds.${value}`) }))} onChange={(kind) => change({ kind })} />
+          {companies.length > 1 && (
+            <PlaceChoice value={draft.place} parents={possibleParents(MAINTAINER, companies)} isDisabled={save.isPending}
+              onChange={(place) => change({ place })} />
+          )}
+          <AssetFields row={draft} change={change} isDisabled={save.isPending} status={missingStatus("currency")} />
           {text("authority", t("authority"), { isOptional: true })}
         </FormSection>
       </OpenFacts>

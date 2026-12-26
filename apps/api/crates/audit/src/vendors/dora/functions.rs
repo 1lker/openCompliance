@@ -14,7 +14,10 @@ use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::super::{VendorRevisionBinding, request_digest, sections::Section, today, valid_date};
-use super::facts::{VendorIctContract, optional_line};
+use super::{
+    facts::{VendorIctContract, optional_line},
+    group,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -70,6 +73,9 @@ pub struct DoraFunction {
     /// Recovery point objective in hours, counted as the recovery time is.
     pub(super) recovery_point_hours: Option<i32>,
     pub(super) impact: Option<DiscontinuationImpact>,
+    /// The company of the group that performs it, zero for the entity that keeps the register.
+    /// Null while nobody said; a register without other companies does not ask.
+    pub(super) company: Option<i32>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -214,9 +220,14 @@ fn settle(
             last_number
         };
         item.number = Some(number);
-        // One identifier for each activity and name, as the instructions say.
+        // One identifier for each company, activity and name, as the instructions say.
         if !numbers.insert(number)
-            || !names.insert((item.is_support, item.activity.clone(), item.name.clone()))
+            || !names.insert((
+                item.company.unwrap_or_default(),
+                item.is_support,
+                item.activity.clone(),
+                item.name.clone(),
+            ))
         {
             return Err(invalid());
         }
@@ -235,7 +246,7 @@ fn settle(
     request_body = ReplaceDoraFunctions,
     responses(
         (status = 200, description = "Functions saved or replayed", body = DoraFunctionsResponse),
-        (status = 400, description = "Invalid input, or two functions with one activity and name", body = ApiError),
+        (status = 400, description = "Invalid input, or two functions of a company with one activity and name", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
         (status = 404, description = "Another workspace", body = ApiError),
@@ -285,6 +296,8 @@ pub async fn replace(
         if saved.revision != input.revision.expected_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
+        let companies = items.iter().filter_map(|item| item.company).collect();
+        group::require(&mut tx, &access.workspace_id, &companies, &BTreeSet::new()).await?;
         let used = in_use(&mut tx, &access.workspace_id).await?;
         let last_number = settle(&mut items, &saved, &used, today(&mut tx).await?)?;
         let revision = saved

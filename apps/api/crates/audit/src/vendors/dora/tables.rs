@@ -3,6 +3,8 @@
 
 use std::iter;
 
+use chrono::NaiveDate;
+
 use super::{
     companies::{Companies, Company, Cost, Parent},
     entity::FinancialEntityKind,
@@ -13,6 +15,7 @@ use super::{
     },
     functions::{DiscontinuationImpact, FunctionCriticality},
     gaps::is_latin,
+    group::{GroupCompanyKind, GroupPlace, MAINTAINER, NonFinancialKind},
     register::{Provider, Register},
     subcontractors::{Recipient, chain},
 };
@@ -79,7 +82,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
             ("0100", "Currency"),
             ("0110", "Value of total assets of the financial entity"),
         ],
-        fill: None,
+        fill: Some(group_companies),
     },
     Template {
         code: "B_01.03",
@@ -93,7 +96,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
             ("0030", "Name of the branch"),
             ("0040", "Country of the branch"),
         ],
-        fill: None,
+        fill: Some(branches),
     },
     Template {
         code: "B_02.01",
@@ -175,7 +178,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
                 "Contractual arrangement linked to the contractual arrangement referred in B_02.03.0010",
             ),
         ],
-        fill: None,
+        fill: Some(linked_contracts),
     },
     Template {
         code: "B_03.01",
@@ -212,7 +215,7 @@ pub(super) const TEMPLATES: [Template; 15] = [
             REFERENCE,
             ("0020", "LEI of the financial entity providing ICT services"),
         ],
-        fill: None,
+        fill: Some(group_providers),
     },
     Template {
         code: "B_04.01",
@@ -633,6 +636,132 @@ fn entity(register: &Register) -> Rows<'_> {
     ]))
 }
 
+/// The entity that keeps the register, then the other companies of its group.
+fn group_companies(register: &Register) -> Rows<'_> {
+    let entity = &register.entity;
+    let is_group = register.group.has_companies();
+    let row = move |company: i32,
+                    name: Option<&String>,
+                    country: Option<&String>,
+                    kind: String,
+                    place: GroupPlace,
+                    [added, updated]: [Option<NaiveDate>; 2],
+                    currency: Option<&String>,
+                    total_assets: Option<i64>| {
+        let lei = register.lei(company);
+        let is_parent = [entity.place]
+            .into_iter()
+            .chain(register.group.companies().map(|unit| unit.place))
+            .any(|other| other.parent == Some(company));
+        let (hierarchy, parent) = if !is_group {
+            ("The financial entity is not part of a group", lei)
+        } else if place.is_ultimate_parent {
+            (
+                "The financial entity is the ultimate parent undertaking in the consolidation",
+                lei,
+            )
+        } else if let Some(parent) = place.parent {
+            let hierarchy = if is_parent {
+                "The financial entity is the parent undertaking of a sub-consolidated part in the consolidation"
+            } else {
+                "The financial entity is a subsidiary in the consolidation and is not a parent undertaking of a sub-consolidated part"
+            };
+            (hierarchy, register.lei(parent))
+        } else {
+            ("", None)
+        };
+        vec![
+            text(lei),
+            text(name),
+            text(country),
+            kind,
+            hierarchy.to_owned(),
+            text(parent),
+            number(updated),
+            number(added),
+            NO_DATE.to_owned(),
+            text(currency),
+            number(total_assets),
+        ]
+    };
+    let dates = register.entity_dates;
+    let own = row(
+        MAINTAINER,
+        entity.name.as_ref(),
+        entity.country.as_ref(),
+        option(entity.kind, entity_kind),
+        entity.place,
+        [dates.map(|(first, _)| first), dates.map(|(_, last)| last)],
+        entity.currency.as_ref(),
+        entity.total_assets,
+    );
+    Box::new(
+        iter::once(own).chain(register.group.companies().map(move |unit| {
+            row(
+                unit.number.unwrap_or_default(),
+                Some(&unit.name),
+                unit.country.as_ref(),
+                option(unit.kind, group_kind),
+                unit.place,
+                [unit.added_on, unit.updated_on],
+                unit.currency.as_ref(),
+                unit.total_assets,
+            )
+        })),
+    )
+}
+
+fn group_kind(kind: GroupCompanyKind) -> &'static str {
+    match kind {
+        GroupCompanyKind::Financial(kind) => entity_kind(kind),
+        GroupCompanyKind::NonFinancial(NonFinancialKind::IntraGroupProvider) => {
+            "non-financial entity: ICT intra-group service provider"
+        }
+        GroupCompanyKind::NonFinancial(NonFinancialKind::NonFinancialOther) => {
+            "non-financial entity: other"
+        }
+    }
+}
+
+fn branches(register: &Register) -> Rows<'_> {
+    let branches = register.group.items.iter().filter(|unit| unit.is_branch);
+    Box::new(branches.map(|branch| {
+        let office = branch.place.parent.and_then(|number| register.lei(number));
+        vec![
+            text(branch.code.as_ref()),
+            text(office),
+            branch.name.clone(),
+            text(branch.country.as_ref()),
+        ]
+    }))
+}
+
+/// The contracts with a provider of the group, beside those with others that it relies on.
+fn linked_contracts(register: &Register) -> Rows<'_> {
+    Box::new(
+        each(register)
+            .filter(|(vendor, _)| register.group_company(vendor).is_some())
+            .flat_map(|(_, contract)| {
+                contract
+                    .linked_contracts
+                    .iter()
+                    .map(|linked| vec![contract.reference.clone(), linked.clone()])
+            }),
+    )
+}
+
+/// The contracts whose provider is a financial entity of the group.
+fn group_providers(register: &Register) -> Rows<'_> {
+    Box::new(
+        each(register)
+            .filter(|(vendor, _)| register.group_company(vendor) == Some(true))
+            .map(|(vendor, contract)| {
+                let [code, _] = vendor.code();
+                vec![contract.reference.clone(), code]
+            }),
+    )
+}
+
 fn contracts(register: &Register) -> Rows<'_> {
     Box::new(each(register).map(move |(_, contract)| {
         vec![
@@ -649,13 +778,11 @@ fn contracts(register: &Register) -> Rows<'_> {
     }))
 }
 
-/// One row for each function and type of service. More countries than one take further rows, as the instructions
+/// One row for each function of each company that uses the contract, and type of service. More countries than one take further rows, as the instructions
 /// say: a shorter list repeats its last country there, so every row holds true for the contract.
 fn contract_details(register: &Register) -> Rows<'_> {
-    let lei = text(register.entity.lei.as_ref());
     Box::new(each(register).flat_map(move |(vendor, contract)| {
         let [code, kind] = vendor.code();
-        let lei = lei.clone();
         let lists = [
             &contract.service_countries,
             &contract.storage_countries,
@@ -667,16 +794,17 @@ fn contract_details(register: &Register) -> Rows<'_> {
             .max()
             .unwrap_or(0)
             .max(1);
-        let functions = if contract.functions.is_empty() {
-            vec![String::new()]
-        } else {
-            contract
-                .functions
-                .iter()
-                .copied()
-                .map(function_id)
-                .collect()
-        };
+        let functions: Vec<_> = register
+            .user_functions(contract)
+            .into_iter()
+            .flat_map(|(lei, functions)| {
+                let mut ids: Vec<_> = functions.into_iter().map(function_id).collect();
+                if ids.is_empty() {
+                    ids.push(String::new());
+                }
+                ids.into_iter().map(move |id| (text(lei), id))
+            })
+            .collect();
         let services = services(contract);
         // Only a critical or important function needs these countries.
         let is_minor = register.is_critical(contract) == Some(false);
@@ -697,12 +825,13 @@ fn contract_details(register: &Register) -> Rows<'_> {
                 }
             });
             let pair = row / depth;
+            let (lei, function) = functions[pair / services.len()].clone();
             vec![
                 contract.reference.clone(),
-                lei.clone(),
+                lei,
                 code.clone(),
                 kind.clone(),
-                functions[pair / services.len()].clone(),
+                function,
                 services[pair % services.len()].clone(),
                 number(contract.starts_on),
                 if contract.is_open_ended {
@@ -726,8 +855,11 @@ fn contract_details(register: &Register) -> Rows<'_> {
 }
 
 fn signing_entities(register: &Register) -> Rows<'_> {
-    let lei = text(register.entity.lei.as_ref());
-    Box::new(each(register).map(move |(_, contract)| vec![contract.reference.clone(), lei.clone()]))
+    Box::new(each(register).map(move |(_, contract)| {
+        let signer = register.company(contract.signed_by);
+        let lei = signer.and_then(|company| register.lei(company));
+        vec![contract.reference.clone(), text(lei)]
+    }))
 }
 
 fn signing_providers(register: &Register) -> Rows<'_> {
@@ -738,14 +870,26 @@ fn signing_providers(register: &Register) -> Rows<'_> {
 }
 
 fn users(register: &Register) -> Rows<'_> {
-    let lei = text(register.entity.lei.as_ref());
-    Box::new(each(register).map(move |(_, contract)| {
-        vec![
-            contract.reference.clone(),
-            lei.clone(),
-            "The financial entity making use of the ICT service(s) is not a branch".to_owned(),
-            NOT_APPLICABLE.to_owned(),
-        ]
+    Box::new(each(register).flat_map(move |(_, contract)| {
+        register.users(contract).into_iter().map(move |user| {
+            let (nature, branch) = if let Some(branch) = user.branch {
+                (
+                    "The financial entity making use of the ICT service(s) is a branch of a financial entity",
+                    text(branch.code.as_ref()),
+                )
+            } else {
+                (
+                    "The financial entity making use of the ICT service(s) is not a branch",
+                    NOT_APPLICABLE.to_owned(),
+                )
+            };
+            vec![
+                contract.reference.clone(),
+                text(user.lei),
+                nature.to_owned(),
+                branch,
+            ]
+        })
     }))
 }
 
@@ -855,8 +999,8 @@ fn chain_row(
 }
 
 fn functions(register: &Register) -> Rows<'_> {
-    let lei = text(register.entity.lei.as_ref());
     Box::new(register.functions.items.iter().map(move |function| {
+        let company = register.company(function.company);
         vec![
             function.number.map(function_id).unwrap_or_default(),
             if function.is_support {
@@ -865,7 +1009,7 @@ fn functions(register: &Register) -> Rows<'_> {
                 text(function.activity.as_ref())
             },
             function.name.clone(),
-            lei.clone(),
+            text(company.and_then(|company| register.lei(company))),
             option(function.criticality, criticality),
             text(function.reasons.as_ref()),
             if function.criticality == Some(FunctionCriticality::NotAssessed) {
