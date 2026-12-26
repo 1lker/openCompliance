@@ -384,6 +384,9 @@ export default function FrameworkPageShell({
 
   // Case A — Pack is INACTIVE: preview its requirements inline with ZERO inner sidebar (critical for ISO/IEC 27001).
   if (!packSummary.active) {
+    const keptCount = readsKeptStatements ? keptStatements.data?.length : undefined;
+    const keptStatementsText = keptCount ? t("soaVersionsKept", { count: keptCount })
+      : readsKeptStatements && keptStatements.isError ? t("soaVersionsNotLoaded") : null;
     const canActivate =
       access.workspaceId !== "demo"
       && meets(access, "program_management:workspace");
@@ -425,9 +428,9 @@ export default function FrameworkPageShell({
               items={[
                 { label: t("requirements"), value: <Text hasTabularNumbers>{packSummary.requirementCount}</Text> },
                 { label: t("status"), value: <LifecycleText kind="framework" state="not_active" /> },
-                ...(keptStatements.data?.length ? [{
+                ...(keptStatementsText ? [{
                   label: t("statementOfApplicability"),
-                  value: <Text hasTabularNumbers>{t("soaVersionsKept", { count: keptStatements.data.length })}</Text>,
+                  value: <Text hasTabularNumbers>{keptStatementsText}</Text>,
                 }] : []),
               ]}
             />

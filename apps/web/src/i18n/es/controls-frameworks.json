@@ -1060,6 +1060,7 @@
   "overview": "Vista general",
   "soaVersionsKept_one": "{{count}} versión conservada",
   "soaVersionsKept_many": "{{count}} versiones conservadas",
+  "soaVersionsNotLoaded": "No se pudo cargar",
   "soaVersionsKept_other": "{{count}} versiones conservadas",
   "statementOfApplicability": "Declaración de aplicabilidad",
   "riskAssessment": "Apreciación del riesgo",

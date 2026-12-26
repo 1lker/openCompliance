@@ -1048,6 +1048,7 @@
   "active": "有効",
   "overview": "概要",
   "soaVersionsKept_one": "{{count}} 件のバージョンを保管中",
+  "soaVersionsNotLoaded": "読み込めませんでした",
   "soaVersionsKept_other": "{{count}} 件のバージョンを保管中",
   "statementOfApplicability": "適用宣言書",
   "riskAssessment": "リスクアセスメント",

@@ -1054,6 +1054,7 @@
   "overview": "Panoramica",
   "soaVersionsKept_one": "{{count}} versione conservata",
   "soaVersionsKept_many": "{{count}} versioni conservate",
+  "soaVersionsNotLoaded": "Impossibile caricare",
   "soaVersionsKept_other": "{{count}} versioni conservate",
   "statementOfApplicability": "Dichiarazione di applicabilità",
   "riskAssessment": "Valutazione del rischio",
