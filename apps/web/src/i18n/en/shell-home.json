@@ -2195,6 +2195,9 @@
     "failed": "Could not load the changelog",
     "onGitHub": "Releases on GitHub",
     "news": {
+      "knownExploited": "Exploited vulnerabilities",
+      "ownData": "Tests on your own data",
+      "reuseControls": "Reuse your controls",
       "policyPdf": "Import policies from PDF",
       "allAccounts": "Every account in one list",
       "auditFromEarlier": "Start from an earlier audit",

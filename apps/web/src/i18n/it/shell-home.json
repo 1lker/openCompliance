@@ -2236,6 +2236,9 @@
     "failed": "Impossibile caricare le note di rilascio",
     "onGitHub": "Versioni su GitHub",
     "news": {
+      "knownExploited": "Vulnerabilità sfruttate",
+      "ownData": "Test sui propri dati",
+      "reuseControls": "Riutilizzare i controlli",
       "policyPdf": "Importare policy da PDF",
       "allAccounts": "Tutti gli account in un elenco",
       "auditFromEarlier": "Partire da un audit precedente",

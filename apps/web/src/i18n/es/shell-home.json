@@ -2236,6 +2236,9 @@
     "failed": "No se pudieron cargar las notas de versión",
     "onGitHub": "Versiones en GitHub",
     "news": {
+      "knownExploited": "Vulnerabilidades explotadas",
+      "ownData": "Pruebas con datos propios",
+      "reuseControls": "Reutilizar sus controles",
       "policyPdf": "Importar políticas desde PDF",
       "allAccounts": "Todas las cuentas en una lista",
       "auditFromEarlier": "Partir de una auditoría previa",
