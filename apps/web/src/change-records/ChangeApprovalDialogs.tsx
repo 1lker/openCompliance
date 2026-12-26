@@ -12,7 +12,7 @@ import { type ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { Facts, TightStack } from "../ui/layout";
-import { FormDialog } from "../ui/overlay/Dialogs";
+import { FormDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { canRejectChange, isOwnRequest } from "./changeActions";
@@ -29,6 +29,7 @@ import {
   approveChangeRecord,
   changeErrorKey,
   closeChangeRecord,
+  recordChangeNotCarriedOut,
   rejectChangeRecord,
   returnChangeToDraft,
   submitChangeForApproval,
@@ -736,6 +737,80 @@ function RejectChangeDialogContent({
         />
       </FormLayout>
     </FormDialog>
+  );
+}
+
+/** Ends an approved change that will not be carried out, with the reason the record keeps. */
+export function NotCarriedOutDialog({ isOpen, record, ...props }: ChangeActionDialogProps) {
+  return (
+    <OverlayPresence value={isOpen && record ? record : null}>
+      {(activeRecord) => <NotCarriedOutDialogContent key={activeRecord.id} record={activeRecord} {...props} />}
+    </OverlayPresence>
+  );
+}
+
+function NotCarriedOutDialogContent({ access, record, onClose, onSaved, onAccessChange }: ActiveChangeActionDialogProps) {
+  const { t } = useTranslation("security-operations");
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const requestIdRef = useRef(createRequestId());
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  async function submit() {
+    if (busy) return;
+    const validation = noteValidationError(reason);
+    if (validation) {
+      setReasonError(validation);
+      return;
+    }
+    setError("");
+    setBusy(true);
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    try {
+      const updated = await recordChangeNotCarriedOut(access, record.id, requestIdRef.current, reason.trim(), controller.signal);
+      if (controller.signal.aborted) return;
+      onSaved(updated, t("changes.notCarriedOutSaved", { title: updated.title }));
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
+      }
+      const message = handleActionFailure(failure, onAccessChange, "changes.notCarriedOutFailed", {
+        request_id_reused: "changes.notCarriedOutFailed",
+        invalid_state_transition: "changes.notCarriedOutBlocked",
+      });
+      if (message !== null) setError(message);
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  return (
+    <ReasonDialog
+      title={t("changes.recordNotCarriedOut")}
+      subtitle={record.title}
+      consequence={t("changes.notCarriedOutHelp")}
+      reasonLabel={t("changes.notCarriedOutReason")}
+      reasonValue={reason}
+      onReasonChange={(next) => {
+        setReason(next);
+        setReasonError(null);
+        requestIdRef.current = createRequestId();
+      }}
+      reasonError={reasonError ? t(reasonError, { limit: formatCount(CHANGE_TEXT_MAX) }) : undefined}
+      onMissing={reason.trim() ? undefined : () => setReasonError("changes.notCarriedOutReasonRequired")}
+      actionLabel={t("changes.recordNotCarriedOut")}
+      actionVariant="primary"
+      isSubmitting={busy}
+      error={error ? t(error) : undefined}
+      onSubmit={() => void submit()}
+      onClose={onClose}
+    />
   );
 }
 

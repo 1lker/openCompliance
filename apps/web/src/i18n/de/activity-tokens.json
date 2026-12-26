@@ -278,6 +278,7 @@
     "change_record_closed": "Änderungsdatensatz geschlossen",
     "change_record_created": "Änderungsdatensatz erstellt",
     "change_record_implemented": "Dokumentierte Änderung umgesetzt",
+    "change_record_not_carried_out": "Änderung als nicht umgesetzt erfasst",
     "change_record_imported": "Änderungsdatensätze importiert",
     "change_record_rejected": "Änderungsdatensatz abgelehnt",
     "change_record_returned_to_draft": "Änderungsdatensatz auf Entwurf zurückgesetzt",

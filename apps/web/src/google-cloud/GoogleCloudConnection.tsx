@@ -146,7 +146,7 @@ function PageNotice({
         status="warning"
         role="status"
         title={CREDENTIAL_TITLES[verification.credential]}
-        description={<><Trans ns="evidence-connectors" i18nKey="providers.googleCloud.serverHealth" components={{ part0: <TextLink href={serverHealthHref}>{t("providers.googleCloud.openWorkspaceSettings")}</TextLink> }} /></>}
+        description={<><Trans ns="evidence-connectors" i18nKey="providers.googleCloud.serverHealth" components={{ part0: <TextLink href={serverHealthHref}>{t("providers.googleCloud.openServerHealth")}</TextLink> }} /></>}
       />
     );
   }

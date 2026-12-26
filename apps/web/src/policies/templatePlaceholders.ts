@@ -1,3 +1,5 @@
+import { placeholderLabel } from "../shared/placeholders";
+
 type TemplatePlaceholders = { placeholders: readonly string[]; translations: readonly { placeholders: readonly string[] }[] };
 
 /** "Set by the operator" as the templates write it in each language: a field on the form does not need to say it. */
@@ -76,7 +78,7 @@ export function parsePlaceholderFields(tokens: readonly string[]): PlaceholderFi
   for (const token of tokens) {
     const inner = token.replace(/^\[/, "").replace(/\]$/, "").trim();
     const separatorIndex = inner.indexOf(" - ");
-    const label = (separatorIndex >= 0 ? inner.slice(0, separatorIndex) : inner).trim();
+    const label = placeholderLabel(token);
     const description = separatorIndex >= 0 ? cleanPlaceholderHint(inner.slice(separatorIndex + 3)) : undefined;
     const existing = byLabel.get(label);
     if (existing) {
@@ -94,6 +96,14 @@ export function parsePlaceholderFields(tokens: readonly string[]): PlaceholderFi
     }
   }
   return fields;
+}
+
+/**
+ * `values` as they go into a policy's text, which is Markdown: `*Star* Ltd` keeps its stars. An underscore shows as
+ * typed anyway, and a mark before it would break a web address.
+ */
+export function valuesInMarkdown(values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([token, value]) => [token, value.replace(/[\\`*[<]/g, "\\$&")]));
 }
 
 /**

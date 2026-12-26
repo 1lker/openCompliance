@@ -205,6 +205,9 @@ pub struct DigestLine {
     /// Whether nothing reads what the task is about any more, so it can be closed without proof.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     source_gone: bool,
+    /// How many approved changes the line stands for, when it is more than the one its title names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    approved_changes: Option<i64>,
     /// The picture an email shows before it.
     #[serde(default)]
     icon: RowIcon,
@@ -225,6 +228,15 @@ pub struct Failures {
 }
 
 impl DigestLine {
+    /// The title in `language`. A failed check is listed under its test's title.
+    fn title(&self, language: &str) -> String {
+        match self.approved_changes {
+            Some(count) => notice_mail::words(language).approved_changes.of(count),
+            None => test_title_search::translated(&self.title, language)
+                .unwrap_or_else(|| self.title.clone()),
+        }
+    }
+
     /// The title on a channel that people other than the recipient read.
     fn shared_title(&self) -> &str {
         if self.new_hire {
@@ -392,13 +404,17 @@ pub enum Message {
         headline: String,
         /// The headline for the reader's language. Not known for an event stored before this was kept.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        said: Option<Said>,
+        said: Option<Box<Said>>,
         /// The records a batch names, when it names more than one.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         items: Vec<String>,
         /// The same items for the reader's language, when the server wrote them.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         items_said: Vec<Said>,
+        /// What each assignment asks of the reader: one for the record the headline names, or one for each
+        /// item, and none for work that is no longer theirs. The email says it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        asks: Vec<Option<Ask>>,
         /// Failed checks by test, for the email. Not known for an event stored before this was kept.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         failures: Vec<Failures>,
@@ -487,6 +503,24 @@ fn address(origin: &str, path: &str) -> String {
     }
 }
 
+/// What an assignment asks of its owner, by the kind of the record, and the day it is due.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ask {
+    pub(super) of: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) due_on: Option<NaiveDate>,
+}
+
+impl Ask {
+    /// `Upload the evidence · Due 8 Jan 2027`, or `None` when nothing is known of it.
+    fn text(&self, words: &notice_mail::Words, today: NaiveDate) -> Option<String> {
+        let due = self.due_on.map(|day| words.due_detail(day, day < today));
+        let parts: Vec<String> = words.ask(&self.of).into_iter().chain(due).collect();
+        (!parts.is_empty()).then(|| parts.join(" · "))
+    }
+}
+
 impl Message {
     /// The digest of a member's due work and the updates they chose to get in it, or nothing
     /// when there is neither.
@@ -496,7 +530,10 @@ impl Message {
                 .items
                 .into_iter()
                 .map(|item| DigestLine {
-                    title: item.title,
+                    title: item.approved_changes.map_or(item.title, |count| {
+                        notice_mail::words(UNTRANSLATED).approved_changes.of(count)
+                    }),
+                    approved_changes: item.approved_changes,
                     due_on: item.due_on,
                     overdue: item.overdue,
                     leaver: Some(item.leaver),
@@ -531,6 +568,13 @@ impl Message {
     pub(crate) fn is_empty_digest(&self) -> bool {
         matches!(self, Self::WorkDigest { lines, more: 0, updates, more_updates: 0, .. }
             if lines.is_empty() && updates.is_empty())
+    }
+
+    /// Adds what the assignments it names ask of the reader.
+    pub(super) fn ask(&mut self, of_reader: Vec<Option<Ask>>) {
+        if let Self::Update { asks, .. } = self {
+            *asks = of_reader;
+        }
     }
 
     /// Leaves out the names of leavers and new hires, for a channel that people other than the recipient read.
@@ -830,7 +874,7 @@ impl Message {
     /// What the message says, for its reader's language. An event stored before its words were kept has none.
     pub(super) fn said(&self) -> Option<Said> {
         match self {
-            Self::Update { said, .. } => said.clone(),
+            Self::Update { said, .. } => said.as_deref().cloned(),
             Self::CollectionIncomplete { runs, raised_at } => Some(Said {
                 count: Some(*runs),
                 date: Some(raised_at.date_naive()),
@@ -910,10 +954,8 @@ impl Message {
                 if !lines.is_empty() {
                     body.push_str(&format!("{}\n\n", words.work));
                     for line in lines {
-                        // A failed check is listed under its test's title.
-                        let title = test_title_search::translated(&line.title, language);
-                        let title = title.as_deref().unwrap_or(&line.title);
-                        let mut text = words.due_line(title, line.due_on, line.overdue);
+                        let mut text =
+                            words.due_line(&line.title(language), line.due_on, line.overdue);
                         if line.source_gone {
                             text = format!("{} {}", words.sentence(&text), words.source_gone);
                         }
@@ -948,6 +990,7 @@ impl Message {
                 kind,
                 headline,
                 items,
+                asks,
                 ..
             } => {
                 let told = told.map_or_else(
@@ -955,11 +998,21 @@ impl Message {
                     |told| words.sentence(&told),
                 );
                 body.push_str(&format!("{told}\n"));
+                let today = Utc::now().date_naive();
+                let ask = |index: usize| asks.get(index)?.as_ref()?.text(words, today);
+                if items.is_empty()
+                    && let Some(ask) = ask(0)
+                {
+                    body.push_str(&format!("{ask}\n"));
+                }
                 if !items.is_empty() {
                     body.push('\n');
                     let (items, more) = self.listed(language);
-                    for item in items {
+                    for (index, item) in items.into_iter().enumerate() {
                         body.push_str(&format!("- {item}\n"));
+                        if let Some(ask) = ask(index) {
+                            body.push_str(&format!("  {ask}\n"));
+                        }
                     }
                     if more > 0 {
                         body.push_str(&format!("- {}\n", words.more(more)));
@@ -1042,8 +1095,7 @@ impl Message {
                     let detail = words.due_detail(line.due_on, line.overdue);
                     Row {
                         icon: line.icon,
-                        title: test_title_search::translated(&line.title, language)
-                            .unwrap_or_else(|| line.title.clone()),
+                        title: line.title(language),
                         detail: Some(if line.source_gone {
                             format!("{} {}", words.sentence(&detail), words.source_gone)
                         } else {
@@ -1161,8 +1213,11 @@ impl Message {
                 category,
                 items,
                 more,
+                asks,
                 ..
             } => {
+                let today = Utc::now().date_naive();
+                let ask = |index: usize| asks.get(index)?.as_ref()?.text(words, today);
                 let consequence = match told {
                     Some(told) => (told != headline).then_some(told),
                     None => consequence(*kind).map(|sentence| words.sentence(sentence)),
@@ -1170,6 +1225,7 @@ impl Message {
                 let rows = (0..items.len()).map(|index| Row {
                     icon: category_icon(*category),
                     title: self.item(index, language),
+                    detail: ask(index),
                     ..Row::default()
                 });
                 let groups = (!items.is_empty()).then(|| Group {
@@ -1185,7 +1241,10 @@ impl Message {
                         NotificationCategory::AuditorFollowUps => Drawing::Envelope,
                         _ => Drawing::Clipboard,
                     },
-                    paragraphs: consequence.into_iter().collect(),
+                    paragraphs: consequence
+                        .into_iter()
+                        .chain(items.is_empty().then(|| ask(0)).flatten())
+                        .collect(),
                     groups: groups.into_iter().collect(),
                     ..plain
                 }
@@ -1750,6 +1809,7 @@ mod tests {
             said: None,
             items: vec!["Public storage".to_owned(); 10],
             items_said: Vec::new(),
+            asks: Vec::new(),
             failures: vec![failed("Public storage", 13), failed("Root sign-in", 1)],
             more_failures: 0,
             at: None,
