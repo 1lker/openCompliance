@@ -97,6 +97,7 @@ import {
   isApprovedDpiaDecision,
   legalBasisKeys,
   editableDpia,
+  isDpiaOutdated,
   matchingCurrentDpia,
   processingActivityChangeLabel,
   processingActivityErrorKey,
@@ -531,6 +532,7 @@ function DpiaTab({
     && (activity.dpiaStatus === "required" || activity.dpiaStatus === "completed" || currentScreening?.outcome === "required");
   // While a version waits or is a draft, its own region stands in for "DPIA required" and holds the update.
   const isDpiaOpen = Boolean(waitingDpia || dpiaDraft);
+  const isWaitingOutdated = waitingDpia !== null && isDpiaOutdated(waitingDpia, currentScreening);
   const showDpiaRegion = currentDpia !== null || supersededDpias.length > 0 || (!isDpiaOpen && (
     activity.dpiaStatus === "required"
     || activity.dpiaStatus === "completed"
@@ -559,22 +561,31 @@ function DpiaTab({
       )}
       {waitingDpia && (
         <Region
-          title={t("approval.dpiaWaits", { name: personName(waitingDpia.approver) })}
+          title={t(isWaitingOutdated ? "approval.dpiaSent" : "approval.dpiaWaits", { name: personName(waitingDpia.approver) })}
           meta={t("processing.versionNumber", { number: formatInlineCount(waitingDpia.version) })}
           actions={(
             <>
               {updateDpiaButton(t("processing.updateDpia"))}
-              {approveButton({ kind: "dpia", id: waitingDpia.id }, waitingDpia.approver, t(dpiaDecisionKeys[waitingDpia.decision]))}
+              {!isWaitingOutdated && approveButton({ kind: "dpia", id: waitingDpia.id }, waitingDpia.approver, t(dpiaDecisionKeys[waitingDpia.decision]))}
             </>
           )}
         >
-          <DpiaRecordMetadata
-            record={waitingDpia}
-            originLabel={activity.name}
-            useHeavyPeek={useHeavyPeek}
-            activeLinkedPeek={activeLinkedPeek}
-            onOpenLinked={onOpenLinked}
-          />
+          <ContentStack>
+            {isWaitingOutdated && (
+              <Banner
+                status="warning"
+                collapsible={false}
+                title={t(currentScreening?.outcome === "required" ? "approval.screeningChanged" : "approval.notRequired")}
+              />
+            )}
+            <DpiaRecordMetadata
+              record={waitingDpia}
+              originLabel={activity.name}
+              useHeavyPeek={useHeavyPeek}
+              activeLinkedPeek={activeLinkedPeek}
+              onOpenLinked={onOpenLinked}
+            />
+          </ContentStack>
         </Region>
       )}
       {dpiaDraft && (
@@ -1110,7 +1121,8 @@ export default function ProcessingActivityRecordPage({
     activity.dpiaStatus,
     matchingCurrentDpia(detail.latestScreening, detail.latestDpia),
   );
-  const dpiaToEdit = editableDpia(detail);
+  // A DPIA the activity no longer needs is read, not edited.
+  const dpiaToEdit = detail.waitingDpia && detail.latestScreening?.outcome === "not_required" ? null : editableDpia(detail);
   const dpiaDraft = openDpiaDraft(activity.id, linked.data?.records);
   const activeLinkedPeek = overlay === null ? linkedPeek : null;
 

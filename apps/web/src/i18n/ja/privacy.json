@@ -148,10 +148,11 @@
     "submittedBy": "提出者",
     "screeningWaits": "{{name}} の承認を待っているDPIAの要否判定",
     "dpiaWaits": "{{name}} の承認を待っているDPIA",
+    "dpiaSent": "{{name}} に承認を依頼したDPIA",
     "screeningSentEvent": "DPIAの要否判定の承認を依頼 · {{outcome}}",
     "approverHint": "承認者は自分のアカウントから承認します。それまで記録は承認待ちになります。",
     "notRequired": "この活動はDPIAの要否が再度判定され、DPIAは不要になりました。承認するものはありません。",
-    "screeningChanged": "このDPIAの送信後に、活動のDPIAの要否が再度判定されました。新しいDPIAを記録し、承認を依頼してください。",
+    "screeningChanged": "このDPIAの送信後に、活動のDPIAの要否が再度判定されました。DPIAを更新し、もう一度承認を依頼してください。",
     "vendorEnded": "このベンダーとの関係は終了しているため、この評価は承認できなくなりました。"
   },
   "aiDraft": {
@@ -718,7 +719,7 @@
       "engagement_closed": "この監査案件は終了したため変更できません。",
       "role_not_allowed": "現在のロールではこの操作は許可されていません。",
       "not_found": "このワークスペースに記録またはリンク先の項目が見つかりません。",
-      "dpia_already_exists": "この活動にはDPIAの下書きがあります。このフォームを閉じて、下書きを続けてください。"
+      "dpia_already_exists": "この活動のDPIAには、このフォームにない内容が含まれています。フォームを閉じて、もう一度開いてください。"
     },
     "days": "日",
     "download": "ダウンロード",

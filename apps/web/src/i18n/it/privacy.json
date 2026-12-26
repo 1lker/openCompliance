@@ -150,10 +150,11 @@
     "submittedBy": "Inviato da",
     "screeningWaits": "Valutazione preliminare DPIA in attesa di {{name}}",
     "dpiaWaits": "DPIA in attesa di {{name}}",
+    "dpiaSent": "DPIA inviata a {{name}}",
     "screeningSentEvent": "Valutazione preliminare DPIA inviata per l’approvazione · {{outcome}}",
     "approverHint": "La persona approva dal proprio account. Fino ad allora la registrazione resta in attesa.",
     "notRequired": "L’attività è stata valutata di nuovo e non richiede più una DPIA, quindi non c’è nulla da approvare.",
-    "screeningChanged": "L’attività è stata valutata di nuovo dopo l’invio di questa DPIA. Registri una nuova DPIA e la invii per l’approvazione.",
+    "screeningChanged": "L’attività è stata valutata di nuovo dopo l’invio di questa DPIA. Aggiorni la DPIA e la invii di nuovo per l’approvazione.",
     "vendorEnded": "Il rapporto con questo fornitore è terminato, quindi questa valutazione non può più essere approvata."
   },
   "aiDraft": {
@@ -725,7 +726,7 @@
       "engagement_closed": "L’incarico di audit è chiuso e non è più modificabile.",
       "role_not_allowed": "Il ruolo non consente questa azione.",
       "not_found": "Record o elemento collegato non trovato in questa area di lavoro.",
-      "dpia_already_exists": "Questa attività ha una bozza di DPIA. Chiudere questo modulo e continuare la bozza."
+      "dpia_already_exists": "La DPIA di questa attività contiene più dati di questo modulo. Chiuderlo e riaprirlo."
     },
     "days": "giorni",
     "download": "scarica",

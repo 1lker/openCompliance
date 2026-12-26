@@ -150,10 +150,11 @@
     "submittedBy": "Enviado por",
     "screeningWaits": "Análisis previo de la EIPD a la espera de {{name}}",
     "dpiaWaits": "EIPD a la espera de {{name}}",
+    "dpiaSent": "EIPD enviada a {{name}}",
     "screeningSentEvent": "Análisis previo de la EIPD enviado para aprobación · {{outcome}}",
     "approverHint": "La persona aprueba desde su propia cuenta. Hasta entonces, el registro queda en espera.",
     "notRequired": "La actividad se volvió a evaluar y ya no necesita una EIPD, así que no hay nada que aprobar.",
-    "screeningChanged": "La actividad se volvió a evaluar después de enviar esta EIPD. Registre una nueva EIPD y envíela para su aprobación.",
+    "screeningChanged": "La actividad se volvió a evaluar después de enviar esta EIPD. Actualice la EIPD y vuelva a enviarla para su aprobación.",
     "vendorEnded": "La relación con este proveedor ha terminado, así que esta evaluación ya no se puede aprobar."
   },
   "aiDraft": {
@@ -725,7 +726,7 @@
       "engagement_closed": "Este encargo de auditoría está cerrado y ya no puede modificarse.",
       "role_not_allowed": "Su rol no permite esta acción.",
       "not_found": "No se encontró el registro o el elemento vinculado en este espacio de trabajo.",
-      "dpia_already_exists": "Esta actividad tiene un borrador de EIPD. Cierre este formulario y continúe el borrador."
+      "dpia_already_exists": "La EIPD de esta actividad contiene más datos que este formulario. Ciérrelo y vuelva a abrirlo."
     },
     "days": "días",
     "download": "descarga",

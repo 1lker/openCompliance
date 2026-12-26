@@ -110116,7 +110116,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Latest screening did not require a DPIA (dpia_not_required), the newest version is an unfinished draft (dpia_already_exists), another version was saved since the one read (revision_changed), or request ID reused */
+            /** @description Latest screening did not require a DPIA (dpia_not_required), the newest version came from the full form and holds more than this record (dpia_already_exists), another version was saved since the one read (revision_changed), or request ID reused */
             409: {
                 headers: {
                     [name: string]: unknown;

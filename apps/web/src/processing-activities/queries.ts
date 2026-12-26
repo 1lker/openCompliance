@@ -487,7 +487,7 @@ function syncActivityCaches(
       waitingScreening: options?.waitingScreening !== undefined ? options.waitingScreening : existingDetail.waitingScreening,
       waitingDpia: options?.waitingDpia !== undefined ? options.waitingDpia : existingDetail.waitingDpia,
     });
-  } else if (options?.insertIfMissing || options?.latestScreening !== undefined) {
+  } else if (options?.insertIfMissing) {
     queryClient.setQueryData<ProcessingActivityDetail>(detailKey, {
       activity: saved,
       latestScreening: options?.latestScreening ?? null,
@@ -659,7 +659,7 @@ export function useCreateDpiaScreeningMutation(access: WorkspaceAccess) {
       syncActivityCaches(queryClient, access, activity, {
         ...(screening.awaitingApproval
           ? { waitingScreening: screening }
-          : { latestScreening: screening, latestDpia: null, waitingScreening: null, waitingDpia: null }),
+          : { latestScreening: screening, latestDpia: null, waitingScreening: null }),
         invalidateScreenings: true,
         invalidateDpias: true,
       });

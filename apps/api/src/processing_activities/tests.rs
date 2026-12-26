@@ -681,33 +681,73 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
     )
     .await;
     assert_eq!(detail["activity"]["dpiaStatus"], "required");
-    assert_eq!(detail["waitingDpia"], Value::Null);
+    // It stays readable, and a record written without it must not replace it.
+    assert_eq!(detail["waitingDpia"]["id"], outdated_id);
+    again["requestId"] = json!("self-dpia-5");
+    again["expectedVersion"] = json!(0);
+    let (st, err) = call(&f.app, &records, Some(&f.operator), Some(again.clone())).await;
+    assert_eq!(
+        (st, err["error"].as_str()),
+        (StatusCode::CONFLICT, Some("revision_changed"))
+    );
     let (_, work) = call(&f.app, "/api/my-work", Some(&second), None).await;
     assert!(
         !work.to_string().contains(&format!("dpia:{outdated_id}")),
         "{work}"
     );
 
-    // The full form saves an unfinished draft: a record that was not written on it must not replace it.
-    let (st, draft) = call(
+    // The full form holds more than this record, as a draft, sent and approved: the record must not replace it.
+    let mut full = json!({
+        "workspaceId": f.workspace, "memberId": "priya", "requestId": "self-draft",
+        "kind": "dpia", "activityIds": [act_id], "previousId": outdated_id,
+        "fields": { "description": "Unfinished", "ownerId": "priya", "status": "draft" }
+    });
+    let assessments = "/api/privacy-assessments";
+    let (st, draft) = call(&f.app, assessments, Some(&f.operator), Some(full.clone())).await;
+    assert_eq!(st, StatusCode::OK, "{draft}");
+    let refused = (StatusCode::CONFLICT, Some("dpia_already_exists"));
+    let (st, err) = call(&f.app, &records, Some(&f.operator), Some(again.clone())).await;
+    assert_eq!((st, err["error"].as_str()), refused);
+
+    full["requestId"] = json!("self-full");
+    full["previousId"] = draft;
+    full["fields"] = json!({
+        "description": "Finished", "ownerId": "priya", "approverId": "daniel", "status": "in_review",
+        "reviewDate": (chrono::Utc::now().date_naive() + chrono::Days::new(30)).to_string(),
+        "purposes": "Entry control", "necessity": "High-security zones only",
+        "measures": "Local encrypted templates", "residualRisk": "Low", "outcome": "approved",
+        "priorConsultation": false,
+        "harms": [{ "harm": "Re-identification", "likelihood": "low", "severity": "high",
+                    "measures": "Encryption", "riskIds": [], "controlIds": [] }]
+    });
+    let (st, sent) = call(&f.app, assessments, Some(&f.operator), Some(full)).await;
+    assert_eq!(st, StatusCode::OK, "{sent}");
+    let (_, detail) = call(
         &f.app,
-        "/api/privacy-assessments",
+        &format!("{ACTIVITIES}/{act_id}"),
         Some(&f.operator),
-        Some(json!({
-            "workspaceId": f.workspace, "memberId": "priya", "requestId": "self-draft",
-            "kind": "dpia", "activityIds": [act_id], "previousId": outdated_id,
-            "fields": { "description": "Unfinished", "ownerId": "priya", "status": "draft" }
-        })),
+        None,
     )
     .await;
-    assert_eq!(st, StatusCode::OK, "{draft}");
-    again["requestId"] = json!("self-dpia-5");
-    again["expectedVersion"] = json!(0);
+    again["expectedVersion"] = detail["waitingDpia"]["version"].clone();
+    let (st, err) = call(&f.app, &records, Some(&f.operator), Some(again.clone())).await;
+    assert_eq!((st, err["error"].as_str()), refused);
+    let (st, approved) = approve(
+        second.clone(),
+        approval("daniel", "ok-dpia-4", "dpia", sent.as_str().unwrap()),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{approved}");
+    let (_, detail) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{act_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    again["expectedVersion"] = detail["latestDpia"]["version"].clone();
     let (st, err) = call(&f.app, &records, Some(&f.operator), Some(again)).await;
-    assert_eq!(
-        (st, err["error"].as_str()),
-        (StatusCode::CONFLICT, Some("dpia_already_exists"))
-    );
+    assert_eq!((st, err["error"].as_str()), refused);
 
     // A waiting "not required" screening without a reason leaves the approver's work once the activity
     // needs that reason: approving it is refused, so it has to be screened again.

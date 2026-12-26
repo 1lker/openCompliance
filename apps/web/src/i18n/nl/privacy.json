@@ -148,10 +148,11 @@
     "submittedBy": "Ingediend door",
     "screeningWaits": "DPIA-screening wacht op {{name}}",
     "dpiaWaits": "DPIA wacht op {{name}}",
+    "dpiaSent": "DPIA verstuurd naar {{name}}",
     "screeningSentEvent": "DPIA-screening ter goedkeuring verstuurd · {{outcome}}",
     "approverHint": "Deze persoon keurt goed vanuit het eigen account. Tot die tijd wacht de registratie.",
     "notRequired": "De activiteit is opnieuw gescreend en heeft geen DPIA meer nodig. Er is niets om goed te keuren.",
-    "screeningChanged": "De activiteit is opnieuw gescreend nadat deze DPIA was verzonden. Leg een nieuwe DPIA vast en verstuur die ter goedkeuring.",
+    "screeningChanged": "De activiteit is opnieuw gescreend nadat deze DPIA was verzonden. Werk de DPIA bij en verstuur die opnieuw ter goedkeuring.",
     "vendorEnded": "De relatie met deze leverancier is beëindigd. Deze beoordeling kan niet meer worden goedgekeurd."
   },
   "aiDraft": {
@@ -718,7 +719,7 @@
       "engagement_closed": "Deze auditopdracht is gesloten en kan niet meer worden gewijzigd.",
       "role_not_allowed": "Je rol staat deze actie niet toe.",
       "not_found": "Kan het record of het gekoppelde item niet vinden in deze werkruimte.",
-      "dpia_already_exists": "Deze activiteit heeft een DPIA-concept. Sluit dit formulier en ga verder met het concept."
+      "dpia_already_exists": "De DPIA van deze activiteit bevat meer dan dit formulier toont. Sluit het formulier en open het opnieuw."
     },
     "days": "dagen",
     "download": "downloaden",

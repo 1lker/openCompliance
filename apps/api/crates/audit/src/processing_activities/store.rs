@@ -1664,7 +1664,8 @@ pub async fn waiting_screening(
     .map_err(errors::database_unavailable)
 }
 
-/// The newest DPIA version while its approver can approve it.
+/// The newest DPIA version when it was sent for approval and nobody decided it. Once the activity is
+/// screened again nobody can approve it either, but it holds what was written, so it is still read.
 pub async fn waiting_dpia(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -1674,10 +1675,11 @@ pub async fn waiting_dpia(
     sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpias d
-         JOIN privacy_assessment_versions waiting
-           ON (waiting.workspace_id, waiting.kind, waiting.id) = (d.workspace_id, 'dpia', d.id)
-         WHERE d.workspace_id = $1 AND d.activity_id = $2
-           AND waiting.awaiting_approval AND NOT waiting.superseded"
+         WHERE d.workspace_id = $1 AND d.activity_id = $2 AND d.awaiting_approval
+           AND NOT EXISTS (
+               SELECT 1 FROM processing_activity_dpias later
+               WHERE (later.workspace_id, later.activity_id) = (d.workspace_id, d.activity_id)
+                 AND later.version > d.version)"
     )))
     .bind(workspace_id)
     .bind(activity_id)
@@ -2112,10 +2114,12 @@ pub async fn record_dpia(
     .await?;
     require_risks(&mut *connection, &member.workspace_id, &risk_ids).await?;
 
-    // A draft is continued where it was started: this record has fewer fields, so on top of a
-    // draft it would drop what the draft holds.
-    let has_open_draft = sqlx::query_scalar::<_, bool>(
-        "SELECT decision IS NULL AND NOT awaiting_approval FROM processing_activity_dpias
+    // A DPIA from the full form is continued there: this record has fewer fields, so on top of one
+    // it would drop the harms, the purposes and the review date. Such a version is an unfinished
+    // draft, or it names its purposes, without which it can be neither sent nor approved.
+    let has_more_fields = sqlx::query_scalar::<_, bool>(
+        "SELECT (decision IS NULL AND NOT awaiting_approval) OR assessment->>'purposes' IS NOT NULL
+         FROM processing_activity_dpias
          WHERE workspace_id = $1 AND activity_id = $2 ORDER BY version DESC LIMIT 1",
     )
     .bind(&member.workspace_id)
@@ -2124,16 +2128,16 @@ pub async fn record_dpia(
     .await
     .map_err(errors::database_unavailable)?
     .unwrap_or(false);
-    if has_open_draft {
+    if has_more_fields {
         return Err(conflict(ErrorCode::DpiaAlreadyExists));
     }
 
-    // Versions count through the activity. A reader sees the newest one while its approver
-    // can approve it, and else the latest decided one of the latest screening.
+    // Versions count through the activity. A reader sees the newest one while nobody decided it,
+    // also after a new screening, and else the latest decided one of the latest screening.
     let (current_version, shown_version): (i32, i32) = sqlx::query_as(
         "SELECT COALESCE(max(version), 0),
                 COALESCE(
-                    CASE WHEN (array_agg(awaiting_approval AND screening_id = $3 ORDER BY version DESC))[1]
+                    CASE WHEN (array_agg(awaiting_approval ORDER BY version DESC))[1]
                          THEN max(version) END,
                     max(version) FILTER (WHERE screening_id = $3 AND decision IS NOT NULL), 0)
          FROM processing_activity_dpias

@@ -255,6 +255,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
   over HTTP and can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
+- An activity's DPIA no longer loses what somebody wrote. Its **DPIA** tab shows an unfinished draft and continues it,
+  updating a DPIA from the full form opens that form with everything it holds, and a DPIA sent for approval stays on the
+  tab after the activity is screened again. The API refuses a DPIA record that would replace one with more fields
+  (`dpia_already_exists`).
 
 ## 0.4.0 (2026-12-25)
 
