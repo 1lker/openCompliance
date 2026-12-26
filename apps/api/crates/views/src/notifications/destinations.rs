@@ -11,6 +11,7 @@
 use std::{fmt, io, sync::Arc};
 
 use chrono::{DateTime, Utc};
+use open_compliance_core::invalid_field::invalid_field;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use url::Url;
@@ -536,7 +537,7 @@ fn validate_records(kind: DestinationKind, records: &[String]) -> Result<(), App
             .enumerate()
             .any(|(i, name)| !TOPICS.contains(&name.as_str()) || records[..i].contains(name))
     {
-        return Err(errors::invalid());
+        return Err(invalid_field("recordEvents"));
     }
     Ok(())
 }

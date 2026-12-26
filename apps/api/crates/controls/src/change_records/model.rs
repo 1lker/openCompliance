@@ -1,4 +1,5 @@
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use open_compliance_core::invalid_field::InField;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use utoipa::{IntoParams, ToSchema};
@@ -641,15 +642,21 @@ pub(crate) fn validate_change_fields(
     linked_ticket_ref: Option<&str>,
     checklist: Option<Vec<bool>>,
 ) -> Result<ValidChangeFields, AppError> {
-    let title = text(title, TITLE_MAX)?;
-    let description = empty_or_bounded_text(Some(description), TEXT_MAX)?;
-    let system_scope_entry_id = parse_optional_record_id(system_scope_entry_id)?;
-    let planned_at = planned_at.map(valid_timestamp).transpose()?;
-    let risk_impact_note = empty_or_bounded_text(risk_impact_note, TEXT_MAX)?;
-    let testing_note = empty_or_bounded_text(testing_note, TEXT_MAX)?;
-    let rollback_plan = empty_or_bounded_text(rollback_plan, TEXT_MAX)?;
-    let linked_ticket_ref = optional_bounded_text(linked_ticket_ref, TICKET_REF_MAX)?;
-    let checklist = validate_checklist(checklist)?;
+    let title = text(title, TITLE_MAX).in_field("title")?;
+    let description = empty_or_bounded_text(Some(description), TEXT_MAX).in_field("description")?;
+    let system_scope_entry_id =
+        parse_optional_record_id(system_scope_entry_id).in_field("systemScopeEntryId")?;
+    let planned_at = planned_at
+        .map(valid_timestamp)
+        .transpose()
+        .in_field("plannedAt")?;
+    let risk_impact_note =
+        empty_or_bounded_text(risk_impact_note, TEXT_MAX).in_field("riskImpactNote")?;
+    let testing_note = empty_or_bounded_text(testing_note, TEXT_MAX).in_field("testingNote")?;
+    let rollback_plan = empty_or_bounded_text(rollback_plan, TEXT_MAX).in_field("rollbackPlan")?;
+    let linked_ticket_ref =
+        optional_bounded_text(linked_ticket_ref, TICKET_REF_MAX).in_field("linkedTicketRef")?;
+    let checklist = validate_checklist(checklist).in_field("checklist")?;
     Ok(ValidChangeFields {
         title,
         description,

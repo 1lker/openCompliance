@@ -1804,7 +1804,52 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     let risk = json!({
         "title": "Restore", "riskStatement": "Backups may fail", "ownerMemberId": "admin"
     });
+    let evidence = json!({
+        "controlId": id, "requestId": "refused", "expectedRevision": 1, "title": "Access review",
+        "evidenceOn": "2026-01-01", "documentReference": "ref-2"
+    });
+    let run = json!({"connector": "github"});
     for (scope, valid, key, value, field, problem) in [
+        (
+            "create_evidence",
+            &evidence,
+            "coversFrom",
+            Some(json!("s3cret")),
+            "coversFrom",
+            "invalid",
+        ),
+        (
+            "create_evidence",
+            &evidence,
+            "coversFrom",
+            Some(json!("2026-01-01")),
+            "coversTo",
+            "missing",
+        ),
+        (
+            "create_evidence",
+            &evidence,
+            "documentDigest",
+            Some(json!("s3cret")),
+            "documentDigest",
+            "invalid",
+        ),
+        (
+            "run_connector_check",
+            &run,
+            "connector",
+            Some(json!("s3cret")),
+            "connector",
+            "invalid",
+        ),
+        (
+            "run_connector_check",
+            &run,
+            "connector",
+            Some(json!(7)),
+            "connector",
+            "invalid",
+        ),
         (
             "write_controls",
             &control,
@@ -3038,20 +3083,23 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     let other = sign_in(pool, &app, &access::random_token().unwrap(), "other").await;
     let personal = webhook_token(&app, &other, false).await;
     let foreign = Credentials::Token(&personal);
-    for bad in [
-        json!({"url":"http://127.0.0.1"}),
-        json!({"recordEvents":["unknown"]}),
+    for (bad, answer) in [
+        (
+            json!({"url":"http://127.0.0.1"}),
+            json!({"error":"invalid_endpoint_url"}),
+        ),
+        (
+            json!({"recordEvents":["s3cret"]}),
+            json!({"error":"invalid_request","field":"recordEvents","problem":"invalid"}),
+        ),
     ] {
         let mut body = webhook_input();
         body.as_object_mut()
             .unwrap()
             .extend(bad.as_object().unwrap().clone());
-        assert_eq!(
-            send(&app, Method::POST, HOOKS, auth, Some(body))
-                .await
-                .status,
-            StatusCode::BAD_REQUEST
-        );
+        let refused = send(&app, Method::POST, HOOKS, auth, Some(body)).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+        assert_eq!(refused.body, answer);
     }
     let slack = send(&app, Method::POST, "/api/notifications/destinations", Credentials::Session(admin),
         Some(json!({"kind":"slack","name":"Alerts","url":"https://hooks.slack.com/services/T1/B2/test","events":["failed_checks"]}))).await;

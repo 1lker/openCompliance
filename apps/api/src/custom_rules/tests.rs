@@ -1460,7 +1460,10 @@ async fn a_coverage_statement_with_an_unknown_member_is_refused_before_anything_
     )
     .await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
-    assert_eq!(refused.error(), "invalid_result");
+    assert_eq!(
+        refused.body,
+        json!({"error": "invalid_result", "field": "coverage.reason", "problem": "unknown"})
+    );
     let stored: i64 =
         sqlx::query_scalar("SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1")
             .bind(&workspace)
@@ -1495,7 +1498,11 @@ async fn an_observation_time_outside_the_iso_years_is_refused_before_anything_is
             "{observed_at}: {}",
             refused.text
         );
-        assert_eq!(refused.error(), "invalid_result", "{observed_at}");
+        assert_eq!(
+            refused.body,
+            json!({"error": "invalid_result", "field": "observedAt", "problem": "invalid"}),
+            "{observed_at}"
+        );
     }
     let stored: (i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1),

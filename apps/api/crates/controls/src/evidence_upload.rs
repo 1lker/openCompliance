@@ -17,6 +17,9 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::invalid_field::{
+    InField, InvalidFieldError, invalid_field, missing_field, refused_query,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, Postgres, Transaction};
@@ -448,7 +451,7 @@ fn target_from(
     responses(
         (status = 201, description = "Stored as a document under the token's creator, labelled as uploaded through the token, and pinned to the control's current revision. Recorded in Activity with the token's name", body = UploadedEvidence),
         (status = 200, description = "The idempotency key was sent before with the same upload: what it stored", body = UploadedEvidence),
-        (status = 400, description = "Missing, repeated or invalid idempotency key, invalid metadata or file name, an empty file, or the declared hash does not match the bytes", body = ApiError),
+        (status = 400, description = "Missing, repeated or invalid idempotency key, invalid metadata (which `field` and `problem` name) or file name, an empty file, or the declared hash does not match the bytes", body = InvalidFieldError),
         (status = 403, description = "scope_not_granted, recorded in Activity: the token's upload scope does not name this control, or it does not exist", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different upload", body = ApiError),
@@ -495,7 +498,7 @@ pub async fn upload_to_control(
     responses(
         (status = 201, description = "Stored as a document under the token's creator, labelled as uploaded through the token, and submitted for the request, where it waits for a reviewer. The operator who asked for the evidence owns the document. Recorded in Activity with the token's name", body = UploadedEvidence),
         (status = 200, description = "The idempotency key was sent before with the same upload: what it stored", body = UploadedEvidence),
-        (status = 400, description = "Missing, repeated or invalid idempotency key, invalid metadata, period or file name, an empty file, the declared hash does not match the bytes, or an evidence date outside the period the request asks for (evidence_date_outside_period)", body = ApiError),
+        (status = 400, description = "Missing, repeated or invalid idempotency key, invalid metadata (which `field` and `problem` name), period or file name, an empty file, the declared hash does not match the bytes, or an evidence date outside the period the request asks for (evidence_date_outside_period)", body = InvalidFieldError),
         (status = 403, description = "scope_not_granted, recorded in Activity: the token's upload scope does not name this evidence request, or it does not exist", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when passing evidence for its period came first)", body = ApiError),
@@ -538,20 +541,32 @@ struct ValidFile {
 
 impl EvidenceFile {
     fn validate(self, target: Target) -> Result<ValidFile, AppError> {
-        let title = text(&self.title, TITLE_LIMIT)?;
+        let title = text(&self.title, TITLE_LIMIT).in_field("title")?;
         let covers = match (self.covers_from, self.covers_to) {
             (None, None) => None,
             // A pin carries one evidence date; only a submission names a period.
             (Some(from), Some(to)) if matches!(target, Target::EvidenceRequest(_)) => {
                 Some((from, to))
             }
-            _ => return Err(invalid()),
+            (None, Some(_)) if matches!(target, Target::EvidenceRequest(_)) => {
+                return Err(missing_field("coversFrom"));
+            }
+            (Some(_), None) if matches!(target, Target::EvidenceRequest(_)) => {
+                return Err(missing_field("coversTo"));
+            }
+            (Some(_), _) => return Err(invalid_field("coversFrom")),
+            (None, Some(_)) => return Err(invalid_field("coversTo")),
         };
         let in_range = |day: NaiveDate| (1..=9999).contains(&chrono::Datelike::year(&day));
-        if !in_range(self.evidence_on)
-            || covers.is_some_and(|(from, to)| !in_range(from) || !in_range(to))
-        {
-            return Err(invalid());
+        if !in_range(self.evidence_on) {
+            return Err(invalid_field("evidenceOn"));
+        }
+        if let Some((from, to)) = covers {
+            for (day, field) in [(from, "coversFrom"), (to, "coversTo")] {
+                if !in_range(day) {
+                    return Err(invalid_field(field));
+                }
+            }
         }
         Ok(ValidFile {
             title,
@@ -582,7 +597,7 @@ async fn upload(
         return Err(database_unavailable(sqlx::Error::RowNotFound));
     };
     let key = open_compliance_core::api_tokens::idempotency_key(headers)?;
-    let Query(input) = query.map_err(|_| invalid())?;
+    let Query(input) = query.map_err(refused_query)?;
     let input = input.validate(target)?;
     evidence_documents::storage(state)?;
     let limits = evidence_documents::configured(limits);
