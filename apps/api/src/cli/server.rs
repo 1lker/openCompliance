@@ -237,8 +237,10 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
     if seed_example {
         // The example's files go in through the routes, which refuse them while the scanner loads.
         let ready = match &malware_scanner {
-            Some(scanner) => scanner.wait_until_answering().await,
-            None => true,
+            Some(scanner) if approval_example::content::incomplete(&state).await? => {
+                scanner.wait_until_answering().await
+            }
+            _ => true,
         };
         if ready {
             approval_example::content::seed(&state).await?;

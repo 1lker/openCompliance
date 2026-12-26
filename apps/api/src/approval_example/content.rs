@@ -134,6 +134,17 @@ pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+/// Whether [`seed`] still has content to add, and so may upload files.
+pub(crate) async fn incomplete(state: &AppState) -> Result<bool, Box<dyn Error>> {
+    if !Pending::read(state).await?.is_empty() {
+        return Ok(true);
+    }
+    match demo_pack::configured()? {
+        Some(pack) => Ok(demo_pack::needs_upload(&state.pool, &pack).await?),
+        None => Ok(false),
+    }
+}
+
 pub(super) async fn run_with_pack(
     state: &AppState,
     pending: Pending,

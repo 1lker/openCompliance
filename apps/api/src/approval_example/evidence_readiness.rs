@@ -230,15 +230,16 @@ fn link_request_id(evidence: &Evidence, index: usize) -> String {
     format!("{REQUEST_PREFIX}-link-{}-{index}", evidence.key)
 }
 
-/// The evidence is complete once its last document's links are written: the marker is the pin of
-/// its last link, the final write of the seed.
+/// The evidence is complete once its last document's links are written: the marker is the last of
+/// them, the final write of the seed. A document has one pin per control, whatever the number of
+/// items it is linked to there, so the pins do not hold every link.
 pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
     let last = &EVIDENCE[EVIDENCE.len() - 1];
     sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM evidence_documents
                         WHERE workspace_id = $1 AND request_id = $2)
-             AND EXISTS (SELECT 1 FROM control_document_pins
-                         WHERE workspace_id = $1 AND pinned_by_member_id = $3
+             AND EXISTS (SELECT 1 FROM control_evidence_item_documents
+                         WHERE workspace_id = $1 AND linked_by_member_id = $3
                            AND request_id = $4)",
     )
     .bind(WORKSPACE)
