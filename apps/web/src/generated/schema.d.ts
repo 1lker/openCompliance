@@ -1955,6 +1955,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changes/{id}/not-carried-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ends an approved change that nobody carried out. The record keeps the reason, the member and the
+         *     time where a closed change keeps its closure, and no implementation.
+         */
+        post: operations["recordChangeNotCarriedOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changes/{id}/reject": {
         parameters: {
             query?: never;
@@ -22179,7 +22199,7 @@ export interface components {
             version: number;
         };
         /** @enum {string} */
-        ChangeHistoryAction: "created" | "edited" | "submitted" | "returned_to_draft" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "closed_without_approval" | "imported" | "api_recorded";
+        ChangeHistoryAction: "created" | "edited" | "submitted" | "returned_to_draft" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "closed_without_approval" | "not_carried_out" | "imported" | "api_recorded";
         ChangeHistoryEvent: {
             action: components["schemas"]["ChangeHistoryAction"];
             actor: components["schemas"]["PersonRef"];
@@ -22216,6 +22236,10 @@ export interface components {
             requestId: string;
             state: components["schemas"]["IncidentState"];
             workspaceId: string;
+        };
+        ChangeNotCarriedOutRequest: {
+            reason: string;
+            requestId: string;
         };
         /** @enum {string} */
         ChangeOutcome: "successful" | "rolled_back" | "failed";
@@ -22343,7 +22367,7 @@ export interface components {
         /** @enum {string} */
         ChangeSource: "manual" | "csv_import" | "automation_api";
         /** @enum {string} */
-        ChangeState: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "rejected";
+        ChangeState: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "not_carried_out" | "rejected";
         ChangeSystemChoice: {
             id: string;
             kind: components["schemas"]["ChangeSystemKind"];
@@ -55433,7 +55457,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "decide_policy_exception" | "renew_policy_exception" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "implement_change" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "decide_policy_exception" | "renew_policy_exception" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -65218,7 +65242,7 @@ export interface operations {
                 from?: string;
                 /** @description End UTC date of the period (inclusive, YYYY-MM-DD). */
                 to?: string;
-                state?: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "rejected";
+                state?: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "not_carried_out" | "rejected";
                 changeType?: "standard" | "normal" | "emergency";
                 category?: "cloud-console-and-iam" | "idp-and-sso-policies" | "saas-security-configuration" | "dns-tls-and-email-auth" | "production-database-manual" | "endpoint-mdm-and-edr-policies";
                 systemId?: string;
@@ -66106,6 +66130,87 @@ export interface operations {
                 };
             };
             /** @description Implementation could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordChangeNotCarriedOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeNotCarriedOutRequest"];
+            };
+        };
+        responses: {
+            /** @description The approved change ended without being carried out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Invalid requestId or reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description invalid_state_transition or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

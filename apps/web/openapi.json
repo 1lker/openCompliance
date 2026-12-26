@@ -11934,6 +11934,7 @@
                 "implemented",
                 "implemented_without_approval",
                 "closed",
+                "not_carried_out",
                 "rejected"
               ]
             }
@@ -13077,6 +13078,109 @@
           },
           "500": {
             "description": "Implementation could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/{id}/not-carried-out": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "summary": "Ends an approved change that nobody carried out. The record keeps the reason, the member and the\ntime where a closed change keeps its closure, and no implementation.",
+        "operationId": "recordChangeNotCarriedOut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeNotCarriedOutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The approved change ended without being carried out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId or reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -130759,6 +130863,7 @@
           "implemented_without_approval",
           "closed",
           "closed_without_approval",
+          "not_carried_out",
           "imported",
           "api_recorded"
         ]
@@ -130941,6 +131046,25 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeNotCarriedOutRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           }
         },
         "additionalProperties": false
@@ -131515,6 +131639,7 @@
           "implemented",
           "implemented_without_approval",
           "closed",
+          "not_carried_out",
           "rejected"
         ]
       },
@@ -244209,6 +244334,7 @@
           "open_data_subject_request",
           "open_vulnerability",
           "open_change_record",
+          "implement_change",
           "open_incident",
           "open_incident_follow_up",
           "send_reminders",

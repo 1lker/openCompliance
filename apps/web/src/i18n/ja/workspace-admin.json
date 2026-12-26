@@ -1845,6 +1845,7 @@
       "upload_evidence": "証拠をアップロード",
       "record_report": "元の報告を記録",
       "record_retest": "再テストを記録",
+      "implement_change": "実施を記録",
       "assign_remediation": "是正を割り当て",
       "review_control": "管理策をレビュー",
       "open_check": "チェックを開く",
@@ -1863,6 +1864,8 @@
       "management_review": "予定されたマネジメントレビュー",
       "internal_audit": "予定された内部監査"
     },
+    "carryOutChanges_one": "承認済みの変更{{value}}件を実施",
+    "carryOutChanges_other": "承認済みの変更{{value}}件を実施",
     "reviewControls_one": "管理策{{value}}件をレビュー",
     "reviewControls_other": "管理策{{value}}件をレビュー",
     "checks": {
