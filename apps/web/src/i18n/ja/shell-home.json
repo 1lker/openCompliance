@@ -2195,7 +2195,7 @@
     "onGitHub": "GitHub のリリース",
     "news": {
       "knownExploited": "悪用が確認された脆弱性",
-      "ownData": "自社データのテスト",
+      "ownData": "自社データを使うテスト",
       "reuseControls": "管理策の再利用",
       "policyPdf": "PDF からポリシー取込",
       "allAccounts": "全アカウントの一覧",
