@@ -2196,6 +2196,7 @@
     "failed": "Could not load the changelog",
     "onGitHub": "Releases on GitHub",
     "news": {
+      "chooseMenu": "Choose your menu items",
       "knownExploited": "Exploited vulnerabilities",
       "ownData": "Tests on your own data",
       "reuseControls": "Reuse your controls",

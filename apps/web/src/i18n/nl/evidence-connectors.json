@@ -6017,8 +6017,8 @@
     "saveConnection": "Verbinding opslaan",
     "notConnected": "{{name}} is niet verbonden",
     "what": {
-      "linear": "Gekoppelde taken en corrigerende acties houden in Linear en hier dezelfde eigenaar en afrondingsstatus.",
-      "asana": "Gekoppelde taken en corrigerende acties houden in Asana en hier dezelfde eigenaar en afrondingsstatus.",
+      "linear": "Gekoppelde taken en corrigerende maatregelen houden in Linear en hier dezelfde eigenaar en afrondingsstatus.",
+      "asana": "Gekoppelde taken en corrigerende maatregelen houden in Asana en hier dezelfde eigenaar en afrondingsstatus.",
       "slack": "Mensen zien wat er openstaat en ronden hun taken af met de opdracht /compliance."
     },
     "token": {

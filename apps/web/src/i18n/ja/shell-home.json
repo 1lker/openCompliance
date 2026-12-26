@@ -2196,6 +2196,7 @@
     "failed": "変更履歴を読み込めませんでした",
     "onGitHub": "GitHub のリリース",
     "news": {
+      "chooseMenu": "メニューの表示項目を選択",
       "knownExploited": "悪用が確認された脆弱性",
       "ownData": "自社データを使うテスト",
       "reuseControls": "管理策の再利用",
