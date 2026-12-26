@@ -471,6 +471,7 @@
       "github-accounts-linked-to-current-people@1": "Verwaiste Konten können Außenstehenden Zugriff auf privaten Code geben.",
       "github-default-code-security-configuration@1": "Ohne Teameinstellungen können wichtige Sicherheitsprüfungen im Repository ausfallen.",
       "github-security-issues-resolved-within-time@1": "Bleibt ein gemeldetes Sicherheitsproblem zu lange offen, sind Nutzer gefährdet.",
+      "github-merged-with-passing-checks@1": "Wer die Regeln umgehen darf, kann eine Änderung zusammenführen, die ihre Prüfungen nie bestanden hat.",
       "github-change-approval@1": "Eine abschließende Prüfung kann riskante Änderungen nach einer früheren Freigabe aufdecken.",
       "github-change-approval@2": "Eine abschließende Prüfung kann riskante Änderungen nach einer früheren Freigabe aufdecken."
     },

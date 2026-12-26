@@ -118,6 +118,7 @@
   "github-accounts-linked-to-current-people": "Kuruluş hesapları mevcut kişilerle eşleşiyor",
   "github-default-code-security-configuration": "Varsayılan kod güvenliği yapılandırması uygulanıyor",
   "github-security-issues-resolved-within-time": "Güvenlik sorunları zamanında çözülüyor",
+  "github-merged-with-passing-checks": "Birleştirmeden önce durum kontrolleri geçiyor",
   "aws-s3-account-public-access-block": "Hesap için S3 Block Public Access",
   "aws-cloudtrail-all-regions": "Seçilen her bölgede CloudTrail günlüğü",
   "aws-vpc-flow-logs-enabled": "VPC’lerin akış kayıtları var",

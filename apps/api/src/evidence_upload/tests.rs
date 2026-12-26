@@ -521,6 +521,18 @@ async fn a_token_upload_meets_the_document_limits_and_a_member_upload_names_no_t
     period.extra = "&coversFrom=2026-03-01&coversTo=2026-03-31";
     let answer = upload(&fixture.app, &value, &path, &period).await;
     assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.text);
+    assert_eq!(
+        answer.body,
+        json!({"error": "invalid_request", "field": "coversFrom", "problem": "invalid"})
+    );
+    let mut stray = pdf("stray");
+    stray.extra = "&coversFrom=s3cret";
+    let answer = upload(&fixture.app, &value, &path, &stray).await;
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.text);
+    assert_eq!(
+        answer.body,
+        json!({"error": "invalid_request", "field": "coversFrom", "problem": "invalid"})
+    );
     let mut no_key = pdf("");
     no_key.key = "Not A Key";
     let answer = upload(&fixture.app, &value, &path, &no_key).await;

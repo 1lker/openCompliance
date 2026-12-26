@@ -1,3 +1,4 @@
+use open_compliance_core::invalid_field::invalid_field;
 use std::{future::poll_fn, pin::Pin};
 
 use axum::{
@@ -78,13 +79,13 @@ pub async fn receive(
     declared: Option<&str>,
     body: Body,
 ) -> Result<Received, AppError> {
-    let file_name = validate_file_name(file_name).map_err(|_| invalid())?;
+    let file_name = validate_file_name(file_name).map_err(|_| invalid_field("fileName"))?;
     let declared = declared
         .map(|declared| {
             declared
                 .strip_prefix(DIGEST_PREFIX)
                 .filter(|digest| evidence_store::validate_digest(digest).is_ok())
-                .ok_or_else(invalid)
+                .ok_or_else(|| invalid_field("sha256"))
         })
         .transpose()?;
     let type_not_allowed = || {

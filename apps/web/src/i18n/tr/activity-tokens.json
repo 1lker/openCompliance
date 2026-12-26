@@ -666,6 +666,7 @@
     "people_person_corrected": "Kişinin bilgileri düzeltildi",
     "framework_activated": "Çerçeve açıldı",
     "framework_deactivated": "Çerçeve kapatıldı",
+    "framework_level_chosen": "Çerçevenin düzeyi değiştirildi",
     "framework_requirement_not_applicable": "Gereksinim uygulanmaz olarak işaretlendi",
     "framework_requirement_applicable_again": "Gereksinim yeniden uygulanır olarak işaretlendi",
     "people_person_added": "Kişi eklendi",
@@ -687,6 +688,8 @@
     "google_cloud_exclusion_removed": "Google Cloud projesi veya klasörü yeniden okunuyor",
     "people_list_confirmed": "Elle tutulan kişi listesi onaylandı",
     "people_list_confirmation_withdrawn": "Kişi listesinin onayı geri çekildi",
+    "device_statements_requested": "Kişilere kendi bilgisayarlarını sorma başlatıldı",
+    "device_statements_stopped": "Kişilere kendi bilgisayarlarını sorma durduruldu",
     "test_not_applicable": "Test uygulanmaz olarak işaretlendi",
     "test_applicable_again": "Test yeniden uygulanır olarak işaretlendi"
   },

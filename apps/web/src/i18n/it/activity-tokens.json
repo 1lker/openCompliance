@@ -667,6 +667,7 @@
     "people_person_corrected": "Dati di una persona corretti",
     "framework_activated": "Framework attivato",
     "framework_deactivated": "Framework disattivato",
+    "framework_level_chosen": "Livello del framework modificato",
     "framework_requirement_not_applicable": "Requisito contrassegnato come non applicabile",
     "framework_requirement_applicable_again": "Requisito contrassegnato di nuovo come applicabile",
     "people_person_added": "Persona aggiunta",
@@ -688,6 +689,8 @@
     "google_cloud_exclusion_removed": "Lettura di un progetto o cartella Google Cloud ripresa",
     "people_list_confirmed": "Elenco delle persone tenuto a mano confermato",
     "people_list_confirmation_withdrawn": "Conferma dell'elenco delle persone ritirata",
+    "device_statements_requested": "Richieste alle persone sui propri computer avviate",
+    "device_statements_stopped": "Richieste alle persone sui propri computer interrotte",
     "test_not_applicable": "Test contrassegnato come non applicabile",
     "test_applicable_again": "Test contrassegnato di nuovo come applicabile"
   },

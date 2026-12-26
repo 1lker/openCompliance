@@ -37,6 +37,7 @@ import { useHoldBack } from "./useHoldBack";
 import { useRefusedSave } from "./useRefusedSave";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { SessionLock } from "./SessionLock";
+import { useShowFailedSave } from "./useShowFailedSave";
 import { useScrollEdges } from "./useScrollEdges";
 import { PAGE_DRAWER_WIDTH, WIDE_DRAWER_WIDTH } from "./widths";
 import { translate as commonText } from "../../i18n/common";
@@ -234,19 +235,7 @@ export function FormDrawer({
     }
   }, [effectiveOpen]);
 
-  /**
-   * The buttons stay in view anywhere in a long form, so a save that fails while the reader is far down brings its
-   * banner into view, as a refused save does.
-   */
-  useEffect(() => {
-    if (!effectiveOpen || !error || isSubmitting) return;
-    const frame = window.requestAnimationFrame(() => {
-      formNodeRef.current
-        ?.querySelector<HTMLElement>('[role="alert"]:not([data-astryx-modal-live-region])')
-        ?.scrollIntoView({ block: "center" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [effectiveOpen, error, isSubmitting]);
+  useShowFailedSave({ isOpen: effectiveOpen, error, isSubmitting, rootRef: formNodeRef });
 
   useEffect(() => {
     if (!isSubmitting) return;

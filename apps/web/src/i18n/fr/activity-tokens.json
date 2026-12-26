@@ -667,6 +667,7 @@
     "people_person_corrected": "Informations d’une personne corrigées",
     "framework_activated": "Référentiel activé",
     "framework_deactivated": "Référentiel désactivé",
+    "framework_level_chosen": "Niveau du référentiel modifié",
     "framework_requirement_not_applicable": "Exigence marquée comme non applicable",
     "framework_requirement_applicable_again": "Exigence marquée à nouveau comme applicable",
     "people_person_added": "Personne ajoutée",
@@ -688,6 +689,8 @@
     "google_cloud_exclusion_removed": "Lecture d’un projet ou dossier Google Cloud reprise",
     "people_list_confirmed": "Liste des personnes tenue à la main confirmée",
     "people_list_confirmation_withdrawn": "Confirmation de la liste des personnes retirée",
+    "device_statements_requested": "Questions aux personnes sur leur ordinateur activées",
+    "device_statements_stopped": "Questions aux personnes sur leur ordinateur arrêtées",
     "test_not_applicable": "Test marqué comme non applicable",
     "test_applicable_again": "Test marqué à nouveau comme applicable"
   },

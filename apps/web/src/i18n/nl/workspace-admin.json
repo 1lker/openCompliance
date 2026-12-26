@@ -1797,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Achterstallige bevestigingen",
       "policy_acknowledgement_renewal": "Hernieuwde bevestiging",
       "training": "Training",
+      "device_statement": "Apparaat",
       "mention": "Vermelding",
       "ad_hoc_task": "Taak",
       "offboarding_overdue": "Achterstallige uitdiensttreding",
@@ -1842,6 +1843,7 @@
     "step": {
       "acknowledge_policy": "Lezen en bevestigen",
       "complete_training": "Training afronden",
+      "state_own_computer": "Antwoorden",
       "complete_task": "Taak voltooien",
       "upload_evidence": "Bewijs uploaden",
       "record_report": "Oorspronkelijk rapport vastleggen",
@@ -1861,6 +1863,7 @@
       "send_reminders": "Herinneringen sturen",
       "review_access": "Toegang beoordelen"
     },
+    "stateComputer": "Instellingen van je computer opgeven",
     "scheduled": {
       "management_review": "Geplande directiebeoordeling",
       "internal_audit": "Geplande interne audit"

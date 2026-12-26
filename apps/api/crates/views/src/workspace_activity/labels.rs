@@ -106,6 +106,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "people_list_confirmation_withdrawn",
         "Confirmation of the people list withdrawn",
     ),
+    (
+        "device_statements_requested",
+        "Started asking people about their own computers",
+    ),
+    (
+        "device_statements_stopped",
+        "Stopped asking people about their own computers",
+    ),
     ("test_not_applicable", "Test marked as not applicable"),
     ("test_applicable_again", "Test marked as applicable again"),
     ("people_source_changed", "Source of people changed"),
@@ -120,6 +128,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "framework_requirement_applicable_again",
         "Requirement marked as applicable again",
     ),
+    ("framework_level_chosen", "Framework level changed"),
     ("people_person_added", "Person added"),
     ("people_person_left", "Person marked as left"),
     ("people_departure_undone", "Departure undone"),

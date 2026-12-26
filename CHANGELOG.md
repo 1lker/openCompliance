@@ -30,10 +30,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
-- The public API and the `oc` command line name the field that refused a control, risk, policy, vendor or task:
-  `400 invalid_request` now carries `field` and `problem` ([API](docs/api.md)).
+- The public API and the `oc` command line name the field that a write was refused for: `field` and `problem` stand next
+  to the error, for records, evidence, uploads, changes, webhooks, connector runs and custom test results. An AI
+  assistant whose change is refused is told the same, in its tool's own names. A body that
+  does not fit `POST /api/v1/evidence`, `/connector-runs` or `/audit-handoffs` is now refused with `400` and JSON; it
+  was `422` with plain text ([API](docs/api.md)).
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
   fewer words.
+- Recording a failed or undecided test result no longer slows down with every result a new workspace already has: the
+  first runs after an install, or of a new workspace on a server that already has others, finish sooner.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
   approved it. An approver other than the proposer and the exempt person decides; a team with no such person can approve,
   and the exception keeps a mark that says so. An exception lasts at most 12 months and ends by itself after its last
@@ -328,7 +333,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a new hire that an audit samples. A training without questions works as before ([People](docs/people.md#assign-trainings)).
   Migration `0707_training_questions`.
 - Forms: after a save that names missing fields, the focus stays on the control you moved to in the meantime. Pressing
-  **Cancel** with the keyboard right after such a save closes the form; now and then nothing happened.
+  **Cancel** with the keyboard right after such a save closes the form; now and then nothing happened. In a
+  dialog, a field the server refuses takes the focus once the answer is in, and a message about a failed save scrolls into view,
+  as in a side panel.
 - **Access reviews** put the accounts of people who have left first, with their last day, and those of people whose HR
   system names a last day. The reviewer still decides, one account at a time. An account that more than one person
   may own gets no mark ([Access reviews](docs/access-reviews.md#review-and-remove-access)).
@@ -346,8 +353,24 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Risks and assets are linked.** A risk lists the assets it is about, and an asset has a **Risks** tab; a link can be
   added or removed on either page by members who manage the program, and both histories keep the change ([Risks](docs/risks.md#link-the-assets-at-risk)).
   Migration `0709_risk_assets`.
-- Recording a failed or undecided test result no longer slows down with every result a new workspace already has: the
-  first runs after an install, or of a new workspace on a server that already has others, finish sooner.
+- **Checks passed before merge**, a new GitHub test. For every pull request merged into the default branch in the last 7
+  days it reads how GitHub itself judged the required checks at that moment, and fails when one had not passed, for
+  example because someone bypassed the rule. A merge GitHub keeps no record for never passes. It needs no new permission.
+  A team that lets administrators bypass required checks will see it fail after the update. The test counts for the starter
+  control **Change approval**, so one that passes today can also change to insufficient evidence, for example when checks
+  became required less than 7 days ago
+  ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
+- **People** > **Devices** can ask people without a managed computer to state their own computer's settings: disk
+  encryption, screen lock, automatic updates and malware protection. They answer in **My work**, with 14 days from the
+  day they can first be asked, and are asked again every 90 days. The answers are shown as the person's own word, only to
+  them and to those who manage the program, and change no test result. Earlier answers are kept. Nobody is asked until
+  you choose **Ask people** ([People](docs/people.md#without-a-device-manager)). Migration `0711_device_statements`.
+- **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
+  FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
+  implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
+  others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
+  that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
+  `0705_framework_levels`.
 
 ## 0.4.0 (2026-12-25)
 

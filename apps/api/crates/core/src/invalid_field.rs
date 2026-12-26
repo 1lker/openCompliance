@@ -4,7 +4,7 @@
 //! repeats a value, because a value may be private. A refusal that concerns no single field, such as
 //! text that is not JSON, is answered without them.
 
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{JsonRejection, QueryRejection};
 use serde::{
     Deserialize, Deserializer, Serialize,
     de::{DeserializeOwned, Error as _},
@@ -85,6 +85,7 @@ fn refused_field(path: &str, message: &str) -> Option<(String, FieldProblem)> {
     };
     // An unknown field is the caller's own text: only what looks like a name is repeated.
     (field.len() <= FIELD_MAX
+        && field.split('.').all(|name| !name.is_empty())
         && field
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'[' | b']')))
@@ -103,19 +104,25 @@ pub fn read_fields<T: DeserializeOwned>(body: &Value) -> Result<T, AppError> {
 
 /// `400 invalid_request` for a body axum refused, with the field that does not fit.
 pub fn refused_body(rejection: JsonRejection) -> AppError {
-    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(&rejection);
-    while let Some(error) = source {
-        if let Some(error) = error.downcast_ref::<serde_path_to_error::Error<serde_json::Error>>() {
-            let found = error
-                .inner()
-                .is_data()
-                .then(|| refused_field(&error.path().to_string(), &error.inner().to_string()))
-                .flatten();
-            return refusal(found);
-        }
-        source = error.source();
-    }
-    AppError::invalid()
+    let found = deserializer_error::<serde_json::Error>(&rejection)
+        .filter(|error| error.inner().is_data())
+        .and_then(|error| refused_field(&error.path().to_string(), &error.inner().to_string()));
+    refusal(found)
+}
+
+/// `400 invalid_request` for a query string axum refused, with the parameter that does not fit.
+pub fn refused_query(rejection: QueryRejection) -> AppError {
+    let found = deserializer_error::<serde::de::value::Error>(&rejection)
+        .and_then(|error| refused_field(&error.path().to_string(), &error.inner().to_string()));
+    refusal(found)
+}
+
+/// The deserializer's own error behind a rejection.
+fn deserializer_error<'a, E: std::error::Error + 'static>(
+    rejection: &'a (dyn std::error::Error + 'static),
+) -> Option<&'a serde_path_to_error::Error<E>> {
+    std::iter::successors(Some(rejection), |error| error.source())
+        .find_map(|error| error.downcast_ref())
 }
 
 /// Says which field a check refused.

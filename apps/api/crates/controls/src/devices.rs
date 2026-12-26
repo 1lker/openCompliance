@@ -36,6 +36,8 @@ use crate::{
     validation,
 };
 
+pub mod statements;
+
 const PAGE_SIZE: usize = 50;
 
 /// Where a device stands on the security settings its device manager reports.
@@ -186,6 +188,9 @@ pub struct MyDevices {
     pub access: Member,
     /// The devices assigned to the signed-in member's work email.
     pub devices: Vec<PostureDevice>,
+    /// Their own computer as they state it; null when they are not asked and stated nothing.
+    #[schema(required = true)]
+    pub own_computer: Option<statements::OwnComputer>,
 }
 
 #[derive(FromRow)]
@@ -468,7 +473,7 @@ pub async fn list(
     path = "/api/devices/mine",
     operation_id = "listMyDevices",
     responses(
-        (status = 200, description = "The managed devices assigned to the signed-in member's work email", body = MyDevices),
+        (status = 200, description = "The managed devices assigned to the signed-in member's work email, and what they stated about their own computer", body = MyDevices),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Workspace member or matching session required", body = ApiError),
         (status = 500, description = "Devices could not be read", body = ApiError)
@@ -512,10 +517,12 @@ pub async fn list_mine(
                 .collect()
         }
     };
+    let own_computer = statements::own_computer(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(MyDevices {
         access: member,
         devices,
+        own_computer,
     }))
 }
 
