@@ -26,6 +26,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Notifications](docs/notifications.md#direct-slack-messages)).
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
   rest are shorter.
+- While ISO/IEC 27001 is not active, its page says how many versions of the Statement of Applicability are kept.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
