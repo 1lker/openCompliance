@@ -56,6 +56,8 @@ pub enum DoraGap {
     ServiceCountries,
     DataStorage,
     StorageCountries,
+    DataProcessing,
+    ProcessingCountries,
     DataSensitivity,
     Reliance,
     Substitutability,
@@ -144,6 +146,11 @@ impl DoraGap {
             Self::ServiceCountries => ("B_02.02.0130", "Country of provision"),
             Self::DataStorage => ("B_02.02.0140", "Whether the provider stores data"),
             Self::StorageCountries => ("B_02.02.0150", "Location of the data at rest"),
+            Self::DataProcessing => ("B_02.02.0160", "Whether the provider processes data"),
+            Self::ProcessingCountries => (
+                "B_02.02.0160",
+                "Location of management of the data (processing)",
+            ),
             Self::DataSensitivity => ("B_02.02.0170", "Sensitiveness of the data"),
             Self::Reliance => ("B_02.02.0180", "Level of reliance"),
             Self::Substitutability => ("B_07.01.0050", "Substitutability of the provider"),
@@ -408,6 +415,16 @@ pub(super) fn of_contract(
         (
             stores && contract.storage_countries.is_empty(),
             DoraGap::StorageCountries,
+        ),
+        (
+            is_critical && contract.processes().is_none(),
+            DoraGap::DataProcessing,
+        ),
+        (
+            is_critical
+                && contract.processes() == Some(true)
+                && contract.processing_countries.is_empty(),
+            DoraGap::ProcessingCountries,
         ),
         (
             is_critical && stores && contract.sensitivity.is_none(),

@@ -20,7 +20,7 @@ import type { Vendor } from "../transport";
 import { countryName, countryNames } from "./choices";
 import { ContractFields } from "./ContractFields";
 import {
-  contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, EMPTY_SUBCONTRACTOR, functionLabel, isCriticalContract, isLei, isPersonalNumber, possibleRecipients,
+  contractToSave, EMPTY_CONTRACT, EMPTY_PROVIDER, EMPTY_SUBCONTRACTOR, functionLabel, isCriticalContract, isLei, isPersonalNumber, possibleRecipients, processesData,
   providerToSave, subcontractorToSave,
 } from "./facts";
 import { ProviderFields } from "./ProviderFields";
@@ -130,7 +130,8 @@ function ContractDrawer(props: Props) {
     { key: "storesData", label: t("fact.data_storage"), show: (row) => answer(row.storesData) },
     { key: "storageCountries", label: t("fact.storage_countries"), show: (row) => places(row.storageCountries) },
     { key: "sensitivity", label: t("fact.data_sensitivity"), show: (row) => row.sensitivity ? t(`sensitivities.${row.sensitivity}`) : none },
-    { key: "processingCountries", label: t("processingCountries"), show: (row) => places(row.processingCountries) },
+    { key: "processesData", label: t("fact.data_processing"), show: (row) => answer(processesData(row)) },
+    { key: "processingCountries", label: t("fact.processing_countries"), show: (row) => places(row.processingCountries) },
     { key: "substitutability", label: t("fact.substitutability"), show: (row) => row.substitutability ? t(`substitutabilities.${row.substitutability}`) : none },
     { key: "substitutionBarrier", label: t("fact.substitution_barrier"), show: (row) => row.substitutionBarrier ? t(`barriers.${row.substitutionBarrier}`) : none },
     { key: "reintegration", label: t("fact.reintegration"), show: (row) => row.reintegration ? t(`reintegrations.${row.reintegration}`) : none },

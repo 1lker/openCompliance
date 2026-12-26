@@ -146,7 +146,7 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     assert_eq!(row["contracts"][0]["supportsCritical"], true);
     assert_eq!(
         row["contracts"][0]["missing"],
-        json!(["data_sensitivity", "subcontractors"])
+        json!(["data_processing", "data_sensitivity", "subcontractors"])
     );
     assert_eq!(register["functions"][0]["missing"], json!([]));
     assert_eq!(register["functions"][0]["contracts"], 1);
@@ -251,12 +251,17 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     let mut renamed = named(1);
     renamed["items"][0]["reference"] = json!("MSA-1b");
     renamed["items"][0]["renamedFrom"] = json!("=MSA-1");
+    renamed["items"][0]["processesData"] = json!(false);
     let body = at(1, &fx.workspace, "dora-renamed", renamed);
     let (status, saved) = put(&fx.app, &contracts, &fx.operator, body).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
     let (_, saved) = call(&fx.app, &path, Some(&fx.operator), None).await;
     assert_eq!(saved["revision"], 2);
     assert_eq!(saved["items"][0]["contracts"], json!(["MSA-1b"]));
+
+    // No processing is an answer of its own: the key takes no empty cell.
+    let own = archive(fx.operator.clone()).await;
+    assert!(own.contains("IE,DE,Yes,IE,Not Applicable,,Full reliance"));
 
     // Costs in two currencies have no total, and the register says so.
     let mut dollars = contract("MSA-3", "standalone", Value::Null, json!(5));

@@ -12,7 +12,7 @@ import type { MissingStatus } from "../../ui/forms/useMissingInput";
 import { OpenChoice, OpenFacts, YesNoChoice } from "./Choice";
 import { countryChoices, currencyChoices } from "./choices";
 import {
-  arrangements, assessments, barriers, COST_MAX, endReasons, functionLabel, impacts, isCriticalContract, isHardToSubstitute, NOTICE_DAYS_MAX, reintegrations,
+  arrangements, assessments, barriers, COST_MAX, endReasons, functionLabel, impacts, isCriticalContract, isHardToSubstitute, processesData, NOTICE_DAYS_MAX, reintegrations,
   reliances, sensitivities, services, substitutabilities,
 } from "./facts";
 import type { DoraFunction, IctContract } from "./transport";
@@ -39,8 +39,8 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
   const isCritical = isCriticalContract(row, functions);
   const parents = row.overarchingReference && !overarching.includes(row.overarchingReference)
     ? [...overarching, row.overarchingReference] : overarching;
-  const places = (key: "serviceCountries" | "storageCountries" | "processingCountries", label: string, isOptional = false) => (
-    <MultiSelector label={label} value={row[key]} options={countryOptions} triggerDisplay="labels" hasSearch hasClear isOptional={isOptional}
+  const places = (key: "serviceCountries" | "storageCountries" | "processingCountries", label: string) => (
+    <MultiSelector label={label} value={row[key]} options={countryOptions} triggerDisplay="labels" hasSearch hasClear
       isDisabled={isDisabled} onChange={(codes) => change({ [key]: codes })} />
   );
   const days = (key: "noticeDays" | "providerNoticeDays", label: string) => (
@@ -131,7 +131,9 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
                   onChange={(sensitivity) => change({ sensitivity })} />
               </>
             )}
-            {places("processingCountries", t("processingCountries"), true)}
+            <YesNoChoice label={t("fact.data_processing")} value={processesData(row)} isDisabled={isDisabled}
+              onChange={(answer) => change({ processesData: answer, ...(!answer && { processingCountries: [] }) })} />
+            {processesData(row) && places("processingCountries", t("fact.processing_countries"))}
           </FormSection>
         )}
         {isCritical && (

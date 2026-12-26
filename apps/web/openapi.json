@@ -105357,6 +105357,13 @@
                             ],
                             "description": "The reference of the contract this one belongs to, for a subsequent arrangement."
                           },
+                          "processesData": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Null while nobody said; countries of processing answer it too."
+                          },
                           "processingCountries": {
                             "type": "array",
                             "items": {
@@ -105717,6 +105724,13 @@
                               ],
                               "description": "The reference of the contract this one belongs to, for a subsequent arrangement."
                             },
+                            "processesData": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ],
+                              "description": "Null while nobody said; countries of processing answer it too."
+                            },
                             "processingCountries": {
                               "type": "array",
                               "items": {
@@ -106007,6 +106021,13 @@
                               "null"
                             ],
                             "description": "The reference of the contract this one belongs to, for a subsequent arrangement."
+                          },
+                          "processesData": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Null while nobody said; countries of processing answer it too."
                           },
                           "processingCountries": {
                             "type": "array",
@@ -150989,6 +151010,8 @@
           "service_countries",
           "data_storage",
           "storage_countries",
+          "data_processing",
+          "processing_countries",
           "data_sensitivity",
           "reliance",
           "substitutability",

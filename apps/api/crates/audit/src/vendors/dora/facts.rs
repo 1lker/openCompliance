@@ -237,6 +237,8 @@ pub struct VendorIctContract {
     pub(super) stores_data: Option<bool>,
     #[schema(max_items = 249)]
     pub(super) storage_countries: Vec<String>,
+    /// Null while nobody said; countries of processing answer it too.
+    pub(super) processes_data: Option<bool>,
     #[schema(max_items = 249)]
     pub(super) processing_countries: Vec<String>,
     pub(super) sensitivity: Option<IctDataSensitivity>,
@@ -363,6 +365,12 @@ fn country_list(codes: &mut Vec<String>) -> Result<(), AppError> {
 }
 
 impl VendorIctContract {
+    /// Whether the provider processes data. A contract saved before the question has countries only.
+    pub(super) fn processes(&self) -> Option<bool> {
+        self.processes_data
+            .or_else(|| (!self.processing_countries.is_empty()).then_some(true))
+    }
+
     /// Whether the official table asks why the provider is hard to substitute.
     pub(super) fn is_hard_to_substitute(&self) -> bool {
         matches!(
@@ -412,6 +420,7 @@ impl VendorIctContract {
             && days(self.provider_notice_days)
             && self.governing_law.as_deref().is_none_or(valid_country)
             && (self.stores_data == Some(true) || self.storage_countries.is_empty())
+            && (self.processes_data != Some(false) || self.processing_countries.is_empty())
             && self.functions.len() <= FUNCTIONS_MAX
             && (self.is_hard_to_substitute() || self.substitution_barrier.is_none())
             && (self.is_audited == Some(true) || self.last_audit_on.is_none())

@@ -244,11 +244,34 @@ pub(super) fn chain<'a>(
     links
 }
 
-/// The names of the subcontractors whose place in one of the contracts and services is unknown.
+/// The names of the subcontractors whose place in one of the contracts and services is unknown, or
+/// that name a recipient with which they share none, so that no row can hold it.
 pub(super) fn unlinked<'a>(
     all: &'a [VendorIctSubcontractor],
     contracts: &[VendorIctContract],
 ) -> BTreeSet<&'a str> {
+    let by_name: BTreeMap<_, _> = all.iter().map(|item| (item.name.as_str(), item)).collect();
+    let is_met = |item: &VendorIctSubcontractor, recipient: &VendorIctSubcontractor| {
+        contracts.iter().any(|contract| {
+            item.contracts.contains(&contract.reference)
+                && recipient.contracts.contains(&contract.reference)
+                && (contract.services.is_empty()
+                    || item
+                        .shared(contract)
+                        .iter()
+                        .any(|service| recipient.services.contains(service)))
+        })
+    };
+    let without_recipient = all
+        .iter()
+        .filter(|item| {
+            item.recipients.iter().any(|name| {
+                by_name
+                    .get(name.as_str())
+                    .is_none_or(|to| !is_met(item, to))
+            })
+        })
+        .map(|item| item.name.as_str());
     contracts
         .iter()
         .flat_map(|contract| {
@@ -265,6 +288,7 @@ pub(super) fn unlinked<'a>(
                     .filter(move |name| !linked.contains(name))
             })
         })
+        .chain(without_recipient)
         .collect()
 }
 

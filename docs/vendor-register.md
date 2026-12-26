@@ -139,7 +139,7 @@ DORA (Regulation (EU) 2022/2554, Article 28(3)) asks financial entities to keep 
 
 Other workspaces see none of this. Turning DORA off hides the facts and keeps them.
 
-A fact counts as missing when the official instructions make it mandatory for what is recorded. Notice periods, governing law, countries, data storage, reliance, the assessment of the service and its subcontractors are asked for only when the contract supports a critical or important function. The register says what is missing, not whether an authority would accept it.
+A fact counts as missing when the official instructions make it mandatory for what is recorded. Notice periods, governing law, countries, data storage and processing, reliance, the assessment of the service and its subcontractors are asked for only when the contract supports a critical or important function. The register says what is missing, not whether an authority would accept it.
 
 - An overarching contract and the contracts that belong to it state their cost once: on either level, or on both with the parts that differ.
 - A company outside the EU needs an LEI. A EUID or another code is named as missing.

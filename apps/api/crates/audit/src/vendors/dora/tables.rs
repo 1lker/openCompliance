@@ -683,7 +683,7 @@ fn contract_details(register: &Register) -> Rows<'_> {
         let is_unasked = [
             is_minor,
             is_minor || contract.stores_data == Some(false),
-            is_minor,
+            is_minor || contract.processes() == Some(false),
         ];
         (0..functions.len() * services.len() * depth).map(move |row| {
             let mut place = 0;

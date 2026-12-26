@@ -52,7 +52,7 @@ export const EMPTY_CONTRACT: IctContract = {
   reference: "", arrangement: "standalone", overarchingReference: null, services: [], startsOn: null, isOpenEnded: false,
   endsOn: null, endReason: null, currency: null, annualCost: null, functions: [], supportsCritical: null, noticeDays: null,
   providerNoticeDays: null, governingLaw: null, serviceCountries: [], storesData: null, storageCountries: [],
-  processingCountries: [], sensitivity: null, reliance: null, substitutability: null, substitutionBarrier: null,
+  processesData: null, processingCountries: [], sensitivity: null, reliance: null, substitutability: null, substitutionBarrier: null,
   isAudited: null, lastAuditOn: null, hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null,
   hasSubcontractors: null,
 };
@@ -112,6 +112,10 @@ export function isCriticalContract(contract: IctContract, functions: readonly Do
 export const isHardToSubstitute = ({ substitutability }: IctContract) =>
   substitutability === "not_substitutable" || substitutability === "highly_complex";
 
+/** Whether the provider processes data. A contract saved before the form asked has countries only. */
+export const processesData = (contract: IctContract): boolean | null =>
+  contract.processesData ?? (contract.processingCountries.length > 0 ? true : null);
+
 /**
  * The contract without the facts its answers leave no place for. Where it names its functions, it keeps those that only
  * a critical function needs: another function's assessment must not delete them unseen.
@@ -130,10 +134,12 @@ export function contractToSave(contract: IctContract): IctContract {
     alternativeProvider: contract.alternatives === "yes" ? contract.alternativeProvider : null,
     ...(!isCritical && {
       noticeDays: null, providerNoticeDays: null, governingLaw: null, serviceCountries: [], storesData: null,
-      processingCountries: [], reliance: null, substitutability: null, substitutionBarrier: null, isAudited: null, lastAuditOn: null,
+      processesData: null, processingCountries: [], reliance: null, substitutability: null, substitutionBarrier: null, isAudited: null, lastAuditOn: null,
       hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null, hasSubcontractors: null,
     }),
     ...(!stores && { storageCountries: [], sensitivity: null }),
+    ...(isCritical && { processesData: processesData(contract) }),
+    ...(!processesData(contract) && { processingCountries: [] }),
   };
 }
 
