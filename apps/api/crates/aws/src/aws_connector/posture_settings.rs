@@ -3,6 +3,7 @@
 //! expiry of ACM certificates.
 
 use chrono::{DateTime, Utc};
+use open_compliance_posture::database::{Backups, DEFAULT_RETENTION_DAYS, backups};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use super::{
@@ -23,8 +24,6 @@ use crate::{
 /// The longest automated backup retention RDS allows, in days.
 /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_ModifyDBInstance.html
 const RDS_MAX_RETENTION_DAYS: u16 = 35;
-/// `backupRetentionMinimum` of Security Hub CSPM RDS.11.
-const DEFAULT_RDS_RETENTION_DAYS: u16 = 7;
 /// `maxAccessKeyAge` of Security Hub CSPM IAM.3, from the CIS AWS Foundations Benchmark.
 const DEFAULT_KEY_AGE_DAYS: u16 = 90;
 /// The largest age a workspace may set for an access key, in days: ten years.
@@ -41,7 +40,7 @@ pub const MIN_RETENTION_DAYS: Parameter = Parameter {
     description: "The fewest days RDS must keep the automated backups of each database.",
     kind: Kind::Days,
     default: Some(Sourced {
-        value: Fixed::Days(DEFAULT_RDS_RETENTION_DAYS),
+        value: Fixed::Days(DEFAULT_RETENTION_DAYS),
         source: "AWS Security Hub CSPM",
         version: "RDS.11",
     }),
@@ -236,7 +235,9 @@ fn judge_rds_backups(judged: &Judged<'_>) -> Option<Outcome> {
         if (facts.databases == 0) != facts.shortest_days.is_none() {
             return None;
         }
-        let fails = facts.shortest_days.is_some_and(|days| days < least);
+        let fails = facts
+            .shortest_days
+            .is_some_and(|days| backups(days, least) != Backups::LongEnough);
         Some(verdict(fails, facts.read_incomplete, facts.databases))
     })
 }

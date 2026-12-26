@@ -12,7 +12,7 @@ import {
   type PeopleQuery,
   type TrainingDetail,
 } from "./transport";
-import { listSystemAccounts, type SystemAccountsQuery } from "./accountsTransport";
+import { listPastAccounts, listSystemAccounts, readAccountHistory, type PastAccountsQuery, type SystemAccountsQuery } from "./accountsTransport";
 import { listDevices, listMyDevices, type DevicesQuery } from "./devicesTransport";
 import { listSourceAccounts, readPeopleSource, type SourceAccountsQuery } from "./sourceTransport";
 import { listLeaverVendors, listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
@@ -37,6 +37,8 @@ export const peopleKeys = {
   newHiresPage: (access: WorkspaceAccess, query: NewHireQuery) => [...peopleKeys.newHires(access), query] as const,
   newHire: (access: WorkspaceAccess, id: string) => [...peopleKeys.all(access), "new-hire", id] as const,
   accountsPage: (access: WorkspaceAccess, query: SystemAccountsQuery) => [...peopleKeys.all(access), "accounts", query] as const,
+  pastAccounts: (access: WorkspaceAccess, query: PastAccountsQuery) => [...peopleKeys.all(access), "past-accounts", query] as const,
+  accountHistory: (access: WorkspaceAccess, id: string) => [...peopleKeys.all(access), "account-history", id] as const,
   devices: (access: WorkspaceAccess) => [...peopleKeys.all(access), "devices"] as const,
   devicesPage: (access: WorkspaceAccess, query: DevicesQuery) => [...peopleKeys.devices(access), query] as const,
   source: (access: WorkspaceAccess) => [...peopleKeys.all(access), "source"] as const,
@@ -49,6 +51,22 @@ export function accountsPageQuery(access: WorkspaceAccess, query: SystemAccounts
     queryKey: peopleKeys.accountsPage(access, query),
     queryFn: ({ signal }) => listSystemAccounts(access, query, withRequestTimeout(signal)),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function pastAccountsQuery(access: WorkspaceAccess, query: PastAccountsQuery) {
+  return queryOptions({
+    queryKey: peopleKeys.pastAccounts(access, query),
+    queryFn: ({ signal }) => listPastAccounts(access, query, withRequestTimeout(signal)),
+    // Another month's entries would stand under this month's name.
+    placeholderData: (previous, before) => (before?.queryKey.at(-1) as PastAccountsQuery | undefined)?.month === query.month ? previous : undefined,
+  });
+}
+
+export function accountHistoryQuery(access: WorkspaceAccess, historyId: string) {
+  return queryOptions({
+    queryKey: peopleKeys.accountHistory(access, historyId),
+    queryFn: ({ signal }) => readAccountHistory(access, historyId, withRequestTimeout(signal)),
   });
 }
 

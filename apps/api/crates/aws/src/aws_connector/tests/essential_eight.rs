@@ -199,6 +199,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
             vulnerability_id: Some("CVE-2026-0001".to_owned()),
             resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
             resource_id: Some(LINUX_INSTANCE_ID.to_owned()),
+            report: Default::default(),
         }]),
     );
     fake.inspector_configuration.insert(
@@ -213,6 +214,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
         (r.clone(), None),
         page(vec![
             InspectorCoveredResource {
+                account: None,
                 resource_id: LINUX_INSTANCE_ID.to_owned(),
                 resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
                 scan_type: Some("PACKAGE".to_owned()),
@@ -221,6 +223,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
                 last_scanned_at: Some(now - ChronoDuration::hours(6)),
             },
             InspectorCoveredResource {
+                account: None,
                 resource_id: WIN_INSTANCE_ID.to_owned(),
                 resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
                 scan_type: Some("PACKAGE".to_owned()),
@@ -229,6 +232,7 @@ pub(super) fn healthy_region(fake: &mut Fake, region: &str) {
                 last_scanned_at: Some(now - ChronoDuration::days(3)),
             },
             InspectorCoveredResource {
+                account: None,
                 resource_id: "repo/api:v1".to_owned(),
                 resource_type: Some("AWS_ECR_CONTAINER_IMAGE".to_owned()),
                 scan_type: Some("PACKAGE".to_owned()),

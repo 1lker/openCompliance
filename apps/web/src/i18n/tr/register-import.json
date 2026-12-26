@@ -116,7 +116,6 @@
   "line": "{{line}}. satır",
   "nowCalled": "Şimdiki adı: {{name}}",
   "nowCalled_people": "Kişiler’deki adı: {{name}}",
-  "showAll": "Tümünü göster ({{number}})",
   "changed": "Dosya kontrol edildikten sonra kayıtlar değişti.",
   "changedHelp": "Hiçbir şey eklenmedi. Eklemeden önce satırlara yeniden bakın.",
   "open": "CSV dosyasından içe aktar",

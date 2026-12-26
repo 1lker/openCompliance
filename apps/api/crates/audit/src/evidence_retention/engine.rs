@@ -47,7 +47,7 @@
 //!   - `PR.1`: `workspace_member_profiles` — `(member_id COLLATE "C" ASC)`; erasing one locks
 //!     the workspace's `people_sources` row and then its `system_account_sources` rows
 //!     (`provider COLLATE "C" ASC`) before it, as `PR.17` does, and then writes its
-//!     `system_accounts` and `policy_directory_people` rows, before the member's `access_events`
+//!     `system_accounts`, `system_account_history` and `policy_directory_people` rows, before the member's `access_events`
 //!   - `PR.2`: `google_admin_accounts` — `(user_id COLLATE "C" ASC)`
 //!   - `PR.3`: `hr_rosters` — `(provider COLLATE "C" ASC)`
 //!   - `PR.4`: `azure_devops_identities` — `(identity_key COLLATE "C" ASC)`
@@ -218,7 +218,9 @@ impl From<TombstoneRow> for RetentionTombstone {
 
 use super::types::RetentionBlocker;
 use crate::new_hires::{NOT_HELD_OTHER, before_other_came_sql};
-use crate::system_accounts::{PERSON_ACCOUNT as SYSTEM_ACCOUNT, of_other};
+use crate::system_accounts::{
+    PERSON_ACCOUNT as SYSTEM_ACCOUNT, history as system_account_history, of_other,
+};
 
 fn class_order_rank(class: EvidenceRetentionClass) -> u8 {
     match class {
@@ -1810,27 +1812,61 @@ fn person_account() -> String {
 }
 
 /// The accounts that share the address of a person about to be erased with somebody else and are not
-/// known to be only one of theirs, by number in `system_accounts` and by provider and ID in the people
-/// source. A system says when it first listed an account to us, not when the account was made, so that
-/// rules nothing out. Those the erasure takes are still in it; what is left of them afterwards was kept.
+/// known to be only one of theirs, by number in `system_accounts` and in its history, and by provider
+/// and ID in the people source. An account they once had under another name counts as well, unless that
+/// name is somebody else's in People or the account came back as somebody else's. A system says when it first listed an account to us, not when the
+/// account was made, so that rules nothing out. Those the erasure takes are still in it; what is left of
+/// them afterwards was kept.
 pub(crate) async fn shared_accounts(
     connection: &mut PgConnection,
     workspace_id: &str,
     record_id: &str,
 ) -> Result<Value, sqlx::Error> {
     let others = SYSTEM_ACCOUNT.replace("person.", "other.");
+    // The accounts that are or once were the person's come first, so that only those are compared with
+    // everybody else in People.
+    let left_on = "(SELECT left_on FROM person)";
+    let came_back = system_account_history::came_back("account", left_on);
+    let row_came_back = format!(
+        "EXISTS (
+             SELECT 1 FROM system_account_history said
+             WHERE (said.workspace_id, said.provider, said.account_key, said.last_read_at)
+                   = (account.workspace_id, account.provider, account.account_key, account.last_listed_at)
+               AND {})",
+        system_account_history::came_back("said", left_on)
+    );
+    let shared = |table: &str, came_back: &str| {
+        format!(
+            "WITH account AS MATERIALIZED (
+                 SELECT account.*, person.id AS person_id, {SYSTEM_ACCOUNT} AS has_address
+                 FROM person JOIN {table} account ON account.workspace_id = $1
+                 WHERE {SYSTEM_ACCOUNT}
+                    OR (account.provider, account.account_key) IN (SELECT provider, account_key FROM own))
+             SELECT jsonb_agg(account.id) FROM account
+             CROSS JOIN LATERAL (
+                 SELECT count(*) AS found,
+                        count(*) FILTER (WHERE (other.member_id = ANY(account.linked_members)) IS NOT TRUE) AS unlinked
+                 FROM policy_directory_people other
+                 WHERE other.workspace_id = $1 AND other.id <> account.person_id AND {others}) AS other
+             WHERE account.has_address AND other.unlinked > 0
+                OR other.found = 0
+                   AND (account.provider, account.account_key) IN (SELECT provider, account_key FROM own)
+                   AND (account.has_address OR NOT {came_back})"
+        )
+    };
+    let listed = shared("system_accounts", &row_came_back);
+    let past = shared("system_account_history", &came_back);
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH person AS (
              SELECT * FROM policy_directory_people
-             WHERE workspace_id = $1 AND $2 IN ('person:' || id, 'member:' || member_id))
+             WHERE workspace_id = $1 AND $2 IN ('person:' || id, 'member:' || member_id)),
+         own AS MATERIALIZED (
+             SELECT DISTINCT account.provider, account.account_key
+             FROM person JOIN system_account_history account ON account.workspace_id = $1 AND {SYSTEM_ACCOUNT})
          SELECT jsonb_build_object(
-             'listed', COALESCE((
-                 SELECT jsonb_agg(DISTINCT account.id)
-                 FROM person
-                 JOIN system_accounts account ON account.workspace_id = person.workspace_id AND {SYSTEM_ACCOUNT}
-                 JOIN policy_directory_people other
-                   ON other.workspace_id = person.workspace_id AND other.id <> person.id AND {others}
-                 WHERE (other.member_id = ANY(account.linked_members)) IS NOT TRUE), '[]'),
+             'person', (SELECT id FROM person),
+             'listed', COALESCE(({listed}), '[]'),
+             'past', COALESCE(({past}), '[]'),
              'source', COALESCE((
                  SELECT jsonb_agg(DISTINCT jsonb_build_array(account.provider, account.account_id))
                  FROM person
@@ -1854,7 +1890,7 @@ pub(crate) async fn shared_accounts(
 
 /// Locks the people source and the systems whose accounts are listed before a person, as a read of
 /// them does, so that an erasure and a read wait for each other in one order.
-async fn lock_people_sources(
+pub(crate) async fn lock_people_sources(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<(), AppError> {
@@ -1933,24 +1969,38 @@ async fn erase_person_details(
     .map_err(database_unavailable)?;
     // What the connected systems list of a leaver goes too: at once where the access ended, and an
     // account a system still lists goes once it does not.
-    let accounts = format!(
-        "account.workspace_id = person.workspace_id
+    let accounts = |of_other: &str| {
+        format!(
+            "account.workspace_id = person.workspace_id
          AND person.workspace_id = $1 AND person.id = $2 AND NOT person.active
          AND {SYSTEM_ACCOUNT}
          AND NOT EXISTS (
              SELECT 1 FROM policy_directory_people other
              WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
-               AND {})",
-        of_other()
-    );
+               AND {of_other})"
+        )
+    };
+    system_account_history::mark_erased(
+        &mut *connection,
+        workspace_id,
+        person_id,
+        &accounts(&system_account_history::of_other()),
+    )
+    .await?;
+    let accounts = accounts(&of_other(
+        "account.first_listed_at",
+        "COALESCE(account.closed_at, account.superseded_at)",
+    ));
     for statement in [
         format!(
             "DELETE FROM system_accounts account USING policy_directory_people person
-             WHERE {accounts} AND COALESCE(account.closed_at, account.superseded_at) IS NOT NULL"
+             WHERE account.workspace_id = $1 AND {accounts}
+               AND COALESCE(account.closed_at, account.superseded_at) IS NOT NULL"
         ),
         format!(
             "UPDATE system_accounts account SET erased_person_id = person.id
-             FROM policy_directory_people person WHERE {accounts}"
+             FROM policy_directory_people person
+             WHERE account.workspace_id = $1 AND {accounts}"
         ),
     ] {
         sqlx::query(sqlx::AssertSqlSafe(statement))
@@ -1960,6 +2010,7 @@ async fn erase_person_details(
             .await
             .map_err(database_unavailable)?;
     }
+    system_account_history::clear_erased(&mut *connection, workspace_id, None).await?;
     let name: Option<String> = sqlx::query_scalar(
         "UPDATE policy_directory_people person
          SET display_name = COALESCE(left(person.member_id, 160), 'Person ' || person.id),

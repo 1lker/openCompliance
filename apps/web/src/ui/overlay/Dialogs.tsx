@@ -488,7 +488,10 @@ export function ConfirmDialog({
       variant={retained.actionVariant ?? "destructive"}
       isLoading={isBusy || isChecking}
       isDisabled={isClosing}
-      onClick={() => { if (!isBusy && !isChecking && !isClosing) onConfirm(); }}
+      onClick={(event) => {
+        // The second click of a double click can come before the first one has set `isBusy`: it would send twice.
+        if (event.detail < 2 && !isBusy && !isChecking && !isClosing) onConfirm();
+      }}
     />
   );
 

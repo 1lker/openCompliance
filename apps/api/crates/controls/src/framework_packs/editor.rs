@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use utoipa::ToSchema;
 
 use super::{
-    Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding,
+    Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, applicability,
     format::{self, PackFile, RequirementDetails, RequirementEntry},
     packs, recorded_pack,
 };
@@ -362,6 +362,7 @@ pub async fn write(
         .execute(&mut *tx)
         .await
         .map_err(database_input)?;
+        applicability::carry_over(&mut tx, ws, &doc.framework, row.id).await?;
     }
     sqlx::query(
         "INSERT INTO framework_pack_editors (workspace_id, framework, revision, draft, edited_by_member_id)

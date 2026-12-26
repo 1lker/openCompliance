@@ -3,6 +3,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import type { components } from "../generated/schema";
 import { isPositiveSafeInteger, isRecord, isStringArray } from "../shared/decoders";
+import { withRequestTimeout } from "../shared/timeouts";
 import { createRequestId } from "../shared/requestId";
 
 export type PackSummary = components["schemas"]["PackSummary"];
@@ -95,6 +96,17 @@ export async function readGaps(
   if (status !== 200 || !isPack(payload.pack) || !Array.isArray(payload.requirements) || !isRecord(payload.counts)
     || !Array.isArray(payload.unmappedCitations)) throw new ControlScopeError();
   return payload as unknown as GapView;
+}
+
+/** Decides, with a reason, that one requirement does not apply, or takes that back with none. */
+export async function decideRequirement(access: WorkspaceAccess, pack: PackKey, identifier: string, reason: string | null) {
+  const { payload } = await requestControlResponse(
+    packPath(pack, `requirements/${encodeURIComponent(identifier)}/applicability`), access, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ applies: reason === null, reason }),
+      signal: withRequestTimeout(undefined),
+    });
+  if (!isRecord(payload.applicability) || payload.applicability.notApplicable !== (reason !== null)) throw new ControlScopeError();
 }
 
 function isTestControl(value: unknown) {

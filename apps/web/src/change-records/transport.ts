@@ -67,6 +67,7 @@ const VALID_HISTORY_ACTIONS = new Set<string>([
   "implemented_without_approval",
   "closed",
   "closed_without_approval",
+  "not_carried_out",
   "imported",
   "api_recorded",
 ]);
@@ -675,6 +676,23 @@ export async function closeChangeRecord(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ requestId, ...(note ? { note } : {}) }),
+    signal,
+  });
+  return decodeChangeRecord(payload.change);
+}
+
+/** Ends an approved change that will not be carried out, with the reason. */
+export async function recordChangeNotCarriedOut(
+  access: WorkspaceAccess,
+  changeId: string,
+  requestId: string,
+  reason: string,
+  signal: AbortSignal,
+): Promise<ChangeRecord> {
+  const payload = await requestChangeJson(`${CHANGES_PATH}/${encodeURIComponent(changeId)}/not-carried-out`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ requestId, reason }),
     signal,
   });
   return decodeChangeRecord(payload.change);

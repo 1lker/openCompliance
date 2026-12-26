@@ -17,6 +17,7 @@ pub mod leavers;
 pub mod portable;
 pub mod schedule;
 pub mod store;
+pub mod untested;
 
 use std::collections::BTreeMap;
 
@@ -819,6 +820,9 @@ pub struct CheckResult {
     finding: Option<CheckFinding>,
     #[serde(skip)]
     description: String,
+    /// See [`CheckResult::passing_over`]. Stored beside the record, not in it.
+    #[serde(skip)]
+    passed_over: Option<Vec<String>>,
 }
 
 impl CheckResult {
@@ -852,6 +856,7 @@ impl CheckResult {
             judged: None,
             failing_resources: Vec::new(),
             description,
+            passed_over: None,
         }
     }
 
@@ -1054,6 +1059,19 @@ impl CheckResult {
     pub fn with_judged(mut self, judged: serde_json::Value) -> Self {
         self.judged = Some(judged);
         self
+    }
+
+    /// The same result telling what the run did not test although it still exists, such as a stopped
+    /// server: IDs of failing resources, or the leading parts that several of them share. A pass that
+    /// passed over what had failed proves nothing fixed ([`untested`]). A test that can pass resources
+    /// over tells it on every run, also when there were none.
+    pub fn passing_over(mut self, resources: Vec<String>) -> Self {
+        self.passed_over = Some(resources);
+        self
+    }
+
+    pub fn passed_over(&self) -> Option<&[String]> {
+        self.passed_over.as_deref()
     }
 
     pub fn settings(&self) -> &[crate::test_settings::Setting] {
