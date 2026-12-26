@@ -264,7 +264,10 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
     use Outcome::{Failed, InsufficientEvidence, NotApplicable, Passed};
     let checks = |enforcement, result| judged("required_status_checks", enforcement, result);
 
-    assert_eq!(judge_history(|_| {}).await.outcome(), Passed);
+    // A pass says of no earlier failure that it was fixed: the merge only left the period.
+    let green_result = judge_history(|_| {}).await;
+    assert_eq!(green_result.outcome(), Passed);
+    assert_eq!(green_result.passed_over().unwrap(), ["pull-request"]);
     assert_eq!(
         judge_history(|history| history.pulls.clear())
             .await
