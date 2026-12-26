@@ -519,6 +519,7 @@
     "purpose": "Finalité",
     "controllerDetails": "Détails du responsable du traitement",
     "controllerHint": "Responsable, responsable conjoint ou représentant, avec ses coordonnées.",
+    "lawfulness": "Licéité",
     "legalBasis": "Base juridique",
     "notSet": "Non défini",
     "legalBasisHint": "Sans elle, une activité de responsable est signalée.",

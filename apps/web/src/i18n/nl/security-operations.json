@@ -816,6 +816,7 @@
     "more": "Typ meer van de naam om de lijst te verfijnen."
   },
   "vulnerabilities": {
+    "assessment": "Beoordeling",
     "exploited": {
       "label": "Bekend misbruik",
       "row": "Bekend misbruik, op de lijst sinds <date/>",

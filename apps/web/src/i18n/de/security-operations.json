@@ -816,6 +816,7 @@
     "more": "Geben Sie mehr vom Namen ein, um die Suche einzugrenzen."
   },
   "vulnerabilities": {
+    "assessment": "Bewertung",
     "exploited": {
       "label": "Bekannt ausgenutzt",
       "row": "Bekannt ausgenutzt, gelistet am <date/>",

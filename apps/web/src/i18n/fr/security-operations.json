@@ -829,6 +829,7 @@
     "more": "Précisez le nom pour filtrer les résultats."
   },
   "vulnerabilities": {
+    "assessment": "Évaluation",
     "exploited": {
       "label": "Exploitation connue",
       "row": "Exploitation connue, listée le <date/>",

@@ -134,7 +134,7 @@
   "controlRange_other": "{{shown}} de {{total}} controles",
   "statementTitleLimit": "Introduzca un título de hasta {{limit}} caracteres.",
   "rationaleLimit": "Limite cada justificación de la declaración a {{limit}} caracteres.",
-  "allControls": "Ver los {{total}} controles",
+  "allControls": "Ver todos los controles",
   "findingCouldNotBeRefreshed": "No se pudo actualizar el hallazgo",
   "couldNotLoadExternalFindings": "No se pudieron cargar los hallazgos externos",
   "theFindingsCouldNotBeRetrievedTryAgain": "No se pudieron recuperar los hallazgos. Inténtelo de nuevo.",

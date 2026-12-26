@@ -864,7 +864,7 @@ export default function SoaSection({
           >
             <FilterBar overflowLabels={overflowLabels}
               label={t("filterAnnexAControls")}
-              count={detail ? t("ofControls", { length: formatCount(filteredEntries.length), length2: formatCount(detail.entries.length) }) : undefined}
+              count={detail && filteredEntries.length !== detail.entries.length ? t("ofControls", { length: formatCount(filteredEntries.length), length2: formatCount(detail.entries.length) }) : undefined}
             >
               <TextInput
                 label={t("searchAnnexAControls")}

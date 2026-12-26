@@ -519,6 +519,7 @@
     "purpose": "Finalidade",
     "controllerDetails": "Detalhes do controlador",
     "controllerHint": "Controlador, controlador conjunto ou representante, com contato.",
+    "lawfulness": "Licitude",
     "legalBasis": "Bases legais",
     "notSet": "Não definido",
     "legalBasisHint": "Sem ela, uma atividade de controlador é sinalizada.",

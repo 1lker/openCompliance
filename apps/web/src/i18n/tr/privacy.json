@@ -512,6 +512,7 @@
     "purpose": "Amaç",
     "controllerDetails": "Veri sorumlusu bilgileri",
     "controllerHint": "Veri sorumlusu, ortak sorumlu veya temsilci, iletişim bilgileriyle.",
+    "lawfulness": "Hukuka uygunluk",
     "legalBasis": "Hukuki dayanak",
     "notSet": "Belirtilmedi",
     "legalBasisHint": "Yoksa veri sorumlusu faaliyeti işaretlenir.",
