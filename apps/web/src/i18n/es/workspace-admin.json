@@ -3277,8 +3277,6 @@
     "checks": "Comprobaciones"
   },
   "areas": {
-    "title": "Áreas opcionales",
-    "hint": "Las áreas que quite salen del menú de su equipo; sus registros se conservan.",
     "shown": "De vuelta en el menú: {{area}}",
     "hidden": "Fuera del menú: {{area}}. Los registros se conservan.",
     "failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
@@ -3289,6 +3287,26 @@
       "governance": "Los registros de obligaciones legales y contractuales, de sistemas de IA y de procesos de negocio con sus metas de recuperación.",
       "privacy": "Solicitudes de interesados, actividades de tratamiento y evaluaciones para GDPR, UK GDPR y KVKK.",
       "trust-center": "La página pública que comparte sus políticas y documentos con los clientes."
+    },
+    "open": "{{count}} pendientes",
+    "overdue": "{{count}} vencidos",
+    "usedBy": "Para {{frameworks}}",
+    "always": "Siempre en el menú",
+    "ask": "¿Quitar {{area}} del menú?",
+    "askBody": "Puede volver a mostrarla aquí. Los auditores externos la conservan.",
+    "usedFor": "Se usa para",
+    "stillOpen": "Aún pendiente",
+    "kept": "Se conserva",
+    "keptValue": "Registros, enlaces, tareas programadas y trabajo pendiente en Mi trabajo",
+    "turnOff": "Quitar del menú",
+    "keepOn": "Mantener en el menú",
+    "inUse": "Sigue en el menú: {{area}} contiene trabajo pendiente.",
+    "part": "El contenido de las funciones",
+    "loadError": "No se pudo cargar el contenido de las funciones",
+    "refreshError": "No se pudo actualizar el contenido de las funciones",
+    "blocked": {
+      "public_page": "Para quitarla del menú, cierre primero su página pública",
+      "waiting_requests": "Para quitarla del menú, resuelva primero sus solicitudes pendientes"
     }
   },
   "branding": {

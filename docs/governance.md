@@ -26,4 +26,4 @@ Link the assets, vendors and risks the process depends on. When you record an [e
 
 Obligations, AI systems and processes can be added to an [audit engagement](first-audit.md). Its reviewers read the revision you shared.
 
-A workspace that does not use this page can [take it off the menu](self-hosting.md#optional-areas).
+A workspace that does not use this page can [take it off the menu](self-hosting.md#features).

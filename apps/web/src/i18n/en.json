@@ -585,6 +585,7 @@
       "workspace": "Workspace",
       "members": "Members",
       "server-health": "Server health",
+      "features": "Features",
       "program-scope": "Program scope",
       "responsibilities": "Responsibilities",
       "audits": "Audits",

@@ -3277,8 +3277,6 @@
     "checks": "Verifiche"
   },
   "areas": {
-    "title": "Aree facoltative",
-    "hint": "Le aree tolte escono dal menu del tuo team; i record restano.",
     "shown": "Di nuovo nel menu: {{area}}",
     "hidden": "Tolto dal menu: {{area}}. I record restano.",
     "failed": "Impossibile salvare la modifica. Riprovare.",
@@ -3289,6 +3287,26 @@
       "governance": "I registri degli obblighi legali e contrattuali, dei sistemi di IA e dei processi aziendali con i relativi obiettivi di ripristino.",
       "privacy": "Richieste degli interessati, attività di trattamento e valutazioni per GDPR, UK GDPR e KVKK.",
       "trust-center": "La pagina pubblica che condivide politiche e documenti con i clienti."
+    },
+    "open": "{{count}} in corso",
+    "overdue": "{{count}} in ritardo",
+    "usedBy": "Per {{frameworks}}",
+    "always": "Sempre nel menu",
+    "ask": "Togliere {{area}} dal menu?",
+    "askBody": "Puoi mostrarla di nuovo qui. I revisori esterni la mantengono.",
+    "usedFor": "Usata per",
+    "stillOpen": "Ancora in corso",
+    "kept": "Resta",
+    "keptValue": "Record, link, attività pianificate e lavoro in corso in Il mio lavoro",
+    "turnOff": "Togli dal menu",
+    "keepOn": "Lascia nel menu",
+    "inUse": "Ancora nel menu: {{area}} contiene lavoro in corso.",
+    "part": "Il contenuto delle funzionalità",
+    "loadError": "Impossibile caricare il contenuto delle funzionalità",
+    "refreshError": "Impossibile aggiornare il contenuto delle funzionalità",
+    "blocked": {
+      "public_page": "Per toglierla dal menu, chiudi prima la sua pagina pubblica",
+      "waiting_requests": "Per toglierla dal menu, decidi prima le richieste in attesa"
     }
   },
   "branding": {

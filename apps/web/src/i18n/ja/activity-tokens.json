@@ -640,7 +640,7 @@
     "vulnerability_updated": "脆弱性を更新",
     "work_marked_not_relevant": "関連なしに設定",
     "workspace_brand_changed": "ワークスペースのブランド設定を変更",
-    "workspace_areas_changed": "オプションの領域を変更",
+    "workspace_areas_changed": "機能を変更",
     "test_selection_changed": "対象とするテストを変更",
     "workspace_periods_changed": "ワークスペースの期間を変更",
     "session_settings_changed": "セッションの長さを変更",

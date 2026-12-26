@@ -25,7 +25,6 @@ import { SessionSettingsRows } from "./SessionSettingsRows";
 import { SignInProviderRows, SignInSecretsNotice } from "./SignInProviderRows";
 import { TestSelectionSettings } from "./TestSelectionSettings";
 import RolesSection from "./RolesSection";
-import { WorkspaceAreas } from "./WorkspaceAreasRow";
 import { WorkspaceBrandRow } from "./WorkspaceBrandRow";
 import WorkspaceLogoDialog from "./WorkspaceLogoDialog";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
@@ -200,9 +199,6 @@ function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }) {
         </SettingRows>
       </SettingsGroup>
       {showsBrand && meets(access, "workspace_administration:workspace") && <WorkspacePeriodsSettings access={access} />}
-      {showsBrand && meets(access, "workspace_administration:workspace") && brand && (
-        <WorkspaceAreas access={access} brand={brand} />
-      )}
       {access.workspaceId !== "demo" && meets(access, "workspace_administration:workspace") && (
         <TestSelectionSettings access={access} />
       )}

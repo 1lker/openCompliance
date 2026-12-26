@@ -7,7 +7,7 @@ import { Notice } from "../ui/states";
 import { areaLabel, areaOfView, isAreaOff, type HideableArea, type View } from "../workspace-nav";
 import { meets } from "../workspace-session/capabilities";
 import { useAreaSwitch } from "./useAreaSwitch";
-import { workspaceBrandQuery, type WorkspaceBrand } from "./workspaceBrand";
+import { workspaceBrandQuery } from "./workspaceBrand";
 
 /**
  * On a page of an area the workspace switched off, opened from a link: says that it is not in the menu, and an
@@ -17,12 +17,12 @@ export function AreaOffNotice({ access, view }: { access: WorkspaceAccess; view:
   const brand = useQuery({ ...workspaceBrandQuery(access), meta: { shellBackground: true } }).data;
   const area = areaOfView(view);
   if (!brand || !area || !isAreaOff(access, brand.hiddenAreas, view)) return null;
-  return <AreaOff access={access} brand={brand} area={area} />;
+  return <AreaOff access={access} hiddenAreas={brand.hiddenAreas} area={area} />;
 }
 
-function AreaOff({ access, brand, area }: { access: WorkspaceAccess; brand: WorkspaceBrand; area: HideableArea }) {
+function AreaOff({ access, hiddenAreas, area }: { access: WorkspaceAccess; hiddenAreas: readonly string[]; area: HideableArea }) {
   const { t } = useTranslation("workspace-admin");
-  const save = useAreaSwitch(access, brand);
+  const save = useAreaSwitch(access, hiddenAreas);
   return (
     <Notice
       status="info"

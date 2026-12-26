@@ -329,9 +329,11 @@ An administrator chooses how many days ahead count as **Due soon** under **Remin
 
 Under **Periods** on **Settings > Workspace**, an administrator chooses how many days a failed check, a review finding or a nonconformity may stay open for each severity (30 for critical and high, 90 for medium and 180 for low until changed), how early the end of a document published on the Trust Center is announced, and the longest auditor access and API token life. A new choice applies from then on: dates already set stay.
 
-### Optional areas
+### Features
 
-A workspace that does not use **Vulnerabilities**, **Governance**, **Privacy** or **Trust Center** can take each off its team's menu under **Settings → Workspace → Optional areas**. The pages still open from a link and say that they are not in the menu, their records stay, and an administrator can show an area in the menu again at any time. **Activity** names who changed which area. External reviewers and testers keep every area in their menu, because it holds what was shared with them. A published Trust Center stays public.
+An administrator takes what the workspace does not use off its team's menu under **Settings → Features**: **Vulnerabilities**, **Governance**, **Privacy** and **Trust Center**. Everything is in the menu until then. The pages of a feature that is not still open from a link and say so, its records, scheduled jobs and notices stay, and it can be shown in the menu again at any time. **Activity** names who changed which feature. External reviewers and testers keep every feature in their menu, because it holds what was shared with them.
+
+Each switch names the active frameworks that use the feature and its open work, and taking one that has either off the menu asks first. The Trust Center can be taken off the menu only while its page is not public and no access request waits, because those requests are listed nowhere else.
 
 ### Starter controls
 

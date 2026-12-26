@@ -3190,8 +3190,6 @@
     "checks": "Prüfungen"
   },
   "areas": {
-    "title": "Optionale Bereiche",
-    "hint": "Entfernte Bereiche verschwinden aus dem Menü Ihres Teams; ihre Datensätze bleiben.",
     "shown": "Wieder im Menü: {{area}}",
     "hidden": "Aus dem Menü genommen: {{area}}. Die Einträge bleiben.",
     "failed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
@@ -3202,6 +3200,26 @@
       "governance": "Die Register der gesetzlichen und vertraglichen Pflichten, der KI-Systeme und der Geschäftsprozesse mit ihren Wiederherstellungszielen.",
       "privacy": "Anfragen betroffener Personen, Verarbeitungstätigkeiten und Bewertungen für GDPR, UK GDPR und KVKK.",
       "trust-center": "Die öffentliche Seite, die Ihre Richtlinien und Dokumente mit Kunden teilt."
+    },
+    "open": "{{count}} offen",
+    "overdue": "{{count}} überfällig",
+    "usedBy": "Für {{frameworks}}",
+    "always": "Immer im Menü",
+    "ask": "{{area}} aus dem Menü nehmen?",
+    "askBody": "Hier lässt es sich wieder anzeigen. Externe Prüfer behalten es.",
+    "usedFor": "Verwendet für",
+    "stillOpen": "Noch offen",
+    "kept": "Bleibt erhalten",
+    "keptValue": "Einträge, Links, geplante Aufgaben und offene Arbeit in „Meine Aufgaben“",
+    "turnOff": "Aus dem Menü nehmen",
+    "keepOn": "Im Menü lassen",
+    "inUse": "Weiterhin im Menü: {{area}} enthält offene Arbeit.",
+    "part": "Inhalt der Funktionen",
+    "loadError": "Der Inhalt der Funktionen konnte nicht geladen werden",
+    "refreshError": "Der Inhalt der Funktionen konnte nicht aktualisiert werden",
+    "blocked": {
+      "public_page": "Zum Entfernen aus dem Menü zuerst die öffentliche Seite schließen",
+      "waiting_requests": "Zum Entfernen aus dem Menü zuerst über wartende Anfragen entscheiden"
     }
   },
   "branding": {

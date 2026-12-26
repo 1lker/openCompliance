@@ -3190,8 +3190,6 @@
     "checks": "Controles"
   },
   "areas": {
-    "title": "Optionele onderdelen",
-    "hint": "Onderdelen die u weghaalt verdwijnen uit het menu van uw team; de records blijven.",
     "shown": "Terug in het menu: {{area}}",
     "hidden": "Uit het menu gehaald: {{area}}. De records blijven.",
     "failed": "Kan de wijziging niet opslaan. Probeer het opnieuw.",
@@ -3202,6 +3200,26 @@
       "governance": "De registers van wettelijke en contractuele verplichtingen, van AI-systemen en van bedrijfsprocessen met hun hersteldoelen.",
       "privacy": "Verzoeken van betrokkenen, verwerkingsactiviteiten en beoordelingen voor de GDPR, UK GDPR en KVKK.",
       "trust-center": "De openbare pagina die je beleid en documenten met klanten deelt."
+    },
+    "open": "{{count}} open",
+    "overdue": "{{count}} te laat",
+    "usedBy": "Voor {{frameworks}}",
+    "always": "Altijd in het menu",
+    "ask": "{{area}} uit het menu halen?",
+    "askBody": "U kunt het hier weer tonen. Externe auditors houden het.",
+    "usedFor": "Gebruikt voor",
+    "stillOpen": "Nog open",
+    "kept": "Blijft",
+    "keptValue": "Records, links, geplande taken en open werk in Mijn werk",
+    "turnOff": "Uit het menu halen",
+    "keepOn": "In menu houden",
+    "inUse": "Nog in het menu: {{area}} bevat open werk.",
+    "part": "De inhoud van de functies",
+    "loadError": "De inhoud van de functies kon niet worden geladen",
+    "refreshError": "De inhoud van de functies kon niet worden vernieuwd",
+    "blocked": {
+      "public_page": "Sluit eerst de openbare pagina om dit uit het menu te halen",
+      "waiting_requests": "Beslis eerst over wachtende aanvragen om dit uit het menu te halen"
     }
   },
   "branding": {

@@ -367,7 +367,7 @@ export const workflowNavGroups = [
 }[];
 
 /**
- * The optional areas a workspace may switch off (Settings, Workspace, "Optional areas"), in the rail's order; the
+ * The optional areas a workspace may switch off (Settings, Features), in the rail's order; the
  * server keeps the same list (`HIDEABLE_AREAS`). Every other area is part of every program and always stays. An area
  * switched off only leaves the rail: its pages still open by address, and its records stay.
  */

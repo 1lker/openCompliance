@@ -75,6 +75,7 @@ define_error_codes! {
     ArchiveEmpty => "archive_empty",
     ArchiveInvalid => "archive_invalid",
     ArchiveTooLarge => "archive_too_large",
+    AreaInUse => "area_in_use",
     AssessmentVersionCompleted => "assessment_version_completed",
     AssessmentVersionOpen => "assessment_version_open",
     AssuranceTypeDatesMismatch => "assurance_type_dates_mismatch",

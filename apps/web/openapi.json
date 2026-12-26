@@ -117154,7 +117154,7 @@
             }
           },
           "409": {
-            "description": "The hidden areas changed since expectedHidden (revision_changed)",
+            "description": "The hidden areas changed since expectedHidden (`revision_changed`), or the Trust Center is to be switched off while its page is public or a request waits (`area_in_use`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -117165,6 +117165,57 @@
           },
           "500": {
             "description": "The areas could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/areas/usage": {
+      "get": {
+        "tags": [
+          "open_compliance_views::workspace_areas"
+        ],
+        "operationId": "listWorkspaceAreaUse",
+        "responses": {
+          "200": {
+            "description": "Each optional area with the active frameworks that use it, its open work and why it cannot be switched off now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AreasInUse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Workspace session required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administrator required (`role_not_allowed`); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -125601,6 +125652,82 @@
           }
         },
         "additionalProperties": false
+      },
+      "AreaBlock": {
+        "type": "string",
+        "description": "Why an area cannot be switched off now.",
+        "enum": [
+          "public_page",
+          "waiting_requests"
+        ]
+      },
+      "AreaUse": {
+        "type": "object",
+        "description": "One optional area and what switching it off puts out of sight.",
+        "required": [
+          "area",
+          "frameworks",
+          "open",
+          "overdue",
+          "hasRecords"
+        ],
+        "properties": {
+          "area": {
+            "type": "string",
+            "description": "The area, as `hiddenAreas` names it."
+          },
+          "blocked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AreaBlock",
+                "description": "Why the area cannot be switched off now; absent when it can be."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The active frameworks with a requirement whose proof is kept in the area."
+          },
+          "hasRecords": {
+            "type": "boolean",
+            "description": "Whether the area holds any record."
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records of the area somebody still has to act on. A review that comes back on a date counts\nonce the date has passed."
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those of the open records whose date has passed."
+          }
+        }
+      },
+      "AreasInUse": {
+        "type": "object",
+        "description": "Every optional area with what it holds.",
+        "required": [
+          "access",
+          "areas"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AreaUse"
+            }
+          }
+        }
       },
       "Art34ExemptionBasis": {
         "type": "string",
@@ -160672,6 +160799,7 @@
           "archive_empty",
           "archive_invalid",
           "archive_too_large",
+          "area_in_use",
           "assessment_version_completed",
           "assessment_version_open",
           "assurance_type_dates_mismatch",

@@ -3277,8 +3277,6 @@
     "checks": "Verificações"
   },
   "areas": {
-    "title": "Áreas opcionais",
-    "hint": "As áreas retiradas saem do menu da sua equipe; os registros permanecem.",
     "shown": "De volta ao menu: {{area}}",
     "hidden": "Fora do menu: {{area}}. Os registros permanecem.",
     "failed": "Não foi possível salvar a alteração. Tente novamente.",
@@ -3289,6 +3287,26 @@
       "governance": "Os registros de obrigações legais e contratuais, de sistemas de IA e de processos de negócio com suas metas de recuperação.",
       "privacy": "Solicitações de titulares, atividades de tratamento e avaliações para GDPR, UK GDPR e KVKK.",
       "trust-center": "A página pública que compartilha suas políticas e documentos com clientes."
+    },
+    "open": "{{count}} em aberto",
+    "overdue": "{{count}} em atraso",
+    "usedBy": "Para {{frameworks}}",
+    "always": "Sempre no menu",
+    "ask": "Tirar {{area}} do menu?",
+    "askBody": "Você pode mostrar de novo aqui. Auditores externos continuam vendo.",
+    "usedFor": "Usado para",
+    "stillOpen": "Ainda em aberto",
+    "kept": "Permanece",
+    "keptValue": "Registros, links, tarefas agendadas e trabalho em aberto em Meu trabalho",
+    "turnOff": "Tirar do menu",
+    "keepOn": "Manter no menu",
+    "inUse": "Ainda no menu: {{area}} tem trabalho em aberto.",
+    "part": "O conteúdo dos recursos",
+    "loadError": "Não foi possível carregar o conteúdo dos recursos",
+    "refreshError": "Não foi possível atualizar o conteúdo dos recursos",
+    "blocked": {
+      "public_page": "Para tirar do menu, feche antes a página pública",
+      "waiting_requests": "Para tirar do menu, decida antes as solicitações pendentes"
     }
   },
   "branding": {

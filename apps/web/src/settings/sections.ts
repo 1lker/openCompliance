@@ -10,6 +10,7 @@ export type SettingsSectionId =
   | "account"
   | "workspace"
   | "server-health"
+  | "features"
   | "audits"
   | "members"
   | "scim"
@@ -66,6 +67,7 @@ export type SettingsSection = {
 
 const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
   { id: "workspace", view: "setup-check", group: "workspace", icon: "oc:workspace" },
+  { id: "features", view: "setup-check", group: "workspace", icon: "viewColumns" },
   { id: "members", view: "members", group: "workspace", icon: "oc:members" },
   { id: "scim", view: "scim", group: "workspace", icon: "oc:connected" },
   { id: "server-health", view: "setup-check", group: "workspace", icon: "oc:statusOn" },
@@ -112,7 +114,7 @@ export function workspaceSectionId(search: string) {
   const params = new URLSearchParams(search);
   if (parseDrillPeekParam(params.get("peek"))) return "server-health";
   const section = params.get("section");
-  return section === "server-health" || section === "audits" ? section : "workspace";
+  return section === "server-health" || section === "features" || section === "audits" ? section : "workspace";
 }
 
 /** True when `view` is one of the sections hosted inside Settings. */

@@ -3190,8 +3190,6 @@
     "checks": "Checks"
   },
   "areas": {
-    "title": "Optional areas",
-    "hint": "Areas you take off leave your team’s menu; their records stay.",
     "shown": "Back in the menu: {{area}}",
     "hidden": "Taken off the menu: {{area}}. The records stay.",
     "failed": "Could not save the change. Try again.",
@@ -3202,6 +3200,26 @@
       "governance": "The registers of legal and contractual obligations, of AI systems and of business processes with their recovery targets.",
       "privacy": "Data subject requests, processing activities and assessments for GDPR, UK GDPR and KVKK.",
       "trust-center": "The public page that shares your policies and documents with customers."
+    },
+    "open": "{{count}} open",
+    "overdue": "{{count}} overdue",
+    "usedBy": "For {{frameworks}}",
+    "always": "Always in the menu",
+    "ask": "Take {{area}} off the menu?",
+    "askBody": "You can show it again here. External auditors keep it in theirs.",
+    "usedFor": "Used for",
+    "stillOpen": "Still open",
+    "kept": "Kept",
+    "keptValue": "Records, links, scheduled jobs, and open work in My work",
+    "turnOff": "Take off the menu",
+    "keepOn": "Keep in menu",
+    "inUse": "Still in the menu: {{area}} holds open work.",
+    "part": "What each feature holds",
+    "loadError": "What each feature holds could not be loaded",
+    "refreshError": "What each feature holds could not be refreshed",
+    "blocked": {
+      "public_page": "Close its public page to take it off the menu",
+      "waiting_requests": "Decide its waiting requests to take it off the menu"
     }
   },
   "branding": {

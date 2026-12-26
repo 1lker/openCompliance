@@ -11,7 +11,9 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::trust_center_is_public_sql;
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
@@ -530,8 +532,10 @@ pub async fn set_brand(
 /// The optional areas a workspace may switch off, in the navigation's order. Every other area
 /// (controls, frameworks, policies, risks, vendors, incidents, changes, access reviews, evidence,
 /// tests, connectors, audits) is part of every program and always stays in the navigation.
-pub(crate) const HIDEABLE_AREAS: &[&str] =
-    &["vulnerabilities", "governance", "privacy", "trust-center"];
+pub const HIDEABLE_AREAS: &[&str] = &["vulnerabilities", "governance", "privacy", TRUST_CENTER];
+
+/// The one optional area whose waiting work is on no other screen.
+const TRUST_CENTER: &str = "trust-center";
 
 /// An area's English name, for a file that leaves the app.
 pub fn area_name(area: &str) -> &str {
@@ -539,9 +543,46 @@ pub fn area_name(area: &str) -> &str {
         "vulnerabilities" => "Vulnerabilities",
         "governance" => "Governance",
         "privacy" => "Privacy",
-        "trust-center" => "Trust Center",
+        TRUST_CENTER => "Trust Center",
         other => other,
     }
+}
+
+/// Why an area cannot be switched off now.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AreaBlock {
+    /// Its page is open to visitors, who could go on asking for documents unseen.
+    PublicPage,
+    /// It holds requests that wait for a decision and are listed nowhere else.
+    WaitingRequests,
+}
+
+/// What stands in the way of switching `area` off: work that no other screen would show any more.
+/// Open work of every other area stays in My work and the notices.
+pub async fn area_block(
+    connection: &mut PgConnection,
+    workspace: &str,
+    area: &str,
+) -> Result<Option<AreaBlock>, AppError> {
+    if area != TRUST_CENTER {
+        return Ok(None);
+    }
+    let (public, waiting): (bool, bool) = sqlx::query_as(concat!(
+        "SELECT ",
+        trust_center_is_public_sql!("$1"),
+        ", EXISTS (SELECT FROM trust_center_access_requests request
+                   WHERE request.workspace_id = $1 AND request.status = 'pending')"
+    ))
+    .bind(workspace)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(if public {
+        Some(AreaBlock::PublicPage)
+    } else {
+        waiting.then_some(AreaBlock::WaitingRequests)
+    })
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -580,7 +621,7 @@ pub(crate) fn hidden_areas_value(hidden: &[String]) -> Result<Vec<String>, AppEr
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only workspace administrators choose the areas, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Unavailable in this mode", body = ApiError),
-        (status = 409, description = "The hidden areas changed since expectedHidden (revision_changed)", body = ApiError),
+        (status = 409, description = "The hidden areas changed since expectedHidden (`revision_changed`), or the Trust Center is to be switched off while its page is public or a request waits (`area_in_use`)", body = ApiError),
         (status = 500, description = "The areas could not be saved", body = ApiError)
     )
 )]
@@ -606,6 +647,14 @@ pub async fn set_areas(
         }
     }
     if current != hidden {
+        for area in hidden.iter().filter(|area| !current.contains(area)) {
+            if area_block(&mut tx, &member.workspace_id, area)
+                .await?
+                .is_some()
+            {
+                return Err(errors::conflict(ErrorCode::AreaInUse));
+            }
+        }
         let only_in = |these: &[String], those: &[String]| -> Vec<String> {
             these
                 .iter()
