@@ -394,7 +394,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   control **Change approval**, so one that passes today can also change to insufficient evidence, for example when checks
   became required less than 7 days ago. A run that cannot reach every repository keeps the last result of the others for up
   to 6 days, while it still counts and their rules stay the same, and a repository read after a longer wait is read back
-  to its last full reading, up to 28 days. The GitHub page shows the oldest day among the repositories a test sums up
+  to its last full reading, up to 28 days. The GitHub page shows the oldest day among the repositories a test sums up.
+  A later pass does not verify the task on a failed merge, which only left the period: close that task yourself
   ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
 - **People** > **Devices** can ask people without a managed computer to state their own computer's settings: disk
   encryption, screen lock, automatic updates and malware protection. They answer in **My work**, with 14 days from the
