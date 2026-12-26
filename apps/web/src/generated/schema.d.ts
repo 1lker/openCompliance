@@ -17994,6 +17994,13 @@ export interface components {
             recordedAt: string;
             recordedByMemberId: string;
         };
+        ActiveHandoffReport: components["schemas"]["Report"] & {
+            /**
+             * @description The title of the finding the report belongs to. A withdrawn report has none here: the audit
+             *     team no longer sees it.
+             */
+            findingTitle: string;
+        };
         /**
          * @description Activity also retains comments made before tests stopped taking comments.
          * @enum {string}
@@ -32682,7 +32689,7 @@ export interface components {
             /** @description `"document_version"` or `"check_receipt"`. */
             targetKind: string;
         };
-        HandoffReport: components["schemas"]["Report"] | components["schemas"]["WithdrawnHandoffReport"];
+        HandoffReport: components["schemas"]["ActiveHandoffReport"] | components["schemas"]["WithdrawnHandoffReport"];
         /**
          * @description Hands items of a member to a new owner: every open item of `kind` the member owns, or, with
          *     `id`, that one item (`parentId` names an evidence request's control). An item assignment wins

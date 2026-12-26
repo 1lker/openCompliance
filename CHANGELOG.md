@@ -266,6 +266,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
   **Assets**, where one that needs no firewall can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
+- The summary of an audit package names a finding report by its finding's title instead of an ID, and `handoff.json` carries
+  that title as `findingTitle`. A withdrawn report keeps the ID only. A person without a name reads "Name not set" with
+  their ID. **Audits** says "No open engagements" when closed ones exist, and pickers show the ID of a person without a
+  name, so two of them can be told apart.
 - Two more AWS tests: EC2 instances require IMDSv2, and S3 buckets require HTTPS. They run with the next run of a connected
   AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
   over HTTP and can be left out of the tests with a reason
