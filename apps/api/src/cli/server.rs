@@ -12,7 +12,10 @@ use tokio::{
     task::JoinHandle,
 };
 
-use super::schedulers;
+use super::{
+    connections::{Connection, Connections},
+    schedulers,
+};
 use crate::{
     AppState, approval_example, audit_engagement, checks,
     config::{self, DueSoonWindow},
@@ -339,8 +342,8 @@ const DRAIN_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Sends each answer as soon as it is written. Without this the kernel holds a small answer on a
 /// connection that is already in use until the browser confirms the one before, about 40 ms each.
-fn send_at_once(connection: &mut TcpStream) {
-    if let Err(error) = connection.set_nodelay(true) {
+fn send_at_once(connection: &mut Connection<TcpStream>) {
+    if let Err(error) = connection.stream.set_nodelay(true) {
         tracing::debug!(%error, "Could not turn off delayed sending for a connection");
     }
 }
@@ -354,7 +357,7 @@ async fn serve_until_stopped(
 ) -> io::Result<()> {
     let mut stopping = stop.clone();
     let served = axum::serve(
-        listener.tap_io(send_at_once),
+        Connections(listener).tap_io(send_at_once),
         router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
     )
     .with_graceful_shutdown(async move {
