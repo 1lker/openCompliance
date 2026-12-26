@@ -481,8 +481,12 @@ pub struct AuditEngagementDetail {
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct EngagementFrameworkReadiness {
-    /// UTC day the readiness figure was judged on: the last day of a closed period or today.
+    /// UTC day the readiness figure was judged on: today, or the last day of a period that is over,
+    /// or the day the engagement was closed when that came first.
     pub judged_on: NaiveDate,
+    /// Whether a test result that counted on that day has been deleted since: the figure can read
+    /// too low without it, and too high where it was a failure.
+    pub results_deleted: bool,
     pub figure: ReadinessFigure,
 }
 
@@ -591,7 +595,8 @@ pub(super) fn is_zero(count: &u32) -> bool {
 }
 
 impl AuditEngagement {
-    /// The moment that decides which requirements did not apply in this engagement, and its level: the end of its
+    /// The moment this engagement is judged before: its figure, the requirements that did not apply
+    /// and the level. It is the end of its
     /// period once that is over, or when it was closed if that came first. `None` while it is open and
     /// its period runs.
     pub(super) fn decided_before(&self) -> Option<DateTime<Utc>> {

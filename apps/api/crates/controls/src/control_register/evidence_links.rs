@@ -134,16 +134,6 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
     )
 }
 
-/// SQL: [`counted_link_join`] with the result each check was linked with, for the last day of a closed
-/// audit period: a result that came later never changes it.
-pub(crate) fn recorded_link_join(link: &str) -> String {
-    format!(
-        "CROSS JOIN LATERAL (
-             SELECT {link}.check_id, {link}.result, {link}.checked_at, NULL::text AS newest_check_id
-         ) counted"
-    )
-}
-
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AttachEvidence {

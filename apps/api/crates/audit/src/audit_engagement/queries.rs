@@ -560,11 +560,6 @@ pub async fn read(
     .map_err(errors::database_unavailable)?;
     let framework_readiness = if !member.is_reviewer() {
         if let Some(pack) = engagement.framework_pack.as_ref() {
-            let on = if engagement.period_state == PeriodState::Ended {
-                engagement.period_until.pred_opt()
-            } else {
-                None
-            };
             crate::framework_packs::readiness::of_pack(
                 &mut tx,
                 &member,
@@ -572,11 +567,12 @@ pub async fn read(
                 &pack.framework,
                 &pack.edition,
                 window.map(|Extension(w)| w),
-                on,
+                engagement.decided_before(),
             )
             .await?
             .map(|report| EngagementFrameworkReadiness {
                 judged_on: report.judged_on(),
+                results_deleted: report.results_deleted(),
                 figure: report.figure().clone(),
             })
         } else {
