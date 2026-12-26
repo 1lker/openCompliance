@@ -307,6 +307,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Webhooks send this as `finding_reported`. Migration `0702_finding_report_notices`.
 - A policy's pages say each fact once: the effective date, the title, the number of people asked and the
   acknowledgement no longer stand twice on one screen.
+- The evidence ZIP of a framework or a control names the approved exceptions to each policy it holds: who or what is
+  exempt, why, until when and who approved it. `evidence.csv` says how many there are
+  ([Export the evidence](docs/framework-packs.md#export-the-evidence)).
 
 ## 0.4.0 (2026-12-25)
 

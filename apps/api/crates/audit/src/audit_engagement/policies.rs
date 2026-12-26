@@ -645,13 +645,24 @@ pub(crate) async fn in_force_texts(
         .into_iter()
         .map(|(policy_id, revision, _)| (policy_id, revision))
         .collect();
-    Ok(
-        load_pinned_rows(connection, workspace_id, None, &pairs, true)
-            .await?
-            .into_iter()
-            .map(|(_, _, policy)| policy)
-            .collect(),
-    )
+    let rows = load_pinned_rows(&mut *connection, workspace_id, None, &pairs, true).await?;
+    let (from, until) = days(window).ok_or_else(errors::invalid)?;
+    let window = AuditedWindow {
+        from,
+        until,
+        closed_at: None,
+        withheld: false,
+    };
+    let exceptions = audited::in_window(connection, workspace_id, policy_ids, window).await?;
+    Ok(rows
+        .into_iter()
+        .map(|(policy_id, _, mut policy)| {
+            let of_policy = exceptions.get(&policy_id).cloned().unwrap_or_default();
+            policy.exception_count = of_policy.len();
+            policy.exceptions = Some(of_policy);
+            policy
+        })
+        .collect())
 }
 
 /// Pinned revisions in `(policy_id, revision)` order, merging explicitly frozen
