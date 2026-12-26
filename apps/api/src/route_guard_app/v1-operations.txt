@@ -17,6 +17,7 @@ post /api/v1/connector-runs runTokenConnector run_connector_check
 post /api/v1/controls createTokenControl write_controls
 post /api/v1/controls/{controlId}/files uploadControlEvidenceFile upload_evidence
 post /api/v1/controls/{id}/retire retireTokenControl write_controls
+post /api/v1/custom-lists/{listId}/records sendCustomList push_records
 post /api/v1/custom-rules/{ruleId}/results pushCustomRuleResult push_results
 post /api/v1/embed-links issueEmbedLink embed_sign_in
 post /api/v1/embed-links/redeem redeemEmbedLink embed_sign_in

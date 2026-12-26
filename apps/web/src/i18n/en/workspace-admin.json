@@ -2872,7 +2872,7 @@
       "cookie_consents": "The choices visitors made on your website’s cookie banner.",
       "connector_receipts": "Automated check results, connector records, and review receipts.",
       "uploaded_documents": "Uploaded evidence documents and file versions.",
-      "people_records": "Deactivated member profiles, directory accounts, HR rosters, code-host identities, and vendor contacts after removal or offboarding.",
+      "people_records": "Deactivated member profiles, directory accounts, HR rosters, your own lists, code-host identities, and vendor contacts after removal or offboarding.",
       "activity_log": "Workspace activity events."
     },
     "blockerKind": {

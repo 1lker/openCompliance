@@ -1766,6 +1766,7 @@
   "confluenceSite": "Site Confluence",
   "zendeskAccount": "Compte Zendesk",
   "peopleJoins": "Rapprochement des personnes",
+  "customList": "Liste",
   "openTestSettings": "Ouvrir les paramètres du test",
   "pinNewer": "La version {{latest}} est plus récente. La version {{pinned}} reste épinglée.",
   "starterMappings": "Ajoute les correspondances {{frameworks}} aux mesures déjà adoptées, dans de nouvelles révisions. Texte, responsable et date d’examen restent.",

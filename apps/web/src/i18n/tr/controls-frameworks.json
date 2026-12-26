@@ -1754,6 +1754,7 @@
   "confluenceSite": "Confluence sitesi",
   "zendeskAccount": "Zendesk hesabı",
   "peopleJoins": "Kişi eşleştirmeleri",
+  "customList": "Liste",
   "openTestSettings": "Test ayarlarını aç",
   "pinNewer": "Daha yeni bir sürüm var ({{latest}}). Sabitlenen sürüm {{pinned}} olarak kalır.",
   "starterMappings": "Daha önce aldığınız kontrollere {{frameworks}} eşleştirmelerini yeni revizyon olarak ekler. Metin, sorumlu ve inceleme tarihi kalır.",

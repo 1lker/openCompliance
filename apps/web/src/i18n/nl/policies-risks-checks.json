@@ -2315,7 +2315,6 @@
     "edit": "Eigen test bewerken",
     "turnOn": "Test inschakelen",
     "name": "Naam",
-    "source": "Verbonden bron",
     "chooseSource": "Kies een bron",
     "sourceRequired": "Kies een verbonden bron.",
     "listed_one": "{{value}} item, verzameld <date/>",
@@ -2500,8 +2499,13 @@
         "serial_number": "Serienummer"
       },
       "unmatchable_one": "{{value}} zonder {{key}}",
-      "unmatchable_other": "{{value}} zonder {{key}}"
-    }
+      "unmatchable_other": "{{value}} zonder {{key}}",
+      "sameSystem": "De test kan niet beslissen: Personen komt uit het systeem waarmee wordt vergeleken.",
+      "sameOrigin": "Een lijst uit de andere bron bewijst niets.",
+      "shared_one": "{{value}} met dubbele waarde: {{key}}",
+      "shared_other": "{{value}} met dubbele waarde: {{key}}"
+    },
+    "namesHidden": "Alleen wie het resultaat mag openen, ziet de namen."
   },
   "ownLists": {
     "title": "Uw lijsten",

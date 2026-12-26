@@ -316,17 +316,17 @@ export default function CustomRules({
   }
   return (
     <>
-    <Region
-      title={t("rules.title")}
-      headingId="custom-rules-heading"
-      meta={meta}
-      description={reviewer
-        ? t("rules.sharedChecks")
-        : t("rules.pushedChecks")}
-    >
-      {body}
-    </Region>
-    {lists}
+      <Region
+        title={t("rules.title")}
+        headingId="custom-rules-heading"
+        meta={meta}
+        description={reviewer
+          ? t("rules.sharedChecks")
+          : t("rules.pushedChecks")}
+      >
+        {body}
+      </Region>
+      {lists}
     </>
   );
 }

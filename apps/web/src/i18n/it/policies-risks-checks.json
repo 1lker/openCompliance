@@ -2414,7 +2414,6 @@
     "edit": "Modifica test personalizzato",
     "turnOn": "Attiva test",
     "name": "Nome",
-    "source": "Fonte collegata",
     "chooseSource": "Scegli una fonte",
     "sourceRequired": "Scegli una fonte collegata.",
     "listed_one": "{{value}} elemento, raccolto <date/>",
@@ -2603,8 +2602,13 @@
         "serial_number": "Numero di serie"
       },
       "unmatchable_one": "{{value}} senza {{key}}",
-      "unmatchable_other": "{{value}} senza {{key}}"
-    }
+      "unmatchable_other": "{{value}} senza {{key}}",
+      "sameSystem": "Il test non può decidere: Persone proviene dal sistema con cui è confrontato.",
+      "sameOrigin": "Un elenco ricavato dall’altra fonte non dimostra nulla.",
+      "shared_one": "{{value}} con valore ripetuto: {{key}}",
+      "shared_other": "{{value}} con valore ripetuto: {{key}}"
+    },
+    "namesHidden": "Vede i nomi solo chi può aprire il risultato."
   },
   "ownLists": {
     "title": "I vostri elenchi",

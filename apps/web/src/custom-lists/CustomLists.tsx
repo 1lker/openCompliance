@@ -108,13 +108,13 @@ function ListPanel({ access, list, onClose, onRemove }: {
             <CopyInline value={window.location.origin + sendPath(list)} label={t("ownLists.address")}>{sendPath(list)}</CopyInline>
           ) },
           { label: t("ownLists.tokens"), value: list.tokens.length > 0
-            ? <InlineFacts items={list.tokens.map(({ id, name }) => <bdi key={id}>{name}</bdi>)} /> : t("ownLists.noToken") },
+            ? <InlineFacts tone="body" items={list.tokens.map(({ id, name }) => <bdi key={id}>{name}</bdi>)} /> : t("ownLists.noToken") },
         ]} />
         {canCreateToken && (
           <ActionLink isFlush href={workspaceHref("api-tokens", { create: "push_records", list: list.id })} label={t("ownLists.createToken")} />
         )}
       </FormSection>
-      <FormSection title={t("ownLists.tests")} count={list.tests.length}>
+      <FormSection title={t("ownLists.tests")} count={list.tests.length || undefined}>
         {list.tests.length === 0 ? <Text color="secondary">{t("ownLists.noTests")}</Text> : (
           <Rows kind="links" aria-label={t("ownLists.tests")}>
             {list.tests.map(({ id, name }) => <ListRow key={id} title={<TextLink href={customRuleHref(id)}>{name}</TextLink>} />)}

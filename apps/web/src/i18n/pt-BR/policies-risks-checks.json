@@ -2414,7 +2414,6 @@
     "edit": "Editar teste personalizado",
     "turnOn": "Ativar teste",
     "name": "Nome",
-    "source": "Fonte conectada",
     "chooseSource": "Escolha uma fonte",
     "sourceRequired": "Escolha uma fonte conectada.",
     "listed_one": "{{value}} item, coletado <date/>",
@@ -2603,8 +2602,13 @@
         "serial_number": "Número de série"
       },
       "unmatchable_one": "{{value}} sem {{key}}",
-      "unmatchable_other": "{{value}} sem {{key}}"
-    }
+      "unmatchable_other": "{{value}} sem {{key}}",
+      "sameSystem": "O teste não pode decidir: Pessoas vem do sistema com que é comparado.",
+      "sameOrigin": "Uma lista tirada da outra fonte não prova nada.",
+      "shared_one": "{{value}} com valor repetido: {{key}}",
+      "shared_other": "{{value}} com valor repetido: {{key}}"
+    },
+    "namesHidden": "Só quem pode abrir o resultado vê os nomes."
   },
   "ownLists": {
     "title": "Suas listas",

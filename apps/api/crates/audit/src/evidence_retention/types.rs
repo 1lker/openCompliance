@@ -1031,6 +1031,11 @@ mod tests {
             parse_people_record_id("okta_admin:u1"),
             Some(PeopleRecordRef::OktaAdmin("u1"))
         );
+        assert_eq!(
+            parse_people_record_id("custom_list_record:12"),
+            Some(PeopleRecordRef::CustomListRecord(12))
+        );
+        assert_eq!(parse_people_record_id("custom_list_record:0"), None);
         assert_eq!(parse_people_record_id("account_asset:0"), None);
         assert_eq!(parse_people_record_id("account_asset:jane"), None);
 

@@ -2315,7 +2315,6 @@
     "edit": "Eigenen Test bearbeiten",
     "turnOn": "Test aktivieren",
     "name": "Name",
-    "source": "Verbundene Quelle",
     "chooseSource": "Quelle auswählen",
     "sourceRequired": "Wählen Sie eine verbundene Quelle.",
     "listed_one": "{{value}} Eintrag, erfasst <date/>",
@@ -2500,8 +2499,13 @@
         "serial_number": "Seriennummer"
       },
       "unmatchable_one": "{{value}} ohne Angabe: {{key}}",
-      "unmatchable_other": "{{value}} ohne Angabe: {{key}}"
-    }
+      "unmatchable_other": "{{value}} ohne Angabe: {{key}}",
+      "sameSystem": "Der Test kann nicht entscheiden: Personen stammen aus dem System, mit dem verglichen wird.",
+      "sameOrigin": "Eine aus der anderen Quelle stammende Liste beweist nichts.",
+      "shared_one": "{{value}} mit mehrfach vergebener Angabe: {{key}}",
+      "shared_other": "{{value}} mit mehrfach vergebener Angabe: {{key}}"
+    },
+    "namesHidden": "Die Namen sieht nur, wer das Ergebnis öffnen darf."
   },
   "ownLists": {
     "title": "Ihre Listen",

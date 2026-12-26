@@ -108,7 +108,7 @@ const NON_PERSONAL: &[&str] = &[
     "nonconformityId", "nonconformityIds", "nonconformityTitle", "notApplicableReason",
     "notMeasuredReason", "note", "notes", "notificationDeadlineAt", "objective", "obligationKind", "observationId",
     "observedAt", "observedCheckId", "observedFrom", "occurredAt", "ocsfSchemaVersion",
-    "oktaRosterDecision", "oktaRosterExpiresOn", "oktaRosterReason", "openRemediationDueOn",
+    "oktaRosterDecision", "oktaRosterExpiresOn", "oktaRosterReason", "openDigest", "openRemediationDueOn",
     "openedAt", "operator", "options", "organisationRole", "origin", "originalDigest", "originalName", "originalProblem", "osVersion", "outcome", "outdated", "outdatedLanguage",
     "overlappingSettings", "oversight", "ownerMemberId", "ownerRole", "packId", "packageDigest", "parentId",
     "partialReasons", "partialRunReason", "passedAt", "passesWhen", "pausedOn", "performedAt",

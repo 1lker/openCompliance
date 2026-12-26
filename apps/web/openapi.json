@@ -143357,7 +143357,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/CustomTestEvaluation",
-                "description": "What a test on connected data found; null for a pushed result. Only the newest result lists\nits resources."
+                "description": "What a test on connected data found; null for a pushed result. Only the newest result lists\nits resources, and only for a viewer who may read the check: they may name people."
               },
               {
                 "type": "null"
@@ -143447,6 +143447,15 @@
           "outdated": {
             "type": "boolean",
             "description": "Whether that collection was too long ago to count."
+          },
+          "sameSystem": {
+            "type": "boolean",
+            "description": "Whether the people come from the very system they are compared with. Each of its accounts\nis then also a person, so a match proves nothing."
+          },
+          "shared": {
+            "type": "integer",
+            "description": "The records of either source that share what they are matched by with another record of\ntheir source. It tells none of them apart, so whatever it matches stays undecided.",
+            "minimum": 0
           },
           "unmatchable": {
             "type": "integer",
@@ -143663,6 +143672,13 @@
             "description": "Resources the source lists.",
             "minimum": 0
           },
+          "openDigest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A digest of every resource that failed or stays undecided, also of those beyond the ones\nlisted, so that one taking another's place is a new result."
+          },
           "outdated": {
             "type": "boolean",
             "description": "Whether that collection was too long ago to count. If so, the result is insufficient\nevidence."
@@ -143774,7 +143790,7 @@
       },
       "CustomTestMatchKey": {
         "type": "string",
-        "description": "What tells that a record of one source and a record of another are about the same thing. Case\nand spaces around it do not count.",
+        "description": "What tells that a record of one source and a record of another are about the same thing. Case\nand spaces around it do not count, nor do doubled spaces, a final dot and how an accent is\nencoded. An alias of an email address is another address.",
         "enum": [
           "email",
           "name",

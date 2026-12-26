@@ -1754,6 +1754,7 @@
   "confluenceSite": "Confluence site",
   "zendeskAccount": "Zendesk account",
   "peopleJoins": "People joins",
+  "customList": "List",
   "openTestSettings": "Open test settings",
   "pinNewer": "Version {{latest}} is newer; this pin stays on version {{pinned}}.",
   "starterMappings": "Adds {{frameworks}} mappings to controls you adopted earlier, as new revisions. Text, owner and review date stay.",

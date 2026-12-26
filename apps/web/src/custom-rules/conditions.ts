@@ -59,7 +59,7 @@ export function valueLabel(field: CustomTestField, value: string, isYesNo = YES_
 }
 
 export function sourceLabel({ source, sourceList }: CustomTestPlace): string {
-  return sourceList ? sourceList.name : translate(`customTests.sources.${source}`);
+  return sourceList?.name ?? translate(`customTests.sources.${source}`);
 }
 
 /** Tells one source from another: every list of the workspace is a source of its own. */

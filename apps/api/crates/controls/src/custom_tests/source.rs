@@ -263,7 +263,8 @@ pub enum Field {
 }
 
 /// What tells that a record of one source and a record of another are about the same thing. Case
-/// and spaces around it do not count.
+/// and spaces around it do not count, nor do doubled spaces, a final dot and how an accent is
+/// encoded. An alias of an email address is another address.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = CustomTestMatchKey)]

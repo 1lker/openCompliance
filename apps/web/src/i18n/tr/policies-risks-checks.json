@@ -2315,7 +2315,6 @@
     "edit": "Özel testi düzenle",
     "turnOn": "Testi etkinleştir",
     "name": "Ad",
-    "source": "Bağlı kaynak",
     "chooseSource": "Kaynak seçin",
     "sourceRequired": "Bağlı bir kaynak seçin.",
     "listed_one": "{{value}} kayıt, toplanma <date/>",
@@ -2500,8 +2499,13 @@
         "serial_number": "Seri numarası"
       },
       "unmatchable_one": "{{value}} kayıtta eksik: {{key}}",
-      "unmatchable_other": "{{value}} kayıtta eksik: {{key}}"
-    }
+      "unmatchable_other": "{{value}} kayıtta eksik: {{key}}",
+      "sameSystem": "Test karar veremiyor: Kişiler, karşılaştırıldığı sistemden geliyor.",
+      "sameOrigin": "Diğer kaynaktan alınan bir liste hiçbir şey kanıtlamaz.",
+      "shared_one": "{{value}} kayıtta yinelenen: {{key}}",
+      "shared_other": "{{value}} kayıtta yinelenen: {{key}}"
+    },
+    "namesHidden": "Adları yalnızca sonucu açabilen kişiler görür."
   },
   "ownLists": {
     "title": "Listeleriniz",

@@ -48,12 +48,12 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { isRouteRestricted } from "../workspace-session/selectors";
-import { conditionsText, joinConditions, matchKeyLabel, passesWhenText, sourceLabel } from "./conditions";
+import { conditionsText, joinConditions, passesWhenText, sourceLabel } from "./conditions";
 import { hidesOldPass, ReportStateText, ResultCounts } from "./CustomRules";
 import { CustomRuleOutcome, ResourcesToReview } from "./CustomRuleOutcome";
 import CustomTestDrawer from "./CustomTestDrawer";
 import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
-import { EvaluationCaution, EvaluationTally } from "./EvaluationSummary";
+import { EvaluationCaution, EvaluationTally, UnmatchedFacts } from "./EvaluationSummary";
 import { useCustomRule } from "./queries";
 import { cadenceLabel, isConnectedTest, type CustomRuleResult } from "./transport";
 import { useCustomRuleActions } from "./useCustomRuleActions";
@@ -320,20 +320,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
               {test.conditions.comparedWith && (
                 <MetadataListItem label={t("customTests.compare.with")}>
                   {sourceLabel(test.conditions.comparedWith)}
-                  <InlineFacts>
-                    {latest?.compared?.collectedAt && (
-                      <InlineFact><DateText value={latest.compared.collectedAt} withTime /></InlineFact>
-                    )}
-                    {latest?.compared && latest.compared.unmatchable > 0 && (
-                      <InlineFact>
-                        {t("customTests.compare.unmatchable", {
-                          count: latest.compared.unmatchable,
-                          value: formatInlineCount(latest.compared.unmatchable),
-                          key: matchKeyLabel(test.conditions.comparedWith.matchBy),
-                        })}
-                      </InlineFact>
-                    )}
-                  </InlineFacts>
+                  {latest && <UnmatchedFacts evaluation={latest} conditions={test.conditions} readAt />}
                 </MetadataListItem>
               )}
               {access.role === "operator" && !rule.retirement && (
@@ -366,7 +353,8 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
           <EvaluationCaution evaluation={latest} />
           {latest.resources.length > 0
             ? <ResourcesToReview evaluation={latest} conditions={results[0]?.conditions ?? null} />
-            : <EmptyState isCompact headingLevel={3} title={t("customTests.noResources")} />}
+            : latest.failed + latest.undecided > 0 ? <Text color="secondary">{t("customTests.namesHidden")}</Text>
+              : <EmptyState isCompact headingLevel={3} title={t("customTests.noResources")} />}
           {ticketAction}
         </Region>
       )}

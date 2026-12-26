@@ -2950,7 +2950,7 @@
       "cookie_consents": "Les choix faits par les visiteurs dans le bandeau de cookies de votre site.",
       "connector_receipts": "Résultats des vérifications automatiques, enregistrements des connecteurs et reçus d’examen.",
       "uploaded_documents": "Documents de preuve importés et versions de fichiers.",
-      "people_records": "Profils de membres désactivés, comptes d’annuaire, listes du personnel, identités sur les plateformes de code et contacts fournisseurs après retrait ou départ.",
+      "people_records": "Profils de membres désactivés, comptes d’annuaire, listes du personnel, vos propres listes, identités sur les plateformes de code et contacts fournisseurs après retrait ou départ.",
       "activity_log": "Événements d’activité de l’espace de travail."
     },
     "blockerKind": {

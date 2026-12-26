@@ -20,7 +20,11 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    checks::{CheckStatus, ResultCoverage, source_gone},
+    checks::{
+        CheckStatus, ResultCoverage,
+        reviewer_guard::{ReviewerCheckAccess, evaluate_reviewer_check_access},
+        source_gone,
+    },
     control_register::{LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE},
     errors,
     limits::TITLE_MAX,
@@ -34,6 +38,7 @@ use open_compliance_controls::custom_rules::{
 use open_compliance_controls::custom_tests::{
     conditions::Conditions, evaluate::Evaluation, source::Source,
 };
+use open_compliance_core::route_guard::READ_CHECKS_OR_APPROVE;
 
 /// The contract's tag of every custom rule route.
 const OPENAPI_TAG: &str = "custom_rules";
@@ -340,7 +345,7 @@ pub struct ResultRow {
     #[schema(required = true)]
     conditions: Option<Conditions>,
     /// What a test on connected data found; null for a pushed result. Only the newest result lists
-    /// its resources.
+    /// its resources, and only for a viewer who may read the check: they may name people.
     #[sqlx(json(nullable))]
     #[schema(required = true)]
     evaluation: Option<Evaluation>,
@@ -376,6 +381,26 @@ pub struct CustomRuleDetail {
     #[schema(required = true)]
     source_disconnected_at: Option<DateTime<Utc>>,
     access: Member,
+}
+
+/// Whether the viewer may open the check itself (`GET /api/checks/{id}`), which names the same
+/// resources. Somebody who only sets up tests may not.
+async fn may_read_check(
+    connection: &mut PgConnection,
+    member: &Member,
+    check_id: &str,
+) -> Result<bool, sqlx::Error> {
+    if !member.is_reviewer() {
+        return Ok(READ_CHECKS_OR_APPROVE.admits(member));
+    }
+    let access = evaluate_reviewer_check_access(
+        connection,
+        &member.workspace_id,
+        &member.member_id,
+        check_id,
+    )
+    .await?;
+    Ok(matches!(access, ReviewerCheckAccess::Allowed { .. }))
 }
 
 #[utoipa::path(
@@ -525,8 +550,18 @@ pub async fn read(
         }
         _ => None,
     };
+    let names_newest = match results.first().filter(|_| cursor.is_none()) {
+        Some(newest) => may_read_check(&mut tx, &member, &newest.check_id)
+            .await
+            .map_err(errors::database_unavailable)?,
+        None => false,
+    };
     tx.commit().await.map_err(errors::database_unavailable)?;
-    if let Some(newer) = results.get_mut(usize::from(cursor.is_none())..) {
+    // Only the next run compares it.
+    for evaluation in results.iter_mut().filter_map(|row| row.evaluation.as_mut()) {
+        evaluation.open_digest = None;
+    }
+    if let Some(newer) = results.get_mut(usize::from(names_newest)..) {
         for evaluation in newer.iter_mut().filter_map(|row| row.evaluation.as_mut()) {
             evaluation.resources.clear();
         }

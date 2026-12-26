@@ -10,6 +10,7 @@ use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, PgConnection, PgPool, types::Json};
+use unicode_normalization::UnicodeNormalization;
 use utoipa::ToSchema;
 
 use super::{
@@ -29,9 +30,11 @@ use crate::{
     },
     control_register::PAGE_SIZE,
     custom_lists::{self, ListRecord, Sent},
+    device_roster,
     hr_roster::{self, Latest, Status},
     roster_age,
 };
+use open_compliance_core::canonical_json::sha256_hex;
 
 /// The version of the judging a receipt names.
 const COLLECTOR_VERSION: &str = "custom-test@1";
@@ -81,11 +84,23 @@ pub struct ComparedSource {
     /// Those that do not state what they are matched by. While one of them may count, no resource
     /// is said to have no match.
     pub unmatchable: usize,
+    /// The records of either source that share what they are matched by with another record of
+    /// their source. It tells none of them apart, so whatever it matches stays undecided.
+    #[serde(default)]
+    pub shared: usize,
+    /// Whether the people come from the very system they are compared with. Each of its accounts
+    /// is then also a person, so a match proves nothing.
+    #[serde(default)]
+    pub same_system: bool,
 }
 
 impl ComparedSource {
     fn decides(&self) -> bool {
-        self.collected_at.is_some() && self.complete && !self.outdated && self.listed > 0
+        self.collected_at.is_some()
+            && self.complete
+            && !self.outdated
+            && !self.same_system
+            && self.listed > 0
     }
 }
 
@@ -117,6 +132,11 @@ pub struct Evaluation {
     pub passed: usize,
     pub failed: usize,
     pub undecided: usize,
+    /// A digest of every resource that failed or stays undecided, also of those beyond the ones
+    /// listed, so that one taking another's place is a new result.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub open_digest: Option<String>,
     /// The first resources, failed ones first, then undecided ones. A preview adds passed ones.
     pub resources: Vec<Resource>,
 }
@@ -231,6 +251,7 @@ impl AssetRow {
                     .details
                     .get("serialNumber")
                     .and_then(Value::as_str)
+                    .and_then(device_roster::real_serial)
                     .and_then(match_text);
             }
         }
@@ -249,15 +270,21 @@ impl AssetRow {
     }
 }
 
-/// `text` as it is matched, or `None` when nothing is left of it.
+/// `text` as it is matched, or `None` when nothing is left of it: what looks the same to a reader
+/// is the same, however its accents are encoded and its spaces are doubled.
 fn match_text(text: &str) -> Option<String> {
-    Some(text.trim().to_lowercase()).filter(|text| !text.is_empty())
+    let text: String = text.nfc().flat_map(char::to_lowercase).collect();
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let text = words.join(" ");
+    Some(text.trim_end_matches(['.', ' ']).to_owned()).filter(|text| !text.is_empty())
 }
 
 /// One person of the workspace's source of people. Somebody whose records conflict has no known
 /// status or department.
 struct PersonRow {
     id: String,
+    /// What a result calls them. The source of people gives no names.
+    label: String,
     email: Option<String>,
     status: Option<Status>,
     department: Option<String>,
@@ -296,6 +323,7 @@ async fn people(
     else {
         return Ok(None);
     };
+    let providers = recorded.providers();
     let roster = recorded.roster;
     let now = Utc::now();
     let conflicting: HashSet<String> = roster
@@ -314,6 +342,11 @@ async fn people(
                 .is_none_or(|email| !conflicting.contains(&email))
         })
         .map(|person| PersonRow {
+            label: person
+                .work_email
+                .clone()
+                .filter(|email| !email.trim().is_empty())
+                .unwrap_or_else(|| format!("ID {}", person.id)),
             id: person.id,
             email: person.work_email,
             status: Some(person.status),
@@ -327,6 +360,7 @@ async fn people(
             .enumerate()
             .map(|(at, conflict)| PersonRow {
                 id: format!("conflict-{at}"),
+                label: conflict.work_email.clone(),
                 // A conflict about somebody without an email says so in its place.
                 email: Some(conflict.work_email).filter(|email| email.contains('@')),
                 status: None,
@@ -346,6 +380,7 @@ async fn people(
         unread: Vec::new(),
         people,
         sent: None,
+        people_from: providers,
     }))
 }
 
@@ -375,7 +410,12 @@ impl ListRecord {
         match key {
             MatchKey::Email => &self.email,
             MatchKey::Name => &self.name,
-            MatchKey::SerialNumber => &self.serial_number,
+            MatchKey::SerialNumber => {
+                let serial = self.serial_number.as_deref();
+                return serial
+                    .and_then(device_roster::real_serial)
+                    .and_then(match_text);
+            }
         }
         .as_deref()
         .and_then(match_text)
@@ -410,7 +450,7 @@ impl Record {
     fn name(&self) -> &str {
         match self {
             Self::Asset(asset) => &asset.name,
-            Self::Person(person) => person.email.as_deref().unwrap_or(&person.id),
+            Self::Person(person) => &person.label,
             Self::Listed(record) => record
                 .name
                 .as_deref()
@@ -437,20 +477,39 @@ impl Record {
     }
 }
 
-/// What each record is matched by. A serial number that two records share, such as a maker's
-/// placeholder, tells neither apart, so it matches nothing.
-fn keys(records: &[Record], key: MatchKey) -> Vec<Option<String>> {
+/// What each record of the judged source is matched by, and how many share it with another one. A
+/// name or number that two records have tells neither apart, so it matches nothing.
+fn own_keys(records: &[Record], key: MatchKey) -> (Vec<Option<String>>, usize) {
     let mut keys: Vec<Option<String>> = records.iter().map(|record| record.key(key)).collect();
-    if key == MatchKey::SerialNumber {
-        let mut seen: HashMap<String, usize> = HashMap::new();
-        for key in keys.iter().flatten() {
-            *seen.entry(key.clone()).or_default() += 1;
-        }
-        for key in &mut keys {
-            key.take_if(|key| seen[key.as_str()] > 1);
-        }
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for key in keys.iter().flatten() {
+        *seen.entry(key.clone()).or_default() += 1;
     }
-    keys
+    let mut shared = 0;
+    for key in &mut keys {
+        shared += usize::from(key.take_if(|key| seen[key.as_str()] > 1).is_some());
+    }
+    (keys, shared)
+}
+
+/// A digest of what failed or stays undecided, or `None` when nothing does.
+fn open_digest(resources: &[Resource]) -> Option<String> {
+    let mut open: Vec<String> = resources
+        .iter()
+        .filter(|resource| resource.verdict != Verdict::Passed)
+        .map(|resource| {
+            let Resource {
+                asset_id,
+                verdict,
+                conditions,
+                comparison,
+                ..
+            } = resource;
+            format!("{asset_id:?} {verdict:?} {conditions:?} {comparison}")
+        })
+        .collect();
+    open.sort_unstable();
+    (!open.is_empty()).then(|| sha256_hex(open.join("\n").as_bytes()))
 }
 
 /// The state of a source's latest collection.
@@ -466,6 +525,9 @@ pub(super) struct Collected {
     /// The send that a list of the workspace's own holds.
     #[sqlx(skip)]
     sent: Option<Sent>,
+    /// The systems the people come from; empty for another source.
+    #[sqlx(skip)]
+    people_from: Vec<Provider>,
     sources: Vec<String>,
     /// The AWS accounts with a listing it did not read, by ID.
     unread: Vec<String>,
@@ -500,6 +562,7 @@ fn list_collected(sent: Option<Sent>) -> Option<Collected> {
         complete: sent.complete && !sent.erased,
         outdated: sent.outdated(),
         people: Vec::new(),
+        people_from: Vec::new(),
         sources: Vec::new(),
         unread: Vec::new(),
         sent: Some(sent),
@@ -766,20 +829,27 @@ pub(super) async fn judge(
             let names = account_names(connection, workspace, other.source).await?;
             let listed = records(connection, workspace, other, &mut read).await?;
             sends.extend(read.sent.take());
-            let keys = keys(&listed, comparison.match_by);
-            let summary = ComparedSource {
+            let keys: Vec<Option<String>> = listed
+                .iter()
+                .map(|record| record.key(comparison.match_by))
+                .collect();
+            let mut summary = ComparedSource {
                 collected_at: Some(read.collected_at),
                 complete: read.complete,
                 outdated: read.outdated,
                 unread_accounts: unread_names(&names, &read),
                 listed: listed.len(),
                 unmatchable: keys.iter().filter(|key| key.is_none()).count(),
+                shared: 0,
+                same_system: collected.people_from.contains(&other.source.provider())
+                    || read.people_from.contains(&source.provider()),
             };
             for (record, key) in listed.iter().zip(keys) {
                 let counts =
                     comparison.counts(|condition| record.fact(condition), read.collected_at);
                 others.add(key, counts);
             }
+            summary.shared = others.shared();
             Some(summary)
         }
         (Some(_), _) => Some(ComparedSource::default()),
@@ -797,6 +867,7 @@ pub(super) async fn judge(
         passed: 0,
         failed: 0,
         undecided: 0,
+        open_digest: None,
         resources: Vec::new(),
     };
     // Nothing is said about a match in a source that decides nothing.
@@ -804,10 +875,13 @@ pub(super) async fn judge(
         .compared
         .as_ref()
         .is_none_or(ComparedSource::decides);
-    let keys = conditions.compared_with.as_ref().map_or_else(
-        || vec![None; listed.len()],
-        |comparison| keys(&listed, comparison.match_by),
+    let (keys, shared) = conditions.compared_with.as_ref().map_or_else(
+        || (vec![None; listed.len()], 0),
+        |comparison| own_keys(&listed, comparison.match_by),
     );
+    if let Some(compared) = &mut evaluation.compared {
+        compared.shared += shared;
+    }
     let mut failing = Vec::new();
     for (record, key) in listed.iter().zip(keys) {
         let met = conditions.compared_with.as_ref().map(|comparison| {
@@ -846,6 +920,7 @@ pub(super) async fn judge(
             comparison,
         });
     }
+    evaluation.open_digest = open_digest(&evaluation.resources);
     evaluation
         .resources
         .sort_by_key(|resource| match resource.verdict {
@@ -925,6 +1000,11 @@ fn shortfall(evaluation: &Evaluation, conditions: &Conditions) -> Option<String>
         let collection = format!("The latest collection of {plural}");
         if compared.collected_at.is_none() {
             faults.push(format!("There is no list of {plural} to compare with."));
+        } else if compared.same_system {
+            faults.push(
+                "The people come from the system they are compared with, so a match proves nothing."
+                    .to_owned(),
+            );
         } else if !compared.complete {
             faults.push(not_whole(&collection, &compared.unread_accounts));
         } else if compared.outdated {
@@ -999,10 +1079,17 @@ pub(super) async fn run(
                 outdated: false,
                 people: Vec::new(),
                 sent: None,
+                people_from: Vec::new(),
                 sources: Vec::new(),
                 unread: Vec::new(),
             },
-            compared: None,
+            compared: match &conditions.compared_with {
+                Some(with) => Some((
+                    with.place(),
+                    collected(connection, workspace, with.place()).await?,
+                )),
+                None => None,
+            },
             decided_at: None,
         },
         (None, _) => return Ok(false),
@@ -1119,10 +1206,12 @@ async fn record(
             "compared-with".to_owned(),
             "Compared with",
             format!(
-                "{} {others} listed, {} of them without the {} they are matched by.",
+                "{} {others} listed, {} of them without the {key} they are matched by. Records of \
+                 either source that share their {key} with another one and so match nothing: {}.",
                 compared.listed,
                 compared.unmatchable,
-                comparison.match_by.text()
+                compared.shared,
+                key = comparison.match_by.text()
             ),
             read_at,
         ));

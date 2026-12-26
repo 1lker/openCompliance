@@ -84,7 +84,7 @@ function isResource(value: unknown): value is CustomTestResource {
 function isComparedSource(value: unknown): value is NonNullable<CustomTestEvaluation["compared"]> {
   return isRecord(value) && isNullableTimestamp(value.collectedAt)
     && typeof value.complete === "boolean" && typeof value.outdated === "boolean"
-    && [value.listed, value.unmatchable].every(isNonNegativeSafeInteger);
+    && [value.listed, value.unmatchable, value.shared].every(isNonNegativeSafeInteger) && typeof value.sameSystem === "boolean";
 }
 
 function isEvaluation(value: unknown): value is CustomTestEvaluation {

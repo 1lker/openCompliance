@@ -3,7 +3,7 @@ import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
-import type { ConnectorProvider } from "./transport";
+import type { ConnectedProvider, ConnectorProvider } from "./transport";
 
 export type ConnectorTabView = "connectors" | "connector-coverage" | "assets";
 
@@ -76,9 +76,9 @@ export const PROVIDER_VIEW = {
   tenable_vm: "tenable-vm",
   qualys_vmdr: "qualys-vmdr",
   people_joins: "people-joins",
-} as const satisfies Record<ConnectorProvider, WorkspaceView>;
+} as const satisfies Record<ConnectedProvider, WorkspaceView>;
 
-export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ConnectorProvider];
+export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ConnectedProvider];
 /** Prowler's page lists the scan reports imported from files; it is a connector's page, not a tab of the area. */
 export const FILE_IMPORT_VIEW = "prowler-scans" satisfies WorkspaceView;
 /** Task sync writes owners and completion to a tracker and takes Slack commands: a page of the area, with no evidence of its own. */

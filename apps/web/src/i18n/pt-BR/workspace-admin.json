@@ -2950,7 +2950,7 @@
       "cookie_consents": "As escolhas que os visitantes fizeram no aviso de cookies do seu site.",
       "connector_receipts": "Resultados de verificações automatizadas, registros de conectores e comprovantes de análise.",
       "uploaded_documents": "Documentos de evidência enviados e versões de arquivos.",
-      "people_records": "Perfis de membros desativados, contas de diretório, listas do RH, identidades em plataformas de código e contatos de fornecedores após remoção ou desligamento.",
+      "people_records": "Perfis de membros desativados, contas de diretório, listas do RH, suas próprias listas, identidades em plataformas de código e contatos de fornecedores após remoção ou desligamento.",
       "activity_log": "Eventos de atividade do espaço de trabalho."
     },
     "blockerKind": {

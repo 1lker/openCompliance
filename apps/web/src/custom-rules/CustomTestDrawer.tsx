@@ -341,10 +341,10 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
               status={submitted && titleProblem
                 ? { type: "error", message: t("rules.invalidTitle", { limit: formatInlineCount(TITLE_MAX) }) } : undefined} />
             {rule ? (
-              <TextInput label={t("customTests.source")} value={sourceLabel(rule.conditions)} isReadOnly />
+              <TextInput label={t("customTests.compare.source")} value={sourceLabel(rule.conditions)} isReadOnly />
             ) : (
               <TightStack>
-                <Selector label={t("customTests.source")} placeholder={t("customTests.chooseSource")} isDisabled={busy}
+                <Selector label={t("customTests.compare.source")} placeholder={t("customTests.chooseSource")} isDisabled={busy}
                   value={source ? placeKey(source) : ""}
                   options={sources.data.map((item) => ({ value: placeKey(item), label: sourceLabel(item) }))}
                   onChange={(value) => {
@@ -402,6 +402,9 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                           }}
                           status={compared ? undefined : { type: "error", message: t("customTests.sourceRequired") }} />
                         {compared && sourceStatus(compared)}
+                        {[conditions, comparison].some((place) => place?.source === "custom_list") && (
+                          <Text type="supporting" color="secondary">{t("customTests.compare.sameOrigin")}</Text>
+                        )}
                       </TightStack>
                       {matchKeys.length === 1 && (
                         <TightStack>

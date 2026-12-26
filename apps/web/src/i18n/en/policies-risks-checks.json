@@ -2315,7 +2315,6 @@
     "edit": "Edit custom test",
     "turnOn": "Turn on test",
     "name": "Name",
-    "source": "Connected source",
     "chooseSource": "Choose a source",
     "sourceRequired": "Choose a connected source.",
     "listed_one": "{{value}} listed, collected <date/>",
@@ -2500,8 +2499,13 @@
         "serial_number": "Serial number"
       },
       "unmatchable_one": "{{value}} without {{key}}",
-      "unmatchable_other": "{{value}} without {{key}}"
-    }
+      "unmatchable_other": "{{value}} without {{key}}",
+      "sameSystem": "The test cannot decide: People comes from the system it is compared with.",
+      "sameOrigin": "A list taken from the other source proves nothing.",
+      "shared_one": "{{value}} with a repeated {{key}}",
+      "shared_other": "{{value}} with a repeated {{key}}"
+    },
+    "namesHidden": "Only people who may open the result see the names."
   },
   "ownLists": {
     "title": "Your lists",

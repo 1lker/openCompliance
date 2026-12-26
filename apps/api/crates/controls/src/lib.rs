@@ -55,7 +55,8 @@ use open_compliance_clerk::clerk;
 use open_compliance_cloudflare::cloudflare;
 use open_compliance_confluence::confluence;
 use open_compliance_connectors::{
-    checks, connector_contract, hr_roster, people_list, roster_age, test_settings, training_roster,
+    checks, connector_contract, device_roster, hr_roster, people_list, roster_age, test_settings,
+    training_roster,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, evidence_store,

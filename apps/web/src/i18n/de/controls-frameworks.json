@@ -1754,6 +1754,7 @@
   "confluenceSite": "Confluence-Site",
   "zendeskAccount": "Zendesk-Konto",
   "peopleJoins": "Personenzuordnungen",
+  "customList": "Liste",
   "openTestSettings": "Testeinstellungen öffnen",
   "pinNewer": "Version {{latest}} ist neuer. Version {{pinned}} bleibt angeheftet.",
   "starterMappings": "Ergänzt früher übernommene Maßnahmen um Zuordnungen für {{frameworks}}, als neue Versionen. Text, verantwortliche Person und Überprüfungstermin bleiben.",

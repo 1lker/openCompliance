@@ -18,6 +18,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   The records are part of the workspace export, and a privacy request can find and erase one; it comes back with the
   next send unless your system leaves it out. Migration `0717_custom_lists`
   ([API](docs/api.md#records-from-your-own-systems)).
+- **Fleet:** more placeholder serial numbers, such as `Not Available`, `INVALID` or `1234567890`, no longer count as one
+  machine. Two hosts that share one are now both judged, so a test that passed may fail.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

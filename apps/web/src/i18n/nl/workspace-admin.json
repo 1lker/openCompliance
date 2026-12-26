@@ -2872,7 +2872,7 @@
       "cookie_consents": "De keuzes die bezoekers maakten in de cookiebanner van uw website.",
       "connector_receipts": "Geautomatiseerde controleresultaten, connectorrecords en beoordelingsbewijzen.",
       "uploaded_documents": "Geüploade bewijsdocumenten en bestandsversies.",
-      "people_records": "Gedeactiveerde ledenprofielen, directoryaccounts, HR-personeelslijsten, identiteiten bij codehosts en contactpersonen van leveranciers na verwijdering of uitdiensttreding.",
+      "people_records": "Gedeactiveerde ledenprofielen, directoryaccounts, HR-personeelslijsten, eigen lijsten, identiteiten bij codehosts en contactpersonen van leveranciers na verwijdering of uitdiensttreding.",
       "activity_log": "Activiteiten in de werkruimte."
     },
     "blockerKind": {
