@@ -560,7 +560,7 @@ export function DsrDetailRetentionSection({
               </TightStack>
             )}
 
-            <DsrKeptAccounts accounts={request.erasureKeptAccounts} count={request.erasureKeptCount} />
+            <DsrKeptAccounts access={access} request={request} onAccessChange={onAccessChange} />
 
             {erasureTombstones.length === 0 && erasureRetainedItems.length === 0 && (
               <Text color="secondary">{t("dsr.nothingErased")}</Text>

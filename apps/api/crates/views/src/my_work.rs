@@ -294,7 +294,7 @@ pub enum WorkScope {
 }
 
 /// What the member does to complete one kind of work. The web renders it as the row's button.
-#[derive(Clone, Copy, Deserialize, Serialize, ToSchema)]
+#[derive(Clone, Copy, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum WorkAction {
     ReviewControl,
@@ -331,6 +331,8 @@ pub(crate) enum WorkAction {
     OpenDataSubjectRequest,
     OpenVulnerability,
     OpenChangeRecord,
+    /// Record that an approved change was carried out.
+    ImplementChange,
     OpenIncident,
     OpenIncidentFollowUp,
     SendReminders,
@@ -405,6 +407,7 @@ impl WorkAction {
             Self::OpenDataSubjectRequest => "open_data_subject_request",
             Self::OpenVulnerability => "open_vulnerability",
             Self::OpenChangeRecord => "open_change_record",
+            Self::ImplementChange => "implement_change",
             Self::OpenIncident => "open_incident",
             Self::OpenIncidentFollowUp => "open_incident_follow_up",
             Self::SendReminders => "send_reminders",
@@ -448,7 +451,7 @@ pub struct Source {
     /// Who can be asked to do this kind of work, by the permission matrix: the members its action
     /// admits. A member it does not admit never sees it.
     pub asks: Admits,
-    /// Whether the member's items of this kind in one group are one row with their count: the
+    /// Whether the member's items of this source in one group are one row with their count: the
     /// same task across many records, which the web opens as the register filtered to them.
     pub(crate) grouped: bool,
     /// SQL returning the member's open items. `$1` is the workspace ID and `$2` the member ID;
@@ -866,11 +869,19 @@ fn require_scope(member: &Member, scope: WorkScope) -> Result<(), AppError> {
 }
 
 /// The work of a member read per record, as reminders list it, or with the items of a grouped
-/// kind as one row per group, as My work and Home show it.
+/// source as one row per group, as My work and Home show it. Approved changes that wait to be
+/// carried out are one row in both.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Rows {
     PerRecord,
     Grouped,
+}
+
+impl Source {
+    /// Whether a list read as `rows` shows this source's items as one row per group.
+    fn is_one_row(&self, rows: Rows) -> bool {
+        self.grouped && (rows == Rows::Grouped || self.action == WorkAction::ImplementChange)
+    }
 }
 
 const EMPTY_ITEMS: &str = "SELECT NULL::text AS kind,NULL::text AS action,NULL::text AS id,NULL::text AS parent_id,NULL::int AS revision,
@@ -975,7 +986,7 @@ pub fn queue_sql(member: &Member, rows: Rows) -> String {
 /// window in days. `$5` to `$8` continue one group (`$5`) after a position (`$6` date, `$7` kind,
 /// `$8` ID); all four are NULL for the first page of every group. `$9` holds the exception
 /// proposals that can no longer be decided, which are not work. Totals always count the whole
-/// group: `total` counts a row of a grouped kind once, `records` every record it stands for. The
+/// group: `total` counts a row of a grouped source once, `records` every record it stands for. The
 /// first page of every group also counts the waiting work by kind and adds each kind's first items.
 pub(crate) fn queue_sql_for(
     member: &Member,
@@ -985,8 +996,8 @@ pub(crate) fn queue_sql_for(
 ) -> String {
     let offered = || sources_for(member, scope, kinds);
     let grouped = offered()
-        .filter(|(source, _)| source.grouped && rows == Rows::Grouped)
-        .map(|(source, _)| format!("'{}'", source.kind.as_str()))
+        .filter(|(source, _)| source.is_one_row(rows))
+        .map(|(source, _)| format!("'{}'", source.action.as_str()))
         .collect::<Vec<_>>()
         .join(",");
     let items = offered()
@@ -1049,12 +1060,12 @@ pub(crate) fn queue_sql_for(
                 OR (check_id IS NOT NULL AND title ^@ ANY($21::text[]))
          ), collapsed AS (
              SELECT classified.*,1::bigint AS count FROM classified
-             WHERE kind <> ALL (ARRAY[{grouped}]::text[])
+             WHERE action <> ALL (ARRAY[{grouped}]::text[])
              UNION ALL
-             (SELECT DISTINCT ON (state,kind) classified.*,count(*) OVER (PARTITION BY state,kind) AS count
+             (SELECT DISTINCT ON (state,action) classified.*,count(*) OVER (PARTITION BY state,action) AS count
               FROM classified
-              WHERE kind = ANY (ARRAY[{grouped}]::text[])
-              ORDER BY state,kind,sort_on,id COLLATE \"C\")
+              WHERE action = ANY (ARRAY[{grouped}]::text[])
+              ORDER BY state,action,sort_on,id COLLATE \"C\")
          ), ranked AS (
              SELECT collapsed.*,
                     row_number() OVER (PARTITION BY state ORDER BY sort_on,kind COLLATE \"C\",id COLLATE \"C\") AS item_rank
@@ -1143,7 +1154,8 @@ async fn read_queue(
     .await
 }
 
-/// One overdue or due soon item of a member's reminder: the record's title and due date. It
+/// One overdue or due soon item of a member's reminder: the record's title and due date, or the
+/// number of approved changes that wait to be carried out with the earliest of their dates. It
 /// carries nothing else from the queue, so a reminder cannot leak what is being asked.
 pub struct DueItem {
     pub title: String,
@@ -1155,6 +1167,8 @@ pub struct DueItem {
     pub new_hire: bool,
     /// Whether nothing reads what the task is about any more, so it can be closed without proof.
     pub source_gone: bool,
+    /// How many approved changes the item stands for, when it is more than the one its title names.
+    pub approved_changes: Option<i64>,
     /// The picture an email shows before it.
     pub icon: RowIcon,
 }
@@ -1221,6 +1235,9 @@ impl DueWork {
             items.extend(group.items.into_iter().filter_map(|item| {
                 Some(DueItem {
                     icon: row_icon(item.kind),
+                    approved_changes: (item.primary_action == WorkAction::ImplementChange
+                        && item.count > 1)
+                        .then_some(item.count),
                     title: item.title,
                     due_on: item.due_on?,
                     overdue,

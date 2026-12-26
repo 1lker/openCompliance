@@ -38,6 +38,7 @@ pub(super) struct Words {
     line_overdue: String,
     line_due_soon: String,
     pub(super) source_gone: String,
+    pub(super) approved_changes: Counted,
     state_computer: String,
     more: String,
     pub(super) work_count: Counted,

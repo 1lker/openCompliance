@@ -284,8 +284,14 @@ fn register_sources_ask_only_members_whose_target_routes_admit_them() {
             .and_then(|route| route.requirement.admits())
             .unwrap_or_else(|| panic!("{method} {path} is declared for members"))
     };
+    // Recording that a change was carried out admits fewer members than editing it.
+    let implement = requirement("POST", "/changes/{id}/implement");
+    let (implementations, registers): (Vec<&&Source>, Vec<&&Source>) = SOURCES
+        .iter()
+        .partition(|source| source.kind == WorkKind::ChangeRecord && source.asks == implement);
+    assert_eq!(implementations.len(), 1);
     let source_for = |kind: WorkKind| {
-        let matching: Vec<_> = SOURCES
+        let matching: Vec<_> = registers
             .iter()
             .filter(|source| source.kind.as_str() == kind.as_str())
             .collect();

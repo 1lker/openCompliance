@@ -2479,6 +2479,11 @@ button.oc-list-row-trigger {
   font-weight: var(--font-weight-regular, 400);
 }
 
+/* A titled section that opens a row's body belongs to what follows it, not to the line above. */
+.oc-list-row-body > * > section[aria-labelledby]:first-child {
+  margin-block-start: var(--spacing-3);
+}
+
 .oc-list-row a[href] {
   color: var(--color-text-primary);
   text-decoration: none;

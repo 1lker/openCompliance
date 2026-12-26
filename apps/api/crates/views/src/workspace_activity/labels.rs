@@ -120,6 +120,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("people_person_corrected", "Person's details corrected"),
     ("framework_activated", "Framework turned on"),
     ("framework_deactivated", "Framework turned off"),
+    (
+        "framework_requirement_not_applicable",
+        "Requirement marked as not applicable",
+    ),
+    (
+        "framework_requirement_applicable_again",
+        "Requirement marked as applicable again",
+    ),
     ("people_person_added", "Person added"),
     ("people_person_left", "Person marked as left"),
     ("people_departure_undone", "Departure undone"),
@@ -604,6 +612,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("change_record_rejected", "Change record rejected"),
     ("change_record_implemented", "Change record implemented"),
     ("change_record_closed", "Change record closed"),
+    (
+        "change_record_not_carried_out",
+        "Change record ended as not carried out",
+    ),
     ("change_record_imported", "Change records imported"),
     (
         "change_record_settings_updated",
@@ -672,6 +684,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "vulnerability_policy_updated",
         "Vulnerability policy updated",
+    ),
+    (
+        "vulnerability_feed_turned_on",
+        "Vulnerability source turned on",
+    ),
+    (
+        "vulnerability_feed_turned_off",
+        "Vulnerability source turned off",
     ),
     ("vulnerability_imported", "Vulnerabilities imported"),
     (

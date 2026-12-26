@@ -393,9 +393,24 @@ pub(super) fn body(
         (DocumentKind::SystemDescription | DocumentKind::ManagementAssertion, "subservice") => {
             subservice(records)
         }
-        (DocumentKind::SystemDescription, "not_relevant") => {
+        (DocumentKind::SystemDescription, "not_relevant") => list(
+            "These criteria do not apply to the system:",
+            records
+                .not_applicable
+                .iter()
+                .map(|criterion| {
+                    format!(
+                        "- {} {}: {}",
+                        line(&criterion.identifier),
+                        line(&criterion.title),
+                        line(criterion.reason.as_deref().unwrap_or_default())
+                    )
+                })
+                .collect(),
+        )
+        .unwrap_or_else(|| {
             gap("any criterion that does not apply to the system and why, or that all apply")
-        }
+        }),
         (DocumentKind::SystemDescription, "changes") => changes(records),
         (DocumentKind::ManagementAssertion, "subject") => format!(
             "This assertion is about the description of the system {company} uses to provide its \

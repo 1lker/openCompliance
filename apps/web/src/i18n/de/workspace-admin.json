@@ -145,6 +145,7 @@
     "roster": "Beispielmitglieder (Vorschau)",
     "linkPassword": "Anmeldelink oder Passwort",
     "linkPasswordPasskey": "Anmeldelink, Passwort oder Passkey",
+    "linkPasskey": "Anmeldelink oder Passkey",
     "identity": "Identität des Arbeitsbereichs",
     "signInAndAccess": "Anmeldung und Zugriff",
     "signInAdministratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können Anmeldeanbieter und SAML ändern.",
@@ -1847,6 +1848,7 @@
       "upload_evidence": "Nachweis hochladen",
       "record_report": "Originalbericht erfassen",
       "record_retest": "Wiederholungstest erfassen",
+      "implement_change": "Umsetzung erfassen",
       "assign_remediation": "Behebung zuweisen",
       "review_control": "Maßnahme prüfen",
       "open_check": "Prüfung öffnen",
@@ -1866,6 +1868,8 @@
       "management_review": "Geplante Managementbewertung",
       "internal_audit": "Geplantes internes Audit"
     },
+    "carryOutChanges_one": "{{value}} genehmigte Änderung umsetzen",
+    "carryOutChanges_other": "{{value}} genehmigte Änderungen umsetzen",
     "reviewControls_one": "{{value}} Maßnahme überprüfen",
     "reviewControls_other": "{{value}} Maßnahmen überprüfen",
     "checks": {
@@ -2961,7 +2965,7 @@
       "classes": "Aufbewahrungsregeln nach Nachweisklasse",
       "due": "Nächste Fälligkeit am <date/>",
       "updated": "Aktualisiert am <date/>",
-      "updatedBy": "Aktualisiert am <date/> von <person/>"
+      "updatedBy": "Aktualisiert am <date/> <by><word>von</word> <person/></by>"
     },
     "page": {
       "run": "Aufbewahrungsregeln jetzt anwenden",

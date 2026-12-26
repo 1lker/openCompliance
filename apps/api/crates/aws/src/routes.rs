@@ -54,4 +54,11 @@ pub fn routes() -> ApiRoutes {
                 aws_connector::routes::configure_schedule,
             ),
         )
+        .route(
+            "/connectors/aws/inspector-feed",
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                aws_connector::routes::set_inspector_feed,
+            ),
+        )
 }

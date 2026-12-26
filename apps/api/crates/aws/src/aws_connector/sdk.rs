@@ -39,6 +39,7 @@ use chrono::{DateTime, Utc};
 use super::{
     Config,
     essential_eight_constants::GUARDDUTY_LIST_MAX_RESULTS,
+    inspector_feed::InspectorFeed,
     left_out::LeftOut,
     source::{
         AccessKey, AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
@@ -267,6 +268,7 @@ pub struct Session {
     agentcore_unavailable_regions: Mutex<HashSet<String>>,
     described_keys: DescribedKeys,
     left_out: Arc<LeftOut>,
+    inspector_feed: Arc<InspectorFeed>,
 }
 
 impl Session {
@@ -398,12 +400,21 @@ impl Session {
             agentcore_unavailable_regions: Mutex::new(HashSet::new()),
             described_keys: DescribedKeys::default(),
             left_out: Arc::default(),
+            inspector_feed: Arc::default(),
         })
     }
 
     /// The session of a run that leaves these resources out of its tests.
     pub(crate) fn leaving_out(self, left_out: Arc<LeftOut>) -> Self {
         Self { left_out, ..self }
+    }
+
+    /// The session of a run that keeps Inspector's findings for the vulnerability register.
+    pub(crate) fn feeding(self, inspector_feed: Arc<InspectorFeed>) -> Self {
+        Self {
+            inspector_feed,
+            ..self
+        }
     }
 
     pub(super) fn http(&self) -> &reqwest::Client {
@@ -1637,6 +1648,9 @@ fn block_state(value: Option<&str>) -> BlockPublicAccess {
 impl Source for Session {
     fn left_out(&self) -> &LeftOut {
         &self.left_out
+    }
+    fn inspector_feed(&self) -> &InspectorFeed {
+        &self.inspector_feed
     }
     async fn public_access_block(&self) -> Result<Option<PublicAccessBlock>, CallError> {
         match aws_sdk_s3control::Client::new(&self.config)

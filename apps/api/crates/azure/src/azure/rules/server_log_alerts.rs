@@ -820,6 +820,23 @@ fn vm_power_state(view: &Value) -> VmPowerState {
     VmPowerState::Unknown
 }
 
+/// The virtual machines this test passes over because they do not run, named as its failures name
+/// them.
+pub(super) fn stopped_vms(snapshot: &Snapshot) -> Vec<String> {
+    let machines = &snapshot.virtual_machines;
+    machines
+        .vms
+        .items
+        .iter()
+        .zip(&machines.instance_views)
+        .filter(|(_, view)| {
+            view.as_ref()
+                .is_ok_and(|view| matches!(vm_power_state(view), VmPowerState::NotRunning))
+        })
+        .filter_map(|(vm, _)| vm["id"].as_str().map(normalize_arm_id))
+        .collect()
+}
+
 fn vm_os_type(vm: &Value) -> Option<RecordedVmOs> {
     let props = properties(vm);
     if let Some(os_type) = props["storageProfile"]["osDisk"]["osType"]
@@ -2068,7 +2085,9 @@ mod tests {
             rules::{self, EssentialEightSettings},
             source::{Listing, SourceError},
         },
-        connector_contract::{CheckResult, CoverageReason, portable},
+        connector_contract::{
+            CheckResult, CoverageReason, portable, untested::passes_once_stopped,
+        },
         test_settings::Value as SettingValue,
     };
 
@@ -2411,6 +2430,19 @@ mod tests {
                 .reasons()
                 .contains(&CoverageReason::MissingPermission)
         );
+
+        // A pass says it passed over the machine that is stopped, and that failed while it ran.
+        let mut snap_running = compliant_snapshot();
+        *snap_running
+            .virtual_machines
+            .instance_views
+            .last_mut()
+            .unwrap() = running_view();
+        let stopped = passes_once_stopped(
+            &[run_check(&snap_running, &settings)],
+            &[run_check(&compliant_snapshot(), &settings)],
+        );
+        assert_eq!(stopped.len(), 1);
 
         // Refused subscription -> unreadable_replay replays offline to InsufficientEvidence
         let refused = Snapshot::refused(

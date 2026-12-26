@@ -12,7 +12,7 @@ use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
 use super::{
-    DepartureRow, MAX_ACTIVE_SYSTEMS, OffboardingActor, OffboardingItem, OffboardingRecord,
+    DepartureRow, MAX_ACTIVE_SYSTEMS, OffboardingActor, OffboardingRecord,
     OffboardingRecordResponse, bound_to_session, departure, is_person, lock_departure, record_of,
     sync_overdue,
 };
@@ -77,16 +77,18 @@ fn connected_as(catalog_vendor_id: &str) -> Option<Provider> {
 
 impl OffboardingVendor {
     /// Whether an item of the list already stands for this vendor. Only the same vendor, the same
-    /// name or the same connected system counts: a vendor that merely looks alike is still offered.
-    fn is_listed(&self, items: &[OffboardingItem]) -> bool {
+    /// name or the same connected system counts, also a system left out because its access was found
+    /// closed: a vendor that merely looks alike is still offered.
+    fn is_listed(&self, record: &OffboardingRecord) -> bool {
         let name = self.name.to_lowercase();
         let provider = self.catalog_vendor_id.as_deref().and_then(connected_as);
-        items.iter().any(|item| {
-            item.vendor_id.as_deref() == Some(self.id.as_str())
-                || (provider.is_some() && item.provider == provider)
-                || ((item.provider.is_some() || item.system_id.is_some())
-                    && item.name.to_lowercase() == name)
-        })
+        provider.is_some_and(|provider| record.closed_before.contains(&provider))
+            || record.items.iter().any(|item| {
+                item.vendor_id.as_deref() == Some(self.id.as_str())
+                    || (provider.is_some() && item.provider == provider)
+                    || ((item.provider.is_some() || item.system_id.is_some())
+                        && item.name.to_lowercase() == name)
+            })
     }
 }
 
@@ -112,7 +114,7 @@ async fn unlisted(
     .fetch_all(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    vendors.retain(|vendor| !vendor.is_listed(&record.items));
+    vendors.retain(|vendor| !vendor.is_listed(record));
     Ok(vendors)
 }
 
@@ -216,6 +218,14 @@ pub async fn add(
     if known != chosen.len() as i64 {
         return Err(errors::not_found());
     }
+    // The list may have come to name one of them since it was offered, under another entry.
+    let listed = record_of(&mut tx, &member.workspace_id, row.clone()).await?;
+    let missing: Vec<i64> = unlisted(&mut tx, &member.workspace_id, &listed)
+        .await?
+        .iter()
+        .filter_map(|vendor| vendor.id.parse().ok())
+        .filter(|vendor| chosen.contains(vendor))
+        .collect();
     sqlx::query(
         "INSERT INTO offboarding_systems
              (workspace_id, name, kind, created_by_member_id, departure_id, vendor_id)
@@ -226,7 +236,7 @@ pub async fn add(
          ON CONFLICT DO NOTHING",
     )
     .bind(&member.workspace_id)
-    .bind(&chosen)
+    .bind(&missing)
     .bind(&member.member_id)
     .bind(id)
     .execute(&mut *tx)
