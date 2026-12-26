@@ -28543,6 +28543,11 @@ export interface components {
         };
         EditorSaved: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Whether the level chosen for the edition before ended with this one, which has no requirement of
+             *     it: every requirement counts again.
+             */
+            levelEnded: boolean;
             /** Format: int32 */
             revision: number;
         };
