@@ -39,6 +39,10 @@
     "now": "Now",
     "changedTo": "changed to"
   },
+  "download": {
+    "serverBusy": "The server is busy. Try the download again in a minute.",
+    "inProgress": "Another download is being prepared. Try again when it is ready."
+  },
   "dialog": {
     "back": "Back",
     "otherActions": "Other actions",
@@ -555,6 +559,11 @@
       "docx": "Word document",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "The malware scan found something in this file, so it was not saved.",
+    "notScannable": "The malware scan can't look into this whole file, for example because it has a password. It was not saved.",
+    "unavailable": "The malware scan isn't answering, so the file was not saved. Try again later."
   },
   "pdfCharacters": {
     "title": "Some characters are missing from this PDF",

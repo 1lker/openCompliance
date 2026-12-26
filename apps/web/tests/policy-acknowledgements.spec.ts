@@ -69,7 +69,7 @@ async function openAssigned(page: Page) {
   const select = page.getByRole("button", { name: assignment.title, exact: true });
   await expect(select).toBeEnabled();
   await select.press("Enter");
-  return page.getByRole("region", { name: "Assigned policy revision", exact: true });
+  return page.getByRole("region", { name: assignment.title, exact: true });
 }
 
 test("identifies staff before any legacy route reads and acknowledges only verified assigned text", async ({ page }) => {
@@ -122,7 +122,7 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   await expect(page).toHaveURL(new RegExp(`${assignedView.replace("?", "\\?")}$`));
   await expect(page.getByRole("link", { name: /Overview|Evidence|Audit engagements|Policies/ })).toHaveCount(0);
   const detail = await openAssigned(page);
-  await expect(detail.getByRole("heading", { name: "Assigned policy revision" })).toBeFocused();
+  await expect(detail.getByRole("heading", { name: first.title })).toBeFocused();
   for (const line of first.content.split("\n")) await expect(detail).toContainText(line);
   await expect(page.locator("custody-text")).toHaveCount(0);
   await expect(detail.getByLabel(/^Assigned policy metadata/i)).toContainText("17 Dec 2026");

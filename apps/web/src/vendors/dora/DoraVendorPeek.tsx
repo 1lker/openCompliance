@@ -11,10 +11,10 @@ import { vendorHref } from "../route";
 import { useGapNames } from "./MissingFacts";
 import type { DoraGap, DoraRegisterVendor } from "./transport";
 
-export const missingCount = ({ missing, contracts }: DoraRegisterVendor) =>
-  contracts.reduce((sum, contract) => sum + contract.missing.length, missing.length);
+export const missingCount = ({ missing, contracts, subcontractors }: DoraRegisterVendor) =>
+  [...contracts, ...subcontractors].reduce((sum, entry) => sum + entry.missing.length, missing.length);
 
-/** What one vendor still lacks in the register: a block for the provider and one for each contract. */
+/** What one vendor still lacks in the register: a block for the provider and one for each contract and subcontractor. */
 export function DoraVendorPeek({ vendor, previousId, nextId, onStep, onClose, onNavigate }: {
   vendor: DoraRegisterVendor;
   previousId?: string;
@@ -31,7 +31,9 @@ export function DoraVendorPeek({ vendor, previousId, nextId, onStep, onClose, on
       {gaps.length > 0 ? <Text wordBreak="break-word">{t("missing", { facts: names(gaps) })}</Text> : <Text color="secondary">{t("nothingMissing")}</Text>}
     </PeekBlock>
   );
-  const lacksContractFacts = vendor.contracts.some(({ missing }) => missing.length > 0);
+  const lacksFacts = (entries: readonly { missing: readonly DoraGap[] }[]) => entries.some(({ missing }) => missing.length > 0);
+  const section = lacksFacts(vendor.contracts) ? "ictContracts" : vendor.missing.length > 0 ? "ictProvider"
+    : lacksFacts(vendor.subcontractors) ? "ictSubcontractors" : "ictContracts";
   return (
     <PeekPanel
       title={vendor.name}
@@ -45,12 +47,13 @@ export function DoraVendorPeek({ vendor, previousId, nextId, onStep, onClose, on
       footer={(
         <NavigationRoot onClick={onNavigate}>
           <Button variant="secondary" label={tVendor("openFullRecord")}
-            href={vendorHref(vendor.id, null, vendor.missing.length > 0 && !lacksContractFacts ? "ictProvider" : "ictContracts")} />
+            href={vendorHref(vendor.id, null, section)} />
         </NavigationRoot>
       )}
     >
       {block(t("provider"), vendor.missing)}
       {vendor.contracts.map(({ reference, missing }) => <Fragment key={`contract:${reference}`}>{block(reference, missing)}</Fragment>)}
+      {vendor.subcontractors.map(({ name, missing }) => <Fragment key={`subcontractor:${name}`}>{block(name, missing)}</Fragment>)}
     </PeekPanel>
   );
 }

@@ -90,6 +90,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   "google-cloud": "connectors",
   slack: "connectors",
   "email-domains": "connectors",
+  websites: "connectors",
   azure: "connectors",
   aws: "connectors",
   entra: "connectors",

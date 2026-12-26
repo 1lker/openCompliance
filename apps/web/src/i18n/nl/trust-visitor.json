@@ -120,7 +120,7 @@
     "other": "Overig"
   },
   "download": {
-    "wait": "Er worden nu te veel beleidsdocumenten gedownload. Probeer het later opnieuw.",
+    "wait": "Er worden nu te veel bestanden gedownload. Probeer het later opnieuw.",
     "failure": "Kan {{title}} niet downloaden. Probeer het opnieuw."
   }
 }

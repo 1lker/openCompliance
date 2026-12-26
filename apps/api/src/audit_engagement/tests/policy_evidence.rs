@@ -128,10 +128,7 @@ impl PolicyFixture {
     }
 
     async fn today_utc(&self) -> NaiveDate {
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&self.pool)
-            .await
-            .unwrap()
+        open_compliance_core::test_support::utc_today(&self.pool).await
     }
 
     async fn participant(&self, member_id: &str, display_name: &str) -> String {
@@ -1609,13 +1606,26 @@ async fn handoff_export_includes_policy_docs_and_roster_csv_json_and_verifies_of
     let exported = files(&zip);
     let held = |target: &str| exported.iter().find(|(name, _)| name == target);
     assert_eq!(held(&picture_file).unwrap().1, picture);
-    // Outside an audit the same text says nothing of exceptions.
-    let (before, after) = policy_md
-        .split_once("- Exceptions in force during the audit: 1\n")
-        .unwrap();
-    let after = &after[after.find("\n---\n").unwrap()..];
+    // The exceptions in force on the day it is made, or on a day of the period: the same text as in the audit.
+    let (now, past) = ("when the archive was made", "during the period");
     let archived = String::from_utf8(held(&policy_file).unwrap().1.clone()).unwrap();
-    assert_eq!(archived, format!("{before}{after}"));
+    assert_eq!(archived, policy_md.replace("during the audit", now));
+    let period = json!({"workspaceId": f.workspace, "memberId": "operator",
+        "from": today - Days::new(40), "to": today - Days::new(30)});
+    f.set_effective_from(&policy_id, 1, today - Days::new(90))
+        .await;
+    let (status, _, zip) = post_raw(&f.app, &path, &f.operator, period).await;
+    assert_eq!(status, StatusCode::OK);
+    let earlier = files(&zip);
+    let earlier = |target: &str| {
+        let (_, bytes) = earlier.iter().find(|(name, _)| name == target).unwrap();
+        String::from_utf8(bytes.clone()).unwrap()
+    };
+    let text = earlier(&policy_file);
+    assert!(text.contains("Exempt Person 60 (person)"), "{text}");
+    assert!(!text.contains("Exempt Person 5 "), "{text}");
+    let note = format!("Exceptions to it in force {past}: 1.");
+    assert!(earlier("evidence.csv").contains(&note));
     let list = String::from_utf8(held("evidence.csv").unwrap().1.clone()).unwrap();
     let missing: Vec<&String> = large
         .iter()

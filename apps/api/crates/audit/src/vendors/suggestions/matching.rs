@@ -5,7 +5,11 @@ use open_compliance_connectors::connector_contract::Provider;
 /// The catalog vendor behind a connector. `None` for a connector that reads no company's service.
 pub(super) fn connected_vendor(provider: Provider) -> Option<&'static str> {
     Some(match provider {
-        Provider::EmailDomain | Provider::Kubernetes | Provider::PeopleJoins => return None,
+        Provider::EmailDomain
+        | Provider::Websites
+        | Provider::Kubernetes
+        | Provider::PeopleJoins
+        | Provider::CustomLists => return None,
         Provider::Github => "github",
         Provider::GoogleWorkspace => "google-workspace",
         Provider::GoogleCloud => "google-cloud",

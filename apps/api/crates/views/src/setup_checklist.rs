@@ -51,6 +51,7 @@ use crate::{
     },
     control_register::{
         CONTROL_OWNERS, current_control_definitions, date_overdue,
+        evidence_items::STATEMENT_FRAMEWORKS,
         program_risks::SUGGESTED_SQL,
         responsibilities::{self, ResponsibilityKey},
         reviews::review_due_on,
@@ -300,10 +301,6 @@ pub(crate) struct Counted {
     pub(crate) engagements: i64,
     pub(crate) with_auditor: i64,
 }
-
-/// The shipped frameworks that ask for a statement of applicability. HDS certifies on top of ISO/IEC 27001.
-const STATEMENT_FRAMEWORKS: [&str; 4] =
-    ["iso-iec-27001", "iso-iec-27701", "iso-iec-42001", "fr-hds"];
 
 impl Counted {
     /// Whether the program works with a statement of applicability: it already recorded one, or an

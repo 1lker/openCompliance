@@ -48,6 +48,14 @@
       "empty": "Nessun dato del fornitore registrato",
       "saved": "Dati del fornitore aggiornati"
     },
+    "ictSubcontractors": {
+      "title": "Subappaltatori TIC",
+      "add": "Aggiungi subappaltatore TIC",
+      "edit": "Modifica subappaltatore TIC",
+      "empty": "Nessun subappaltatore TIC registrato",
+      "hint": "Solo quelli da cui dipende una funzione essenziale o importante.",
+      "saved": "Subappaltatori TIC aggiornati"
+    },
     "role": "Ruolo",
     "member": "Membro dell’area di lavoro",
     "responsibility": "Responsabilità",

@@ -733,7 +733,9 @@ async fn two_first_exports_at_once_sign_with_one_key() {
     hold_first_key(&f, &mut holder).await;
     let pid = backend(&mut holder).await;
     let exports = ["operator", "auditor"].map(|member| spawn_export(&f, member));
-    wait_for_blocked(&f.pool, &[pid], 2).await;
+    // One export waits behind the held first key. The other waits for the turn of the workspace, and
+    // must then find the key that the first one made.
+    wait_for_blocked(&f.pool, &[pid], 1).await;
     holder.rollback().await.unwrap();
     let mut fingerprints = Vec::new();
     for export in exports {
@@ -1298,6 +1300,12 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         .iter()
         .filter(|report| report.get("withdrawn").and_then(Value::as_bool) == Some(true))
         .count();
+    // The title of a withdrawn report's finding stays out of the package.
+    assert!(
+        reports.iter().all(|report| {
+            report.get("findingTitle").is_some() != (report["withdrawn"] == true)
+        })
+    );
 
     let doc_versions = handoff["documentVersions"].as_array().unwrap();
     let active_docs = doc_versions
