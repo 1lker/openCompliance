@@ -408,10 +408,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([JumpCloud](docs/connectors/jumpcloud-setup.md)).
 - **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
   FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
-  implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
-  others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
-  that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
-  `0705_framework_levels`.
+  implementation group on the framework's page. Only its requirements count then, on every screen and in every export,
+  and the framework's list opens on them; **All requirements** above it also shows the others, as outside the level.
+  Auditors see which level was chosen. Without a choice every requirement that applies counts, as before ([Framework
+  packs](docs/framework-packs.md#the-level-you-work-towards)). Migration `0705_framework_levels`.
 - An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
   form names the pages to compare, lists the questions so that you can join or split them, and your answers are exported
   as CSV. A scan is still refused
