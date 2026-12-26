@@ -120,11 +120,12 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
       <Text color="secondary">{t(accounts.length > 0 ? "dsr.keptAccountsHint" : "dsr.keptAccountsHidden")}</Text>
       {accounts.length > 0 && (
         <Rows aria-label={t("dsr.keptAccounts")}>
-          {accounts.map((entries) => {
+          {accounts.map((entries, place) => {
             const [latest] = entries;
             return latest && (
               <ListItem
-                key={latest.groupId}
+                // Its place, not its ID: that is the latest entry's, and the focus goes back to this menu once that is removed.
+                key={place}
                 align="first-line"
                 label={(
                   <Mark kind="connector" id={latest.provider} inline lazy>{systemName(latest.provider)}</Mark>

@@ -3389,10 +3389,6 @@ async fn load_kept_entries(
                    AND account.linked_members = listed.linked_members)),
          judged AS (
              SELECT entry.*,
-                    -- Whether the account has closed is one answer for all its entries: that of the latest.
-                    first_value(entry.state) OVER (
-                        PARTITION BY entry.provider, entry.account_key
-                        ORDER BY entry.last_read_at DESC, entry.entry_id DESC NULLS FIRST) AS account_state,
                     -- A link to anybody but the erased person always makes it theirs.
                     EXISTS (
                         SELECT 1 FROM unnest(entry.linked_members) AS linked(member_id)
@@ -3435,7 +3431,9 @@ async fn load_kept_entries(
          SELECT COALESCE('past:' || entry_id, 'listed:' || row_id) AS id,
                 first_value(COALESCE('past:' || entry_id, 'listed:' || row_id)) OVER account AS group_id,
                 provider, account, CASE WHEN lower(email) <> lower(account) THEN email END AS email,
-                account_state AS state, false AS from_people_source, (first_read_at AT TIME ZONE 'UTC')::date AS since,
+                -- Whether the account has closed is one answer for all entries shown: that of the latest.
+                first_value(state) OVER account AS state,
+                false AS from_people_source, (first_read_at AT TIME ZONE 'UTC')::date AS since,
                 (last_read_at AT TIME ZONE 'UTC')::date AS last_seen,
                 -- While the system may still list the account, it stays as a whole.
                 cardinality(persons) > 0 AND NOT bool_or(is_live) OVER (PARTITION BY provider, account_key)
