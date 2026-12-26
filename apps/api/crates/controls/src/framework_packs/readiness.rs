@@ -696,6 +696,7 @@ pub(crate) async fn compute_many(
         window,
         on,
         None,
+        None,
         ControlReads::Evidence,
     )
     .await
@@ -712,13 +713,16 @@ enum ControlReads {
 }
 
 /// `recorded_tests` are the results every test had at the end of `on`; `None` leaves the controls'
-/// own tests out of a past day.
+/// own tests out of a past day. `level_before` is the moment the framework's level is read before,
+/// the end of `on` when it is `None`.
+#[allow(clippy::too_many_arguments)]
 async fn judge_packs(
     connection: &mut PgConnection,
     member: &Member,
     targets: &[PackTarget<'_>],
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
+    level_before: Option<DateTime<Utc>>,
     recorded_tests: Option<&[RecordedTest]>,
     control_reads: ControlReads,
 ) -> Result<HashMap<i64, Judged>, AppError> {
@@ -819,6 +823,7 @@ async fn judge_packs(
             today,
             on,
             before,
+            level_before: level_before.or(before),
             window,
             requirements_by_pack,
             mappings_by_pack,
@@ -862,6 +867,7 @@ pub(crate) async fn compute_with_preloaded(
             today,
             on: None,
             before: None,
+            level_before: None,
             window,
             requirements_by_pack,
             mappings_by_pack,
@@ -882,6 +888,7 @@ struct BatchInput<'a> {
     today: NaiveDate,
     on: Option<NaiveDate>,
     before: Option<DateTime<Utc>>,
+    level_before: Option<DateTime<Utc>>,
     window: Option<DueSoonWindow>,
     requirements_by_pack: HashMap<i64, Vec<(i64, String, String, bool)>>,
     mappings_by_pack: HashMap<i64, Vec<(i64, i64)>>,
@@ -904,6 +911,7 @@ async fn finish_batch(
         today,
         on,
         before,
+        level_before,
         window,
         mut requirements_by_pack,
         mut mappings_by_pack,
@@ -914,9 +922,9 @@ async fn finish_batch(
     } = input;
     let workspace = &member.workspace_id;
     let left_out = applicability::left_out(connection, workspace, before).await?;
-    let outside_level = levels::outside(connection, workspace, before).await?;
+    let outside_level = levels::outside(connection, workspace, level_before).await?;
     let pack_ids: Vec<i64> = targets.iter().map(|target| target.id).collect();
-    let mut chosen_levels = levels::chosen(connection, workspace, &pack_ids, before).await?;
+    let mut chosen_levels = levels::chosen(connection, workspace, &pack_ids, level_before).await?;
     let mapped_all: Vec<i64> = mappings_by_pack
         .values()
         .flat_map(|mappings| mappings.iter().map(|(_, control)| *control))
@@ -1892,6 +1900,7 @@ pub async fn figures_on(
         &targets,
         window,
         on,
+        None,
         on.map(|_| tests),
         ControlReads::Evidence,
     )
@@ -2064,7 +2073,9 @@ pub async fn compute_for_pack(
 /// end of `on`, such as a closed audit period's last day, from the records made by then. `None`
 /// when the workspace has not recorded the pack or it is not active. `window` is the
 /// deployment's due-soon window, as the route handlers receive it. An audit engagement reads its
-/// framework's figure through this.
+/// framework's figure through this, with the level that held just before `level_before`, so a level
+/// chosen after the engagement was closed does not change it.
+#[allow(clippy::too_many_arguments)]
 pub async fn of_pack(
     connection: &mut PgConnection,
     member: &Member,
@@ -2073,20 +2084,37 @@ pub async fn of_pack(
     edition: &str,
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
+    level_before: Option<DateTime<Utc>>,
 ) -> Result<Option<FrameworkReadiness>, AppError> {
     let path = PackPath {
         origin,
         framework: framework.to_owned(),
         edition: edition.to_owned(),
     };
-    match super::recorded_pack(connection, member, &path, false).await? {
-        Some(pack) if pack.active => Ok(Some(
-            compute(connection, member, pack.id, &path, window, on)
-                .await?
-                .report,
-        )),
-        _ => Ok(None),
-    }
+    let Some(pack) = super::recorded_pack(connection, member, &path, false)
+        .await?
+        .filter(|pack| pack.active)
+    else {
+        return Ok(None);
+    };
+    let target = [PackTarget {
+        id: pack.id,
+        path: &path,
+    }];
+    let judged = judge_packs(
+        connection,
+        member,
+        &target,
+        window,
+        on,
+        level_before,
+        None,
+        ControlReads::Evidence,
+    )
+    .await?
+    .remove(&pack.id)
+    .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))?;
+    Ok(Some(judged.report))
 }
 
 /// The policies and evidence documents parts of today's readiness of an active framework, as
@@ -2121,6 +2149,7 @@ pub async fn policies_and_documents(
         member,
         &target,
         window,
+        None,
         None,
         None,
         ControlReads::Definition,

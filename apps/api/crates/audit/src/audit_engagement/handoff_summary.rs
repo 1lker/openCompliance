@@ -482,7 +482,11 @@ fn single_records(handoff: &Value) -> Vec<Vec<String>> {
         rows.push(vec![
             cell(level, Text("/framework")),
             "Framework level".to_owned(),
-            cell(level, Text("/name")),
+            format!(
+                "{}: {} requirements outside it",
+                cell(level, Text("/name")),
+                cell(level, Text("/outsideLevel")),
+            ),
             cell(level, Day("/chosenAt")),
         ]);
     }

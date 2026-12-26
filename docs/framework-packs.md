@@ -187,9 +187,9 @@ Some frameworks sort their requirements into levels. An approver who also manage
 | CIS Controls (your own import) | Implementation Group 1, 2 or 3 |
 
 - The requirements outside the level leave the figure, the counts and everything that asks for work on them. They stay in the list as **Outside the level** and are never counted as met.
-- Without a choice every requirement counts. The first choice, **All … requirements**, goes back to that. Each choice is kept with who made it and when.
+- Without a choice every requirement counts. The first choice, **All … requirements**, goes back to that. Each choice is kept with who made it and when. A new edition of your own framework keeps the level, unless it marks none.
 - A requirement marked as not applicable stays so at every level.
-- An audit against the framework names the level, and so do its package and the framework's evidence ZIP. A closed audit period and Trends use the level of that day.
+- An audit against the framework names the level, with how many requirements stand outside it and since when, and so does its package. The framework's evidence ZIP names the level too. A closed audit keeps the level it was closed at; an ended period and Trends use the level of that day.
 
 ## Suggested controls
 

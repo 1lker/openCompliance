@@ -2131,6 +2131,7 @@
     "saved": "Niveau opgeslagen.",
     "couldNotSave": "Het niveau kon niet worden opgeslagen. Probeer het opnieuw.",
     "outsideCount": "{{value}} buiten het niveau",
+    "since": "sinds {{date}}",
     "outside": "Buiten het niveau",
     "outsideSentence_one": "{{total}} valt buiten het gekozen niveau ({{level}}).",
     "outsideSentence_other": "{{total}} vallen buiten het gekozen niveau ({{level}})."

@@ -23,7 +23,7 @@ use crate::{
     evidence_retention::{redactions::RedactionSummary, types::RestrictedExportClass},
     framework_packs::{
         applicability::{self, AuditedApplicability, NotApplicableRequirement},
-        levels::{self, ChosenLevel},
+        levels::{self, AuditedLevel},
         readiness::ReadinessFigure,
     },
     people::{NamesPeople, PersonRef},
@@ -463,7 +463,7 @@ pub struct AuditEngagementDetail {
     /// readiness figure is judged on. The requirements outside it do not count.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
-    pub(super) framework_level: Option<ChosenLevel>,
+    pub(super) framework_level: Option<AuditedLevel>,
     /// Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,
     /// follow-ups, responses, and resolutions.
     pub(super) feedback_count: i64,
@@ -627,7 +627,7 @@ pub(super) async fn requirements_not_applicable(
 pub(super) async fn framework_level(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Option<ChosenLevel>, AppError> {
+) -> Result<Option<AuditedLevel>, AppError> {
     let Some(pack) = &engagement.framework_pack else {
         return Ok(None);
     };

@@ -2131,6 +2131,7 @@
     "saved": "Level saved.",
     "couldNotSave": "The level could not be saved. Try again.",
     "outsideCount": "{{value}} outside the level",
+    "since": "since {{date}}",
     "outside": "Outside the level",
     "outsideSentence_one": "{{total}} is outside the chosen level ({{level}}).",
     "outsideSentence_other": "{{total}} are outside the chosen level ({{level}})."

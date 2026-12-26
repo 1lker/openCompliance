@@ -123413,7 +123413,7 @@
           "frameworkLevel": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ChosenLevel",
+                "$ref": "#/components/schemas/AuditedLevel",
                 "description": "The level of the engagement's framework the workspace works towards, on the day the\nreadiness figure is judged on. The requirements outside it do not count."
               },
               {
@@ -124787,6 +124787,27 @@
             "type": "string"
           }
         }
+      },
+      "AuditedLevel": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ChosenLevel"
+          },
+          {
+            "type": "object",
+            "required": [
+              "outsideLevel"
+            ],
+            "properties": {
+              "outsideLevel": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Requirements outside the level, without those decided as not applicable: the figure's count."
+              }
+            }
+          }
+        ],
+        "description": "The level in force for an audit, with what it leaves out."
       },
       "AuditedPolicyException": {
         "type": "object",
@@ -165714,7 +165735,7 @@
           "frameworkLevel": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ChosenLevel",
+                "$ref": "#/components/schemas/AuditedLevel",
                 "description": "The level of the engagement's framework the workspace works towards, with who chose it and\nwhen. The person is named without their membership status."
               },
               {

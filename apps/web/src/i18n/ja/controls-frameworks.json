@@ -2131,6 +2131,7 @@
     "saved": "レベルを保存しました。",
     "couldNotSave": "レベルを保存できませんでした。もう一度お試しください。",
     "outsideCount": "レベルの対象外{{value}}件",
+    "since": "{{date}}から",
     "outside": "レベルの対象外",
     "outsideSentence_one": "{{total}}件は選択したレベル（{{level}}）の対象外です。",
     "outsideSentence_other": "{{total}}件は選択したレベル（{{level}}）の対象外です。"

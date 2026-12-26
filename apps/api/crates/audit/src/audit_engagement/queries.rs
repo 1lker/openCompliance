@@ -573,6 +573,7 @@ pub async fn read(
                 &pack.edition,
                 window.map(|Extension(w)| w),
                 on,
+                engagement.decided_before(),
             )
             .await?
             .map(|report| EngagementFrameworkReadiness {

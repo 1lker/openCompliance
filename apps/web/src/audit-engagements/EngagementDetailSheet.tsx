@@ -44,7 +44,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { RecordNotFound } from "../ui/states";
 import { clearToasts, useActionToast } from "../ui/feedback";
-import { formatCount, isOpenEnded } from "../ui/format";
+import { formatCount, formatDate, isOpenEnded } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -137,6 +137,8 @@ import {
 import EngagementResponsibilities from "./EngagementResponsibilities";
 import { RequirementsNotApplicable } from "./RequirementsNotApplicable";
 import { frameworkLevelName } from "../framework-packs/frameworkLevel";
+import { outsideLevelWords } from "../framework-packs/pack-display";
+import { translate as controlsText } from "../i18n/controlsFrameworks";
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
@@ -1253,7 +1255,16 @@ export function EngagementDetailSheet({
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
               <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
             </Mark>
-            {detail.frameworkLevel && <Text type="supporting" color="secondary">{frameworkLevelName(detail.frameworkLevel)}</Text>}
+            {/* The figure below names its level itself; without one, as for an auditor, the level stands here. */}
+            {detail.frameworkLevel && !detail.frameworkReadiness && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {[
+                  frameworkLevelName(detail.frameworkLevel),
+                  outsideLevelWords(detail.frameworkLevel),
+                  controlsText("frameworkLevel.since", { date: formatDate(detail.frameworkLevel.chosenAt) }),
+                ].filter(Boolean).join(" · ")}
+              </Text>
+            )}
             {detail.frameworkReadiness && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
                 {readinessWords(detail.frameworkReadiness.figure, "short")} {auditT("asOf2")}{" "}

@@ -2190,6 +2190,7 @@
     "saved": "Nivel guardado.",
     "couldNotSave": "No se pudo guardar el nivel. Inténtelo de nuevo.",
     "outsideCount": "{{value}} fuera del nivel",
+    "since": "desde el {{date}}",
     "outside": "Fuera del nivel",
     "outsideSentence_one": "{{total}} está fuera del nivel elegido ({{level}}).",
     "outsideSentence_many": "{{total}} están fuera del nivel elegido ({{level}}).",

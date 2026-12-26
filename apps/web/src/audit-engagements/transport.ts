@@ -88,7 +88,7 @@ import {
   type SelectedControl,
   type SelectedDocumentVersion,
   type ReviewResponse,
-  type ChosenLevel,
+  type AuditedLevel,
   type NotApplicableRequirement,
   type ReviewSummary,
   type WithdrawnCheckResponse,
@@ -165,11 +165,12 @@ function isSelectedControl(value: unknown): value is SelectedControl {
     && typeof value.revisionDigest === "string" && isValidSha256(value.revisionDigest);
 }
 
-function isChosenLevel(value: unknown): value is ChosenLevel {
+function isAuditedLevel(value: unknown): value is AuditedLevel {
   return isRecord(value)
     && isNonEmptyString(value.level)
     && isNonEmptyString(value.name)
     && (value.withPrivacy === undefined || typeof value.withPrivacy === "boolean")
+    && isNonNegativeSafeInteger(value.outsideLevel)
     && isTimestamp(value.chosenAt)
     && isPersonRecord(value.chosenBy);
 }
@@ -633,7 +634,7 @@ export async function getAuditEngagement(
     throw new Error("Invalid audit engagement detail");
   }
   const frameworkLevel = payload.frameworkLevel;
-  if (frameworkLevel !== undefined && !isChosenLevel(frameworkLevel)) throw new Error("Invalid audit engagement detail");
+  if (frameworkLevel !== undefined && !isAuditedLevel(frameworkLevel)) throw new Error("Invalid audit engagement detail");
   const requirementsNotApplicable = payload.requirementsNotApplicable;
   if (requirementsNotApplicable !== undefined
     && (!Array.isArray(requirementsNotApplicable) || !requirementsNotApplicable.every(isNotApplicableRequirement))) {

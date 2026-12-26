@@ -2190,6 +2190,7 @@
     "saved": "Nível salvo.",
     "couldNotSave": "Não foi possível salvar o nível. Tente novamente.",
     "outsideCount": "{{value}} fora do nível",
+    "since": "desde {{date}}",
     "outside": "Fora do nível",
     "outsideSentence_one": "{{total}} está fora do nível escolhido ({{level}}).",
     "outsideSentence_many": "{{total}} estão fora do nível escolhido ({{level}}).",
