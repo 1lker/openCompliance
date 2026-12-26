@@ -53,7 +53,7 @@ use crate::{
         },
     },
     route_guard::{Admits, Internal, PRIVACY},
-    system_accounts::{PERSON_ACCOUNT, SystemAccountState},
+    system_accounts::SystemAccountState,
     trust_center::privacy,
     validation::{page_start, positive_id},
 };
@@ -3246,29 +3246,145 @@ async fn load_dsr_kept_accounts(
     workspace_id: &str,
     dsr_id: i64,
 ) -> Result<Vec<DsrKeptAccount>, AppError> {
-    sqlx::query_as(
-        "WITH shared AS (
-             SELECT accounts
-             FROM dsr_erasure_runs run
-             CROSS JOIN LATERAL jsonb_array_elements(run.response->'sharedAccounts') AS accounts
-             WHERE run.workspace_id = $1 AND run.dsr_id = $2)
-         SELECT 'listed:' || account.id AS id, account.provider, account.account,
-                CASE WHEN account.closed_at IS NOT NULL THEN 'closed'
-                     WHEN account.blocked THEN 'blocked'
-                     WHEN account.last_listed_at < source.read_at THEN 'unlisted' ELSE 'open' END AS state,
-                false AS from_people_source,
-                (account.first_listed_at AT TIME ZONE 'UTC')::date AS since,
-                account.closed_at IS NOT NULL AS removable
-         FROM system_accounts account
-         JOIN system_account_sources source USING (workspace_id, provider)
+    let mut kept: Vec<_> = load_kept_system_accounts(&mut *connection, workspace_id, dsr_id)
+        .await?
+        .into_iter()
+        .map(|kept| kept.account)
+        .collect();
+    let from_people_source: Vec<DsrKeptAccount> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH run AS MATERIALIZED ({SHARED_ACCOUNTS})
+         SELECT 'source:' || account.provider || ':' || account.account_id AS id, account.provider,
+                COALESCE(account.email, account.account_id) AS account, NULL::text AS email,
+                CASE account.state WHEN 'deleted' THEN 'closed' WHEN 'suspended' THEN 'blocked' ELSE 'open' END AS state,
+                true AS from_people_source, account.created_on AS since, account.state = 'deleted' AS removable
+         FROM people_source_accounts account
          WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
-           AND account.superseded_at IS NULL
-           AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'listed' @> to_jsonb(account.id))
-         UNION ALL
-         -- Accounts that only their history still names.
-         SELECT * FROM (
-             SELECT DISTINCT ON (account.provider, account.account_key)
-                    'past:' || account.id, account.provider, account.account,
+           AND EXISTS (SELECT 1 FROM run WHERE run.accounts->'source'
+                       @> jsonb_build_array(jsonb_build_array(account.provider, account.account_id)))
+           -- Somebody's entry in People names it by now, so it is theirs.
+           AND NOT EXISTS (
+               SELECT 1 FROM policy_directory_people named
+               WHERE named.workspace_id = $1
+                 AND named.external_ref = account.provider || ':' || account.account_id
+                 AND named.id NOT IN (SELECT person_id FROM run WHERE person_id IS NOT NULL))"
+    )))
+    .bind(workspace_id)
+    .bind(dsr_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    kept.extend(from_people_source);
+    kept.sort_by(|a, b| (&a.provider, &a.account, &a.id).cmp(&(&b.provider, &b.account, &b.id)));
+    Ok(kept)
+}
+
+/// An account of a connected system that an erasure kept, with everything that goes when it is removed.
+struct KeptSystemAccount {
+    account: DsrKeptAccount,
+    account_key: String,
+    /// Whose details were erased.
+    person_id: Option<i64>,
+    /// Its row in `system_accounts`, unless that is somebody else's or a later holder's.
+    row: Option<i64>,
+    /// Its entries in `system_account_history`.
+    entries: Vec<i64>,
+}
+
+/// What `system_accounts` or one entry of `system_account_history` says about a kept account.
+#[derive(FromRow)]
+struct KeptEntry {
+    provider: String,
+    account_key: String,
+    person_id: Option<i64>,
+    is_row: bool,
+    id: i64,
+    account: String,
+    user_name: Option<String>,
+    email: Option<String>,
+    since: NaiveDate,
+    last_at: DateTime<Utc>,
+    state: SystemAccountState,
+    /// Its row is out of the list of accounts, because the reads stopped covering it.
+    is_superseded: bool,
+    /// An erasure found the row, and it has no mark to go with its closing.
+    is_kept_row: bool,
+    /// It names somebody else than the erased person.
+    is_others: bool,
+    /// Counts the gaps before it: complete reads that did not list the account.
+    segment: i64,
+}
+
+impl KeptEntry {
+    fn names(&self) -> impl Iterator<Item = String> {
+        [
+            Some(&self.account),
+            self.user_name.as_ref(),
+            self.email.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .map(|name| name.trim().to_lowercase())
+    }
+
+    /// Whether both are taken for one holder: the same email address, or the same login with no gap
+    /// between them, since a login that was gone may come back as somebody else's.
+    fn is_same_holder(&self, other: &Self) -> bool {
+        self.names().any(|name| {
+            (self.segment == other.segment || name.contains('@'))
+                && other.names().any(|theirs| theirs == name)
+        })
+    }
+}
+
+/// The kept accounts of connected systems. An account whose name and address changed hands is one for
+/// each holder it seems to have had, so that a person decides about each. What names somebody else in
+/// People is theirs and is left out.
+async fn load_kept_system_accounts(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    dsr_id: i64,
+) -> Result<Vec<KeptSystemAccount>, AppError> {
+    let entries: Vec<KeptEntry> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "WITH run AS MATERIALIZED ({SHARED_ACCOUNTS}),
+         found AS (
+             SELECT run.person_id, account.provider, account.account_key, true AS is_listed, NULL::bigint AS past
+             FROM run CROSS JOIN LATERAL jsonb_array_elements_text(run.accounts->'listed') AS listed(id)
+             JOIN system_accounts account ON (account.workspace_id, account.id) = ($1, listed.id::bigint)
+             UNION
+             SELECT run.person_id, account.provider, account.account_key, false, account.id
+             FROM run CROSS JOIN LATERAL jsonb_array_elements_text(run.accounts->'past') AS past(id)
+             JOIN system_account_history account ON (account.workspace_id, account.id) = ($1, past.id::bigint)
+             UNION
+             -- What a removal left of an account.
+             SELECT run.person_id, account.provider, account.account_key, false, NULL
+             FROM run CROSS JOIN LATERAL jsonb_array_elements_text(run.accounts->'left') AS past(id)
+             JOIN system_account_history account ON (account.workspace_id, account.id) = ($1, past.id::bigint)),
+         kept AS MATERIALIZED (
+             SELECT provider, account_key, array_remove(array_agg(DISTINCT person_id), NULL) AS persons,
+                    COALESCE(array_agg(past) FILTER (WHERE past IS NOT NULL), '{{}}') AS past,
+                    bool_or(is_listed) AS is_listed
+             FROM found GROUP BY provider, account_key),
+         entry AS MATERIALIZED (
+             -- The row says what the last read said. When it was first listed, it may have been another's.
+             SELECT account.provider, account.account_key, true AS is_row, account.id, account.account,
+                    account.user_name, account.email, account.linked_members,
+                    account.first_listed_at AS since, account.last_listed_at AS first_at,
+                    account.last_listed_at AS last_at,
+                    CASE WHEN account.closed_at IS NOT NULL THEN 'closed'
+                         WHEN account.blocked THEN 'blocked'
+                         WHEN account.last_listed_at < source.read_at THEN 'unlisted' ELSE 'open' END AS state,
+                    account.superseded_at IS NOT NULL AS is_superseded,
+                    kept.is_listed AND account.erased_person_id IS NULL AS is_kept_row,
+                    kept.is_listed AND kept.past = '{{}}' AS is_found, kept.persons
+             FROM kept JOIN system_accounts account
+               ON (account.workspace_id, account.provider, account.account_key)
+                  = ($1, kept.provider, kept.account_key)
+             JOIN system_account_sources source
+               ON (source.workspace_id, source.provider) = ($1, account.provider)
+             UNION ALL
+             SELECT account.provider, account.account_key, false, account.id, account.account,
+                    account.user_name, account.email, account.linked_members,
+                    account.first_read_at, account.first_read_at, account.last_read_at,
                     -- A read that closed the account at once leaves no date on the entry before it. Under
                     -- another name since, the account went on, and nobody knows how it ended.
                     CASE WHEN account.closed_at IS NOT NULL
@@ -3282,35 +3398,134 @@ async fn load_dsr_kept_accounts(
                                             = ($1, account.provider, account.account_key)
                                         AND again.first_read_at > account.last_read_at))
                          THEN 'closed' ELSE 'unlisted' END,
-                    false,
-                    (min(account.first_read_at) OVER (PARTITION BY account.provider, account.account_key)
-                        AT TIME ZONE 'UTC')::date,
-                    true
-             FROM system_account_history account
-             WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
-               AND account.account IS NOT NULL
-               AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'past' @> to_jsonb(account.id))
-               AND NOT EXISTS (
-                   SELECT 1 FROM system_accounts kept
-                   WHERE (kept.workspace_id, kept.provider, kept.account_key)
-                         = ($1, account.provider, account.account_key) AND kept.superseded_at IS NULL)
-             ORDER BY account.provider, account.account_key, account.last_read_at DESC) AS past
-         UNION ALL
-         SELECT 'source:' || account.provider || ':' || account.account_id, account.provider,
-                COALESCE(account.email, account.account_id),
-                CASE account.state WHEN 'deleted' THEN 'closed' WHEN 'suspended' THEN 'blocked' ELSE 'open' END,
-                true, account.created_on, account.state = 'deleted'
-         FROM people_source_accounts account
-         WHERE account.workspace_id = $1 AND account.erased_person_id IS NULL
-           AND EXISTS (SELECT 1 FROM shared WHERE shared.accounts->'source'
-                       @> jsonb_build_array(jsonb_build_array(account.provider, account.account_id)))
-         ORDER BY provider, account, id",
-    )
+                    false, false, account.id = ANY(kept.past), kept.persons
+             FROM kept JOIN system_account_history account
+               ON (account.workspace_id, account.provider, account.account_key)
+                  = ($1, kept.provider, kept.account_key)
+             WHERE account.account IS NOT NULL AND account.erased_person_id IS NULL),
+         judged AS (
+             SELECT entry.*,
+                    -- A link to anybody but the erased person always makes it theirs.
+                    EXISTS (
+                        SELECT 1 FROM unnest(entry.linked_members) AS linked(member_id)
+                        WHERE NOT EXISTS (
+                            SELECT 1 FROM policy_directory_people person
+                            WHERE person.workspace_id = $1 AND person.id = ANY(entry.persons)
+                              AND person.member_id = linked.member_id))
+                    -- So does an address, unless it is the shared one the erasure found.
+                    OR EXISTS (
+                        SELECT 1 FROM policy_directory_people other
+                        WHERE other.workspace_id = $1 AND other.id <> ALL(entry.persons)
+                          AND lower(btrim(other.email)) IN
+                              (lower(entry.email), lower(COALESCE(entry.user_name, entry.account)))
+                          AND NOT EXISTS (
+                              SELECT 1 FROM entry shared
+                              WHERE (shared.provider, shared.account_key) = (entry.provider, entry.account_key)
+                                AND shared.is_found
+                                AND lower(btrim(other.email)) IN
+                                    (lower(shared.email), lower(COALESCE(shared.user_name, shared.account)))))
+                    AS is_others
+             FROM entry),
+         ordered AS (
+             SELECT judged.*, max(last_at) OVER (
+                        PARTITION BY provider, account_key, is_others ORDER BY first_at, last_at, is_row, id
+                        ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS seen_until
+             FROM judged)
+         SELECT provider, account_key, persons[1] AS person_id, is_row, id, account, user_name, email,
+                (since AT TIME ZONE 'UTC')::date AS since, last_at, state, is_superseded, is_kept_row, is_others,
+                count(*) FILTER (WHERE EXISTS (
+                    SELECT 1 FROM system_account_reads missed
+                    WHERE (missed.workspace_id, missed.provider) = ($1, ordered.provider)
+                      AND missed.read_at > ordered.seen_until AND missed.read_at < ordered.first_at))
+                    OVER (PARTITION BY provider, account_key, is_others ORDER BY first_at, last_at, is_row, id)
+                    AS segment
+         FROM ordered ORDER BY provider, account_key"
+    )))
     .bind(workspace_id)
     .bind(dsr_id)
     .fetch_all(connection)
     .await
-    .map_err(errors::database_unavailable)
+    .map_err(errors::database_unavailable)?;
+    Ok(entries
+        .chunk_by(|a, b| (&a.provider, &a.account_key) == (&b.provider, &b.account_key))
+        .flat_map(kept_by_holder)
+        .collect())
+}
+
+/// One kept account for each holder that the row and the entries of one account seem to have had.
+fn kept_by_holder(entries: &[KeptEntry]) -> Vec<KeptSystemAccount> {
+    let kept = |shown: &KeptEntry, holder: &[&KeptEntry], state, removable| KeptSystemAccount {
+        account: DsrKeptAccount {
+            id: format!(
+                "{}:{}",
+                if shown.is_row { "listed" } else { "past" },
+                shown.id
+            ),
+            provider: shown.provider.clone(),
+            account: shown.account.clone(),
+            email: shown
+                .email
+                .clone()
+                .filter(|email| !email.eq_ignore_ascii_case(&shown.account)),
+            state,
+            from_people_source: false,
+            // The row counts from the first holder of the account, so its entries say it better.
+            since: holder
+                .iter()
+                .filter(|entry| !entry.is_row)
+                .map(|entry| entry.since)
+                .min()
+                .or(Some(shown.since)),
+            removable,
+        },
+        account_key: shown.account_key.clone(),
+        person_id: shown.person_id,
+        row: holder.iter().find(|entry| entry.is_row).map(|row| row.id),
+        entries: holder
+            .iter()
+            .filter(|entry| !entry.is_row)
+            .map(|entry| entry.id)
+            .collect(),
+    };
+    let row = entries
+        .iter()
+        .find(|entry| entry.is_row && !entry.is_superseded);
+    let is_closed = row.is_some_and(|row| row.state == SystemAccountState::Closed);
+    // While the system may still list it, the account stays as a whole.
+    if let Some(row) = row.filter(|row| !is_closed && !row.is_others) {
+        return row
+            .is_kept_row
+            .then(|| kept(row, &[row], row.state, false))
+            .into_iter()
+            .collect();
+    }
+    // The entry that says what somebody else's row says is theirs too.
+    let is_theirs = |entry: &KeptEntry| {
+        entry.is_others || row.is_some_and(|row| row.is_others && row.last_at == entry.last_at)
+    };
+    let mut holders: Vec<Vec<&KeptEntry>> = Vec::new();
+    for entry in entries.iter().filter(|entry| !is_theirs(entry)) {
+        let (same, mut rest): (Vec<_>, Vec<_>) = holders
+            .into_iter()
+            .partition(|holder| holder.iter().any(|known| known.is_same_holder(entry)));
+        rest.push(same.into_iter().flatten().chain([entry]).collect());
+        holders = rest;
+    }
+    holders
+        .iter()
+        .filter_map(|holder| {
+            let shown = holder
+                .iter()
+                .filter(|entry| !entry.is_superseded)
+                .max_by_key(|entry| (entry.is_row, entry.last_at, entry.id))?;
+            let state = if is_closed {
+                SystemAccountState::Closed
+            } else {
+                shown.state
+            };
+            Some(kept(shown, holder, state, shown.person_id.is_some()))
+        })
+        .collect()
 }
 
 /// SQL: the accounts each erasure of request `$2` in workspace `$1` found under a shared address, with
@@ -3326,8 +3541,8 @@ const SHARED_ACCOUNTS: &str = "SELECT accounts, COALESCE(
 
 /// Removes an account an erasure kept, once it has closed or only the history of accounts names it:
 /// a person decided that it was the erased person's. Its row goes, and the entries of its history that
-/// carried the person's address or login lose the name, login and roles, as at an erasure. Entries of
-/// somebody else stay. An open legal hold on somebody the account may belong to refuses it.
+/// belong to the same holder lose the name, login and roles, as at an erasure. In doubt an entry stays,
+/// and the request lists it as an account of its own. An open legal hold on somebody the account may belong to refuses it.
 pub async fn remove_kept_account(
     connection: &mut PgConnection,
     member: &Member,
@@ -3391,24 +3606,56 @@ pub async fn remove_kept_account(
         .await
         .map_err(errors::database_unavailable)?;
     } else {
-        for statement in [
-            mark_removed_sql(),
-            "DELETE FROM system_accounts account
-             WHERE workspace_id = $1 AND (closed_at IS NOT NULL OR superseded_at IS NOT NULL)
-               AND $2::bigint IS NOT NULL
-               AND ('listed:' || id = $3 OR (provider, account_key) IN (
-                   SELECT provider, account_key FROM system_account_history
-                   WHERE workspace_id = $1 AND 'past:' || id = $3))"
-                .to_owned(),
-        ] {
-            sqlx::query(sqlx::AssertSqlSafe(statement))
-                .bind(workspace_id)
-                .bind(dsr_id)
-                .bind(&account.id)
-                .execute(&mut *connection)
-                .await
-                .map_err(errors::database_unavailable)?;
+        let (same, other): (Vec<_>, Vec<_>) =
+            load_kept_system_accounts(&mut *connection, workspace_id, dsr_id)
+                .await?
+                .into_iter()
+                .partition(|kept| kept.account.id == account.id);
+        let kept = same.into_iter().next().ok_or_else(not_found)?;
+        // The removal clears what tied the rest of the account to the request, which goes on listing it.
+        let left: Vec<i64> = other
+            .into_iter()
+            .filter(|other| {
+                (&other.account.provider, &other.account_key)
+                    == (&kept.account.provider, &kept.account_key)
+            })
+            .flat_map(|other| other.entries)
+            .collect();
+        if !left.is_empty() {
+            sqlx::query(
+                "UPDATE dsr_erasure_runs
+                 SET response = jsonb_set(response, '{sharedAccounts}', response->'sharedAccounts' || $3)
+                 WHERE workspace_id = $1 AND dsr_id = $2 AND (actor_member_id, request_id) = (
+                     SELECT actor_member_id, request_id FROM dsr_erasure_runs
+                     WHERE workspace_id = $1 AND dsr_id = $2 AND response ? 'sharedAccounts'
+                     ORDER BY recorded_at DESC, request_id LIMIT 1)",
+            )
+            .bind(workspace_id)
+            .bind(dsr_id)
+            .bind(json!([{ "person": kept.person_id, "left": left }]))
+            .execute(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
         }
+        sqlx::query(
+            "UPDATE system_account_history SET erased_person_id = $3
+             WHERE workspace_id = $1 AND id = ANY($2)",
+        )
+        .bind(workspace_id)
+        .bind(&kept.entries)
+        .bind(kept.person_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        sqlx::query(
+            "DELETE FROM system_accounts
+             WHERE workspace_id = $1 AND id = $2 AND (closed_at IS NOT NULL OR superseded_at IS NOT NULL)",
+        )
+        .bind(workspace_id)
+        .bind(kept.row)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
         crate::system_accounts::history::clear_erased(&mut *connection, workspace_id, None).await?;
     }
     let dsr_ref = dsr_id.to_string();
@@ -3433,71 +3680,6 @@ pub async fn remove_kept_account(
     .await
     .map_err(errors::database_unavailable)?;
     Ok(())
-}
-
-/// SQL: marks the entries of the history that go with the removed account `$3`: those the erasure of
-/// request `$2` found, and from one to the next those of the same account under the same email or login.
-/// An entry that names a person whom neither those nor the removed account name is theirs and stays. So does one with
-/// the login alone and another email when the account was missing from a read in between, because the
-/// login may have been given to somebody else.
-fn mark_removed_sql() -> String {
-    let others = PERSON_ACCOUNT.replace("person.", "other.");
-    let decided = others.replace("account.", "decided.");
-    format!(
-        "WITH RECURSIVE known AS (
-             SELECT 'listed' AS list, id, provider, account_key, account, user_name, email, linked_members,
-                    first_listed_at AS first_read_at, last_listed_at AS last_read_at
-             FROM system_accounts WHERE workspace_id = $1 AND 'listed:' || id = $3
-             UNION ALL
-             SELECT 'past', id, provider, account_key, account, user_name, email, linked_members,
-                    first_read_at, last_read_at
-             FROM system_account_history WHERE workspace_id = $1 AND 'past:' || id = $3),
-         run AS (
-             SELECT found.accounts, found.person_id FROM ({SHARED_ACCOUNTS}) AS found, known
-             WHERE found.accounts->known.list @> to_jsonb(known.id)),
-         -- Whose the names and addresses of these are was decided with the removal.
-         decided AS (
-             SELECT account, user_name, email, linked_members FROM known
-             UNION ALL
-             SELECT past.account, past.user_name, past.email, past.linked_members
-             FROM system_account_history past JOIN known USING (provider, account_key) CROSS JOIN run
-             WHERE past.workspace_id = $1 AND run.accounts->'past' @> to_jsonb(past.id)),
-         entries AS (
-             SELECT account.id, run.person_id, run.accounts->'past' @> to_jsonb(account.id) AS found,
-                    lower(account.email) AS email,
-                    ARRAY[lower(account.account), lower(account.user_name)] AS logins,
-                    account.first_read_at, account.last_read_at
-             FROM system_account_history account
-             JOIN known USING (provider, account_key)
-             CROSS JOIN run
-             WHERE account.workspace_id = $1 AND account.account IS NOT NULL
-               AND account.erased_person_id IS NULL
-               AND (run.accounts->'past' @> to_jsonb(account.id) OR NOT EXISTS (
-                   SELECT 1 FROM policy_directory_people other
-                   WHERE other.workspace_id = $1 AND other.id <> run.person_id
-                     AND {others}
-                     AND NOT EXISTS (SELECT 1 FROM decided WHERE {decided})))),
-         theirs AS (
-             SELECT id, email, logins, first_read_at, last_read_at FROM entries WHERE found
-             UNION
-             SELECT 0, lower(email), ARRAY[lower(account), lower(user_name)], first_read_at, last_read_at
-             FROM known
-             UNION
-             SELECT entry.id, entry.email, entry.logins, entry.first_read_at, entry.last_read_at
-             FROM theirs JOIN entries entry ON entry.email = theirs.email
-                 OR (entry.logins && theirs.logins AND (
-                     entry.email IS NULL OR theirs.email IS NULL OR NOT EXISTS (
-                         SELECT 1 FROM system_account_reads missed, known
-                         WHERE (missed.workspace_id, missed.provider) = ($1, known.provider)
-                           AND missed.read_at > LEAST(entry.last_read_at, theirs.last_read_at)
-                           AND missed.read_at < GREATEST(entry.first_read_at, theirs.first_read_at)
-                           AND NOT EXISTS (
-                               SELECT 1 FROM entries listed
-                               WHERE missed.read_at BETWEEN listed.first_read_at AND listed.last_read_at)))))
-         UPDATE system_account_history entry SET erased_person_id = entries.person_id
-         FROM entries JOIN theirs USING (id)
-         WHERE entry.workspace_id = $1 AND entry.id = entries.id"
-    )
 }
 
 /// Whether an open legal hold covers people's records as a whole, the erased person or anybody whose

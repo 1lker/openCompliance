@@ -151678,6 +151678,13 @@
           "account": {
             "type": "string"
           },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The email address, unless `account` is it."
+          },
           "fromPeopleSource": {
             "type": "boolean",
             "description": "Whether the people source lists it, not a connected system."

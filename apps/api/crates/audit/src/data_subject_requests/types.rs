@@ -1177,6 +1177,8 @@ pub struct DsrKeptAccount {
     pub id: String,
     pub provider: String,
     pub account: String,
+    /// The email address, unless `account` is it.
+    pub email: Option<String>,
     /// What the last read of the system or the people source said.
     pub state: SystemAccountState,
     /// Whether the people source lists it, not a connected system.

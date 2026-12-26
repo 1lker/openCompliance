@@ -28324,6 +28324,8 @@ export interface components {
         /** @description An account of a connected system or of the people source that an erasure kept. */
         DsrKeptAccount: {
             account: string;
+            /** @description The email address, unless `account` is it. */
+            email?: string | null;
             /** @description Whether the people source lists it, not a connected system. */
             fromPeopleSource: boolean;
             id: string;

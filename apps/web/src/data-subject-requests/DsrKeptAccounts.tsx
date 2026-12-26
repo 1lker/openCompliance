@@ -27,7 +27,9 @@ const STATE_KEYS = {
 
 /**
  * The accounts an erasure left in place, because somebody else has the same email address. A person decides about them
- * and can remove one once it has closed, or once only the history names it. Whoever may not read people records learns only that there are some.
+ * and can remove one once
+ * it has closed, or once only the history names it. An account that changed hands has a row for each holder. Whoever may
+ * not read people records learns only that there are some.
  */
 export function DsrKeptAccounts({ access, request, onAccessChange }: {
   access: WorkspaceAccess;
@@ -74,6 +76,7 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
                 <InlineFacts
                   items={[
                     <bdi key="account">{kept.account}</bdi>,
+                    kept.email && <bdi key="email">{kept.email}</bdi>,
                     t(STATE_KEYS[kept.state], { ns: "people" }),
                     kept.since && t(kept.fromPeopleSource ? "dsr.keptAccountCreated" : "dsr.keptAccountFirstSeen", {
                       date: formatDate(kept.since),
@@ -84,7 +87,7 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
               )}
               endContent={kept.removable ? (
                 <MoreMenu
-                  label={t("dsr.keptAccountActions", { account: `${systemName(kept.provider)}, ${kept.account}` })}
+                  label={t("dsr.keptAccountActions", { account: `${systemName(kept.provider)}, ${kept.account}${kept.email ? `, ${kept.email}` : ""}` })}
                   alignment="end"
                   items={[{
                     label: t("dsr.keptAccountRemove"),
@@ -102,7 +105,9 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
         isOpen={removing !== undefined}
         title={t("dsr.keptAccountConfirm")}
         description={t(removing?.state === "unlisted" ? "dsr.keptAccountConfirmUnknown" : "dsr.keptAccountConfirmHint")}
-        items={removing ? [`${systemName(removing.provider)}: ${removing.account}`] : undefined}
+        items={removing
+          ? [`${systemName(removing.provider)}: ${[removing.account, removing.email].filter(Boolean).join(", ")}`]
+          : undefined}
         actionLabel={t("dsr.keptAccountRemove")}
         actionVariant="destructive"
         isBusy={removal.isPending}

@@ -1013,22 +1013,31 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             .unwrap()["id"]
             .clone()
     };
-    // The closed account was renamed twice since. Under the last login, two others had it before: a
-    // person People knows, and somebody the system stopped listing in between.
+    // The closed account was renamed twice since. Others had it too: a person People knows, a linked
+    // member, and two whom only a gap in the reads tells apart, before and after. Another account was
+    // linked to a member since, and People names the directory's account by now.
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
         "UPDATE system_accounts SET account = 'hire.last', email = 'last@example.test'
              WHERE workspace_id = '{workspace}' AND account_key = 'early';
          INSERT INTO system_account_reads (workspace_id, provider, scope, read_at)
-             VALUES ('{workspace}', 'slack', repeat('0', 64), now() - interval '8 days');
-         INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
-                 blocked, first_read_at, last_read_at)
-             SELECT '{workspace}', 'slack', repeat('0', 64), 'early', account, email, '{{admin}}', 'high', false,
+             VALUES ('{workspace}', 'slack', repeat('0', 64), now() - interval '8 days'),
+                    ('{workspace}', 'slack', repeat('0', 64), now() + interval '35 hours');
+         UPDATE system_accounts SET linked_members = '{{operator}}'
+             WHERE workspace_id = '{workspace}' AND account_key = 'open';
+         UPDATE policy_directory_people SET external_ref = 'okta:undated'
+             WHERE workspace_id = '{workspace}' AND display_name = 'New Holder';
+         INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, linked_members,
+                 roles, reach, blocked, first_read_at, last_read_at)
+             SELECT '{workspace}', 'slack', repeat('0', 64), 'early', account, email,
+                    CASE account WHEN 'hire.linked' THEN '{{operator}}'::text[] ELSE '{{}}' END, '{{admin}}', 'high', false,
                     now() + since, now() + since
              FROM (VALUES ('hire.last', 'gone.before@example.test', interval '-9 days'),
                           ('hire.last', 'namesake@example.test', interval '-7 days'),
                           ('hire.middle', 'secret.hire@example.test', interval '26 hours'),
                           ('hire.last', 'middle@example.test', interval '27 hours'),
-                          ('hire.last', 'last@example.test', interval '28 hours')) AS renamed(account, email, since);"
+                          ('hire.last', 'last@example.test', interval '28 hours'),
+                          ('hire.linked', 'secret.hire@example.test', interval '30 hours'),
+                          ('hire.new', 'contractor@example.test', interval '40 hours')) AS renamed(account, email, since);"
     )))
     .execute(&pool)
     .await
@@ -1055,17 +1064,20 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         placing.commit().await.unwrap();
     });
+    let mut left = Value::Null;
     for (account, expected, answer) in [
         (kept_id("closed"), StatusCode::CONFLICT, "legal_hold_active"),
         (kept_id("open"), StatusCode::CONFLICT, "kept_account_open"),
         (kept_id("closed"), StatusCode::OK, ""),
         (kept_id("closed"), StatusCode::NOT_FOUND, "not_found"),
+        // What may be another holder's is an account of its own, for a person to decide.
+        (json!("hire.middle"), StatusCode::OK, ""),
     ] {
         if expected == StatusCode::OK {
             sqlx::query(
                 "UPDATE evidence_legal_holds
                  SET released_at = now(), released_by_member_id = 'operator', release_reason = 'Synthetic release'
-                 WHERE workspace_id = $1 AND id = $2",
+                 WHERE workspace_id = $1 AND id = $2 AND released_at IS NULL",
             )
             .bind(&workspace)
             .bind(hold)
@@ -1073,18 +1085,34 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             .await
             .unwrap();
         }
-        let body =
-            json!({ "workspaceId": workspace, "memberId": "operator", "accountId": account });
+        let named = |row: &&Value| row["account"] == account;
+        let id = left.as_array().and_then(|rows| rows.iter().find(named));
+        let id = id.map_or(&account, |row| &row["id"]);
+        let body = json!({ "workspaceId": workspace, "memberId": "operator", "accountId": id });
         let path = format!("{request_path}/erasure/kept-accounts/remove");
         let (status, removed) = send_json(&app, Method::POST, &path, &operator, Some(body)).await;
         assert_eq!(status, expected, "{removed}");
         if status == StatusCode::OK {
-            assert_eq!(removed["request"]["erasureKeptCount"], 3, "{removed}");
+            left = removed["request"]["erasureKeptAccounts"].clone();
         } else {
             assert_eq!(removed["error"], answer, "{removed}");
         }
     }
     placed.await.unwrap();
+    let left: Vec<_> = left
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| &row["email"])
+        .collect();
+    assert_eq!(
+        left,
+        [
+            "gone.before@example.test",
+            "secret.hire@example.test",
+            "contractor@example.test"
+        ]
+    );
     let others: Vec<String> = sqlx::query_scalar(
         "SELECT email FROM system_account_history
          WHERE workspace_id = $1 AND account_key = 'early' ORDER BY first_read_at",
@@ -1095,7 +1123,12 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .unwrap();
     assert_eq!(
         others,
-        ["gone.before@example.test", "namesake@example.test"]
+        [
+            "gone.before@example.test",
+            "namesake@example.test",
+            "secret.hire@example.test",
+            "contractor@example.test",
+        ]
     );
     // The notices stay under the entry's number, and the namesake's are untouched.
     let named: Vec<(i64, i64)> = sqlx::query_as(

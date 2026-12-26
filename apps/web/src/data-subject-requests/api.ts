@@ -584,6 +584,7 @@ function decodeKeptAccount(value: unknown): DsrKeptAccount {
     id: requireString(row.id, "keptAccount.id"),
     provider: requireString(row.provider, "keptAccount.provider"),
     account: requireString(row.account, "keptAccount.account"),
+    email: optionalString(row.email, "keptAccount.email"),
     state: requireEnum(row.state, SYSTEM_ACCOUNT_STATES, "keptAccount.state"),
     fromPeopleSource: requireBool(row.fromPeopleSource, "keptAccount.fromPeopleSource"),
     since: optionalString(row.since, "keptAccount.since"),
