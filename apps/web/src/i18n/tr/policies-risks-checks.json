@@ -2359,6 +2359,7 @@
     "previewFailed": "Sonuç önizlenemedi. Tekrar deneyin.",
     "tally": "{{passed}} geçti, {{failed}} başarısız, {{undecided}} belirsiz",
     "noneApply": "Filtrelere uyan kayıt yok.",
+    "emptyList": "Liste boş.",
     "incomplete": "Son toplama kaynağın tamamını okuyamadı, bu yüzden sonuç yetersiz kanıt.",
     "outdated": "Son toplama sayılamayacak kadar eski, bu yüzden sonuç yetersiz kanıt.",
     "passes": "Geçiyor",

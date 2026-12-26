@@ -67,7 +67,7 @@ function ResultCell({ result }: { result: CustomRuleResult }) {
   return (
     <InlineRow>
       <CheckResultBadge result={result.result} />
-      {result.evaluation && <EvaluationTally evaluation={result.evaluation} />}
+      {result.evaluation && <EvaluationTally evaluation={result.evaluation} conditions={result.conditions} />}
       {!result.evaluation && result.coverage !== "complete" && (
         <Text type="supporting" color="secondary">
           {result.coverageReason ? t("rules.coverageReason", { coverage, reason: result.coverageReason }) : coverage}
