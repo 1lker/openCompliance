@@ -159,10 +159,17 @@ def dynamic_gaps(dyn):
 
 
 def zap_findings(zap):
+    """One finding per role and kind of alert, so that a new kind never lands on a dismissed one."""
     return [
-        {"rule": "zap-high", "detail": f"{count} High alerts: {'; '.join(result['high_alerts'][:5])}", **at_operation("ZAP", label)}
+        {
+            "rule": "zap-high",
+            "place": name,
+            "detail": f"{name} (High, {alert['count']} times), for example at {alert['place']}; "
+            "run scripts/security-scan.sh --area 5 to see all",
+            **at_operation("ZAP", label),
+        }
         for label, result in zap["passes"].items()
-        if (count := int(result["risk_counts"].get("High", 0)))
+        for name, alert in result["high_alerts"].items()
     ]
 
 

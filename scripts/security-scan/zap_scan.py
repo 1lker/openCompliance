@@ -120,6 +120,16 @@ def without_card_numbers_in_digests(alerts, zap_api):
     return [alert for alert in alerts if not is_digest(alert)]
 
 
+def high_alerts(alerts):
+    """Each kind of High alert once: how often it came up, and the first place by alphabet."""
+    places = collections.defaultdict(list)
+    for alert in alerts:
+        if alert.get("risk") == "High":
+            path = urllib.parse.urlsplit(alert.get("url", "")).path
+            places[alert.get("alert", "Unknown")].append(f"{alert.get('method')} {path}")
+    return {name: {"count": len(found), "place": min(found)} for name, found in sorted(places.items())}
+
+
 def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir):
     target = target.rstrip("/")
     origin = origin.rstrip("/")
@@ -299,10 +309,7 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
             "authenticated_200_ok": len(api_200) > 0,
             "alert_count": len(alerts),
             "risk_counts": dict(risks),
-            "high_alerts": sorted({
-                f"{a.get('alert')} at {a.get('method')} {urllib.parse.urlsplit(a.get('url', '')).path}"
-                for a in alerts if a.get("risk") == "High"
-            }),
+            "high_alerts": high_alerts(alerts),
         }
         clear_replacer()
 
