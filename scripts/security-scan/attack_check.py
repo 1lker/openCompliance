@@ -14,7 +14,8 @@ The target is a throwaway approval example on loopback. The script:
 4. reads its own lists and settings before and after all that, which shows that it was signed in
    and the app was answering, so that its refusals mean something;
 5. compares the first workspace's database rows before and after, and looks for the marker in
-   every answer the second workspace got;
+   every answer the second workspace got. The first picture is taken before the second workspace
+   sends anything, once the app's background work on the first workspace's records has ended;
 6. signs in as each narrower role and opens each record its own list does not show.
 
 Environment: OC_SCAN_TARGET_URL, OC_SCAN_ORIGIN, OC_SCAN_OPENAPI, OC_SCAN_OUT_FILE,
@@ -29,6 +30,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 import urllib.parse
 
 from dynamic_check import DynamicClient, extract_cookie, role_admitted
@@ -44,6 +46,11 @@ MISSING_DIGEST = "0" * 64
 MAX_CANDIDATES = 60
 # Records kept per path parameter: a nested record may hang under any one of them.
 MAX_PARENTS = 5
+# Longer than the 30 seconds between two rounds of the app's background work, so that at least one
+# round falls between two pictures of the rows.
+QUIET_SECONDS = 40
+# Pictures taken before the app counts as never quiet.
+MAX_PICTURES = 10
 # Stands in every text the first workspace's records are created with, and nowhere else.
 MARKER = "oc-canary-7f3a"
 # Routes that end, remove or close a record are left out while records are created.
@@ -167,6 +174,17 @@ class Bodies:
         if form in ("uri", "url") or key.lower().endswith("url"):
             return "https://example.invalid/"
         return self.text.ljust(schema.get("minLength", 0), "x")
+
+
+def difference(before, after):
+    """How two pictures of a table differ, without any value, for the person who reads the alert."""
+    gone = [json.loads(row) for row in set(before) - set(after)]
+    new = [json.loads(row) for row in set(after) - set(before)]
+    old = {row["id"]: row for row in gone if "id" in row}
+    changed = [(old[row["id"]], row) for row in new if row.get("id") in old]
+    columns = sorted({name for was, now in changed for name in now if now[name] != was.get(name)})
+    return (f"{len(new) - len(changed)} rows added, {len(gone) - len(changed)} removed, "
+            f"{len(changed)} changed{' in ' + ', '.join(columns) if columns else ''}")
 
 
 class Scan:
@@ -360,18 +378,37 @@ class Scan:
     # Database rows
 
     def rows(self):
-        """One digest per table over the first workspace's rows; empty for a table without any."""
+        """The first workspace's rows as JSON texts, for every table that names a workspace."""
         tables = self.sql(
             "SELECT table_name FROM information_schema.columns c JOIN information_schema.tables t "
             "USING (table_schema, table_name) WHERE table_schema = 'public' AND column_name = 'workspace_id' "
             "AND table_type = 'BASE TABLE' ORDER BY 1;"
         ).split()
         union = " UNION ALL ".join(
-            f"SELECT '{t}', coalesce(md5(string_agg(md5(r::text), '' ORDER BY md5(r::text))), '') "
-            f"FROM \"{t}\" r WHERE workspace_id::text = '{VICTIM}'"
+            f"SELECT '{t}', to_jsonb(r)::text FROM \"{t}\" r WHERE workspace_id::text = '{VICTIM}'"
             for t in tables
         )
-        return dict(line.split("|", 1) for line in self.sql(union + ";").splitlines() if "|" in line)
+        found = {table: [] for table in tables}
+        for line in self.sql(union + ";").split("\n"):
+            if line:
+                table, row = line.split("|", 1)
+                found[table].append(row)
+        return {table: sorted(rows) for table, rows in found.items()}
+
+    def quiet_rows(self):
+        """The rows once two pictures, with a round of background work between them, are the same and no
+        event waits to be delivered. Otherwise the app's own late work would look like an attack."""
+        waiting = (f"SELECT count(*) FROM notification_events WHERE workspace_id = '{VICTIM}' "
+                   "AND processed_at IS NULL AND failed_at IS NULL;")
+        last = self.rows()
+        for _ in range(MAX_PICTURES):
+            time.sleep(QUIET_SECONDS)
+            rows, is_waiting = self.rows(), self.sql(waiting).strip() != "0"
+            if rows == last and not is_waiting:
+                self.counts["quiet_before_attack"] = 1
+                break
+            last = rows
+        return last
 
     # Attacks
 
@@ -504,19 +541,19 @@ class Scan:
         for preset, cookie in narrow.items():
             self.beyond_own_list(preset, cookie, "operator", [preset])
 
-        self.sql(f"INSERT INTO workspaces (id) VALUES ('{INTRUDER}') ON CONFLICT DO NOTHING;")
-        self.sign_in_intruder()
         plain_reads = [o["path"] for o in self.operations
                        if o["method"] == "GET" and "{" not in o["path"] and not o["cap"].startswith("api_token:")]
+        self.counts["marked_answers"] = sum(MARKER.encode() in self.call(victim, "GET", path)[1] for path in plain_reads)
+        before = self.quiet_rows()
+
+        self.sql(f"INSERT INTO workspaces (id) VALUES ('{INTRUDER}') ON CONFLICT DO NOTHING;")
+        self.sign_in_intruder()
         # Ids the product ships, such as the names of its tests, are the same in every workspace.
         shared = set()
         for path in plain_reads:
             status, answer = self.as_intruder("GET", path)
             self.counts["own_reads_before"] += status == 200
             shared.update(str(value) for _, value in walk(as_json(answer)))
-        self.counts["marked_answers"] = sum(MARKER.encode() in self.call(victim, "GET", path)[1] for path in plain_reads)
-        before = self.rows()
-
         self.cross_workspace(shared)
         self.cross_workspace_bodies()
 
@@ -524,7 +561,8 @@ class Scan:
         for table in sorted(before):
             if before[table] != after.get(table):
                 self.report("other-workspace-write", "WRITE", table,
-                            "Rows of the first workspace changed while only another workspace's member sent requests.")
+                            "Rows of the first workspace changed while only another workspace's member sent requests: "
+                            f"{difference(before[table], after.get(table, []))}.")
         for path in plain_reads:
             self.counts["own_reads_after"] += self.as_intruder("GET", path)[0] == 200
 
@@ -533,7 +571,7 @@ class Scan:
             "counts": dict(self.counts),
             "unanswered": self.client.unanswered,
             "tables_compared": len(before),
-            "tables_with_rows": sum(1 for digest in before.values() if digest),
+            "tables_with_rows": sum(1 for rows in before.values() if rows),
             "uncovered": self.uncovered,
         }
 
