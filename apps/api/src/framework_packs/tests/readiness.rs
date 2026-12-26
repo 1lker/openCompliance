@@ -1992,6 +1992,17 @@ async fn a_past_day_doubts_passes_while_another_account_was_not_read() {
              WHERE workspace_id=$1",
             [Some(1), Some(0), Some(1), Some(1)],
         ),
+        // Added again, it leaves the days before as they were.
+        (
+            "UPDATE aws_accounts SET external_id='again',removed_by_member_id=NULL,removed_at=NULL,
+                    added_at=statement_timestamp()
+             WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(1), Some(0)],
+        ),
+        (
+            "DELETE FROM aws_accounts WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
     ] {
         sqlx::query(sql)
             .bind(&f.workspace)

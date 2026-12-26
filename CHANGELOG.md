@@ -7,10 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after it
-  was taken off no longer fills the days in between, and a repository taken out of scope keeps what it said on the days
-  before. This holds for changes made after the update, for the audit, the framework page and **Trends**. Migration
-  `0723_past_links_and_scope` ([Framework packs](docs/framework-packs.md#readiness)).
+- **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after
+  it was taken off no longer fills the days in between, and a repository taken out of scope, or an AWS account added
+  again, keeps what it said on the days before. This holds for changes made after the update, for the audit, the
+  framework page and **Trends**. Migration `0723_past_links_and_scope` ([Framework
+  packs](docs/framework-packs.md#readiness)).
 - **The figure of a past audit can change with this update.** The framework figure of an audit whose period is over, or
   that was closed, left out what the controls' own tests said then, so it could read too low, or miss a failure. It now
   counts the test results of that day, as **Trends** does. An audit closed early is judged at the moment it was closed

@@ -2,7 +2,7 @@
 //! counted for then: the past reading of `checks::left_by_aws_account`, `aws_account_unread`,
 //! `repository_unread` and `target_never_read`. Trends and the evidence archive share it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
 use sqlx::{FromRow, PgConnection};
@@ -32,12 +32,15 @@ struct AwsAccount {
     account_id: String,
     added_at: DateTime<Utc>,
     removed_at: Option<DateTime<Utc>>,
+    /// When these dates gave way to newer ones: from then on they say nothing.
+    over_at: Option<DateTime<Utc>>,
 }
 
 impl AwsAccount {
     /// Whether `run` read this account and no longer counted at `end`.
     fn left(&self, run: &impl TargetRun, end: DateTime<Utc>) -> bool {
         run.target_id() == self.account_id
+            && self.over_at.is_none_or(|at| at >= end)
             && (self.removed_at.is_some_and(|at| at < end)
                 || (self.added_at < end && run.checked_at() < self.added_at))
     }
@@ -46,6 +49,7 @@ impl AwsAccount {
     fn unread(&self, runs: &[&impl TargetRun], end: DateTime<Utc>) -> bool {
         self.added_at < end
             && self.removed_at.is_none_or(|at| at >= end)
+            && self.over_at.is_none_or(|at| at >= end)
             && !runs.iter().any(|run| run.target_id() == self.account_id)
     }
 }
@@ -64,20 +68,6 @@ impl ReturnedRepository {
     /// Whether `run` read it.
     pub fn is_read_by(&self, run: &impl TargetRun) -> bool {
         read_target(run) == self.repository_id
-    }
-
-    /// Whether it was back in scope at `end`, in the account the connector read then, and the latest
-    /// of a test's `runs` on it was before it came back.
-    fn unread(&self, provider: &str, runs: &[&impl TargetRun], end: DateTime<Utc>) -> bool {
-        self.provider == provider
-            && self.returned_at < end
-            && self.dropped_at.is_none_or(|at| at >= end)
-            && runs
-                .iter()
-                .filter(|run| self.is_read_by(**run))
-                .map(|run| run.checked_at())
-                .max()
-                .is_some_and(|read_at| read_at <= self.returned_at)
     }
 }
 
@@ -103,29 +93,52 @@ impl ChosenTarget {
 /// what a test's result says.
 pub struct PastTargets {
     accounts: Vec<AwsAccount>,
-    repositories: Vec<ReturnedRepository>,
-    chosen: Vec<ChosenTarget>,
+    /// By provider and repository, the earliest return first.
+    repositories: HashMap<String, HashMap<String, Vec<ReturnedRepository>>>,
+    /// By provider and target.
+    chosen: HashMap<String, HashMap<String, Vec<ChosenTarget>>>,
+}
+
+/// When each target was last read by the `runs` of a test.
+fn last_reads<'a, R: TargetRun>(runs: &[&'a R]) -> HashMap<&'a str, DateTime<Utc>> {
+    let mut reads = HashMap::new();
+    for run in runs {
+        let read_at = reads.entry(read_target(*run)).or_insert(run.checked_at());
+        *read_at = run.checked_at().max(*read_at);
+    }
+    reads
 }
 
 impl PastTargets {
     pub async fn load(connection: &mut PgConnection, workspace: &str) -> Result<Self, sqlx::Error> {
         let accounts = sqlx::query_as(
-            "SELECT account_id, added_at, removed_at FROM aws_accounts WHERE workspace_id = $1",
+            "SELECT account_id, added_at, removed_at, over_at FROM aws_account_times WHERE workspace_id = $1",
         )
         .bind(workspace)
         .fetch_all(&mut *connection)
         .await?;
-        let repositories = sqlx::query_as(
+        let returned: Vec<ReturnedRepository> = sqlx::query_as(
             "SELECT provider, repository_id, returned_at, dropped_at FROM connector_repositories_left
              WHERE workspace_id = $1 AND returned_at IS NOT NULL
              UNION ALL
              SELECT provider, repository_id, returned_at, dropped_at
-             FROM connector_repositories_left_before WHERE workspace_id = $1",
+             FROM connector_repositories_left_before WHERE workspace_id = $1
+             ORDER BY returned_at, dropped_at NULLS LAST",
         )
         .bind(workspace)
         .fetch_all(&mut *connection)
         .await?;
-        let chosen = sqlx::query_as(
+        let mut repositories: HashMap<String, HashMap<String, Vec<ReturnedRepository>>> =
+            HashMap::new();
+        for known in returned {
+            repositories
+                .entry(known.provider.clone())
+                .or_default()
+                .entry(known.repository_id.clone())
+                .or_default()
+                .push(known);
+        }
+        let listed: Vec<ChosenTarget> = sqlx::query_as(
             "SELECT asked.provider, known.target_id, chosen.since, NULL::timestamptz AS removed_at
              FROM unnest($2::text[]) AS asked(provider)
              CROSS JOIN LATERAL connector_known_targets($1, asked.provider) known
@@ -143,6 +156,15 @@ impl PastTargets {
         .bind(CHOSEN_TARGET_PROVIDERS.map(Provider::as_str).to_vec())
         .fetch_all(connection)
         .await?;
+        let mut chosen: HashMap<String, HashMap<String, Vec<ChosenTarget>>> = HashMap::new();
+        for target in listed {
+            chosen
+                .entry(target.provider.clone())
+                .or_default()
+                .entry(target.target_id.clone())
+                .or_default()
+                .push(target);
+        }
         Ok(Self {
             accounts,
             repositories,
@@ -178,6 +200,22 @@ impl PastTargets {
         self.accounts.iter().filter(move |_| is_aws)
     }
 
+    /// The time a repository last `read_at` was back in scope at `end`, in the account the connector read
+    /// then, and not read since. Leaving again ends the time before, so only the latest return counts.
+    fn waiting(
+        &self,
+        provider: &str,
+        repository: &str,
+        read_at: DateTime<Utc>,
+        end: DateTime<Utc>,
+    ) -> Option<&ReturnedRepository> {
+        let times = self.repositories.get(provider)?.get(repository)?;
+        let latest = times.partition_point(|known| known.returned_at < end);
+        times[..latest].last().filter(|known| {
+            known.dropped_at.is_none_or(|at| at >= end) && read_at <= known.returned_at
+        })
+    }
+
     /// Whether a repository was back in scope at `end` that a test's latest `runs` had not read again.
     pub fn misses_returned(
         &self,
@@ -185,9 +223,10 @@ impl PastTargets {
         runs: &[&impl TargetRun],
         end: DateTime<Utc>,
     ) -> bool {
-        self.repositories
-            .iter()
-            .any(|known| known.unread(provider, runs, end))
+        self.repositories.contains_key(provider)
+            && last_reads(runs)
+                .into_iter()
+                .any(|(target, read_at)| self.waiting(provider, target, read_at, end).is_some())
     }
 
     /// Whether a target chosen at `end` is in none of a test's latest `runs`, while another one is.
@@ -198,12 +237,12 @@ impl PastTargets {
         end: DateTime<Utc>,
     ) -> bool {
         let read: HashSet<&str> = runs.iter().map(|run| read_target(*run)).collect();
-        let is_read = |target: &ChosenTarget| read.contains(target.target_id.as_str());
-        let mut own = self
-            .chosen
-            .iter()
-            .filter(|target| target.provider == provider);
-        own.clone().any(is_read) && own.any(|target| target.is_chosen(end) && !is_read(target))
+        self.chosen.get(provider).is_some_and(|own| {
+            read.iter().any(|target| own.contains_key(*target))
+                && own.iter().any(|(target, times)| {
+                    !read.contains(target.as_str()) && times.iter().any(|time| time.is_chosen(end))
+                })
+        })
     }
 
     /// The repositories that were back in scope at `end` and that `rule` had not read again, by its
@@ -216,12 +255,20 @@ impl PastTargets {
         scheduled: &BTreeMap<&str, &R>,
         end: DateTime<Utc>,
     ) -> Vec<&ReturnedRepository> {
-        self.repositories
-            .iter()
-            .filter(|known| match scheduled.get(known.repository_id.as_str()) {
-                Some(run) if rule == github::RULE.id => known.unread(provider, &[*run], end),
-                _ => known.unread(provider, runs, end),
-            })
+        if !self.repositories.contains_key(provider) {
+            return Vec::new();
+        }
+        let mut reads = last_reads(runs);
+        if rule == github::RULE.id {
+            reads.extend(
+                scheduled
+                    .iter()
+                    .map(|(target, run)| (*target, run.checked_at())),
+            );
+        }
+        reads
+            .into_iter()
+            .filter_map(|(target, read_at)| self.waiting(provider, target, read_at, end))
             .collect()
     }
 

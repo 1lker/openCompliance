@@ -145,3 +145,56 @@ CREATE OR REPLACE FUNCTION connector_repository_left(
                             AND result IN ('failed', 'insufficient_evidence'))))
     )
 $$;
+
+-- The former times an AWS account was connected beside the first one, until `over_at`: added again,
+-- which replaces its dates, or named by the AWS settings, which ends its row.
+CREATE TABLE aws_accounts_before (
+    workspace_id text NOT NULL REFERENCES workspaces (id) ON DELETE CASCADE,
+    account_id text NOT NULL,
+    added_at timestamptz NOT NULL,
+    removed_at timestamptz,
+    over_at timestamptz NOT NULL,
+    PRIMARY KEY (workspace_id, account_id, added_at, over_at)
+);
+
+CREATE FUNCTION note_aws_account_before() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    replaced_at timestamptz := statement_timestamp();
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        IF NEW.added_at = OLD.added_at THEN
+            RETURN NULL;
+        END IF;
+        replaced_at := NEW.added_at;
+    END IF;
+    -- A workspace that is being deleted takes its accounts along.
+    INSERT INTO aws_accounts_before (workspace_id, account_id, added_at, removed_at, over_at)
+    SELECT id, OLD.account_id, OLD.added_at, OLD.removed_at, replaced_at
+    FROM workspaces WHERE id = OLD.workspace_id
+    ON CONFLICT DO NOTHING;
+    RETURN NULL;
+END
+$$;
+CREATE TRIGGER aws_accounts_added_again AFTER DELETE OR UPDATE OF added_at ON aws_accounts
+    FOR EACH ROW EXECUTE FUNCTION note_aws_account_before();
+
+-- Every time an account was connected. One that is over says nothing after `over_at`.
+CREATE VIEW aws_account_times AS
+    SELECT workspace_id, account_id, added_at, removed_at, NULL::timestamptz AS over_at
+    FROM aws_accounts
+    UNION ALL
+    SELECT workspace_id, account_id, added_at, removed_at, over_at FROM aws_accounts_before;
+
+-- `linked_failures_ended` reads them too.
+DO $$
+DECLARE
+    installed text := pg_get_functiondef('linked_failures_ended(text,text,text,timestamptz)'::regprocedure);
+    source CONSTANT text := 'FROM aws_accounts account';
+    moment CONSTANT text := 'AND (account.removed_at < at_time';
+BEGIN
+    IF position(source IN installed) = 0 OR position(moment IN installed) = 0 THEN
+        RAISE EXCEPTION 'linked_failures_ended does not read the AWS accounts as expected';
+    END IF;
+    EXECUTE replace(replace(installed, source, 'FROM aws_account_times account'), moment,
+        'AND (account.over_at IS NULL OR account.over_at >= at_time) ' || moment);
+END $$;
