@@ -30646,6 +30646,11 @@ export interface components {
             library: string;
         };
         /**
+         * @description What is wrong with a field.
+         * @enum {string}
+         */
+        FieldProblem: "missing" | "unknown" | "invalid";
+        /**
          * @description The kinds of financial entity of template B_01.01, column 0040.
          * @enum {string}
          */
@@ -34322,6 +34327,17 @@ export interface components {
             error: components["schemas"]["ErrorCode"];
             /** @description Problems in file order; `line` is the CSV line or the 1-based control position in JSON. */
             problems: components["schemas"]["PackProblem"][];
+        };
+        /** @description A refused request body. */
+        InvalidFieldError: {
+            error: components["schemas"]["ErrorCode"];
+            /**
+             * @description The field to correct, such as `treatment.strategy`. Left out when the refusal concerns no
+             *     single field.
+             */
+            field?: string;
+            /** @description Sent with `field`. */
+            problem?: components["schemas"]["FieldProblem"];
         };
         InvalidPack: {
             error: components["schemas"]["ErrorCode"];
@@ -135306,13 +135322,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -135539,13 +135555,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -135631,13 +135647,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -136416,13 +136432,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -136508,13 +136524,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -136600,13 +136616,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -136692,13 +136708,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -136860,13 +136876,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -136952,13 +136968,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -137044,13 +137060,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -137136,13 +137152,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -138214,13 +138230,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -138306,13 +138322,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -138398,13 +138414,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -138488,13 +138504,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -138580,13 +138596,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -138672,13 +138688,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -138764,13 +138780,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
@@ -138856,13 +138872,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecordWriteReceipt"];
                 };
             };
-            /** @description Invalid fields or idempotency key */
+            /** @description A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid */
             400: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiError"];
+                    "application/json": components["schemas"]["InvalidFieldError"];
                 };
             };
             /** @description A current API token is required: the token is missing, unknown, expired or revoked */
