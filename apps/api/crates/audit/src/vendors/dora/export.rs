@@ -11,12 +11,7 @@ use axum::{
 use chrono::Utc;
 use open_compliance_core::register_csv_export::{self, CsvSeparator, ExportQuery, RegisterCsv};
 
-use super::{
-    companies::Companies,
-    gaps::{self, DoraGap},
-    register::Register,
-    tables::TEMPLATES,
-};
+use super::{companies::Companies, gaps::DoraGap, register::Register, tables::TEMPLATES};
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, attachment, errors, file_turns,
     handoff_package::zip,
@@ -39,8 +34,7 @@ them against those rules.
 - B_01.01.0050 (competent authority) is empty where none was recorded, and that is not counted as
   missing: only a report needs it.
 - B_01.01.0060 (date of the reporting) is always empty.
-- B_01.02 has the entity alone while no other company of a group is recorded. Its total assets are
-  asked for only in a group: add them to B_01.02.0100 and B_01.02.0110 yourself.
+- B_01.02 has the entity alone while no other company of a group is recorded.
 - B_01.02.0050 follows from the direct parents recorded. The option for a provider that all operational
   activities are outsourced to is never written.
 - B_01.02.0080 is the day the company was recorded here. B_01.02.0090 is always 9999-12-31: a company
@@ -174,7 +168,7 @@ fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppE
     let companies = Companies::of(register);
     name("", "", register.entity_gaps())?;
     for unit in &register.group.items {
-        name("", &unit.name, gaps::of_unit(unit))?;
+        name("", &unit.name, register.unit_gaps(unit))?;
     }
     for function in &register.functions.items {
         name("", &function.name, register.function_gaps(function))?;

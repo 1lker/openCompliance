@@ -247,7 +247,8 @@
     "contract_users": "Genutzt von",
     "user_functions": "Funktionen aller nutzenden Unternehmen und keiner anderen",
     "linked_contract": "Verknüpfte Verträge",
-    "function_company": "Unternehmen"
+    "function_company": "Unternehmen",
+    "ultimate_parent": "Ein einziges oberstes Mutterunternehmen"
   },
   "supportsCritical": "Unterstützt eine kritische oder wichtige Funktion",
   "subcontractor": "Unterauftragnehmer",

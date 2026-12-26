@@ -247,7 +247,8 @@
     "contract_users": "Gebruikt door",
     "user_functions": "Functies van elk bedrijf dat het gebruikt, en van geen ander",
     "linked_contract": "Gekoppelde contracten",
-    "function_company": "Bedrijf"
+    "function_company": "Bedrijf",
+    "ultimate_parent": "Eén uiteindelijke moedermaatschappij"
   },
   "supportsCritical": "Ondersteunt een kritieke of belangrijke functie",
   "subcontractor": "Onderaannemer",

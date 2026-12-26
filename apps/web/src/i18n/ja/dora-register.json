@@ -247,7 +247,8 @@
     "contract_users": "利用する会社と支店",
     "user_functions": "利用する各会社だけの機能",
     "linked_contract": "関連契約",
-    "function_company": "会社"
+    "function_company": "会社",
+    "ultimate_parent": "最終親会社は1社のみ"
   },
   "supportsCritical": "重要な機能を支援",
   "subcontractor": "再委託先",

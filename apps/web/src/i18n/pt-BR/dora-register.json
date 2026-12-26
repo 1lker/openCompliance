@@ -250,7 +250,8 @@
     "contract_users": "Usado por",
     "user_functions": "Funções de cada empresa que o usa, e de nenhuma outra",
     "linked_contract": "Contratos vinculados",
-    "function_company": "Empresa"
+    "function_company": "Empresa",
+    "ultimate_parent": "Uma única controladora final"
   },
   "supportsCritical": "Apoia uma função crítica ou importante",
   "subcontractor": "Subcontratante",

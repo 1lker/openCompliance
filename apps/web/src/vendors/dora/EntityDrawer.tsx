@@ -51,7 +51,6 @@ export function EntityDrawer({ access, register, onAccessChange, onClose }: {
   };
   const none = tVendor("noneRecorded");
   const companies = companiesOf(register, t("unnamedEntity"));
-  const isGroup = companies.length > 1;
   const nameOf = (parent: number | null | undefined) => companies.find((company) => company.number === parent)?.name ?? none;
   const fields: SavedField<DoraEntity>[] = [
     { key: "name", label: t("fact.entity_name"), show: ({ name }) => name ? <bdi>{name}</bdi> : none },
@@ -92,7 +91,7 @@ export function EntityDrawer({ access, register, onAccessChange, onClose }: {
   const tooLong = (value: string | null | undefined) => characterCount(value?.trim() ?? "") > TITLE_MAX;
   const { showMissing, missingStatus } = useMissingInput<"name" | "lei" | "authority" | "currency">(
     tooLong(draft.name) ? ["name", limit] : draft.lei?.trim() && !isLei(draft.lei) ? ["lei", t("wrongLei")]
-      : register.group.some(({ unit }) => unit.code === draft.lei?.trim().toUpperCase()) ? ["lei", t("codeTaken")]
+      : register.group.some(({ unit }) => !!draft.lei?.trim() && unit.code?.toUpperCase() === draft.lei.trim().toUpperCase()) ? ["lei", t("codeTaken")]
       : tooLong(draft.authority) ? ["authority", limit]
         : draft.totalAssets != null && !draft.currency ? ["currency", tVendor("records.required")] : null,
   );
@@ -115,13 +114,11 @@ export function EntityDrawer({ access, register, onAccessChange, onClose }: {
             onChange={(country) => change({ country })} />
           <OpenChoice label={t("fact.entity_kind")} value={draft.kind} hasSearch isDisabled={save.isPending}
             options={entityKinds.map((value) => ({ value, label: t(`entityKinds.${value}`) }))} onChange={(kind) => change({ kind })} />
-          {isGroup && (
-            <>
-              <PlaceChoice value={draft.place} parents={possibleParents(MAINTAINER, companies)} isDisabled={save.isPending}
-                onChange={(place) => change({ place })} />
-              <AssetFields row={draft} change={change} isDisabled={save.isPending} status={missingStatus("currency")} />
-            </>
+          {companies.length > 1 && (
+            <PlaceChoice value={draft.place} parents={possibleParents(MAINTAINER, companies)} isDisabled={save.isPending}
+              onChange={(place) => change({ place })} />
           )}
+          <AssetFields row={draft} change={change} isDisabled={save.isPending} status={missingStatus("currency")} />
           {text("authority", t("authority"), { isOptional: true })}
         </FormSection>
       </OpenFacts>

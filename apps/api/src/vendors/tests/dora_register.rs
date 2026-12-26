@@ -138,7 +138,12 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     assert_eq!(status, StatusCode::OK, "{register}");
     assert_eq!(
         register["entityMissing"],
-        json!(["entity_lei", "entity_country", "entity_kind"])
+        json!([
+            "entity_lei",
+            "entity_country",
+            "entity_kind",
+            "total_assets"
+        ])
     );
     let row = &register["vendors"][0];
     assert_eq!(row["id"], vendor["id"]);
@@ -308,10 +313,16 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     assert_eq!(status, StatusCode::OK, "{saved}");
     let mut named_branch = branch;
     named_branch["number"] = json!(2);
+    let mut same_code = named_branch.clone();
+    same_code["code"] = json!("5493001kjtiigc8y1r12");
     for (items, expected) in [
         (json!([unit(Some(1), Some(1))]), StatusCode::CONFLICT),
         (
-            json!([unit(Some(1), Some(1)), named_branch.clone()]),
+            json!([unit(Some(1), Some(1)), named_branch]),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!([unit(Some(1), Some(0)), same_code]),
             StatusCode::BAD_REQUEST,
         ),
     ] {

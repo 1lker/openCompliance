@@ -49,8 +49,8 @@ export function UnitDrawer({ access, register, number, onAccessChange, onClose }
   });
   const limit = tVendor("characterLimit", { number: formatInlineCount(TITLE_MAX) });
   const sent = unitToSave(draft);
-  const code = sent.isBranch ? sent.code : sent.code?.toUpperCase();
-  const isTaken = !!code && [register.entity.lei, ...others.map((other) => other.code)].includes(code);
+  const code = sent.code?.toUpperCase();
+  const isTaken = !!code && [register.entity.lei, ...others.map((other) => other.code)].some((other) => other?.toUpperCase() === code);
   const missing: MissingInput<"name" | "code" | "currency"> | null = !sent.name ? ["name", tVendor("records.required")]
     : characterCount(sent.name) > TITLE_MAX ? ["name", limit]
       : !sent.isBranch && sent.code && !isLei(sent.code) ? ["code", t("wrongLei")]

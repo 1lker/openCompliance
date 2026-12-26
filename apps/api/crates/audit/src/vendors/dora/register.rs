@@ -169,7 +169,27 @@ impl Register {
     }
 
     pub(super) fn entity_gaps(&self) -> Vec<DoraGap> {
-        gaps::of_entity(&self.entity, self.group.has_companies())
+        gaps::of_entity(
+            &self.entity,
+            self.group.has_companies(),
+            self.has_rival_parents(),
+        )
+    }
+
+    pub(super) fn unit_gaps(&self, unit: &DoraGroupUnit) -> Vec<DoraGap> {
+        gaps::of_unit(unit, self.has_rival_parents())
+    }
+
+    /// Whether several companies are recorded as the ultimate parent. A group without other
+    /// companies has nobody beside the entity.
+    fn has_rival_parents(&self) -> bool {
+        self.group
+            .companies()
+            .map(|unit| unit.place)
+            .chain([self.entity.place])
+            .filter(|place| place.is_ultimate_parent)
+            .count()
+            > 1
     }
 
     pub(super) fn function_gaps(&self, function: &DoraFunction) -> Vec<DoraGap> {
@@ -535,7 +555,7 @@ pub async fn read(
         .items
         .iter()
         .map(|unit| DoraRegisterUnit {
-            missing: gaps::of_unit(unit),
+            missing: register.unit_gaps(unit),
             is_in_use: unit.number.is_some_and(|number| named.contains(&number)),
             unit: unit.clone(),
         })

@@ -60,7 +60,7 @@ pub struct DoraEntity {
     pub(super) kind: Option<FinancialEntityKind>,
     /// The authority the register is reported to. Only a report needs it.
     pub(super) authority: Option<String>,
-    /// Asked only where the register has other companies of a group, as are the two below.
+    /// Asked only where the register has other companies of a group.
     #[serde(default)]
     #[schema(required = true)]
     pub(super) place: GroupPlace,

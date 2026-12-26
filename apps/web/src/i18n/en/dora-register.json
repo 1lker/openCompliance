@@ -247,7 +247,8 @@
     "contract_users": "Used by",
     "user_functions": "Functions of every company that uses it, and no other",
     "linked_contract": "Linked contracts",
-    "function_company": "Company"
+    "function_company": "Company",
+    "ultimate_parent": "A single ultimate parent"
   },
   "supportsCritical": "Supports a critical or important function",
   "subcontractor": "Subcontractor",

@@ -247,7 +247,8 @@
     "contract_users": "Kullanan şirket ve şubeler",
     "user_functions": "Yalnızca kullanan her şirketin işlevleri",
     "linked_contract": "Bağlantılı sözleşmeler",
-    "function_company": "Şirket"
+    "function_company": "Şirket",
+    "ultimate_parent": "Tek bir en üst ana şirket"
   },
   "supportsCritical": "Kritik veya önemli bir işlevi destekliyor",
   "subcontractor": "Alt yüklenici",

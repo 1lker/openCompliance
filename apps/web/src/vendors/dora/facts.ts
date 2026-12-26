@@ -170,9 +170,9 @@ export const processesData = (contract: IctContract): boolean | null =>
 /**
  * The contract without the facts its answers leave no place for. Where it names its functions, it keeps those that only
  * a critical function needs: another function's assessment must not delete them unseen. A provider of the same group is
- * asked for its subcontractors whatever it supports.
+ * asked for its subcontractors whatever it supports, so `keepsSubcontractors` leaves that answer.
  */
-export function contractToSave(contract: IctContract, isIntraGroup: boolean): IctContract {
+export function contractToSave(contract: IctContract, keepsSubcontractors: boolean): IctContract {
   const isCritical = contract.functions.length > 0 || contract.supportsCritical === true;
   const stores = isCritical && contract.storesData === true;
   return {
@@ -189,7 +189,7 @@ export function contractToSave(contract: IctContract, isIntraGroup: boolean): Ic
       processesData: null, processingCountries: [], reliance: null, substitutability: null, substitutionBarrier: null, isAudited: null, lastAuditOn: null,
       hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null,
     }),
-    ...(!isCritical && !isIntraGroup && { hasSubcontractors: null }),
+    ...(!isCritical && !keepsSubcontractors && { hasSubcontractors: null }),
     ...(!stores && { storageCountries: [], sensitivity: null }),
     ...(isCritical && { processesData: processesData(contract) }),
     ...(!processesData(contract) && { processingCountries: [] }),

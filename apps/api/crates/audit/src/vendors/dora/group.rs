@@ -221,6 +221,8 @@ pub(super) fn fits(entity: &DoraEntity, units: &[DoraGroupUnit]) -> bool {
         .iter()
         .filter_map(|unit| unit.code.as_deref())
         .chain(entity.lei.as_deref())
+        // A branch keeps its code as written, which can be an LEI in small letters.
+        .map(str::to_uppercase)
         .collect();
     has_known_parents
         && parents.keys().copied().all(reaches_top)

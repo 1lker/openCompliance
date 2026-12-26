@@ -155625,7 +155625,7 @@
           },
           "place": {
             "$ref": "#/components/schemas/GroupPlace",
-            "description": "Asked only where the register has other companies of a group, as are the two below."
+            "description": "Asked only where the register has other companies of a group."
           },
           "totalAssets": {
             "type": [
@@ -155783,6 +155783,7 @@
           "entity_country",
           "entity_kind",
           "direct_parent",
+          "ultimate_parent",
           "total_assets",
           "group_lei",
           "group_country",

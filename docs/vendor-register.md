@@ -153,7 +153,7 @@ A fact counts as missing when the official instructions make it mandatory for wh
 | Tables | In the download |
 |---|---|
 | 01.01, 01.03, 02.01, 02.02, 03.01, 03.02, 04.01, 05.01, 06.01 | Filled from the register |
-| 01.02 companies | The financial entity and the companies of its group. Total assets are asked for only in a group: a single company adds its own to the file |
+| 01.02 companies | The financial entity and the companies of its group. |
 | 02.03, 03.03 | Contracts with a vendor that is a company of the group: those recorded as linked, and those where it is a financial entity |
 | 07.01 assessments | Contracts that support a critical or important function. A contract is assessed as a whole, so each of its services repeats the assessment |
 | 05.02 supply chains | Direct providers (rank 1) and the subcontractors recorded for their contracts, one row for each company they serve. Rank 1 repeats the provider's own code as the recipient, because an authority refuses an empty key |

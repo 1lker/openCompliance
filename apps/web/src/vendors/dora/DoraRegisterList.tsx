@@ -29,6 +29,9 @@ import {
 } from "./transport";
 import { UnitDrawer } from "./UnitDrawer";
 
+const ADD_FUNCTION_ID = "dora-function";
+const ADD_UNIT_ID = "dora-unit";
+
 /** A vendor's name with its mark, as every list of vendors shows it. */
 function VendorName({ vendor, children }: { vendor: DoraRegisterVendor; children: ReactNode }) {
   const mark = vendorMark(vendor.catalogVendorId);
@@ -134,7 +137,7 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
             )}
           </OverlayPresence>
           {data && removedFunction && (
-            <RemoveRow access={access} register={data} row={removedFunction} requestName="dora-function" listOf={functionsOf}
+            <RemoveRow access={access} register={data} row={removedFunction} requestName="dora-function" addButtonId={ADD_FUNCTION_ID} listOf={functionsOf}
               saveList={saveDoraFunctions} onAccessChange={onAccessChange}
               words={{ question: t("removeFunction", { id: `F${removedFunction.number}` }), done: t("functionRemoved"), inUse: t("functionInUse") }}
               onClose={() => setRemovedFunction(undefined)} />
@@ -146,7 +149,7 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
             )}
           </OverlayPresence>
           {data && removedUnit && (
-            <RemoveRow access={access} register={data} row={removedUnit} requestName="dora-group" listOf={groupOf}
+            <RemoveRow access={access} register={data} row={removedUnit} requestName="dora-group" addButtonId={ADD_UNIT_ID} listOf={groupOf}
               saveList={saveDoraGroup} onAccessChange={onAccessChange}
               words={{ question: t("removeUnit"), done: t("unitRemoved"), inUse: t("unitInUse") }}
               onClose={() => setRemovedUnit(undefined)} />
@@ -166,7 +169,7 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
           <>
             <RowSections aria-label={t("title")}>
               <RowSection label={groupLabel} count={data.group.length > 0 ? data.group.length + 1 : undefined}
-                add={{ id: "dora-unit", label: t("addUnit"), onClick: () => setEditedUnit({ number: null }) }}>
+                add={{ id: ADD_UNIT_ID, label: t("addUnit"), onClick: () => setEditedUnit({ number: null }) }}>
                 <GroupRows register={data} label={groupLabel} onOpenEntity={() => setIsEditing(true)}
                   onOpen={(number) => setEditedUnit({ number })} onRemove={setRemovedUnit} />
               </RowSection>
@@ -185,7 +188,7 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
             )}
             <RowSections aria-label={t("functions")}>
               <RowSection label={t("functions")} count={data.functions.length}
-                add={{ id: "dora-function", label: t("addFunction"), onClick: () => setEditedFunction({ number: null }) }}>
+                add={{ id: ADD_FUNCTION_ID, label: t("addFunction"), onClick: () => setEditedFunction({ number: null }) }}>
                 {data.functions.length > 0
                   ? <FunctionRows register={data} onOpen={(number) => setEditedFunction({ number })} onRemove={setRemovedFunction} />
                   : <EmptyState variant="first-use" headingLevel={3}>{t("noFunctions")}</EmptyState>}

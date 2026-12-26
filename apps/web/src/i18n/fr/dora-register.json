@@ -250,7 +250,8 @@
     "contract_users": "Utilisé par",
     "user_functions": "Fonctions de chaque société utilisatrice, et d’aucune autre",
     "linked_contract": "Contrats liés",
-    "function_company": "Société"
+    "function_company": "Société",
+    "ultimate_parent": "Une seule société mère ultime"
   },
   "supportsCritical": "Soutient une fonction critique ou importante",
   "subcontractor": "Sous-traitant",

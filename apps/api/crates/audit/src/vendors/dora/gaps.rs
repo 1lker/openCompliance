@@ -24,6 +24,8 @@ pub enum DoraGap {
     EntityKind,
     /// Whether it is the ultimate parent, or which company is its direct one.
     DirectParent,
+    /// Another company of the group is recorded as the ultimate parent too.
+    UltimateParent,
     TotalAssets,
     GroupLei,
     GroupCountry,
@@ -113,6 +115,10 @@ impl DoraGap {
             Self::DirectParent => (
                 "B_01.02.0060",
                 "Direct parent in the group, or that it is the ultimate parent",
+            ),
+            Self::UltimateParent => (
+                "B_01.02.0050",
+                "Which one company is the ultimate parent: several are recorded as it",
             ),
             Self::TotalAssets => ("B_01.02.0110", "Total assets"),
             Self::GroupLei => ("B_01.02.0010", "LEI of the company"),
@@ -237,8 +243,9 @@ fn missing(facts: &[(bool, DoraGap)]) -> Vec<DoraGap> {
         .collect()
 }
 
-/// What the entity that keeps the register lacks. `is_group` says that the register has other companies.
-pub(super) fn of_entity(entity: &DoraEntity, is_group: bool) -> Vec<DoraGap> {
+/// What the entity that keeps the register lacks. `is_group` says that the register has other
+/// companies, `has_rivals` that several companies are recorded as the ultimate parent.
+pub(super) fn of_entity(entity: &DoraEntity, is_group: bool, has_rivals: bool) -> Vec<DoraGap> {
     missing(&[
         (entity.name.is_none(), DoraGap::EntityName),
         (entity.lei.is_none(), DoraGap::EntityLei),
@@ -249,9 +256,10 @@ pub(super) fn of_entity(entity: &DoraEntity, is_group: bool) -> Vec<DoraGap> {
             DoraGap::DirectParent,
         ),
         (
-            is_group && entity.total_assets.is_none(),
-            DoraGap::TotalAssets,
+            has_rivals && entity.place.is_ultimate_parent,
+            DoraGap::UltimateParent,
         ),
+        (entity.total_assets.is_none(), DoraGap::TotalAssets),
     ])
 }
 
@@ -260,7 +268,7 @@ fn lacks_parent(place: GroupPlace) -> bool {
 }
 
 /// What another company of the group, or a branch, lacks.
-pub(super) fn of_unit(unit: &DoraGroupUnit) -> Vec<DoraGap> {
+pub(super) fn of_unit(unit: &DoraGroupUnit, has_rivals: bool) -> Vec<DoraGap> {
     if unit.is_branch {
         return missing(&[
             (unit.code.is_none(), DoraGap::BranchCode),
@@ -273,6 +281,10 @@ pub(super) fn of_unit(unit: &DoraGroupUnit) -> Vec<DoraGap> {
         (unit.country.is_none(), DoraGap::GroupCountry),
         (unit.kind.is_none(), DoraGap::GroupKind),
         (lacks_parent(unit.place), DoraGap::DirectParent),
+        (
+            has_rivals && unit.place.is_ultimate_parent,
+            DoraGap::UltimateParent,
+        ),
         (
             // Only a financial entity has to state them.
             matches!(unit.kind, Some(GroupCompanyKind::Financial(_)))

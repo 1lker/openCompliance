@@ -152,7 +152,8 @@ function ContractDrawer(props: Props) {
     { key: "signedBy", label: t("fact.contract_signer"), show: (row) => row.signedBy == null ? none : userNames([row.signedBy]) },
     { key: "users", label: t("fact.contract_users"), show: (row) => userNames(row.users) },
     { key: "linkedContracts", label: t("fact.linked_contract"), show: (row) => row.linkedContracts.join(", ") || none },
-  ], (row) => contractToSave(row, isIntraGroup));
+    // While the register is not read, nobody knows whether the vendor is in the group: the answer stays.
+  ], (row) => contractToSave(row, isIntraGroup || !register));
   const subcontractors = useQuery(vendorSectionQuery(props.access, props.vendor.id, "ictSubcontractors")).data?.items ?? [];
   const hasRecordedSubcontractor = !!current && subcontractors.some((item) => "contracts" in item && item.contracts.includes(current.reference));
   const isTaken = props.base.items.some((item, at) =>

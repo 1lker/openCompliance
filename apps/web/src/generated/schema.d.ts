@@ -28757,7 +28757,7 @@ export interface components {
             /** @description Legal entity identifier (ISO 17442). */
             lei?: string | null;
             name?: string | null;
-            /** @description Asked only where the register has other companies of a group, as are the two below. */
+            /** @description Asked only where the register has other companies of a group. */
             place: components["schemas"]["GroupPlace"];
             /**
              * Format: int64
@@ -28825,7 +28825,7 @@ export interface components {
          * @description A fact the register misses.
          * @enum {string}
          */
-        DoraGap: "entity_name" | "entity_lei" | "entity_country" | "entity_kind" | "direct_parent" | "total_assets" | "group_lei" | "group_country" | "group_kind" | "branch_code" | "branch_office" | "branch_country" | "legal_name" | "latin_name" | "provider_person" | "provider_code" | "provider_lei" | "provider_personal_number" | "provider_country" | "provider_parent" | "parent_name" | "parent_latin_name" | "parent_country" | "parent_lei" | "provider_conflict" | "provider_currency" | "unique_reference" | "overarching_contract" | "services" | "start_date" | "end_date" | "end_reason" | "annual_cost" | "functions" | "notice_period" | "provider_notice_period" | "governing_law" | "service_countries" | "data_storage" | "storage_countries" | "data_processing" | "processing_countries" | "data_sensitivity" | "reliance" | "substitutability" | "substitution_barrier" | "last_audit" | "exit_plan" | "reintegration" | "service_impact" | "alternatives" | "subcontractors" | "subcontractor_contract" | "subcontractor_services" | "subcontractor_recipient" | "contract_signer" | "contract_users" | "user_functions" | "linked_contract" | "function_company" | "function_activity" | "function_criticality" | "function_assessed" | "recovery_time" | "recovery_point" | "function_impact";
+        DoraGap: "entity_name" | "entity_lei" | "entity_country" | "entity_kind" | "direct_parent" | "ultimate_parent" | "total_assets" | "group_lei" | "group_country" | "group_kind" | "branch_code" | "branch_office" | "branch_country" | "legal_name" | "latin_name" | "provider_person" | "provider_code" | "provider_lei" | "provider_personal_number" | "provider_country" | "provider_parent" | "parent_name" | "parent_latin_name" | "parent_country" | "parent_lei" | "provider_conflict" | "provider_currency" | "unique_reference" | "overarching_contract" | "services" | "start_date" | "end_date" | "end_reason" | "annual_cost" | "functions" | "notice_period" | "provider_notice_period" | "governing_law" | "service_countries" | "data_storage" | "storage_countries" | "data_processing" | "processing_countries" | "data_sensitivity" | "reliance" | "substitutability" | "substitution_barrier" | "last_audit" | "exit_plan" | "reintegration" | "service_impact" | "alternatives" | "subcontractors" | "subcontractor_contract" | "subcontractor_services" | "subcontractor_recipient" | "contract_signer" | "contract_users" | "user_functions" | "linked_contract" | "function_company" | "function_activity" | "function_criticality" | "function_assessed" | "recovery_time" | "recovery_point" | "function_impact";
         DoraGroupResponse: {
             access: components["schemas"]["Member"];
             items: components["schemas"]["DoraGroupUnit"][];
