@@ -15,6 +15,7 @@ use super::{
     facts::{IctArrangement, VendorIctContract, VendorIctProvider, countries},
     functions::{self, DoraFunction, FunctionCriticality, Functions},
     gaps::{self, DoraGap, Links},
+    group::{self, DoraGroupUnit, Group, GroupCompanyKind, MAINTAINER},
     subcontractors::{self, VendorIctSubcontractor},
 };
 use crate::{
@@ -38,13 +39,25 @@ pub(super) struct Provider {
 pub(super) struct Register {
     pub(super) entity_revision: i32,
     pub(super) entity: DoraEntity,
+    /// When the entity was first recorded and when it was last changed.
+    pub(super) entity_dates: Option<(NaiveDate, NaiveDate)>,
+    pub(super) group: Group,
     pub(super) functions: Functions,
     /// Every vendor of the workspace, by name.
     vendors: Vec<Provider>,
     today: NaiveDate,
     /// The references more than one contract has.
     shared: BTreeSet<String>,
+    references: BTreeSet<String>,
     overarching: BTreeSet<String>,
+}
+
+/// Who uses a contract's services: a company, or a branch of it.
+pub(super) struct User<'a> {
+    /// The company's number; none while nobody said who uses them.
+    company: Option<i32>,
+    pub(super) lei: Option<&'a String>,
+    pub(super) branch: Option<&'a DoraGroupUnit>,
 }
 
 type VendorRow = (
@@ -61,6 +74,8 @@ type VendorRow = (
 impl Register {
     pub(super) async fn load(db: &mut PgConnection, workspace_id: &str) -> Result<Self, AppError> {
         let (entity_revision, entity) = entity::latest(db, workspace_id).await?;
+        let entity_dates = entity::dates(db, workspace_id).await?;
+        let group = group::latest(db, workspace_id).await?;
         let functions = functions::latest(db, workspace_id).await?;
         let vendors: Vec<_> = sqlx::query_as::<_, VendorRow>(
             "SELECT v.vendor_id, v.name, v.status, created.catalog_vendor_id, v.legal_entity,
@@ -126,6 +141,7 @@ impl Register {
                 overarching.insert(contract.reference.clone());
             }
         }
+        let references = uses.keys().map(|&reference| reference.to_owned()).collect();
         let shared = uses
             .into_iter()
             .filter(|(_, count)| *count > 1)
@@ -134,10 +150,13 @@ impl Register {
         Ok(Self {
             entity_revision,
             entity,
+            entity_dates,
+            group,
             functions,
             vendors,
             today: today(db).await?,
             shared,
+            references,
             overarching,
         })
     }
@@ -150,7 +169,93 @@ impl Register {
     }
 
     pub(super) fn entity_gaps(&self) -> Vec<DoraGap> {
-        gaps::of_entity(&self.entity)
+        gaps::of_entity(&self.entity, self.group.has_companies())
+    }
+
+    pub(super) fn function_gaps(&self, function: &DoraFunction) -> Vec<DoraGap> {
+        gaps::of_function(function, self.group.has_companies())
+    }
+
+    /// The LEI of a company by its number.
+    pub(super) fn lei(&self, company: i32) -> Option<&String> {
+        if company == MAINTAINER {
+            self.entity.lei.as_ref()
+        } else {
+            self.group.unit(company).and_then(|unit| unit.code.as_ref())
+        }
+    }
+
+    /// The company of a record that names one. A register without other companies has only the
+    /// entity itself.
+    pub(super) fn company(&self, named: Option<i32>) -> Option<i32> {
+        named.or_else(|| (!self.group.has_companies()).then_some(MAINTAINER))
+    }
+
+    /// Who uses the contract's services. One user without an LEI while nobody said who it is.
+    pub(super) fn users(&self, contract: &VendorIctContract) -> Vec<User<'_>> {
+        if contract.users.is_empty() {
+            let company = self.group.items.is_empty().then_some(MAINTAINER);
+            return vec![User {
+                company,
+                lei: company.and_then(|company| self.lei(company)),
+                branch: None,
+            }];
+        }
+        contract
+            .users
+            .iter()
+            .map(|number| {
+                let branch = self.group.unit(*number).filter(|unit| unit.is_branch);
+                let company = branch.map_or(Some(*number), |branch| branch.place.parent);
+                User {
+                    company,
+                    lei: company.and_then(|company| self.lei(company)),
+                    branch,
+                }
+            })
+            .collect()
+    }
+
+    /// Each company that uses the contract with its own functions there. A branch belongs to its
+    /// head office.
+    pub(super) fn user_functions(
+        &self,
+        contract: &VendorIctContract,
+    ) -> Vec<(Option<&String>, Vec<i32>)> {
+        let mut seen = BTreeSet::new();
+        self.users(contract)
+            .into_iter()
+            .filter(|user| seen.insert(user.company))
+            .map(|user| {
+                let own = self
+                    .functions
+                    .items
+                    .iter()
+                    .filter(|function| {
+                        user.company.is_none() || self.company(function.company) == user.company
+                    })
+                    .filter_map(|function| function.number)
+                    .filter(|number| contract.functions.contains(number))
+                    .collect();
+                (user.lei, own)
+            })
+            .collect()
+    }
+
+    /// Whether the vendor is a company of the same group, found by its LEI, and if so whether it is a
+    /// financial entity.
+    pub(super) fn group_company(&self, vendor: &Provider) -> Option<bool> {
+        if !self.group.has_companies() {
+            return None;
+        }
+        let code = vendor.facts.as_ref()?.code.as_ref()?;
+        if self.entity.lei.as_ref() == Some(code) {
+            return Some(true);
+        }
+        self.group
+            .companies()
+            .find(|unit| unit.code.as_ref() == Some(code))
+            .map(|unit| matches!(unit.kind, Some(GroupCompanyKind::Financial(_))))
     }
 
     /// Whether the contract supports a critical or important function: what its functions say, or
@@ -188,6 +293,8 @@ impl Register {
         vendor: &Provider,
         contract: &VendorIctContract,
     ) -> Vec<DoraGap> {
+        let user_functions = self.user_functions(contract);
+        let paired: BTreeSet<_> = user_functions.iter().flat_map(|(_, own)| own).collect();
         gaps::of_contract(
             contract,
             self.today,
@@ -206,6 +313,15 @@ impl Register {
                     .subcontractors
                     .iter()
                     .any(|subcontractor| subcontractor.contracts.contains(&contract.reference)),
+                is_intra_group: self.group_company(vendor).is_some(),
+                lacks_signer: self.company(contract.signed_by).is_none(),
+                lacks_users: contract.users.is_empty() && !self.group.items.is_empty(),
+                has_foreign_functions: user_functions.iter().any(|(_, own)| own.is_empty())
+                    || paired.len() < contract.functions.len(),
+                has_lost_link: contract
+                    .linked_contracts
+                    .iter()
+                    .any(|reference| !self.references.contains(reference)),
             },
         )
     }
@@ -275,12 +391,23 @@ struct DoraRegisterFunction {
 
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
+struct DoraRegisterUnit {
+    unit: DoraGroupUnit,
+    missing: Vec<DoraGap>,
+    /// Another record names it, so it cannot be removed.
+    is_in_use: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 struct DoraRegisterVendor {
     id: String,
     name: String,
     status: VendorStatus,
     #[schema(required = true)]
     catalog_vendor_id: Option<String>,
+    /// Its LEI is that of a company of the group.
+    is_intra_group: bool,
     /// What is missing about the provider itself; empty for a vendor without a contract.
     missing: Vec<DoraGap>,
     contracts: Vec<DoraRegisterContract>,
@@ -296,6 +423,10 @@ pub struct DoraRegister {
     /// Pass it as expectedRevision when the entity is replaced; zero while nothing is recorded.
     entity_revision: i32,
     entity_missing: Vec<DoraGap>,
+    /// The other companies of its group, and the branches of all of them.
+    group: Vec<DoraRegisterUnit>,
+    /// Pass it as expectedRevision when the group is replaced; zero while none was recorded.
+    group_revision: i32,
     functions: Vec<DoraRegisterFunction>,
     /// Pass it as expectedRevision when the functions are replaced; zero while none was recorded.
     function_revision: i32,
@@ -332,6 +463,7 @@ pub async fn read(
         name: vendor.name.clone(),
         status: vendor.status,
         catalog_vendor_id: vendor.catalog_vendor_id.clone(),
+        is_intra_group: register.group_company(vendor).is_some(),
         missing: if vendor.contracts.is_empty() {
             Vec::new()
         } else {
@@ -364,7 +496,7 @@ pub async fn read(
         .items
         .iter()
         .map(|function| DoraRegisterFunction {
-            missing: gaps::of_function(function),
+            missing: register.function_gaps(function),
             contracts: register
                 .providers()
                 .flat_map(|vendor| &vendor.contracts)
@@ -377,7 +509,40 @@ pub async fn read(
             function: function.clone(),
         })
         .collect();
+    let named: BTreeSet<_> = register
+        .vendors
+        .iter()
+        .flat_map(|vendor| &vendor.contracts)
+        .flat_map(|contract| contract.users.iter().copied().chain(contract.signed_by))
+        .chain(
+            register
+                .functions
+                .items
+                .iter()
+                .filter_map(|item| item.company),
+        )
+        .chain(
+            register
+                .group
+                .items
+                .iter()
+                .filter_map(|unit| unit.place.parent),
+        )
+        .chain(register.entity.place.parent)
+        .collect();
+    let group = register
+        .group
+        .items
+        .iter()
+        .map(|unit| DoraRegisterUnit {
+            missing: gaps::of_unit(unit),
+            is_in_use: unit.number.is_some_and(|number| named.contains(&number)),
+            unit: unit.clone(),
+        })
+        .collect();
     Ok(Json(DoraRegister {
+        group,
+        group_revision: register.group.revision,
         functions,
         function_revision: register.functions.revision,
         entity_missing: register.entity_gaps(),

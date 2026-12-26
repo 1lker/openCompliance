@@ -5,12 +5,16 @@ use axum::{
     extract::{State, rejection::JsonRejection},
     http::HeaderMap,
 };
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::super::{VendorRevisionBinding, request_digest};
-use super::facts::{optional_line, valid_country, valid_lei};
+use super::{
+    facts::{optional_line, valid_country, valid_lei, valid_money},
+    group::{self, GroupPlace},
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -56,6 +60,14 @@ pub struct DoraEntity {
     pub(super) kind: Option<FinancialEntityKind>,
     /// The authority the register is reported to. Only a report needs it.
     pub(super) authority: Option<String>,
+    /// Asked only where the register has other companies of a group, as are the two below.
+    #[serde(default)]
+    #[schema(required = true)]
+    pub(super) place: GroupPlace,
+    /// ISO 4217 code of its financial statements.
+    pub(super) currency: Option<String>,
+    /// Total assets of the past year, in whole units of the currency.
+    pub(super) total_assets: Option<i64>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -90,6 +102,23 @@ pub(super) async fn latest(
     .map_or_else(Default::default, |(revision, DbJson(entity))| {
         (revision, entity)
     }))
+}
+
+/// When the entity was first recorded and when it was last changed.
+pub(super) async fn dates(
+    db: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<Option<(NaiveDate, NaiveDate)>, AppError> {
+    let (first, last) = sqlx::query_as::<_, (Option<NaiveDate>, Option<NaiveDate>)>(
+        "SELECT (min(revised_at) AT TIME ZONE 'UTC')::date,
+                (max(revised_at) AT TIME ZONE 'UTC')::date
+         FROM dora_register_entity_revisions WHERE workspace_id=$1",
+    )
+    .bind(workspace_id)
+    .fetch_one(db)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(first.zip(last))
 }
 
 #[utoipa::path(
@@ -149,7 +178,13 @@ pub async fn replace(
                 .country
                 .as_deref()
                 .is_some_and(|code| !valid_country(code))
+            || !valid_money(entity.currency.as_deref(), entity.total_assets)
         {
+            return Err(invalid());
+        }
+        group::lock(&mut tx, &access.workspace_id).await?;
+        let units = group::latest(&mut tx, &access.workspace_id).await?;
+        if !group::fits(&entity, &units.items) {
             return Err(invalid());
         }
         let (current, _) = latest(&mut tx, &access.workspace_id).await?;

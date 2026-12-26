@@ -17,14 +17,17 @@ import { MissingFactsText } from "../../ui/status/MissingFactsText";
 import { vendorMark } from "../catalog";
 import { formatInlineCount } from "../labels";
 import { vendorHref, vendorPeekHref, type VendorRoute } from "../route";
-import { countryName } from "./choices";
 import { DoraVendorPeek, missingCount } from "./DoraVendorPeek";
 import { EntityDrawer } from "./EntityDrawer";
 import { FunctionDrawer } from "./FunctionDrawer";
-import { FunctionRows, RemoveFunction } from "./FunctionRows";
-import { MissingFacts } from "./MissingFacts";
+import { FunctionRows } from "./FunctionRows";
+import { GroupRows } from "./GroupRows";
 import { doraRegisterQuery } from "./queries";
-import { downloadDoraRegister, functionsOf, type DoraFunction, type DoraRegister, type DoraRegisterVendor } from "./transport";
+import { RemoveRow } from "./RemoveRow";
+import {
+  downloadDoraRegister, functionsOf, groupOf, saveDoraFunctions, saveDoraGroup, type DoraFunction, type DoraGroupUnit, type DoraRegisterVendor,
+} from "./transport";
+import { UnitDrawer } from "./UnitDrawer";
 
 /** A vendor's name with its mark, as every list of vendors shows it. */
 function VendorName({ vendor, children }: { vendor: DoraRegisterVendor; children: ReactNode }) {
@@ -60,22 +63,6 @@ function ProviderTable({ vendors, route }: { vendors: DoraRegisterVendor[]; rout
   return <RegisterTable aria-label={tVendor("vendors")} data={vendors} idKey="id" columns={columns} isOneColumnList />;
 }
 
-function EntityRow({ register, onOpen }: { register: DoraRegister; onOpen: () => void }) {
-  const { t } = useTranslation("dora-register");
-  const { entity, entityMissing } = register;
-  const facts = [
-    ...(entity.kind ? [t(`entityKinds.${entity.kind}`)] : []),
-    ...(entity.country ? [countryName(entity.country)] : []),
-    ...(entity.lei ? [entity.lei] : []),
-  ];
-  return (
-    <ListRow title={entity.name ?? t("unnamedEntity")} onActivate={onOpen} wrapMeta
-      status={<MissingFactsText count={entityMissing.length} />}
-      meta={facts.length > 0 ? <InlineFacts items={facts} /> : undefined}
-      body={entityMissing.length > 0 ? <MissingFacts gaps={entityMissing} /> : undefined} />
-  );
-}
-
 /**
  * The register of information DORA asks for: the entity that keeps it, the vendors with a contract for ICT services
  * and what each still lacks. It states what is missing, never whether the register would be accepted.
@@ -101,6 +88,9 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
   /** The open function's number, or null for a new one. */
   const [editedFunction, setEditedFunction] = useState<{ number: number | null }>();
   const [removedFunction, setRemovedFunction] = useState<DoraFunction>();
+  /** The open company or branch, or null for a new one. */
+  const [editedUnit, setEditedUnit] = useState<{ number: number | null }>();
+  const [removedUnit, setRemovedUnit] = useState<DoraGroupUnit>();
   const download = useMutation({
     mutationFn: downloadDoraRegister,
     onSuccess: () => toast.done(t("downloaded")),
@@ -112,6 +102,7 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
   });
   const vendors = useMemo(() => [...data?.vendors ?? []].sort((left, right) => missingCount(right) - missingCount(left)), [data]);
   const open = vendors.findIndex(({ id }) => id === route.peekId);
+  const groupLabel = t(data?.group.length ? "group" : "entity");
   return (
     <Page
       type="register"
@@ -138,13 +129,27 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
           </OverlayPresence>
           <OverlayPresence value={data && editedFunction ? { data, ...editedFunction } : null}>
             {(edited) => (
-              <FunctionDrawer access={access} functions={functionsOf(edited.data)} number={edited.number} onAccessChange={onAccessChange}
+              <FunctionDrawer access={access} register={edited.data} number={edited.number} onAccessChange={onAccessChange}
                 onClose={() => setEditedFunction(undefined)} />
             )}
           </OverlayPresence>
           {data && removedFunction && (
-            <RemoveFunction access={access} register={data} row={removedFunction} onAccessChange={onAccessChange}
+            <RemoveRow access={access} register={data} row={removedFunction} requestName="dora-function" listOf={functionsOf}
+              saveList={saveDoraFunctions} onAccessChange={onAccessChange}
+              words={{ question: t("removeFunction", { id: `F${removedFunction.number}` }), done: t("functionRemoved"), inUse: t("functionInUse") }}
               onClose={() => setRemovedFunction(undefined)} />
+          )}
+          <OverlayPresence value={data && editedUnit ? { data, ...editedUnit } : null}>
+            {(edited) => (
+              <UnitDrawer access={access} register={edited.data} number={edited.number} onAccessChange={onAccessChange}
+                onClose={() => setEditedUnit(undefined)} />
+            )}
+          </OverlayPresence>
+          {data && removedUnit && (
+            <RemoveRow access={access} register={data} row={removedUnit} requestName="dora-group" listOf={groupOf}
+              saveList={saveDoraGroup} onAccessChange={onAccessChange}
+              words={{ question: t("removeUnit"), done: t("unitRemoved"), inUse: t("unitInUse") }}
+              onClose={() => setRemovedUnit(undefined)} />
           )}
           <OverlayPresence value={vendors[open] ?? null}>
             {(vendor) => (
@@ -160,8 +165,10 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
         {data && (
           <>
             <RowSections aria-label={t("title")}>
-              <RowSection label={t("entity")}>
-                <Rows aria-label={t("entity")}><EntityRow register={data} onOpen={() => setIsEditing(true)} /></Rows>
+              <RowSection label={groupLabel} count={data.group.length > 0 ? data.group.length + 1 : undefined}
+                add={{ id: "dora-unit", label: t("addUnit"), onClick: () => setEditedUnit({ number: null }) }}>
+                <GroupRows register={data} label={groupLabel} onOpenEntity={() => setIsEditing(true)}
+                  onOpen={(number) => setEditedUnit({ number })} onRemove={setRemovedUnit} />
               </RowSection>
               {vendors.length > 0 && (
                 <RowSection label={tVendor("vendors")} count={vendors.length}><ProviderTable vendors={vendors} route={route} /></RowSection>

@@ -21,6 +21,7 @@ use super::super::{
 };
 use super::{
     functions::{self, DiscontinuationImpact, FUNCTIONS_MAX},
+    group::{self, UNITS_MAX},
     subcontractors,
 };
 use crate::{
@@ -33,8 +34,10 @@ const EU: &str = "AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL
 const EEA_BESIDE_EU: &str = "IS LI NO";
 /// The longest notice a contract can state here: ten years in days.
 const NOTICE_DAYS_MAX: i32 = 3_650;
-/// The largest yearly cost, in whole units of its currency, that a browser still counts exactly.
-const COST_MAX: i64 = 9_000_000_000_000_000;
+/// The largest amount, in whole units of its currency, that a browser still counts exactly.
+const MONEY_MAX: i64 = 9_000_000_000_000_000;
+/// Contracts that one with a provider of the same group can rely on.
+const LINKED_CONTRACTS_MAX: usize = 200;
 /// Characters of a legal entity identifier (ISO 17442).
 const LEI_LENGTH: usize = 20;
 
@@ -47,6 +50,13 @@ pub(super) fn countries() -> Vec<&'static str> {
         .collect();
     codes.sort_unstable();
     codes
+}
+
+/// Whether an amount has a currency and fits.
+pub(super) fn valid_money(currency: Option<&str>, amount: Option<i64>) -> bool {
+    currency
+        .is_none_or(|code| code.len() == 3 && code.bytes().all(|byte| byte.is_ascii_uppercase()))
+        && amount.is_none_or(|amount| currency.is_some() && (0..=MONEY_MAX).contains(&amount))
 }
 
 pub(super) fn valid_country(code: &str) -> bool {
@@ -259,6 +269,18 @@ pub struct VendorIctContract {
     /// Whether a critical or important function depends on subcontractors of the provider; null
     /// while nobody said. Those recorded for the contract answer it too.
     pub(super) has_subcontractors: Option<bool>,
+    /// The company of the group that signed it, zero for the entity that keeps the register. Null
+    /// while nobody said; a register without other companies does not ask.
+    pub(super) signed_by: Option<i32>,
+    /// The companies and branches that use its services, zero for the entity that keeps the
+    /// register. Empty while nobody said; a register without any other does not ask.
+    #[serde(default)]
+    #[schema(max_items = 201, required = true)]
+    pub(super) users: Vec<i32>,
+    /// References of the contracts with others that a provider of the same group relies on.
+    #[serde(default)]
+    #[schema(max_items = 200, required = true)]
+    pub(super) linked_contracts: Vec<String>,
     /// The reference it had until this save, so that its subcontractors follow. It is not kept.
     #[serde(default, skip_serializing_if = "is_never_kept")]
     #[schema(write_only)]
@@ -390,6 +412,13 @@ impl VendorIctContract {
         if !self.functions.is_empty() {
             self.supports_critical = None;
         }
+        self.users.sort_unstable();
+        self.users.dedup();
+        for reference in &mut self.linked_contracts {
+            *reference = single_line_text(reference, TITLE_MAX).ok_or_else(invalid)?;
+        }
+        self.linked_contracts.sort_unstable();
+        self.linked_contracts.dedup();
         for list in [
             &mut self.service_countries,
             &mut self.storage_countries,
@@ -410,12 +439,10 @@ impl VendorIctContract {
                 .zip(self.ends_on)
                 .is_none_or(|(start, end)| start <= end)
             && (self.end_reason.is_none() || self.ends_on.is_some())
-            && self.currency.as_ref().is_none_or(|code| {
-                code.len() == 3 && code.bytes().all(|byte| byte.is_ascii_uppercase())
-            })
-            && self
-                .annual_cost
-                .is_none_or(|cost| self.currency.is_some() && (0..=COST_MAX).contains(&cost))
+            && valid_money(self.currency.as_deref(), self.annual_cost)
+            && self.users.len() <= UNITS_MAX + 1
+            && self.linked_contracts.len() <= LINKED_CONTRACTS_MAX
+            && !self.linked_contracts.contains(&self.reference)
             && days(self.notice_days)
             && days(self.provider_notice_days)
             && self.governing_law.as_deref().is_none_or(valid_country)
@@ -451,6 +478,9 @@ impl Section for VendorIctContract {
         if !named.is_empty() {
             functions::require(db, &member.workspace_id, &named).await?;
         }
+        let signers = items.iter().filter_map(|item| item.signed_by).collect();
+        let users = items.iter().flat_map(|item| item.users.iter().copied());
+        group::require(db, &member.workspace_id, &signers, &users.collect()).await?;
         let references: BTreeSet<_> = items.iter().map(|item| &item.reference).collect();
         let is_renamed = |old: &String| {
             !references.contains(old) && current.iter().any(|item| item.reference == *old)

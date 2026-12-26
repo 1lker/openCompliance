@@ -106848,7 +106848,7 @@
             }
           },
           "400": {
-            "description": "Invalid input, or two functions with one activity and name",
+            "description": "Invalid input, or two functions of a company with one activity and name",
             "content": {
               "application/json": {
                 "schema": {
@@ -106889,6 +106889,97 @@
           },
           "409": {
             "description": "Stale revision, reused request, or a contract names a removed function",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/dora-register/group": {
+      "put": {
+        "tags": [
+          "vendors::dora::group"
+        ],
+        "operationId": "replaceDoraRegisterGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceDoraGroup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Companies and branches saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoraGroupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, a wrong LEI, a code used twice, or a company above itself",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, reused request, or another record names a removed company or branch",
             "content": {
               "application/json": {
                 "schema": {
@@ -108192,7 +108283,9 @@
                           "functions",
                           "serviceCountries",
                           "storageCountries",
-                          "processingCountries"
+                          "processingCountries",
+                          "users",
+                          "linkedContracts"
                         ],
                         "properties": {
                           "alternativeProvider": {
@@ -108305,6 +108398,14 @@
                             ],
                             "format": "date"
                           },
+                          "linkedContracts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "References of the contracts with others that a provider of the same group relies on.",
+                            "maxItems": 200
+                          },
                           "noticeDays": {
                             "type": [
                               "integer",
@@ -108398,6 +108499,14 @@
                             },
                             "maxItems": 19
                           },
+                          "signedBy": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int32",
+                            "description": "The company of the group that signed it, zero for the entity that keeps the register. Null\nwhile nobody said; a register without other companies does not ask."
+                          },
                           "startsOn": {
                             "type": [
                               "string",
@@ -108445,6 +108554,15 @@
                               "null"
                             ],
                             "description": "Whether the service supports a critical or important function; null while nobody said, and\nwhere the contract names its functions, which then answer it."
+                          },
+                          "users": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer",
+                              "format": "int32"
+                            },
+                            "description": "The companies and branches that use its services, zero for the entity that keeps the\nregister. Empty while nobody said; a register without any other does not ask.",
+                            "maxItems": 201
                           }
                         },
                         "additionalProperties": false
@@ -108559,7 +108677,9 @@
                             "functions",
                             "serviceCountries",
                             "storageCountries",
-                            "processingCountries"
+                            "processingCountries",
+                            "users",
+                            "linkedContracts"
                           ],
                           "properties": {
                             "alternativeProvider": {
@@ -108672,6 +108792,14 @@
                               ],
                               "format": "date"
                             },
+                            "linkedContracts": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "References of the contracts with others that a provider of the same group relies on.",
+                              "maxItems": 200
+                            },
                             "noticeDays": {
                               "type": [
                                 "integer",
@@ -108765,6 +108893,14 @@
                               },
                               "maxItems": 19
                             },
+                            "signedBy": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "format": "int32",
+                              "description": "The company of the group that signed it, zero for the entity that keeps the register. Null\nwhile nobody said; a register without other companies does not ask."
+                            },
                             "startsOn": {
                               "type": [
                                 "string",
@@ -108812,6 +108948,15 @@
                                 "null"
                               ],
                               "description": "Whether the service supports a critical or important function; null while nobody said, and\nwhere the contract names its functions, which then answer it."
+                            },
+                            "users": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "format": "int32"
+                              },
+                              "description": "The companies and branches that use its services, zero for the entity that keeps the\nregister. Empty while nobody said; a register without any other does not ask.",
+                              "maxItems": 201
                             }
                           },
                           "additionalProperties": false
@@ -108857,7 +109002,9 @@
                           "functions",
                           "serviceCountries",
                           "storageCountries",
-                          "processingCountries"
+                          "processingCountries",
+                          "users",
+                          "linkedContracts"
                         ],
                         "properties": {
                           "alternativeProvider": {
@@ -108970,6 +109117,14 @@
                             ],
                             "format": "date"
                           },
+                          "linkedContracts": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "References of the contracts with others that a provider of the same group relies on.",
+                            "maxItems": 200
+                          },
                           "noticeDays": {
                             "type": [
                               "integer",
@@ -109063,6 +109218,14 @@
                             },
                             "maxItems": 19
                           },
+                          "signedBy": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "format": "int32",
+                            "description": "The company of the group that signed it, zero for the entity that keeps the register. Null\nwhile nobody said; a register without other companies does not ask."
+                          },
                           "startsOn": {
                             "type": [
                               "string",
@@ -109110,6 +109273,15 @@
                               "null"
                             ],
                             "description": "Whether the service supports a critical or important function; null while nobody said, and\nwhere the contract names its functions, which then answer it."
+                          },
+                          "users": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer",
+                              "format": "int32"
+                            },
+                            "description": "The companies and branches that use its services, zero for the entity that keeps the\nregister. Empty while nobody said; a register without any other does not ask.",
+                            "maxItems": 201
                           }
                         },
                         "additionalProperties": false
@@ -155403,6 +155575,9 @@
       },
       "DoraEntity": {
         "type": "object",
+        "required": [
+          "place"
+        ],
         "properties": {
           "authority": {
             "type": [
@@ -155417,6 +155592,13 @@
               "null"
             ],
             "description": "ISO 3166-1 alpha-2 code of the country that licensed or registered it."
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 4217 code of its financial statements."
           },
           "kind": {
             "oneOf": [
@@ -155440,6 +155622,18 @@
               "string",
               "null"
             ]
+          },
+          "place": {
+            "$ref": "#/components/schemas/GroupPlace",
+            "description": "Asked only where the register has other companies of a group, as are the two below."
+          },
+          "totalAssets": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Total assets of the past year, in whole units of the currency."
           }
         },
         "additionalProperties": false
@@ -155487,6 +155681,14 @@
             ],
             "format": "date",
             "description": "When its criticality was last assessed."
+          },
+          "company": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The company of the group that performs it, zero for the entity that keeps the register.\nNull while nobody said; a register without other companies does not ask."
           },
           "criticality": {
             "oneOf": [
@@ -155580,6 +155782,14 @@
           "entity_lei",
           "entity_country",
           "entity_kind",
+          "direct_parent",
+          "total_assets",
+          "group_lei",
+          "group_country",
+          "group_kind",
+          "branch_code",
+          "branch_office",
+          "branch_country",
           "legal_name",
           "latin_name",
           "provider_person",
@@ -155623,6 +155833,11 @@
           "subcontractor_contract",
           "subcontractor_services",
           "subcontractor_recipient",
+          "contract_signer",
+          "contract_users",
+          "user_functions",
+          "linked_contract",
+          "function_company",
           "function_activity",
           "function_criticality",
           "function_assessed",
@@ -155631,6 +155846,117 @@
           "function_impact"
         ]
       },
+      "DoraGroupResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "revision",
+          "items"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraGroupUnit"
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pass it as expectedRevision on the next PUT."
+          }
+        }
+      },
+      "DoraGroupUnit": {
+        "type": "object",
+        "description": "A company of the group, or a branch in another country.",
+        "required": [
+          "name",
+          "isBranch",
+          "place"
+        ],
+        "properties": {
+          "addedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When the register first had it. The server sets both dates.",
+            "readOnly": true
+          },
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The LEI of a company, or the code that identifies a branch and no other."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 3166-1 alpha-2 code."
+          },
+          "currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO 4217 code of its financial statements."
+          },
+          "isBranch": {
+            "type": "boolean"
+          },
+          "kind": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GroupCompanyKind",
+                "description": "Only for a company."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "What contracts and functions name it by. Null for a new one: the server gives it a number\nthat none of the register ever had."
+          },
+          "place": {
+            "$ref": "#/components/schemas/GroupPlace",
+            "description": "Of a branch the parent is its head office."
+          },
+          "totalAssets": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Total assets of the past year, in whole units of the currency."
+          },
+          "updatedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
       "DoraRegister": {
         "type": "object",
         "required": [
@@ -155638,6 +155964,8 @@
           "entity",
           "entityRevision",
           "entityMissing",
+          "group",
+          "groupRevision",
           "functions",
           "functionRevision",
           "vendors",
@@ -155680,6 +156008,18 @@
             "items": {
               "$ref": "#/components/schemas/DoraRegisterFunction"
             }
+          },
+          "group": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraRegisterUnit"
+            },
+            "description": "The other companies of its group, and the branches of all of them."
+          },
+          "groupRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pass it as expectedRevision when the group is replaced; zero while none was recorded."
           },
           "overarchingReferences": {
             "type": "array",
@@ -155773,6 +156113,29 @@
           }
         }
       },
+      "DoraRegisterUnit": {
+        "type": "object",
+        "required": [
+          "unit",
+          "missing",
+          "isInUse"
+        ],
+        "properties": {
+          "isInUse": {
+            "type": "boolean",
+            "description": "Another record names it, so it cannot be removed."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraGap"
+            }
+          },
+          "unit": {
+            "$ref": "#/components/schemas/DoraGroupUnit"
+          }
+        }
+      },
       "DoraRegisterVendor": {
         "type": "object",
         "required": [
@@ -155780,6 +156143,7 @@
           "name",
           "status",
           "catalogVendorId",
+          "isIntraGroup",
           "missing",
           "contracts",
           "subcontractors"
@@ -155799,6 +156163,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "isIntraGroup": {
+            "type": "boolean",
+            "description": "Its LEI is that of a company of the group."
           },
           "missing": {
             "type": "array",
@@ -160189,6 +160557,7 @@
           "domain_already_listed",
           "dora_function_in_use",
           "dora_subcontractor_in_use",
+          "dora_unit_in_use",
           "dpa_reference_required",
           "dpia_already_exists",
           "dpia_not_required",
@@ -171198,6 +171567,38 @@
             "type": "string"
           }
         }
+      },
+      "GroupCompanyKind": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/FinancialEntityKind"
+          },
+          {
+            "$ref": "#/components/schemas/NonFinancialKind"
+          }
+        ]
+      },
+      "GroupPlace": {
+        "type": "object",
+        "description": "Where a company stands in the group.",
+        "required": [
+          "isUltimateParent"
+        ],
+        "properties": {
+          "isUltimateParent": {
+            "type": "boolean",
+            "description": "Whether it is the ultimate parent in the group."
+          },
+          "parent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number of its direct parent, zero for the entity that keeps the register. Null while\nnobody said, and for the ultimate parent."
+          }
+        },
+        "additionalProperties": false
       },
       "HandedOverItem": {
         "type": "object",
@@ -193242,6 +193643,14 @@
           "open_github_connection",
           "enable_connector",
           "open_evidence"
+        ]
+      },
+      "NonFinancialKind": {
+        "type": "string",
+        "description": "The kinds of company that template B_01.02 adds to those of a financial entity (column 0040).",
+        "enum": [
+          "intra_group_provider",
+          "non_financial_other"
         ]
       },
       "NonconformityCheckSource": {
@@ -219948,6 +220357,29 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/components/schemas/DoraFunction"
+                },
+                "description": "The complete replacement list.",
+                "maxItems": 200
+              }
+            }
+          }
+        ]
+      },
+      "ReplaceDoraGroup": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DoraGroupUnit"
                 },
                 "description": "The complete replacement list.",
                 "maxItems": 200
