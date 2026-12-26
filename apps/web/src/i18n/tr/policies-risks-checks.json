@@ -1094,6 +1094,7 @@
     "noMatchingGroups": "Eşleşen grup yok",
     "loadMoreGroups": "Daha fazla grup yükle",
     "selectAllActive": "Tüm etkin kişileri seç",
+    "selectAllLeavesOut": "Dış denetçiler ve test uzmanları seçilmez.",
     "selectedAudience": "Seçilen hedef kitle",
     "initialDistribution": "İlk dağıtım",
     "materialRevision": "Esaslı revizyon",

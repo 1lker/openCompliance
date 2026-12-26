@@ -32,7 +32,10 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use url::Url;
 use utoipa::{IntoParams, ToSchema};
 
-use open_compliance_core::api_tokens::{self, Settings};
+use open_compliance_core::{
+    api_tokens::{self, Settings},
+    signin_throttle::{FormShare, PeerAddr, SignInThrottle},
+};
 
 use super::{SERVER_PATH, enabled, token_scopes, write_tools};
 use crate::{
@@ -58,7 +61,17 @@ const CODE_SECONDS: i64 = 5 * 60;
 /// Registration needs no session: the deployment takes at most this many new clients an hour. A
 /// client that registers again with the same metadata gets its earlier registration and is not
 /// counted, so a flood of new names cannot keep ChatGPT or claude.ai from reconnecting.
-const CLIENTS_PER_HOUR: i64 = 100;
+const CLIENTS_PER_HOUR: i64 = 500;
+/// What one address may register of it: enough for an office that connects its assistants on one
+/// day.
+const CLIENT_SHARE: FormShare = FormShare {
+    per_hour: 50,
+    per_day: 200,
+};
+/// The name [`CLIENT_SHARE`] is counted under. A client registers with the deployment, before any
+/// workspace is known.
+const CLIENT_FORM: &str = "oauth_client";
+const EVERY_WORKSPACE: &str = "";
 /// How long a client that did not get the answer to a refresh may ask for it again.
 const REFRESH_RETRY_SECONDS: i64 = 60;
 /// How long a used refresh token is remembered at least: a later refresh of the connection forgets
@@ -215,11 +228,14 @@ pub struct RegisteredClient {
         (status = 201, description = "The client is registered as a public client: it proves each code with PKCE. Any other metadata it sent is ignored", body = RegisteredClient),
         (status = 400, description = "invalid_redirect_uri or invalid_client_metadata, as RFC 7591 names them", body = Object),
         (status = 404, description = "Sign-in for AI assistants is unavailable in this mode", body = crate::ApiError),
-        (status = 429, description = "The deployment took as many new clients as it takes in an hour", body = Object)
+        (status = 429, description = "The deployment took as many new clients as it takes in an hour, or from this address", body = Object)
     )
 )]
 pub async fn register(
     State(state): State<AppState>,
+    throttle: Option<Extension<SignInThrottle>>,
+    peer: PeerAddr,
+    headers: HeaderMap,
     payload: Result<Json<ClientRegistration>, JsonRejection>,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
@@ -246,7 +262,7 @@ pub async fn register(
     let name = input
         .client_name
         .as_deref()
-        .and_then(|name| validation::single_line_text(name, limits::TITLE_MAX))
+        .and_then(|name| validation::person_name(name, limits::TITLE_MAX))
         .unwrap_or_else(|| UNNAMED_CLIENT.to_owned());
     let drawn = api_tokens::draw()?;
     let id = format!("{CLIENT_PREFIX}{}", &drawn.secret[..32]);
@@ -275,6 +291,15 @@ pub async fn register(
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(registered(id, issued_at, name, input.redirect_uris));
     }
+    // An address that cannot be told, behind a proxy that names none, has the hour's limit only.
+    if let Some(Extension(throttle)) = &throttle
+        && let Some(source) = throttle.visitor_source(peer, &headers)
+        && throttle
+            .admit_public_form(source, EVERY_WORKSPACE, CLIENT_FORM, CLIENT_SHARE)
+            .is_err()
+    {
+        return Ok(too_many_clients());
+    }
     // A client no member allowed within a day is dropped, so registrations nobody used do not pile up.
     sqlx::query(
         "DELETE FROM oauth_clients k
@@ -293,11 +318,7 @@ pub async fn register(
     .await
     .map_err(errors::database_unavailable)?;
     if recent >= CLIENTS_PER_HOUR {
-        return Ok(oauth_error(
-            StatusCode::TOO_MANY_REQUESTS,
-            "temporarily_unavailable",
-            "Too many clients registered in the last hour. Try again later.",
-        ));
+        return Ok(too_many_clients());
     }
     let issued_at = sqlx::query_scalar::<_, i64>(
         "INSERT INTO oauth_clients (id, name, redirect_uris) VALUES ($1, $2, $3)
@@ -311,6 +332,14 @@ pub async fn register(
     .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(registered(id, issued_at, name, input.redirect_uris))
+}
+
+fn too_many_clients() -> Response {
+    oauth_error(
+        StatusCode::TOO_MANY_REQUESTS,
+        "temporarily_unavailable",
+        "Too many clients registered in the last hour. Try again later.",
+    )
 }
 
 fn registered(id: String, issued_at: i64, name: String, redirect_uris: Vec<String>) -> Response {

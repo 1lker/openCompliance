@@ -2181,6 +2181,7 @@
       "back": "Voltar para {{clientName}}",
       "connect": "Conectar {{clientName}}?",
       "redirect": "Retorna a {{returnsTo}}",
+      "selfNamed": "Qualquer aplicativo pode se chamar {{clientName}}. Permita o acesso somente se você mesmo iniciou a conexão e conhece o endereço acima.",
       "problem": "{{clientName}} enviou uma solicitação que este espaço de trabalho não pode aceitar",
       "problemHint": "Volte para {{clientName}} e conecte novamente. ({{problem}})"
     }
@@ -2284,6 +2285,7 @@
     "oidcSubjectHint": "Preencha apenas se souber. Sem ele, o primeiro login vincula a conta.",
     "operatorPermissions": "Permissões de operador",
     "choosePermissions": "Escolha uma ou mais opções.",
+    "administratorAlone": "Administrador sozinho não abre controles, políticas nem auditorias.",
     "copyFailure": "Não foi possível copiar o link. Selecione-o e copie manualmente.",
     "bulk": {
       "added_one": "{{value}} membro adicionado",

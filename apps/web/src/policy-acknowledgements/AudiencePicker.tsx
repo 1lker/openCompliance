@@ -208,6 +208,10 @@ export default function AudiencePicker({
   const peopleBusy = isLoading || peopleLoading;
   const allowSelectAllPeople = !peopleBusy && !peopleError && !peopleHasMore && peopleSearchQuery.trim() === "";
 
+  // An auditor or a penetration tester from outside owes the company no policy or training unless chosen by name.
+  const ownPeople = activePeople.filter(({ memberRole }) => memberRole !== "reviewer" && memberRole !== "tester");
+  const unselectedOwn = ownPeople.filter(({ id }) => !selectedPersonIds.includes(id));
+
   return (
     <ContentStack>
       <TightStack>
@@ -294,8 +298,6 @@ export default function AudiencePicker({
           hasSearch
           searchPlaceholder={t("ack.searchHint")}
           hasClear
-          hasSelectAll={allowSelectAllPeople}
-          selectAllLabel={t("ack.selectAllActive")}
           emptyText={
             peopleSearchQuery.trim()
               ? t("ack.noMatchingActive")
@@ -328,6 +330,20 @@ export default function AudiencePicker({
             );
           }}
         />
+        {allowSelectAllPeople && ownPeople.length > 0 && (
+          <Actions>
+            <Button
+              type="button"
+              label={t("ack.selectAllActive")}
+              variant="ghost"
+              isDisabled={isDisabled || unselectedOwn.length === 0}
+              onClick={() => onPeopleChange([...selectedPersonIds, ...unselectedOwn.map(({ id }) => id)])}
+            />
+            {ownPeople.length < activePeople.length && (
+              <Text type="supporting" color="secondary">{t("ack.selectAllLeavesOut")}</Text>
+            )}
+          </Actions>
+        )}
         {peopleError && (
           <PageFailure
             kind="load"

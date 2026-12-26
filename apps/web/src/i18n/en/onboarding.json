@@ -123,6 +123,7 @@
     "role": "They join as",
     "contributor": "Contributor",
     "administrator": "Administrator",
+    "administratorAlone": "To open controls and policies, they also need Compliance manager under Members.",
     "emailed": "Each person is emailed a sign-in link when you finish.",
     "links": "When you finish, you get a sign-in link for each person to pass on.",
     "localLinks": "When you finish, you get a sign-in link for each person. The links open only on this computer until the server has an address others can reach.",

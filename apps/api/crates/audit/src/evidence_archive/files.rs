@@ -163,10 +163,13 @@ controls.csv   {} controls{}
 evidence.csv   Each piece of evidence, the control it supports, its file here and its digest.
                A stored file's digest is the SHA-256 of its bytes; that of any other row is the one
                the workspace recorded.
-               A check that passed when it was attached reads failed once a later run on the same
-               target failed{by_then}. Coverage says how much the source read: a result with partial or
-               incomplete coverage says nothing about the rest. The note says when evidence was
-               attached to an earlier revision of the control
+               A check attached to a control reads as the latest run on the same target that
+               counts{by_then}: a passed one can read failed. A failed one reads passed only once
+               it is proven fixed, and insufficient evidence when that proof no longer counts or a
+               later run could not read enough. The note says which run took its place.
+               Coverage says how much the source read: a result with partial or incomplete coverage
+               says nothing about the rest. The note also says when evidence was attached to an
+               earlier revision of the control
 tests.csv      {} automated test results: {tests}.
                Resources left out were not tested because a member decided so
 documents/     {} stored files, each version once
@@ -291,11 +294,23 @@ fn last_day(facts: &Facts<'_>) -> NaiveDate {
 fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String {
     let mut notes = Vec::new();
     if let Some(at) = evidence.replaced_at {
+        let attached = match evidence.attached_result.as_deref() {
+            Some("failed") => "Failed",
+            Some("insufficient_evidence") => "Insufficient evidence",
+            _ => "Passed",
+        };
         notes.push(format!(
-            "Passed on {}; a later run on the same target failed on {}. The file holds the earlier result",
+            "{attached} on {}; a later run on the same target took its place on {}. The file holds the earlier result",
             evidence.dated,
             at.date_naive()
         ));
+        if evidence.pass_lapsed {
+            notes.push(
+                "The later run passed, but it no longer counts: it is too old, or its source is \
+                 disconnected"
+                    .to_owned(),
+            );
+        }
     }
     if evidence.failure_deleted {
         notes.push(

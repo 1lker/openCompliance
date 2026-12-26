@@ -33,7 +33,7 @@ use aws_sdk_ssm::{
 };
 use aws_sdk_sts::error::ProvideErrorMetadata;
 
-use super::{PROBE_NAME, Session, classify, named, next_page, sigv4};
+use super::{PROBE_NAME, Session, classify, named, next_page, posture::described_key, sigv4};
 use crate::aws_connector::{
     collect::policy_match::aws_partition,
     source::{CallError, FunctionUrl, Page, PolicyRead, PolicyResource, UrlAuth},
@@ -54,7 +54,7 @@ const KEYS_PAGE: i32 = 1000;
 /// https://docs.aws.amazon.com/kms/latest/APIReference/API_GetKeyPolicy.html
 const KEY_POLICY_NAME: &str = "default";
 /// A key ID in the KMS format that no key carries, for the probes of reads of one key.
-const PROBE_KEY: &str = "00000000-0000-0000-0000-000000000000";
+pub(super) const PROBE_KEY: &str = "00000000-0000-0000-0000-000000000000";
 const DESCRIBE_KEY: &str = "KMS DescribeKey";
 /// The largest page ListFunctionUrlConfigs documents for MaxItems ("Minimum value of 1.
 /// Maximum value of 50").
@@ -91,7 +91,7 @@ const TOPIC_POLICY: &str = "Policy";
 /// What each probe of one resource the account is not expected to have is answered when the
 /// permission is granted and the resource is not there: the error its API reference documents.
 /// A permission probe is granted by nothing else but a success.
-mod missing {
+pub(super) mod missing {
     /// GetQueueAttributes: QueueDoesNotExist, or AWS.SimpleQueueService.NonExistentQueue in the
     /// Query protocol.
     /// https://docs.aws.amazon.com/AWSSimpleQueueService/latest/APIReference/API_GetQueueAttributes.html
@@ -104,7 +104,7 @@ mod missing {
     pub(super) const TOPIC: &[&str] = &["NotFound", "NotFoundException"];
     /// DescribeKey and GetKeyPolicy: NotFoundException.
     /// https://docs.aws.amazon.com/kms/latest/APIReference/API_DescribeKey.html
-    pub(super) const KEY: &[&str] = &["NotFoundException"];
+    pub(in super::super) const KEY: &[&str] = &["NotFoundException"];
     /// GetPolicy and ListFunctionUrlConfigs: ResourceNotFoundException.
     /// https://docs.aws.amazon.com/lambda/latest/api/API_ListFunctionUrlConfigs.html
     pub(super) const FUNCTION: &[&str] = &["ResourceNotFoundException"];
@@ -640,8 +640,14 @@ pub(super) async fn listed(
     }
 }
 
-/// The policy of one listed resource in the Region of `config`.
-pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &str) -> PolicyRead {
+/// The policy of one listed resource of a Region.
+pub(super) async fn policy(
+    session: &Session,
+    kind: PolicyResource,
+    region: &str,
+    resource: &str,
+) -> PolicyRead {
+    let config = &session.regional(region);
     let call = kind.policy_call();
     match kind {
         PolicyResource::Queue => {
@@ -683,10 +689,12 @@ pub(super) async fn policy(config: &SdkConfig, kind: PolicyResource, resource: &
             let client = aws_sdk_kms::Client::new(config);
             let manager = match client.describe_key().key_id(resource).send().await {
                 Err(error) => return policy_error(DESCRIBE_KEY, &error),
-                Ok(output) => output
-                    .key_metadata()
-                    .and_then(|metadata| metadata.key_manager())
-                    .cloned(),
+                Ok(output) => output.key_metadata().and_then(|metadata| {
+                    session
+                        .described_keys
+                        .insert(region, resource, described_key(metadata));
+                    metadata.key_manager().cloned()
+                }),
             };
             if let Some(read) = key_scope(manager.as_ref()) {
                 return read;

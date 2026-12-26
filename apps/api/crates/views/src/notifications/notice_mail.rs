@@ -41,6 +41,8 @@ pub(super) struct Words {
     more: String,
     pub(super) work_count: Counted,
     pub(super) update_count: Counted,
+    /// What an assignment asks of its owner, by the kind of the record.
+    asks: HashMap<String, String>,
     collection_subject: String,
     collection: String,
     reminder_subject: String,
@@ -158,6 +160,11 @@ impl Words {
             &self.page.due_soon
         };
         fill(detail, &[("date", &self.date(due_on))])
+    }
+
+    /// What the assignment of a record of kind `of` asks of its owner.
+    pub(super) fn ask(&self, of: &str) -> Option<String> {
+        self.asks.get(of).cloned()
     }
 
     /// `text` as a sentence. A text or a title at its end may bring its own full stop.
