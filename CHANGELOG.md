@@ -454,12 +454,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   counts the test results of that day, as **Trends** does. An audit closed early is judged at the moment it was closed
   and no longer follows today. The framework page read as of such an audit changes the same way. Where a result or
   document that counted then has been deleted, or the framework was added later, no figure is shown and the page says
-  so, in Trends too. A retention period therefore takes away older figures. A test marked as not applicable, or a
+  so, in Trends too. A retention period takes away older days there. A test marked as not applicable, or a
   framework switched on or off, counts from that day on, in Trends too. Your choice of which tests count holds for past
   days as it is set today. No record changes. Migration `0722_tests_followed_then`
   ([Framework packs](docs/framework-packs.md#readiness)).
 - The server raises its limit of open files at startup, up to 65,536 where the host allows it, and logs the limit in force
   ([self-hosting](docs/self-hosting.md#optional-container-resource-limits)).
+- **The figure of an audit that is over is kept.** The framework figure is stored when the audit's period ends or the
+  audit is closed, so a retention period no longer takes it away, and switching the framework off does not hide it. For
+  audits that were over before this update the figure is stored right after it, where it can still be worked out;
+  nothing is guessed. Older days in **Trends** still need their results. Migration `0725_audit_engagement_figures`
+  ([Framework packs](docs/framework-packs.md#readiness)).
 - **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after
   it was taken off no longer fills the days in between, and a repository taken out of scope, or an AWS account added
   again, keeps what it said on the days before. This holds for changes made after the update, for the audit, the

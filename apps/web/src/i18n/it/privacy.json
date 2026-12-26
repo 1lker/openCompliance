@@ -1100,6 +1100,7 @@
     "evidenceRemoved": "Evidenza rimossa e ricevuta di cancellazione registrata.",
     "basisRecorded": "Base giuridica per la conservazione registrata.",
     "erasureCompleted": "Cancellazione completata.",
+    "auditFigureLost": "Un audit concluso potrebbe aver perso la cifra del suo framework.",
     "noRetainedItems": "Impossibile completare la richiesta di cancellazione perché il server non ha elencato gli elementi conservati. Riprovare.",
     "erasureFailed": "Impossibile cancellare il record. Controllare la classe e l’ID del record e riprovare.",
     "eraseEvidence": "Esegui cancellazione delle evidenze",

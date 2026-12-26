@@ -156867,11 +156867,16 @@
           "access",
           "dsrId",
           "tombstones",
-          "retainedItems"
+          "retainedItems",
+          "auditFigureLost"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "auditFigureLost": {
+            "type": "boolean",
+            "description": "Whether the framework figure of an audit that is over could not be stored before the erasure, so\nthat it may be gone."
           },
           "dsrId": {
             "type": "string"
@@ -166557,6 +166562,17 @@
             "type": "string",
             "format": "date",
             "description": "The UTC day the rule is applied on: today, or the last day of the closed audit period\nasked for. As of a past day, only the records made by its end count."
+          },
+          "kept": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/KeptReading",
+                "description": "Set when the figure and the counts of its parts are the ones stored for the audit period."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "policies": {
             "$ref": "#/components/schemas/PolicyPart"
@@ -182774,6 +182790,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "KeptReading": {
+        "type": "object",
+        "description": "When an audit period's figure was stored, and whether what it is missing can still be listed.",
+        "required": [
+          "keptAt",
+          "listsMatch"
+        ],
+        "properties": {
+          "keptAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "listsMatch": {
+            "type": "boolean",
+            "description": "Whether the lists of what is missing still fit the figure. They are empty when they do not: some\nof the evidence was deleted since, or a choice that keeps no history was changed."
+          }
+        }
       },
       "KeptRecords": {
         "type": "object",

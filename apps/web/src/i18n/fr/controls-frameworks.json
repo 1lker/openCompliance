@@ -2183,6 +2183,7 @@
   "figureInactiveShort": "Aucun chiffre : référentiel non actif ce jour-là",
   "figureMissing": "Aucun chiffre pour ce jour : certaines de ses preuves ont été supprimées.",
   "figureMissingShort": "Aucun chiffre : certaines preuves supprimées",
+  "figureKeptAlone": "Conservé de ce jour. Ce qui manquait ne peut plus être listé.",
   "frameworkLevel": {
     "choose": "Choisir le niveau",
     "change": "Changer de niveau",

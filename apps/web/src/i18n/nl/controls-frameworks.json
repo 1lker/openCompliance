@@ -2123,6 +2123,7 @@
   "figureInactiveShort": "Geen cijfer: normenkader was niet actief",
   "figureMissing": "Geen cijfer voor deze dag: een deel van het bewijs is verwijderd.",
   "figureMissingShort": "Geen cijfer: een deel van het bewijs verwijderd",
+  "figureKeptAlone": "Bewaard van die dag. Wat ontbrak, is niet meer op te sommen.",
   "frameworkLevel": {
     "choose": "Niveau kiezen",
     "change": "Niveau wijzigen",

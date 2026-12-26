@@ -2183,6 +2183,7 @@
   "figureInactiveShort": "Nessun dato: framework non attivo",
   "figureMissing": "Nessun dato per questo giorno: alcune delle sue evidenze sono state eliminate.",
   "figureMissingShort": "Nessun dato: alcune evidenze eliminate",
+  "figureKeptAlone": "Conservato da quel giorno. Ciò che mancava non si può più elencare.",
   "frameworkLevel": {
     "choose": "Scegli livello",
     "change": "Cambia livello",

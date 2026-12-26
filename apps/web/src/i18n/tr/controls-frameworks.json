@@ -2123,6 +2123,7 @@
   "figureInactiveShort": "Sayı yok: çerçeve o gün etkin değildi",
   "figureMissing": "Bu gün için sayı yok: kanıtlarının bir kısmı silindi.",
   "figureMissingShort": "Sayı yok: bazı kanıtlar silindi",
+  "figureKeptAlone": "O günden saklandı. Nelerin eksik olduğu artık listelenemiyor.",
   "frameworkLevel": {
     "choose": "Düzey seç",
     "change": "Düzeyi değiştir",

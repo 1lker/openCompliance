@@ -1100,6 +1100,7 @@
     "evidenceRemoved": "As evidências foram removidas e o comprovante de eliminação foi registrado.",
     "basisRecorded": "Base legal da retenção registrada.",
     "erasureCompleted": "Eliminação concluída.",
+    "auditFigureLost": "Uma auditoria encerrada pode ter perdido o número do seu framework.",
     "noRetainedItems": "Esta solicitação de eliminação não pôde ser concluída porque o servidor não listou os itens retidos. Tente novamente.",
     "erasureFailed": "Não foi possível eliminar este registro. Confira a classe e o ID do registro e tente novamente.",
     "eraseEvidence": "Executar a eliminação de evidências",

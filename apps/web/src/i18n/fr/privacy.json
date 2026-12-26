@@ -1100,6 +1100,7 @@
     "evidenceRemoved": "Preuve retirée et reçu de suppression enregistré.",
     "basisRecorded": "Base juridique de conservation enregistrée.",
     "erasureCompleted": "Effacement terminé.",
+    "auditFigureLost": "Un audit terminé a peut-être perdu le chiffre de son référentiel.",
     "noRetainedItems": "Impossible de terminer cette demande d’effacement car le serveur n’a pas fourni la liste des éléments conservés. Réessayez.",
     "erasureFailed": "Impossible d’effacer cet enregistrement. Vérifiez la catégorie et l’identifiant de la fiche, puis réessayez.",
     "eraseEvidence": "Effacer les preuves",

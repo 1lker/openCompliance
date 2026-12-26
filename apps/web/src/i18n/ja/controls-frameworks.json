@@ -2123,6 +2123,7 @@
   "figureInactiveShort": "数値なし（フレームワークが当時無効）",
   "figureMissing": "この日の数値はありません。証拠の一部が削除されました。",
   "figureMissingShort": "数値なし（証拠の一部が削除済み）",
+  "figureKeptAlone": "当日の値を保存しています。不足していた項目は一覧にできません。",
   "frameworkLevel": {
     "choose": "レベルを選択",
     "change": "レベルを変更",

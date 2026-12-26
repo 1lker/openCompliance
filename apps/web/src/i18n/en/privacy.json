@@ -1084,6 +1084,7 @@
     "evidenceRemoved": "Evidence removed and deletion receipt recorded.",
     "basisRecorded": "Retention legal basis recorded.",
     "erasureCompleted": "Erasure execution completed.",
+    "auditFigureLost": "An ended audit may have lost its framework figure.",
     "noRetainedItems": "This erasure request could not be completed because the server did not list the retained items. Try again.",
     "erasureFailed": "Could not execute erasure for this record. Check the class and record ID and try again.",
     "eraseEvidence": "Execute evidence erasure",

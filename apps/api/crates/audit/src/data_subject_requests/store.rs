@@ -3212,6 +3212,7 @@ pub struct ExecuteErasureOutcome {
     pub tombstones: Vec<RetentionTombstone>,
     pub retained_items: Vec<DsrErasureRetainedItem>,
     pub candidate_digests: Vec<String>,
+    pub audit_figure_lost: bool,
 }
 
 #[derive(FromRow)]
@@ -3692,6 +3693,7 @@ pub async fn execute_erasure(
     request_digest: [u8; 32],
     targets: &[ErasureTarget],
     retained_legal_bases: &[RetainedLegalBasisInput],
+    window: Option<DueSoonWindow>,
 ) -> Result<ExecuteErasureOutcome, AppError> {
     for target in targets {
         crate::evidence_retention::require_class_read_access(member, target.evidence_class)?;
@@ -3763,6 +3765,11 @@ pub async fn execute_erasure(
             tombstones,
             retained_items,
             candidate_digests: Vec::new(),
+            audit_figure_lost: existing
+                .response
+                .get("auditFigureLost")
+                .and_then(Value::as_bool)
+                .unwrap_or_default(),
         });
     }
 
@@ -3816,6 +3823,12 @@ pub async fn execute_erasure(
     lock_lifecycle_exclusive(&mut *connection, &member.workspace_id, &target_classes)
         .await
         .map_err(errors::database_unavailable)?;
+    let kept_figures = crate::framework_packs::kept_figures::keep_before_erasure(
+        &mut *connection,
+        &member.workspace_id,
+        window,
+    )
+    .await?;
 
     struct TargetPlan {
         target: ErasureTarget,
@@ -4019,7 +4032,16 @@ pub async fn execute_erasure(
         }
     }
 
+    let audit_figure_lost = !tombstones.is_empty()
+        && (!kept_figures
+            || crate::framework_packs::kept_figures::ended_during_deletion(
+                &mut *connection,
+                &member.workspace_id,
+            )
+            .await?);
+
     let cached_response = json!({
+        "auditFigureLost": audit_figure_lost,
         "dsrId": dsr_id.to_string(),
         "tombstoneIds": tombstone_ids,
         "retainedItemIds": retained_item_ids,
@@ -4060,6 +4082,7 @@ pub async fn execute_erasure(
                 "dsrId": dsr_ref,
                 "tombstonedCount": tombstones.len(),
                 "retainedCount": retained_items.len(),
+                "auditFigureLost": audit_figure_lost,
             }),
         },
     )
@@ -4074,5 +4097,6 @@ pub async fn execute_erasure(
         tombstones,
         retained_items,
         candidate_digests,
+        audit_figure_lost,
     })
 }

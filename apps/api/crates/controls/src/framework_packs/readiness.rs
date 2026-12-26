@@ -68,6 +68,7 @@ use utoipa::ToSchema;
 use super::{
     Origin, PackPath, active_pack, applicability,
     catalogue::{self, PolicyNeed},
+    kept_figures::{self, DECIDED_BEFORE, KeptFigure},
     levels::{self, FrameworkLevel},
     packs, past_tests, requirement_was_section,
 };
@@ -453,18 +454,32 @@ pub struct FrameworkReadiness {
     evidence_documents: DocumentPart,
     /// Requirements that apply and are not met, in pack order.
     requirements: Vec<RequirementGap>,
+    /// Set when the figure and the counts of its parts are the ones stored for the audit period.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    kept: Option<KeptReading>,
 }
 
-#[derive(Serialize, ToSchema)]
+/// When an audit period's figure was stored, and whether what it is missing can still be listed.
+#[derive(Clone, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KeptReading {
+    kept_at: DateTime<Utc>,
+    /// Whether the lists of what is missing still fit the figure. They are empty when they do not: some
+    /// of the evidence was deleted since, or a choice that keeps no history was changed.
+    lists_match: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 struct EvidenceCount {
     met: i64,
     total: i64,
 }
 
 /// The report's four counts without the underlying gap lists.
-#[derive(Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(super) struct EvidenceProgress {
+pub(crate) struct EvidenceProgress {
     controls: EvidenceCount,
     policies: EvidenceCount,
     evidence_documents: EvidenceCount,
@@ -472,6 +487,46 @@ pub(super) struct EvidenceProgress {
 }
 
 impl FrameworkReadiness {
+    /// The report with the figure and the counts stored for its audit period, which stand whatever was
+    /// deleted since. Its lists stay only while they still add up to that figure.
+    fn with_kept(mut self, kept: KeptFigure) -> Self {
+        let KeptFigure {
+            figure,
+            parts,
+            kept_at,
+        } = kept;
+        let lists_match = self.was_active
+            && !self.results_deleted
+            && self.figure == figure.0
+            && self.evidence_progress() == parts.0;
+        if !lists_match {
+            self.controls.missing.clear();
+            self.checks.missing.clear();
+            self.policies.missing.clear();
+            self.evidence_documents.missing.clear();
+            self.requirements.clear();
+        }
+        let EvidenceProgress {
+            controls,
+            policies,
+            evidence_documents,
+            checks,
+        } = parts.0;
+        (self.controls.met, self.controls.total) = (controls.met, controls.total);
+        (self.checks.met, self.checks.total) = (checks.met, checks.total);
+        (self.policies.met, self.policies.total) = (policies.met, policies.total);
+        (self.evidence_documents.met, self.evidence_documents.total) =
+            (evidence_documents.met, evidence_documents.total);
+        self.figure = figure.0;
+        self.results_deleted = false;
+        self.was_active = true;
+        self.kept = Some(KeptReading {
+            kept_at,
+            lists_match,
+        });
+        self
+    }
+
     pub(super) fn evidence_progress(&self) -> EvidenceProgress {
         let count = |(met, total)| EvidenceCount { met, total };
         EvidenceProgress {
@@ -1894,6 +1949,7 @@ fn judge(reads: Reads) -> Judged {
             policies: policy_part,
             evidence_documents: document_part,
             requirements: gaps,
+            kept: None,
         },
         requirements: states,
         requirements_by_identifier: states_by_identifier,
@@ -2202,41 +2258,11 @@ pub async fn compute_for_pack(
     }))
 }
 
-/// The readiness of an active framework in the member's workspace, the figure every surface
-/// shows, with the day it was judged on ([`FrameworkReadiness::judged_on`]): today, or as of just
-/// before the past moment `before`, such as the end of an audit's period or its closing, from the
-/// records made and the test results in by then. `None`
-/// when the workspace has not recorded the pack or it is not active. `window` is the
-/// deployment's due-soon window, as the route handlers receive it. An audit engagement reads its
-/// framework's figure through this.
-pub async fn of_pack(
-    connection: &mut PgConnection,
-    member: &Member,
-    origin: Origin,
-    framework: &str,
-    edition: &str,
-    window: Option<DueSoonWindow>,
-    before: Option<DateTime<Utc>>,
-) -> Result<Option<FrameworkReadiness>, AppError> {
-    let path = PackPath {
-        origin,
-        framework: framework.to_owned(),
-        edition: edition.to_owned(),
-    };
-    match super::recorded_pack(connection, member, &path, false).await? {
-        Some(pack) if pack.active => Ok(Some(
-            compute(connection, member, pack.id, &path, window, before)
-                .await?
-                .report,
-        )),
-        _ => Ok(None),
-    }
-}
-
 /// The policies and evidence documents parts of today's readiness of an active framework, as
 /// [`FrameworkReadiness::policies_in_force`] and [`FrameworkReadiness::documents_collected`] count
 /// them, by the same rule. Neither part depends on a control's freshness or checks, so those, by
-/// far the slowest reads of [`of_pack`], are left out. `None` as [`of_pack`] answers it.
+/// far the slowest reads, are left out. `None` when the workspace has not recorded the pack or it is not
+/// active.
 pub async fn policies_and_documents(
     connection: &mut PgConnection,
     member: &Member,
@@ -2314,7 +2340,7 @@ async fn closed_periods(
                 stop.at AS before
          FROM audit_engagements e
          CROSS JOIN LATERAL (
-             SELECT least(e.period_until::timestamp AT TIME ZONE 'UTC', e.completed_at) AS at
+             SELECT {DECIDED_BEFORE} AS at
          ) stop
          WHERE e.workspace_id = $1 AND e.framework_pack_id = $2 AND e.revoked_at IS NULL
            AND e.period_until <= {TODAY_UTC}
@@ -2508,7 +2534,23 @@ pub async fn read(
         }) => evidence_periods(&mut tx, &member, &judged.applicable, *starts_on, *before).await?,
         _ => Vec::new(),
     };
-    let readiness = judged.report;
+    let kept = match &period {
+        Some(period) => {
+            kept_figures::kept(
+                &mut tx,
+                &member.workspace_id,
+                &period.engagement_id,
+                pack.id,
+                period.before,
+            )
+            .await?
+        }
+        None => None,
+    };
+    let readiness = match kept {
+        Some(kept) => judged.report.with_kept(kept),
+        None => judged.report,
+    };
     let summary = packs::bare_summary(&mut tx, &member, &path).await?;
     // The list's figure is today's; as of a period, it is read on its own.
     let today = match before {
