@@ -2112,6 +2112,8 @@
   "suggestionsAccepted_other": "候補{{value}}件を承認しました",
   "suggestionsDismissed_one": "候補{{value}}件を見送りました",
   "suggestionsDismissed_other": "候補{{value}}件を見送りました",
+  "figureInactive": "この日の数値はありません。フレームワークが有効ではありませんでした。",
+  "figureInactiveShort": "数値なし（フレームワークが当時無効）",
   "figureMissing": "この日の数値はありません。一部のテスト結果が削除されました。",
   "figureMissingShort": "数値なし（一部のテスト結果が削除済み）",
   "frameworkLevel": {

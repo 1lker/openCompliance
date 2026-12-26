@@ -572,6 +572,7 @@ pub async fn read(
             .map(|report| EngagementFrameworkReadiness {
                 judged_on: report.judged_on(),
                 results_deleted: report.results_deleted(),
+                was_active: report.was_active(),
                 figure: report.figure().clone(),
             })
         } else {

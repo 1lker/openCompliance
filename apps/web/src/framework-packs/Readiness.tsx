@@ -80,8 +80,12 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
   return translate("readinessSummary", { value: figure.percent, second: figure.met, third: figure.applicable, fourth: dueSoon });
 }
 
-/** An audit's figure as words, or why there is none: a test result of the day it is judged on has been deleted since. */
-export function auditReadinessWords({ figure, resultsDeleted }: { figure: ReadinessFigure; resultsDeleted: boolean }) {
+/**
+ * An audit's figure as words, or why there is none: the framework was not active yet on the day it is judged on, or a
+ * test result of that day has been deleted since.
+ */
+export function auditReadinessWords({ figure, resultsDeleted, wasActive }: { figure: ReadinessFigure; resultsDeleted: boolean; wasActive: boolean }) {
+  if (!wasActive) return translate("figureInactiveShort");
   return resultsDeleted ? translate("figureMissingShort") : readinessWords(figure, "short");
 }
 
@@ -207,6 +211,8 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
         <RegionSkeleton label={t("loadingReadiness")} rows={3} />
       );
     }
+    const deleted = readiness.resultsDeleted ? t("figureMissing") : undefined;
+    const noFigure = readiness.wasActive ? deleted : t("figureInactive");
     const parts = [
       { part: "controls", label: t("controlsWithCurrentEvidence"), data: readiness.controls },
       { part: "checks", label: t("checksPassing"), data: readiness.checks },
@@ -220,7 +226,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           notMetHref={missingHref(pack, "requirements", period)}
           isNotMetOpen={active === "requirements"}
           isPastPeriod={Boolean(period)}
-          isFigureMissing={readiness.resultsDeleted}
+          noFigure={noFigure}
           levelAction={levelAction}
         />
         <TileGrid maxColumns={4} aria-label={t("readinessParts")}>

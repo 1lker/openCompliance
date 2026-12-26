@@ -2171,6 +2171,8 @@
   "suggestionsDismissed_one": "{{value}} sugestão descartada",
   "suggestionsDismissed_many": "{{value}} sugestões descartadas",
   "suggestionsDismissed_other": "{{value}} sugestões descartadas",
+  "figureInactive": "Sem número para este dia: o referencial não estava ativo.",
+  "figureInactiveShort": "Sem número: referencial não estava ativo",
   "figureMissing": "Sem número para este dia: alguns resultados de testes foram excluídos.",
   "figureMissingShort": "Sem número: alguns resultados de testes excluídos",
   "frameworkLevel": {

@@ -186,7 +186,7 @@ function isNotApplicableRequirement(value: unknown): value is NotApplicableRequi
 }
 
 function isEngagementFrameworkReadiness(value: unknown): value is EngagementFrameworkReadiness {
-  if (!isRecord(value) || !isValidIsoDate(value.judgedOn) || typeof value.resultsDeleted !== "boolean" || !isRecord(value.figure)) return false;
+  if (!isRecord(value) || !isValidIsoDate(value.judgedOn) || typeof value.resultsDeleted !== "boolean" || typeof value.wasActive !== "boolean" || !isRecord(value.figure)) return false;
   const { figure } = value;
   return isNonNegativeSafeInteger(figure.met)
     && isNonNegativeSafeInteger(figure.applicable)

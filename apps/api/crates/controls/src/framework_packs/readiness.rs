@@ -74,7 +74,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    checks::{CheckStatus, SelfReportedSource, self_reported_json},
+    checks::{CheckStatus, SelfReportedSource, failure_may_be_deleted, self_reported_json},
     config::DueSoonWindow,
     control_register::{
         ORIGINAL_DEFINITION, TODAY_UTC,
@@ -441,6 +441,9 @@ pub struct FrameworkReadiness {
     /// Whether a test result that counted on that past day has been deleted since: the figure can
     /// read too low without it, and too high where it was a failure.
     results_deleted: bool,
+    /// Whether the framework was active on the day the figure is judged on: before it was added
+    /// there is no figure, as in Trends.
+    was_active: bool,
     figure: ReadinessFigure,
     controls: ControlPart,
     checks: CheckPart,
@@ -496,6 +499,11 @@ impl FrameworkReadiness {
     /// Whether the figure misses a test result deleted since.
     pub fn results_deleted(&self) -> bool {
         self.results_deleted
+    }
+
+    /// Whether the framework was active on the day the figure is judged on.
+    pub fn was_active(&self) -> bool {
+        self.was_active
     }
 
     /// The policies part as a count: policies in force out of those it counts.
@@ -718,7 +726,37 @@ pub(crate) async fn compute_many(
             reading.report.results_deleted = true;
         }
     }
+    if let Some(before) = before {
+        let active = active_just_before(connection, &member.workspace_id, targets, before).await?;
+        for (pack, reading) in &mut judged {
+            reading.report.was_active = active.contains(pack);
+        }
+    }
     Ok(judged)
+}
+
+/// The packs of `targets` that were active just before `before`.
+async fn active_just_before(
+    connection: &mut PgConnection,
+    workspace: &str,
+    targets: &[PackTarget<'_>],
+    before: DateTime<Utc>,
+) -> Result<HashSet<i64>, AppError> {
+    let packs: Vec<i64> = targets.iter().map(|target| target.id).collect();
+    let active: Vec<i64> = sqlx::query_scalar(
+        "SELECT latest.pack_id FROM (
+             SELECT DISTINCT ON (a.pack_id) a.pack_id, a.active FROM framework_pack_activations a
+             WHERE a.workspace_id = $1 AND a.pack_id = ANY($2) AND a.recorded_at < $3
+             ORDER BY a.pack_id, a.id DESC
+         ) latest WHERE latest.active",
+    )
+    .bind(workspace)
+    .bind(&packs)
+    .bind(before)
+    .fetch_all(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(active.into_iter().collect())
 }
 
 /// What a judgement reads of each mapped control.
@@ -1830,6 +1868,7 @@ fn judge(reads: Reads) -> Judged {
             as_of,
             judged_on: today,
             results_deleted: false,
+            was_active: true,
             figure,
             controls: control_part,
             checks: check_part,
@@ -1940,6 +1979,45 @@ pub async fn packs_reading(
     .await
     .map_err(database_unavailable)?;
     Ok(read.into_iter().collect())
+}
+
+/// The packs among `packs` with a control, mapped to it just before `before`, that had a check result
+/// attached then which counted as passed, though a failure deleted since may have replaced it
+/// ([`failure_may_be_deleted`]). A failure deleted by then was gone for the reader of that day too.
+pub async fn packs_with_replaced_pass(
+    connection: &mut PgConnection,
+    workspace: &str,
+    packs: &[i64],
+    before: DateTime<Utc>,
+) -> Result<HashSet<i64>, AppError> {
+    const BEFORE: &str = "$3::timestamptz";
+    let counted = counted_link_join("link", Some(BEFORE));
+    let standing = standing_link("link", Some(BEFORE));
+    let deleted = failure_may_be_deleted("$1", "link.check_id", "link.checked_at", BEFORE);
+    let found: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT DISTINCT r.pack_id
+         FROM framework_requirement_mappings m
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         JOIN control_evidence_links link ON (link.workspace_id, link.control_id) = (m.workspace_id, m.control_id)
+         {counted}
+         WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND m.mapped_at < $3
+           AND (m.unmapped_at IS NULL OR m.unmapped_at >= $3)
+           AND link.linked_at < $3 AND {standing}
+           -- Asked once: most workspaces have deleted no failure.
+           AND EXISTS (
+               SELECT 1 FROM deleted_connector_results gone
+               JOIN checks failure ON (failure.workspace_id, failure.id) = (gone.workspace_id, gone.check_id)
+               WHERE gone.workspace_id = $1 AND failure.status = 'failed'
+                 AND failure.checked_at < $3 AND failure.tombstoned_at >= $3)
+           AND counted.result::text = 'passed' AND {deleted}"
+    )))
+    .bind(workspace)
+    .bind(packs)
+    .bind(before)
+    .fetch_all(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(found.into_iter().collect())
 }
 
 /// Computes the canonical readiness report and gap summaries for an active pack in the member's

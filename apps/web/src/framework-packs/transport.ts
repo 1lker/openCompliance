@@ -245,7 +245,7 @@ function isControlPeriods(value: unknown) {
 
 function isFrameworkReadiness(readiness: unknown) {
   return isRecord(readiness) && typeof readiness.asOf === "string" && isControlDate(readiness.judgedOn)
-    && typeof readiness.resultsDeleted === "boolean" && isReadinessFigure(readiness.figure)
+    && typeof readiness.resultsDeleted === "boolean" && typeof readiness.wasActive === "boolean" && isReadinessFigure(readiness.figure)
     && isReadinessPart(readiness.controls, isControlGap) && isReadinessPart(readiness.checks, isCheckGap)
     && isReadinessPart(readiness.policies, isPolicyGap) && isReadinessPart(readiness.evidenceDocuments, isDocumentGap)
     && Array.isArray(readiness.requirements) && readiness.requirements.every(isRequirementGap);

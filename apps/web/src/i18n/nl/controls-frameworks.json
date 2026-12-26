@@ -2112,6 +2112,8 @@
   "suggestionsAccepted_other": "{{value}} voorstellen geaccepteerd",
   "suggestionsDismissed_one": "{{value}} voorstel genegeerd",
   "suggestionsDismissed_other": "{{value}} voorstellen genegeerd",
+  "figureInactive": "Geen cijfer voor deze dag: het normenkader was niet actief.",
+  "figureInactiveShort": "Geen cijfer: normenkader was niet actief",
   "figureMissing": "Geen cijfer voor deze dag: enkele testresultaten zijn verwijderd.",
   "figureMissingShort": "Geen cijfer: enkele testresultaten verwijderd",
   "frameworkLevel": {

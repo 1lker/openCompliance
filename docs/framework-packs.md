@@ -340,7 +340,14 @@ An audit against the framework is judged on one moment, and its figure, its leve
 | Open or closed, its period is over | At the end of the period's last day (UTC) |
 | Closed before that | At the moment it was closed |
 
-Trends and the framework page read a past day the same way: the records made and the test results in by then. What came later changes nothing, such as a new result, a resource left out of the tests or a disconnected source. Which tests count in the workspace is not kept by day, so today's choice holds for past days too. When a test result that counted then has been deleted since, there is no figure for that day, and the page says why.
+Trends and the framework page read a past day the same way: the records made and the test results in by then. What came later changes nothing, such as a new result, a resource left out of the tests or a disconnected source. A test marked as not applicable counts until that decision, and the frameworks active that day decide which tests are needed. Only the choice between every test and the needed ones (Settings › Workspace, Which tests count) keeps no earlier value, so today's holds.
+
+A past day has no figure, and the page says why, when:
+
+- the framework was not active then, for example because it was added after the audit's period.
+- a test result that counted then has been deleted since, or a deleted failure may have replaced a pinned pass. A deleted result keeps its test, time and result, but not what it was read on, so the figure cannot be worked out from it. **A retention period for test results therefore takes away the figures of older audits and of older days in Trends**, once it reaches the results that counted then. Keep them at least as long as you need those figures. The audit package is not affected.
+
+A pinned result or an evidence document that was itself deleted counts on no day, without a notice.
 
 - Every requirement that is not a section counts. It is **not applicable** when somebody [decided that](#requirements-that-do-not-apply), when the approved Statement of Applicability excludes it (ISO/IEC 27001 Annex A), or when controls are mapped to it and every one is excluded from the Statement of Applicability. It then leaves the denominator, and the count beside the figure says how many did.
 - A requirement is **met** when at least one applicable control is mapped to it and every applicable mapped control has current evidence, no check pinned to its current revision failed or lacked evidence, none of those controls' own tests fails or lacks evidence today, and every policy the requirement needs is in force.

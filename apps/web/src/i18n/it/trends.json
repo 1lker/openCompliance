@@ -46,7 +46,7 @@
     "of": "Requisiti soddisfatti: {{name}}",
     "unit": "su {{total}} soddisfatti",
     "metOf": "{{met}} su {{total}}",
-    "help": "Requisiti soddisfatti alla fine di ogni intervallo mostrato, in base alle evidenze e alle revisioni registrate fino ad allora. La linea superiore indica tutti i requisiti applicabili. Limiti del passato: un intervallo risulta non registrato quando un risultato che contava è stato eliminato dalle regole di conservazione. I documenti di evidenza e i risultati allegati eliminati non contano in nessun intervallo, quindi i valori passati possono essere più bassi di allora. Se una vecchia disconnessione non è registrata, i suoi giorni contano come se il connettore fosse rimasto collegato. Contano solo i test seguiti oggi.",
+    "help": "Requisiti soddisfatti alla fine di ogni intervallo mostrato, in base alle evidenze e alle revisioni registrate fino ad allora. La linea superiore indica tutti i requisiti applicabili. Limiti del passato: un intervallo risulta non registrato quando un risultato che contava è stato eliminato dalle regole di conservazione. I documenti di evidenza e i risultati allegati eliminati non contano in nessun intervallo, quindi i valori passati possono essere più bassi di allora. Se una vecchia disconnessione non è registrata, i suoi giorni contano come se il connettore fosse rimasto collegato. La scelta attuale dei test che contano vale anche per i giorni passati.",
     "none": "Nessun framework attivo",
     "noneHint": "Attiva un framework per seguire i requisiti che soddisfa.",
     "openFrameworks": "Apri i framework"

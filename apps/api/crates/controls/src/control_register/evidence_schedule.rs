@@ -14,9 +14,7 @@ use utoipa::{
 };
 
 use super::{
-    TODAY_UTC,
-    evidence_items::records::control_records_sql,
-    evidence_links::link_is_evidence,
+    TODAY_UTC, evidence_items::records::control_records_sql, evidence_links::link_is_evidence,
 };
 use crate::{
     AppError, ErrorCode, access,
@@ -655,7 +653,10 @@ pub(crate) fn recorded_test_results(
     on: OnDay<'_>,
 ) -> String {
     format!(
-        "SELECT recorded.check_id,''::text AS title,recorded.result,recorded.checked_at,
+        "SELECT recorded.check_id,
+                (SELECT run.title FROM checks run
+                 WHERE (run.workspace_id,run.id)=({workspace},recorded.check_id)) AS title,
+                recorded.result,recorded.checked_at,
                 recorded.rule_id,recorded.provider,recorded.latest_at
          FROM {recorded} recorded WHERE recorded.rule_id IN ({rules})",
         rules = control_test_rules(workspace, control, on),

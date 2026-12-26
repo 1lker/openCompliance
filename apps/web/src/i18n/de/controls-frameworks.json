@@ -2112,6 +2112,8 @@
   "suggestionsAccepted_other": "{{value}} Vorschläge angenommen",
   "suggestionsDismissed_one": "{{value}} Vorschlag verworfen",
   "suggestionsDismissed_other": "{{value}} Vorschläge verworfen",
+  "figureInactive": "Kein Wert für diesen Tag: Das Regelwerk war nicht aktiv.",
+  "figureInactiveShort": "Kein Wert: Regelwerk war nicht aktiv",
   "figureMissing": "Kein Wert für diesen Tag: Einige Testergebnisse wurden gelöscht.",
   "figureMissingShort": "Kein Wert: einige Testergebnisse gelöscht",
   "frameworkLevel": {

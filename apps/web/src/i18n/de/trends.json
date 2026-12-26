@@ -44,7 +44,7 @@
     "of": "Erfüllte Anforderungen: {{name}}",
     "unit": "von {{total}} erfüllt",
     "metOf": "{{met}} von {{total}}",
-    "help": "Erfüllte Anforderungen am Ende jedes angezeigten Zeitabschnitts, nach den bis dahin aufgezeichneten Nachweisen und Prüfungen. Die obere Linie steht für alle anwendbaren Anforderungen. Grenzen der Vergangenheit: Ein Zeitabschnitt erscheint als nicht aufgezeichnet, wenn ein damals zählendes Ergebnis nach Ihren Aufbewahrungsregeln gelöscht wurde. Gelöschte Nachweisdokumente und angehängte Ergebnisse zählen in keinem Zeitabschnitt, daher können frühere Zahlen niedriger sein als damals. Ist eine frühere Trennung nicht aufgezeichnet, zählen ihre Tage, als wäre der Konnektor verbunden geblieben. Es zählen nur die Tests, die Sie heute verfolgen.",
+    "help": "Erfüllte Anforderungen am Ende jedes angezeigten Zeitabschnitts, nach den bis dahin aufgezeichneten Nachweisen und Prüfungen. Die obere Linie steht für alle anwendbaren Anforderungen. Grenzen der Vergangenheit: Ein Zeitabschnitt erscheint als nicht aufgezeichnet, wenn ein damals zählendes Ergebnis nach Ihren Aufbewahrungsregeln gelöscht wurde. Gelöschte Nachweisdokumente und angehängte Ergebnisse zählen in keinem Zeitabschnitt, daher können frühere Zahlen niedriger sein als damals. Ist eine frühere Trennung nicht aufgezeichnet, zählen ihre Tage, als wäre der Konnektor verbunden geblieben. Ihre heutige Auswahl, welche Tests zählen, gilt auch für vergangene Tage.",
     "none": "Keine aktiven Regelwerke",
     "noneHint": "Aktivieren Sie ein Regelwerk, um seine erfüllten Anforderungen zu verfolgen.",
     "openFrameworks": "Regelwerke öffnen"

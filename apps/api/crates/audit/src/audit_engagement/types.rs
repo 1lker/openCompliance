@@ -487,6 +487,8 @@ pub struct EngagementFrameworkReadiness {
     /// Whether a test result that counted on that day has been deleted since: the figure can read
     /// too low without it, and too high where it was a failure.
     pub results_deleted: bool,
+    /// Whether the framework was active on that day: before it was added there is no figure.
+    pub was_active: bool,
     pub figure: ReadinessFigure,
 }
 

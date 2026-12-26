@@ -941,6 +941,17 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
         (!deleted).then(|| audited["figure"]["met"].as_i64().unwrap())
     };
     assert_eq!(as_of_yesterday().await, Some(1));
+    // Before the framework was added its figure is a gap, as in Trends.
+    for (added, was_active) in [(0, false), (400, true)] {
+        f.backdate("framework_pack_activations", "recorded_at", added, "TRUE")
+            .await;
+        let audited = f.get(&format!("/api/audit-engagements/{ended}")).await;
+        let (_, then) = f.read_period(&ended).await;
+        for readiness in [&audited["frameworkReadiness"], &then["readiness"]] {
+            assert_eq!(readiness["wasActive"], was_active, "{readiness}");
+        }
+        assert_eq!(f.met_by_day().await[2].is_some(), was_active);
+    }
 
     // A pass counts until a member disconnects its source, on a past day as today.
     assert_eq!(f.tests_this_week().await, [Some(0), Some(1), Some(0)]);
@@ -1008,6 +1019,29 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     assert_eq!(f.met_by_day().await, [Some(1); 4]);
     f.connector_run("run", RULE, "failed", RUN_DAYS_AGO).await;
     assert_eq!(f.met_by_day().await, [Some(0); 4]);
+    let today = f.today().await;
+    let ended = f
+        .engagement("ended", today - Days::new(90), today, true)
+        .await;
+    let (_, then) = f.read_period(&ended).await;
+    let missing = &then["readiness"]["checks"]["missing"];
+    assert_eq!(missing[0]["title"], "Synthetic run", "{then}");
+    // A test decided as not applicable holds nothing back from that day on, and still did before.
+    sqlx::query(
+        "INSERT INTO test_applicability_decisions (workspace_id,rule_id,applies,reason,decided_by_member_id,decided_at)
+         VALUES ($1,$2,false,'Not used here','operator',statement_timestamp()-interval '1 day')",
+    )
+    .bind(&f.workspace)
+    .bind(RULE)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.met_by_day().await, [Some(0), Some(0), Some(1), Some(1)]);
+    sqlx::query("DELETE FROM test_applicability_decisions WHERE workspace_id=$1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
     let (status, review) = call(&f.app, "/api/checks/run/review", Some(&f.operator), None).await;
     assert_eq!(status, StatusCode::OK, "{review}");
     let (status, linked) = call(
@@ -1217,6 +1251,11 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         let figure = &then["readiness"]["figure"];
         assert_eq!(figure["met"].as_i64(), yesterday, "{run}: {then}");
     }
+    // Without the failure the pass would count on the days it had replaced it: they have no figure.
+    f.delete_result("failed").await;
+    assert_eq!(f.met_by_day().await, [Some(1), None, None, Some(1)]);
+    let (_, then) = f.read_period(&closed).await;
+    assert_eq!(then["readiness"]["resultsDeleted"], true, "{then}");
     // Closing an audit changes nothing in its figure, and neither does anything after that.
     let audit = async |name: &str| {
         let audit = f

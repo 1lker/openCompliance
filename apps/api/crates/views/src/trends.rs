@@ -20,8 +20,9 @@
 //! Four things of the past can't be read any more, and the screen and the PDF say so: an evidence
 //! document or an attached result deleted under the retention rules no longer counts on any day,
 //! a disconnection that ended before reconnections were recorded is not known, of a repository only
-//! the latest time it was out of scope is, and which tests
-//! the workspace followed on a past day is not recorded, so today's choice counts throughout.
+//! the latest time it was out of scope is, and whether the workspace counted every test or only the
+//! needed ones on a past day is not recorded, so today's choice counts throughout. The test counts
+//! show the tests followed today; the requirements read the ones that counted at the end of each step.
 //! There is no figure across frameworks and none for the workspace.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -706,7 +707,7 @@ async fn compute(
     let deleted = deleted_results(&mut *tx, workspace, first, end)
         .await
         .map_err(database_unavailable)?;
-    let followed = followed_tests(&mut *tx, workspace, &rows, &deleted)
+    let followed = followed_tests(&mut *tx, workspace, &rows, &deleted, None)
         .await
         .map_err(database_unavailable)?;
     let retired: HashMap<String, DateTime<Utc>> = sqlx::query_as::<_, (String, DateTime<Utc>)>(
@@ -789,10 +790,17 @@ async fn compute(
             .collect();
         // Today is judged as every other screen judges it, a past day from its records.
         let before = (span.to < today).then_some(*end);
+        let followed_then = match before {
+            Some(_) => followed_tests(&mut *tx, workspace, &rows, &deleted, before)
+                .await
+                .map_err(database_unavailable)?,
+            None => HashSet::new(),
+        };
         let missing = match before {
             Some(end) => {
                 let ids: Vec<i64> = active.iter().map(|pack| pack.id).collect();
-                packs_missing_results(&mut *tx, workspace, &deleted, &followed, &ids, end).await?
+                packs_missing_results(&mut *tx, workspace, &deleted, &followed_then, &ids, end)
+                    .await?
             }
             None => HashSet::new(),
         };
@@ -807,7 +815,7 @@ async fn compute(
             let recorded = match before {
                 Some(_) => recorded_tests(
                     &latest,
-                    &followed,
+                    &followed_then,
                     index,
                     unread.get(index).copied().unwrap_or_default(),
                     &targets,

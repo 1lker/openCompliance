@@ -11,7 +11,7 @@ use chrono::{DateTime, NaiveTime, Utc};
 use open_compliance_connectors::past_targets::{PastTargets, TargetRun};
 use sqlx::{FromRow, PgConnection};
 
-use super::readiness::{RecordedTest, last_day, packs_reading};
+use super::readiness::{RecordedTest, last_day, packs_reading, packs_with_replaced_pass};
 use crate::{
     AppError,
     checks::{CheckStatus, PASS_COUNTS_DAYS, result_counts_at},
@@ -28,7 +28,7 @@ pub(super) struct PastTests {
     pub missing: HashSet<i64>,
 }
 
-/// The result every test the workspace follows had just before `before`, a past moment, and which of
+/// The result every test the workspace followed then had just before `before`, a past moment, and which of
 /// `packs` miss one.
 pub(super) async fn tests_before(
     connection: &mut PgConnection,
@@ -52,7 +52,7 @@ pub(super) async fn tests_before(
     let deleted = deleted_results(connection, workspace, start, before)
         .await
         .map_err(database_unavailable)?;
-    let followed = followed_tests(connection, workspace, &rows, &deleted)
+    let followed = followed_tests(connection, workspace, &rows, &deleted, Some(before))
         .await
         .map_err(database_unavailable)?;
     let targets = PastTargets::load(connection, workspace)
@@ -460,12 +460,13 @@ pub fn recorded_tests(
 }
 
 /// Every connector test and custom test that has a run, or had one deleted since, and that the
-/// workspace follows today.
+/// workspace followed just before `before`, or follows today when it is `None`.
 pub async fn followed_tests(
     connection: &mut PgConnection,
     workspace: &str,
     rows: &[RunRow],
     deleted: &[DeletedResult],
+    before: Option<DateTime<Utc>>,
 ) -> Result<HashSet<(String, String)>, sqlx::Error> {
     let (providers, rules): (Vec<&str>, Vec<&str>) =
         rows.iter()
@@ -483,11 +484,12 @@ pub async fn followed_tests(
             .unzip();
     let followed: Vec<(String, String)> = sqlx::query_as(
         "SELECT rule.provider, rule.id FROM unnest($2::text[], $3::text[]) AS rule(provider, id)
-         WHERE test_rule_needed($1, rule.provider, rule.id)",
+         WHERE test_rule_needed($1, rule.provider, rule.id, $4)",
     )
     .bind(workspace)
     .bind(&providers)
     .bind(&rules)
+    .bind(before)
     .fetch_all(connection)
     .await?;
     Ok(followed.into_iter().collect())
@@ -633,8 +635,10 @@ pub async fn deleted_results(
 }
 
 /// The packs that have no figure as of the past moment `end`: a control of theirs
-/// read a test of which a result that counted then has been deleted since. Every pack, where the
-/// deleted result's test is not known.
+/// read a test of which a result that counted then has been deleted since, or has a pass attached
+/// that a failure deleted since may have replaced ([`packs_with_replaced_pass`]). Every pack, where
+/// the deleted result's test is not known. A deleted result keeps its test, not its target or what
+/// it failed on, so the figure cannot be read from what is left.
 pub async fn packs_missing_results(
     connection: &mut PgConnection,
     workspace: &str,
@@ -656,9 +660,10 @@ pub async fn packs_missing_results(
             (_, None) => return Ok(packs.iter().copied().collect()),
         }
     }
-    if rules.is_empty() {
-        return Ok(HashSet::new());
+    let mut missing = packs_with_replaced_pass(connection, workspace, packs, end).await?;
+    if !rules.is_empty() {
+        let rules: Vec<&str> = rules.into_iter().collect();
+        missing.extend(packs_reading(connection, workspace, packs, &rules, end).await?);
     }
-    let rules: Vec<&str> = rules.into_iter().collect();
-    packs_reading(connection, workspace, packs, &rules, end).await
+    Ok(missing)
 }

@@ -452,6 +452,7 @@ pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -
         || "statement_timestamp()".to_owned(),
         |before| format!("COALESCE({before}, statement_timestamp())"),
     );
+    let moment = before.unwrap_or("NULL");
     let counts = result_counts_at(
         workspace,
         &provider,
@@ -468,7 +469,7 @@ pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -
     format!(
         "({later}.provider IS NULL
           OR ({counts} AND NOT {account_left}
-              AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id)))"
+              AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id, {moment}::timestamptz)))"
     )
 }
 
@@ -1070,7 +1071,7 @@ pub fn failure_may_be_deleted(
                   ) later
                   JOIN checks run ON (run.workspace_id, run.id) = ({workspace}, later.check_id)
                   WHERE run.checked_at > failure.checked_at AND run.tombstoned_at IS NULL
-                    AND ((run.status <> 'insufficient_evidence'
+                    AND ((run.status IN ('passed', 'failed')
                           AND ({before} IS NULL OR run.checked_at < {before}))
                          -- This target ran before the deleted result was replaced: it was another's.
                          OR (gone.rule_id IS NOT NULL
