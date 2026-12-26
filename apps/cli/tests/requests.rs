@@ -275,8 +275,10 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
     let code = |kind: &str, name: &str, expressions: Value| {
         serde_json::json!({
             "mode": "managed", "type": kind, "name": name, "expressions": expressions,
+            "provider_config_key": "aws",
         })
     };
+    let none = || serde_json::json!({});
     let database = |setting: Value, unknown: Value| {
         let mut after = serde_json::json!({
             "engine": "postgres", "password": secret, "publicly_accessible": false,
@@ -315,6 +317,10 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
             ),
         ]
     };
+    // AWS finds a bucket only in its own Region, so this block protects nothing.
+    let mut other_region = bucket_in_module(true.into(), none());
+    other_region[0]["change"]["after"]["region"] = "eu-central-1".into();
+    other_region[2]["change"]["after"]["region"] = "us-east-2".into();
     // The running bucket still has the policy this plan makes private.
     let repaired = {
         let private = r#"{"Statement":[{"Effect":"Deny","Principal":"*","Action":"s3:*"}]}"#;
@@ -362,7 +368,6 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
             }},
         })
     };
-    let none = || serde_json::json!({});
     let hidden = |name: &str| serde_json::json!({name: true});
     // Each plan with the counts of broken, undecided and in order, and the exit status.
     let plain = "aws_s3_bucket.logs.id";
@@ -412,6 +417,13 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
             "late block",
             plain,
             bucket_in_module(Value::Null, hidden("restrict_public_buckets")).to_vec(),
+            [0, 1, 0],
+            0,
+        ),
+        (
+            "block in another Region",
+            plain,
+            other_region.to_vec(),
             [0, 1, 0],
             0,
         ),

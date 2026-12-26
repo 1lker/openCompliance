@@ -88,7 +88,7 @@ So a change next to an old fault can make it count as new although nothing got w
 - A new backup period of a database that is running already takes effect in its next maintenance window, unless the code sets `apply_immediately`.
 - A security group rule that lets in a prefix list is undecided, because the entries of the list are not read. Ranges that hold every public address only together, such as `0.0.0.0/1` and `128.0.0.0/1`, count as open to the internet when one security group or rule holds them all, not when they stand in separate rule resources.
 - Terraform before 1.8 and OpenTofu do not write whether a plan is complete. `oc` then compares the plan with the code, and says that it cannot be sure.
-- A public bucket counts as a broken requirement when neither the bucket nor the account settings in the same plan block it. Block Public Access that is set on the account outside this code is not seen, and the result says so.
+- A public bucket counts as a broken requirement when neither the bucket nor the account settings in the same plan block it. Block Public Access that is set on the account outside this code is not seen, and the result says so. A public access block counts only when the plan shows it in the Region of its bucket; otherwise the bucket is undecided.
 - A plan file can hold passwords. `oc` never reads a value the plan marks as sensitive, but treat `plan.json` as a secret: do not keep it as a job artifact.
 
 ### Show the answer in a pull request
