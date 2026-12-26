@@ -1317,7 +1317,7 @@
     "sendBack": "Devolver",
     "remediation": "Corrección",
     "readOnly": "Solo lectura",
-    "managedByWorkspaceOperators": "A cargo de los operadores del espacio de trabajo.",
+    "managedByWorkspaceOperators": "A cargo del equipo de la empresa.",
     "couldNotLoadTheRemediationTask": "No se pudo cargar la tarea de corrección.",
     "loadingRemediation": "Cargando corrección",
     "noOneOwnsTheFixYetAssign": "La corrección aún no tiene responsable. Asigne uno y establezca una fecha límite.",

@@ -225,6 +225,7 @@ export default function CustomRules({
       <RowSummary
         title={<Link href={customRuleHref(entry.rule.id)} color="inherit">{entry.rule.title}</Link>}
         status={<WorstResult entry={entry} />}
+        statusSize="long"
         meta={(
           <InlineFacts
             items={[

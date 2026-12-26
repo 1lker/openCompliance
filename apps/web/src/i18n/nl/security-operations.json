@@ -11,7 +11,7 @@
     "closureNote": "Toelichting bij sluiting",
     "remediation": "Herstel",
     "readOnly": "Alleen-lezen",
-    "managedByOperators": "Beheerd door de operators van de werkruimte.",
+    "managedByOperators": "Beheerd door het team van het bedrijf.",
     "loadingWorkflow": "Herstelworkflow laden",
     "unavailable": "GitHub-herstel is niet beschikbaar in deze werkruimte.",
     "lookupTimeout": "Time-out bij ophalen van herstelgegevens.",

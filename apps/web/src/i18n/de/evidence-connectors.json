@@ -1302,7 +1302,7 @@
     "sendBack": "Zurücksenden",
     "remediation": "Behebung",
     "readOnly": "Schreibgeschützt",
-    "managedByWorkspaceOperators": "Wird von den Operatoren des Arbeitsbereichs verwaltet.",
+    "managedByWorkspaceOperators": "Wird vom Team des Unternehmens verwaltet.",
     "couldNotLoadTheRemediationTask": "Aufgabe zur Behebung konnte nicht geladen werden.",
     "loadingRemediation": "Behebung wird geladen",
     "noOneOwnsTheFixYetAssign": "Für die Behebung ist noch niemand verantwortlich. Legen Sie die verantwortliche Person und ein Fälligkeitsdatum fest.",

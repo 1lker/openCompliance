@@ -1317,7 +1317,7 @@
     "sendBack": "Restituisci",
     "remediation": "Intervento correttivo",
     "readOnly": "In sola lettura",
-    "managedByWorkspaceOperators": "Gestione a cura degli operatori dell’area di lavoro.",
+    "managedByWorkspaceOperators": "Gestione a cura del team dell’azienda.",
     "couldNotLoadTheRemediationTask": "Impossibile caricare l’attività correttiva.",
     "loadingRemediation": "Caricamento intervento correttivo",
     "noOneOwnsTheFixYetAssign": "La correzione non ha ancora un responsabile. Assegnare un responsabile e una scadenza.",

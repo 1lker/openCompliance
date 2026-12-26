@@ -11,7 +11,7 @@
     "closureNote": "Kapatma notu",
     "remediation": "Düzeltme",
     "readOnly": "Salt okunur",
-    "managedByOperators": "Çalışma alanı yöneticileri tarafından yönetilir.",
+    "managedByOperators": "Şirketin ekibi tarafından yönetilir.",
     "loadingWorkflow": "Düzeltme iş akışı yükleniyor",
     "unavailable": "Bu çalışma alanında GitHub düzeltmeleri kullanılamıyor.",
     "lookupTimeout": "Düzeltme sorgusu zaman aşımına uğradı.",
