@@ -5,7 +5,7 @@ use chrono::{DateTime, Duration, Utc};
 use super::*;
 use crate::{
     connector_contract::CheckResult,
-    github_tests::merged_checks::{self, Budget},
+    github_tests::merged_checks::{self, Budget, Repository},
 };
 
 const PULLS: &str = "/repos/northwind/payments-api/pulls";
@@ -195,6 +195,10 @@ pub(super) async fn commits(
 const PERMISSIONS: [&str; 4] = ["metadata", rules::PULL_REQUESTS, ADMINISTRATION, CONTENTS];
 
 async fn judge(source: &Synthetic) -> CheckResult {
+    judge_within(source, &mut Budget::for_run()).await
+}
+
+async fn judge_within(source: &Synthetic, budget: &mut Budget) -> CheckResult {
     let (transport, credentials, server) = serve(source).await;
     let installation = transport.installation(&credentials).await.unwrap();
     let started_at = Utc::now();
@@ -203,10 +207,13 @@ async fn judge(source: &Synthetic) -> CheckResult {
         &transport,
         &credentials,
         &installation,
-        NonZeroU64::new(REPOSITORY).unwrap(),
-        &facts,
+        Repository {
+            id: NonZeroU64::new(REPOSITORY).unwrap(),
+            full_name: &facts.full_name,
+            default_branch: &facts.default_branch,
+        },
         started_at,
-        &mut Budget::for_run(),
+        budget,
     )
     .await;
     server.abort();
@@ -291,6 +298,23 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
         assert_eq!(result.outcome(), InsufficientEvidence, "{rules:?}");
     }
 
+    // GitHub states each rule as it stands today. A ruleset switched to evaluate mode, or on, since
+    // the merge leaves open which check was required, whatever another check says.
+    for (result, enforcement) in [("bypass", "evaluate"), ("pass", "active")] {
+        let switched = judge_history(|history| {
+            let rules = [checks("active", "pass"), checks(enforcement, "fail")];
+            history.suites[2] = suite(11, "c0", "c1", 3, &rules);
+            history.suites[2]["result"] = json!(result);
+        })
+        .await;
+        assert_eq!(switched.outcome(), InsufficientEvidence, "{result}");
+    }
+    let elsewhere = judge_history(|history| {
+        history.suites[2]["ref"] = json!("refs/heads/release");
+    })
+    .await;
+    assert_eq!(elsewhere.outcome(), InsufficientEvidence);
+
     // The third merge moves to the top, from a page that was not read yet.
     let touched = judge_history(|history| {
         history.touched = Some(1);
@@ -336,6 +360,11 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
     assert_eq!(result.outcome(), Failed);
     assert_eq!(result.collection().coverage.state(), CoverageState::Partial);
     assert!(result.failing_resources().is_empty());
+    // Without time left nothing was asked, and the repository keeps its turn for the next run.
+    let result = judge_within(&source, &mut Budget::of(std::time::Duration::ZERO)).await;
+    assert_eq!(result.outcome(), InsufficientEvidence);
+    assert!(said(&result, "merged-pull-requests").contains("ran out"));
+    assert_eq!(result.collection().run.window_from, None);
     // The same refusal without a failure, and a list of merges that broke off, never pass.
     for path in [format!("{SUITES}/22"), SUITES.to_owned(), PULLS.to_owned()] {
         let source = Synthetic::new(&PERMISSIONS);

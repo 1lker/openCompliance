@@ -149,9 +149,10 @@ Each test fails only when every source it needs was read and none shows the sett
 
 - Required status checks and the required workflows of a ruleset count. A rule in evaluate mode does not. GitHub counts a skipped or neutral check as passed, and so does the test.
 - A merge that only bypassed a required review does not fail here; **Change approval** covers it.
-- A merge is insufficient evidence, never a pass, when GitHub states no record for it, when no check was required, or when the ruleset that required the checks was deleted since. GitHub may keep no record for people and apps a ruleset exempts from its rules. With no merge in the period the test does not apply.
+- A merge is insufficient evidence, never a pass, when GitHub states no record for it, when no check was required, or when a ruleset was deleted, switched to evaluate mode or switched on since: GitHub shows each rule as it stands today, so a bypassed merge whose bypassed rule it no longer shows is undecided. GitHub may keep no record for people and apps a ruleset exempts from its rules. With no merge in the period the test does not apply.
+- Only pull requests merged into the branch that is the default one now are read. After a change of the default branch, merges into the old one may be missing. A direct push without a pull request is not tested.
 - A merge in the last 10 minutes waits for the next run. Each run looks back 7 days, so keep the schedule at 7 days or less, or merges in between are never tested. A failed merge leaves the period after 7 days; its result stays in the test's history.
-- Each merge costs one request. One run reads at most 1,000 of them for all repositories together, bypassed ones first, and stops after 60 seconds. Merges beyond that are insufficient evidence unless one of those read fails.
+- Each merge costs one request. One run reads at most 1,000 of them for all repositories together, bypassed ones first, and stops after 60 seconds spent on this test. Merges beyond that are insufficient evidence unless one of those read fails. The next run starts with the repositories that have waited longest.
 
 [Rule suites](https://docs.github.com/en/rest/repos/rule-suites)
 

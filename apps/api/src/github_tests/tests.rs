@@ -2155,10 +2155,17 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
                 .insert(permission.to_owned(), "read".to_owned());
         }
     });
+    // The run before could not read the merges, so the repository still waits for its turn.
+    let mut database = test.pool.acquire().await.unwrap();
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    assert!(turns.await.unwrap().is_empty());
     let (status, report) = test
         .run_now(&test.operator, "operator", &test.workspace)
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    assert!(turns.await.unwrap().contains_key(&REPOSITORY.to_string()));
+    drop(database);
     let outcomes = outcome_by_rule(&report["repositories"][0]);
     assert_eq!(
         outcomes[rules::SECURITY_ISSUES_RESOLVED.id],

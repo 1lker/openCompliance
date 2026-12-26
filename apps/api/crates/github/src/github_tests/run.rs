@@ -158,7 +158,8 @@ pub fn fitting(
     keeping(fitting)
 }
 
-/// The values the rules that judge with the operator's settings use in one run.
+/// What one run takes from the workspace before it starts: the values of the rules that judge with
+/// the operator's settings, and whose turn it is where a run may not reach every repository.
 #[derive(Clone, Debug)]
 pub struct RunSettings {
     pub alerts: AlertSettings,
@@ -167,6 +168,7 @@ pub struct RunSettings {
     pub linked_people: Settings,
     pub code_security: Settings,
     pub security_issues: Settings,
+    pub merge_turns: merged_checks::Turns,
 }
 
 impl RunSettings {
@@ -179,6 +181,7 @@ impl RunSettings {
             linked_people: Settings::defaults(linked_people::PARAMETERS.parameters),
             code_security: Settings::defaults(code_security::PARAMETERS.parameters),
             security_issues: Settings::defaults(security_issues::PARAMETERS.parameters),
+            merge_turns: merged_checks::Turns::new(),
         }
     }
 
@@ -210,6 +213,7 @@ impl RunSettings {
                 &code_security::PARAMETERS,
             )
             .await?,
+            merge_turns: merged_checks::turns(&mut *connection, workspace).await?,
             security_issues: test_settings::resolve(
                 connection,
                 workspace,
@@ -307,7 +311,7 @@ pub(crate) async fn collect_with_status<'a>(
     };
     let workspace = connection.workspace();
     let issue_query = security_issues::query_params(&settings.security_issues, started_at);
-    let mut merge_reads = merged_checks::Budget::for_run();
+    let mut merges_of = Vec::with_capacity(repositories.len());
     let mut results = Vec::new();
     let mut current_repositories = Vec::with_capacity(repositories.len());
     for repository in repositories {
@@ -383,16 +387,29 @@ pub(crate) async fn collect_with_status<'a>(
             started_at,
             finished_at,
         ));
+        merges_of.push((
+            repository.id,
+            target,
+            facts.map(|facts| facts.default_branch),
+        ));
+    }
+    merges_of.sort_by_key(|(_, target, _)| settings.merge_turns.get(&target.id).copied());
+    let mut merge_reads = merged_checks::Budget::for_run();
+    for (id, target, branch) in merges_of {
         // Left out of the connection's health: the repository and its pull requests are read
         // above, and a plan or an older GitHub Enterprise may refuse this history alone.
-        let merges = match (&described, &facts) {
-            (Ok((credentials, installation)), Ok(facts)) => {
+        let merges = match (&described, &branch) {
+            (Ok((credentials, installation)), Ok(default_branch)) => {
+                let repository = merged_checks::Repository {
+                    id,
+                    full_name: &target.name,
+                    default_branch,
+                };
                 merged_checks::read(
                     transport,
                     credentials,
                     installation,
-                    repository.id,
-                    facts,
+                    repository,
                     started_at,
                     &mut merge_reads,
                 )
@@ -404,10 +421,7 @@ pub(crate) async fn collect_with_status<'a>(
         results.push(merged_checks::result(
             workspace,
             target,
-            facts
-                .as_ref()
-                .ok()
-                .map(|facts| facts.default_branch.as_str()),
+            branch.as_deref().ok(),
             merges.as_ref().map_err(|gap| *gap),
             started_at,
             Utc::now(),

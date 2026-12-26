@@ -27324,6 +27324,143 @@
       ]
     },
     {
+      "rule": "microsoft-entra-id-users-mfa",
+      "source": {
+        "file": "docs/connectors/microsoft-entra-id-setup.md#mfa-for-every-user",
+        "test": "microsoft-entra-id-users-mfa"
+      },
+      "review": "Evidences that every enabled member account of the Microsoft Entra ID tenant registered a strong method the tenant's policy allows (isMfaCapable), except guests, disabled accounts and the accounts the workspace excludes, which each result counts or names; whether sign-in asks for the second factor is not read here. For the EU and UK packs, user MFA directly evidences NIS2 multi-factor authentication (ART-21(2)(j), CIR-11.7.1), DORA strong authentication (RTS-1774-ART-21, RTS-1774-ART-33), UK GDPR Article 32 and Cyber Essentials cloud MFA (CE-4.4). For the HIPAA Security Rule, the sign-in proof it reads evidences verifying who seeks access (164.312(d)). For NIST, a second factor on every account shows multi-factor authentication (NIST CSF 2.0 PR.AA-03; NIST SP 800-53 IA-2(1), IA-2(2); NIST SP 800-171 03.05.03). For PCI DSS, a second factor on every account shows MFA for all access to this system (8.3.1, 8.4.1, 8.4.2). For CMMC, a second factor shows that users are authenticated, with multi-factor authentication (IA.L1-b.1.vi, IA.L2-3.5.2, IA.L2-3.5.3). For NYDFS Part 500, a second factor on every account shows multi-factor authentication (500.12(a)). For the FTC Safeguards Rule, a second factor, or sign-in through the identity provider, shows that users are authenticated (314.4(c)(1)(i)); a second factor on every account shows multi-factor authentication (314.4(c)(5)).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC6.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.5"
+          ]
+        },
+        {
+          "framework": "eu-gdpr",
+          "edition": "2016-679",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "tr-kvkk",
+          "edition": "6698-2024",
+          "requirements": [
+            "MADDE-12-1"
+          ]
+        },
+        {
+          "framework": "au-essential-eight",
+          "edition": "2023-11-ism-2026.09.4",
+          "requirements": [
+            "ISM-1679"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "ART-21(2)(j)",
+            "CIR-11.7.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-21",
+            "RTS-1774-ART-33"
+          ]
+        },
+        {
+          "framework": "uk-gdpr",
+          "edition": "2016-679-uk-2026-09-30",
+          "requirements": [
+            "ART-32"
+          ]
+        },
+        {
+          "framework": "uk-cyber-essentials",
+          "edition": "v3.3",
+          "requirements": [
+            "CE-4.4"
+          ]
+        },
+        {
+          "framework": "hipaa-security-rule",
+          "edition": "45cfr164c-2020",
+          "requirements": [
+            "164.312(d)"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.AA-03"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "IA-2(1)",
+            "IA-2(2)"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-171",
+          "edition": "r3",
+          "requirements": [
+            "03.05.03"
+          ]
+        },
+        {
+          "framework": "pci-dss",
+          "edition": "4.0.1",
+          "requirements": [
+            "8.3.1",
+            "8.4.1",
+            "8.4.2"
+          ]
+        },
+        {
+          "framework": "cmmc",
+          "edition": "2.0-32cfr170",
+          "requirements": [
+            "IA.L1-b.1.vi",
+            "IA.L2-3.5.2",
+            "IA.L2-3.5.3"
+          ]
+        },
+        {
+          "framework": "nydfs-500",
+          "edition": "23nycrr500-2023",
+          "requirements": [
+            "500.12(a)"
+          ]
+        },
+        {
+          "framework": "ftc-safeguards",
+          "edition": "16cfr314-2024",
+          "requirements": [
+            "314.4(c)(1)(i)",
+            "314.4(c)(5)"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "microsoft-entra-id-leavers-disabled",
       "source": {
         "file": "docs/connectors/microsoft-entra-id-setup.md#people-who-left",

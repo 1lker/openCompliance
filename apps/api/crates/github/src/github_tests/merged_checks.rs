@@ -15,11 +15,12 @@ use std::{
 use chrono::{DateTime, Duration, Utc};
 use futures_util::future::join_all;
 use serde_json::Value;
+use sqlx::PgConnection;
 use tokio::time::Instant;
 
 use super::{
     collect,
-    evaluate::{Gap, RepositoryFacts, unread},
+    evaluate::{Gap, unread},
     rules::{ADMINISTRATION, CONTENTS, MERGED_WITH_PASSING_CHECKS, METADATA, PULL_REQUESTS},
     run,
     security_issues::{clean_inline, fact},
@@ -49,8 +50,8 @@ const SUITES_PERIOD: &str = "month";
 /// 5,000 requests an installation has at least an hour.
 /// https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 const RUN_READS: usize = 1_000;
-/// How long one run may take for them, so its other results are recorded within the run's lease.
-const RUN_SECONDS: u64 = 60;
+/// How long one run may spend on this test, so its results are recorded within the run's lease.
+const RUN_TIME: std::time::Duration = std::time::Duration::from_secs(60);
 const READS_AT_ONCE: usize = 8;
 /// A merge queue puts several pull requests on the branch with one push. The push of a merge is
 /// looked for among the nearest ones within these minutes.
@@ -81,22 +82,65 @@ pub const CATALOG: CatalogRule = CatalogRule {
         checks: "Every pull request merged into the default branch in the 7 days before the run, and GitHub's own evaluation of the branch's rules when each was merged, read with Pull requests (read) and Administration (read). Required status checks of branch protection and rulesets and the required workflows of a ruleset count; rules in evaluate mode do not. GitHub counts a skipped or neutral check as passed. Pull requests a merge queue put on the branch together are found through the commits of that push, read with Contents (read). A merge in the last 10 minutes waits for the next run.",
         passes_when: "Every merge in the period was read, and GitHub states for each that its required checks had passed.",
         fails_when: "GitHub states for at least one merge that a required check had not passed, for example because someone bypassed the rule.",
-        insufficient_when: "No failure was found and the merges or GitHub's evaluations could not be read in full, for example because the GitHub App has not been granted Administration (read), GitHub limited requests, or more merges were made than one run reads (1,000 for all repositories together); GitHub states no evaluation for a merge; the ruleset that required the checks was deleted since; or no check was required when a pull request was merged.",
+        insufficient_when: "No failure was found and the merges or GitHub's evaluations could not be read in full, for example because the GitHub App has not been granted Administration (read), GitHub limited requests, or more merges were made than one run reads (1,000 for all repositories together); GitHub states no evaluation for a merge; a ruleset was deleted, switched on or switched off since, so GitHub no longer shows which checks were required; or no check was required when a pull request was merged.",
     }],
 };
 
-/// What one run may still spend on evaluations, over all its repositories.
+/// What one run may still spend on this test, over all its repositories.
 pub struct Budget {
-    deadline: Instant,
+    time: std::time::Duration,
     reads: usize,
 }
 
 impl Budget {
     pub fn for_run() -> Self {
+        Self::of(RUN_TIME)
+    }
+
+    pub fn of(time: std::time::Duration) -> Self {
         Self {
-            deadline: Instant::now() + std::time::Duration::from_secs(RUN_SECONDS),
+            time,
             reads: RUN_READS,
         }
+    }
+}
+
+/// When each repository's merges were last read, by its ID, however far that read came. A run
+/// starts with the repository waiting longest, so one that ran out of time goes on with those it
+/// did not reach.
+pub type Turns = BTreeMap<String, DateTime<Utc>>;
+
+/// The [`Turns`] of a workspace. A run states the window of a result only once it read the
+/// repository's merges.
+pub async fn turns(connection: &mut PgConnection, workspace: &str) -> Result<Turns, sqlx::Error> {
+    let rows: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT record.target_id, max(item.checked_at)
+         FROM connector_check_records record
+         JOIN checks item ON item.workspace_id = record.workspace_id AND item.id = record.check_id
+         WHERE record.workspace_id = $1 AND record.provider = 'github' AND record.rule_id = $2
+           AND record.record->'run'->>'windowFrom' IS NOT NULL
+         GROUP BY record.target_id",
+    )
+    .bind(workspace)
+    .bind(MERGED_WITH_PASSING_CHECKS.id)
+    .fetch_all(connection)
+    .await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// Why a merge beyond [`RUN_READS`] was not read.
+fn too_many() -> Gap {
+    Gap {
+        detail: Some("more merges were made than one run reads"),
+        ..Gap::because(CoverageReason::RateLimit)
+    }
+}
+
+/// Why something was not read once the run's time for this test was over.
+fn out_of_time() -> Gap {
+    Gap {
+        detail: Some("the time one run has for this test ran out"),
+        ..Gap::because(CoverageReason::PaginationGap)
     }
 }
 
@@ -164,7 +208,11 @@ fn text(record: &Value, key: &str) -> Option<String> {
 
 /// The suite of a push that reached the branch; `None` for one GitHub refused, and for one whose
 /// fields it leaves out.
-fn suite(record: &Value) -> Option<Suite> {
+fn suite(record: &Value, reference: &str) -> Option<Suite> {
+    // The listing was asked for this branch alone; a push to another one says nothing about it.
+    if record.get("ref")?.as_str()? != reference {
+        return None;
+    }
     let result = record.get("result")?.as_str()?;
     if !matches!(result, "pass" | "bypass") {
         return None;
@@ -178,7 +226,9 @@ fn suite(record: &Value) -> Option<Suite> {
     })
 }
 
-/// What one suite states about the checks the branch required.
+/// What one suite states about the checks the branch required. GitHub states each rule's
+/// enforcement as it is today, and only the suite's own result as it was at the push. Where the two
+/// do not fit, a rule was switched on or off since, and nobody can tell which checks were required.
 fn standing(suite: &Suite, detail: &Value) -> Standing {
     let evaluations = detail.get("rule_evaluations").and_then(Value::as_array);
     let (Some(evaluations), Some(after)) = (evaluations, text(detail, "after_sha")) else {
@@ -187,8 +237,22 @@ fn standing(suite: &Suite, detail: &Value) -> Standing {
     if after != suite.after {
         return Standing::Unread(Gap::because(CoverageReason::Contradictory));
     }
+    let failed_now = |enforcement: &str, any_rule: bool| {
+        evaluations.iter().any(|evaluation| {
+            let is = |key, value| evaluation.get(key).and_then(Value::as_str) == Some(value);
+            is("enforcement", enforcement)
+                && is("result", "fail")
+                && (any_rule || CHECK_RULES.iter().any(|kind| is("rule_type", kind)))
+        })
+    };
     let mut passed = false;
-    let mut unstated = None;
+    let mut unstated = if suite.bypassed {
+        (!failed_now("active", true) || failed_now("evaluate", false))
+            .then_some("which rule was bypassed for the merge")
+    } else {
+        failed_now("active", false)
+            .then_some("whether a check that had not passed was required at the merge")
+    };
     let mut reasons = Vec::new();
     for evaluation in evaluations {
         let field = |key| evaluation.get(key).and_then(Value::as_str);
@@ -216,11 +280,19 @@ fn standing(suite: &Suite, detail: &Value) -> Standing {
         }
     }
     match unstated {
-        _ if !reasons.is_empty() => Standing::NotPassed(reasons),
+        _ if suite.bypassed && !reasons.is_empty() => Standing::NotPassed(reasons),
         Some(left_out) => Standing::Unread(Gap::not_stated(left_out)),
         None if passed => Standing::Passed,
         None => Standing::NoneRequired,
     }
+}
+
+/// The repository whose merges are read, as GitHub names it now.
+#[derive(Clone, Copy, Debug)]
+pub struct Repository<'a> {
+    pub id: NonZeroU64,
+    pub full_name: &'a str,
+    pub default_branch: &'a str,
 }
 
 /// Reads one repository with a token of its own.
@@ -231,10 +303,20 @@ struct Reader<'a> {
     name: &'a str,
     branch: &'a str,
     contents: bool,
+    deadline: Instant,
     budget: &'a mut Budget,
 }
 
 impl Reader<'_> {
+    /// `gap`, or that the time ran out when that is why something was not read.
+    fn why(&self, gap: Gap) -> Gap {
+        if gap.reason == CoverageReason::SourceUnavailable && Instant::now() >= self.deadline {
+            out_of_time()
+        } else {
+            gap
+        }
+    }
+
     /// Every pull request merged into the branch between `from` and `to`, and why some may be
     /// missing. GitHub lists them by their last update, which is never before the merge.
     async fn merged(
@@ -257,7 +339,7 @@ impl Reader<'_> {
                 &path,
                 &query,
                 |row| updated(row).is_some_and(|at| at < from),
-                self.budget.deadline,
+                self.deadline,
             )
             .await;
         // A pull request somebody touched while the pages were read moved to the top, perhaps
@@ -270,13 +352,13 @@ impl Reader<'_> {
                     &path,
                     &query,
                     |row| updated(row).is_some_and(|at| at < newest),
-                    self.budget.deadline,
+                    self.deadline,
                 )
                 .await;
             rows.extend(again);
             error = error.or(failed);
         }
-        let mut gap = error.map(collect::page_gap);
+        let mut gap = error.map(|error| self.why(collect::page_gap(error)));
         let mut merges = BTreeMap::new();
         for row in &rows {
             let merged_at = match row.get("merged_at") {
@@ -325,12 +407,12 @@ impl Reader<'_> {
                 &["repos", self.owner, self.name, "rulesets", "rule-suites"],
                 &[("ref", &branch), ("time_period", SUITES_PERIOD)],
                 |_| false,
-                self.budget.deadline,
+                self.deadline,
             )
             .await;
         (
-            rows.iter().filter_map(suite).collect(),
-            error.map(collect::page_gap),
+            rows.iter().filter_map(|row| suite(row, &branch)).collect(),
+            error.map(|error| self.why(collect::page_gap(error))),
         )
     }
 
@@ -363,13 +445,13 @@ impl Reader<'_> {
 
     async fn get(&self, path: &[&str], query: &[(&str, &str)]) -> Result<Value, Gap> {
         let read = self.transport.read_setting(&self.token, path, query);
-        match tokio::time::timeout_at(self.budget.deadline, read).await {
+        match tokio::time::timeout_at(self.deadline, read).await {
             Ok(Ok(SettingAnswer::Body(body))) => Ok(body),
             Ok(Ok(SettingAnswer::Forbidden(reason))) => Err(collect::forbidden_gap(reason)),
             Ok(Ok(SettingAnswer::NotFound)) => Err(Gap::not_stated(NO_EVALUATION)),
             Ok(Ok(SettingAnswer::Empty(_))) => Err(collect::gap(SourceError::InvalidResponse)),
-            Ok(Err(error)) => Err(collect::gap(error)),
-            Err(_) => Err(collect::gap(SourceError::Unavailable)),
+            Ok(Err(error)) => Err(self.why(collect::gap(error))),
+            Err(_) => Err(out_of_time()),
         }
     }
 
@@ -400,7 +482,7 @@ impl Reader<'_> {
             for suite in near.into_iter().take(SAME_PUSH_CANDIDATES) {
                 if let Entry::Vacant(unread) = commits.entry(suite.id) {
                     let read = if self.budget.reads == 0 {
-                        Err(collect::gap(SourceError::Unavailable))
+                        Err(too_many())
                     } else {
                         self.budget.reads -= 1;
                         self.commits_of(suite).await
@@ -433,13 +515,9 @@ impl Reader<'_> {
         suites.dedup_by_key(|suite| suite.id);
         let left = suites.split_off(suites.len().min(self.budget.reads));
         self.budget.reads -= suites.len();
-        let too_many = Gap {
-            detail: Some("more merges were made than one run reads"),
-            ..Gap::because(CoverageReason::RateLimit)
-        };
         let mut standings: BTreeMap<u64, Standing> = left
             .iter()
-            .map(|suite| (suite.id, Standing::Unread(too_many)))
+            .map(|suite| (suite.id, Standing::Unread(too_many())))
             .collect();
         let mut stopped = None;
         for some in suites.chunks(READS_AT_ONCE) {
@@ -483,14 +561,41 @@ impl Reader<'_> {
 }
 
 /// Reads the merges of one repository in the [`WINDOW_DAYS`] before `started_at`, and what GitHub
-/// states about the required checks of each.
+/// states about the required checks of each. The time it takes comes off `budget`.
 pub async fn read(
     transport: &GitHubTransport,
     credentials: &AppCredentials,
     installation: &Installation,
-    repository_id: NonZeroU64,
-    facts: &RepositoryFacts,
+    repository: Repository<'_>,
     started_at: DateTime<Utc>,
+    budget: &mut Budget,
+) -> Result<Merges, Gap> {
+    if budget.time.is_zero() {
+        return Err(out_of_time());
+    }
+    let begun = Instant::now();
+    let deadline = begun + budget.time;
+    let read = read_until(
+        transport,
+        credentials,
+        installation,
+        repository,
+        started_at,
+        deadline,
+        budget,
+    )
+    .await;
+    budget.time = budget.time.saturating_sub(begun.elapsed());
+    read
+}
+
+async fn read_until(
+    transport: &GitHubTransport,
+    credentials: &AppCredentials,
+    installation: &Installation,
+    repository: Repository<'_>,
+    started_at: DateTime<Utc>,
+    deadline: Instant,
     budget: &mut Budget,
 ) -> Result<Merges, Gap> {
     let to = started_at - Duration::minutes(SETTLE_MINUTES);
@@ -501,27 +606,31 @@ pub async fn read(
     let contents = collect::granted(installation, CONTENTS);
     let mut permissions = vec![METADATA, PULL_REQUESTS, ADMINISTRATION];
     permissions.extend(contents.then_some(CONTENTS));
-    let (owner, name) = facts
+    let (owner, name) = repository
         .full_name
         .split_once('/')
         .ok_or_else(|| Gap::because(CoverageReason::SourceUnavailable))?;
     let token = tokio::time::timeout_at(
-        budget.deadline,
-        transport.settings_token(credentials, Some(&[repository_id]), &permissions),
+        deadline,
+        transport.settings_token(credentials, Some(&[repository.id]), &permissions),
     )
     .await
-    .unwrap_or(Err(SourceError::Unavailable))
+    .map_err(|_| out_of_time())?
     .map_err(collect::gap)?;
     let mut reader = Reader {
         transport,
         token,
         owner,
         name,
-        branch: &facts.default_branch,
+        branch: repository.default_branch,
         contents,
+        deadline,
         budget,
     };
     let (mut merges, gap) = reader.merged(from, to).await;
+    if !merges.is_empty() && reader.budget.reads == 0 {
+        return Err(too_many());
+    }
     if !merges.is_empty() {
         let (suites, unlisted) = reader.suites().await;
         if let Some(gap) = unlisted {
