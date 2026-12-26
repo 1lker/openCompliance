@@ -3283,16 +3283,56 @@
     "checks": "Vérifications"
   },
   "areas": {
-    "title": "Domaines facultatifs",
-    "hint": "Les domaines désactivés quittent le menu pour tous ; leurs enregistrements restent.",
-    "shown": "{{area}} est de retour dans le menu",
-    "hidden": "{{area}} a quitté le menu",
+    "shown": "De retour dans le menu : {{area}}",
+    "hidden": "Retiré du menu : {{area}}. Les enregistrements restent.",
     "failed": "Impossible d’enregistrer la modification. Réessayez.",
+    "off": "Absent du menu : {{area}}",
+    "turnOn": "Afficher dans le menu",
     "about": {
       "vulnerabilities": "Constats issus des scanners et des tests d’intrusion, avec leurs délais de remédiation.",
       "governance": "Les registres des obligations légales et contractuelles, des systèmes d’IA et des processus métier avec leurs objectifs de reprise.",
       "privacy": "Demandes d’exercice des droits, activités de traitement et analyses pour le GDPR, l’UK GDPR et la KVKK.",
-      "trust-center": "La page publique qui partage vos politiques et documents avec vos clients."
+      "trust-center": "La page publique qui partage vos politiques et documents avec vos clients.",
+      "changes": "Les changements des systèmes avec leur approbation, et les changements urgents approuvés après coup.",
+      "internal-audits": "Audits internes, revues de direction et non-conformités avec leurs actions correctives.",
+      "soc2-documents": "La description du système, la déclaration de la direction et la lettre de liaison d’un rapport SOC 2.",
+      "questionnaires": "Les questionnaires de sécurité des clients et la bibliothèque de vos réponses.",
+      "findings": "Les constats de testeurs externes, comme un test d’intrusion, avec leurs corrections et nouveaux tests."
+    },
+    "open_one": "{{count}} en cours",
+    "open_many": "{{count}} en cours",
+    "open_other": "{{count}} en cours",
+    "overdue_one": "{{count}} en retard",
+    "overdue_many": "{{count}} en retard",
+    "overdue_other": "{{count}} en retard",
+    "usedBy": "Pour {{frameworks}}",
+    "hint": "Les fonctionnalités retirées quittent le menu de votre équipe ; leurs enregistrements restent.",
+    "always": "Toujours dans le menu",
+    "ask": "Retirer {{area}} du menu ?",
+    "askBody": "Vous pourrez l’afficher à nouveau ici. Les auditeurs externes le gardent.",
+    "usedFor": "Utilisée pour",
+    "work": "Travail",
+    "kept": "Conservés",
+    "keptValue": "Enregistrements, liens, tâches planifiées et travail en cours dans Mon travail",
+    "turnOff": "Retirer du menu",
+    "keepOn": "Garder dans le menu",
+    "inUse": "Toujours dans le menu : {{area}} contient du travail en cours.",
+    "part": "Le contenu des fonctionnalités",
+    "loadError": "Impossible de charger le contenu des fonctionnalités",
+    "refreshError": "Impossible d’actualiser le contenu des fonctionnalités",
+    "waiting": {
+      "public_page": "Sa page publique est en ligne",
+      "waiting_requests": "Des demandes attendent une décision",
+      "unapproved_documents": "Des brouillons attendent une approbation",
+      "open_questionnaires": "Des questionnaires sont ouverts",
+      "visitor_questionnaires": "Le Trust Center accepte des questionnaires"
+    },
+    "blocked": {
+      "public_page": "Pour retirer du menu, fermez d’abord la page publique",
+      "waiting_requests": "Pour retirer du menu, traitez d’abord les demandes en attente",
+      "unapproved_documents": "Pour retirer du menu, approuvez d’abord les brouillons",
+      "open_questionnaires": "Pour retirer du menu, terminez d’abord les questionnaires ouverts",
+      "visitor_questionnaires": "Pour retirer du menu, arrêtez d’abord l’envoi de questionnaires sur le Trust Center"
     }
   },
   "branding": {

@@ -164,7 +164,12 @@
     "ownControls": "Revisar sus controles",
     "ownControlsDetail": "Asigne cada uno a la persona que lo lleva a cabo.",
     "drafts": "Terminar los borradores de políticas",
-    "draftsDetail": "Complete lo que falta y envíelos para su aprobación."
+    "draftsDetail": "Complete lo que falta y envíelos para su aprobación.",
+    "featuresUnused": "Sus marcos no usan: {{features}}",
+    "featuresOff": "Fuera del menú: {{features}}",
+    "featuresDetail": "El menú de su equipo se acorta. Reversible en Configuración.",
+    "featuresTurnOff": "Quitar del menú",
+    "featuresTurnOn": "Mostrar en el menú"
   },
   "preview": {
     "caption": "Su espacio de trabajo según sus respuestas",

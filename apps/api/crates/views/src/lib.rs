@@ -38,6 +38,7 @@ pub mod test_settings_routes;
 pub mod test_tickets;
 pub mod trends;
 pub mod workspace_activity;
+pub mod workspace_areas;
 pub mod workspace_usage;
 
 use open_compliance_anthropic::anthropic;
@@ -80,7 +81,7 @@ use open_compliance_google_cloud::google_cloud;
 use open_compliance_hetzner::hetzner;
 use open_compliance_hibob::hibob;
 use open_compliance_hr::{bamboohr, deel, rippling};
-use open_compliance_identity::members;
+use open_compliance_identity::{members, workspace_brand};
 use open_compliance_intune::intune;
 use open_compliance_jamf_pro::jamf_pro;
 use open_compliance_jira::jira;

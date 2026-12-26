@@ -1740,5 +1740,6 @@
     "count_one": "{{value}} exception",
     "count_other": "{{value}} exceptions"
   },
+  "featuresNotInMenu": "Not in the team’s menu",
   "requirementsNotApplicable": "Requirements that do not apply"
 }

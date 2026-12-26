@@ -161,7 +161,12 @@
     "ownControls": "Maßnahmen durchsehen",
     "ownControlsDetail": "Übergeben Sie jede Maßnahme der zuständigen Person.",
     "drafts": "Richtlinienentwürfe fertigstellen",
-    "draftsDetail": "Ergänzen Sie fehlende Angaben und reichen Sie die Entwürfe zur Genehmigung ein."
+    "draftsDetail": "Ergänzen Sie fehlende Angaben und reichen Sie die Entwürfe zur Genehmigung ein.",
+    "featuresUnused": "Von Ihren Frameworks nicht genutzt: {{features}}",
+    "featuresOff": "Aus dem Menü genommen: {{features}}",
+    "featuresDetail": "Das Menü Ihres Teams wird kürzer. In den Einstellungen umkehrbar.",
+    "featuresTurnOff": "Aus dem Menü nehmen",
+    "featuresTurnOn": "Im Menü zeigen"
   },
   "preview": {
     "caption": "Ihr Arbeitsbereich anhand Ihrer Antworten",

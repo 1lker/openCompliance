@@ -67129,7 +67129,7 @@
             }
           },
           "400": {
-            "description": "Invalid workspace or administrator"
+            "description": "Invalid workspace, administrator or optional area"
           },
           "401": {
             "description": "A platform key is required",
@@ -117154,7 +117154,7 @@
             }
           },
           "409": {
-            "description": "The hidden areas changed since expectedHidden (revision_changed)",
+            "description": "The hidden areas changed since expectedHidden (`revision_changed`), or an area is to be switched off while it holds work no other screen shows, such as a public Trust Center or an open questionnaire (`area_in_use`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -117165,6 +117165,57 @@
           },
           "500": {
             "description": "The areas could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/areas/usage": {
+      "get": {
+        "tags": [
+          "open_compliance_views::workspace_areas"
+        ],
+        "operationId": "listWorkspaceAreaUse",
+        "responses": {
+          "200": {
+            "description": "Each optional area with the active frameworks that use it, its open work and why it cannot be switched off now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AreasInUse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Workspace session required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administrator required (`role_not_allowed`); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -121500,6 +121551,28 @@
           }
         ]
       },
+      "ActivityAreasChange": {
+        "type": "object",
+        "description": "The optional areas a change switched off (`hidden`) and on (`shown`), by the names `hiddenAreas` uses.",
+        "required": [
+          "hidden",
+          "shown"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shown": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ActivityCommentKind": {
         "type": "string",
         "description": "Activity also retains comments made before tests stopped taking comments.",
@@ -121619,6 +121692,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "areasChange": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityAreasChange",
+                "description": "The optional areas a `workspace_areas_changed` event switched off and on. Absent when it was not kept."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "auditEngagementId": {
@@ -125569,6 +125653,85 @@
         },
         "additionalProperties": false
       },
+      "AreaBlock": {
+        "type": "string",
+        "description": "Why an area cannot be switched off now.",
+        "enum": [
+          "public_page",
+          "waiting_requests",
+          "unapproved_documents",
+          "open_questionnaires",
+          "visitor_questionnaires"
+        ]
+      },
+      "AreaUse": {
+        "type": "object",
+        "description": "One optional area and what switching it off puts out of sight.",
+        "required": [
+          "area",
+          "frameworks",
+          "open",
+          "overdue",
+          "hasRecords"
+        ],
+        "properties": {
+          "area": {
+            "type": "string",
+            "description": "The area, as `hiddenAreas` names it."
+          },
+          "blocked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AreaBlock",
+                "description": "Why the area cannot be switched off now; absent when it can be."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The active frameworks with a requirement whose proof is kept in the area."
+          },
+          "hasRecords": {
+            "type": "boolean",
+            "description": "Whether the area holds any record."
+          },
+          "open": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Records of the area somebody still has to act on. A review that comes back on a date counts\nonce the date has passed."
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those of the open records whose date has passed."
+          }
+        }
+      },
+      "AreasInUse": {
+        "type": "object",
+        "description": "Every optional area with what it holds.",
+        "required": [
+          "access",
+          "areas"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AreaUse"
+            }
+          }
+        }
+      },
       "Art34ExemptionBasis": {
         "type": "string",
         "enum": [
@@ -128126,6 +128289,13 @@
           },
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
+          },
+          "featuresNotInMenu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HiddenArea"
+            },
+            "description": "The features the workspace has switched off in its menu now. Their records stay, and what was\nshared with the audit team stays with it."
           },
           "feedbackCount": {
             "type": "integer",
@@ -160640,6 +160810,7 @@
           "archive_empty",
           "archive_invalid",
           "archive_too_large",
+          "area_in_use",
           "assessment_version_completed",
           "assessment_version_open",
           "assurance_type_dates_mismatch",
@@ -171921,6 +172092,13 @@
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
           },
+          "featuresNotInMenu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HiddenArea"
+            },
+            "description": "The features the workspace had switched off in its menu when the package was made. Their records\nstay, and the package holds the selected ones like any other."
+          },
           "feedback": {
             "type": "array",
             "items": {
@@ -173790,6 +173968,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "HiddenArea": {
+        "type": "object",
+        "description": "An area the workspace has switched off, as an audit names it.",
+        "required": [
+          "area",
+          "name"
+        ],
+        "properties": {
+          "area": {
+            "type": "string",
+            "description": "The area, as `hiddenAreas` names it."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "HipaaSraAssessmentList": {
         "type": "object",
@@ -204665,6 +204860,13 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "hiddenAreas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The optional areas the workspace starts without; empty when left out. Afterwards its own administrators decide."
           },
           "id": {
             "type": "string"

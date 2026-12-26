@@ -24,4 +24,4 @@ Press **⌘K** on a Mac or **Ctrl K** elsewhere, or choose **Search** in the men
 
 Some pages live inside another one. The [ISO 27001](iso-27001.md) and [HIPAA risk assessment](hipaa-risk-assessment.md) pages are tabs of their framework. Internal audits, management reviews, questionnaires, SOC 2 documents, external findings and trends are tabs of **Audits**. [Assets](connector-setup.md#cloud-systems-in-assets) is under **Connectors**. Members, sign-in, API tokens and the **Activity** log are in **Settings**.
 
-An area you don't use, such as **Governance**, can be [taken off the menu](self-hosting.md#optional-areas).
+A feature you don't use, such as **Governance**, can be [taken off the menu](self-hosting.md#features).

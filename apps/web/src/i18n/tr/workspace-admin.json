@@ -3196,16 +3196,54 @@
     "checks": "Doğrulamalar"
   },
   "areas": {
-    "title": "İsteğe bağlı alanlar",
-    "hint": "Kapattığınız alanlar herkesin menüsünden kalkar; kayıtları kalır.",
-    "shown": "{{area}} menüye geri geldi",
-    "hidden": "{{area}} menüden çıktı",
+    "shown": "Menüye geri geldi: {{area}}",
+    "hidden": "Menüden kaldırıldı: {{area}}. Kayıtlar kalır.",
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
+    "off": "Menüde değil: {{area}}",
+    "turnOn": "Menüde göster",
     "about": {
       "vulnerabilities": "Tarayıcılardan ve sızma testlerinden gelen bulgular ve giderme süreleri.",
       "governance": "Yasal ve sözleşmesel yükümlülüklerin, yapay zekâ sistemlerinin ve kurtarma hedefleriyle birlikte iş süreçlerinin kayıtları.",
       "privacy": "GDPR, UK GDPR ve KVKK için ilgili kişi başvuruları, veri işleme faaliyetleri ve değerlendirmeler.",
-      "trust-center": "Politikalarınızı ve belgelerinizi müşterilerle paylaşan herkese açık sayfa."
+      "trust-center": "Politikalarınızı ve belgelerinizi müşterilerle paylaşan herkese açık sayfa.",
+      "changes": "Sistemlerdeki değişiklikler ve onayları, sonradan onaylanan acil değişiklikler.",
+      "internal-audits": "İç denetimler, yönetimin gözden geçirmeleri ve düzeltici faaliyetleriyle uygunsuzluklar.",
+      "soc2-documents": "SOC 2 raporu için sistem açıklaması, yönetim beyanı ve köprü mektubu.",
+      "questionnaires": "Müşterilerin güvenlik anketleri ve yanıtlarınızın kitaplığı.",
+      "findings": "Sızma testi gibi dış testlerin bulguları, giderilmeleri ve yeniden testleri."
+    },
+    "open_one": "{{count}} açık",
+    "open_other": "{{count}} açık",
+    "overdue_one": "{{count}} gecikmiş",
+    "overdue_other": "{{count}} gecikmiş",
+    "usedBy": "{{frameworks}} için",
+    "hint": "Kaldırdığınız özellikler ekibinizin menüsünden çıkar; kayıtları kalır.",
+    "always": "Her zaman menüde",
+    "ask": "{{area}} menüden kaldırılsın mı?",
+    "askBody": "Buradan yeniden gösterebilirsiniz. Dış denetçilerin menüsünde kalır.",
+    "usedFor": "Kullanıldığı yer",
+    "work": "İş",
+    "kept": "Kalanlar",
+    "keptValue": "Kayıtlar, bağlantılar, zamanlanmış işler ve İşlerim’deki açık işler",
+    "turnOff": "Menüden kaldır",
+    "keepOn": "Menüde kalsın",
+    "inUse": "Hâlâ menüde: {{area}} içinde açık iş var.",
+    "part": "Özelliklerin içeriği",
+    "loadError": "Özelliklerin içeriği yüklenemedi",
+    "refreshError": "Özelliklerin içeriği yenilenemedi",
+    "waiting": {
+      "public_page": "Herkese açık sayfası yayında",
+      "waiting_requests": "Karar bekleyen istekler var",
+      "unapproved_documents": "Onay bekleyen taslak belgeler var",
+      "open_questionnaires": "Açık anketler var",
+      "visitor_questionnaires": "Güven Merkezi anket kabul ediyor"
+    },
+    "blocked": {
+      "public_page": "Menüden kaldırmak için önce herkese açık sayfasını kapatın",
+      "waiting_requests": "Menüden kaldırmak için bekleyen isteklerini karara bağlayın",
+      "unapproved_documents": "Menüden kaldırmak için taslak belgelerini onaylayın",
+      "open_questionnaires": "Menüden kaldırmak için açık anketlerini tamamlayın",
+      "visitor_questionnaires": "Menüden kaldırmak için Güven Merkezi’nde anket yüklemeyi kapatın"
     }
   },
   "branding": {

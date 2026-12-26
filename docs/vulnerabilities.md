@@ -43,4 +43,4 @@ A finding is marked **Known exploited**, with the date, when a CVE it names is i
 
 In the record, **Share with audit engagement** adds the finding to an open audit. Its reviewers then read that finding, and no other.
 
-A workspace that does not use this page can [take it off the menu](self-hosting.md#optional-areas).
+A workspace that does not use this page can [take it off the menu](self-hosting.md#features).

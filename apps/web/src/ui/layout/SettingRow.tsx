@@ -127,6 +127,8 @@ type ToggleProps = {
   description?: string;
   /** The description is a state or a caution (why the switch is off or locked): it stays under the title. */
   isDescriptionShown?: boolean;
+  /** The setting's state in a few words, under the title; the description stays behind its (i). */
+  note?: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -136,12 +138,12 @@ type ToggleProps = {
  * One switch as a row of a `ToggleRows` list: its name and one supporting sentence at the start, the switch at the
  * end. The switch itself shows the state, so the row never changes its frame or fill with it.
  */
-export function ToggleRow({ title, description, isDescriptionShown, checked, disabled, onChange }: ToggleProps) {
+export function ToggleRow({ title, description, isDescriptionShown, note, checked, disabled, onChange }: ToggleProps) {
   return (
     <li className="oc-setting-row">
       <Switch
         label={title}
-        {...isDescriptionShown ? { description } : { labelTooltip: description }}
+        {...isDescriptionShown ? { description } : { labelTooltip: description, description: note }}
         labelPosition="start"
         labelSpacing="spread"
         width="100%"

@@ -1740,5 +1740,6 @@
     "count_one": "{{value}} uitzondering",
     "count_other": "{{value}} uitzonderingen"
   },
+  "featuresNotInMenu": "Niet in het menu van het team",
   "requirementsNotApplicable": "Eisen die niet van toepassing zijn"
 }

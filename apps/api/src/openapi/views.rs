@@ -47,6 +47,7 @@ define_openapi! {
         open_compliance_core::route_guard::automation::run,
         open_compliance_core::route_guard::automation::handoff,
         open_compliance_views::api_status::read,
+        open_compliance_views::workspace_areas::read,
         open_compliance_views::workspace_usage::read,
         open_compliance_views::custom_rule_view::catalog,
         open_compliance_views::custom_rule_view::read,

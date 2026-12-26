@@ -164,7 +164,12 @@
     "ownControls": "Parcourir vos mesures",
     "ownControlsDetail": "Confiez chacune à la personne qui l’applique.",
     "drafts": "Terminer vos brouillons de politiques",
-    "draftsDetail": "Complétez ce qui manque, puis envoyez-les pour approbation."
+    "draftsDetail": "Complétez ce qui manque, puis envoyez-les pour approbation.",
+    "featuresUnused": "Non utilisé par vos référentiels : {{features}}",
+    "featuresOff": "Retiré du menu : {{features}}",
+    "featuresDetail": "Un menu plus court pour votre équipe. Réversible dans les paramètres.",
+    "featuresTurnOff": "Retirer du menu",
+    "featuresTurnOn": "Afficher dans le menu"
   },
   "preview": {
     "caption": "Votre espace au fil de vos réponses",

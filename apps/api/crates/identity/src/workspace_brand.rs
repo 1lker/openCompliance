@@ -11,7 +11,9 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::trust_center_is_public_sql;
 use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use crate::{
@@ -528,10 +530,140 @@ pub async fn set_brand(
 }
 
 /// The optional areas a workspace may switch off, in the navigation's order. Every other area
-/// (controls, frameworks, policies, risks, vendors, incidents, changes, access reviews, evidence,
-/// tests, connectors, audits) is part of every program and always stays in the navigation.
-pub(crate) const HIDEABLE_AREAS: &[&str] =
-    &["vulnerabilities", "governance", "privacy", "trust-center"];
+/// (controls, frameworks, policies, risks, vendors, incidents, access reviews, evidence, tests,
+/// connectors, audit engagements) is part of every program and always stays in the navigation.
+pub const HIDEABLE_AREAS: &[&str] = &[
+    "vulnerabilities",
+    "governance",
+    "changes",
+    "internal-audits",
+    "privacy",
+    SOC2_DOCUMENTS,
+    QUESTIONNAIRES,
+    "findings",
+    TRUST_CENTER,
+];
+
+// The optional areas whose waiting work is on no other screen: see `area_block`.
+const SOC2_DOCUMENTS: &str = "soc2-documents";
+const QUESTIONNAIRES: &str = "questionnaires";
+const TRUST_CENTER: &str = "trust-center";
+
+/// An area's English name, for a file that leaves the app.
+pub fn area_name(area: &str) -> &str {
+    match area {
+        "vulnerabilities" => "Vulnerabilities",
+        "governance" => "Governance",
+        "changes" => "Changes",
+        "internal-audits" => "Internal audits and corrective actions",
+        "privacy" => "Privacy",
+        SOC2_DOCUMENTS => "SOC 2 documents",
+        QUESTIONNAIRES => "Security questionnaires",
+        "findings" => "External findings",
+        TRUST_CENTER => "Trust Center",
+        other => other,
+    }
+}
+
+/// An area the workspace has switched off, as an audit names it.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HiddenArea {
+    /// The area, as `hiddenAreas` names it.
+    area: String,
+    name: String,
+}
+
+/// The areas the workspace has switched off now. Their records are still there and in every export.
+pub async fn hidden_area_names(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<HiddenArea>, AppError> {
+    let hidden: Vec<String> =
+        sqlx::query_scalar("SELECT unnest(hidden_areas) FROM workspaces WHERE id = $1")
+            .bind(workspace)
+            .fetch_all(connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    Ok(hidden
+        .into_iter()
+        .map(|area| HiddenArea {
+            name: area_name(&area).to_owned(),
+            area,
+        })
+        .collect())
+}
+
+/// Why an area cannot be switched off now.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AreaBlock {
+    /// Its page is open to visitors, who could go on asking for documents unseen.
+    PublicPage,
+    /// It holds requests that wait for a decision and are listed nowhere else.
+    WaitingRequests,
+    /// It holds a document whose latest revision nobody approved.
+    UnapprovedDocuments,
+    /// It holds a questionnaire that is not completed.
+    OpenQuestionnaires,
+    /// Visitors of the public Trust Center may send questionnaires to it.
+    VisitorQuestionnaires,
+}
+
+/// What stands in the way of switching `area` off: work that no other screen would show any more.
+/// Open work of every other area stays in My work and the notices.
+pub async fn area_block(
+    connection: &mut PgConnection,
+    workspace: &str,
+    area: &str,
+) -> Result<Option<AreaBlock>, AppError> {
+    // Whether each reason stands, in the order they are told: the first one that does.
+    let (reasons, sql): ([AreaBlock; 2], &'static str) = match area {
+        TRUST_CENTER => (
+            [AreaBlock::PublicPage, AreaBlock::WaitingRequests],
+            concat!(
+                "SELECT ",
+                trust_center_is_public_sql!("$1"),
+                ", EXISTS (SELECT FROM trust_center_access_requests request
+                           WHERE request.workspace_id = $1 AND request.status = 'pending')"
+            ),
+        ),
+        QUESTIONNAIRES => (
+            [
+                AreaBlock::OpenQuestionnaires,
+                AreaBlock::VisitorQuestionnaires,
+            ],
+            "SELECT EXISTS (SELECT FROM security_questionnaires questionnaire
+                            WHERE questionnaire.workspace_id = $1 AND questionnaire.completed_at IS NULL),
+                    EXISTS (SELECT FROM trust_center_settings settings
+                            WHERE settings.workspace_id = $1 AND settings.public_visible
+                              AND settings.questionnaire_uploads_enabled)",
+        ),
+        SOC2_DOCUMENTS => (
+            [AreaBlock::UnapprovedDocuments; 2],
+            "SELECT EXISTS (
+                 SELECT FROM soc2_documents document
+                 WHERE document.workspace_id = $1 AND NOT EXISTS (
+                     SELECT FROM soc2_document_approvals approval
+                     WHERE (approval.workspace_id, approval.document_id) = (document.workspace_id, document.id)
+                       AND approval.revision = (
+                           SELECT max(latest.revision) FROM soc2_document_revisions latest
+                           WHERE (latest.workspace_id, latest.document_id) = (document.workspace_id, document.id)))),
+                    FALSE",
+        ),
+        _ => return Ok(None),
+    };
+    let (first, second): (bool, bool) = sqlx::query_as(sql)
+        .bind(workspace)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(if first {
+        Some(reasons[0])
+    } else {
+        second.then_some(reasons[1])
+    })
+}
 
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -560,6 +692,29 @@ pub(crate) fn hidden_areas_value(hidden: &[String]) -> Result<Vec<String>, AppEr
         .collect())
 }
 
+/// The areas switched off and on stay with the event, so a change can be traced later.
+pub(crate) async fn record_areas_change(
+    connection: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+    hidden: &[String],
+    shown: &[String],
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, workspace_areas_change)
+         VALUES ($1, $2, $3, jsonb_build_object('hidden', $4::text[], 'shown', $5::text[]))",
+    )
+    .bind(workspace)
+    .bind(member)
+    .bind(EVENT_AREAS_CHANGED)
+    .bind(hidden)
+    .bind(shown)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
 #[utoipa::path(
     put, path = "/api/workspace/areas", operation_id = "setWorkspaceAreas",
     request_body = WorkspaceAreas,
@@ -569,7 +724,7 @@ pub(crate) fn hidden_areas_value(hidden: &[String]) -> Result<Vec<String>, AppEr
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only workspace administrators choose the areas, or the request origin or session binding is wrong", body = ApiError),
         (status = 404, description = "Unavailable in this mode", body = ApiError),
-        (status = 409, description = "The hidden areas changed since expectedHidden (revision_changed)", body = ApiError),
+        (status = 409, description = "The hidden areas changed since expectedHidden (`revision_changed`), or an area is to be switched off while it holds work no other screen shows, such as a public Trust Center or an open questionnaire (`area_in_use`)", body = ApiError),
         (status = 500, description = "The areas could not be saved", body = ApiError)
     )
 )]
@@ -581,39 +736,49 @@ pub async fn set_areas(
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let hidden = hidden_areas_value(&input.hidden)?;
+    // `guard_locking_workspace` holds the row, so what is read here stands until the commit.
+    let current: Vec<String> =
+        sqlx::query_scalar("SELECT hidden_areas FROM workspaces WHERE id = $1")
+            .bind(&member.workspace_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
     if let Some(read) = input.expected_hidden {
         let read = hidden_areas_value(&read)?;
-        // `guard_locking_workspace` holds the row, so the comparison stands until the commit.
-        let current: Vec<String> =
-            sqlx::query_scalar("SELECT hidden_areas FROM workspaces WHERE id = $1")
-                .bind(&member.workspace_id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(errors::database_unavailable)?;
         if current != hidden && current != read {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
     }
-    let changed = sqlx::query(
-        "UPDATE workspaces SET hidden_areas = $2 WHERE id = $1 AND hidden_areas IS DISTINCT FROM $2",
-    )
-    .bind(&member.workspace_id)
-    .bind(&hidden)
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .rows_affected()
-        > 0;
-    if changed {
-        access::event(
+    if current != hidden {
+        for area in hidden.iter().filter(|area| !current.contains(area)) {
+            if area_block(&mut tx, &member.workspace_id, area)
+                .await?
+                .is_some()
+            {
+                return Err(errors::conflict(ErrorCode::AreaInUse));
+            }
+        }
+        let only_in = |these: &[String], those: &[String]| -> Vec<String> {
+            these
+                .iter()
+                .filter(|area| !those.contains(area))
+                .cloned()
+                .collect()
+        };
+        sqlx::query("UPDATE workspaces SET hidden_areas = $2 WHERE id = $1")
+            .bind(&member.workspace_id)
+            .bind(&hidden)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+        record_areas_change(
             &mut tx,
             &member.workspace_id,
             &member.member_id,
-            EVENT_AREAS_CHANGED,
-            None,
+            &only_in(&hidden, &current),
+            &only_in(&current, &hidden),
         )
-        .await
-        .map_err(errors::database_unavailable)?;
+        .await?;
     }
     let brand = read_brand(&mut tx, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

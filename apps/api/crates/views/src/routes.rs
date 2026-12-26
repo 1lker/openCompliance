@@ -17,7 +17,7 @@ use crate::{
     isms_suggestions, iso27001_isms, member_handover, my_work, needs_attention, notifications,
     person_record, policy_reminders, record_comments, release_update, setup_checklist,
     test_catalog_routes, test_owners, test_selection_routes, test_settings, test_settings_routes,
-    test_tickets, trends, workspace_activity,
+    test_tickets, trends, workspace_activity, workspace_areas,
 };
 
 pub fn platform_routes() -> ApiRoutes {
@@ -33,6 +33,10 @@ pub fn platform_routes() -> ApiRoutes {
 pub fn routes(registry: Registry) -> ApiRoutes {
     ApiRoutes::new()
         .merge(check_routes::routes())
+        .route(
+            "/workspace/areas/usage",
+            route_guard::get(Members(ADMINISTER), workspace_areas::read),
+        )
         .route(
             "/release-update",
             route_guard::get(Members(ADMINISTER), release_update::read),

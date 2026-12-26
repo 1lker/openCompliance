@@ -101,6 +101,14 @@ export function findPageFallbackTarget(
   return isUsableFallbackTarget(heading) ? heading : null;
 }
 
+/** For a control that its own action removes: the next Tab goes on from the page's title. The page does not scroll. */
+export function focusPageTitle(): void {
+  const heading = findMainContainer()?.querySelector<HTMLElement>("h1") ?? null;
+  if (!isUsableFallbackTarget(heading)) return;
+  if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+}
+
 export function focusFallbackTarget(target: HTMLElement): void {
   if (target.tabIndex < 0 && !target.hasAttribute("tabindex")) {
     target.tabIndex = -1;
@@ -263,11 +271,7 @@ export function useRestoreOverlayFocus(
       return;
     }
     // The save removed its own opener (an approved change has no Approve button): go on from the page's title.
-    const heading = findMainContainer()?.querySelector<HTMLElement>("h1") ?? null;
-    if (!isUsableFallbackTarget(heading)) return;
-    if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
-    // The reader stays where they were on the page: the title is only where the next Tab starts.
-    heading.focus({ preventScroll: true });
+    focusPageTitle();
   }, []);
 
   useEffect(() => {

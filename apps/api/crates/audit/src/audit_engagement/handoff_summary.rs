@@ -153,6 +153,11 @@ const TABLES: &[Table] = &[
         ],
     },
     Table {
+        key: "featuresNotInMenu",
+        heading: "Features not in the team's menu",
+        columns: &[("Feature", Text("/name"))],
+    },
+    Table {
         key: "governanceRecords",
         heading: "Governance records",
         columns: &[

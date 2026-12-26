@@ -169,6 +169,7 @@ export type ActivityEvent = Omit<
   | "recordComment"
   | "customRoleName"
   | "nameChange"
+  | "areasChange"
   | "taskTitle"
   | "controlReviewOutcome"
   | "linkedEvidence"
@@ -191,6 +192,8 @@ export type ActivityEvent = Omit<
   customRoleName: string | null;
   /** A member's or the workspace's name before and after it was changed. */
   nameChange: components["schemas"]["ActivityNameChange"] | null;
+  /** The optional areas a change switched off and on. */
+  areasChange: components["schemas"]["ActivityAreasChange"] | null;
   /** The title now of the task `syncRecord` names. */
   taskTitle: string | null;
   /** What the review of a control found. */
@@ -916,6 +919,13 @@ function decodeNameChange(value: unknown): ActivityEvent["nameChange"] {
   return { previousName: optionalText(value.previousName), currentName: value.currentName };
 }
 
+function decodeAreasChange(value: unknown): ActivityEvent["areasChange"] {
+  if (!isRecord(value)) return null;
+  const { hidden, shown } = value;
+  const isList = (areas: unknown): areas is string[] => Array.isArray(areas) && areas.every((area) => typeof area === "string");
+  return isList(hidden) && isList(shown) ? { hidden, shown } : null;
+}
+
 function decodeEvent(value: unknown): ActivityEvent {
   if (!isRecord(value)) throw new Error("Invalid activity event");
   if (value.detailsUnreadable === true) throw new Error("Activity details the server could not read");
@@ -1011,6 +1021,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     ...decodeMembership(value),
     customRoleName: optionalText(value.customRoleName),
     nameChange: decodeNameChange(value.nameChange),
+    areasChange: decodeAreasChange(value.areasChange),
     taskTitle: optionalText(value.taskTitle),
     controlReviewOutcome: reviewOutcomes.find((outcome) => outcome === value.controlReviewOutcome) ?? null,
     member: decodePerson(value.member, memberId),

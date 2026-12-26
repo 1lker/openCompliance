@@ -2207,6 +2207,23 @@ async fn newer_lists_stay(pool: &PgPool, app: &Router, w: &str, admin: &str, ori
         kept,
         (vec![origin.into()], vec!["governance".into()], "T1".into())
     );
+    // Activity names the area that was switched, and the refused save left none.
+    let page = send(
+        app,
+        Method::GET,
+        "/api/workspace/activity?kind=workspace_areas_changed",
+        Credentials::Session(admin),
+        None,
+    )
+    .await;
+    let changes: Vec<_> = page.body["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["kind"] == "workspace_areas_changed")
+        .map(|event| event["areasChange"].clone())
+        .collect();
+    assert_eq!(changes, [json!({"hidden":["governance"],"shown":[]})]);
 }
 
 async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {

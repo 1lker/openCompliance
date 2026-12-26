@@ -329,9 +329,11 @@ An administrator chooses how many days ahead count as **Due soon** under **Remin
 
 Under **Periods** on **Settings > Workspace**, an administrator chooses how many days a failed check, a review finding or a nonconformity may stay open for each severity (30 for critical and high, 90 for medium and 180 for low until changed), how early the end of a document published on the Trust Center is announced, and the longest auditor access and API token life. A new choice applies from then on: dates already set stay.
 
-### Optional areas
+### Features
 
-A workspace that does not use **Vulnerabilities**, **Governance**, **Privacy** or **Trust Center** can take each off the menu for every member under **Settings → Workspace → Optional areas**. The pages still open from a link, their records stay, and an administrator can turn an area on again at any time. A published Trust Center stays public.
+An administrator takes what the workspace does not use off its team's menu under **Settings → Features**: **Vulnerabilities**, **Governance**, **Changes**, **Internal audits and corrective actions** (with management reviews), **Privacy**, **SOC 2 documents**, **Security questionnaires**, **External findings** and **Trust Center**. Everything is in the menu until then. The pages of a feature that is not still open from a link and say so, its records, scheduled jobs and notices stay, and it can be shown in the menu again at any time. **Activity** names who changed which feature. External reviewers and testers keep every feature in their menu, because it holds what was shared with them. An audit engagement and its package name the features that are not in the team's menu.
+
+Each switch names the active frameworks that use the feature and its open work, and taking one that has either off the menu asks first. Three features stay in the menu while they hold work that no other screen lists: the Trust Center while its page is public or an access request waits, Security questionnaires while one is open or visitors may upload one on the Trust Center, and SOC 2 documents while a draft waits for its approval.
 
 ### Starter controls
 

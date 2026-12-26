@@ -25,6 +25,7 @@ import {
   VendorsIcon,
   VulnerabilitiesIcon,
 } from "./nav-icons";
+import { isAreaHidden } from "./settings/hiddenAreas";
 import { workspaceHref } from "./routes/paths";
 import type { BreadcrumbSegment } from "./ui/layout/PageHostContext";
 import { reachesSection } from "./workspace-session/capabilities";
@@ -367,11 +368,47 @@ export const workflowNavGroups = [
 }[];
 
 /**
- * The optional areas a workspace may switch off (Settings, Workspace, "Optional areas"), in the rail's order; the
+ * The optional areas a workspace may switch off (Settings, Features), in the rail's order; the
  * server keeps the same list (`HIDEABLE_AREAS`). Every other area is part of every program and always stays. An area
  * switched off only leaves the rail: its pages still open by address, and its records stay.
  */
-export const HIDEABLE_AREAS = ["vulnerabilities", "governance", "privacy", "trust-center"] as const satisfies readonly ViewKey[];
+export const HIDEABLE_AREAS = [
+  "vulnerabilities",
+  "governance",
+  "changes",
+  "internal-audits",
+  "privacy",
+  "soc2-documents",
+  "questionnaires",
+  "findings",
+  "trust-center",
+] as const satisfies readonly ViewKey[];
+
+export type HideableArea = (typeof HIDEABLE_AREAS)[number];
+
+/** An optional area's name, as the menu or its tab writes it; the governance registers go together under one name. */
+export function areaLabel(area: HideableArea): string {
+  return area === "internal-audits" ? t("nav.internalAuditsArea") : views[area].label;
+}
+
+/** The name of an area the server names, or nothing for one this version does not know. */
+export function knownAreaLabel(id: string): string | undefined {
+  const area = HIDEABLE_AREAS.find((known) => known === id);
+  return area && areaLabel(area);
+}
+
+/** The optional area `view` belongs to, if the workspace may switch it off. */
+export function areaOfView(view: View | undefined): HideableArea | undefined {
+  const key = activeRailKey(view);
+  // An Audits tab is an area of its own; every other page belongs to the area its menu item names.
+  return HIDEABLE_AREAS.find((area) => area === view) ?? HIDEABLE_AREAS.find((area) => area === key);
+}
+
+/** True when the workspace switched the view's area off for this member. */
+export function isAreaOff(access: WorkspaceAccess, hiddenAreas: readonly string[] | undefined, view: View | undefined): boolean {
+  const area = areaOfView(view);
+  return area !== undefined && isAreaHidden(access, hiddenAreas, area);
+}
 
 /** Foot-pinned rail item rendered directly above the account row when the member can open Settings. */
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
@@ -559,12 +596,13 @@ export function innerPages(
   groups: readonly ResolvedNavGroup[],
   view: View | undefined,
   search: string,
+  hiddenAreas: readonly string[] | undefined,
 ): InnerPage[] {
   const areas = new Map(groups.flatMap((group) => group.items.map((item) => [item.key, item] as const)));
   const audits = areas.get("audits");
   const currentTab = view && isAuditsView(view) ? resolveActiveSectionId(view, search, access) : undefined;
   const auditTabs = audits
-    ? visibleAuditsSections(access)
+    ? visibleAuditsSections(access, hiddenAreas, currentTab)
       .filter((section) => section.href !== audits.href)
       .map(({ id, label, href }) => ({ id: `audits:${id}`, label, href, area: audits, isCurrent: id === currentTab }))
     : [];
@@ -627,7 +665,7 @@ export function resolveWorkflowNavGroups(
     .map((group) => {
       const items: ResolvedNavItem[] = [];
       for (const itemKey of group.items) {
-        if (selectedKey !== itemKey && options?.hiddenAreas?.includes(itemKey)) continue;
+        if (selectedKey !== itemKey && isAreaOff(access, options?.hiddenAreas, itemKey)) continue;
         let href: string = views[itemKey].href;
         if (itemKey === "privacy") {
           if (!showPrivacy) continue;
@@ -637,7 +675,12 @@ export function resolveWorkflowNavGroups(
         } else if (!allowedViews.has(itemKey)) {
           continue;
         }
-        if (itemKey === "audits" && !visibleAuditsSections(access).length) continue;
+        if (itemKey === "audits") {
+          const [first] = visibleAuditsSections(access, options?.hiddenAreas);
+          if (!first && selectedKey !== itemKey) continue;
+          // `/audits` opens the member's first section, which may be one that is off.
+          if (first && first.id !== visibleAuditsSections(access)[0]?.id) href = first.href;
+        }
         // Only the corrective actions section of the shared governance view lives under Program.
         if (itemKey === "internal-audits") href = workspaceHref(itemKey, { section: "corrective-actions" });
         items.push({

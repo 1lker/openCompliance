@@ -164,7 +164,12 @@
     "ownControls": "Conferir seus controles",
     "ownControlsDetail": "Passe cada um para a pessoa que o executa.",
     "drafts": "Concluir os rascunhos de políticas",
-    "draftsDetail": "Preencha o que falta e envie para aprovação."
+    "draftsDetail": "Preencha o que falta e envie para aprovação.",
+    "featuresUnused": "Não usado pelos seus frameworks: {{features}}",
+    "featuresOff": "Fora do menu: {{features}}",
+    "featuresDetail": "O menu da sua equipe fica mais curto. Reversível nas configurações.",
+    "featuresTurnOff": "Tirar do menu",
+    "featuresTurnOn": "Mostrar no menu"
   },
   "preview": {
     "caption": "Seu espaço de trabalho conforme você responde",

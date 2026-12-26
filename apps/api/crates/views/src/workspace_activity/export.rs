@@ -25,6 +25,7 @@ use open_compliance_core::{
     malware_scan::REFUSED_EVENT,
     people::PersonRef,
 };
+use open_compliance_identity::workspace_brand::area_name;
 use serde::Serialize;
 
 use super::{
@@ -826,6 +827,17 @@ fn event_summary(event: &ActivityEvent) -> String {
             change.previous_name.as_deref().unwrap_or("none"),
             change.current_name
         ));
+    }
+    if let Some(change) = &event.areas_change {
+        for (switched, areas) in [
+            ("Taken off the menu", &change.hidden),
+            ("Back in the menu", &change.shown),
+        ] {
+            if !areas.is_empty() {
+                let names: Vec<&str> = areas.iter().map(|area| area_name(area)).collect();
+                parts.push(format!("{switched}: {}", names.join(", ")));
+            }
+        }
     }
     if let Some(responsibility) = &event.responsibility {
         let name = |holder: &Option<PersonRef>| match holder {

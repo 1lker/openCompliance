@@ -3283,16 +3283,56 @@
     "checks": "Verifiche"
   },
   "areas": {
-    "title": "Aree facoltative",
-    "hint": "Le aree disattivate scompaiono dal menu per tutti; i record restano.",
-    "shown": "{{area}} è di nuovo nel menu",
-    "hidden": "{{area}} è uscita dal menu",
+    "shown": "Di nuovo nel menu: {{area}}",
+    "hidden": "Tolto dal menu: {{area}}. I record restano.",
     "failed": "Impossibile salvare la modifica. Riprovare.",
+    "off": "Non è nel menu: {{area}}",
+    "turnOn": "Mostra nel menu",
     "about": {
       "vulnerabilities": "Rilievi da scanner e penetration test, con le relative scadenze di correzione.",
       "governance": "I registri degli obblighi legali e contrattuali, dei sistemi di IA e dei processi aziendali con i relativi obiettivi di ripristino.",
       "privacy": "Richieste degli interessati, attività di trattamento e valutazioni per GDPR, UK GDPR e KVKK.",
-      "trust-center": "La pagina pubblica che condivide politiche e documenti con i clienti."
+      "trust-center": "La pagina pubblica che condivide politiche e documenti con i clienti.",
+      "changes": "Modifiche ai sistemi con la loro approvazione e modifiche urgenti approvate in seguito.",
+      "internal-audits": "Audit interni, riesami della direzione e non conformità con le azioni correttive.",
+      "soc2-documents": "La descrizione del sistema, l’attestazione della direzione e la bridge letter per un report SOC 2.",
+      "questionnaires": "I questionari di sicurezza dei clienti e la raccolta delle tue risposte.",
+      "findings": "Rilievi di tester esterni, come un penetration test, con correzioni e nuovi test."
+    },
+    "open_one": "{{count}} in corso",
+    "open_many": "{{count}} in corso",
+    "open_other": "{{count}} in corso",
+    "overdue_one": "{{count}} in ritardo",
+    "overdue_many": "{{count}} in ritardo",
+    "overdue_other": "{{count}} in ritardo",
+    "usedBy": "Per {{frameworks}}",
+    "hint": "Le funzionalità tolte escono dal menu del tuo team; i record restano.",
+    "always": "Sempre nel menu",
+    "ask": "Togliere {{area}} dal menu?",
+    "askBody": "Puoi mostrarla di nuovo qui. I revisori esterni la mantengono.",
+    "usedFor": "Usata per",
+    "work": "Lavoro",
+    "kept": "Resta",
+    "keptValue": "Record, link, attività pianificate e lavoro in corso in Il mio lavoro",
+    "turnOff": "Togli dal menu",
+    "keepOn": "Lascia nel menu",
+    "inUse": "Ancora nel menu: {{area}} contiene lavoro in corso.",
+    "part": "Il contenuto delle funzionalità",
+    "loadError": "Impossibile caricare il contenuto delle funzionalità",
+    "refreshError": "Impossibile aggiornare il contenuto delle funzionalità",
+    "waiting": {
+      "public_page": "La sua pagina pubblica è online",
+      "waiting_requests": "Ci sono richieste in attesa di decisione",
+      "unapproved_documents": "Ci sono bozze da approvare",
+      "open_questionnaires": "Ci sono questionari aperti",
+      "visitor_questionnaires": "Il Trust Center accetta questionari"
+    },
+    "blocked": {
+      "public_page": "Per toglierla dal menu, chiudi prima la sua pagina pubblica",
+      "waiting_requests": "Per toglierla dal menu, decidi prima le richieste in attesa",
+      "unapproved_documents": "Per toglierla dal menu, approva prima le bozze dei documenti",
+      "open_questionnaires": "Per toglierla dal menu, completa prima i questionari aperti",
+      "visitor_questionnaires": "Per toglierla dal menu, blocca prima il caricamento di questionari nel Trust Center"
     }
   },
   "branding": {

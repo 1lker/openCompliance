@@ -487,7 +487,7 @@ export default function WorkspaceShell({
   useDocumentTitle(title);
   // A page that shows its area's sections as tabs carries the area's title, so its skeleton reads the title the screen will.
   const areaTitle = isAuditsView(view)
-    ? auditsAreaTitle(view, access, search)
+    ? auditsAreaTitle(view, access, search, hiddenAreas)
     : isConnectorAreaView(view)
       ? connectorsAreaTitle(view, access, locationHref)
       : isPrivacyView(view)
@@ -532,8 +532,8 @@ export default function WorkspaceShell({
       run: () => window.open(DOCS_SITE_URL, "_blank", "noopener,noreferrer"),
     },
   ], [appearanceCommands, access, t]);
-  const createCommands = useCreateCommands(access);
-  const pageCommands = usePageCommands(access, view, search, navGroups);
+  const createCommands = useCreateCommands(access, hiddenAreas);
+  const pageCommands = usePageCommands(access, view, search, navGroups, hiddenAreas);
   const { searchRecords, openingRecords } = useCommandRecords(access);
 
   const footer = access && roleLabel ? (

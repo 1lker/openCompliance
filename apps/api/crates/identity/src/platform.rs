@@ -23,6 +23,7 @@ use crate::{
         types::{MemberError, NewMember, SignInSetup},
     },
     valid_id, validation,
+    workspace_brand::{hidden_areas_value, record_areas_change},
 };
 
 fn unavailable() -> AppError {
@@ -36,6 +37,9 @@ pub struct PlatformWorkspaceInput {
     display_name: String,
     administrator_name: String,
     administrator_email: String,
+    /// The optional areas the workspace starts without; empty when left out. Afterwards its own administrators decide.
+    #[serde(default)]
+    hidden_areas: Vec<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -135,14 +139,16 @@ async fn provision(
     let company = name(&input.display_name)?;
     let display_name = name(&input.administrator_name)?;
     let email = mailbox(&input.administrator_email)?;
+    let hidden = hidden_areas_value(&input.hidden_areas)?;
     access::require_current_sign_in(conn, &state.access).await?;
     let inserted = sqlx::query(
-        "INSERT INTO workspaces(id,display_name) SELECT $1,$2
+        "INSERT INTO workspaces(id,display_name,hidden_areas) SELECT $1,$2,$3
         WHERE NOT EXISTS(SELECT 1 FROM platform_deleted_workspaces WHERE id=$1)
         ON CONFLICT DO NOTHING",
     )
     .bind(&id)
     .bind(company)
+    .bind(&hidden)
     .execute(&mut *conn)
     .await
     .map_err(errors::database_input)?;
@@ -169,6 +175,9 @@ async fn provision(
         .await?
         .ok_or(MemberError::Entropy)?;
     activity(conn, &id, "platform_workspace_created").await?;
+    if !hidden.is_empty() {
+        record_areas_change(conn, &id, "system", &hidden, &[]).await?;
+    }
     let digest = access::digest_token(&invitation.code).ok_or_else(unavailable)?;
     Ok((
         PlatformInvitation {
@@ -191,7 +200,7 @@ async fn target(conn: &mut PgConnection, call: &Call, id: &str) -> Result<(), Ap
     Ok(())
 }
 
-#[utoipa::path(post,path="/api/platform/v1/workspaces",operation_id="createPlatformWorkspace",request_body=PlatformWorkspaceInput,responses((status=201,body=PlatformInvitation),(status=400,description="Invalid workspace or administrator"),(status=409,description="ID unavailable")))]
+#[utoipa::path(post,path="/api/platform/v1/workspaces",operation_id="createPlatformWorkspace",request_body=PlatformWorkspaceInput,responses((status=201,body=PlatformInvitation),(status=400,description="Invalid workspace, administrator or optional area"),(status=409,description="ID unavailable")))]
 pub async fn create(
     State(state): State<AppState>,
     Extension(call): Extension<Call>,
@@ -450,6 +459,7 @@ async fn invite(
             display_name: request.company,
             administrator_name: request.administrator,
             administrator_email: email.clone(),
+            hidden_areas: Vec::new(),
         },
     )
     .await?;

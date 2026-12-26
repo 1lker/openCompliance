@@ -1740,5 +1740,6 @@
     "count_one": "{{value}} Ausnahme",
     "count_other": "{{value}} Ausnahmen"
   },
+  "featuresNotInMenu": "Nicht im Menü des Teams",
   "requirementsNotApplicable": "Nicht anwendbare Anforderungen"
 }

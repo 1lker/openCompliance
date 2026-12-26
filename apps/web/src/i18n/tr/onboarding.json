@@ -161,7 +161,12 @@
     "ownControls": "Kontrollerinize göz atın",
     "ownControlsDetail": "Her birini yürüten kişiye devredin.",
     "drafts": "Politika taslaklarınızı tamamlayın",
-    "draftsDetail": "Eksikleri doldurun, sonra onaya gönderin."
+    "draftsDetail": "Eksikleri doldurun, sonra onaya gönderin.",
+    "featuresUnused": "Çerçevelerinizin kullanmadığı bölümler: {{features}}",
+    "featuresOff": "Menüden kaldırıldı: {{features}}",
+    "featuresDetail": "Ekibinizin menüsü kısalır. Ayarlar’dan geri getirebilirsiniz.",
+    "featuresTurnOff": "Menüden kaldır",
+    "featuresTurnOn": "Menüde göster"
   },
   "preview": {
     "caption": "Cevap verdikçe çalışma alanınız",

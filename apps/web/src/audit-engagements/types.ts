@@ -47,7 +47,7 @@ export type AuditEngagementPage =
   & { engagements: AuditEngagement[]; counts?: EngagementListCounts };
 export type AuditEngagementDetail =
   Omit<paths["/api/audit-engagements/{id}"]["get"]["responses"][200]["content"]["application/json"],
-    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "responsibilitiesShared" | "frameworkReadiness" | "requirementsNotApplicable" | "requirementsExcludedInStatement" | "feedbackCount" | "recordFeedback">
+    "engagement" | "applicabilityStatement" | "policies" | "policyRosters" | "reviewSummary" | "risks" | "internalAudits" | "managementReviews" | "nonconformities" | "controls" | "iso27001Soa" | "riskSnapshots" | "responsibilitiesShared" | "frameworkReadiness" | "requirementsNotApplicable" | "requirementsExcludedInStatement" | "featuresNotInMenu" | "feedbackCount" | "recordFeedback">
   & {
     engagement: AuditEngagement;
     applicabilityStatement?: Statement;
@@ -64,6 +64,8 @@ export type AuditEngagementDetail =
     requirementsNotApplicable?: NotApplicableRequirement[];
     /** How many the approved Statement of Applicability excludes; absent when it excludes none, and from older servers. */
     requirementsExcludedInStatement?: number;
+    /** The features the workspace has switched off in its menu now; absent when all are on, and from older servers. */
+    featuresNotInMenu?: { area: string; name: string }[];
     /** The level of the framework the workspace works towards; absent when every requirement counts. */
     frameworkLevel?: AuditedLevel;
     hasFeedback?: boolean;

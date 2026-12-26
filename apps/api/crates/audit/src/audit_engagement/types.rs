@@ -27,6 +27,7 @@ use crate::{
         readiness::ReadinessFigure,
     },
     people::{NamesPeople, PersonRef},
+    workspace_brand::HiddenArea,
 };
 
 #[derive(Serialize, Deserialize, ToSchema)]
@@ -459,6 +460,11 @@ pub struct AuditEngagementDetail {
     #[serde(skip_serializing_if = "is_zero")]
     #[schema(required = false)]
     pub(super) requirements_excluded_in_statement: u32,
+    /// The features the workspace has switched off in its menu now. Their records stay, and what was
+    /// shared with the audit team stays with it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    pub(super) features_not_in_menu: Vec<HiddenArea>,
     /// The level of the engagement's framework the workspace works towards, on the day the
     /// readiness figure is judged on. The requirements outside it do not count.
     #[serde(skip_serializing_if = "Option::is_none")]

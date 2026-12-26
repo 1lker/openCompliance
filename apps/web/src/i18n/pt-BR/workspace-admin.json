@@ -3283,16 +3283,56 @@
     "checks": "Verificações"
   },
   "areas": {
-    "title": "Áreas opcionais",
-    "hint": "Áreas desativadas saem do menu para todos; os registros permanecem.",
-    "shown": "{{area}} voltou ao menu",
-    "hidden": "{{area}} saiu do menu",
+    "shown": "De volta ao menu: {{area}}",
+    "hidden": "Fora do menu: {{area}}. Os registros permanecem.",
     "failed": "Não foi possível salvar a alteração. Tente novamente.",
+    "off": "Não está no menu: {{area}}",
+    "turnOn": "Mostrar no menu",
     "about": {
       "vulnerabilities": "Constatações de scanners e testes de intrusão, com seus prazos de correção.",
       "governance": "Os registros de obrigações legais e contratuais, de sistemas de IA e de processos de negócio com suas metas de recuperação.",
       "privacy": "Solicitações de titulares, atividades de tratamento e avaliações para GDPR, UK GDPR e KVKK.",
-      "trust-center": "A página pública que compartilha suas políticas e documentos com clientes."
+      "trust-center": "A página pública que compartilha suas políticas e documentos com clientes.",
+      "changes": "Mudanças nos sistemas com sua aprovação e mudanças de emergência aprovadas depois.",
+      "internal-audits": "Auditorias internas, análises críticas da direção e não conformidades com suas ações corretivas.",
+      "soc2-documents": "A descrição do sistema, a declaração da administração e a carta-ponte de um relatório SOC 2.",
+      "questionnaires": "Os questionários de segurança dos clientes e a biblioteca das suas respostas.",
+      "findings": "Achados de testadores externos, como um teste de invasão, com correções e novos testes."
+    },
+    "open_one": "{{count}} em aberto",
+    "open_many": "{{count}} em aberto",
+    "open_other": "{{count}} em aberto",
+    "overdue_one": "{{count}} em atraso",
+    "overdue_many": "{{count}} em atraso",
+    "overdue_other": "{{count}} em atraso",
+    "usedBy": "Para {{frameworks}}",
+    "hint": "Os recursos retirados saem do menu da sua equipe; os registros permanecem.",
+    "always": "Sempre no menu",
+    "ask": "Tirar {{area}} do menu?",
+    "askBody": "Você pode mostrar de novo aqui. Auditores externos continuam vendo.",
+    "usedFor": "Usado para",
+    "work": "Trabalho",
+    "kept": "Permanece",
+    "keptValue": "Registros, links, tarefas agendadas e trabalho em aberto em Meu trabalho",
+    "turnOff": "Tirar do menu",
+    "keepOn": "Manter no menu",
+    "inUse": "Ainda no menu: {{area}} tem trabalho em aberto.",
+    "part": "O conteúdo dos recursos",
+    "loadError": "Não foi possível carregar o conteúdo dos recursos",
+    "refreshError": "Não foi possível atualizar o conteúdo dos recursos",
+    "waiting": {
+      "public_page": "A página pública está no ar",
+      "waiting_requests": "Há solicitações aguardando decisão",
+      "unapproved_documents": "Há rascunhos aguardando aprovação",
+      "open_questionnaires": "Há questionários abertos",
+      "visitor_questionnaires": "A Central de Confiança aceita questionários"
+    },
+    "blocked": {
+      "public_page": "Para tirar do menu, feche antes a página pública",
+      "waiting_requests": "Para tirar do menu, decida antes as solicitações pendentes",
+      "unapproved_documents": "Para tirar do menu, aprove antes os rascunhos de documentos",
+      "open_questionnaires": "Para tirar do menu, conclua antes os questionários abertos",
+      "visitor_questionnaires": "Para tirar do menu, encerre antes o envio de questionários na Central de Confiança"
     }
   },
   "branding": {

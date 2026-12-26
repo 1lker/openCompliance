@@ -3196,16 +3196,54 @@
     "checks": "Controles"
   },
   "areas": {
-    "title": "Optionele onderdelen",
-    "hint": "Uitgezette onderdelen verdwijnen voor iedereen uit het menu; de records blijven.",
-    "shown": "{{area}} staat weer in het menu",
-    "hidden": "{{area}} is uit het menu gehaald",
+    "shown": "Terug in het menu: {{area}}",
+    "hidden": "Uit het menu gehaald: {{area}}. De records blijven.",
     "failed": "Kan de wijziging niet opslaan. Probeer het opnieuw.",
+    "off": "Niet in het menu: {{area}}",
+    "turnOn": "In menu tonen",
     "about": {
       "vulnerabilities": "Bevindingen uit scanners en penetratietests, met hun hersteltermijnen.",
       "governance": "De registers van wettelijke en contractuele verplichtingen, van AI-systemen en van bedrijfsprocessen met hun hersteldoelen.",
       "privacy": "Verzoeken van betrokkenen, verwerkingsactiviteiten en beoordelingen voor de GDPR, UK GDPR en KVKK.",
-      "trust-center": "De openbare pagina die je beleid en documenten met klanten deelt."
+      "trust-center": "De openbare pagina die je beleid en documenten met klanten deelt.",
+      "changes": "Wijzigingen aan systemen met hun goedkeuring, en noodwijzigingen die achteraf zijn goedgekeurd.",
+      "internal-audits": "Interne audits, directiebeoordelingen en afwijkingen met corrigerende maatregelen.",
+      "soc2-documents": "De systeembeschrijving, directieverklaring en overbruggingsbrief voor een SOC 2-rapport.",
+      "questionnaires": "Beveiligingsvragenlijsten van klanten en de bibliotheek met uw antwoorden.",
+      "findings": "Bevindingen van externe testers, zoals een penetratietest, met oplossingen en hertests."
+    },
+    "open_one": "{{count}} open",
+    "open_other": "{{count}} open",
+    "overdue_one": "{{count}} te laat",
+    "overdue_other": "{{count}} te laat",
+    "usedBy": "Voor {{frameworks}}",
+    "hint": "Functies die u weghaalt verdwijnen uit het menu van uw team; de records blijven.",
+    "always": "Altijd in het menu",
+    "ask": "{{area}} uit het menu halen?",
+    "askBody": "U kunt het hier weer tonen. Externe auditors houden het.",
+    "usedFor": "Gebruikt voor",
+    "work": "Werk",
+    "kept": "Blijft",
+    "keptValue": "Records, links, geplande taken en open werk in Mijn werk",
+    "turnOff": "Uit het menu halen",
+    "keepOn": "In menu houden",
+    "inUse": "Nog in het menu: {{area}} bevat open werk.",
+    "part": "De inhoud van de functies",
+    "loadError": "De inhoud van de functies kon niet worden geladen",
+    "refreshError": "De inhoud van de functies kon niet worden vernieuwd",
+    "waiting": {
+      "public_page": "De openbare pagina staat online",
+      "waiting_requests": "Aanvragen wachten op een beslissing",
+      "unapproved_documents": "Conceptdocumenten wachten op goedkeuring",
+      "open_questionnaires": "Er zijn open vragenlijsten",
+      "visitor_questionnaires": "Het Trust Center neemt vragenlijsten aan"
+    },
+    "blocked": {
+      "public_page": "Sluit eerst de openbare pagina om dit uit het menu te halen",
+      "waiting_requests": "Beslis eerst over wachtende aanvragen om dit uit het menu te halen",
+      "unapproved_documents": "Keur eerst de conceptdocumenten goed om dit uit het menu te halen",
+      "open_questionnaires": "Rond eerst de open vragenlijsten af om dit uit het menu te halen",
+      "visitor_questionnaires": "Stop eerst het uploaden van vragenlijsten in het Trust Center om dit uit het menu te halen"
     }
   },
   "branding": {

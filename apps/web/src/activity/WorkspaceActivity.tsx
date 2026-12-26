@@ -44,6 +44,7 @@ import {
   activityEventTypeOptions,
   affectedPerson,
   ALL_ACTIVITY_EVENT_KINDS,
+  areasChangeText,
   changedValue,
   eventActor,
   eventKindLabel,
@@ -525,7 +526,7 @@ export default function WorkspaceActivity({
       ? { id: source, displayName: access.displayName }
       : source;
     const affected = affectedPerson(event);
-    const changed = responsibilitySummary(event) ?? linkedEvidenceText(event) ?? changedValue(event)?.value ?? refusedFileName(event);
+    const changed = responsibilitySummary(event) ?? linkedEvidenceText(event) ?? changedValue(event)?.value ?? areasChangeText(event) ?? refusedFileName(event);
     const about = [
       // The entry names whom it was done to beside the record; on phones the peek says whether they left.
       affected !== undefined && (typeof affected === "string"

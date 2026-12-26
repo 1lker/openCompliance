@@ -60,6 +60,7 @@ import {
   type ExceptionDecisionDetail,
   type GoogleRosterDecisionRecord,
 } from "./transport";
+import { areaLabel, HIDEABLE_AREAS } from "../workspace-nav";
 import { vendorReadEventLabels } from "./vendorEventLabels";
 
 const syncKinds = new Set([
@@ -903,6 +904,16 @@ export function changedValue(event: ActivityEvent): { label: string; value: stri
       ? translate("settingChange", { before: memberRoleLabel({ role: event.previousRole, presets: event.previousPresets ?? undefined }), after: current })
       : current,
   };
+}
+
+/** The optional areas a change took off the menu and brought back: "Taken off the menu: Governance". */
+export function areasChangeText(event: ActivityEvent): string | null {
+  const change = event.areasChange;
+  if (!change) return null;
+  const names = (areas: readonly string[]) => HIDEABLE_AREAS.filter((area) => areas.includes(area)).map(areaLabel).join(", ");
+  const off = names(change.hidden);
+  const on = names(change.shown);
+  return [off && translate("areasOff", { areas: off }), on && translate("areasOn", { areas: on })].filter(Boolean).join(" · ") || null;
 }
 
 const personDetailLabels: Record<components["schemas"]["PersonDetail"], string> = {
