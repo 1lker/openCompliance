@@ -68,7 +68,14 @@ pub(super) async fn connect(config: &Config) -> Result<Client, SourceError> {
         .map_err(|_| SourceError::Unavailable)?
         .collect();
     // As for self-managed GitLab, private cluster networks are permitted.
-    if addresses.is_empty() || addresses.iter().any(|a| is_forbidden_server_ip(a.ip())) {
+    if addresses.iter().any(|a| is_forbidden_server_ip(a.ip())) {
+        tracing::warn!(
+            host = domain,
+            "The Kubernetes API's name leads to an address that is not allowed; use the network address of the machine it runs on"
+        );
+        return Err(SourceError::AddressRefused);
+    }
+    if addresses.is_empty() {
         return Err(SourceError::Unavailable);
     }
     let mut builder = Client::builder()
