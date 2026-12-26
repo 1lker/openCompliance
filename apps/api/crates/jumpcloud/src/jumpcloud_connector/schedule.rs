@@ -19,7 +19,7 @@ use super::{
     store::{self, Claimed, ManualClaim, NewRun, TestResult},
 };
 use crate::{
-    AppState, ErrorCode, access,
+    AppState, ErrorCode, access, asset_inventory,
     connector_contract::{
         CoverageReason, Provider,
         health::{self, HealthChange, HealthState},
@@ -612,7 +612,7 @@ async fn run_claimed_body(
         )
         .await?;
     } else if roster.complete {
-        device_roster::remove(&mut tx, workspace, Provider::Jumpcloud).await?;
+        device_roster::record_none(&mut tx, workspace, Provider::Jumpcloud, roster.as_of).await?;
     } else if store::has_device_roster(&mut tx, workspace).await? {
         device_roster::record_with_postures(
             &mut tx,
@@ -622,6 +622,8 @@ async fn run_claimed_body(
             &rules::device_postures(&receipt.inputs),
         )
         .await?;
+    } else {
+        asset_inventory::stop_counting_devices(&mut tx, workspace, Provider::Jumpcloud).await?;
     }
     health::record_change(&mut tx, workspace, Provider::Jumpcloud, observed.health).await?;
     store::record_run(
