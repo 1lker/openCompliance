@@ -187,8 +187,8 @@ controls.csv   {} controls{}
                counts{by_then}: a passed one can read failed. A failed one reads passed only once
                it is proven fixed, and insufficient evidence when that proof no longer counts or a
                later run could not read enough. Either reads not_applicable once all that failed is
-               left out of the tests, and insufficient evidence when the source is disconnected
-               after that. The note says which run took its place.
+               left out of the tests, and insufficient evidence when that run no longer counts. The
+               note says which run took its place.
                Coverage says how much the source read: a result with partial or incomplete coverage
                says nothing about the rest. The note also says when evidence was attached to an
                earlier revision of the control
@@ -362,8 +362,8 @@ fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String 
                     .to_owned(),
             ),
             Some(_) => notes.push(
-                "In the later run all that failed was left out of the tests, but its source is \
-                 disconnected"
+                "In the later run all that failed was left out of the tests, but it no longer counts: \
+                 its source is disconnected, or its target or test does not count in the workspace any more"
                     .to_owned(),
             ),
             None => {}

@@ -1456,13 +1456,42 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     assert_eq!(read["health"]["failedChecks"], 0, "{read}");
     assert_eq!(read["health"]["passedChecks"], 0, "{read}");
     // Nobody reads a disconnected source any more, so it no longer says that all is left out.
-    execute(DISCONNECT).await;
-    counted("disconnected after the end", [0, 1, 0]).await;
-    let zip = f.exported(control, None).await;
-    assert!(
-        zip.contains("all that failed was left out of the tests, but its source is disconnected")
-    );
-    execute("DELETE FROM connector_inventory WHERE workspace_id=$1").await;
+    // Nor do an account that was removed and a target that is out of scope.
+    for (step, gone, back) in [
+        (
+            "disconnected after the end",
+            DISCONNECT,
+            "DELETE FROM connector_inventory WHERE workspace_id=$1",
+        ),
+        (
+            "account removed after the end",
+            "WITH records AS (UPDATE connector_check_records SET target_id='123456789012'
+                              WHERE workspace_id=$1 AND target_id='pinned'),
+                  heads AS (UPDATE live_connector_heads SET target_id='123456789012'
+                            WHERE workspace_id=$1 AND target_id='pinned')
+             INSERT INTO aws_accounts (workspace_id,account_id,name,role_arn,added_by_member_id,added_at,
+                                       removed_by_member_id,removed_at)
+             VALUES ($1,'123456789012','Trial','arn:aws:iam::123456789012:role/trial','operator',
+                     now()-interval '90 days','operator',now())",
+            "WITH records AS (UPDATE connector_check_records SET target_id='pinned'
+                              WHERE workspace_id=$1 AND target_id='123456789012'),
+                  heads AS (UPDATE live_connector_heads SET target_id='pinned'
+                            WHERE workspace_id=$1 AND target_id='123456789012')
+             DELETE FROM aws_accounts WHERE workspace_id=$1",
+        ),
+        (
+            "out of scope after the end",
+            "INSERT INTO connector_repositories_left (workspace_id,provider,repository_id,left_at)
+             VALUES ($1,'aws','pinned',now())",
+            "DELETE FROM connector_repositories_left WHERE workspace_id=$1",
+        ),
+    ] {
+        execute(gone).await;
+        counted(step, [0, 1, 0]).await;
+        let zip = f.exported(control, None).await;
+        assert!(zip.contains("all that failed was left out of the tests, but it no longer counts"));
+        execute(back).await;
+    }
     // An unreadable run is no failure, and a pass since then speaks for what is still tested.
     f.next_run_on("pinned", "unread-last", "insufficient_evidence", 0)
         .await;

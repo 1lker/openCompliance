@@ -3,7 +3,7 @@
 -- (`connector_check_ended_without_test`, as for the tasks on those failures). It is the latest run that
 -- ended the newest failure; an older failure may also have been ended by another run or proven fixed.
 -- `p_result` is the result the check was linked with. `result` is what the link counts as: not applicable,
--- insufficient evidence once the source is gone, or NULL when a later result speaks for it instead.
+-- insufficient evidence once its source or target is gone or its test does not count, or NULL when a later result speaks for it instead.
 -- With `p_before` it is the answer of that moment; NULL is now.
 -- In PL/pgSQL, so that the long queries that read many links do not plan it again each time.
 CREATE FUNCTION linked_failures_ended(p_workspace text, p_check text, p_result text, p_before timestamptz)
@@ -23,6 +23,7 @@ DECLARE
     ending_left jsonb;
     clean_pass timestamptz;
     speaks boolean;
+    at_time timestamptz := COALESCE(p_before, statement_timestamp());
 BEGIN
     -- Most workspaces leave nothing out.
     IF p_result = 'not_applicable' OR NOT EXISTS (
@@ -80,14 +81,6 @@ BEGIN
         WHERE (SELECT bool_or(skipped.alone OR skipped.failed ?| newest_resources)
                FROM connector_check_left_out skipped
                WHERE (skipped.workspace_id, skipped.check_id) = (p_workspace, run.id)));
-    -- A failure that does not count itself replaced nothing.
-    IF cardinality(skipping) = 0
-       OR NOT connector_result_counts(p_workspace, linked.provider, linked.target_id, 'failed',
-                                      times[newest], COALESCE(p_before, statement_timestamp()), NULL)
-       OR NOT test_rule_needed(p_workspace, linked.provider, linked.rule_id) THEN
-        RETURN;
-    END IF;
-
     FOR place IN REVERSE array_length(ids, 1)..newest + 1 LOOP
         IF states[place] = 'not_applicable' AND times[place] > times[newest] AND ids[place] = ANY(skipping)
            AND connector_check_ended_without_test(p_workspace, ids[place], ids[newest]) THEN
@@ -175,11 +168,20 @@ BEGIN
     -- An unreadable run speaks while it is the newest.
     OR (p_result <> 'passed' AND states[array_length(states, 1)] = 'insufficient_evidence');
     IF NOT speaks THEN
-        -- A source nobody reads any more no longer says that the resources are left out.
+        -- What nobody reads any more no longer says that the resources are left out: a source that is
+        -- disconnected, or a repository, project, subscription, domain or account that is out of scope.
+        -- Nor does a test that does not count in the workspace.
         result := CASE
-            WHEN connector_source_gone(p_workspace, linked.provider, times[ending],
-                                       COALESCE(p_before, statement_timestamp())) THEN 'insufficient_evidence'
-            ELSE 'not_applicable' END;
+            WHEN connector_source_gone(p_workspace, linked.provider, times[ending], at_time)
+              OR connector_repository_left(p_workspace, linked.provider, linked.target_id, 'not_applicable',
+                                           times[ending], at_time)
+              OR (linked.provider = 'aws' AND EXISTS (
+                      SELECT 1 FROM aws_accounts account
+                      WHERE (account.workspace_id, account.account_id) = (p_workspace, linked.target_id)
+                        AND (account.removed_at < at_time
+                             OR (account.added_at < at_time AND times[ending] < account.added_at))))
+              OR NOT test_rule_needed(p_workspace, linked.provider, linked.rule_id)
+            THEN 'insufficient_evidence' ELSE 'not_applicable' END;
     END IF;
     RETURN NEXT;
 END $$;
