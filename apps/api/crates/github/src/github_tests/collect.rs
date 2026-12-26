@@ -91,7 +91,7 @@ pub fn forbidden_gap(reason: ForbiddenReason) -> Gap {
     }
 }
 
-fn page_gap(error: SettingsPageError) -> Gap {
+pub(super) fn page_gap(error: SettingsPageError) -> Gap {
     match error {
         SettingsPageError::Forbidden(reason) => forbidden_gap(reason),
         SettingsPageError::Source(error) => gap(error),
@@ -106,7 +106,7 @@ pub fn granted(installation: &Installation, permission: &str) -> bool {
         .is_some_and(|level| level == "read" || level == "write")
 }
 
-fn require(installation: &Installation, permission: &'static str) -> Result<(), Gap> {
+pub(super) fn require(installation: &Installation, permission: &'static str) -> Result<(), Gap> {
     if granted(installation, permission) {
         Ok(())
     } else {

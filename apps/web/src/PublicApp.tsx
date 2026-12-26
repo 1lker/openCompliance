@@ -49,7 +49,11 @@ function TrustCenterSiteRoot({ slug }: { slug: string }) {
 /** The router of `/trust/<slug>` on the app's own address, which knows the public pages and nothing else. */
 function createPublicRouter() {
   const root = createRootRoute({ component: () => <PublicPageRoot><Outlet /></PublicPageRoot> });
-  return createRouter({ routeTree: root.addChildren([...publicTrustCenterRoutes(root)]) });
+  return createRouter({
+    routeTree: root.addChildren([...publicTrustCenterRoutes(root)]),
+    // What no route catches reaches the failure page `main.tsx` draws, not the router's own.
+    disableGlobalCatchBoundary: true,
+  });
 }
 
 const queryClient = createWorkspaceQueryClient();

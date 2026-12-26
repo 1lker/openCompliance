@@ -651,7 +651,7 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
     // screening that nobody assessed.
     again["requestId"] = json!("self-dpia-4");
     again["expectedVersion"] = json!(2);
-    let (st, outdated) = call(&f.app, &records, Some(&f.operator), Some(again)).await;
+    let (st, outdated) = call(&f.app, &records, Some(&f.operator), Some(again.clone())).await;
     assert_eq!(st, StatusCode::CREATED, "{outdated}");
     let screening = json!({
         "workspaceId": f.workspace,
@@ -686,6 +686,27 @@ async fn dpia_self_approval_refused_for_override_and_record_and_second_operator_
     assert!(
         !work.to_string().contains(&format!("dpia:{outdated_id}")),
         "{work}"
+    );
+
+    // The full form saves an unfinished draft: a record that was not written on it must not replace it.
+    let (st, draft) = call(
+        &f.app,
+        "/api/privacy-assessments",
+        Some(&f.operator),
+        Some(json!({
+            "workspaceId": f.workspace, "memberId": "priya", "requestId": "self-draft",
+            "kind": "dpia", "activityIds": [act_id], "previousId": outdated_id,
+            "fields": { "description": "Unfinished", "ownerId": "priya", "status": "draft" }
+        })),
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK, "{draft}");
+    again["requestId"] = json!("self-dpia-5");
+    again["expectedVersion"] = json!(0);
+    let (st, err) = call(&f.app, &records, Some(&f.operator), Some(again)).await;
+    assert_eq!(
+        (st, err["error"].as_str()),
+        (StatusCode::CONFLICT, Some("dpia_already_exists"))
     );
 
     // A waiting "not required" screening without a reason leaves the approver's work once the activity

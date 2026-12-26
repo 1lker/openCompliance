@@ -179,12 +179,16 @@ const labels = new Map<string, () => string>([
   ["new_hire_step_withdrawn", () => translate("events.new_hire_step_withdrawn")],
   ["people_list_confirmed", () => translate("events.people_list_confirmed")],
   ["people_list_confirmation_withdrawn", () => translate("events.people_list_confirmation_withdrawn")],
+  ["device_statements_requested", () => translate("events.device_statements_requested")],
+  ["device_statements_stopped", () => translate("events.device_statements_stopped")],
   ["test_not_applicable", () => translate("events.test_not_applicable")],
   ["test_applicable_again", () => translate("events.test_applicable_again")],
   ["people_source_changed", () => translate("events.people_source_changed")],
   ["people_person_corrected", () => translate("events.people_person_corrected")],
   ["framework_activated", () => translate("events.framework_activated")],
   ["framework_deactivated", () => translate("events.framework_deactivated")],
+  ["framework_requirement_not_applicable", () => translate("events.framework_requirement_not_applicable")],
+  ["framework_requirement_applicable_again", () => translate("events.framework_requirement_applicable_again")],
   ["people_person_added", () => translate("events.people_person_added")],
   ["people_person_left", () => translate("events.people_person_left")],
   ["people_departure_undone", () => translate("events.people_departure_undone")],
@@ -201,6 +205,8 @@ const labels = new Map<string, () => string>([
   ["scope_entry_retired", () => translate("events.scope_entry_retired")],
   ["scope_entry_reentered", () => translate("events.scope_entry_reentered")],
   ["people_source_decided", () => translate("events.people_source_decided")],
+  ["slack_messages_connected", () => translate("events.slack_messages_connected")],
+  ["slack_messages_removed", () => translate("events.slack_messages_removed")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
   ["email_settings_removed", () => translate("events.email_settings_removed")],
   ["password_reset_requested", () => translate("events.password_reset_requested")],
@@ -534,6 +540,7 @@ const labels = new Map<string, () => string>([
   ["change_record_rejected", () => translate("events.change_record_rejected")],
   ["change_record_implemented", () => translate("events.change_record_implemented")],
   ["change_record_closed", () => translate("events.change_record_closed")],
+  ["change_record_not_carried_out", () => translate("events.change_record_not_carried_out")],
   ["change_record_imported", () => translate("events.change_record_imported")],
   ["change_record_settings_updated", () => translate("events.change_record_settings_updated")],
   ["processing_activity_created", () => translate("events.processing_activity_created")],
@@ -558,6 +565,8 @@ const labels = new Map<string, () => string>([
   ["vulnerability_false_positive_confirmed", () => translate("events.vulnerability_false_positive_confirmed")],
   ["vulnerability_false_positive_rejected", () => translate("events.vulnerability_false_positive_rejected")],
   ["vulnerability_policy_updated", () => translate("events.vulnerability_policy_updated")],
+  ["vulnerability_feed_turned_on", () => translate("events.vulnerability_feed_turned_on")],
+  ["vulnerability_feed_turned_off", () => translate("events.vulnerability_feed_turned_off")],
   ["vulnerability_imported", () => translate("events.vulnerability_imported")],
   ["vulnerability_reviewer_selected", () => translate("events.vulnerability_reviewer_selected")],
   ["vulnerability_reviewer_unselected", () => translate("events.vulnerability_reviewer_unselected")],
@@ -963,7 +972,7 @@ const trustCenterChangedFieldLabels = {
  * ("risk_treatment_item_created", "incident_timeline_recorded"), a setting, an import and a kind whose own record is not
  * among the named targets (an asset) stay out, since their one named record may be another.
  */
-const RECORD_OWN_EVENT = /^(?:governance|processing_activity|change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
+const RECORD_OWN_EVENT = /^(?:governance|processing_activity|change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|not_carried_out|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
 
 /**
  * The event's records with the label of its one record marked as said when the event is that record's own change, so

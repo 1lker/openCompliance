@@ -12,7 +12,7 @@ import {
   entryMappedCount, entryName, entryPack, entryReadiness, entryRequirementCount,
   type FamilyEntry, type FamilyMember, type FrameworkEntry,
 } from "./frameworkFamilies";
-import { formatPackEdition, OriginLabel, packHref } from "./pack-display";
+import { formatPackEdition, leftOutWords, OriginLabel, packHref } from "./pack-display";
 import type { components } from "../generated/schema";
 import { readinessWords } from "./Readiness";
 import { packKey, type PackSummary } from "./transport";
@@ -115,17 +115,22 @@ function currentEvidence(pack?: PackSummary) {
 function row(entry: FrameworkEntry, props: Props): ReadinessRow {
   const pack = entryPack(entry);
   const figure = entryReadiness(entry);
+  // With a row for each category, each says its own count; the framework's line would say it twice.
+  const hasPartRows = entry.kind === "family" && entry.active.length > 1;
+  const note = entryRequirementCount(entry) === 0
+    ? translate("noRequirements")
+    : figure && !hasPartRows ? leftOutWords(figure) : undefined;
   const base: ReadinessRow = {
     key: entry.key,
     label: entryName(entry),
     mark: pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : undefined,
     name: nameLink(entry, props),
-    meta: entryRequirementCount(entry) === 0 ? <>{entryMeta(entry)} · {translate("noRequirements")}</> : entryMeta(entry),
+    meta: note ? <>{entryMeta(entry)} · {note}</> : entryMeta(entry),
     total: figure?.applicable ?? 0,
     segments: segments(figure),
     figure: figureText(figure),
     figureLabel: figureLabel(figure),
-    evidence: entry.kind === "family" && entry.active.length > 1 ? undefined : currentEvidence(pack),
+    evidence: hasPartRows ? undefined : currentEvidence(pack),
     action: nextStep(entry, figure),
     menu: menu(entry, props),
   };
@@ -133,12 +138,13 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
   const addable = entry.members.filter((member) => member.pack && !member.pack.active);
   return {
     ...base,
-    children: entry.active.length < 2 ? [] : entry.active.map((member) => {
+    children: !hasPartRows ? [] : entry.active.map((member) => {
       const part = member.pack as PackSummary;
       return {
         key: member.framework,
         label: member.label,
         name: <Link href={packHref(part)} color="inherit">{member.label}</Link>,
+        meta: part.readiness ? leftOutWords(part.readiness) : undefined,
         total: part.readiness?.applicable ?? 0,
         segments: segments(part.readiness),
         figure: figureText(part.readiness),
