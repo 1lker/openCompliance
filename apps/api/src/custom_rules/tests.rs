@@ -1195,6 +1195,16 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         mixed_sent.text
     );
     assert_eq!(latest().await, "insufficient_evidence");
+    let record = get(
+        &app,
+        &cookie,
+        &format!("{RULES}/custom.badge-holders-are-paid"),
+    )
+    .await;
+    assert_eq!(
+        record.body["results"][0]["evaluation"]["changedColumns"],
+        json!([{ "name": "active", "listName": "Badge holders", "type": "text" }])
+    );
     let active = |kind: &str, operator: &str, value: &str| {
         json!({
             "field": "column", "key": "active", "columnType": kind, "operator": operator, "value": value,
@@ -1236,6 +1246,50 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         let path = records_path(&lists[0]);
         let refused = push_to(&app, badges, &path, Some("refused"), body).await;
         assert_eq!((refused.status, refused.error()), (status, error));
+    }
+
+    // A column without any value keeps its type, and one that is left out is named.
+    for (key, hours_ago, fields, columns, changed) in [
+        (
+            "no-values",
+            3,
+            json!({ "active": null, "level": null, "team": "" }),
+            json!([
+                { "name": "active", "type": "text" },
+                { "name": "level", "type": "number" },
+                { "name": "team", "type": null },
+            ]),
+            Value::Null,
+        ),
+        (
+            "left-out",
+            2,
+            json!({ "level": 3 }),
+            json!([{ "name": "level", "type": "number" }]),
+            json!([{ "name": "active", "listName": "Badge holders", "type": null }]),
+        ),
+    ] {
+        sqlx::query(
+            "UPDATE custom_lists SET received_at = received_at - interval '1 hour'
+             WHERE workspace_id = $1",
+        )
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let body = json!({
+            "readAt": timestamp(Utc::now() - Duration::hours(hours_ago)), "complete": true,
+            "expectedCount": 1, "records": [{ "id": "0", "email": emails[0], "fields": fields }],
+        });
+        let sent = send_list(badges, &lists[0], key, &body).await;
+        assert_eq!(sent.status, StatusCode::CREATED, "{key}: {}", sent.text);
+        latest().await;
+        let stored = get(&app, &cookie, LISTS).await;
+        assert_eq!(stored.body["lists"][0]["columns"], columns, "{key}");
+        let path = format!("{RULES}/custom.badge-holders-are-paid");
+        let record = get(&app, &cookie, &path).await;
+        let evaluation = &record.body["results"][0]["evaluation"];
+        assert_eq!(evaluation["changedColumns"], changed, "{key}");
     }
 
     // An erased record leaves a list that is no longer whole.

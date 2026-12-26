@@ -178,6 +178,7 @@ curl -X POST "https://compliance.example.com/api/v1/custom-lists/12/records" \
   is refused.
 - A condition keeps the type its column had when you wrote it (`columnType`: `yes_no`, `number` or `text`). A record that
   holds another type later, such as `"yes"` for `true`, stays undecided: edit the test when a column changes its type.
+  A column without any value keeps the type it had in the send before.
 - `expectedCount` is the number of records you meant to send. Another number in the send is refused.
 - One send holds at most 5,000 records and 2 MB, and each list takes one every 5 minutes (`429` with `Retry-After`).
   A workspace has at most 20 lists. A send that is too large is refused whole.

@@ -8,7 +8,7 @@ import { OutcomePanel } from "../ui/layout/OutcomePanel";
 import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
-import type { CustomTestConditions } from "./conditions";
+import { changedColumnText, type CustomTestConditions } from "./conditions";
 import { comparisonFault, openText } from "./EvaluationSummary";
 import { isConnectedTest, type CustomCatalogEntry, type CustomRuleResult, type CustomTestEvaluation } from "./transport";
 
@@ -25,7 +25,7 @@ function passStands({ state }: CustomCatalogEntry, latest: CustomRuleResult | un
 }
 
 /** What the latest run of a test on connected data found in its source: what failed first, then what it could not read. */
-function testResult(t: Say, result: CustomRuleResult, evaluation: CustomTestEvaluation, isPassShown: boolean): string {
+function verdictText(t: Say, result: CustomRuleResult, evaluation: CustomTestEvaluation, isPassShown: boolean): string {
   const { applies, failed, undecided, passed, complete, outdated } = evaluation;
   const of = (count: number) => ({ count: applies, value: formatCount(count), total: formatCount(applies) });
   const found = [
@@ -60,7 +60,7 @@ function opening(t: Say, entry: CustomCatalogEntry, latest: CustomRuleResult | u
   const isPassShown = isShared || passStands(entry, latest);
   // On an older page of the results only the counts are known, and a test has one result for its whole source.
   const found = isTest
-    ? latest?.evaluation ? testResult(t, latest, latest.evaluation, isPassShown)
+    ? latest?.evaluation ? [verdictText(t, latest, latest.evaluation, isPassShown), ...(latest.evaluation.changedColumns ?? []).map(changedColumnText)].join(" ")
       : entry.results.subjects > 0 ? t("customTests.say.earlierPage") : undefined
     : countedResult(t, entry, isPassShown);
   if (rule.retirement) {

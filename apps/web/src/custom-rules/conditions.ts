@@ -8,6 +8,7 @@ export type CustomTestCondition = components["schemas"]["CustomTestCondition"];
 export type CustomTestField = components["schemas"]["CustomTestField"];
 export type CustomTestFieldChoice = components["schemas"]["CustomTestFieldChoice"];
 export type CustomTestSource = components["schemas"]["CustomTestSource"];
+export type CustomTestChangedColumn = components["schemas"]["CustomTestChangedColumn"];
 export type CustomTestComparison = components["schemas"]["CustomTestComparison"];
 export type CustomTestMatchKey = components["schemas"]["CustomTestMatchKey"];
 /** What a test reads: a connected source, or one of the workspace's own lists, which `sourceList` names. */
@@ -92,6 +93,14 @@ export function conditionText({ field, key, columnType, operator, value }: Custo
 export function joinConditions(conditions: readonly CustomTestCondition[], match: CustomTestConditions["match"]): string {
   return new Intl.ListFormat(i18n.language, { type: match === "all" ? "conjunction" : "disjunction" })
     .format(conditions.map(conditionText));
+}
+
+/**
+ * A list's column that a condition can no longer read as it was written: `mfa is now text. Choose it again.`, or
+ * `mfa is no longer sent.` without a type. A test that reads two lists names the column's list.
+ */
+export function changedColumnText({ name, type, listName }: CustomTestChangedColumn): string {
+  return translate(`customTests.columnNow.${type ?? "gone"}`, { column: listName ? `${name} (${listName})` : name });
 }
 
 /** What the other source has to hold, or not, such as `Found in People (Work email), where Employment status is Active`. */

@@ -2347,6 +2347,12 @@
     "days": "days",
     "removeCondition": "Remove condition {{number}}",
     "incompleteCondition": "Enter a valid value.",
+    "columnNow": {
+      "text": "{{column}} is now text. Choose it again.",
+      "number": "{{column}} is now a number. Choose it again.",
+      "yes_no": "{{column}} is now yes or no. Choose it again.",
+      "gone": "{{column}} is no longer sent."
+    },
     "preview": "Preview",
     "runPreview": "Preview result",
     "previewHint": "Uses the data collected last. Nothing is saved.",

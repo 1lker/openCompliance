@@ -26386,7 +26386,7 @@ export interface components {
         /** @description A column of a list's records. */
         CustomListColumn: {
             name: string;
-            type: components["schemas"]["CustomListColumnType"];
+            type: components["schemas"]["CustomListColumnType"] | null;
         };
         /**
          * @description What the values of a column are; text when they differ.
@@ -26588,6 +26588,13 @@ export interface components {
          * @enum {string}
          */
         CustomRuleState: "reported" | "not_reported" | "source_disconnected" | "retired";
+        /** @description A list's column that changed since a condition on it was written. */
+        CustomTestChangedColumn: {
+            /** @description The list that holds it, when the test reads two. */
+            listName?: string | null;
+            name: string;
+            type: components["schemas"]["CustomListColumnType"] | null;
+        };
         /**
          * @description The second source of a test as it was read. It decides nothing unless it was collected whole,
          *     recently, and lists something.
@@ -26665,6 +26672,11 @@ export interface components {
         CustomTestEvaluation: {
             /** @description Those the test applies to: passed, failed and undecided together. */
             applies: number;
+            /**
+             * @description The columns that a condition reads and that the list no longer holds as the condition was
+             *     written for, so that it decides nothing until the test is edited.
+             */
+            changedColumns?: components["schemas"]["CustomTestChangedColumn"][];
             /**
              * Format: date-time
              * @description When the source was last collected.

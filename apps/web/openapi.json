@@ -147226,7 +147226,15 @@
             "type": "string"
           },
           "type": {
-            "$ref": "#/components/schemas/CustomListColumnType"
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomListColumnType",
+                "description": "The type its values have, or had when it last held any; null while it never held one."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -147825,6 +147833,37 @@
           "retired"
         ]
       },
+      "CustomTestChangedColumn": {
+        "type": "object",
+        "description": "A list's column that changed since a condition on it was written.",
+        "required": [
+          "name",
+          "type"
+        ],
+        "properties": {
+          "listName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The list that holds it, when the test reads two."
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomListColumnType",
+                "description": "The type of its values now; null when the list is sent without the column."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "CustomTestComparedSource": {
         "type": "object",
         "description": "The second source of a test as it was read. It decides nothing unless it was collected whole,\nrecently, and lists something.",
@@ -148054,6 +148093,13 @@
             "type": "integer",
             "description": "Those the test applies to: passed, failed and undecided together.",
             "minimum": 0
+          },
+          "changedColumns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomTestChangedColumn"
+            },
+            "description": "The columns that a condition reads and that the list no longer holds as the condition was\nwritten for, so that it decides nothing until the test is edited."
           },
           "collectedAt": {
             "type": "string",
