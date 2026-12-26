@@ -4,7 +4,10 @@
 use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -106,6 +109,8 @@ type RegionalPageAnswers<T> = HashMap<(String, Option<String>), Answer<RegionalS
 struct Fake {
     left_out: Arc<LeftOut>,
     inspector_feed: Arc<InspectorFeed>,
+    /// The first listing of the findings in `EU` misses them all, as when they change pages.
+    inspector_misses_once: Arc<AtomicBool>,
     public_access: Answer<Option<PublicAccessBlock>>,
     trails: HashMap<String, Answer<Vec<Trail>>>,
     status: HashMap<String, Answer<TrailStatus>>,
@@ -559,6 +564,7 @@ fn healthy() -> Fake {
     let mut fake = Fake {
         left_out: Arc::default(),
         inspector_feed: Arc::default(),
+        inspector_misses_once: Arc::default(),
         public_access: Ok(Some(PublicAccessBlock {
             block_public_acls: true,
             ignore_public_acls: true,
@@ -1220,6 +1226,9 @@ impl Source for Fake {
         region: &str,
         token: Option<String>,
     ) -> Answer<Page<InspectorFinding>> {
+        if region == EU && self.inspector_misses_once.swap(false, Ordering::SeqCst) {
+            return page(Vec::new());
+        }
         get(&self.inspector_findings, &(region.to_owned(), token))
     }
     async fn inspector_coverage(

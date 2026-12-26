@@ -1,11 +1,15 @@
 //! Amazon Inspector's findings on their way to the vulnerability register, for a workspace that
-//! turned that on. The tests' own listings fill it, so a run reads nothing twice.
+//! turned that on. The tests' own listings fill it, and [`read_again`] lists both once more.
 //!
-//! A finding the register holds is closed only when nothing of the account was left unread and
-//! Inspector still scans where the finding was. Inspector also drops findings of what it no longer
-//! scans, which says nothing about a fix.
+//! A finding the register holds is closed only when nothing of the account was left unread, neither
+//! reading lists it, and Inspector says that it scanned the resource, or that the resource is gone.
+//! Inspector also drops findings of what it no longer scans, and lists none yet right after it was
+//! turned on: a finding that is absent is no proof of a fix.
 
-use std::sync::{Mutex, PoisonError};
+use std::{
+    collections::HashSet,
+    sync::{Mutex, PoisonError},
+};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::{
@@ -14,10 +18,14 @@ use open_compliance_connectors::{
 };
 use open_compliance_core::canonical_json::sha256_hex;
 use sqlx::PgConnection;
+use tokio::time::Instant;
 
 use super::{
+    collect::{all_pages, by},
     essential_eight_constants::normalize_token,
-    source::{CallError, InspectorAccountStatus, InspectorCoveredResource, InspectorFinding},
+    source::{
+        CallError, InspectorAccountStatus, InspectorCoveredResource, InspectorFinding, Source,
+    },
 };
 
 /// The name the register gives these findings.
@@ -81,6 +89,22 @@ struct RegionReading {
     status: Option<InspectorAccountStatus>,
     findings: Option<Vec<InspectorFinding>>,
     coverage: Option<Vec<InspectorCoveredResource>>,
+    /// Both listings, read once more. Inspector states no total, and an item that moves to a page
+    /// already read is missing from a listing that looks whole.
+    again: Option<(Vec<InspectorFinding>, Vec<InspectorCoveredResource>)>,
+}
+
+impl RegionReading {
+    /// Every finding either reading lists.
+    fn all_findings(&self) -> Vec<&InspectorFinding> {
+        let mut listed = HashSet::new();
+        self.findings
+            .iter()
+            .chain(self.again.as_ref().map(|(findings, _)| findings))
+            .flatten()
+            .filter(|finding| listed.insert(finding.id.as_str()))
+            .collect()
+    }
 }
 
 /// Collects what one account's run reads of Inspector, if the workspace wants it in the register.
@@ -136,6 +160,14 @@ impl InspectorFeed {
         self.note(region, |reading| reading.coverage = Some(coverage.to_vec()));
     }
 
+    /// Whether the Region's first reading was whole, so that a second one can prove what is gone.
+    fn first_was_whole(&self, region: &str) -> bool {
+        let regions = self.regions.lock().unwrap_or_else(PoisonError::into_inner);
+        regions.iter().any(|reading| {
+            reading.region == region && reading.findings.is_some() && reading.coverage.is_some()
+        })
+    }
+
     /// What the register takes of the account. `regions` are the ones the run set out to read.
     pub(crate) fn settle(
         &self,
@@ -156,6 +188,30 @@ impl InspectorFeed {
             }
         }
         feed
+    }
+}
+
+/// Lists the findings and the scanned resources of every Region a second time. The tests judge the
+/// first reading alone; a second one that breaks off only keeps findings from closing.
+pub(crate) async fn read_again<S: Source>(source: &S, regions: &[String], deadline: Instant) {
+    let feed = source.inspector_feed();
+    if !feed.on {
+        return;
+    }
+    for region in regions.iter().filter(|region| feed.first_was_whole(region)) {
+        let findings = by(
+            deadline,
+            all_pages(|token| source.inspector_findings(region, token)),
+        )
+        .await;
+        let coverage = by(
+            deadline,
+            all_pages(|token| source.inspector_coverage(region, token)),
+        )
+        .await;
+        if let (Ok(findings), Ok(coverage)) = (findings, coverage) {
+            feed.note(region, |reading| reading.again = Some((findings, coverage)));
+        }
     }
 }
 
@@ -197,26 +253,35 @@ impl AccountFeed {
                 scanned.as_str()
             )
         };
-        let (Some(findings), Some(coverage)) = (&reading.findings, &reading.coverage) else {
+        self.add_findings(
+            &reading.all_findings(),
+            account,
+            label,
+            &reading.region,
+            now,
+            place,
+        );
+        let (Some(_), Some(coverage), Some((_, coverage_again))) =
+            (&reading.findings, &reading.coverage, &reading.again)
+        else {
             self.complete = false;
-            if let Some(findings) = &reading.findings {
-                self.add_findings(findings, account, label, &reading.region, now, place);
-            }
             return;
         };
-        for (scanned, state) in [
-            (Scanned::Servers, &status.ec2_status),
-            (Scanned::Images, &status.ecr_status),
-            (Scanned::Functions, &status.lambda_status),
-            (Scanned::FunctionCode, &status.lambda_code_status),
-        ] {
-            if state.as_deref().map(normalize_token).as_deref() == Some("enabled") {
-                self.close.push(place(scanned));
-            }
-        }
-        for resource in coverage.iter().filter(|resource| {
-            is_of(resource.account.as_deref(), account) && no_longer_scanned(resource)
-        }) {
+        let scans = |scanned: Scanned| {
+            let state = match scanned {
+                Scanned::Servers => &status.ec2_status,
+                Scanned::Images => &status.ecr_status,
+                Scanned::Functions => &status.lambda_status,
+                Scanned::FunctionCode => &status.lambda_code_status,
+                Scanned::Other => return false,
+            };
+            is(state, "enabled")
+        };
+        for resource in coverage
+            .iter()
+            .chain(coverage_again)
+            .filter(|resource| is_of(resource.account.as_deref(), account))
+        {
             let scan = resource.scan_type.as_deref().map(normalize_token);
             let kinds: &[bool] = match scan.as_deref() {
                 Some("network") => &[],
@@ -224,21 +289,28 @@ impl AccountFeed {
                 Some("code") => &[true],
                 _ => &[false, true],
             };
+            let gone = is_gone(resource);
+            let scanned_through = scan.is_some() && was_scanned(resource);
             for is_code in kinds {
                 let scanned = Scanned::of(resource.resource_type.as_deref(), *is_code);
-                self.keep_open.push(format!(
+                let below = format!(
                     "{}{}:",
                     place(scanned),
                     resource_digest(&resource.resource_id)
-                ));
+                );
+                // One version of a function that was not scanned keeps the function's open.
+                if gone || scanned_through && scans(scanned) {
+                    self.close.push(below);
+                } else {
+                    self.keep_open.push(below);
+                }
             }
         }
-        self.add_findings(findings, account, label, &reading.region, now, place);
     }
 
     fn add_findings(
         &mut self,
-        findings: &[InspectorFinding],
+        findings: &[&InspectorFinding],
         account: &str,
         label: &str,
         region: &str,
@@ -331,13 +403,19 @@ fn is_of(named: Option<&str>, account: &str) -> bool {
     named.is_none_or(|named| named == account)
 }
 
-/// Whether Inspector still lists the resource but stopped scanning it. A terminated one is gone,
-/// and its findings with it.
-fn no_longer_scanned(resource: &InspectorCoveredResource) -> bool {
-    let is = |value: &Option<String>, word: &str| {
-        value.as_deref().map(normalize_token).as_deref() == Some(word)
-    };
-    !is(&resource.status_code, "active") && !is(&resource.status_reason, "resource_terminated")
+fn is(value: &Option<String>, word: &str) -> bool {
+    value.as_deref().map(normalize_token).as_deref() == Some(word)
+}
+
+/// Whether Inspector scans the resource and its last scan went through. One that waits for its first
+/// scan, or was scanned in part, has no findings to miss.
+fn was_scanned(resource: &InspectorCoveredResource) -> bool {
+    is(&resource.status_code, "active") && is(&resource.status_reason, "successful")
+}
+
+/// Whether Inspector says that the resource no longer exists.
+fn is_gone(resource: &InspectorCoveredResource) -> bool {
+    is(&resource.status_reason, "resource_terminated")
 }
 
 /// The resource without what one listing adds and the other may not: a function's version.

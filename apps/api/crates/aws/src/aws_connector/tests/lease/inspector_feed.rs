@@ -1,6 +1,9 @@
 //! What Amazon Inspector reports enters the vulnerability register, and what closes it there.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, atomic::Ordering},
+};
 
 use chrono::Utc;
 use open_compliance_connectors::vulnerability_feed_setting::{self, FeedReadState, FeedSource};
@@ -37,21 +40,22 @@ fn finding(id: &str, kind: &str, resource: &str) -> InspectorFinding {
     }
 }
 
-fn coverage(kind: &str, resource: &str, status: &str) -> InspectorCoveredResource {
+fn coverage(kind: &str, resource: &str, status: &str, reason: &str) -> InspectorCoveredResource {
     InspectorCoveredResource {
         account: None,
         resource_id: resource.to_owned(),
         resource_type: Some(kind.to_owned()),
         scan_type: Some("PACKAGE".to_owned()),
         status_code: Some(status.to_owned()),
-        status_reason: None,
+        status_reason: Some(reason.to_owned()),
         last_scanned_at: Some(Utc::now()),
     }
 }
 
-/// A finding enters only while the feed is on. It is closed when Inspector still scans its resource
-/// and no longer reports it, and never because a read broke off, a rating is missing, a rule
-/// suppressed it or the scanning of its resource stopped.
+/// A finding enters only while the feed is on. It is closed when Inspector scanned its resource and
+/// no longer reports it, and never because a read broke off, a finding changed pages meanwhile, a
+/// rating is missing, a rule suppressed it, the scanning of its resource stopped, or Inspector was
+/// turned off and on and has not scanned yet.
 pub(super) async fn only_a_scanned_absence_closes(pool: &PgPool, config: &Config, workspace: &str) {
     const EC2: &str = "AWS_EC2_INSTANCE";
     const ECR: &str = "AWS_ECR_CONTAINER_IMAGE";
@@ -144,10 +148,40 @@ pub(super) async fn only_a_scanned_absence_closes(pool: &PgPool, config: &Config
 
     let listed = fake
         .inspector_findings
-        .insert(key(), Err(CallError::Unavailable));
+        .insert(key(), Err(CallError::Unavailable))
+        .unwrap();
     assert_eq!(run(&fake).await, (Some(FeedReadState::Partial), Some(0)));
     assert_eq!(statuses().await, expected);
-    drop(listed);
+
+    // Turned off and on again: nothing found yet, and nothing scanned.
+    fake.inspector_findings.insert(key(), page(Vec::new()));
+    let covered = fake.inspector_coverage.clone();
+    fake.inspector_coverage.insert(key(), page(Vec::new()));
+    assert_eq!(run(&fake).await, (Some(FeedReadState::Complete), Some(0)));
+    assert_eq!(statuses().await, expected);
+    fake.inspector_coverage.insert(
+        key(),
+        page(vec![
+            coverage(EC2, SERVER, "ACTIVE", "PENDING_INITIAL_SCAN"),
+            coverage(EC2, OTHER_SERVER, "ACTIVE", "PENDING_INITIAL_SCAN"),
+        ]),
+    );
+    assert_eq!(run(&fake).await, (Some(FeedReadState::Complete), Some(0)));
+    assert_eq!(statuses().await, expected);
+
+    // Both servers are scanned, and the first of the two readings misses their findings.
+    fake.inspector_coverage = covered;
+    let covered = fake.inspector_coverage.get_mut(&key()).unwrap();
+    covered.as_mut().unwrap().items.extend([
+        coverage(EC2, SERVER, "ACTIVE", "SUCCESSFUL"),
+        coverage(EC2, OTHER_SERVER, "ACTIVE", "SUCCESSFUL"),
+        coverage(ECR, IMAGE, "INACTIVE", "SCAN_ELIGIBILITY_EXPIRED"),
+    ]);
+    fake.inspector_findings.insert(key(), listed);
+    fake.inspector_misses_once.store(true, Ordering::SeqCst);
+    assert_eq!(run(&fake).await, (Some(FeedReadState::Complete), Some(0)));
+    assert!(!fake.inspector_misses_once.load(Ordering::SeqCst));
+    assert_eq!(statuses().await, expected);
 
     fake.inspector_findings.insert(
         key(),
@@ -156,11 +190,6 @@ pub(super) async fn only_a_scanned_absence_closes(pool: &PgPool, config: &Config
             ..finding("unrated-later", EC2, OTHER_SERVER)
         }]),
     );
-    let covered = fake.inspector_coverage.get_mut(&key()).unwrap();
-    covered.as_mut().unwrap().items.extend([
-        coverage(EC2, SERVER, "ACTIVE"),
-        coverage(ECR, IMAGE, "INACTIVE"),
-    ]);
     assert_eq!(run(&fake).await, (Some(FeedReadState::Complete), Some(1)));
     expected.insert("fixed-later".to_owned(), ("fixed".to_owned(), false));
     assert_eq!(statuses().await, expected);
