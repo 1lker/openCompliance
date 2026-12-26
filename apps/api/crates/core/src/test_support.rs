@@ -4,10 +4,13 @@
 
 use std::{
     collections::HashMap,
+    io::Write,
     process::Command,
     sync::{Arc, Mutex, OnceLock},
+    time::Duration,
 };
 
+use chrono::NaiveDate;
 use sqlx::{
     Connection, PgConnection, PgPool,
     migrate::{MigrateError, Migrator},
@@ -151,6 +154,35 @@ async fn already_migrated(pool: &PgPool, migrator: &Migrator) -> bool {
                 *success && version == expected_version && checksum.as_slice() == *expected_checksum
             },
         )
+}
+
+/// How close to midnight UTC [`utc_today`] waits for the next day: longer than any test that
+/// compares its answer with what the app records takes, also on a busy machine.
+const DAY_CHANGE_MARGIN_SECONDS: f64 = 60.0;
+
+/// Today's UTC date on the database clock, for a test that the app must judge on the same day.
+/// When the day is about to end it waits for the next one, so a test that starts just before
+/// midnight does not end on another day than it began.
+pub async fn utc_today(pool: &PgPool) -> NaiveDate {
+    loop {
+        let (today, seconds_left): (NaiveDate, f64) = sqlx::query_as(
+            "SELECT now_utc::date,
+                    extract(epoch FROM now_utc::date + 1 - now_utc)::double precision
+             FROM (SELECT statement_timestamp() AT TIME ZONE 'UTC') AS clock (now_utc)",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if seconds_left > DAY_CHANGE_MARGIN_SECONDS {
+            return today;
+        }
+        // Written past the test harness, which keeps the output of a test that passes to itself.
+        let _ = writeln!(
+            std::io::stderr(),
+            "waiting {seconds_left:.0} s for midnight UTC, so that this test sees one day"
+        );
+        tokio::time::sleep(Duration::from_secs_f64(seconds_left)).await;
+    }
 }
 
 fn generate_rsa_private_key_pem() -> Vec<u8> {

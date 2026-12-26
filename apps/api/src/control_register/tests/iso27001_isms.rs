@@ -128,10 +128,7 @@ async fn req_json(
 }
 
 async fn db_today(pool: &PgPool) -> NaiveDate {
-    sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-        .fetch_one(pool)
-        .await
-        .unwrap()
+    open_compliance_core::test_support::utc_today(pool).await
 }
 
 async fn activate_iso_pack(app: &Router, cookie: &str, workspace: &str, member: &str) {
@@ -1680,11 +1677,7 @@ async fn iso27001_soa_live_readiness_and_traceability_agree_on_covering_checks()
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{revised}");
-    let today_utc: NaiveDate =
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today_utc: NaiveDate = open_compliance_core::test_support::utc_today(&pool).await;
     let (status, me) = req_json(
         &app,
         Method::POST,

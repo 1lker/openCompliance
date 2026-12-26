@@ -87,10 +87,7 @@ async fn fixture_on(pool: PgPool, due_soon_days: Option<u16>) -> Fixture {
     .execute(&pool)
     .await
     .unwrap();
-    let today = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let today = open_compliance_core::test_support::utc_today(&pool).await;
     Fixture {
         pool,
         app,

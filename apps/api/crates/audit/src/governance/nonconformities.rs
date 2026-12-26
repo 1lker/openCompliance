@@ -664,9 +664,10 @@ fn chosen_due_on(
     Ok(chosen_due)
 }
 
+/// `default_day` is the day of discovery of an input that names none.
 fn normalize_create_input(
     input: &CreateNonconformity,
-    today: NaiveDate,
+    default_day: NaiveDate,
     periods: &WorkspacePeriods,
 ) -> Result<NormalizedCreate, AppError> {
     if !valid_id(&input.owner_member_id) {
@@ -678,7 +679,7 @@ fn normalize_create_input(
     let root_cause = optional_text(input.root_cause.as_deref(), TEXT_MAX)?;
     let corrective_action = optional_text(input.corrective_action.as_deref(), TEXT_MAX)?;
     let due_reason = optional_text(input.due_reason.as_deref(), TEXT_MAX)?;
-    let discovered_on = input.discovered_on.unwrap_or(today);
+    let discovered_on = input.discovered_on.unwrap_or(default_day);
     let (default_due_on, due_on, due_reason) = compute_due_terms(
         input.severity,
         discovered_on,
@@ -2173,11 +2174,26 @@ pub async fn create(
         request_id: input.request_id.clone(),
     };
     binding.bind(&member)?;
-    let today = today_utc(&mut tx).await?;
+    // A retry that names no day of discovery keeps the one its first request was given, which is
+    // yesterday when midnight passed in between.
+    let first_day: Option<NaiveDate> = sqlx::query_scalar(
+        "SELECT discovered_on FROM nonconformities
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&binding.request_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let default_day = match first_day {
+        Some(day) => day,
+        None => today_utc(&mut tx).await?,
+    };
     let periods = workspace_periods::read(&mut tx, &member.workspace_id)
         .await
         .map_err(errors::database_unavailable)?;
-    let normalized = normalize_create_input(&input, today, &periods)?;
+    let normalized = normalize_create_input(&input, default_day, &periods)?;
     let (status, nonconformity) =
         create_atomic(&mut tx, &member, &binding.request_id, &normalized).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;

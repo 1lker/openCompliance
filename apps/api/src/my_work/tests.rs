@@ -53,10 +53,7 @@ fn app(pool: &PgPool, due_soon_days: Option<u16>) -> Router {
 }
 
 async fn today(pool: &PgPool) -> NaiveDate {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
-        .fetch_one(pool)
-        .await
-        .unwrap()
+    open_compliance_core::test_support::utc_today(pool).await
 }
 
 fn ahead(day: NaiveDate, days: u64) -> NaiveDate {

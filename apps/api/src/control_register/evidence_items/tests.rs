@@ -583,10 +583,11 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
 
     // A file already on the control is linked to its item, never attached a second time.
     let document = f.upload("screening").await;
+    let evidence_day = today();
     let pin = |request: &str| {
         json!({
             "workspaceId": f.workspace, "memberId": "operator", "requestId": request,
-            "documentId": document, "version": 1, "evidenceOn": today(), "expectedRevision": 1,
+            "documentId": document, "version": 1, "evidenceOn": evidence_day, "expectedRevision": 1,
         })
     };
     let pins_path = format!("/api/controls/{control}/document-pins");
@@ -599,7 +600,7 @@ async fn every_evidence_item_route_answers_another_workspace_like_a_missing_cont
         ("link-attached-again", StatusCode::OK),
     ] {
         let (status, answer) = f
-            .link(&control, &item_id, request, &document, today())
+            .link(&control, &item_id, request, &document, evidence_day)
             .await;
         assert_eq!(status, expected, "{answer}");
         assert_eq!(answer["item"]["documentCount"], 1, "{answer}");

@@ -728,6 +728,7 @@ fn parse_options(
         _ => return Err(invalid()),
     };
 
+    let is_next_review_named = default_next_review_on.is_some();
     let default_next_review_on = match default_next_review_on {
         Some(date) if valid_date(date) => date,
         Some(_) => return Err(invalid()),
@@ -741,6 +742,7 @@ fn parse_options(
         include_outside_period_evidence: include_outside_period_evidence.unwrap_or(false),
         default_classification: default_classification.unwrap_or(Classification::Confidential),
         default_next_review_on,
+        is_next_review_named,
     })
 }
 

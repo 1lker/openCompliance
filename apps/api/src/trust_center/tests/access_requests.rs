@@ -1251,6 +1251,8 @@ async fn questionnaire_intake(fx: &Fixture, other: &str, other_workspace: &str) 
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn a_granted_pdf_names_its_requester_and_a_public_one_is_served_as_stored() {
     let fx = fixture().await;
+    // The line on the copy carries the day, and two downloads are compared.
+    open_compliance_core::test_support::utc_today(&fx.pool).await;
     let actor = UploadActor {
         app: &fx.app,
         workspace: &fx.workspace,

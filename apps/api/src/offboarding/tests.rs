@@ -1332,7 +1332,8 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     f: &Fixture,
     other: &Fixture,
 ) {
-    let first_read = today() - Days::new(20);
+    let today = open_compliance_core::test_support::utc_today(&f.pool).await;
+    let first_read = today - Days::new(20);
     sqlx::query(
         "INSERT INTO people_source_first_reads (workspace_id, provider, first_read_on)
          VALUES ($1, 'rippling', $2)",
@@ -1351,15 +1352,10 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
             first_read - Days::new(1),
         ),
         ("2", "Started That Day", "same@example.com", first_read),
-        ("3", "Noor New", "noor@example.com", today() - Days::new(10)),
-        (
-            "4",
-            "Priya Shah",
-            "priya@example.com",
-            today() - Days::new(9),
-        ),
+        ("3", "Noor New", "noor@example.com", today - Days::new(10)),
+        ("4", "Priya Shah", "priya@example.com", today - Days::new(9)),
         // Added by hand without a start date before the source listed them: the day is a filler.
-        ("5", "No Start Date", "no-date@example.com", today()),
+        ("5", "No Start Date", "no-date@example.com", today),
     ] {
         sqlx::query(
             "INSERT INTO policy_directory_people
@@ -1437,7 +1433,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     assert!(queued.contains("Noor New"), "{work}");
     assert!(queued.contains("2 steps"), "{work}");
 
-    let done = |key: &str, reference: &str| json!({ "stepKey": key, "completedOn": today(), "reference": reference });
+    let done = |key: &str, reference: &str| json!({ "stepKey": key, "completedOn": today, "reference": reference });
     let confirmations = format!("{record}/confirmations");
     let foreign = other
         .post(
@@ -1505,12 +1501,12 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     .bind(&f.workspace)
     .bind(json!([{
         "workEmail": "noor@example.com", "status": "completed", "outcomeCategory": "refused",
-        "completedOn": today() - Days::new(12)
+        "completedOn": today - Days::new(12)
     }]))
     .execute(&f.pool)
     .await
     .unwrap();
-    f.sync_noor(today() - Days::new(11)).await;
+    f.sync_noor(today - Days::new(11)).await;
     f.get(NEW_HIRES, &f.priya).await;
     let (_, body) = f.get(&record, &f.priya).await;
     let step = |body: &Value, key: &str| {
@@ -1529,7 +1525,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     assert_eq!(body["record"]["state"], "overdue");
     assert_eq!(
         body["record"]["startOn"],
-        json!(today() - Days::new(11)),
+        json!(today - Days::new(11)),
         "{body}"
     );
     assert_eq!(body["record"]["dateChanges"].as_array().unwrap().len(), 1);
@@ -1539,7 +1535,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     f.sync_noor(first_read - Days::new(900)).await;
     let (_, page) = f.get(NEW_HIRES, &f.priya).await;
     assert_eq!(page["total"], 1, "{page}");
-    f.sync_noor(today() - Days::new(11)).await;
+    f.sync_noor(today - Days::new(11)).await;
     f.get(NEW_HIRES, &f.priya).await;
     let recorded: NaiveDate = sqlx::query_scalar(
         "SELECT joined_on FROM policy_directory_people
@@ -1549,7 +1545,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     .fetch_one(&f.pool)
     .await
     .unwrap();
-    assert_eq!(recorded, today() - Days::new(10));
+    assert_eq!(recorded, today - Days::new(10));
 
     // Whoever the background check test exempts is not asked for a screening.
     sqlx::query(

@@ -418,7 +418,8 @@ pub(crate) async fn execute_import(
             && row.observation_as_of_on == as_of_on
             && row.include_outside_period_evidence == options.include_outside_period_evidence
             && row.default_classification == options.default_classification
-            && row.default_next_review_on == options.default_next_review_on;
+            && (!options.is_next_review_named
+                || row.default_next_review_on == options.default_next_review_on);
         if !same {
             return Err(conflict(ErrorCode::RequestIdReused));
         }

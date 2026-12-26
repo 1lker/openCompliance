@@ -128,10 +128,7 @@ impl PolicyFixture {
     }
 
     async fn today_utc(&self) -> NaiveDate {
-        sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-            .fetch_one(&self.pool)
-            .await
-            .unwrap()
+        open_compliance_core::test_support::utc_today(&self.pool).await
     }
 
     async fn participant(&self, member_id: &str, display_name: &str) -> String {
