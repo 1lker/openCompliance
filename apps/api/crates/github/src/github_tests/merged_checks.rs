@@ -60,13 +60,16 @@ const READS_AT_ONCE: usize = 8;
 const KEPT_DAYS: i64 = WINDOW_DAYS - 1;
 const _: () = assert!(KEPT_DAYS < PASS_COUNTS_DAYS as i64);
 /// How far back a run looks for each repository's last readings. It reads merges from the end of the
-/// last finished one when that is before the window, so no day between two of them is left out. Within what GitHub lists
-/// of its evaluations ([`SUITES_PERIOD`]).
+/// last finished one when that is before the window, so no day between two of them is left out, and
+/// this far back when none was finished. Within what GitHub lists of its evaluations
+/// ([`SUITES_PERIOD`]).
 const LOOK_BACK_DAYS: i32 = 28;
 /// The observation that says which branch and rules a result was read under.
 const RULES_KEY: &str = "branch-rules";
 /// The observation of a reading that left nothing for a later one to read again.
 const FINISHED_KEY: &str = "finished-reading";
+/// The observation of a reading that needed more than one run has.
+const CUT_SHORT_KEY: &str = "cut-short-reading";
 /// The bytes of the digest of the rules a result shows.
 const RULES_BYTES: usize = 6;
 /// A merge queue puts several pull requests on the branch with one push. The push of a merge is
@@ -131,6 +134,9 @@ pub struct Turn {
     /// The end of the period of the last reading that was finished ([`Merges::finished`]), which can
     /// be an earlier one: a fault in the run that catches up must not lose the days before it.
     pub read_to: Option<DateTime<Utc>>,
+    /// Whether the last reading needed more than one run has. Reading as far back again would stop
+    /// again, so without a finished reading the next one covers the window alone.
+    pub cut_short: bool,
     /// Whether its result still counts: a disconnect ends every pass, and a repository taken out of
     /// scope counts again only from its next reading.
     pub counts: bool,
@@ -147,12 +153,13 @@ fn settled(started_at: DateTime<Utc>) -> DateTime<Utc> {
     started_at - Duration::minutes(SETTLE_MINUTES)
 }
 
-/// Target, when it was read, when the last run that finished reading it began, whether the result
-/// counts, and its rules.
+/// Target, when it was read, when the last run that finished reading it began, whether the last
+/// reading was cut short, whether the result counts, and its rules.
 type TurnRow = (
     String,
     DateTime<Utc>,
     Option<DateTime<Utc>>,
+    bool,
     bool,
     Option<String>,
 );
@@ -168,11 +175,12 @@ pub async fn turns(connection: &mut PgConnection, workspace: &str) -> Result<Tur
         "last.checked_at",
     );
     let rows: Vec<TurnRow> = sqlx::query_as(AssertSqlSafe(format!(
-        "SELECT last.target_id, last.checked_at, last.finished, {counts}, last.rules FROM (
+        "SELECT last.target_id, last.checked_at, last.finished, last.cut_short, {counts}, last.rules FROM (
          SELECT DISTINCT ON (record.target_id) record.target_id, item.checked_at, item.status::text AS status,
                 max((record.record #>> '{{run,startedAt}}')::timestamptz)
                   FILTER (WHERE record.record->'observations' @> jsonb_build_array(jsonb_build_object('key', $5::text)))
                   OVER (PARTITION BY record.target_id) AS finished,
+                record.record->'observations' @> jsonb_build_array(jsonb_build_object('key', $6::text)) AS cut_short,
                 (SELECT fact->>'detail' FROM jsonb_array_elements(record.record->'observations') fact
                  WHERE fact->>'key' = $3) AS rules
          FROM connector_check_records record
@@ -187,14 +195,16 @@ pub async fn turns(connection: &mut PgConnection, workspace: &str) -> Result<Tur
     .bind(RULES_KEY)
     .bind(LOOK_BACK_DAYS)
     .bind(FINISHED_KEY)
+    .bind(CUT_SHORT_KEY)
     .fetch_all(connection)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(target, read_at, finished, counts, rules)| {
+        .map(|(target, read_at, finished, cut_short, counts, rules)| {
             let turn = Turn {
                 read_at,
                 read_to: finished.map(settled),
+                cut_short,
                 counts,
                 rules,
             };
@@ -299,7 +309,7 @@ pub struct Merges {
 }
 
 impl Merges {
-    /// Whether the run's limits cut the reading short and nothing that was read failed.
+    /// Whether the run's limits cut the reading short.
     fn cut_short(&self) -> bool {
         let limit = |gap: &Gap| *gap == out_of_time() || *gap == too_many();
         self.gap.as_ref().is_some_and(limit)
@@ -780,7 +790,11 @@ async fn read_until(
     let to = settled(started_at);
     let window = started_at - Duration::days(WINDOW_DAYS);
     let last = repository.turn.and_then(|turn| turn.read_to);
-    let from = last.map_or(window, |read_to| read_to.min(window));
+    let from = match (last, repository.turn) {
+        (Some(read_to), _) => read_to.min(window),
+        (None, Some(turn)) if !turn.cut_short => started_at - Duration::days(LOOK_BACK_DAYS.into()),
+        (None, _) => window,
+    };
     for permission in [PULL_REQUESTS, ADMINISTRATION] {
         collect::require(installation, permission)?;
     }
@@ -957,6 +971,15 @@ pub fn result(
                     format!(
                         "Every merge up to {} was read, as far as GitHub states it. A later run goes back to here when more than {WINDOW_DAYS} days have passed.",
                         format_when(Some(read.to), "")
+                    ),
+                ));
+            }
+            if read.cut_short() && !read.failed() {
+                detail.push(fact(
+                    CUT_SHORT_KEY.to_owned(),
+                    "Stopped at a limit",
+                    format!(
+                        "Reading these merges needs more than one run has. When no reading was finished in {LOOK_BACK_DAYS} days, the next one covers {WINDOW_DAYS} days."
                     ),
                 ));
             }

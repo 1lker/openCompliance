@@ -2192,7 +2192,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
     assert_eq!(status, StatusCode::OK);
     let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
     let stopped = &turns.await.unwrap()[&REPOSITORY.to_string()];
-    assert!(stopped.read_at > last.read_at && last.read_to.is_some());
+    assert!(stopped.read_at > last.read_at && last.read_to.is_some() && !stopped.cut_short);
     assert_eq!(stopped.read_to, last.read_to);
     drop(database);
     let outcomes = outcome_by_rule(&report["repositories"][0]);

@@ -381,6 +381,7 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
     let turn = |days, rules: &str| Turn {
         read_at: Utc::now() - Duration::days(days),
         read_to: Some(Utc::now() - Duration::days(days)),
+        cut_short: false,
         counts: true,
         rules: Some(rules.to_owned()),
     };
@@ -417,7 +418,15 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
         (turn(2, RULES), 2, true),
         (turn(10, RULES), 3, true),
         (stopped(Some(10)), 3, true),
-        (stopped(None), 2, false),
+        (stopped(None), 3, false),
+        (
+            Turn {
+                cut_short: true,
+                ..stopped(None)
+            },
+            2,
+            false,
+        ),
     ] {
         let read = read(&source, &mut Budget::for_run(), Some(&turn)).await;
         let Reading::Judged(Ok(read)) = read else {
@@ -430,6 +439,14 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
         );
         assert!(read.finished());
     }
+    // More merges than one run reads: without a failure the result says so, and the next run reads
+    // the window alone instead of stopping at the same limit again.
+    let source = Synthetic::new(&PERMISSIONS);
+    source.with(|github| github.history = green());
+    let minute = std::time::Duration::from_secs(60);
+    let result = judge_within(&source, &mut Budget::of(minute, 2)).await;
+    assert_eq!(result.outcome(), InsufficientEvidence);
+    assert!(!said(&result, "cut-short-reading").is_empty());
     // One that gets only what others left over waits as well, but a failure it shows counts.
     for bypassed in [false, true] {
         let source = Synthetic::new(&PERMISSIONS);
