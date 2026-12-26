@@ -25,7 +25,8 @@ async fn put(app: &Router, path: &str, cookie: &str, body: Value) -> (StatusCode
 
 /// A contract reaches the register and its export with every fact it lacks named, a wrong LEI and
 /// a person's number are refused, a function a contract names stays, and another workspace neither
-/// writes nor reads any of it. Contracts whose lists multiply into too many rows get no download.
+/// writes nor reads any of it. A contract names only companies and branches the register keeps.
+/// Contracts whose lists multiply into too many rows get no download.
 pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str, vendor: &Value) {
     let id = vendor["id"].as_str().unwrap();
     let contracts = format!("{VENDORS}/{id}/ict-contracts");
@@ -137,7 +138,12 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
     assert_eq!(status, StatusCode::OK, "{register}");
     assert_eq!(
         register["entityMissing"],
-        json!(["entity_lei", "entity_country", "entity_kind"])
+        json!([
+            "entity_lei",
+            "entity_country",
+            "entity_kind",
+            "total_assets"
+        ])
     );
     let row = &register["vendors"][0];
     assert_eq!(row["id"], vendor["id"]);
@@ -274,6 +280,84 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
         let missing = vendor["missing"].as_array().unwrap();
         assert!(missing.contains(&json!("provider_currency")), "{vendor}");
     }
+
+    // The provider is another company of the group, and a branch of the entity uses its contract.
+    let group = format!("{REGISTER}/group");
+    let unit = |number: Option<i32>, parent: Option<i32>| {
+        json!({
+            "number":number,"name":"Group IT","isBranch":false,"code":"5493001KJTIIGC8Y1R12",
+            "country":"IE","kind":"intra_group_provider",
+            "place":{"isUltimateParent":false,"parent":parent}
+        })
+    };
+    let branch = json!({
+        "name":"Oslo","isBranch":true,"code":"OSLO-1","country":"NO",
+        "place":{"isUltimateParent":false,"parent":0}
+    });
+    let units = json!({"items":[unit(None, Some(0)), branch.clone()]});
+    let body = write(other, "dora-foreign-group", units.clone());
+    let (status, saved) = put(&fx.app, &group, foreign, body).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let mut linked = contract("MSA-3", "standalone", Value::Null, json!(5));
+    linked["signedBy"] = json!(1);
+    linked["users"] = json!([2]);
+    linked["linkedContracts"] = json!(["MSA-1b"]);
+    let linked = at(2, &fx.workspace, "dora-linked", json!({"items":[linked]}));
+    // Only companies and branches of this workspace can be named.
+    let (status, _) = put(&fx.app, &twin, &fx.operator, linked.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let body = write(&fx.workspace, "dora-group", units);
+    let (status, saved) = put(&fx.app, &group, &fx.operator, body).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let (status, saved) = put(&fx.app, &twin, &fx.operator, linked).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let mut named_branch = branch;
+    named_branch["number"] = json!(2);
+    let mut same_code = named_branch.clone();
+    same_code["code"] = json!("5493001kjtiigc8y1r12");
+    for (items, expected) in [
+        (json!([unit(Some(1), Some(1))]), StatusCode::CONFLICT),
+        (
+            json!([unit(Some(1), Some(1)), named_branch]),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            json!([unit(Some(1), Some(0)), same_code]),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let body = at(
+            1,
+            &fx.workspace,
+            "dora-group-refused",
+            json!({"items":items}),
+        );
+        let (status, refused) = put(&fx.app, &group, &fx.operator, body).await;
+        assert_eq!(status, expected, "{refused}");
+    }
+    let body = at(
+        1,
+        &fx.workspace,
+        "dora-entity-top",
+        json!({"entity":{
+            "name":"Example Payments","lei":"549300EXAMPLEPAY0045",
+            "place":{"isUltimateParent":true,"parent":null}
+        }}),
+    );
+    let (status, saved) = put(&fx.app, &format!("{REGISTER}/entity"), &fx.operator, body).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let own = archive(fx.operator.clone()).await;
+    for row in [
+        "OSLO-1,549300EXAMPLEPAY0045,Oslo,NO",
+        "MSA-3,MSA-1b",
+        "MSA-3,5493001KJTIIGC8Y1R12\r\n",
+        "MSA-3,549300EXAMPLEPAY0045,The financial entity making use of the ICT service(s) is a branch of a financial entity,OSLO-1",
+        "5493001KJTIIGC8Y1R12,Group IT,IE,non-financial entity: ICT intra-group service provider",
+    ] {
+        assert!(own.contains(row), "{row}");
+    }
+    let (_, elsewhere) = call(&fx.app, REGISTER, Some(foreign), None).await;
+    assert_eq!(elsewhere["group"][0]["isInUse"], false);
 
     // Each takes 19 services times every country, over 4,000 rows: together more than one download.
     let services: Vec<_> = (1..=19).map(|kind| format!("S{kind:02}")).collect();
