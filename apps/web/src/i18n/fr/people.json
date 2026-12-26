@@ -1460,7 +1460,7 @@
   },
   "recordReturn": {
     "recordReturn": "Enregistrer le retour",
-    "question": "Enregistrer le retour de {{name}} ?",
+    "question": "Enregistrer le retour de {{name}} ?",
     "consequence": "Les politiques en attente rouvrent et le départ reste enregistré. L’accès à l’application et les comptes des systèmes connectés ne changent pas.",
     "returnedOn": "Premier jour du retour",
     "chooseDay": "Choisissez un jour après le {{leftOn}}, au plus tard aujourd’hui.",
@@ -1482,9 +1482,9 @@
     "still_one": "{{source}} indique toujours cette personne comme active, au {{date}}",
     "still_other": "{{source}} indiquent toujours cette personne comme active, au {{date}}",
     "still_many": "{{source}} indiquent toujours cette personne comme active, au {{date}}",
-    "disagree_one": "Les systèmes RH se contredisent : {{source}} indique un départ.",
-    "disagree_other": "Les systèmes RH se contredisent : {{source}} indiquent un départ.",
-    "disagree_many": "Les systèmes RH se contredisent : {{source}} indiquent un départ.",
+    "disagree_one": "Les systèmes RH se contredisent : {{source}} indique un départ.",
+    "disagree_other": "Les systèmes RH se contredisent : {{source}} indiquent un départ.",
+    "disagree_many": "Les systèmes RH se contredisent : {{source}} indiquent un départ.",
     "outdated": "La liste RH du {{date}} est trop ancienne pour être comparée aux départs."
   },
   "personRecord": {
