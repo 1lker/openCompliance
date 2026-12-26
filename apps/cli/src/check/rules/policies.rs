@@ -2,7 +2,7 @@
 //! gives. The buckets take their policy reader from here.
 
 use open_compliance_posture::{
-    identity_policy::full_admin_statements,
+    identity_policy::{full_admin_statements, is_every_action},
     resource_policy::{Exposure, global_exposure, statements},
 };
 use serde_json::{Map, Value, json};
@@ -18,6 +18,8 @@ use crate::check::{
 };
 
 const POLICY_DOCUMENT: &str = "aws_iam_policy_document";
+/// The version a policy document has when it sets none.
+const DEFAULT_VERSION: &str = "2012-10-17";
 /// The settings of a policy document that hold its text.
 const POLICY_TEXTS: [&str; 2] = ["json", "minified_json"];
 const POLICY: &str = "policy";
@@ -40,14 +42,16 @@ const ROLE_POLICY: GivenBy = ("aws_iam_role_policy", "role", "name");
 const INLINE_POLICIES: &str = "inline_policy";
 
 /// The parts of a policy document that say who it lets in, and what it allows.
-const WHO: [&str; 4] = ["effect", "principals", "not_principals", "condition"];
-const WHAT: [&str; 5] = [
+const WHO: [&str; 4] = ["effect", "principals", "not_principals", CONDITION];
+const WHAT: [&str; 6] = [
     "effect",
     "actions",
     "not_actions",
     "resources",
     "not_resources",
+    CONDITION,
 ];
+const CONDITION: &str = "condition";
 
 pub fn judge(answers: &mut Answers) {
     let plan = answers.plan;
@@ -80,9 +84,14 @@ pub fn judge(answers: &mut Answers) {
 }
 
 fn weigh(document: Option<&str>, seen: &mut Seen) {
-    match document.map(full_admin_statements) {
+    let read = |text: &str| {
+        written_policy::has_single_keys(text)
+            .then(|| full_admin_statements(text))
+            .flatten()
+    };
+    match document.map(read) {
         None => {}
-        Some(None) => seen.unclear(Reason::from("whyUnreadable").with("setting", POLICY)),
+        Some(None) => seen.unclear("whyFullAdminUnclear"),
         Some(Some(found)) if found.is_empty() => {}
         Some(Some(_)) => seen.breaks("whyFullAdmin"),
     }
@@ -187,6 +196,9 @@ fn text(
         let Setting::Known(Value::String(text)) = value else {
             return Err(Reason::from("whyUnreadable").with("setting", setting));
         };
+        if !text.is_empty() && !written_policy::has_single_keys(text) {
+            return Err(Reason::from("whyUnreadable").with("setting", setting));
+        }
         return Ok((!text.is_empty()).then(|| text.clone()));
     };
     match value {
@@ -223,22 +235,45 @@ fn written(document: &Resource, parts: &[&str]) -> Option<String> {
         return None;
     };
     let unknown = document.unknown("statement");
+    let denies = |block: &Value| block["effect"] == "Deny";
+    let names = |block: &Value, part: &str| !is_empty(&block[part]);
+    let all_but = blocks.iter().any(|block| {
+        !denies(block) && (names(block, "not_actions") || names(block, "not_resources"))
+    });
     let written = blocks
         .iter()
         .enumerate()
         .map(|(at, block)| {
             // A resource that is known only at apply is an ARN, never every resource, but that is
-            // decided only where every action is allowed.
-            let every_action = names_every_action(&block["actions"]);
-            let hidden =
-                |part: &str| (part != "resources" || every_action) && marked(&unknown[at][part]);
+            // decided only where every action is allowed, or all but some.
+            let every_action = names_every_action(&block["actions"]) || names(block, "not_actions");
+            // What a `Deny` takes away counts where another statement allows all but what it names.
+            let takes_away = all_but && denies(block);
+            // Which condition limits a permission is not judged, only that one does.
+            let any_condition =
+                parts.contains(&"actions") && !(takes_away && unknown[at][CONDITION] == true);
+            let hidden = |part: &str| {
+                let needed = match part {
+                    "resources" => every_action || takes_away,
+                    CONDITION => !any_condition,
+                    _ => true,
+                };
+                needed && marked(&unknown[at][part])
+            };
             if *unknown == true || unknown[at] == true || parts.iter().any(|part| hidden(part)) {
                 return None;
             }
-            statement(block)
+            statement(block, &unknown[at], any_condition)
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(json!({ "Statement": written }).to_string())
+    let mut policy = json!({ "Statement": written });
+    // It decides whether the policy may use variables.
+    match document.setting("version") {
+        Setting::Known(version) => policy["Version"] = version.clone(),
+        Setting::Unset => policy["Version"] = DEFAULT_VERSION.into(),
+        _ => {}
+    }
+    Some(policy.to_string())
 }
 
 fn names_every_action(actions: &Value) -> bool {
@@ -246,10 +281,17 @@ fn names_every_action(actions: &Value) -> bool {
         .as_array()
         .into_iter()
         .flatten()
-        .any(|action| action == "*" || action == "*:*")
+        .filter_map(Value::as_str)
+        .any(|action| is_every_action(&action))
 }
 
-fn statement(block: &Value) -> Option<Value> {
+fn is_empty(list: &Value) -> bool {
+    list.as_array().is_none_or(Vec::is_empty)
+}
+
+/// Writes one statement. With `any_condition`, one that is `unknown` stands as a condition that no
+/// test can judge.
+fn statement(block: &Value, unknown: &Value, any_condition: bool) -> Option<Value> {
     let mut statement = Map::new();
     // The document's default.
     let effect = block["effect"].as_str().unwrap_or("Allow");
@@ -261,12 +303,17 @@ fn statement(block: &Value) -> Option<Value> {
         ("not_resources", "NotResource"),
     ] {
         // One that is known only at apply stands in the list as null.
-        let named: Vec<&str> = block[from]
+        let mut named: Vec<Value> = block[from]
             .as_array()
             .into_iter()
             .flatten()
             .filter_map(Value::as_str)
+            // How a policy document writes a variable of the policy itself.
+            .map(|one| one.replace("&{", "${").into())
             .collect();
+        if to == "Resource" && marked(&unknown[from]) {
+            named.push(written_policy::unknown_resource());
+        }
         if !named.is_empty() {
             statement.insert(to.into(), json!(named));
         }
@@ -287,6 +334,10 @@ fn statement(block: &Value) -> Option<Value> {
         if !kinds.is_empty() {
             statement.insert(to.into(), kinds.into());
         }
+    }
+    if any_condition && marked(&unknown[CONDITION]) {
+        statement.insert("Condition".into(), written_policy::unknown_condition());
+        return Some(statement.into());
     }
     let mut operators: Map<String, Value> = Map::new();
     for condition in block["condition"].as_array().into_iter().flatten() {

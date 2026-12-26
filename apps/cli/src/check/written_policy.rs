@@ -3,6 +3,16 @@
 //! wrote down who it lets in. Nothing is evaluated here: a value that is not written out stays
 //! unknown, and a policy with an unknown value where the test looks is not read at all.
 
+use std::{
+    collections::HashSet,
+    fmt::{self, Formatter},
+};
+
+use open_compliance_posture::identity_policy::is_every_action;
+use serde::{
+    Deserialize, Deserializer,
+    de::{Error, MapAccess, SeqAccess, Visitor},
+};
 use serde_json::{Map, Value, json};
 
 use super::{
@@ -12,9 +22,11 @@ use super::{
 
 /// Stands for text the code does not spell out but which cannot be a wildcard or end a quote: the
 /// ARN of a resource.
-const NAMED: char = '\u{fffd}';
+const NAMED: &str = "\u{fffd}";
+/// Stands for the ARN of a bucket: which one is not known, but it is none of IAM.
+const BUCKET: &str = "arn:\u{fffd}:s3:::\u{fffd}";
 /// Stands for text that could be anything.
-const ANYTHING: char = '\u{fffe}';
+const ANYTHING: &str = "\u{fffe}";
 /// How deep lists and objects may lie inside each other. A policy needs seven.
 const MAX_DEPTH: usize = 16;
 /// The keys of a statement, and what the tests call them.
@@ -45,14 +57,38 @@ pub fn policy(text: &str, needed: &[&str]) -> Option<String> {
         Value::Array(many) => many.iter().collect(),
         one => vec![one],
     };
+    let all_but = statements.iter().any(|one| {
+        one["Effect"] != "Deny"
+            && ["NotAction", "NotResource"]
+                .iter()
+                .any(|key| !one[key].is_null())
+    });
     let statements = statements
         .into_iter()
-        .map(|one| statement(one.as_object()?, needed))
+        .map(|one| statement(one.as_object()?, needed, all_but))
         .collect::<Option<Vec<_>>>()?;
-    Some(json!({ "Statement": statements }).to_string())
+    let mut read = json!({ "Statement": statements });
+    // It decides whether the policy may use variables.
+    if let Some(version) = policy.get("Version") {
+        read["Version"] = version.clone();
+    }
+    Some(read.to_string())
 }
 
-fn statement(written: &Map<String, Value>, needed: &[&str]) -> Option<Value> {
+/// A condition that no test can judge.
+pub fn unknown_condition() -> Value {
+    json!({ "Unknown": { "unknown": NAMED } })
+}
+
+/// Stands for a resource the code or the plan does not tell. It may be one of IAM.
+pub fn unknown_resource() -> Value {
+    NAMED.into()
+}
+
+/// Reads one statement. What a `Deny` takes away counts where another statement allows `all_but`
+/// what it names.
+fn statement(written: &Map<String, Value>, needed: &[&str], all_but: bool) -> Option<Value> {
+    let takes_away = all_but && written.get("Effect").is_some_and(|effect| effect == "Deny");
     let mut read = Map::new();
     for (key, value) in written {
         if key == "Sid" {
@@ -67,9 +103,11 @@ fn statement(written: &Map<String, Value>, needed: &[&str]) -> Option<Value> {
             // A text with something else around the unknown part is not `*`.
             "principals" | "not_principals" if no_wildcard(value) => value.clone(),
             // No test can judge this one, so it never narrows a statement.
-            "condition" => json!({ "Unknown": { "unknown": NAMED } }),
-            // Which resource it is matters only where every action is allowed.
-            "resources" | "not_resources" if !every_action(written.get("Action")) => continue,
+            "condition" => unknown_condition(),
+            // Which one it is decides nothing by itself unless every action is allowed.
+            "resources" if !takes_away && !every_action(written.get("Action")) => {
+                unknown_resource()
+            }
             _ => return None,
         };
         read.insert(key.clone(), value);
@@ -92,7 +130,7 @@ fn unknown(value: &Value) -> bool {
 fn no_wildcard(value: &Value) -> bool {
     match value {
         Value::String(text) => {
-            !text.contains(ANYTHING) || text.contains(|sign| !matches!(sign, '*' | ANYTHING))
+            !text.contains(ANYTHING) || text.contains(|sign| !"*\u{fffe}".contains(sign))
         }
         Value::Array(many) => many.iter().all(no_wildcard),
         Value::Object(map) => map
@@ -106,7 +144,7 @@ fn no_wildcard(value: &Value) -> bool {
 fn every_action(action: Option<&Value>) -> bool {
     match action {
         Some(Value::Array(many)) => many.iter().any(|one| every_action(Some(one))),
-        Some(Value::String(text)) => text.contains(ANYTHING) || matches!(&**text, "*" | "*:*"),
+        Some(Value::String(text)) => text.contains(ANYTHING) || is_every_action(&&**text),
         _ => true,
     }
 }
@@ -135,7 +173,7 @@ fn value(text: &str, depth: usize) -> Option<Value> {
     Some(match text {
         "true" => true.into(),
         "false" => false.into(),
-        _ => String::from(if is_named(text) { NAMED } else { ANYTHING }).into(),
+        _ => stand_in(text).unwrap_or(ANYTHING).into(),
     })
 }
 
@@ -169,9 +207,7 @@ fn quoted(text: &str) -> Option<String> {
     if text.contains('\\') {
         return Some(ANYTHING.into());
     }
-    fill(text, |inside| {
-        Some(if is_named(inside) { NAMED } else { ANYTHING })
-    })
+    fill(text, |inside| Some(stand_in(inside).unwrap_or(ANYTHING)))
 }
 
 /// The JSON of a heredoc. A value put into it could end the quotes around it, so it is read only
@@ -179,22 +215,85 @@ fn quoted(text: &str) -> Option<String> {
 fn heredoc(text: &str) -> Option<Value> {
     let (_, body) = text.split_once('\n')?;
     let (body, _) = body.rsplit_once('\n')?;
-    let filled = fill(body, |inside| is_named(inside).then_some(NAMED))?;
-    serde_json::from_str(&filled).ok()
+    let filled = fill(body, stand_in)?;
+    has_single_keys(&filled)
+        .then(|| serde_json::from_str(&filled).ok())
+        .flatten()
+}
+
+/// Whether no object of a JSON text names a key twice. Readers differ in which one they keep.
+pub fn has_single_keys(text: &str) -> bool {
+    serde_json::from_str::<SingleKeys>(text).is_ok()
+}
+
+struct SingleKeys;
+
+impl<'de> Deserialize<'de> for SingleKeys {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        from.deserialize_any(SingleKeys)
+    }
+}
+
+impl<'de> Visitor<'de> for SingleKeys {
+    type Value = Self;
+
+    fn expecting(&self, formatter: &mut Formatter) -> fmt::Result {
+        formatter.write_str("JSON that names each key once")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self, A::Error> {
+        let mut keys = HashSet::new();
+        while let Some(key) = map.next_key::<String>()? {
+            if !keys.insert(key) {
+                return Err(A::Error::custom("a key stands twice"));
+            }
+            map.next_value::<Self>()?;
+        }
+        Ok(self)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut many: A) -> Result<Self, A::Error> {
+        while many.next_element::<Self>()?.is_some() {}
+        Ok(self)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<Self, E> {
+        Ok(self)
+    }
+
+    fn visit_unit<E>(self) -> Result<Self, E> {
+        Ok(self)
+    }
 }
 
 /// Puts a sign in the place of each `${…}`. None for a template that chooses or repeats, `%{…}`.
-fn fill(text: &str, sign: impl Fn(&str) -> Option<char>) -> Option<String> {
+fn fill(text: &str, sign: impl Fn(&str) -> Option<&'static str>) -> Option<String> {
     let mut filled = String::new();
     let mut rest = text;
-    while let Some(at) = rest.find(['$', '%', NAMED, ANYTHING]) {
+    while let Some(at) = rest.find(['$', '%', '\u{fffd}', '\u{fffe}']) {
         filled.push_str(&rest[..at]);
         rest = &rest[at..];
         if let Some(inside) = rest.strip_prefix("${") {
             let end = closed(inside, 0, 0)?;
-            filled.push(sign(inside[..end - 1].trim())?);
+            filled.push_str(sign(inside[..end - 1].trim())?);
             rest = &inside[end..];
-        } else if rest.starts_with("%{") || rest.starts_with([NAMED, ANYTHING]) {
+        } else if rest.starts_with("%{") || rest.starts_with(NAMED) || rest.starts_with(ANYTHING) {
             return None;
         } else if rest.starts_with("$${") || rest.starts_with("%%{") {
             // Written out as `${`, which is how a policy names its own variables.
@@ -209,19 +308,20 @@ fn fill(text: &str, sign: impl Fn(&str) -> Option<char>) -> Option<String> {
     Some(filled)
 }
 
-/// Whether an expression is the ARN of a resource, the name of a bucket, or the account or
+/// What stands for an expression that is the ARN of a resource, the name of a bucket, or the account or
 /// partition the plan runs in. The ARN of a stored object holds its free name.
-fn is_named(expression: &str) -> bool {
-    let Some(steps) = steps(expression) else {
-        return false;
-    };
+fn stand_in(expression: &str) -> Option<&'static str> {
+    let steps = steps(expression)?;
     let names: Vec<&str> = steps.iter().map(|step| &*step.name).collect();
     match names[..] {
         ["data", "aws_caller_identity", _, "account_id"]
         | ["data", "aws_partition", _, "partition"]
-        | ["aws_s3_bucket", _, "id" | "bucket"] => true,
-        [kind, _, "arn" | "iam_arn"] => kind.starts_with("aws_") && !kind.contains("object"),
-        _ => false,
+        | ["aws_s3_bucket", _, "id" | "bucket"] => Some(NAMED),
+        ["aws_s3_bucket", _, "arn"] => Some(BUCKET),
+        [kind, _, "arn" | "iam_arn"] if kind.starts_with("aws_") && !kind.contains("object") => {
+            Some(NAMED)
+        }
+        _ => None,
     }
 }
 

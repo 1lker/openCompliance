@@ -2,7 +2,7 @@
 //! own stricter limits, and the exceptions somebody answers for until a day. A file that cannot
 //! be read as a whole is refused, so a typing error never loosens the check.
 
-use std::{fs::File, io::Read, path::Path, time::SystemTime};
+use std::{collections::HashMap, fs::File, io::Read, path::Path, time::SystemTime};
 
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_posture::database::DEFAULT_RETENTION_DAYS;
@@ -160,10 +160,17 @@ impl Settings {
         if !(DEFAULT_RETENTION_DAYS..=MAX_BACKUP_DAYS).contains(&days) {
             return Err(Refused::with("checkBackupDays", days.to_string()));
         }
+        let mut seen = HashMap::new();
         for one in &settings.exceptions {
             if let Some(wrong) = one.wrong(today) {
                 let detail = format!("{} {}: {wrong}", one.test, one.resource);
                 return Err(Refused::with("checkException", detail));
+            }
+            if let Some(first) = seen.insert((&one.test, &one.resource), one) {
+                let [first, second] =
+                    [first, one].map(|one| format!("{:?} until {}", one.owner, one.ends));
+                let detail = format!("{} {}: {first}, {second}", one.test, one.resource);
+                return Err(Refused::with("checkTwoExceptions", detail));
             }
         }
         Ok(settings)

@@ -547,17 +547,19 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
     )]);
     let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).date_naive();
     let settings = folder.path().join("open-compliance.toml");
-    for (owner, ends, status) in [
-        ("owner", today, 0),
-        ("owner", today - chrono::Days::new(1), 1),
-        ("owner", today + chrono::Days::new(400), 2),
-        ("ownr", today, 2),
+    for (owner, ends, times, status) in [
+        ("owner", today, 1, 0),
+        ("owner", today - chrono::Days::new(1), 1, 1),
+        ("owner", today + chrono::Days::new(400), 1, 2),
+        ("ownr", today, 1, 2),
+        // Two for the same fault, where one would win unseen.
+        ("owner", today, 2, 2),
     ] {
         let exception = format!(
             "[[exception]]\ntest = \"aws-rds-not-public\"\nresource = \"aws_db_instance.main\"\n\
              {owner} = \"Platform\"\nreason = \"Moves next week\"\nends = {ends}\n"
         );
-        fs::write(&settings, exception).unwrap();
+        fs::write(&settings, exception.repeat(times)).unwrap();
         let (code, found) = check_plan(executable, &public, &["--source", source]);
         assert_eq!(code, status, "{owner} until {ends}");
         let broken = (status != 2).then_some(1);
