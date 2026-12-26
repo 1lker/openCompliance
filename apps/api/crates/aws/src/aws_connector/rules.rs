@@ -205,25 +205,48 @@ const FULL_ADMIN_POLICIES_V1: RuleIdentity = RuleIdentity {
 
 pub(crate) const ADMIN_PORTS: RuleIdentity = identity(
     "aws-ec2-no-admin-ports-open",
-    "aws-ec2-no-admin-ports-open@1",
+    "aws-ec2-no-admin-ports-open@2",
     "aws-ec2-no-admin-ports-open",
     &[
         "ec2:DescribeRegions",
         "ec2:DescribeSecurityGroupRules",
+        "ec2:GetManagedPrefixListEntries",
+        "ec2:DescribeManagedPrefixLists",
         "ec2:DescribeNetworkInterfaces",
     ],
     "No remote administration port open to the internet",
     "No security group allows SSH or RDP from the whole internet in any selected Region.",
 );
+/// Historical receipts judged each range alone and did not read prefix lists.
+const ADMIN_PORTS_V1: RuleIdentity = RuleIdentity {
+    version: "aws-ec2-no-admin-ports-open@1",
+    permissions: &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:DescribeNetworkInterfaces",
+    ],
+    ..ADMIN_PORTS
+};
 
 pub(crate) const HIGH_RISK_PORTS: RuleIdentity = identity(
     "aws-ec2-no-high-risk-ports-open",
-    "aws-ec2-no-high-risk-ports-open@1",
+    "aws-ec2-no-high-risk-ports-open@2",
     "aws-ec2-no-high-risk-ports-open",
-    &["ec2:DescribeRegions", "ec2:DescribeSecurityGroupRules"],
+    &[
+        "ec2:DescribeRegions",
+        "ec2:DescribeSecurityGroupRules",
+        "ec2:GetManagedPrefixListEntries",
+        "ec2:DescribeManagedPrefixLists",
+    ],
     "No high-risk port open to the internet",
     "No security group allows a high-risk port from the whole internet in any selected Region.",
 );
+/// Historical receipts judged each range alone and did not read prefix lists.
+const HIGH_RISK_PORTS_V1: RuleIdentity = RuleIdentity {
+    version: "aws-ec2-no-high-risk-ports-open@1",
+    permissions: &["ec2:DescribeRegions", "ec2:DescribeSecurityGroupRules"],
+    ..HIGH_RISK_PORTS
+};
 
 pub(crate) const VOLUMES_ENCRYPTED: RuleIdentity = identity(
     "aws-ec2-ebs-volumes-encrypted",
@@ -621,16 +644,28 @@ pub(crate) const REDSHIFT_NOT_PUBLIC: RuleIdentity = identity(
 
 pub(crate) const REDSHIFT_PORT_NOT_OPEN: RuleIdentity = identity(
     "aws-redshift-port-not-open-to-internet",
-    "aws-redshift-port-not-open-to-internet@1",
+    "aws-redshift-port-not-open-to-internet@2",
     "aws-redshift-port-not-open-to-internet",
     &[
         "ec2:DescribeRegions",
         "redshift:DescribeClusters",
         "ec2:DescribeSecurityGroupRules",
+        "ec2:GetManagedPrefixListEntries",
+        "ec2:DescribeManagedPrefixLists",
     ],
     "No Redshift cluster port open to the internet",
     "No security group of a provisioned Redshift cluster allows the cluster's port from the whole internet in any selected Region.",
 );
+/// Historical receipts judged each range alone and did not read prefix lists.
+const REDSHIFT_PORT_NOT_OPEN_V1: RuleIdentity = RuleIdentity {
+    version: "aws-redshift-port-not-open-to-internet@1",
+    permissions: &[
+        "ec2:DescribeRegions",
+        "redshift:DescribeClusters",
+        "ec2:DescribeSecurityGroupRules",
+    ],
+    ..REDSHIFT_PORT_NOT_OPEN
+};
 
 pub(crate) const REDSHIFT_SERVERLESS_NOT_PUBLIC: RuleIdentity = identity(
     "aws-redshiftserverless-not-public",
@@ -1170,6 +1205,9 @@ identity_center_rule!(
 pub fn permission_history() -> impl Iterator<Item = RuleIdentity> {
     identity_center_history().chain([
         INSPECTOR_VULNERABILITY_SLA_WITHOUT_COVERAGE,
+        ADMIN_PORTS_V1,
+        HIGH_RISK_PORTS_V1,
+        REDSHIFT_PORT_NOT_OPEN_V1,
         ADMIN_USERS_MFA_V1,
         FULL_ADMIN_POLICIES_V1,
         PRIVILEGED_ACCESS_V1,
@@ -1708,32 +1746,56 @@ pub const CATALOG_ADMIN_PORTS: CatalogRule = catalog(
     ADMIN_PORTS,
     REGION_SCOPE,
     "Remove the open rule, and reach instances through Systems Manager Session Manager, a VPN or a narrow source range.",
-    &[RuleVersion {
-        version: "aws-ec2-no-admin-ports-open@1",
-        why_it_matters: Some(
-            "Exposed remote login ports let anyone on the internet try to sign in to a server.",
-        ),
-        checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the remote administration ports 22 and 3389 over TCP, UDP or every protocol, including port ranges that contain them, and the network interfaces that use each group it finds.",
-        passes_when: "No security group rule allows port 22 or 3389 from the whole internet in any selected Region.",
-        fails_when: "Such a rule exists; the result names the security group, the rule, the ports and the network interfaces that use the group.",
-        insufficient_when: READ_FAILURE,
-    }],
+    &[
+        RuleVersion {
+            version: "aws-ec2-no-admin-ports-open@2",
+            why_it_matters: Some(
+                "Exposed remote login ports let anyone on the internet try to sign in to a server.",
+            ),
+            checks: "Every inbound security group rule in each selected Region, for the remote administration ports 22 and 3389 over TCP, UDP or every protocol, port ranges that contain them included. A rule's sources are its IPv4 or IPv6 range, or every entry of its prefix list, one of AWS's own included. The ranges a security group admits on the same port are judged together. The network interfaces that use each group it finds are read too.",
+            passes_when: "No security group admits the whole internet on port 22 or 3389 in any selected Region, through one rule or several together, over IPv4 or IPv6.",
+            fails_when: "A security group admits every public IPv4 or every public IPv6 address on one of the ports; the result names the security group, the rules, the ports and the network interfaces that use the group.",
+            insufficient_when: PORT_READ_FAILURE,
+        },
+        RuleVersion {
+            version: "aws-ec2-no-admin-ports-open@1",
+            why_it_matters: Some(
+                "Exposed remote login ports let anyone on the internet try to sign in to a server.",
+            ),
+            checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the remote administration ports 22 and 3389 over TCP, UDP or every protocol, including port ranges that contain them, and the network interfaces that use each group it finds.",
+            passes_when: "No security group rule allows port 22 or 3389 from the whole internet in any selected Region.",
+            fails_when: "Such a rule exists; the result names the security group, the rule, the ports and the network interfaces that use the group.",
+            insufficient_when: READ_FAILURE,
+        },
+    ],
 );
 
 pub const CATALOG_HIGH_RISK_PORTS: CatalogRule = catalog(
     HIGH_RISK_PORTS,
     REGION_SCOPE,
     "Restrict the rule's source range or remove the rule.",
-    &[RuleVersion {
-        version: "aws-ec2-no-high-risk-ports-open@1",
-        why_it_matters: Some(
-            "Open service ports can expose internal databases and other services to strangers.",
-        ),
-        checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the high-risk ports of Security Hub CSPM EC2.19: 20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500, 5601, 8080, 8088, 8888, 9200 and 9300, over TCP, UDP or every protocol.",
-        passes_when: "No security group rule allows one of these ports from the whole internet in any selected Region.",
-        fails_when: "Such a rule exists; the result names the security group, the rule and the ports.",
-        insufficient_when: READ_FAILURE,
-    }],
+    &[
+        RuleVersion {
+            version: "aws-ec2-no-high-risk-ports-open@2",
+            why_it_matters: Some(
+                "Open service ports can expose internal databases and other services to strangers.",
+            ),
+            checks: "Every inbound security group rule in each selected Region, for the high-risk ports of Security Hub CSPM EC2.19: 20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500, 5601, 8080, 8088, 8888, 9200 and 9300, over TCP, UDP or every protocol. A rule's sources are its IPv4 or IPv6 range, or every entry of its prefix list, one of AWS's own included. The ranges a security group admits on the same port are judged together.",
+            passes_when: "No security group admits the whole internet on one of these ports in any selected Region, through one rule or several together, over IPv4 or IPv6.",
+            fails_when: "A security group admits every public IPv4 or every public IPv6 address on one of these ports; the result names the security group, the rules and the ports.",
+            insufficient_when: PORT_READ_FAILURE,
+        },
+        RuleVersion {
+            version: "aws-ec2-no-high-risk-ports-open@1",
+            why_it_matters: Some(
+                "Open service ports can expose internal databases and other services to strangers.",
+            ),
+            checks: "Every inbound security group rule in each selected Region whose source is 0.0.0.0/0 or ::/0, for the high-risk ports of Security Hub CSPM EC2.19: 20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500, 5601, 8080, 8088, 8888, 9200 and 9300, over TCP, UDP or every protocol.",
+            passes_when: "No security group rule allows one of these ports from the whole internet in any selected Region.",
+            fails_when: "Such a rule exists; the result names the security group, the rule and the ports.",
+            insufficient_when: READ_FAILURE,
+        },
+    ],
 );
 
 pub const CATALOG_VOLUMES_ENCRYPTED: CatalogRule = catalog(
@@ -2322,6 +2384,8 @@ pub const CATALOG_RECOVERY_POINTS_ENCRYPTED: CatalogRule = catalog(
     }],
 );
 
+const PORT_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer. The result names the call and every Region that could not be read. A rule on one of the ports whose prefix list could not be read is named with that list.";
+const REDSHIFT_PORT_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift did not report a cluster's port or security groups. The result names the call, the cluster and every Region that could not be read. A rule on the port whose prefix list could not be read is named with that list.";
 const REDSHIFT_READ_FAILURE: &str = "A call was denied, for example because the role lacks a permission or a service control policy blocks it, AWS limited requests, or AWS did not answer, or Redshift did not report a cluster's setting. The result names the call, the cluster and every Region that could not be read.";
 
 pub const CATALOG_REDSHIFT_NOT_PUBLIC: CatalogRule = catalog(
@@ -2344,16 +2408,28 @@ pub const CATALOG_REDSHIFT_PORT_NOT_OPEN: CatalogRule = catalog(
     REDSHIFT_PORT_NOT_OPEN,
     REGION_SCOPE,
     "Remove or narrow each listed inbound rule so the cluster port is open only to the networks that need it.",
-    &[RuleVersion {
-        version: "aws-redshift-port-not-open-to-internet@1",
-        why_it_matters: Some(
-            "An open warehouse port lets strangers try to reach the database directly.",
-        ),
-        checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port.",
-        passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, in every selected Region. Not applicable when there is no cluster in any selected Region (earlier releases recorded this as a pass).",
-        fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
-        insufficient_when: REDSHIFT_READ_FAILURE,
-    }],
+    &[
+        RuleVersion {
+            version: "aws-redshift-port-not-open-to-internet@2",
+            why_it_matters: Some(
+                "An open warehouse port lets strangers try to reach the database directly.",
+            ),
+            checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port. A rule's sources are its IPv4 or IPv6 range, or every entry of its prefix list, one of AWS's own included. The ranges all groups of a cluster admit on its port are judged together.",
+            passes_when: "The security groups of no cluster admit the whole internet on its port, through one rule or several together, over IPv4 or IPv6, in every selected Region. Not applicable when there is no cluster in any selected Region.",
+            fails_when: "The security groups of a cluster admit every public IPv4 or every public IPv6 address on its port; the result names the cluster, the port, the groups and the rules.",
+            insufficient_when: REDSHIFT_PORT_READ_FAILURE,
+        },
+        RuleVersion {
+            version: "aws-redshift-port-not-open-to-internet@1",
+            why_it_matters: Some(
+                "An open warehouse port lets strangers try to reach the database directly.",
+            ),
+            checks: "The inbound rules of every VPC security group of every provisioned cluster Redshift DescribeClusters lists in each selected Region, from EC2 DescribeSecurityGroupRules, against the cluster's port (Security Hub CSPM Redshift.15). Only a TCP rule or a rule for every protocol can admit a client; a rule for every protocol, or without a port range, covers the port.",
+            passes_when: "No security group of any cluster allows its port from 0.0.0.0/0 or ::/0, in every selected Region. Not applicable when there is no cluster in any selected Region (earlier releases recorded this as a pass).",
+            fails_when: "A security group of a cluster allows the cluster port from 0.0.0.0/0 or ::/0; the result names the cluster, the port, the group and the rule.",
+            insufficient_when: REDSHIFT_READ_FAILURE,
+        },
+    ],
 );
 
 pub const CATALOG_REDSHIFT_SERVERLESS_NOT_PUBLIC: CatalogRule = catalog(
