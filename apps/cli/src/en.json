@@ -38,6 +38,7 @@
   "whyPolicyCondition": "The policy allows everyone under a condition that a person must read.",
   "whyLinkUnclear": "Neither the plan nor the code says plainly which bucket a policy, an ACL or an access block belongs to.",
   "whyBlockUnclear": "It is not clear from the plan whether Block Public Access stops it.",
+  "whyBlockRegion": "The public access block names this bucket, but the plan does not show that both are in the same Region. AWS finds a bucket only in its own.",
   "whyBucketElsewhere": "The bucket is not in this plan, so whether it blocks this is not known.",
   "whySourceUnknown": "The source of an inbound rule is not known yet.",
   "whyPrefixList": "An inbound rule lets in a prefix list. Its entries are not read, so it may hold any address.",

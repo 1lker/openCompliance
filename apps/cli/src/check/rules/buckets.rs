@@ -21,6 +21,7 @@ const BUCKET: &str = "aws_s3_bucket";
 const BUCKET_ACL: &str = "aws_s3_bucket_acl";
 const BUCKET_POLICY: &str = "aws_s3_bucket_policy";
 const BUCKET_BLOCK: &str = "aws_s3_bucket_public_access_block";
+const REGION: &str = "region";
 const BUCKET_OWNER: &str = "aws_s3_bucket_ownership_controls";
 const ACCOUNT_BLOCK: &str = "aws_s3_account_public_access_block";
 
@@ -58,6 +59,7 @@ pub fn judge(answers: &mut Answers) {
         let of = Attached {
             resource: bucket,
             link: Link::To(bucket),
+            in_region: true,
             reads: Vec::new(),
         };
         grants.push(granted(plan, &of, IGNORES_ACLS, || {
@@ -120,7 +122,12 @@ pub fn judge(answers: &mut Answers) {
                 }
             } else {
                 seen.unclear(reason.clone());
-                seen.unclear("whyBlockUnclear");
+                let elsewhere = |of: &Attached| of.names(bucket) && !of.in_region;
+                seen.unclear(if blocks.iter().any(elsewhere) {
+                    "whyBlockRegion"
+                } else {
+                    "whyBlockUnclear"
+                });
             }
         }
         answers.add(BUCKETS_NOT_PUBLIC, bucket, seen);
@@ -166,17 +173,35 @@ fn keeps(plan: &Plan, bucket: &Resource, kind: &str) -> bool {
 struct Attached<'p, 'a> {
     resource: &'p Resource<'a>,
     link: Link<'p, 'a>,
+    /// Whether it is written for the Region the bucket is in. AWS finds a bucket in no other one,
+    /// so what is written elsewhere clears nothing.
+    in_region: bool,
     /// What was read to find that out.
     reads: Vec<Read>,
 }
 
 impl Attached<'_, '_> {
-    fn is_of(&self, bucket: &Resource) -> bool {
+    fn names(&self, bucket: &Resource) -> bool {
         matches!(self.link, Link::To(target) if std::ptr::eq(target, bucket))
     }
 
+    fn is_of(&self, bucket: &Resource) -> bool {
+        self.in_region && self.names(bucket)
+    }
+
     fn may_be_of(&self, bucket: &Resource) -> bool {
-        self.is_of(bucket) || matches!(self.link, Link::Unclear)
+        self.names(bucket) || matches!(self.link, Link::Unclear)
+    }
+}
+
+/// Whether `resource` is written for the Region of its `bucket`. False when the plan does not say.
+fn in_region_of(plan: &Plan, resource: &Resource, bucket: &Resource) -> bool {
+    match (resource.setting(REGION), bucket.setting(REGION)) {
+        (Setting::Known(own), Setting::Known(of)) => own == of,
+        // Before version 6 of the provider only a bucket has the setting, and the provider block
+        // decides for the others.
+        (Setting::Unset, _) => same_account(plan, resource, bucket),
+        _ => false,
     }
 }
 
@@ -186,11 +211,19 @@ fn attached<'p, 'a>(plan: &'p Plan<'a>, kind: &'p str) -> impl Iterator<Item = A
         .iter()
         .filter(move |resource| !resource.data && resource.kind == kind)
         .map(move |resource| {
-            let link = || parent(plan, resource, "bucket", BUCKET);
-            let (link, reads) = plan.reads.during(link);
+            let link = || {
+                let link = parent(plan, resource, "bucket", BUCKET);
+                let in_region = match link {
+                    Link::To(bucket) => in_region_of(plan, resource, bucket),
+                    _ => false,
+                };
+                (link, in_region)
+            };
+            let ((link, in_region), reads) = plan.reads.during(link);
             Attached {
                 resource,
                 link,
+                in_region,
                 reads,
             }
         })
@@ -273,7 +306,9 @@ fn bucket_block(
             }
     });
     let maybe = blocks.iter().any(|block| {
-        matches!(block.link, Link::Unclear) && block_setting(block.resource, setting) != Some(false)
+        block.may_be_of(bucket)
+            && !block.is_of(bucket)
+            && block_setting(block.resource, setting) != Some(false)
     });
     match agreed(own, gone) {
         Some(false) if maybe => None,

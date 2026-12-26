@@ -38,6 +38,7 @@
   "whyPolicyCondition": "Politika herkese, bir insanın okuması gereken bir koşulla izin veriyor.",
   "whyLinkUnclear": "Ne plan ne de kod bir politikanın, ACL'nin ya da erişim engelinin hangi bucket'a ait olduğunu açıkça söylüyor.",
   "whyBlockUnclear": "Block Public Access ayarının bunu durdurup durdurmadığı plandan anlaşılmıyor.",
+  "whyBlockRegion": "Public access block bu bucket'ı gösteriyor, ama ikisinin aynı bölgede olduğu plandan anlaşılmıyor. AWS bir bucket'ı yalnızca kendi bölgesinde bulur.",
   "whyBucketElsewhere": "Bucket bu planda değil, bu yüzden bunu engelleyip engellemediği bilinmiyor.",
   "whySourceUnknown": "Gelen trafik kurallarından birinin kaynağı henüz belli değil.",
   "whyPrefixList": "Gelen trafik kurallarından biri bir prefix list içeriyor. Listenin içi okunmuyor, her adresi içeriyor olabilir.",
