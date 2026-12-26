@@ -3820,6 +3820,7 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-migrations",
+ "open-compliance-posture",
  "reqwest",
  "serde",
  "serde_json",
@@ -4884,6 +4885,13 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+]
+
+[[package]]
+name = "open-compliance-posture"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
