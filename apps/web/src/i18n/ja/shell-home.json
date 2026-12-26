@@ -2194,6 +2194,9 @@
     "failed": "変更履歴を読み込めませんでした",
     "onGitHub": "GitHub のリリース",
     "news": {
+      "knownExploited": "悪用が確認された脆弱性",
+      "ownData": "自社データのテスト",
+      "reuseControls": "管理策の再利用",
       "policyPdf": "PDF からポリシー取込",
       "allAccounts": "全アカウントの一覧",
       "auditFromEarlier": "以前の監査から開始",

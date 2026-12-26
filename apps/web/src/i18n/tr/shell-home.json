@@ -2194,6 +2194,9 @@
     "failed": "Sürüm notları yüklenemedi",
     "onGitHub": "GitHub'daki sürümler",
     "news": {
+      "knownExploited": "Saldırıda kullanılan açıklar",
+      "ownData": "Kendi verinizle özel testler",
+      "reuseControls": "Kontrolleri yeniden kullanma",
       "policyPdf": "PDF'ten politika içe aktarma",
       "allAccounts": "Tüm hesaplar tek listede",
       "auditFromEarlier": "Önceki denetimden başlama",

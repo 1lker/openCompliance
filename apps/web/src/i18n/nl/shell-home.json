@@ -2194,6 +2194,9 @@
     "failed": "De release-opmerkingen konden niet worden geladen",
     "onGitHub": "Releases op GitHub",
     "news": {
+      "knownExploited": "Misbruikte kwetsbaarheden",
+      "ownData": "Tests op eigen gegevens",
+      "reuseControls": "Maatregelen hergebruiken",
       "policyPdf": "Beleid importeren uit pdf",
       "allAccounts": "Alle accounts in één lijst",
       "auditFromEarlier": "Starten vanuit eerdere audit",
