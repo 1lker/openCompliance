@@ -59,6 +59,7 @@
   "ticket": "Ticket of wijziging",
   "nameRequired": "Geef de beoordeling een naam op één regel.",
   "systemRequired": "Kies minstens één systeem.",
+  "systemsOrImport": "Verbind een systeem of importeer accounts.",
   "connectionChanged": "Een verbinding is gewijzigd. Bevestig welke systemen je wilt opnemen.",
   "csvRequired": "Kies een CSV-bestand met minstens één account.",
   "csvLimit": "Kies een CSV-bestand kleiner dan 240 KB.",

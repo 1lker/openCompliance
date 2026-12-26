@@ -145,6 +145,7 @@
     "roster": "名簿の例（プレビュー）",
     "linkPassword": "サインインリンクまたはパスワード",
     "linkPasswordPasskey": "サインインリンク、パスワード、またはパスキー",
+    "linkPasskey": "サインインリンクまたはパスキー",
     "identity": "ワークスペースの基本情報",
     "signInAndAccess": "サインインとアクセス",
     "signInAdministratorsOnly": "サインインプロバイダーと SAML を変更できるのは、管理者の権限を持つメンバーだけです。",

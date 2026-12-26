@@ -181833,6 +181833,14 @@
             "type": "boolean",
             "description": "The member may do more than the administrator who asks, who therefore cannot change them."
           },
+          "hasPasskey": {
+            "type": "boolean",
+            "description": "The member can sign in with a passkey they added, next to their sign-in links."
+          },
+          "hasPassword": {
+            "type": "boolean",
+            "description": "The member can sign in with a password they set, next to their sign-in links."
+          },
           "identityLinked": {
             "type": "boolean"
           },

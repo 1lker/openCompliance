@@ -36912,6 +36912,10 @@ export interface components {
             exampleRoster: boolean;
             /** @description The member may do more than the administrator who asks, who therefore cannot change them. */
             hasMoreRights?: boolean;
+            /** @description The member can sign in with a passkey they added, next to their sign-in links. */
+            hasPasskey?: boolean;
+            /** @description The member can sign in with a password they set, next to their sign-in links. */
+            hasPassword?: boolean;
             identityLinked: boolean;
             /**
              * @description Whether an invitation or sign-in link was ever issued since the membership began. False for

@@ -79,7 +79,7 @@ Four steps are read from your records: policies acknowledged, trainings complete
 
 ## Record that someone left
 
-A departure comes from your source of people, or from **Mark left** in the menu of the person's own page or of their row under **Groups & exclusions**. When a first day is on record, a leaving day before it is pointed out, since somebody may withdraw before they start. When the person is also a member of the app, the form offers to close that membership, and the box is ticked. The last administrator, the SAML recovery account and your own membership stay open, and the form says so.
+A departure comes from your source of people, or from **Mark left** in the menu of the person's panel, of their own page or of their row under **Groups & exclusions**. When a first day is on record, a leaving day before it is pointed out, since somebody may withdraw before they start. When the person is also a member of the app, the form offers to close that membership, and the box is ticked. The last administrator, the SAML recovery account and your own membership stay open, and the form says so.
 
 **Leavers** then lists what must end:
 

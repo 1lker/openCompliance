@@ -59,6 +59,7 @@
   "ticket": "Ticket or change",
   "nameRequired": "Enter a review name on one line.",
   "systemRequired": "Choose at least one system.",
+  "systemsOrImport": "Connect a system or import accounts.",
   "connectionChanged": "A connection changed. Confirm the systems to include.",
   "csvRequired": "Choose a CSV file with at least one account.",
   "csvLimit": "Choose a CSV file smaller than 240 KB.",

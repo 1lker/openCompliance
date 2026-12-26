@@ -145,6 +145,7 @@
     "roster": "Example roster (preview)",
     "linkPassword": "Sign-in link or password",
     "linkPasswordPasskey": "Sign-in link, password or passkey",
+    "linkPasskey": "Sign-in link or passkey",
     "identity": "Workspace identity",
     "signInAndAccess": "Sign-in and access",
     "signInAdministratorsOnly": "Only members with the Administrator permissions can change sign-in providers and SAML.",
