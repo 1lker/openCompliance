@@ -2465,5 +2465,35 @@
       "unread": "Niet alle gegevens zijn gelezen, dus de test kan niet beslissen.",
       "outdated": "De gegevens zijn te oud, dus de test kan niet beslissen."
     }
+  },
+  "riskAssets": {
+    "assets": "Bedrijfsmiddelen",
+    "noAssets": "Geen bedrijfsmiddelen gekoppeld",
+    "linkAssets": "Bedrijfsmiddelen koppelen",
+    "loadingAssets": "Bedrijfsmiddelen laden",
+    "assetsFailed": "Kan bedrijfsmiddelen niet laden.",
+    "moreAssetsFailed": "Kan niet meer bedrijfsmiddelen laden.",
+    "assetPages": "Pagina’s met bedrijfsmiddelen",
+    "assetsLinked": "Bedrijfsmiddelen gekoppeld.",
+    "chooseAsset": "Kies een bedrijfsmiddel om te koppelen.",
+    "linkAssetsFailed": "Kan de bedrijfsmiddelen niet koppelen. Probeer het opnieuw.",
+    "risks": "Risico’s",
+    "noRisks": "Geen risico’s gekoppeld",
+    "linkRisks": "Risico’s koppelen",
+    "loadingRisks": "Risico’s laden",
+    "risksFailed": "Kan risico’s niet laden.",
+    "moreRisksFailed": "Kan niet meer risico’s laden.",
+    "riskPages": "Pagina’s met risico’s",
+    "risksLinked": "Risico’s gekoppeld.",
+    "chooseRisk": "Kies een risico om te koppelen.",
+    "linkRisksFailed": "Kan de risico’s niet koppelen. Probeer het opnieuw.",
+    "linkedSome": "{{changed}} van {{chosen}} gekoppeld. De rest was al gekoppeld.",
+    "linkedEvent": "Bedrijfsmiddel gekoppeld",
+    "unlinkedEvent": "Bedrijfsmiddel ontkoppeld",
+    "already": "Al gekoppeld",
+    "unlinked": "Bedrijfsmiddel ontkoppeld van het risico.",
+    "unlinkFailed": "Kan niet ontkoppelen. Probeer het opnieuw.",
+    "closed": "Het risico is gesloten. Heropen het om de bedrijfsmiddelen te wijzigen.",
+    "retired": "Een uitgefaseerd bedrijfsmiddel kan niet worden gekoppeld."
   }
 }

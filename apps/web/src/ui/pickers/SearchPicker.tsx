@@ -184,7 +184,7 @@ export function SearchPicker<T>(props: SearchPickerProps<T>) {
     renderItem: (item: SearchableItem) => {
       const reason = unavailable(item.id);
       const option = (
-        <TypeaheadItem item={item} isDisabled={reason !== undefined} className="oc-person-picker-option"
+        <TypeaheadItem item={item} isDisabled={reason !== undefined} className="oc-person-picker-option oc-record-option"
           description={reason ?? supportingLine(item)} />
       );
       return reason === undefined ? option : <UnavailableOption>{option}</UnavailableOption>;

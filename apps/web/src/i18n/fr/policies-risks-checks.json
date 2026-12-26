@@ -2568,5 +2568,35 @@
       "unread": "Toutes les données n’ont pas été lues : le test ne peut pas conclure.",
       "outdated": "Les données sont trop anciennes pour que le test puisse conclure."
     }
+  },
+  "riskAssets": {
+    "assets": "Actifs",
+    "noAssets": "Aucun actif lié",
+    "linkAssets": "Lier des actifs",
+    "loadingAssets": "Chargement des actifs",
+    "assetsFailed": "Impossible de charger les actifs.",
+    "moreAssetsFailed": "Impossible de charger plus d’actifs.",
+    "assetPages": "Pages des actifs",
+    "assetsLinked": "Actifs liés.",
+    "chooseAsset": "Choisissez un actif à lier.",
+    "linkAssetsFailed": "Impossible de lier les actifs. Réessayez.",
+    "risks": "Risques",
+    "noRisks": "Aucun risque lié",
+    "linkRisks": "Lier des risques",
+    "loadingRisks": "Chargement des risques",
+    "risksFailed": "Impossible de charger les risques.",
+    "moreRisksFailed": "Impossible de charger plus de risques.",
+    "riskPages": "Pages des risques",
+    "risksLinked": "Risques liés.",
+    "chooseRisk": "Choisissez un risque à lier.",
+    "linkRisksFailed": "Impossible de lier les risques. Réessayez.",
+    "linkedSome": "{{changed}} sur {{chosen}} liés. Les autres l’étaient déjà.",
+    "linkedEvent": "Actif lié",
+    "unlinkedEvent": "Actif dissocié",
+    "already": "Déjà lié",
+    "unlinked": "Actif dissocié du risque.",
+    "unlinkFailed": "Impossible de dissocier. Réessayez.",
+    "closed": "Le risque est clos. Rouvrez-le pour modifier ses actifs.",
+    "retired": "Un actif retiré ne peut pas être lié."
   }
 }

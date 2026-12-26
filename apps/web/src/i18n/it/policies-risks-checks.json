@@ -2568,5 +2568,35 @@
       "unread": "Non tutti i dati sono stati letti, quindi il test non può decidere.",
       "outdated": "I dati sono troppo vecchi perché il test possa decidere."
     }
+  },
+  "riskAssets": {
+    "assets": "Risorse",
+    "noAssets": "Nessuna risorsa collegata",
+    "linkAssets": "Collega risorse",
+    "loadingAssets": "Caricamento risorse",
+    "assetsFailed": "Impossibile caricare le risorse.",
+    "moreAssetsFailed": "Impossibile caricare altre risorse.",
+    "assetPages": "Pagine delle risorse",
+    "assetsLinked": "Risorse collegate.",
+    "chooseAsset": "Scegliere una risorsa da collegare.",
+    "linkAssetsFailed": "Impossibile collegare le risorse. Riprovare.",
+    "risks": "Rischi",
+    "noRisks": "Nessun rischio collegato",
+    "linkRisks": "Collega rischi",
+    "loadingRisks": "Caricamento rischi",
+    "risksFailed": "Impossibile caricare i rischi.",
+    "moreRisksFailed": "Impossibile caricare altri rischi.",
+    "riskPages": "Pagine dei rischi",
+    "risksLinked": "Rischi collegati.",
+    "chooseRisk": "Scegliere un rischio da collegare.",
+    "linkRisksFailed": "Impossibile collegare i rischi. Riprovare.",
+    "linkedSome": "{{changed}} di {{chosen}} collegati. Gli altri lo erano già.",
+    "linkedEvent": "Risorsa collegata",
+    "unlinkedEvent": "Risorsa scollegata",
+    "already": "Già collegato",
+    "unlinked": "Risorsa scollegata dal rischio.",
+    "unlinkFailed": "Impossibile scollegare. Riprovare.",
+    "closed": "Rischio chiuso. Riaprirlo per modificarne le risorse.",
+    "retired": "Una risorsa dismessa non può essere collegata."
   }
 }

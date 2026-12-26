@@ -4241,6 +4241,177 @@
         "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
+    "/api/assets/{id}/risks": {
+      "get": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "listAssetRisks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 risks linked to the asset, closed ones included, newest links first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetRiskPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such asset in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "linkAssetRisks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkAssetRisks"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every risk is linked to the asset; repeating the request changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssetChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No risk, or more than 30",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The asset or one of the risks is not in this workspace; nothing was linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A risk is closed (`risk_closed`) or the asset is retired (`invalid_state_transition`); nothing was linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/assets/{id}/tests": {
       "put": {
         "tags": [
@@ -81786,6 +81957,258 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/risks/{id}/assets": {
+      "get": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "listRiskAssets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 30 assets linked to the risk, newest links first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssetPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such risk in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "linkRiskAssets",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkRiskAssets"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every asset is linked to the risk; repeating the request changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssetChange"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No asset, or more than 30",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The risk or one of the assets is not in this workspace; nothing was linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The risk is closed (`risk_closed`) or an asset is retired (`invalid_state_transition`); nothing was linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/risks/{id}/assets/{asset_id}": {
+      "delete": {
+        "tags": [
+          "asset_inventory::routes"
+        ],
+        "operationId": "unlinkRiskAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Risk ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asset_id",
+            "in": "path",
+            "description": "The asset",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The asset is not linked to the risk; repeating the request changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskAssetChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such risk or asset in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The risk is closed (`risk_closed`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/risks/{id}/close": {
       "post": {
         "tags": [
@@ -123029,7 +123452,7 @@
           },
           "event": {
             "type": "string",
-            "description": "appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,\nscope_assigned, classified, described, review_scheduled, left_out_of_tests, tested_again\nor retired."
+            "description": "appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,\nscope_assigned, classified, described, review_scheduled, left_out_of_tests, tested_again,\nrisk_linked, risk_unlinked or retired."
           },
           "id": {
             "type": "string"
@@ -123044,6 +123467,33 @@
                 "type": "null"
               }
             ]
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AssetEventRisk",
+                "description": "The risk a link was made to or ended with; absent for every other entry, and for a member who does not\nmanage the program and so may not read the risk."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "AssetEventRisk": {
+        "type": "object",
+        "description": "The risk an entry of an asset's history is about.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -123243,6 +123693,64 @@
           "domain",
           "namespace"
         ]
+      },
+      "AssetRisk": {
+        "type": "object",
+        "description": "A risk linked to an asset.",
+        "required": [
+          "id",
+          "riskId",
+          "title",
+          "closed",
+          "linkedAt",
+          "linkedBy"
+        ],
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "riskId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "AssetRiskPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "links",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssetRisk"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "AssetScopeEntry": {
         "type": "object",
@@ -180915,6 +181423,23 @@
         },
         "additionalProperties": false
       },
+      "LinkAssetRisks": {
+        "type": "object",
+        "required": [
+          "riskIds"
+        ],
+        "properties": {
+          "riskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1
+          }
+        },
+        "additionalProperties": false
+      },
       "LinkEmail": {
         "type": "string",
         "description": "What became of the email that carries a new access link to the requester.",
@@ -181054,6 +181579,23 @@
           },
           "token": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LinkRiskAssets": {
+        "type": "object",
+        "required": [
+          "assetIds"
+        ],
+        "properties": {
+          "assetIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "minItems": 1
           }
         },
         "additionalProperties": false
@@ -205617,11 +206159,19 @@
           "nextBefore",
           "lifecycleEvents",
           "handovers",
-          "reviews"
+          "reviews",
+          "assetLinks"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "assetLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskAssetLinkEvent"
+            },
+            "description": "Assets linked and unlinked between the oldest revision in this page and the page before it, newest first."
           },
           "handovers": {
             "type": "array",
@@ -220061,6 +220611,127 @@
           },
           "snapshot": {
             "$ref": "#/components/schemas/RiskAssessmentSnapshot"
+          }
+        }
+      },
+      "RiskAsset": {
+        "type": "object",
+        "description": "An asset linked to a risk.",
+        "required": [
+          "id",
+          "assetId",
+          "name",
+          "kind",
+          "state",
+          "linkedAt",
+          "linkedBy"
+        ],
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AssetKind"
+          },
+          "linkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "linkedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The connector that lists it; absent for an asset recorded by hand."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AssetState"
+          }
+        }
+      },
+      "RiskAssetChange": {
+        "type": "object",
+        "required": [
+          "access",
+          "changed"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "changed": {
+            "type": "integer",
+            "description": "How many links the request made or ended; what already stood that way is not counted.",
+            "minimum": 0
+          }
+        }
+      },
+      "RiskAssetLinkEvent": {
+        "type": "object",
+        "description": "An asset linked to the risk, or unlinked from it.",
+        "required": [
+          "id",
+          "linked",
+          "assetId",
+          "name",
+          "recordedAt",
+          "recordedBy"
+        ],
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "linked": {
+            "type": "boolean",
+            "description": "False when the link was ended."
+          },
+          "name": {
+            "type": "string",
+            "description": "The asset's name today."
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          }
+        }
+      },
+      "RiskAssetPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "links",
+          "nextBefore"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskAsset"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 320] {
+fn writers() -> [Writer; 323] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -2048,6 +2048,27 @@ fn writers() -> [Writer; 320] {
                     "requestId": "unlink-1",
                 })
             },
+            event: None,
+        },
+        Writer {
+            name: "link assets to a risk",
+            method: Method::POST,
+            path: "/api/program/risks/1/assets",
+            body: |_, _| json!({"assetIds": ["1"]}),
+            event: None,
+        },
+        Writer {
+            name: "unlink an asset from a risk",
+            method: Method::DELETE,
+            path: "/api/program/risks/1/assets/1",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "link risks to an asset",
+            method: Method::POST,
+            path: "/api/assets/1/risks",
+            body: |_, _| json!({"riskIds": ["1"]}),
             event: None,
         },
         Writer {

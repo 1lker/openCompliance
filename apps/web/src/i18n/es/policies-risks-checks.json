@@ -2568,5 +2568,35 @@
       "unread": "No se leyeron todos los datos, así que la prueba no puede decidir.",
       "outdated": "Los datos son demasiado antiguos para que la prueba decida."
     }
+  },
+  "riskAssets": {
+    "assets": "Activos",
+    "noAssets": "Sin activos vinculados",
+    "linkAssets": "Vincular activos",
+    "loadingAssets": "Cargando activos",
+    "assetsFailed": "No se pudieron cargar los activos.",
+    "moreAssetsFailed": "No se pudieron cargar más activos.",
+    "assetPages": "Páginas de activos",
+    "assetsLinked": "Activos vinculados.",
+    "chooseAsset": "Elija un activo para vincularlo.",
+    "linkAssetsFailed": "No se pudieron vincular los activos. Inténtelo de nuevo.",
+    "risks": "Riesgos",
+    "noRisks": "Sin riesgos vinculados",
+    "linkRisks": "Vincular riesgos",
+    "loadingRisks": "Cargando riesgos",
+    "risksFailed": "No se pudieron cargar los riesgos.",
+    "moreRisksFailed": "No se pudieron cargar más riesgos.",
+    "riskPages": "Páginas de riesgos",
+    "risksLinked": "Riesgos vinculados.",
+    "chooseRisk": "Elija un riesgo para vincularlo.",
+    "linkRisksFailed": "No se pudieron vincular los riesgos. Inténtelo de nuevo.",
+    "linkedSome": "{{changed}} de {{chosen}} vinculados. El resto ya estaba vinculado.",
+    "linkedEvent": "Activo vinculado",
+    "unlinkedEvent": "Activo desvinculado",
+    "already": "Ya vinculado",
+    "unlinked": "Activo desvinculado del riesgo.",
+    "unlinkFailed": "No se pudo desvincular. Inténtelo de nuevo.",
+    "closed": "El riesgo está cerrado. Vuelva a abrirlo para cambiar sus activos.",
+    "retired": "No se puede vincular un activo retirado."
   }
 }
