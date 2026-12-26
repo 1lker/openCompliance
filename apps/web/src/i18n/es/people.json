@@ -32,7 +32,6 @@
     "settingsUnknown_other": "{{value}} ajustes desconocidos",
     "seen": "Detectado",
     "lastFullRead": "Dispositivos de {{sources}}: última lectura completa, no cuentan como comprobaciones superadas.",
-    "hiddenDevices": "Los dispositivos de {{sources}} no aparecen hasta que se complete una lectura.",
     "shown": "{{shown}} de {{total}} dispositivos",
     "total_one": "{{value}} dispositivo",
     "total_many": "{{value}} dispositivos",

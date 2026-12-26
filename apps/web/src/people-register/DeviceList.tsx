@@ -59,9 +59,6 @@ const STANDING_OPTIONS: { value: DeviceFilter; label: string }[] = [
   { value: "unassigned", get label() { return translate("deviceList.noPerson"); } },
 ];
 
-/** The device managers that keep their devices as of the last full read when a sync is incomplete; the others list none. */
-const KEEPS_LAST_FULL_READ: readonly PostureDevice["provider"][] = ["fleet", "kandji"];
-
 /** `macOS 15.2`, or the platform alone when the device manager reports no version. */
 export function osText(device: PostureDevice): string {
   return device.osVersion ? translate("deviceList.platformVersion", { platform: platformLabels[device.platform], version: device.osVersion }) : platformLabels[device.platform];
@@ -87,16 +84,6 @@ function incompleteSources(sources: DeviceSource[]): DeviceSource[] {
 
 function labels(sources: DeviceSource[]): string {
   return sources.map((source) => source.label).join(", ");
-}
-
-/** What an incomplete sync means for each source's devices: kept as of the last full read, or not listed until one. */
-function incompleteText(sources: DeviceSource[]): string {
-  const kept = sources.filter((source) => KEEPS_LAST_FULL_READ.includes(source.provider));
-  const dropped = sources.filter((source) => !KEEPS_LAST_FULL_READ.includes(source.provider));
-  return [
-    kept.length > 0 && translate("deviceList.lastFullRead", { sources: labels(kept) }),
-    dropped.length > 0 && translate("deviceList.hiddenDevices", { sources: labels(dropped) }),
-  ].filter(Boolean).join(" ");
 }
 
 /**
@@ -225,7 +212,7 @@ export default function DeviceList({
       {incomplete.length > 0 && (
         <Banner status="warning"
           title={t("deviceList.syncIncomplete", { sources: labels(incomplete) })}
-          description={incompleteText(incomplete)} />
+          description={t("deviceList.lastFullRead", { sources: labels(incomplete) })} />
       )}
       {query.isError && data && (
         <PageFailure kind="refresh" title={t("deviceList.couldNotRefreshDevices")} loadedAt={query.dataUpdatedAt || undefined}

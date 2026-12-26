@@ -30,7 +30,6 @@
     "settingsUnknown_other": "{{value}} settings unknown",
     "seen": "Seen",
     "lastFullRead": "{{sources}} devices are from the last full read and don't count for checks.",
-    "hiddenDevices": "Devices of {{sources}} are not listed until a full read.",
     "shown": "{{shown}} of {{total}} devices",
     "total_one": "{{value}} device",
     "total_other": "{{value}} devices",

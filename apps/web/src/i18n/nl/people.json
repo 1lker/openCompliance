@@ -30,7 +30,6 @@
     "settingsUnknown_other": "{{value}} onbekend",
     "seen": "Gezien",
     "lastFullRead": "Apparaten van {{sources}}: laatste volledige inlezing, tellen niet mee voor controles.",
-    "hiddenDevices": "Apparaten van {{sources}} verschijnen pas na een volledige uitlezing.",
     "shown": "{{shown}} van {{total}} apparaten",
     "total_one": "{{value}} apparaat",
     "total_other": "{{value}} apparaten",

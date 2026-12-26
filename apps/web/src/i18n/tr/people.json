@@ -30,7 +30,6 @@
     "settingsUnknown_other": "{{value}} ayar bilinmiyor",
     "seen": "Son görülme",
     "lastFullRead": "{{sources}} cihazları son tam okumadan; kontrolleri karşılıyor sayılmaz.",
-    "hiddenDevices": "{{sources}} kaynaklarındaki cihazlar tam okuma yapılana kadar listelenmez.",
     "shown": "{{total}} cihazdan {{shown}} tanesi",
     "total_one": "{{value}} cihaz",
     "total_other": "{{value}} cihaz",

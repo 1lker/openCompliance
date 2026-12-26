@@ -32,7 +32,6 @@
     "settingsUnknown_many": "{{value}} réglages inconnus",
     "seen": "Vu",
     "lastFullRead": "Appareils {{sources}} : dernière lecture complète, non comptés comme conformes aux contrôles.",
-    "hiddenDevices": "Les appareils de {{sources}} ne s’afficheront qu’après une lecture complète.",
     "shown": "{{shown}} sur {{total}} appareils",
     "total_one": "{{value}} appareil",
     "total_other": "{{value}} appareils",

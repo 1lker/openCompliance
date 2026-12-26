@@ -30,7 +30,6 @@
     "settingsUnknown_other": "{{value}} 件の設定が不明",
     "seen": "確認済み",
     "lastFullRead": "{{sources}}のデバイスは前回の完全な読み取り時点のもので、チェックを満たした数に含めません。",
-    "hiddenDevices": "すべて読み取るまで{{sources}}のデバイスは一覧に表示されません。",
     "shown": "{{shown}} / {{total}}台",
     "total_one": "{{value}}台",
     "total_other": "{{value}}台",
