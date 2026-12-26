@@ -370,9 +370,11 @@ pub fn check_failed_dedupe_key(check_id: &str) -> String {
 /// Whether check `$2` of workspace `$1` has a newer result of its test `$4` of provider `$3` on target
 /// `$5` (and pull request `$6`, unless null), and the status of the result before it.
 ///
-/// The target's results are found first and each is then read by its key. The two `OFFSET 0` keep
-/// that order: on a workspace the database has no statistics of yet, the planner otherwise compares
-/// every result of the workspace with every other one.
+/// The target's results are found first (`OFFSET 0` keeps that order) and each is then read by its
+/// key. On a workspace the database has no statistics of yet, the planner otherwise compares every
+/// result of the workspace with every other one, or looks each result up in an index that holds the
+/// whole workspace. `BETWEEN id AND id ORDER BY id LIMIT 1` is `= id` written so that only the
+/// primary key gives the order without a sort.
 fn connector_history_sql() -> String {
     let same_pull_request = format!(
         "($6::text IS NULL OR {} = $6)",
@@ -383,13 +385,10 @@ fn connector_history_sql() -> String {
     // back and fails is news. A run that began before the target left is none: it is not back.
     format!(
         "WITH current_check AS (
-             SELECT checks.checked_at,
-                    (record.record #>> '{{run,startedAt}}')::timestamptz AS started_at
+             SELECT checked_at
              FROM checks
-             LEFT JOIN connector_check_records record
-               ON (record.workspace_id, record.check_id) = (checks.workspace_id, checks.id)
-             WHERE checks.workspace_id = $1 AND checks.id = $2
-               AND checks.tombstoned_at IS NULL
+             WHERE workspace_id = $1 AND id BETWEEN $2 AND $2 AND tombstoned_at IS NULL
+             ORDER BY id LIMIT 1
          ),
          history AS MATERIALIZED (
              SELECT other.id, other.checked_at, other.status
@@ -406,9 +405,10 @@ fn connector_history_sql() -> String {
              CROSS JOIN LATERAL (
                  SELECT checks.id, checks.checked_at, checks.status
                  FROM checks
-                 WHERE checks.workspace_id = $1 AND checks.id = same_subject.check_id
+                 WHERE checks.workspace_id = $1
+                   AND checks.id BETWEEN same_subject.check_id AND same_subject.check_id
                    AND checks.tombstoned_at IS NULL
-                 OFFSET 0
+                 ORDER BY checks.id LIMIT 1
              ) other
          )
          SELECT
@@ -422,7 +422,11 @@ fn connector_history_sql() -> String {
                             SELECT 1 FROM connector_repositories_left known
                             WHERE (known.workspace_id, known.provider, known.repository_id)
                                   = ($1, $3, split_part($5, '#', 1))
-                              AND known.returned_at IS NULL AND known.left_at > cur.started_at)
+                              AND known.returned_at IS NULL
+                              AND known.left_at > (
+                                  SELECT (record.record #>> '{{run,startedAt}}')::timestamptz
+                                  FROM connector_check_records record
+                                  WHERE (record.workspace_id, record.check_id) = ($1, $2)))
                         THEN NULL ELSE other.status::text END
                  FROM current_check cur
                  JOIN history other ON (other.checked_at, other.id) < (cur.checked_at, $2)
@@ -436,7 +440,8 @@ fn connector_history_sql() -> String {
 const CUSTOM_RULE_HISTORY_SQL: &str = "WITH current_check AS (
          SELECT checked_at
          FROM checks
-         WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL
+         WHERE workspace_id = $1 AND id BETWEEN $2 AND $2 AND tombstoned_at IS NULL
+         ORDER BY id LIMIT 1
      ),
      history AS MATERIALIZED (
          SELECT other.id, other.checked_at, other.status
@@ -451,9 +456,10 @@ const CUSTOM_RULE_HISTORY_SQL: &str = "WITH current_check AS (
          CROSS JOIN LATERAL (
              SELECT checks.id, checks.checked_at, checks.status
              FROM checks
-             WHERE checks.workspace_id = $1 AND checks.id = same_subject.check_id
+             WHERE checks.workspace_id = $1
+               AND checks.id BETWEEN same_subject.check_id AND same_subject.check_id
                AND checks.tombstoned_at IS NULL
-             OFFSET 0
+             ORDER BY checks.id LIMIT 1
          ) other
      )
      SELECT
