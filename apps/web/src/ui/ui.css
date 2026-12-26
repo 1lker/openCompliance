@@ -1107,7 +1107,14 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 }
 
 .oc-split-point > [aria-checked="true"] {
-  box-shadow: -2px 0 0 var(--color-accent);
+  /* The mark takes its room from the space before it, so the text stays where it is. */
+  margin-inline-start: -2px;
+  border-inline-start: 2px solid var(--color-accent);
+}
+
+.oc-split-point > [role="radio"]:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 0;
 }
 
 .oc-split-point > [role="radio"]:hover {
