@@ -142893,6 +142893,29 @@
         },
         "additionalProperties": false
       },
+      "CountedResult": {
+        "type": "object",
+        "description": "The result a linked check counts with, where that is not the one it was linked with.",
+        "required": [
+          "result",
+          "checkedAt",
+          "runResult"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the run that decides it was checked."
+          },
+          "result": {
+            "$ref": "#/components/schemas/CheckStatus"
+          },
+          "runResult": {
+            "$ref": "#/components/schemas/CheckStatus",
+            "description": "What that run said itself. It can differ from `result`: a failure whose target is no longer\nread counts as insufficient evidence."
+          }
+        }
+      },
       "CoverageFreshness": {
         "type": "string",
         "enum": [
@@ -162378,6 +162401,17 @@
           "controlRevision": {
             "type": "integer",
             "format": "int32"
+          },
+          "counted": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CountedResult",
+                "description": "The result the control counts the link with, in the list only; absent while that is `result`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "evidenceRevisionDigest": {
             "type": "string"

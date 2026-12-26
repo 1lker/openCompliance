@@ -1341,6 +1341,19 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         assert_eq!(f.met_by_day().await[3], Some(0), "{step}");
         let zip = f.exported(control, None).await;
         assert!(zip.contains("Its target is no longer read"), "{step}");
+        // The control's page names what the link counts with and the failure behind it.
+        let (_, links) = call(&f.app, &path, Some(&f.operator), None).await;
+        let link = &links["links"][0];
+        assert_eq!(
+            [
+                &link["result"],
+                &link["counted"]["result"],
+                &link["counted"]["runResult"],
+                &link["newerResult"]["result"]
+            ],
+            ["passed", "insufficient_evidence", "failed", "failed"],
+            "{step}: {link}"
+        );
         execute(back).await;
     }
     f.next_run_on("pinned", "emptied", "not_applicable", 0)

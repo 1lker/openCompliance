@@ -25107,6 +25107,20 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /** @description The result a linked check counts with, where that is not the one it was linked with. */
+        CountedResult: {
+            /**
+             * Format: date-time
+             * @description When the run that decides it was checked.
+             */
+            checkedAt: string;
+            result: components["schemas"]["CheckStatus"];
+            /**
+             * @description What that run said itself. It can differ from `result`: a failure whose target is no longer
+             *     read counts as insufficient evidence.
+             */
+            runResult: components["schemas"]["CheckStatus"];
+        };
         /** @enum {string} */
         CoverageFreshness: "unknown" | "unscheduled" | "current" | "stale";
         /** @description How far complete collection trails the database clock. */
@@ -30593,6 +30607,7 @@ export interface components {
             checkedAt: string;
             /** Format: int32 */
             controlRevision: number;
+            counted?: components["schemas"]["CountedResult"] | null;
             evidenceRevisionDigest: string;
             id: string;
             /** Format: date-time */

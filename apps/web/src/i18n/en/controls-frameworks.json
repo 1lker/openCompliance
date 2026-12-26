@@ -88,6 +88,8 @@
   "noChecksMatch": "No checks match",
   "searchChecks": "Search checks",
   "linkedResultPassed": "Linked result: passed, <date/>",
+  "linkedResultFailed": "Linked result: failed, <date/>",
+  "linkedResultInsufficient": "Linked result: insufficient evidence, <date/>",
   "newerResult": "Newer result, <date/>",
   "waitingForReview": "Waiting for review",
   "loadOlderChecks": "Load older checks",
