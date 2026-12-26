@@ -205123,6 +205123,59 @@
           }
         }
       },
+      "QuestionnaireQuestionChanges": {
+        "type": "object",
+        "description": "What a person changed in the list of questions found in a sheet: places only, never text.",
+        "required": [
+          "found",
+          "joined",
+          "splits"
+        ],
+        "properties": {
+          "found": {
+            "type": "integer",
+            "description": "How many questions the preview listed for the sheet.",
+            "minimum": 0
+          },
+          "joined": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "The questions, from 0, that are joined with the one above them."
+          },
+          "splits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuestionnaireQuestionSplit"
+            },
+            "description": "Where a question is split, so that another one starts there."
+          }
+        },
+        "additionalProperties": false
+      },
+      "QuestionnaireQuestionSplit": {
+        "type": "object",
+        "description": "A place between two words of a question.",
+        "required": [
+          "question",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "description": "The character, from 0, the second question starts with.",
+            "minimum": 0
+          },
+          "question": {
+            "type": "integer",
+            "description": "The question, from 0, in the list of the preview.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
       "QuestionnaireSheetChoice": {
         "type": "object",
         "description": "A sheet to read and where its questions are.",
@@ -205139,6 +205192,17 @@
             "format": "int32",
             "description": "The column the answers go into when the file is given back, from 0.",
             "minimum": 0
+          },
+          "changes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuestionnaireQuestionChanges",
+                "description": "What the person joined and split in the questions found. Only for the text of a PDF."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "commentColumn": {
             "type": [
@@ -205167,16 +205231,6 @@
             "format": "int32",
             "description": "The question column, from 0.",
             "minimum": 0
-          },
-          "questions": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "The questions as the person joined and split them, in order. Together they hold the text of\nthe questions found, apart from spaces. Only for the text of a PDF."
           },
           "sectionColumn": {
             "type": [

@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FoundQuestions, type Splitting } from "./FoundQuestions";
+import type { QuestionChanges } from "./questionEdits";
 import type { SheetChoice, SheetPreview } from "./transport";
 
 /** What the server said about a file it could not read, in the words of the field. */
@@ -29,8 +30,8 @@ export function fileProblem(code: string) {
 export type Sheet = {
   preview: SheetPreview; read: boolean; questionColumn?: string;
   sectionColumn: string | null; answerColumn: string | null; commentColumn: string | null;
-  /** The list of questions after each change the person made to it, for the text of a PDF. */
-  changes: string[][];
+  /** What the person had joined and split after each step, for the text of a PDF. */
+  changes: QuestionChanges[];
   /** The question being split, if any. */
   splitting: Splitting | null;
 };
@@ -86,8 +87,8 @@ function showsFound(sheet: Sheet) {
   return sheet.read && sheet.preview.questions.length > 0 && sheet.questionColumn === sheet.preview.questionColumn?.toString();
 }
 
-/** The questions as the person joined and split them, if they changed any. */
-function changedQuestions(sheet: Sheet) {
+/** What the person joined and split, if anything. */
+function questionChanges(sheet: Sheet) {
   return showsFound(sheet) ? sheet.changes.at(-1) : undefined;
 }
 
@@ -99,9 +100,15 @@ export function withOpenSplit(sheet: Sheet): Sheet | null {
 
 /** The sheet as the server is asked to read it. */
 export function choiceOf(sheet: Sheet): SheetChoice {
-  const questions = changedQuestions(sheet);
+  const changes = questionChanges(sheet);
+  const { questions } = sheet.preview;
   return {
-    ...(questions ? { questions } : {}),
+    ...(changes ? { changes: {
+      found: questions.length,
+      joined: [...changes.joined],
+      // The server counts whole characters.
+      splits: changes.splits.map(({ question, at }) => ({ question, at: [...(questions[question] ?? "").slice(0, at)].length })),
+    } } : {}),
     name: sheet.preview.name,
     ...(sheet.preview.headerRow === null ? {} : { headerRow: sheet.preview.headerRow }),
     questionColumn: Number(sheet.questionColumn),
@@ -143,8 +150,11 @@ function sheetSummary(sheet: Sheet, answers: AnswerUse, t: Translate): string | 
   if (sheet.questionColumn === undefined) return t("questionnaires.sheetNoColumn");
   if (!isAsFound(sheet)) return undefined;
   if (sheet.preview.problem === "text_too_long") return t("questionnaires.fileTooLong");
-  const changed = changedQuestions(sheet)?.length;
-  if (changed !== undefined) return t("questionnaires.questionCount", { count: changed, value: formatInlineCount(changed) });
+  const changes = questionChanges(sheet);
+  if (changes) {
+    const changed = sheet.preview.questions.length + changes.splits.length - changes.joined.length;
+    return t("questionnaires.questionCount", { count: changed, value: formatInlineCount(changed) });
+  }
   const count = sheet.preview.questionCount;
   if (!count) return t("questionnaires.sheetEmpty");
   const { answerCount: answered, withoutCell: without } = sheet.preview;

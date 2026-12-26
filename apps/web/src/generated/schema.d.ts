@@ -44201,6 +44201,22 @@ export interface components {
             /** @description How many of them have no field an answer can go into, when the file can be given back. */
             withoutField: number;
         };
+        /** @description What a person changed in the list of questions found in a sheet: places only, never text. */
+        QuestionnaireQuestionChanges: {
+            /** @description How many questions the preview listed for the sheet. */
+            found: number;
+            /** @description The questions, from 0, that are joined with the one above them. */
+            joined: number[];
+            /** @description Where a question is split, so that another one starts there. */
+            splits: components["schemas"]["QuestionnaireQuestionSplit"][];
+        };
+        /** @description A place between two words of a question. */
+        QuestionnaireQuestionSplit: {
+            /** @description The character, from 0, the second question starts with. */
+            at: number;
+            /** @description The question, from 0, in the list of the preview. */
+            question: number;
+        };
         /** @description A sheet to read and where its questions are. */
         QuestionnaireSheetChoice: {
             /**
@@ -44208,6 +44224,7 @@ export interface components {
              * @description The column the answers go into when the file is given back, from 0.
              */
             answerColumn?: number | null;
+            changes?: components["schemas"]["QuestionnaireQuestionChanges"] | null;
             /**
              * Format: int32
              * @description The column for a comment beside a chosen answer, from 0. Needs answerColumn.
@@ -44225,11 +44242,6 @@ export interface components {
              * @description The question column, from 0.
              */
             questionColumn: number;
-            /**
-             * @description The questions as the person joined and split them, in order. Together they hold the text of
-             *     the questions found, apart from spaces. Only for the text of a PDF.
-             */
-            questions?: string[] | null;
             /**
              * Format: int32
              * @description The section column, from 0.

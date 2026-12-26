@@ -1093,12 +1093,12 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
     line-height: 2.25;
   }
 
-  .oc-split-point > [role="radio"] {
+  .oc-split-point > [role="option"] {
     padding-block: var(--spacing-1-5);
   }
 }
 
-.oc-split-point > [role="radio"] {
+.oc-split-point > [role="option"] {
   cursor: pointer;
 }
 
@@ -1106,19 +1106,27 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   background-color: var(--oc-selected-bg);
 }
 
-.oc-split-point > [aria-checked="true"] {
+.oc-split-point > [aria-selected="true"] {
   /* The mark takes its room from the space before it, so the text stays where it is. */
   margin-inline-start: -2px;
   border-inline-start: 2px solid var(--color-accent);
 }
 
-.oc-split-point > [role="radio"]:focus-visible {
+.oc-split-point > [role="option"]:focus-visible {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
   outline-offset: 0;
 }
 
-.oc-split-point > [role="radio"]:hover {
+.oc-split-point > [role="option"]:hover {
   color: var(--color-accent);
+}
+
+/* Rows out of view take no part in style and layout. The room at the sides keeps focus rings from being cut off. */
+.oc-divider-rows[data-long] > .oc-divider-row {
+  margin-inline: calc(-1 * var(--spacing-1));
+  padding-inline: var(--spacing-1);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--spacing-11);
 }
 
 .oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {

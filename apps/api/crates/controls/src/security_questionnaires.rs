@@ -314,11 +314,32 @@ pub struct QuestionnaireSheetChoice {
     #[serde(default)]
     #[schema(required = false)]
     pub comment_column: Option<u32>,
-    /// The questions as the person joined and split them, in order. Together they hold the text of
-    /// the questions found, apart from spaces. Only for the text of a PDF.
+    /// What the person joined and split in the questions found. Only for the text of a PDF.
     #[serde(default)]
     #[schema(required = false)]
-    pub questions: Option<Vec<String>>,
+    pub changes: Option<QuestionnaireQuestionChanges>,
+}
+
+/// What a person changed in the list of questions found in a sheet: places only, never text.
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QuestionnaireQuestionChanges {
+    /// How many questions the preview listed for the sheet.
+    pub found: usize,
+    /// The questions, from 0, that are joined with the one above them.
+    pub joined: Vec<usize>,
+    /// Where a question is split, so that another one starts there.
+    pub splits: Vec<QuestionnaireQuestionSplit>,
+}
+
+/// A place between two words of a question.
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QuestionnaireQuestionSplit {
+    /// The question, from 0, in the list of the preview.
+    pub question: usize,
+    /// The character, from 0, the second question starts with.
+    pub at: usize,
 }
 
 impl From<QuestionnaireSheetChoice> for parse::SheetChoice {
@@ -332,7 +353,15 @@ impl From<QuestionnaireSheetChoice> for parse::SheetChoice {
                 answer_column: choice.answer_column,
                 comment_column: choice.comment_column,
             },
-            questions: choice.questions,
+            changes: choice.changes.map(|changes| parse::QuestionChanges {
+                found: changes.found,
+                joined: changes.joined.into_iter().collect(),
+                splits: changes
+                    .splits
+                    .into_iter()
+                    .map(|split| (split.question, split.at))
+                    .collect(),
+            }),
         }
     }
 }
