@@ -26,6 +26,8 @@ const HIGH_RISK_PORTS: &[i32] = &[
 ];
 pub(super) const RULES_CALL: &str = "EC2 DescribeSecurityGroupRules";
 const ENTRIES_CALL: &str = "EC2 GetManagedPrefixListEntries";
+/// Gives the version of a prefix list too long for one page.
+const LISTS_CALL: &str = "EC2 DescribeManagedPrefixLists";
 const INTERFACES_CALL: &str = "EC2 DescribeNetworkInterfaces";
 const VOLUMES_CALL: &str = "EC2 DescribeVolumes";
 
@@ -33,7 +35,16 @@ const VOLUMES_CALL: &str = "EC2 DescribeVolumes";
 const PREFIX_LISTS_AT_ONCE: usize = 8;
 
 /// The entries of the prefix lists a Region's inbound rules name as their source, by list.
-type PrefixLists = BTreeMap<String, Result<Vec<String>, CallError>>;
+type PrefixLists = BTreeMap<String, Result<Vec<String>, UnreadList>>;
+
+/// Why nobody can say what a prefix list holds.
+#[derive(Clone, Copy)]
+enum UnreadList {
+    /// The call that did not give the list.
+    Call(&'static str, CallError),
+    /// An entry is not an address range.
+    Entry,
+}
 
 /// A Region's security group rules, and the prefix lists they name.
 pub(crate) struct RegionRules {
@@ -87,11 +98,7 @@ async fn prefix_lists<S: Source>(
     for some in named.chunks(PREFIX_LISTS_AT_ONCE) {
         lists.extend(
             join_all(some.iter().map(|&list| async move {
-                let entries = by(
-                    deadline,
-                    all_pages(|token| source.prefix_list_entries(region, list, token)),
-                )
-                .await;
+                let entries = prefix_list(source, region, list, deadline).await;
                 (list.clone(), entries)
             }))
             .await,
@@ -100,47 +107,87 @@ async fn prefix_lists<S: Source>(
     lists
 }
 
+/// Every entry of one prefix list. A list of more than one page is read again at one version, so
+/// a change in between cannot mix the entries of two.
+async fn prefix_list<S: Source>(
+    source: &S,
+    region: &str,
+    list: &str,
+    deadline: Instant,
+) -> Result<Vec<String>, UnreadList> {
+    let unread = |call| move |error| UnreadList::Call(call, error);
+    let first = by(
+        deadline,
+        source.prefix_list_entries(region, list, None, None),
+    )
+    .await
+    .map_err(unread(ENTRIES_CALL))?;
+    let entries = if first.next.is_none() {
+        first.items
+    } else {
+        let version = by(deadline, source.prefix_list_version(region, list))
+            .await
+            .map_err(unread(LISTS_CALL))?;
+        by(
+            deadline,
+            all_pages(|token| source.prefix_list_entries(region, list, version, token)),
+        )
+        .await
+        .map_err(unread(ENTRIES_CALL))?
+    };
+    if entries.iter().all(|entry| rule_set::is_range(entry)) {
+        Ok(entries)
+    } else {
+        Err(UnreadList::Entry)
+    }
+}
+
 /// The address ranges a rule admits, or the gap that names what could not be read of them.
 fn sources<'a>(rule: &'a SecurityGroupRule, lists: &'a PrefixLists) -> Result<Vec<&'a str>, Gap> {
-    let rule_name = format!("rule {} of security group {}", rule.rule_id, rule.group_id);
     let mut ranges: Vec<&str> = rule
         .cidr_ipv4
         .iter()
         .chain(&rule.cidr_ipv6)
         .map(String::as_str)
         .collect();
+    let rule_name = || format!("rule {} of security group {}", rule.rule_id, rule.group_id);
     if !ranges.iter().all(|range| rule_set::is_range(range)) {
         return Err(Gap::unreadable_for(
             RULES_CALL,
-            format!("{RULES_CALL} gave {rule_name} a source this test cannot read."),
+            format!(
+                "{RULES_CALL} gave {} a source this test cannot read.",
+                rule_name()
+            ),
         ));
     }
-    if let Some(list) = &rule.prefix_list {
-        let entries = match lists.get(list) {
-            Some(Ok(entries)) => entries,
-            unread => {
-                let error = match unread {
-                    Some(Err(error)) => *error,
-                    _ => CallError::Unavailable,
-                };
-                return Err(Gap::call_for(
-                    ENTRIES_CALL,
-                    &format!("the prefix list {list}, the source of {rule_name},"),
-                    error,
-                ));
-            }
-        };
-        if !entries.iter().all(|entry| rule_set::is_range(entry)) {
-            return Err(Gap::unreadable_for(
-                ENTRIES_CALL,
-                format!(
-                    "{ENTRIES_CALL} listed an entry this test cannot read in the prefix list {list}, the source of {rule_name}."
-                ),
-            ));
+    let Some(list) = &rule.prefix_list else {
+        return Ok(ranges);
+    };
+    let subject = || format!("the prefix list {list}, the source of {},", rule_name());
+    match lists.get(list) {
+        Some(Ok(entries)) => {
+            ranges.extend(entries.iter().map(String::as_str));
+            Ok(ranges)
         }
-        ranges.extend(entries.iter().map(String::as_str));
+        Some(Err(UnreadList::Entry)) => Err(Gap::unreadable_for(
+            ENTRIES_CALL,
+            format!(
+                "{ENTRIES_CALL} for {} gave an entry this test cannot read.",
+                subject()
+            ),
+        )),
+        // A deleted list, or one no longer shared, answers with an error of its own.
+        Some(Err(UnreadList::Call(call, CallError::Unavailable))) => Err(Gap::unreadable_for(
+            call,
+            format!("{call}: {} could not be read.", subject()),
+        )),
+        Some(Err(UnreadList::Call(call, error))) => Err(Gap::call_for(call, &subject(), *error)),
+        None => Err(Gap::call_for(
+            ENTRIES_CALL,
+            &subject(),
+            CallError::Unavailable,
+        )),
     }
-    Ok(ranges)
 }
 
 fn ports_text<'a>(ports: impl IntoIterator<Item = &'a i32>) -> String {
@@ -156,14 +203,13 @@ fn ports_text<'a>(ports: impl IntoIterator<Item = &'a i32>) -> String {
 /// nothing.
 pub(super) fn openings(
     region: &RegionRules,
-    applies: impl Fn(&SecurityGroupRule) -> bool,
+    rules: &[&SecurityGroupRule],
     watched: &[i32],
 ) -> (Vec<String>, Vec<Gap>) {
-    let (rules, sources): (Vec<_>, Vec<_>) = region
-        .rules
+    let (rules, sources): (Vec<_>, Vec<_>) = rules
         .iter()
-        .filter(|rule| !rule.egress && applies(rule))
-        .map(|rule| (rule, sources(rule, &region.lists)))
+        .filter(|rule| !rule.egress)
+        .map(|rule| (*rule, sources(rule, &region.lists)))
         .unzip();
     let inbound: Vec<_> = rules
         .iter()
@@ -222,11 +268,14 @@ fn opened_alone(rule: &SecurityGroupRule, ports: &str) -> String {
 
 /// What each security group of a Region opens, by group, and the gaps of all of them.
 fn open_groups(region: &RegionRules, watched: &[i32]) -> (BTreeMap<String, Vec<String>>, Vec<Gap>) {
-    let groups: BTreeSet<&String> = region.rules.iter().map(|rule| &rule.group_id).collect();
+    let mut groups: BTreeMap<&String, Vec<&SecurityGroupRule>> = BTreeMap::new();
+    for rule in &region.rules {
+        groups.entry(&rule.group_id).or_default().push(rule);
+    }
     let mut open = BTreeMap::new();
     let mut gaps = Vec::new();
-    for group in groups {
-        let (found, unread) = openings(region, |rule| rule.group_id == *group, watched);
+    for (group, rules) in groups {
+        let (found, unread) = openings(region, &rules, watched);
         if !found.is_empty() {
             open.insert(group.clone(), found);
         }
@@ -291,7 +340,7 @@ pub(crate) async fn admin_ports<S: Source>(source: &S, rules: &GroupRules) -> Ev
     }
     regional(
         "Remote administration ports",
-        "Amazon EC2 DescribeSecurityGroupRules, GetManagedPrefixListEntries and DescribeNetworkInterfaces",
+        "Amazon EC2 DescribeSecurityGroupRules, GetManagedPrefixListEntries, DescribeManagedPrefixLists and DescribeNetworkInterfaces",
         verdicts,
     )
 }
@@ -328,7 +377,7 @@ pub(crate) fn high_risk_ports(rules: &GroupRules) -> Evaluation {
         .collect();
     regional(
         "High-risk ports",
-        "Amazon EC2 DescribeSecurityGroupRules and GetManagedPrefixListEntries",
+        "Amazon EC2 DescribeSecurityGroupRules, GetManagedPrefixListEntries and DescribeManagedPrefixLists",
         verdicts,
     )
 }

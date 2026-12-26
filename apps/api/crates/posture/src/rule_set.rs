@@ -52,58 +52,72 @@ pub struct Reach {
 /// The ports of `watched` that rules which apply together open to the whole internet.
 pub fn reach(rules: &[SetRule<'_>], watched: &[i32]) -> Reach {
     let mut reach = Reach::default();
+    // The ports that the same rules admit, over one protocol or the other: each set of rules is
+    // judged once.
+    let mut admitted: BTreeMap<Vec<usize>, BTreeSet<i32>> = BTreeMap::new();
+    let ports: Vec<Vec<i32>> = rules.iter().map(|rule| rule.admits(watched)).collect();
     for protocol in PORT_PROTOCOLS {
-        let mut by_port: BTreeMap<i32, Vec<(usize, &[&str])>> = BTreeMap::new();
+        let mut by_port: BTreeMap<i32, Vec<usize>> = BTreeMap::new();
         for (place, rule) in rules.iter().enumerate() {
             if rule.protocol != EVERY_PROTOCOL && !protocol.contains(&rule.protocol) {
                 continue;
             }
-            for port in rule.admits(watched) {
-                match rule.sources {
-                    Some(ranges) => by_port.entry(port).or_default().push((place, ranges)),
-                    None => {
-                        reach.undecided.insert(place);
-                    }
+            for port in &ports[place] {
+                if rule.sources.is_some() {
+                    by_port.entry(*port).or_default().push(place);
+                } else {
+                    reach.undecided.insert(place);
                 }
             }
         }
-        for (port, admitted) in by_port {
-            for opening in openings(admitted) {
-                reach.open.entry(opening).or_default().insert(port);
-            }
+        for (port, places) in by_port {
+            admitted.entry(places).or_default().insert(port);
+        }
+    }
+    let sources: Vec<&[&str]> = rules
+        .iter()
+        .map(|rule| rule.sources.unwrap_or_default())
+        .collect();
+    let alone: Vec<bool> = sources
+        .iter()
+        .map(|ranges| cover_internet(ranges))
+        .collect();
+    for (places, ports) in admitted {
+        for opening in openings(places, &sources, &alone) {
+            reach.open.entry(opening).or_default().extend(&ports);
         }
     }
     reach
 }
 
-/// Every rule that admits the whole internet alone or, when none does, the rules that do it
-/// together, without the ones that are not needed for it.
-fn openings(mut rules: Vec<(usize, &[&str])>) -> Vec<Vec<usize>> {
-    let alone: Vec<Vec<usize>> = rules
+/// Every rule of `places` that admits the whole internet alone or, when none does, the rules
+/// that do it together, without the ones that are not needed for it.
+fn openings(mut places: Vec<usize>, sources: &[&[&str]], alone: &[bool]) -> Vec<Vec<usize>> {
+    let found: Vec<Vec<usize>> = places
         .iter()
-        .filter(|(_, ranges)| cover_internet(ranges))
-        .map(|(place, _)| vec![*place])
+        .filter(|place| alone[**place])
+        .map(|place| vec![*place])
         .collect();
-    let together = |rules: &[(usize, &[&str])]| {
-        let ranges: Vec<&str> = rules
+    let together = |places: &[usize]| {
+        let ranges: Vec<&str> = places
             .iter()
-            .flat_map(|(_, ranges)| *ranges)
+            .flat_map(|place| sources[*place])
             .copied()
             .collect();
         cover_internet(&ranges)
     };
-    if !alone.is_empty() || !together(&rules) {
-        return alone;
+    if !found.is_empty() || !together(&places) {
+        return found;
     }
-    let mut place = 0;
-    while place < rules.len() {
-        let rule = rules.remove(place);
-        if !together(&rules) {
-            rules.insert(place, rule);
-            place += 1;
+    let mut next = 0;
+    while next < places.len() {
+        let place = places.remove(next);
+        if !together(&places) {
+            places.insert(next, place);
+            next += 1;
         }
     }
-    vec![rules.into_iter().map(|(place, _)| place).collect()]
+    vec![places]
 }
 
 /// Whether a text is an address range. [`cover_internet`] takes any other text to hold nothing,

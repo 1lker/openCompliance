@@ -146,10 +146,14 @@ fn cluster_port(
     }
     match rules {
         Some(Ok(rules)) => {
-            let admits = |rule: &SecurityGroupRule| {
-                groups.contains(&rule.group_id)
-                    && CLUSTER_PROTOCOLS.contains(&rule.protocol.as_str())
-            };
+            let attached: Vec<&SecurityGroupRule> = rules
+                .rules
+                .iter()
+                .filter(|rule| {
+                    groups.contains(&rule.group_id)
+                        && CLUSTER_PROTOCOLS.contains(&rule.protocol.as_str())
+                })
+                .collect();
             let mut fail = |through: String, found: Vec<String>| {
                 failures.push(Failure::of(
                     format!("redshift-cluster/{region}/{}", cluster.id),
@@ -163,15 +167,19 @@ fn cluster_port(
             let named: BTreeSet<&str> = groups.iter().map(String::as_str).collect();
             let mut alone = false;
             for group in &named {
-                let of_group = |rule: &SecurityGroupRule| rule.group_id == *group && admits(rule);
-                let (found, _) = openings(rules, of_group, &[port]);
+                let of_group: Vec<_> = attached
+                    .iter()
+                    .copied()
+                    .filter(|rule| rule.group_id == *group)
+                    .collect();
+                let (found, _) = openings(rules, &of_group, &[port]);
                 if !found.is_empty() {
                     alone = true;
                     fail(format!("security group {group}"), found);
                 }
             }
             // The rules of every group of the cluster apply together.
-            let (found, unread) = openings(rules, admits, &[port]);
+            let (found, unread) = openings(rules, &attached, &[port]);
             if !alone && !found.is_empty() {
                 let named: Vec<&str> = named.into_iter().collect();
                 fail(
@@ -223,7 +231,7 @@ pub(crate) fn port_not_open(clusters: &Clusters, rules: &GroupRules) -> Evaluati
         .collect();
     regional(
         "Redshift cluster ports",
-        "Amazon Redshift DescribeClusters, and Amazon EC2 DescribeSecurityGroupRules and GetManagedPrefixListEntries",
+        "Amazon Redshift DescribeClusters, and Amazon EC2 DescribeSecurityGroupRules, GetManagedPrefixListEntries and DescribeManagedPrefixLists",
         verdicts,
     )
 }

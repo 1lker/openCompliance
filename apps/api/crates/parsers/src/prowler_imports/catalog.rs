@@ -245,13 +245,16 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         "aws-ec2-no-public-amis",
         "aws-ec2-no-public-amis@1",
     ),
+    // The port checks stay on version 1, which judges each range alone. Version 2 also judges
+    // prefix lists and ranges together: Prowler 5.51 reads no prefix list, and 5.52 to 5.54
+    // (`security_groups.py`, `ec2_service.py`) pass a rule whose list they could not read.
     entry(
         "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_22",
         "ec2",
         ProwlerCheckScope::Regional,
         "5.51.0",
         "aws-ec2-no-admin-ports-open",
-        "aws-ec2-no-admin-ports-open@2",
+        "aws-ec2-no-admin-ports-open@1",
     ),
     entry(
         "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_3389",
@@ -259,7 +262,7 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         ProwlerCheckScope::Regional,
         "5.51.0",
         "aws-ec2-no-admin-ports-open",
-        "aws-ec2-no-admin-ports-open@2",
+        "aws-ec2-no-admin-ports-open@1",
     ),
     entry(
         "ec2_securitygroup_allow_ingress_from_internet_to_high_risk_tcp_ports",
@@ -267,7 +270,7 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         ProwlerCheckScope::Regional,
         "5.51.0",
         "aws-ec2-no-high-risk-ports-open",
-        "aws-ec2-no-high-risk-ports-open@2",
+        "aws-ec2-no-high-risk-ports-open@1",
     ),
     entry(
         "ec2_securitygroup_allow_ingress_from_internet_to_all_ports",
@@ -275,7 +278,7 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         ProwlerCheckScope::Regional,
         "5.51.0",
         "aws-ec2-no-high-risk-ports-open",
-        "aws-ec2-no-high-risk-ports-open@2",
+        "aws-ec2-no-high-risk-ports-open@1",
     ),
     entry(
         "accessanalyzer_enabled",

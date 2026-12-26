@@ -538,10 +538,10 @@ pub(super) async fn open_ports_are_judged_by_every_range() {
         ),
         (
             "IPv6 halves",
-            vec![v6("sgr-a", 22, "::/1"), v6("sgr-b", 22, "8000::/1")],
+            vec![v6("sgr-a", 22, "2000::/5"), v6("sgr-b", 22, "2800::/5")],
             denied(),
             Failed,
-            "sgr-a",
+            "sgr-a, sgr-b",
         ),
         ("half", vec![v4("sgr-a", "0.0.0.0/1")], denied(), Passed, ""),
         (
@@ -584,6 +584,45 @@ pub(super) async fn open_ports_are_judged_by_every_range() {
             "sgr-a, sgr-b",
         ),
         (
+            "every public IPv6 address",
+            vec![v6("sgr-a", 22, "2000::/3")],
+            denied(),
+            Failed,
+            "sgr-a",
+        ),
+        (
+            "list without the private 10.0.0.0/8",
+            vec![from_list("sgr-a", 22, LIST)],
+            entries(&[
+                "0.0.0.0/5",
+                "8.0.0.0/7",
+                "11.0.0.0/8",
+                "12.0.0.0/6",
+                "16.0.0.0/4",
+                "32.0.0.0/3",
+                "64.0.0.0/2",
+                "128.0.0.0/1",
+            ]),
+            Failed,
+            LIST,
+        ),
+        (
+            "list without the public 8.0.0.0/8",
+            vec![from_list("sgr-a", 22, LIST)],
+            entries(&[
+                "0.0.0.0/5",
+                "9.0.0.0/8",
+                "11.0.0.0/8",
+                "12.0.0.0/6",
+                "16.0.0.0/4",
+                "32.0.0.0/3",
+                "64.0.0.0/2",
+                "128.0.0.0/1",
+            ]),
+            Passed,
+            "",
+        ),
+        (
             "narrow list",
             vec![from_list("sgr-a", 22, LIST)],
             entries(&["203.0.113.0/24"]),
@@ -622,7 +661,8 @@ pub(super) async fn open_ports_are_judged_by_every_range() {
         let mut fake = healthy();
         fake.group_rules
             .insert((EU.to_owned(), None), page(rules.clone()));
-        fake.prefix_lists.insert((LIST.to_owned(), None), list);
+        fake.prefix_lists
+            .insert((LIST.to_owned(), None, None), list);
         fake.redshift_clusters.insert(
             (EU.to_owned(), None),
             page(vec![RedshiftCluster {
@@ -659,15 +699,20 @@ pub(super) async fn open_ports_are_judged_by_every_range() {
         (EU.to_owned(), None),
         page(vec![from_list("sgr-a", 22, LIST), half]),
     );
-    fake.prefix_lists.insert(
-        (LIST.to_owned(), None),
-        Ok(Page {
-            items: vec!["10.0.0.0/8".to_owned()],
-            next: next.clone(),
-        }),
-    );
-    fake.prefix_lists
-        .insert((LIST.to_owned(), next), entries(&["0.0.0.0/1"]));
+    // Its entries change between the pages: only those of one version count.
+    let first = Ok(Page {
+        items: vec!["10.0.0.0/8".to_owned()],
+        next: next.clone(),
+    });
+    for (version, token, answer) in [
+        (None, None, first.clone()),
+        (None, next.clone(), entries(&["10.0.0.0/8"])),
+        (Some(3), None, first),
+        (Some(3), next, entries(&["0.0.0.0/1"])),
+    ] {
+        fake.prefix_lists
+            .insert((LIST.to_owned(), version, token), answer);
+    }
     fake.redshift_clusters.insert(
         (EU.to_owned(), None),
         page(vec![RedshiftCluster {
@@ -676,6 +721,9 @@ pub(super) async fn open_ports_are_judged_by_every_range() {
             ..super::storage::redshift_cluster("warehouse", Some(true))
         }]),
     );
+    let unread = InsufficientEvidence;
+    assert_outcome(&fake, rules::ADMIN_PORTS, unread, "no version").await;
+    fake.prefix_list_version = Ok(Some(3));
     assert_outcome(&fake, rules::ADMIN_PORTS, Passed, "two groups").await;
     let rule = rules::REDSHIFT_PORT_NOT_OPEN;
     assert_outcome(&fake, rule, Failed, "two groups").await;

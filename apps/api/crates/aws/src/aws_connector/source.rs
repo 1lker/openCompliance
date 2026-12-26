@@ -1516,11 +1516,19 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityGroupRule>, CallError>> + Send;
-    /// The CIDR blocks of a prefix list, the account's own, one shared with it or one of AWS's.
+    /// The current version of a prefix list, `None` for a list without versions.
+    fn prefix_list_version(
+        &self,
+        region: &str,
+        list: &str,
+    ) -> impl Future<Output = Result<Option<i64>, CallError>> + Send;
+    /// The CIDR blocks of a prefix list, the account's own, one shared with it or one of AWS's,
+    /// at one version or, without one, at the current one.
     fn prefix_list_entries(
         &self,
         region: &str,
         list: &str,
+        version: Option<i64>,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
     /// The network interfaces that use one security group.

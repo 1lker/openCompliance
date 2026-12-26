@@ -633,6 +633,13 @@ impl Session {
                 .await
                 .map(drop)
                 .or_else(|error| allowed_unless_denied(&error)),
+            Probe::PrefixLists => granted_by_dry_run(
+                aws_sdk_ec2::Client::new(&config)
+                    .describe_managed_prefix_lists()
+                    .dry_run(true)
+                    .send()
+                    .await,
+            ),
             Probe::NetworkInterfaces => granted_by_dry_run(
                 network_interfaces_dry_run(&aws_sdk_ec2::Client::new(&config))
                     .send()
@@ -786,6 +793,7 @@ enum Probe {
     EnabledStandards,
     SecurityGroupRules,
     PrefixListEntries,
+    PrefixLists,
     NetworkInterfaces,
     Volumes,
     Snapshots,
@@ -855,6 +863,7 @@ impl Probe {
             "securityhub:GetEnabledStandards" => Self::EnabledStandards,
             "ec2:DescribeSecurityGroupRules" => Self::SecurityGroupRules,
             "ec2:GetManagedPrefixListEntries" => Self::PrefixListEntries,
+            "ec2:DescribeManagedPrefixLists" => Self::PrefixLists,
             "ec2:DescribeNetworkInterfaces" => Self::NetworkInterfaces,
             "ec2:DescribeVolumes" => Self::Volumes,
             "ec2:DescribeSnapshots" => Self::Snapshots,
@@ -1320,12 +1329,14 @@ fn security_group_rules_page(
 fn prefix_list_entries_page(
     client: &aws_sdk_ec2::Client,
     list: &str,
+    version: Option<i64>,
     token: Option<String>,
 ) -> GetManagedPrefixListEntriesFluentBuilder {
     client
         .get_managed_prefix_list_entries()
         .prefix_list_id(list)
         .max_results(PREFIX_LIST_ENTRIES_PAGE)
+        .set_target_version(version)
         .set_next_token(token)
 }
 
@@ -2005,15 +2016,36 @@ impl Source for Session {
         })
     }
 
+    async fn prefix_list_version(
+        &self,
+        region: &str,
+        list: &str,
+    ) -> Result<Option<i64>, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_managed_prefix_lists()
+            .prefix_list_ids(list)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        output
+            .prefix_lists()
+            .iter()
+            .find(|listed| listed.prefix_list_id() == Some(list))
+            .map(aws_sdk_ec2::types::ManagedPrefixList::version)
+            .ok_or(CallError::Unavailable)
+    }
+
     async fn prefix_list_entries(
         &self,
         region: &str,
         list: &str,
+        version: Option<i64>,
         token: Option<String>,
     ) -> Result<Page<String>, CallError> {
         let output = prefix_list_entries_page(
             &aws_sdk_ec2::Client::new(&self.regional(region)),
             list,
+            version,
             token,
         )
         .send()
