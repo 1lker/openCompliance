@@ -23,6 +23,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { hasLeftSubmit } from "../../shared/formFocus";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
 import "../ui.css";
@@ -274,6 +275,7 @@ export function FormDialog({
     event.preventDefault();
     if (isSubmitting || isClosing || blocked || refused.isSaveStarted()) return;
     const form = event.currentTarget;
+    const submittedFrom = document.activeElement;
     if (onMissing) {
       onMissing();
     } else {
@@ -281,7 +283,9 @@ export function FormDialog({
       onSubmit?.();
     }
     // A press that saved nothing because a field needs input moves there, as in a drawer.
-    requestAnimationFrame(() => { if (form.isConnected) harvestFormErrors(form)[0]?.focus(); });
+    requestAnimationFrame(() => {
+      if (form.isConnected && !hasLeftSubmit(form, submittedFrom)) harvestFormErrors(form)[0]?.focus();
+    });
   }
 
   const body = (
