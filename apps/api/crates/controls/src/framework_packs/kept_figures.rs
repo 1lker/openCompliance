@@ -2,7 +2,8 @@
 //!
 //! An audit is judged on one moment ([`DECIDED_BEFORE`]). Nothing recorded later changes its figure, but
 //! deleting what it rests on would take the figure away. So the figure is stored once that moment has
-//! passed ([`keep_due`], every few minutes) and before evidence is deleted ([`keep_before_deletion`]),
+//! passed ([`keep_due`], every few minutes) and before evidence is deleted ([`keep_before_deletion`],
+//! [`keep_before_erasure`]),
 //! and every surface shows the stored one from then on.
 //!
 //! Only a figure today's rules can still work out is stored: where the framework was not active then, or
@@ -30,8 +31,8 @@ pub(crate) const DECIDED_BEFORE: &str = "least(
          THEN e.period_until::timestamp AT TIME ZONE 'UTC' END,
     COALESCE(e.completed_at, e.revoked_at))";
 
-/// How long after that moment the figure is stored, so that a record another transaction was still
-/// writing then is in it.
+/// How long after that moment [`keep_due`] stores the figure, so that a record another transaction was
+/// still writing then is in it. A deletion does not wait for it.
 const SETTLED_AFTER: &str = "interval '1 minute'";
 
 /// The member id of the reads this module makes for itself. No member has it.
@@ -149,9 +150,12 @@ struct DuePack {
     edition: String,
 }
 
+/// The audits that are over and have no figure stored for that moment; with `settled` only those over
+/// for [`SETTLED_AFTER`].
 async fn due(
     connection: &mut PgConnection,
     workspace: Option<&str>,
+    settled: bool,
 ) -> Result<Vec<Due>, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT e.workspace_id, e.id AS engagement_id, moment.at AS decided_before,
@@ -160,7 +164,8 @@ async fn due(
          JOIN framework_packs p ON (p.workspace_id, p.id) = (e.workspace_id, e.framework_pack_id)
          CROSS JOIN LATERAL (SELECT {DECIDED_BEFORE} AS at) moment
          WHERE ($1::text IS NULL OR e.workspace_id = $1)
-           AND moment.at < statement_timestamp() - {SETTLED_AFTER}
+           AND moment.at <= statement_timestamp()
+           AND (NOT $2 OR moment.at < statement_timestamp() - {SETTLED_AFTER})
            AND NOT EXISTS (
                SELECT 1 FROM audit_engagement_figures stored
                WHERE (stored.workspace_id, stored.engagement_id) = (e.workspace_id, e.id)
@@ -168,6 +173,7 @@ async fn due(
          ORDER BY e.workspace_id, e.id"
     )))
     .bind(workspace)
+    .bind(settled)
     .fetch_all(connection)
     .await
 }
@@ -242,7 +248,7 @@ pub async fn keep_due(
     workspace: Option<&str>,
     window: Option<DueSoonWindow>,
 ) -> Result<(), sqlx::Error> {
-    let audits = due(&mut *pool.acquire().await?, workspace).await?;
+    let audits = due(&mut *pool.acquire().await?, workspace, true).await?;
     for audit in audits {
         let mut tx = pool.begin().await?;
         sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
@@ -259,25 +265,56 @@ pub async fn keep_due(
     Ok(())
 }
 
-/// [`keep_due`] in the transaction that is about to delete evidence of the workspace. A figure that
-/// cannot be stored does not stop the deletion.
+/// [`keep_due`] in the transaction of a retention run, which holds the evidence lifecycle locks and is
+/// about to delete. Also an audit that ended a moment ago is stored now, since waiting would lose it. An
+/// error puts the run off: what it deletes would take the figure away for good.
 pub async fn keep_before_deletion(
     connection: &mut PgConnection,
     workspace: &str,
     window: Option<DueSoonWindow>,
 ) -> Result<(), AppError> {
-    let audits = due(&mut *connection, Some(workspace))
-        .await
-        .map_err(database_unavailable)?;
-    for audit in audits {
+    for audit in over(connection, workspace).await? {
+        if let Err(error) = keep(&mut *connection, &audit, window).await {
+            not_kept(&audit, &error);
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
+/// [`keep_before_deletion`] for an erasure a person has a right to, which goes ahead without a figure
+/// that cannot be stored. Returns whether every figure is stored.
+pub async fn keep_before_erasure(
+    connection: &mut PgConnection,
+    workspace: &str,
+    window: Option<DueSoonWindow>,
+) -> Result<bool, AppError> {
+    let mut kept_all = true;
+    for audit in over(connection, workspace).await? {
         let mut step = connection.begin().await.map_err(database_unavailable)?;
         match keep(&mut step, &audit, window).await {
             Ok(()) => step.commit().await.map_err(database_unavailable)?,
             Err(error) => {
                 not_kept(&audit, &error);
+                kept_all = false;
                 step.rollback().await.map_err(database_unavailable)?;
             }
         }
     }
-    Ok(())
+    Ok(kept_all)
+}
+
+/// Whether an audit's period ended while the deletion ran, after its figures were stored: midnight
+/// passed. (Closing an audit waits for the deletion.) What was deleted counted until then.
+pub async fn ended_during_deletion(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<bool, AppError> {
+    Ok(!over(connection, workspace).await?.is_empty())
+}
+
+async fn over(connection: &mut PgConnection, workspace: &str) -> Result<Vec<Due>, AppError> {
+    due(connection, Some(workspace), false)
+        .await
+        .map_err(database_unavailable)
 }

@@ -17,7 +17,7 @@
 //!     `custom_lists::{push,remove}(PR)`.
 //!   - `S`: `vendors::store::revision_contacts(PR)`, `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
 //!     `github_remediation_store::{assign,verify}(CR)`, `check_review::exceptions::retest::link(CR)`,
-//!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
+//!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence,complete,revoke}(CR, UD)`,
 //!     `change_records(UD)`, `platform_migration::execute(UD)`.
 //! - **L3(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-rule:' || ws || ':' || class, 0))`
 //!   in class rank order `CR < UD < PR < AL`.
@@ -278,6 +278,22 @@ pub(crate) async fn lock_lifecycle_exclusive(
         .bind(class.as_str())
         .execute(&mut *connection)
         .await?;
+    }
+    Ok(())
+}
+
+/// Holds back every deletion that could change an audit's framework figure (`L2(S)` of the two classes
+/// it rests on) while the audit is closed: a deletion before it is over sees no closed audit, and one
+/// after it stores the figure first. Taken after the engagement's row, as `added_evidence` does.
+pub(crate) async fn lock_before_closing(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<(), sqlx::Error> {
+    for class in [
+        EvidenceRetentionClass::ConnectorReceipts,
+        EvidenceRetentionClass::UploadedDocuments,
+    ] {
+        lock_lifecycle_shared(connection, workspace_id, class).await?;
     }
     Ok(())
 }
@@ -4450,6 +4466,14 @@ async fn execute_step_in_tx(
             database_unavailable(error)
         }
     })?;
+
+    // The caller's transaction rolls back, and the next run stores that audit's figure first.
+    if deleted_count > 0
+        && crate::framework_packs::kept_figures::ended_during_deletion(tx, params.workspace_id)
+            .await?
+    {
+        return Err(conflict(ErrorCode::RetentionRunInProgress));
+    }
 
     let run: RetentionRunSummary = run_row.into();
     queue_removals(tx, &candidate_digests)

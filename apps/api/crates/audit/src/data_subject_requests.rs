@@ -1259,6 +1259,7 @@ pub async fn execute_erasure(
         dsr_id: dsr_id.to_string(),
         tombstones: outcome.tombstones,
         retained_items: outcome.retained_items,
+        audit_figure_lost: outcome.audit_figure_lost,
     };
     people::as_seen_by(viewer_role, [&mut response]);
 

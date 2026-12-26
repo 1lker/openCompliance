@@ -156785,11 +156785,16 @@
           "access",
           "dsrId",
           "tombstones",
-          "retainedItems"
+          "retainedItems",
+          "auditFigureLost"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "auditFigureLost": {
+            "type": "boolean",
+            "description": "Whether the framework figure of an audit that is over could not be stored before the erasure, so\nthat it may be gone."
           },
           "dsrId": {
             "type": "string"

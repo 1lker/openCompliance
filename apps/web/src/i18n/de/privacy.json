@@ -1084,6 +1084,7 @@
     "evidenceRemoved": "Nachweis entfernt und Löschbeleg dokumentiert.",
     "basisRecorded": "Rechtsgrundlage für die Aufbewahrung dokumentiert.",
     "erasureCompleted": "Löschung abgeschlossen.",
+    "auditFigureLost": "Ein beendetes Audit hat eventuell seine Rahmenwerk-Zahl verloren.",
     "noRetainedItems": "Der Löschantrag konnte nicht abgeschlossen werden, da der Server die aufbewahrten Einträge nicht aufgelistet hat. Versuchen Sie es erneut.",
     "erasureFailed": "Datensatz konnte nicht gelöscht werden. Prüfen Sie Klasse und Datensatz-ID und versuchen Sie es erneut.",
     "eraseEvidence": "Nachweise löschen",

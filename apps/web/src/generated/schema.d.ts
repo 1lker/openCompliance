@@ -29133,6 +29133,11 @@ export interface components {
         /** @description Response for `POST /api/data-subject-requests/{id}/erasure/execute`. */
         DsrErasureResultResponse: {
             access: components["schemas"]["Member"];
+            /**
+             * @description Whether the framework figure of an audit that is over could not be stored before the erasure, so
+             *     that it may be gone.
+             */
+            auditFigureLost: boolean;
             dsrId: string;
             retainedItems: components["schemas"]["DsrErasureRetainedItem"][];
             tombstones: components["schemas"]["RetentionTombstone"][];

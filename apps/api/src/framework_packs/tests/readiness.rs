@@ -1019,23 +1019,63 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     .unwrap();
     let (_, before) = f.read_period(&kept).await;
     assert!(before["readiness"]["kept"].is_null(), "{before}");
-    let run = execute_retention_run(
-        &f.pool,
-        None,
-        ExecuteRunParams {
-            workspace_id: &f.workspace,
-            actor_member_id: "operator",
-            trigger: DeletionTrigger::Schedule,
-            evidence_class: None,
-            reason: None,
-            request_id: None,
-            request_digest: None,
-            due_soon: None,
-        },
+    // An audit closed just now is not left for the next pass, and a run does not wait for a member who
+    // is adding evidence to an audit: that member would wait for the run in turn.
+    let closed_now = f
+        .engagement(
+            "closed-now",
+            today - Days::new(90),
+            today + Days::new(30),
+            true,
+        )
+        .await;
+    sqlx::query(
+        "UPDATE audit_engagements SET completed_at=statement_timestamp(),completed_by_member_id='operator'
+         WHERE workspace_id=$1 AND id=$2",
     )
+    .bind(&f.workspace)
+    .bind(&closed_now)
+    .execute(&f.pool)
     .await
     .unwrap();
+    let mut adding = f.pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM audit_engagements WHERE workspace_id=$1 FOR UPDATE")
+        .bind(&f.workspace)
+        .fetch_all(&mut *adding)
+        .await
+        .unwrap();
+    let run = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        execute_retention_run(
+            &f.pool,
+            None,
+            ExecuteRunParams {
+                workspace_id: &f.workspace,
+                actor_member_id: "operator",
+                trigger: DeletionTrigger::Schedule,
+                evidence_class: None,
+                reason: None,
+                request_id: None,
+                request_digest: None,
+                due_soon: None,
+            },
+        ),
+    )
+    .await
+    .expect("the run waits for no audit's row")
+    .unwrap();
+    adding.rollback().await.unwrap();
     assert_eq!(run.deleted_count, 1);
+    let stored: bool = sqlx::query_scalar(
+        "SELECT figure IS NOT NULL FROM audit_engagement_figures
+         WHERE workspace_id=$1 AND engagement_id=$2",
+    )
+    .bind(&f.workspace)
+    .bind(&closed_now)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(stored);
     assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
     assert_eq!(as_of_yesterday().await, None);
     let (_, after) = f.read_period(&kept).await;

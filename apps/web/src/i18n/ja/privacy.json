@@ -1084,6 +1084,7 @@
     "evidenceRemoved": "証拠を削除し、削除証明書を記録しました。",
     "basisRecorded": "保存の法的根拠を記録しました。",
     "erasureCompleted": "消去が完了しました。",
+    "auditFigureLost": "終了した監査のフレームワークの数値が失われた可能性があります。",
     "noRetainedItems": "サーバーが保存項目の一覧を返さなかったため消去請求を完了できませんでした。再試行してください。",
     "erasureFailed": "この記録を消去できませんでした。分類と記録IDを確認して再試行してください。",
     "eraseEvidence": "証拠の消去を実行",
