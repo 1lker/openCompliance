@@ -74,8 +74,9 @@ function proof(step: NewHireStep, linksDocuments: boolean): ReactNode[] {
 
 /** The trainings of the step whose questions were passed, each with the version, which an auditor asks for. */
 function questionsPassed(step: NewHireStep): ReactNode[] {
-  return step.questionsPassed.map(({ training, questionVersion }) => (
-    <Fragment key={`questions-${training}`}>
+  return step.questionsPassed.map(({ training, questionVersion }, at) => (
+    // An archived and an active training may share a title.
+    <Fragment key={`questions-${at}`}>
       {translate("newHires.questionsPassed", { training, version: inlineCount(questionVersion) })}
     </Fragment>
   ));

@@ -169,7 +169,7 @@ const NON_PERSONAL: &[&str] = &[
     "targetRef", "targetStart", "taskTitle", "testRuleId", "testSetting", "testSettingLabel", "testTitle",
     "testerMemberId", "testingGuardrails", "testingNote", "text", "thirdCountryTransfers", "thread",
     "threat", "threatKey", "tier", "tierAssessedOn", "timelineNextBefore", "timeliness", "title",
-    "toDay", "toDueOn", "toState", "today", "tokenName", "tombstonedAt", "transferSafeguard",
+    "toDay", "toDueOn", "toState", "today", "tokenName", "tombstonedAt", "training", "transferSafeguard",
     "transientSignIn", "treatment", "trigger", "trustCenter", "trustCenterUnprovenStatus", "trustPageUrl", "turnState", "type", "unit", "unreadAccounts", "unsetSettings",
     "until", "updatedAt", "updatedByMemberId", "uploadedAt", "uploadedByMemberId",
     "uploadedThrough", "url", "validUntil", "value", "vendorId", "vendorIds", "vendorName",

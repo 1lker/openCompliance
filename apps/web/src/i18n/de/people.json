@@ -827,6 +827,7 @@
     "referenceHint": "Eine Zertifikatsnummer oder der Ablageort des Nachweises.",
     "withdrawQuestion": "Abschluss zurückziehen?",
     "withdrawDescription": "Die Schulung ist wieder fällig; der Abschluss von {{person}} bleibt dokumentiert.",
+    "withdrawPassedDescription": "Die Schulung ist wieder fällig und {{person}} muss die Fragen erneut beantworten; der Abschluss bleibt dokumentiert.",
     "archiveQuestion": "Schulung archivieren?",
     "archiveHint": "Niemand muss sie mehr absolvieren; erfasste Abschlüsse bleiben.",
     "archiveTraining": "Schulung archivieren",

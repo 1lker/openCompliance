@@ -827,6 +827,7 @@
     "referenceHint": "証明書番号または証明資料の保管場所です。",
     "withdrawQuestion": "修了を撤回しますか？",
     "withdrawDescription": "研修は再び未修了になり、{{person}}の修了記録は残ります。",
+    "withdrawPassedDescription": "研修は再び未修了になり、{{person}}は確認問題に再度回答する必要があります。修了記録は残ります。",
     "archiveQuestion": "研修をアーカイブしますか？",
     "archiveHint": "今後は誰にも受講を依頼しません。修了記録は残ります。",
     "archiveTraining": "研修をアーカイブ",

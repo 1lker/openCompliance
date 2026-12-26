@@ -376,7 +376,9 @@ export default function TrainingPeek({
         {(person) => (
           <ConfirmDialog
             title={t("trainingPeek.withdrawQuestion")}
-            description={t("trainingPeek.withdrawDescription", { person: person.displayName })}
+            description={person.completion?.questionVersion != null && training?.questionVersion != null
+              ? t("trainingPeek.withdrawPassedDescription", { person: person.displayName })
+              : t("trainingPeek.withdrawDescription", { person: person.displayName })}
             actionLabel={t("trainingPeek.withdrawCompletion")}
             actionVariant="destructive"
             isBusy={withdraw.isPending}

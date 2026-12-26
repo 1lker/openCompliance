@@ -851,6 +851,7 @@
     "referenceHint": "Número do certificado ou local da evidência.",
     "withdrawQuestion": "Retirar conclusão?",
     "withdrawDescription": "O treinamento volta a ficar pendente; a conclusão de {{person}} permanece no registro.",
+    "withdrawPassedDescription": "O treinamento volta a ficar pendente e {{person}} precisa responder às perguntas novamente; a conclusão permanece no registro.",
     "archiveQuestion": "Arquivar treinamento?",
     "archiveHint": "Ninguém mais precisa fazê-lo; as conclusões registradas permanecem.",
     "archiveTraining": "Arquivar treinamento",

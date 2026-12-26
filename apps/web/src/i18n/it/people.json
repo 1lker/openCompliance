@@ -851,6 +851,7 @@
     "referenceHint": "Numero del certificato o posizione della prova.",
     "withdrawQuestion": "Ritirare il completamento?",
     "withdrawDescription": "Il corso è di nuovo da completare; il completamento di {{person}} resta agli atti.",
+    "withdrawPassedDescription": "Il corso è di nuovo da completare e {{person}} deve rispondere di nuovo alle domande; il completamento resta agli atti.",
     "archiveQuestion": "Archiviare il corso?",
     "archiveHint": "Non viene più richiesto a nessuno; i completamenti registrati restano.",
     "archiveTraining": "Archivia corso",

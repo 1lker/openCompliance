@@ -827,6 +827,7 @@
     "referenceHint": "Sertifika numarası veya kanıtın saklandığı yer.",
     "withdrawQuestion": "Tamamlanma kaydı geri çekilsin mi?",
     "withdrawDescription": "Eğitim yeniden yapılmalıdır; {{person}} için tamamlanma kaydı kalır.",
+    "withdrawPassedDescription": "Eğitim yeniden yapılmalı ve {{person}} soruları yeniden yanıtlamalıdır; tamamlanma kaydı kalır.",
     "archiveQuestion": "Eğitim arşivlensin mi?",
     "archiveHint": "Artık kimseden istenmez; kayıtlı tamamlanmalar kalır.",
     "archiveTraining": "Eğitimi arşivle",

@@ -827,6 +827,7 @@
     "referenceHint": "A certificate number or where the proof is kept.",
     "withdrawQuestion": "Withdraw completion?",
     "withdrawDescription": "The training is due again; {{person}}'s completion stays on record.",
+    "withdrawPassedDescription": "The training is due again and {{person}} must answer the questions again; the completion stays on record.",
     "archiveQuestion": "Archive training?",
     "archiveHint": "Nobody is asked to take it any more; recorded completions stay.",
     "archiveTraining": "Archive training",

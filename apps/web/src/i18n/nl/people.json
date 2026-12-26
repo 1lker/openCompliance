@@ -827,6 +827,7 @@
     "referenceHint": "Een certificaatnummer of de plek waar het bewijs wordt bewaard.",
     "withdrawQuestion": "Voltooiing terugtrekken?",
     "withdrawDescription": "De training moet opnieuw; de voltooiing van {{person}} blijft geregistreerd.",
+    "withdrawPassedDescription": "De training moet opnieuw en {{person}} moet de vragen opnieuw beantwoorden; de voltooiing blijft geregistreerd.",
     "archiveQuestion": "Training archiveren?",
     "archiveHint": "Niemand hoeft de training nog te volgen; vastgelegde voltooiingen blijven.",
     "archiveTraining": "Training archiveren",

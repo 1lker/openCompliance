@@ -851,6 +851,7 @@
     "referenceHint": "Número del certificado o lugar donde se guarda la prueba.",
     "withdrawQuestion": "¿Retirar la finalización?",
     "withdrawDescription": "La formación vuelve a estar pendiente; la finalización de {{person}} queda registrada.",
+    "withdrawPassedDescription": "La formación vuelve a estar pendiente y {{person}} debe responder de nuevo a las preguntas; la finalización queda registrada.",
     "archiveQuestion": "¿Archivar la formación?",
     "archiveHint": "Ya no se pide a nadie; las finalizaciones registradas se conservan.",
     "archiveTraining": "Archivar formación",
