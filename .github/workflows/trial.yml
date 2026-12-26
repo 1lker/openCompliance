@@ -1,0 +1,33 @@
+name: trial of code scanning
+# Throwaway: goes away with its pull request.
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  code-scanning:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --locked --package oc
+      # Where the guide writes it.
+      - run: cp trial/plan.json plan.json
+      - run: |
+          status=0
+          target/debug/oc check plan plan.json --source trial --sarif prod.sarif || status=$?
+          [[ $status == 1 ]]
+          cp prod.sarif dev.sarif
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: dev.sarif
+          category: trial-dev
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: prod.sarif
+          category: trial-prod
