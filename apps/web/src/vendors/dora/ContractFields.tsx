@@ -12,7 +12,7 @@ import type { MissingStatus } from "../../ui/forms/useMissingInput";
 import { OpenChoice, OpenFacts, YesNoChoice } from "./Choice";
 import { countryChoices, currencyChoices } from "./choices";
 import {
-  arrangements, assessments, barriers, COST_MAX, endReasons, functionLabel, impacts, isCriticalContract, isHardToSubstitute, NOTICE_DAYS_MAX, reintegrations,
+  arrangements, assessments, barriers, COST_MAX, endReasons, functionLabel, impacts, isCriticalContract, isHardToSubstitute, processesData, NOTICE_DAYS_MAX, reintegrations,
   reliances, sensitivities, services, substitutabilities,
 } from "./facts";
 import type { DoraFunction, IctContract } from "./transport";
@@ -27,18 +27,20 @@ type Props = {
   overarching: readonly string[];
   /** The financial entity's functions. */
   functions: readonly DoraFunction[];
+  /** A subcontractor is recorded for the contract, which answers whether it depends on any. */
+  hasRecordedSubcontractor: boolean;
 };
 
 /** A contract's facts. Those only a critical or important function needs show once the contract supports one. */
-export function ContractFields({ row, change, isDisabled, missingStatus, countries, overarching, functions }: Props) {
+export function ContractFields({ row, change, isDisabled, missingStatus, countries, overarching, functions, hasRecordedSubcontractor }: Props) {
   const { t } = useTranslation("dora-register");
   const countryOptions = useMemo(() => countryChoices(countries), [countries]);
   const currencyOptions = useMemo(() => currencyChoices(row.currency), [row.currency]);
   const isCritical = isCriticalContract(row, functions);
   const parents = row.overarchingReference && !overarching.includes(row.overarchingReference)
     ? [...overarching, row.overarchingReference] : overarching;
-  const places = (key: "serviceCountries" | "storageCountries" | "processingCountries", label: string, isOptional = false) => (
-    <MultiSelector label={label} value={row[key]} options={countryOptions} triggerDisplay="labels" hasSearch hasClear isOptional={isOptional}
+  const places = (key: "serviceCountries" | "storageCountries" | "processingCountries", label: string) => (
+    <MultiSelector label={label} value={row[key]} options={countryOptions} triggerDisplay="labels" hasSearch hasClear
       isDisabled={isDisabled} onChange={(codes) => change({ [key]: codes })} />
   );
   const days = (key: "noticeDays" | "providerNoticeDays", label: string) => (
@@ -110,6 +112,10 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
               <OpenChoice label={t("fact.governing_law")} value={row.governingLaw} options={countryOptions} hasSearch isDisabled={isDisabled}
                 onChange={(governingLaw) => change({ governingLaw })} />
               {places("serviceCountries", t("fact.service_countries"))}
+              {!hasRecordedSubcontractor && (
+                <YesNoChoice label={t("hasSubcontractors")} description={row.hasSubcontractors ? t("subcontractorsElsewhere") : undefined}
+                  value={row.hasSubcontractors} isDisabled={isDisabled} onChange={(hasSubcontractors) => change({ hasSubcontractors })} />
+              )}
             </>
           )}
         </FormSection>
@@ -125,7 +131,9 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
                   onChange={(sensitivity) => change({ sensitivity })} />
               </>
             )}
-            {places("processingCountries", t("processingCountries"), true)}
+            <YesNoChoice label={t("fact.data_processing")} value={processesData(row)} isDisabled={isDisabled}
+              onChange={(answer) => change({ processesData: answer, ...(!answer && { processingCountries: [] }) })} />
+            {processesData(row) && places("processingCountries", t("fact.processing_countries"))}
           </FormSection>
         )}
         {isCritical && (

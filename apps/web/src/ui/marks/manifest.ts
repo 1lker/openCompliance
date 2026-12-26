@@ -22,8 +22,8 @@ type Provenance = {
  */
 export type FrameworkMark = Provenance & { decision: "file" | "monogram"; text: string };
 
-/** What a connector reads, which is the glyph of its tile: source code, a directory of accounts, a cloud, a chat workspace or mail domains. */
-export type ConnectorTile = "code" | "directory" | "cloud" | "chat" | "mail";
+/** What a connector reads, which is the glyph of its tile: source code, a directory of accounts, a cloud, a chat workspace, mail domains or websites. */
+export type ConnectorTile = "code" | "directory" | "cloud" | "chat" | "mail" | "web";
 
 /**
  * A connector shows the owner's logo (`file`, listed in `markAssets`) or our own tile (`tile`) where the owner
@@ -356,6 +356,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     guidelinesUrl: "not_found",
     rule: "The connector checks the customer's own email domain; there is no third-party brand to show.",
     checkedOn: "2026-12-06",
+  },
+  websites: {
+    decision: "tile",
+    tile: "web",
+    researchId: "websites",
+    researchDecision: "name-only",
+    owner: "none (no external brand)",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
+    rule: "The connector tests the customer's own websites; there is no third-party brand to show.",
+    checkedOn: "2026-12-25",
   },
   azure: {
     decision: "file",
@@ -939,6 +950,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     guidelinesUrl: "https://www.zendesk.com/company/agreements-and-terms/",
     rule: "Zendesk's own geometric Z emblem from zendesk.com's official favicon SVG, the files its vendor entry uses: Kale (#03363D) on light, white (#FFFFFF) on dark.",
     checkedOn: "2026-12-18",
+  },
+  custom_lists: {
+    decision: "tile",
+    tile: "directory",
+    researchId: "custom-lists",
+    researchDecision: "name-only",
+    owner: "none (no external brand)",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
+    rule: "Lists the workspace sends from its own systems; there is no third-party brand to show.",
+    checkedOn: "2026-12-26",
   },
   people_joins: {
     decision: "tile",

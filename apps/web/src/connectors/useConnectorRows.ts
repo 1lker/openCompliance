@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { emailDomainsQuery } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
+import { websitesQuery } from "../websites/queries";
+import { websitesHealth, websitesSummary } from "../websites/text";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import type { PeopleJoinsStatus } from "../people-joins/transport";
@@ -15,7 +17,8 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import { exampleTestsQuery, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay, type FileImportSource } from "./providerDisplay";
 import {
-  isInventoryProvider, type Connector, type ConnectorProvider, type ConnectorRefusal, type InventoryProvider,
+  isConnectedProvider, isInventoryProvider, type ConnectedProvider, type Connector, type ConnectorProvider, type ConnectorRefusal,
+  type InventoryProvider,
 } from "./transport";
 import { TASK_SYNC_PROVIDERS, taskSyncSettingsQuery, type TaskSyncProvider } from "../task-sync/transport";
 import { ApiError } from "../shared/apiError";
@@ -84,7 +87,7 @@ const SERVER_ERROR_STATUS = 500;
 /** The server asks to wait: the read can work a moment later, so it is a failure and not a refusal. */
 const RATE_LIMITED_STATUS = 429;
 
-type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
+type OwnProvider = Exclude<ConnectedProvider, InventoryProvider>;
 
 function readOf<T>(query: { data: T | undefined; isError: boolean }, describe: (data: T) => OwnConnection): OwnRead {
   if (query.data) return { status: "ready", connection: describe(query.data) };
@@ -120,6 +123,7 @@ function useOwnConnections(access: WorkspaceAccess) {
   const enabled = access.workspaceId !== "demo";
   const slack = useQuery({ ...slackConnectionQuery(access), enabled });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
+  const websites = useQuery({ ...websitesQuery(access), enabled });
   const peopleJoins = useQuery({ ...peopleJoinsQuery(access), enabled });
 
   const reads: Record<OwnProvider, OwnRead> = enabled ? {
@@ -139,6 +143,15 @@ function useOwnConnections(access: WorkspaceAccess) {
       // Public DNS records need no credential.
       credential: { kind: "none" },
     })),
+    websites: readOf(websites, (data) => ({
+      enabled: true,
+      health: websitesHealth(data),
+      summary: websitesSummary(data),
+      summaryTone: summaryToneOf(data.websites.flatMap((website) => website.results.map((result) => result.outcome))),
+      lastRunAt: data.lastRun?.finishedAt ?? null,
+      // A website answers everyone, so there is no credential.
+      credential: { kind: "none" },
+    })),
     people_joins: readOf(peopleJoins, (data) => ({
       enabled: true,
       health: data.health,
@@ -150,10 +163,11 @@ function useOwnConnections(access: WorkspaceAccess) {
   } : {
     slack: notEnabledRead,
     email_domain: notEnabledRead,
+    websites: notEnabledRead,
     people_joins: notEnabledRead,
   };
   const names: [OwnProvider, { isError: boolean; refetch: () => Promise<unknown> }][] = [
-    ["slack", slack], ["email_domain", emailDomains], ["people_joins", peopleJoins],
+    ["slack", slack], ["email_domain", emailDomains], ["websites", websites], ["people_joins", peopleJoins],
   ];
   return {
     reads,
@@ -238,7 +252,7 @@ export function useConnectorRows(
   const taskSync = useTaskSyncRows(access);
   const { isExampleWorkspace } = useExampleIdentity(access);
   const exampleTests = useQuery(exampleTestsQuery(access, isExampleWorkspace));
-  const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).map((provider): ConnectorRow => {
+  const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).filter(isConnectedProvider).map((provider): ConnectorRow => {
     if (isInventoryProvider(provider)) {
       const connector = inventory?.find((item) => item.provider === provider);
       return connector ? { provider, kind: "inventory", connector } : notEnabled(provider);

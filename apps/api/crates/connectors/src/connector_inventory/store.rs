@@ -414,6 +414,17 @@ pub(crate) async fn run_times(
                 (SELECT next_due_at FROM email_domain_schedules WHERE workspace_id = $1)
                     AS next_run_at"
         }
+        Provider::Websites => {
+            "SELECT
+                (SELECT max(finished_at) FROM website_runs WHERE workspace_id = $1)
+                    AS last_attempt_at,
+                (SELECT max(finished_at) FROM website_runs
+                 WHERE workspace_id = $1 AND complete) AS last_complete_run_at,
+                (SELECT complete FROM website_runs WHERE workspace_id = $1
+                 ORDER BY id DESC LIMIT 1) AS last_run_complete,
+                (SELECT next_due_at FROM website_schedules WHERE workspace_id = $1)
+                    AS next_run_at"
+        }
         Provider::Azure => {
             "SELECT
                 (SELECT max(started_at) FROM azure_runs WHERE workspace_id = $1)
@@ -823,6 +834,12 @@ pub(crate) async fn run_times(
                 (SELECT complete FROM people_joins_runs
                  WHERE workspace_id = $1 ORDER BY id DESC LIMIT 1) AS last_run_complete,
                 NULL::timestamptz AS next_run_at"
+        }
+        // No connector reads the workspace's own lists: a token sends them.
+        Provider::CustomLists => {
+            "SELECT NULL::timestamptz AS last_attempt_at, NULL::timestamptz AS last_complete_run_at,
+                    NULL::boolean AS last_run_complete, NULL::timestamptz AS next_run_at
+             WHERE $1::text IS NOT NULL"
         }
         Provider::Snowflake => {
             "SELECT

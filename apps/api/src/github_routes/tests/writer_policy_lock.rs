@@ -73,8 +73,22 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 326] {
+fn writers() -> [Writer; 331] {
     [
+        Writer {
+            name: "list a website",
+            method: Method::POST,
+            path: "/api/websites",
+            body: |_, _| json!({"name":"www.example.com"}),
+            event: Some("website_added"),
+        },
+        Writer {
+            name: "schedule the website tests",
+            method: Method::PUT,
+            path: "/api/websites/schedule",
+            body: |_, _| json!({"intervalHours":24}),
+            event: Some("website_schedule_changed"),
+        },
         Writer {
             name: "remove the ticket connection",
             method: Method::DELETE,
@@ -291,6 +305,20 @@ fn writers() -> [Writer; 326] {
             event: None,
         },
         Writer {
+            name: "record a change as not carried out",
+            method: Method::POST,
+            path: "/api/changes/1/not-carried-out",
+            body: |_, _| json!({"requestId": "not-carried-out-lock", "reason": "Never done"}),
+            event: None,
+        },
+        Writer {
+            name: "record several changes as not carried out",
+            method: Method::POST,
+            path: "/api/changes/not-carried-out",
+            body: |_, _| json!({"requestId": "several-not-carried-out-lock", "reason": "Never done", "changeIds": ["1"]}),
+            event: None,
+        },
+        Writer {
             name: "replace vendor services",
             method: Method::PUT,
             path: "/api/vendors/1/services",
@@ -329,6 +357,13 @@ fn writers() -> [Writer; 326] {
             name: "replace vendor ICT provider",
             method: Method::PUT,
             path: "/api/vendors/1/ict-provider",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor ICT subcontractors",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-subcontractors",
             body: vendor_section_body,
             event: None,
         },

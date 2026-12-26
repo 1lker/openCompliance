@@ -1,6 +1,7 @@
 import { accessReviewsHref } from "../access-reviews/route";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { buildEngagementsSearch, engagementHref } from "../audit-engagements/helpers";
+import { isChangeWorkState } from "../change-records/constants";
 import { changeRecordHref, changeRegisterHref, parseChangeRegisterRoute } from "../change-records/route";
 import { recordCommentsHref } from "../comments/links";
 import { renewalHref } from "../check-exceptions/route";
@@ -539,18 +540,20 @@ export function isGroupedRow(item: WorkItem): boolean {
   return item.count > 1;
 }
 
-/** Where the records a grouped row counts are listed: the controls to review, or every approved change. */
-function groupedRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess): string {
-  if (item.primaryAction === "implement_change") {
-    return changeRegisterHref({ ...parseChangeRegisterRoute(""), state: "approved" });
-  }
+/** The register filtered to the records a grouped row counts: the controls to review, or the approved changes to record. */
+function groupedRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess, scope: WorkScope): string {
   const state = groupPaths[group];
+  if (item.primaryAction === "implement_change") {
+    return changeRegisterHref({
+      ...parseChangeRegisterRoute(""), state: "approved", work: scope, workState: isChangeWorkState(state) ? state : null,
+    });
+  }
   return isReviewState(state) ? reviewFilterHref(access.memberId, state) : views.controls.href;
 }
 
 /** URL of the place where the work is done: the record, or for a grouped row the filtered register. */
-export function workRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess): string {
-  return isGroupedRow(item) ? groupedRowHref(item, group, access) : workItemHref(item, access);
+export function workRowHref(item: WorkItem, group: WorkGroupKey, access: WorkspaceAccess, scope: WorkScope = "mine"): string {
+  return isGroupedRow(item) ? groupedRowHref(item, group, access, scope) : workItemHref(item, access);
 }
 
 /** URL of an open workspace setup step, routed strictly from its stable machine `(id, parentId)` tokens. */

@@ -190,6 +190,7 @@ impl TestHarness {
             dist.path(),
         )
         .layer(Extension(crate::email_domain::system_resolver()))
+        .layer(Extension(crate::websites::public_reader()))
         .layer(Extension(Arc::new(
             crate::handoff_package::signing::SigningSecret::derive(&[9; 32]),
         )))

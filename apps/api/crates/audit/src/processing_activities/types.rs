@@ -802,7 +802,7 @@ pub struct ProcessingActivityDetail {
     /// The newest screening while it waits for its approver.
     #[schema(required = true)]
     pub waiting_screening: Option<DpiaScreening>,
-    /// The newest DPIA version while it waits for its approver.
+    /// The newest DPIA version when it was sent for approval and nobody decided it. Its approver can approve it while its screening is the latest one.
     #[schema(required = true)]
     pub waiting_dpia: Option<DpiaRecord>,
 }

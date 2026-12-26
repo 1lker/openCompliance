@@ -23,7 +23,7 @@ use crate::{
     check_review, check_review_store as reviews,
     checks::{
         CheckStatus, LaterResults, NewerResult, SelfReportedSource, later_result,
-        later_result_counts, newer_result_json,
+        later_result_counts, left_failing, newer_result_json,
     },
     errors,
     people::{PersonRef, person_sql},
@@ -41,7 +41,7 @@ macro_rules! pinned_self_reported {
 }
 
 const LINK_SELECT: &str = concat!(
-    "SELECT id::text AS id, control_revision, check_id, check_title,
+    "SELECT workspace_id, id::text AS id, control_revision, check_id, check_title,
             result, checked_at, evidence_revision_digest, linked_at, linked_by_member_id, ",
     person_sql!(
         "control_evidence_links.workspace_id",
@@ -60,8 +60,15 @@ const LINK_SELECT: &str = concat!(
 ///   the place of a failure only once that failure is proven fixed (`connector_check_fixed_by`);
 /// - a later insufficient result takes the place of an insufficient one, and of a failure proven fixed
 ///   unless a newer failure stands;
-/// - one that was not applicable tested nothing and takes the place of none: the latest failure or
-///   pass before it still speaks.
+/// - one that was not applicable tested nothing, so the latest failure or pass before it still
+///   speaks. It takes the place of a failure only when it ended every failure since the linked check,
+///   because all that failed is left out of the tests (`linked_failures_ended`). The link then
+///   counts as not applicable, never as passed, and as insufficient evidence once its source or
+///   target is gone or its test does not count. It read everything, though, so after a failure proven
+///   fixed an insufficient result before it counts no longer.
+///
+/// - a later failure whose target is no longer read does not count itself, but nobody showed it fixed, so
+///   the linked pass counts as insufficient evidence.
 ///
 /// A failure proven fixed never speaks again. When no later result counts, for example because the
 /// pass is too old or its source is disconnected, the link counts as insufficient evidence.
@@ -110,18 +117,25 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
                  WHERE {link}.result = 'failed' AND pass.check_id IS NOT NULL AND pass.provider IS NULL
                  LIMIT 1
              ) fixed ON TRUE
+             LEFT JOIN LATERAL {ended} ended ON TRUE
              LEFT JOIN LATERAL (
                  SELECT 1 AS place, newest.check_id, newest.status, newest.checked_at
                  WHERE newest.status = 'insufficient_evidence'
-                   AND ({link}.result = 'insufficient_evidence'
+                   AND ({link}.result = 'insufficient_evidence' OR ended.check_id IS NOT NULL
                         OR (fixed.check_id IS NOT NULL
                             AND (answer.status = 'failed' AND {answer_counts}) IS NOT TRUE))
                  UNION ALL
-                 SELECT 2, answer.check_id, answer.status, answer.checked_at
+                 SELECT 2, ended.check_id, ended.result, ended.checked_at
+                 WHERE ended.result IS NOT NULL
+                 UNION ALL
+                 SELECT 3, answer.check_id, answer.status, answer.checked_at
                  WHERE answer.check_id IS NOT NULL AND {answer_counts}
                    AND ({link}.result <> 'failed' OR answer.status = 'failed' OR fixed.check_id IS NOT NULL)
                  UNION ALL
-                 SELECT 3, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
+                 SELECT 4, answer.check_id, 'insufficient_evidence', answer.checked_at
+                 WHERE {link}.result = 'passed' AND {left_failing}
+                 UNION ALL
+                 SELECT 5, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
                         COALESCE(pass.checked_at, fixed.checked_at)
                  WHERE fixed.check_id IS NOT NULL
                  ORDER BY 1 LIMIT 1
@@ -130,17 +144,30 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
         newest = later(LaterResults::Any),
         answer = later(LaterResults::Answers),
         pass = later(LaterResults::Passes),
+        ended = linked_failures_ended(link, before),
         answer_counts = later_result_counts(&workspace, "answer", before),
+        left_failing = left_failing(&workspace, "answer", before),
     )
 }
 
-/// SQL: [`counted_link_join`] with the result each check was linked with, for the last day of a closed
-/// audit period: a result that came later never changes it.
-pub(crate) fn recorded_link_join(link: &str) -> String {
+/// SQL: a call of `linked_failures_ended` for the linked check `link`, as of `before`: a row whose
+/// `stands` holds is the run with which the link counts as not applicable.
+fn linked_failures_ended(link: &str, before: Option<&str>) -> String {
     format!(
-        "CROSS JOIN LATERAL (
-             SELECT {link}.check_id, {link}.result, {link}.checked_at, NULL::text AS newest_check_id
-         ) counted"
+        "linked_failures_ended({link}.workspace_id, {link}.check_id, {link}.result::text, {})",
+        before.unwrap_or("NULL")
+    )
+}
+
+/// SQL condition: the linked check `link` (`control_evidence_links`) is evidence. One that was not
+/// applicable is none, and nor is one that counts as not applicable since
+/// ([`counted_link_join`]): it must not date its control or cover an item. With `before` (a
+/// `timestamptz` expression) it is asked for that moment.
+pub(crate) fn link_is_evidence(link: &str, before: Option<&str>) -> String {
+    format!(
+        "({link}.result <> 'not_applicable'
+          AND NOT EXISTS (SELECT 1 FROM {} ended WHERE ended.result = 'not_applicable'))",
+        linked_failures_ended(link, before)
     )
 }
 
@@ -200,6 +227,23 @@ struct EvidenceLink {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<NewerResult>)]
     newer_result: Option<SqlJson<NewerResult>>,
+    /// The result the control counts the link with, in the list only; absent while that is `result`.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<CountedResult>)]
+    counted: Option<SqlJson<CountedResult>>,
+}
+
+/// The result a linked check counts with, where that is not the one it was linked with.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct CountedResult {
+    result: CheckStatus,
+    /// When the run that decides it was checked.
+    checked_at: DateTime<Utc>,
+    /// What that run said itself. It can differ from `result`: a failure whose target is no longer
+    /// read counts as insufficient evidence.
+    run_result: CheckStatus,
 }
 
 /// The answer to taking a document or a check off a control.
@@ -334,11 +378,31 @@ pub async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
     let mut links = sqlx::query_as::<_, EvidenceLink>(sqlx::AssertSqlSafe(format!(
-        "SELECT link.*, {newer_result} AS newer_result FROM (
+        // A target that left with its AWS account has no head any more, so its latest run is looked up.
+        "SELECT link.*,
+                COALESCE({newer_result},
+                    (SELECT jsonb_build_object('result', run.status, 'checkedAt', run.checked_at,
+                                               'replacesPass', FALSE)
+                     FROM ({latest}) run WHERE run.check_id <> link.check_id)) AS newer_result,
+                CASE WHEN counted.result <> link.result
+                     THEN jsonb_build_object('result', counted.result, 'checkedAt', counted.checked_at,
+                              'runResult', (SELECT run.status FROM checks run
+                                            WHERE (run.workspace_id, run.id)
+                                                = (link.workspace_id, counted.check_id)))
+                END AS counted
+         FROM (
              {LINK_SELECT} AND ($3::bigint IS NULL OR control_evidence_links.id < $3)
              ORDER BY control_evidence_links.id DESC LIMIT $4
-         ) link ORDER BY link.id::bigint DESC",
+         ) link {counted_link} ORDER BY link.id::bigint DESC",
         newer_result = newer_result_json("$1", "link.check_id", "link.checked_at"),
+        latest = later_result(
+            "link.workspace_id",
+            "link.check_id",
+            "link.checked_at",
+            None,
+            LaterResults::Any,
+        ),
+        counted_link = counted_link_join("link", None),
     )))
     .bind(&member.workspace_id)
     .bind(id)

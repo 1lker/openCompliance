@@ -49,8 +49,9 @@ use crate::{
         (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
         (status = 500, description = "Document could not be stored", body = ApiError),
-        (status = 503, description = "Private document storage is not configured", body = ApiError)
+        (status = 503, description = "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn upload(
@@ -63,12 +64,14 @@ pub async fn upload(
     let input = query.ok().map(|Query(input)| input);
     // The body streams with no pooled connection held: access is checked before it is read and
     // again, in the transaction that stores it, after it arrived.
-    let (tx, _, _) = new_document_scope(&state, &headers, input.as_ref()).await?;
+    let (tx, member, _) = new_document_scope(&state, &headers, input.as_ref()).await?;
     tx.commit().await.map_err(database_unavailable)?;
     let input = input.ok_or_else(invalid)?;
     storage(&state)?;
     let limits = configured(limits);
     let received = receive(
+        &state,
+        &member,
         &limits,
         &headers,
         &input.file_name,
@@ -276,8 +279,9 @@ async fn new_document_scope(
         (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
         (status = 500, description = "Version could not be stored", body = ApiError),
-        (status = 503, description = "Private document storage is not configured", body = ApiError)
+        (status = 503, description = "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn upload_version(
@@ -291,12 +295,14 @@ pub async fn upload_version(
     let input = query.ok().map(|Query(input)| input);
     // The body streams with no pooled connection or document lock held: access is checked before
     // it is read and again, in the transaction that stores it, after it arrived.
-    let (tx, _, _) = new_version_scope(&state, &headers, &id, input.as_ref(), false).await?;
+    let (tx, member, _) = new_version_scope(&state, &headers, &id, input.as_ref(), false).await?;
     tx.commit().await.map_err(database_unavailable)?;
     let input = input.ok_or_else(invalid)?;
     storage(&state)?;
     let limits = configured(limits);
     let received = receive(
+        &state,
+        &member,
         &limits,
         &headers,
         &input.file_name,

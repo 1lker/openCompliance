@@ -456,6 +456,7 @@ function WorkGroupSection({
           showOwner={showOwner}
           selection={selection}
           isBusy={isBusy || view.status === "loading"}
+          scope={scope}
         />
       )}
       {pagination}
@@ -1061,9 +1062,11 @@ export default function MyWork({
   ) : activeScope === "everyone" ? (
     <EmptyState variant="first-use">{t("myWork.empty.noOpen")}</EmptyState>
   ) : (
-    <EmptyState variant="first-use">
+    <EmptyState
+      variant="first-use"
+      action={nextStep && !progress.policy && <ActionLink href={views[nextStep].href} label={t(`myWork.empty.${access.role}`)} />}
+    >
       {hasProgress ? t("myWork.empty.nothingWaiting") : t("myWork.empty.noneAssigned")}
-      {nextStep && !progress.policy && <ActionLink href={views[nextStep].href} label={t(`myWork.empty.${access.role}`)} />}
     </EmptyState>
   );
 

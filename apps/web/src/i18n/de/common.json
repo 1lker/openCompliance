@@ -39,6 +39,10 @@
     "now": "Jetzt",
     "changedTo": "geändert zu"
   },
+  "download": {
+    "serverBusy": "Der Server ist ausgelastet. Versuchen Sie den Download in einer Minute erneut.",
+    "inProgress": "Ein Download wird bereits vorbereitet. Versuchen Sie es danach erneut."
+  },
   "dialog": {
     "back": "Zurück",
     "otherActions": "Weitere Aktionen",
@@ -555,6 +559,11 @@
       "docx": "Word-Dokument",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "Die Malware-Prüfung hat in dieser Datei etwas gefunden. Sie wurde nicht gespeichert.",
+    "notScannable": "Die Malware-Prüfung kann diese Datei nicht vollständig lesen, zum Beispiel wegen eines Passworts. Sie wurde nicht gespeichert.",
+    "unavailable": "Die Malware-Prüfung antwortet nicht, daher wurde die Datei nicht gespeichert. Versuchen Sie es später erneut."
   },
   "pdfCharacters": {
     "title": "In dieser PDF fehlen einige Zeichen",

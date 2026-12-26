@@ -44,6 +44,7 @@ import {
   type TrainingQuestion,
 } from "./transport";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
+import { fileScanRefusal } from "../shared/fileScan";
 
 type Field = "title" | "lesson" | "url" | "file" | "questions" | "dueDays" | "audience";
 
@@ -346,8 +347,9 @@ export default function TrainingDrawer({
         }
         const failure = caught instanceof MaterialUploadError ? caught.failure : caught;
         const code = apiErrorCode(failure);
-        if (caught instanceof MaterialUploadError && code && uploadProblems[code]) {
-          setProblems({ file: uploadProblems[code] });
+        const uploadProblem = caught instanceof MaterialUploadError ? (code && uploadProblems[code]) || fileScanRefusal(failure) : undefined;
+        if (uploadProblem) {
+          setProblems({ file: uploadProblem });
           return;
         }
         if (failure instanceof ControlScopeError

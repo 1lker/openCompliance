@@ -6,7 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
-import { ApiError, isAuthError } from "../../shared/apiError";
+import { ApiError, isAuthError, isServerBusyError } from "../../shared/apiError";
 import { useActionToast } from "../../ui/feedback";
 import { ContentStack, FoldedRows, InlineFacts, ListRow, Page, PageFailure, RegisterTable, Rows, RowSection, RowSections, RowSummary } from "../../ui/layout";
 import { Mark } from "../../ui/marks/Mark";
@@ -107,7 +107,7 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
     onError: (failure) => {
       if (isAuthError(failure)) onAccessChange(failure);
       else if (failure instanceof ApiError && failure.code === "export_too_large") toast.failed(t("downloadTooLarge"));
-      else toast.failed(t("downloadFailed"), { retry: () => download.mutate() });
+      else toast.failed(t(isServerBusyError(failure) ? "downloadBusy" : "downloadFailed"), { retry: () => download.mutate() });
     },
   });
   const vendors = useMemo(() => [...data?.vendors ?? []].sort((left, right) => missingCount(right) - missingCount(left)), [data]);

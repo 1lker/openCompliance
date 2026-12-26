@@ -7,6 +7,7 @@ use crate::{
     security_questionnaires, training, vulnerabilities,
 };
 use open_compliance_controls::check_basis;
+use open_compliance_controls::custom_lists;
 use open_compliance_controls::custom_tests;
 use open_compliance_controls::evidence_forms;
 use open_compliance_controls::evidence_prechecks;
@@ -22,6 +23,11 @@ define_openapi! {
         custom_rules::revise,
         custom_rules::retire,
         custom_rules::push,
+        custom_lists::list,
+        custom_lists::create,
+        custom_lists::remove,
+        custom_lists::find_records,
+        custom_lists::push,
         custom_tests::sources,
         custom_tests::preview,
         custom_tests::create,
@@ -280,6 +286,7 @@ define_openapi! {
         change_records::routes::implement,
         change_records::routes::close,
         change_records::routes::not_carried_out,
+        change_records::routes::several_not_carried_out,
         change_records::csv_import::preview,
         change_records::csv_import::commit,
         change_records::automation::record,

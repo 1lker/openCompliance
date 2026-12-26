@@ -131,7 +131,7 @@ const refusals: { who: string; access: WorkspaceAccess; start: string; views: [p
     who: "a participant", access: participant, start: "/my-work", views: [
       ["/vendors", /\/api\/vendors/],
       ["/github", /\/api\/connectors/],
-      ["/connectors", /\/api\/(?:connectors|email-domains|people-joins)/],
+      ["/connectors", /\/api\/(?:connectors|email-domains|websites|people-joins)/],
       ["/settings/api-tokens", /\/api\/api-tokens/],
     ],
   },
@@ -141,19 +141,19 @@ const refusals: { who: string; access: WorkspaceAccess; start: string; views: [p
       { capability: "contribution", reach: "workspace" },
       { capability: "approval", reach: "workspace" },
     ]), views: [
-      ["/connectors", /\/api\/(?:connectors|email-domains|people-joins)/],
+      ["/connectors", /\/api\/(?:connectors|email-domains|websites|people-joins)/],
       ["/settings/api-tokens", /\/api\/api-tokens/],
     ],
   },
   {
     who: "a control owner", start: "/", access: holder("control_owner", [{ capability: "contribution", reach: "own_controls" }]), views: [
-      ["/connectors", /\/api\/(?:connectors|email-domains|people-joins)/],
+      ["/connectors", /\/api\/(?:connectors|email-domains|websites|people-joins)/],
       ["/settings/members", /\/api\/members/],
     ],
   },
   {
     who: "a contributor", start: "/my-work", access: holder("contributor", [{ capability: "contribution", reach: "assigned_work" }]), views: [
-      ["/connectors", /\/api\/(?:connectors|email-domains|people-joins)/],
+      ["/connectors", /\/api\/(?:connectors|email-domains|websites|people-joins)/],
       ["/settings/members", /\/api\/members/],
     ],
   },

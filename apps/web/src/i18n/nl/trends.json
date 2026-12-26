@@ -44,7 +44,7 @@
     "of": "Eisen waaraan is voldaan: {{name}}",
     "unit": "van {{total}} voldaan",
     "metOf": "{{met}} van {{total}}",
-    "help": "Eisen waaraan aan het einde van elk getoond tijdvak was voldaan, op basis van het bewijs en de beoordelingen die toen waren vastgelegd. De bovenste lijn staat voor alle toepasselijke eisen. Grenzen van het verleden: een tijdvak staat als niet vastgelegd wanneer een resultaat dat toen meetelde door je bewaarregels is verwijderd. Verwijderde bewijsdocumenten en gekoppelde resultaten tellen in geen enkel tijdvak mee, dus eerdere cijfers kunnen lager zijn dan ze waren. Is een oude verbreking niet vastgelegd, dan tellen die dagen alsof de connector verbonden was gebleven. Alleen de tests die je nu volgt tellen mee.",
+    "help": "Eisen waaraan aan het einde van elk getoond tijdvak was voldaan, op basis van het bewijs en de beoordelingen die toen waren vastgelegd. De bovenste lijn staat voor alle toepasselijke eisen. Grenzen van het verleden: een tijdvak staat als niet vastgelegd wanneer een resultaat of bewijsdocument dat toen meetelde door je bewaarregels is verwijderd. Is een oude verbreking niet vastgelegd, dan tellen die dagen alsof de connector verbonden was gebleven. Je huidige keuze welke tests meetellen geldt ook voor eerdere dagen.",
     "none": "Geen actieve normenkaders",
     "noneHint": "Activeer een normenkader om te volgen aan welke eisen is voldaan.",
     "openFrameworks": "Normenkaders openen"

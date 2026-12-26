@@ -73,6 +73,25 @@
   overflow-wrap: anywhere;
 }
 
+/* `Was` and `Now` stand on the line of the first words of their value. */
+.oc-timeline-change {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+}
+
+.oc-timeline-value {
+  flex: 1;
+  min-inline-size: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The unfolded revision keeps the entry's own step from the button that opens it. */
+.oc-timeline-full {
+  padding-block-start: var(--spacing-3);
+}
+
 .oc-timeline-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

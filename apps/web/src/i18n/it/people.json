@@ -1170,6 +1170,7 @@
     "wrongType": "Commento aggiunto. Impossibile allegare {{files}}: tipo di file non accettato.",
     "tooLarge": "Commento aggiunto. Impossibile allegare {{files}}: limite di caricamento superato.",
     "noStorage": "Commento aggiunto. Impossibile allegare {{files}}: il server non archivia file.",
+    "scanRefused": "Commento aggiunto. Impossibile allegare {{files}}. {{reason}}",
     "attachFailed": "Commento aggiunto. Impossibile allegare {{files}}. Eliminare il commento e aggiungerlo di nuovo per riprovare.",
     "evidenceRequest": "richiesta di evidenze",
     "aMember": "un membro",

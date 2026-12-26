@@ -7,11 +7,12 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER_OR_MANAGE_PROGRAM, APPROVE, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS,
-    READ_CHANGES, READ_PROWLER_IMPORTS, READ_VULNERABILITIES,
+    READ_CHANGES, READ_PROWLER_IMPORTS, READ_RETENTION, READ_VULNERABILITIES,
 };
 
 use crate::{
-    change_records, control_register, custom_rules, custom_tests, prowler_imports, vulnerabilities,
+    change_records, control_register, custom_lists, custom_rules, custom_tests, prowler_imports,
+    vulnerabilities,
 };
 
 pub(super) fn routes() -> ApiRoutes {
@@ -50,6 +51,25 @@ pub(super) fn routes() -> ApiRoutes {
             "/custom-tests/{ruleId}/versions",
             route_guard::post(Members(MANAGE_PROGRAM), custom_tests::revise)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/custom-lists",
+            route_guard::get(Members(MANAGE_PROGRAM), custom_lists::list)
+                .post(Members(MANAGE_PROGRAM), custom_lists::create)
+                .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
+        )
+        .route(
+            "/custom-lists/records",
+            route_guard::get(Members(READ_RETENTION), custom_lists::find_records),
+        )
+        .route(
+            "/custom-lists/{listId}",
+            route_guard::delete(Members(MANAGE_PROGRAM), custom_lists::remove),
+        )
+        .route(
+            "/v1/custom-lists/{listId}/records",
+            route_guard::post(Token(Scope::PushRecords), custom_lists::push)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2M)),
         )
         .route(
             "/v1/custom-rules/{ruleId}/results",
@@ -202,6 +222,14 @@ pub(super) fn routes() -> ApiRoutes {
                 change_records::routes::update_settings,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/changes/not-carried-out",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                change_records::routes::several_not_carried_out,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/changes/imports/preview",

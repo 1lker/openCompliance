@@ -2083,8 +2083,9 @@ fn replay_material(
         (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the document size limit", body = ApiError),
         (status = 415, description = "File type is not one training material may be, or the file name or contents do not match it", body = ApiError),
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
         (status = 500, description = "File could not be stored", body = ApiError),
-        (status = 503, description = "Private document storage is not configured", body = ApiError)
+        (status = 503, description = "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn upload_material(
@@ -2097,13 +2098,21 @@ pub async fn upload_material(
     let input = query.ok().map(|Query(input)| input);
     // The body streams with no pooled connection held: access is checked before it is read and
     // again, in the transaction that stores it, after it arrived.
-    let (tx, _) = material_upload_scope(&state, &headers, input.as_ref()).await?;
+    let (tx, member) = material_upload_scope(&state, &headers, input.as_ref()).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let input = input.ok_or_else(errors::invalid)?;
     let store = evidence_documents::storage(&state)?;
     let limits = evidence_documents::configured(limits).for_training();
-    let received =
-        evidence_documents::receive(&limits, &headers, &input.file_name, None, body).await?;
+    let received = evidence_documents::receive(
+        &state,
+        &member,
+        &limits,
+        &headers,
+        &input.file_name,
+        None,
+        body,
+    )
+    .await?;
     let (mut tx, member) = material_upload_scope(&state, &headers, Some(&input)).await?;
     if let Some(stored) = material_by_request(&mut tx, &member, &input.request_id).await? {
         return replay_material(stored, &received);
@@ -2200,11 +2209,11 @@ async fn material_download(
     .map_err(errors::database_unavailable)?
     .ok_or_else(errors::not_found)?;
     let store = evidence_documents::storage(state)?;
-    let bytes = evidence_documents::read_stored(store, &digest).await?;
+    let file = evidence_documents::stored_pieces(store, &digest).await?;
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,
-        bytes,
+        file,
     ))
 }
 

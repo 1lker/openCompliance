@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import AssessmentForm from "../assessments/AssessmentForm";
-import { openDpiaDraft, useAssessments, type Version } from "../assessments/queries";
+import { fullFormDpia, openDpiaDraft, useAssessments, type Version } from "../assessments/queries";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
+import { RetryButton } from "../privacy/PrivacyFeedback";
+import { PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import DpiaRecordDrawer from "./DpiaRecordDrawer";
 import type { DpiaRecord, ProcessingActivity } from "./types";
 
-/** An activity's DPIA form: its unfinished draft when it has one, and else a new record. */
+/** An activity's DPIA form: the full one with all it holds when its DPIA came from there, and else the short record. */
 export function ActivityDpiaDrawer({ access, activity, latestDpia, onClose, onSaved, onAccessChange }: {
   access: WorkspaceAccess;
   activity: ProcessingActivity;
@@ -20,11 +22,12 @@ export function ActivityDpiaDrawer({ access, activity, latestDpia, onClose, onSa
 }) {
   const { t } = useTranslation("privacy");
   const linked = useAssessments(access, "dpia", { activity: activity.id, page: "1" });
-  // Kept from the first read, so a later one never takes away a form somebody is filling in.
-  const [draft, setDraft] = useState<Version | null>();
-  if (draft === undefined && !linked.isLoading) setDraft(openDpiaDraft(activity.id, linked.data?.records) ?? null);
+  // Read again when it opens, because the page may hold what a colleague has replaced since. Kept from that read, so
+  // a later one never takes away a form somebody is filling in.
+  const [full, setFull] = useState<Version | null>();
+  if (full === undefined && !linked.isFetching && !linked.isError) setFull(fullFormDpia(activity.id, linked.data?.records) ?? null);
 
-  if (draft === undefined) {
+  if (full === undefined) {
     return (
       <FormDrawer
         isOpen
@@ -39,12 +42,27 @@ export function ActivityDpiaDrawer({ access, activity, latestDpia, onClose, onSa
         isSubmitting={false}
         isDirty={false}
       >
-        <RegionSkeleton label={t("processing.loadingDpia")} rows={4} />
+        {linked.isError && !linked.isFetching ? (
+          <PageFailure
+            kind="load"
+            title={t("assessment.load")}
+            action={<RetryButton onClick={() => void linked.refetch()} />}
+          />
+        ) : (
+          <RegionSkeleton label={t("processing.loadingDpia")} rows={4} />
+        )}
       </FormDrawer>
     );
   }
-  return draft ? (
-    <AssessmentForm access={access} kind="dpia" previous={draft} continuesDraft close={onClose} saved={onSaved} />
+  return full ? (
+    <AssessmentForm
+      access={access}
+      kind="dpia"
+      previous={full}
+      title={t(openDpiaDraft(activity.id, [full]) ? "processing.continueDpiaDraft" : "processing.updateDpia")}
+      close={onClose}
+      saved={onSaved}
+    />
   ) : (
     <DpiaRecordDrawer
       access={access}
