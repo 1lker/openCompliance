@@ -294,14 +294,15 @@ pub struct NewerResult {
 /// (all expressions), as JSON; NULL when the check is the newest itself. A removed result is left
 /// out, and so is an imported Prowler finding, whose scans are compared on their own page. Pull
 /// requests of one repository are told apart, as `live_connector_heads` does. A later failure that
-/// stands ([`standing_failure`]) and has not ended ([`failure_ended_untested`]) comes first, marked as
+/// stands ([`standing_failure`]) and has not ended (`linked_failures_ended`) comes first, marked as
 /// replacing the check's own pass.
 pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> String {
     let failure = standing_failure(workspace, check, checked_at, None);
-    let ended = failure_ended_untested(workspace, "failure.check_id", None);
     format!(
         "COALESCE((SELECT jsonb_build_object('result', 'failed', 'checkedAt', failure.checked_at, 'replacesPass', TRUE)
-          FROM ({failure}) failure WHERE NOT EXISTS ({ended})),
+          FROM ({failure}) failure
+          WHERE NOT EXISTS (SELECT 1 FROM linked_failures_ended({workspace}, {check}, 'passed', NULL) ended
+                            WHERE ended.stands)),
          (SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at, 'replacesPass', FALSE)
           FROM (
               SELECT run.id, run.status, run.checked_at
@@ -487,31 +488,6 @@ pub fn standing_failure(
          WHERE later.status = 'failed' AND {counts}",
         answer = later_result(workspace, check, checked_at, before, LaterResults::Answers),
         counts = later_result_counts(workspace, "later", before),
-    )
-}
-
-/// SQL: a query of at most one row, the `check_id` and `checked_at` of the latest run that ended the
-/// failure `failure` (an expression for its check) although it had nothing left to test, because all
-/// that failed is left out of the tests (`connector_check_ended_without_test`, as for the task on the
-/// failure). With `before` (a `timestamptz` expression) it is the one of that moment.
-pub fn failure_ended_untested(workspace: &str, failure: &str, before: Option<&str>) -> String {
-    let earlier = before.map_or_else(
-        || "TRUE".to_owned(),
-        |before| format!("({before} IS NULL OR run.checked_at < {before})"),
-    );
-    format!(
-        "SELECT run.id AS check_id, run.checked_at
-         FROM connector_check_records failed
-         JOIN checks failed_run ON (failed_run.workspace_id, failed_run.id) = (failed.workspace_id, failed.check_id)
-         JOIN connector_check_records other
-           ON (other.workspace_id, other.provider, other.rule_id, other.target_id)
-            = (failed.workspace_id, failed.provider, failed.rule_id, failed.target_id)
-         JOIN checks run ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
-         WHERE (failed.workspace_id, failed.check_id) = ({workspace}, {failure})
-           AND run.status = 'not_applicable' AND run.tombstoned_at IS NULL
-           AND run.checked_at > failed_run.checked_at AND {earlier}
-           AND connector_check_ended_without_test({workspace}, run.id, {failure})
-         ORDER BY run.checked_at DESC, run.id DESC LIMIT 1"
     )
 }
 

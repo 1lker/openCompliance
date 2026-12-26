@@ -430,11 +430,23 @@ impl Fixture {
         }
     }
 
-    /// Says that the run `run` left out everything the failure `failure` names.
-    async fn left_out(&self, failure: &str, run: &str) {
-        for sql in [
-            "UPDATE connector_check_records SET record='{\"failingResources\":[{\"id\":\"trial\"}]}'
-             WHERE workspace_id=$1 AND check_id=$2 AND $3<>''",
+    /// Names the resources that the failed run `failure` failed on.
+    async fn failed_on(&self, failure: &str, resources: &[&str]) {
+        let resources: Vec<Value> = resources.iter().map(|id| json!({ "id": id })).collect();
+        sqlx::query(
+            "UPDATE connector_check_records SET record=$3 WHERE workspace_id=$1 AND check_id=$2",
+        )
+        .bind(&self.workspace)
+        .bind(failure)
+        .bind(json!({ "failingResources": resources }))
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    /// Says that the run `run` left `resources` out of the tests.
+    async fn left_out(&self, run: &str, resources: &[&str]) {
+        sqlx::query(
             "WITH listed AS (
                  INSERT INTO assets (workspace_id,kind,provider,source,provider_id,name,state,
                                      details,first_seen_at,last_seen_at,changed_at)
@@ -446,16 +458,14 @@ impl Fixture {
                  RETURNING asset_id,id
              )
              INSERT INTO connector_check_left_out (workspace_id,check_id,asset_id,event_id,failed)
-             SELECT $1,$3,asset_id,id,'[\"trial\"]' FROM decided",
-        ] {
-            sqlx::query(sql)
-                .bind(&self.workspace)
-                .bind(failure)
-                .bind(run)
-                .execute(&self.pool)
-                .await
-                .unwrap();
-        }
+             SELECT $1,$2,asset_id,id,$3 FROM decided",
+        )
+        .bind(&self.workspace)
+        .bind(run)
+        .bind(json!(resources))
+        .execute(&self.pool)
+        .await
+        .unwrap();
     }
 
     /// A long-standing control checked by `rule`, with evidence of its own, so that only the test
@@ -858,7 +868,8 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         ("left out", 0, ",not_applicable,"),
     ] {
         if failed == 0 {
-            f.left_out("failed-again", "emptied").await;
+            f.failed_on("failed-again", &["trial"]).await;
+            f.left_out("emptied", &["trial"]).await;
         }
         let (_, read) = call(
             &f.app,
@@ -887,6 +898,23 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
             .unwrap();
         assert!(row.contains(result), "{step}: {row}");
     }
+    // Nothing else covers the control: a link that counts as not applicable is no evidence either.
+    sqlx::query("DELETE FROM control_manual_evidence WHERE workspace_id=$1")
+        .bind(&f.workspace)
+        .execute(&f.pool)
+        .await
+        .unwrap();
+    let (_, read) = call(
+        &f.app,
+        &format!("/api/controls/{control}/tests"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(read["health"]["state"], "never_provided", "{read}");
+    let framework = f.read(&f.app).await;
+    assert_eq!(framework["readiness"]["controls"]["met"], 0, "{framework}");
+    assert_eq!(f.met_by_day().await[3], Some(0));
 
     // A linked failure and the later runs on its target are one result of the control's own test,
     // wherever they are counted: the failure stands until a run proves it fixed.
@@ -972,7 +1000,17 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     f.next_run_on("pinned", "left-out", "not_applicable", 0)
         .await;
     counted("not left out yet", [1, 0, 0]).await;
-    f.left_out("broken", "left-out").await;
+    // The next failure read only a part. What it did not read was neither left out nor fixed.
+    f.failed_on("broken", &["trial", "other"]).await;
+    f.next_run_on("pinned", "broken-part", "failed", 0).await;
+    f.failed_on("broken-part", &["trial"]).await;
+    f.next_run_on("pinned", "part-left-out", "not_applicable", 0)
+        .await;
+    f.left_out("part-left-out", &["trial"]).await;
+    counted("a part left out", [1, 0, 0]).await;
+    f.next_run_on("pinned", "all-left-out", "not_applicable", 0)
+        .await;
+    f.left_out("all-left-out", &["trial", "other"]).await;
     let (_, read) = call(
         &f.app,
         &format!("/api/controls/{control}/tests"),

@@ -122,9 +122,10 @@ pub(super) async fn build_traceability(
                        AND item_latest.status = 'active') AS active_item_count,
                     (SELECT count(*)::bigint
                      FROM control_evidence_links link
+                     {counted}
                      WHERE (link.workspace_id, link.control_id, link.control_revision)
                          = (c.workspace_id, c.id, snapshot.revision)
-                       AND link.removed_at IS NULL AND link.result <> 'not_applicable') AS non_na_check_count,
+                       AND link.removed_at IS NULL AND counted.result <> 'not_applicable') AS non_na_check_count,
                     (SELECT count(*)::bigint
                      FROM (
                          SELECT DISTINCT ON (counted.check_id)
