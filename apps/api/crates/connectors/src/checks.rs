@@ -1038,6 +1038,57 @@ pub fn failure_may_be_deleted(
     checked_at: &str,
     before: &str,
 ) -> String {
+    later_run_deleted(
+        workspace,
+        check,
+        checked_at,
+        before,
+        "lost.status = 'failed'",
+        "run.status IN ('passed', 'failed')",
+    )
+}
+
+/// SQL condition: a run deleted under the retention rules may have changed what the linked check
+/// `link` (`control_evidence_links`) counts as at the moment `before`, a `timestamptz` expression:
+/// `counted` is the result it counts as without that run.
+/// - A linked pass: a failure, or, while it counts as something else, a run that took that away.
+/// - Any other: every run since, unless a failure followed it.
+///
+/// A run deleted by that moment was gone then too. One before the run that decides changed nothing,
+/// except where that run found nothing left to test: it also depends on the failures before it.
+pub fn linked_result_may_be_lost(link: &str, counted: &str, before: &str) -> String {
+    let matters = format!(
+        "CASE WHEN {link}.result::text = 'passed'
+              THEN lost.status = 'failed'
+                   OR ({counted}.result::text <> 'passed' AND lost.status IN ('passed', 'not_applicable'))
+              ELSE TRUE END
+         AND lost.tombstoned_at >= {before}
+         AND NOT ({counted}.checked_at > lost.checked_at AND {counted}.result::text <> 'not_applicable')"
+    );
+    let settles = format!(
+        "(run.status = 'failed' OR (run.status = 'passed' AND {link}.result::text = 'passed'))"
+    );
+    later_run_deleted(
+        &format!("{link}.workspace_id"),
+        &format!("{link}.check_id"),
+        &format!("{link}.checked_at"),
+        before,
+        &matters,
+        &settles,
+    )
+}
+
+/// SQL condition: a run of the test of `check` on its target after `checked_at` was deleted since, by the
+/// moment `before`. `matters` is asked of the deleted run `lost`, and a kept run `run` after it that
+/// `settles` holds for leaves it without effect.
+fn later_run_deleted(
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: &str,
+    matters: &str,
+    settles: &str,
+) -> String {
     format!(
         "EXISTS (
             SELECT 1 FROM (
@@ -1055,9 +1106,9 @@ pub fn failure_may_be_deleted(
               ON gone.workspace_id = {workspace}
              AND (gone.rule_id IS NULL
                   OR (gone.rule_id = own.rule_id AND gone.provider IS NOT DISTINCT FROM own.provider))
-            JOIN checks failure ON (failure.workspace_id, failure.id) = ({workspace}, gone.check_id)
-            WHERE failure.status = 'failed' AND failure.checked_at > {checked_at}
-              AND ({before} IS NULL OR failure.checked_at < {before})
+            JOIN checks lost ON (lost.workspace_id, lost.id) = ({workspace}, gone.check_id)
+            WHERE {matters} AND lost.checked_at > {checked_at}
+              AND ({before} IS NULL OR lost.checked_at < {before})
               AND NOT EXISTS (
                   SELECT 1 FROM (
                       SELECT later.check_id FROM connector_check_records later
@@ -1070,12 +1121,12 @@ pub fn failure_may_be_deleted(
                           = ({workspace}, own.rule_id, own.target)
                   ) later
                   JOIN checks run ON (run.workspace_id, run.id) = ({workspace}, later.check_id)
-                  WHERE run.checked_at > failure.checked_at AND run.tombstoned_at IS NULL
-                    AND ((run.status IN ('passed', 'failed')
+                  WHERE run.checked_at > lost.checked_at AND run.tombstoned_at IS NULL
+                    AND (({settles}
                           AND ({before} IS NULL OR run.checked_at < {before}))
                          -- This target ran before the deleted result was replaced: it was another's.
                          OR (gone.rule_id IS NOT NULL
-                             AND run.checked_at < COALESCE(gone.replaced_at, failure.tombstoned_at)))
+                             AND run.checked_at < COALESCE(gone.replaced_at, lost.tombstoned_at)))
               ))"
     )
 }

@@ -13,13 +13,12 @@
 //!   result deleted since say so (`results_deleted`).
 //! - A framework has the requirements met out of those that apply at the end of the step's last
 //!   day, by the one readiness rule (`framework_packs::readiness`) and the records made by then.
-//!   It has no figure while it was not active, and none for a past day on which one of its tests
-//!   counted a result that has been deleted since ([`packs_missing_results`]): without that result
-//!   the figure can read too low, and too high where it was a failure.
+//!   It has no figure while it was not active, and none for a past day of which a result or a document
+//!   that counted has been deleted since ([`packs_missing_results`]): without it the figure can read
+//!   too low, and too high where it was a failure.
 //!
-//! Four things of the past can't be read any more, and the screen and the PDF say so: an evidence
-//! document or an attached result deleted under the retention rules no longer counts on any day,
-//! a disconnection that ended before reconnections were recorded is not known, of a repository only
+//! Three things of the past can't be read any more, and the screen and the PDF say so: a
+//! disconnection that ended before reconnections were recorded is not known, of a repository only
 //! the latest time it was out of scope is, and whether the workspace counted every test or only the
 //! needed ones on a past day is not recorded, so today's choice counts throughout. The test counts
 //! show the tests followed today; the requirements read the ones that counted at the end of each step.
@@ -748,7 +747,7 @@ async fn compute(
         .await
         .map_err(database_unavailable)?;
 
-    // The packs and steps without a figure because a result has been deleted.
+    // The packs and steps without a figure because a result or a document has been deleted.
     let mut gaps: HashSet<(i64, usize)> = HashSet::new();
 
     // Walk the steps once, carrying the latest run on every target forward.

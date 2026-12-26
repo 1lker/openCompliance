@@ -74,7 +74,7 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    checks::{CheckStatus, SelfReportedSource, failure_may_be_deleted, self_reported_json},
+    checks::{CheckStatus, SelfReportedSource, linked_result_may_be_lost, self_reported_json},
     config::DueSoonWindow,
     control_register::{
         ORIGINAL_DEFINITION, TODAY_UTC,
@@ -438,8 +438,8 @@ pub struct FrameworkReadiness {
     /// The UTC day the rule is applied on: today, or the last day of the closed audit period
     /// asked for. As of a past day, only the records made by its end count.
     judged_on: NaiveDate,
-    /// Whether a test result that counted on that past day has been deleted since: the figure can
-    /// read too low without it, and too high where it was a failure.
+    /// Whether a test result or an evidence document that counted on that past day has been deleted
+    /// since: the figure can read too low without it, and too high where it was a failure.
     results_deleted: bool,
     /// Whether the framework was active on the day the figure is judged on: before it was added
     /// there is no figure, as in Trends.
@@ -1981,10 +1981,16 @@ pub async fn packs_reading(
     Ok(read.into_iter().collect())
 }
 
-/// The packs among `packs` with a control, mapped to it just before `before`, that had a check result
-/// attached then which counted as passed, though a failure deleted since may have replaced it
-/// ([`failure_may_be_deleted`]). A failure deleted by then was gone for the reader of that day too.
-pub async fn packs_with_replaced_pass(
+/// How long after a control's definition changed its earlier evidence can still count: for the last
+/// finished period of the longest schedule, a year.
+const EARLIER_REVISION_COUNTS: &str = "interval '366 days'";
+
+/// The packs among `packs` with a control, mapped to it just before `before`, whose attached evidence
+/// of that moment has lost something since: an attached check result or document version was deleted,
+/// or a run that may have changed what the attached result counted as
+/// ([`linked_result_may_be_lost`]). What was deleted by then was gone for the reader of that day too.
+/// Evidence of an earlier definition of the control counts for the periods of a schedule only.
+pub async fn packs_with_lost_evidence(
     connection: &mut PgConnection,
     workspace: &str,
     packs: &[i64],
@@ -1992,24 +1998,53 @@ pub async fn packs_with_replaced_pass(
 ) -> Result<HashSet<i64>, AppError> {
     const BEFORE: &str = "$3::timestamptz";
     let counted = counted_link_join("link", Some(BEFORE));
-    let standing = standing_link("link", Some(BEFORE));
-    let deleted = failure_may_be_deleted("$1", "link.check_id", "link.checked_at", BEFORE);
+    let lost = linked_result_may_be_lost("link", "counted", BEFORE);
+    let applies = |evidence: &str| {
+        format!(
+            "({evidence}.workspace_id, {evidence}.control_id) = (c.workspace_id, c.id) AND {standing}
+             AND ({evidence}.control_revision = COALESCE(latest.revision, 1)
+                  OR (COALESCE(latest.definition->>'evidenceCadence', c.evidence_cadence::text) = 'periodic_manual'
+                      AND EXISTS (
+                          SELECT 1 FROM program_control_revisions next
+                          WHERE (next.workspace_id, next.control_id) = (c.workspace_id, c.id)
+                            AND next.revision > {evidence}.control_revision
+                            AND next.revised_at < $3
+                          HAVING min(next.revised_at) > $3 - {EARLIER_REVISION_COUNTS})))",
+            standing = standing_link(evidence, Some(BEFORE)),
+        )
+    };
     let found: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-        "SELECT DISTINCT r.pack_id
+        "WITH erased AS MATERIALIZED (
+             SELECT id FROM checks WHERE workspace_id = $1 AND tombstoned_at >= $3 AND checked_at < $3
+         )
+         SELECT DISTINCT r.pack_id
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-         JOIN control_evidence_links link ON (link.workspace_id, link.control_id) = (m.workspace_id, m.control_id)
-         {counted}
+         JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
+         {revision}
          WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND m.mapped_at < $3
            AND (m.unmapped_at IS NULL OR m.unmapped_at >= $3)
-           AND link.linked_at < $3 AND {standing}
-           -- Asked once: most workspaces have deleted no failure.
-           AND EXISTS (
-               SELECT 1 FROM deleted_connector_results gone
-               JOIN checks failure ON (failure.workspace_id, failure.id) = (gone.workspace_id, gone.check_id)
-               WHERE gone.workspace_id = $1 AND failure.status = 'failed'
-                 AND failure.checked_at < $3 AND failure.tombstoned_at >= $3)
-           AND counted.result::text = 'passed' AND {deleted}"
+           AND (EXISTS (
+                    SELECT 1 FROM control_document_pins pin
+                    JOIN evidence_document_versions stored
+                      ON (stored.workspace_id, stored.document_id, stored.version)
+                       = (pin.workspace_id, pin.document_id, pin.document_version)
+                    WHERE {pin_applies} AND pin.pinned_at < $3 AND stored.tombstoned_at >= $3
+                      -- A document that says why nothing applies counts as no evidence.
+                      AND NOT EXISTS (
+                          SELECT 1 FROM evidence_forms form
+                          WHERE (form.workspace_id, form.document_id, form.document_version)
+                              = (pin.workspace_id, pin.document_id, pin.document_version)
+                            AND form.not_applicable))
+                -- Asked once: most workspaces have deleted no result.
+                OR (EXISTS (SELECT 1 FROM erased) AND EXISTS (
+                    SELECT 1 FROM control_evidence_links link
+                    {counted}
+                    WHERE {link_applies} AND link.linked_at < $3
+                      AND (link.check_id IN (SELECT id FROM erased) OR {lost}))))",
+        revision = control_revision_then("$3::timestamptz"),
+        pin_applies = applies("pin"),
+        link_applies = applies("link"),
     )))
     .bind(workspace)
     .bind(packs)

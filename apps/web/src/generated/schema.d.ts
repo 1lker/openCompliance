@@ -28851,8 +28851,8 @@ export interface components {
              */
             judgedOn: string;
             /**
-             * @description Whether a test result that counted on that day has been deleted since: the figure can read
-             *     too low without it, and too high where it was a failure.
+             * @description Whether a test result or an evidence document that counted on that day has been deleted since:
+             *     the figure can read too low without it, and too high where it was a failure.
              */
             resultsDeleted: boolean;
             /** @description Whether the framework was active on that day: before it was added there is no figure. */
@@ -30986,8 +30986,8 @@ export interface components {
             /** @description Requirements that apply and are not met, in pack order. */
             requirements: components["schemas"]["RequirementGap"][];
             /**
-             * @description Whether a test result that counted on that past day has been deleted since: the figure can
-             *     read too low without it, and too high where it was a failure.
+             * @description Whether a test result or an evidence document that counted on that past day has been deleted
+             *     since: the figure can read too low without it, and too high where it was a failure.
              */
             resultsDeleted: boolean;
             /**

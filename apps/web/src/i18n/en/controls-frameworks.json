@@ -2114,8 +2114,8 @@
   "suggestionsDismissed_other": "{{value}} suggestions dismissed",
   "figureInactive": "No figure for this day: the framework was not active.",
   "figureInactiveShort": "No figure: framework not active then",
-  "figureMissing": "No figure for this day: some test results were deleted.",
-  "figureMissingShort": "No figure: some test results deleted",
+  "figureMissing": "No figure for this day: some of its evidence was deleted.",
+  "figureMissingShort": "No figure: some evidence deleted",
   "frameworkLevel": {
     "choose": "Choose level",
     "change": "Change level",

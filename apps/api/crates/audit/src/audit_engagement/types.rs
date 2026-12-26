@@ -484,8 +484,8 @@ pub struct EngagementFrameworkReadiness {
     /// UTC day the readiness figure was judged on: today, or the last day of a period that is over,
     /// or the day the engagement was closed when that came first.
     pub judged_on: NaiveDate,
-    /// Whether a test result that counted on that day has been deleted since: the figure can read
-    /// too low without it, and too high where it was a failure.
+    /// Whether a test result or an evidence document that counted on that day has been deleted since:
+    /// the figure can read too low without it, and too high where it was a failure.
     pub results_deleted: bool,
     /// Whether the framework was active on that day: before it was added there is no figure.
     pub was_active: bool,

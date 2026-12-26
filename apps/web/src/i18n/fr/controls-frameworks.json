@@ -2173,8 +2173,8 @@
   "suggestionsDismissed_other": "{{value}} suggestions ignorées",
   "figureInactive": "Aucun chiffre pour ce jour : le référentiel n’était pas actif.",
   "figureInactiveShort": "Aucun chiffre : référentiel non actif ce jour-là",
-  "figureMissing": "Aucun chiffre pour ce jour : des résultats de tests ont été supprimés.",
-  "figureMissingShort": "Aucun chiffre : des résultats de tests supprimés",
+  "figureMissing": "Aucun chiffre pour ce jour : certaines de ses preuves ont été supprimées.",
+  "figureMissingShort": "Aucun chiffre : certaines preuves supprimées",
   "frameworkLevel": {
     "choose": "Choisir le niveau",
     "change": "Changer de niveau",

@@ -46,7 +46,7 @@
     "of": "Requisitos satisfechos: {{name}}",
     "unit": "de {{total}} satisfechos",
     "metOf": "{{met}} de {{total}}",
-    "help": "Requisitos satisfechos al final de cada intervalo mostrado, según la evidencia y las revisiones registradas hasta entonces. La línea superior representa todos los requisitos aplicables. Límites del pasado: un intervalo aparece sin registro cuando un resultado que contaba se eliminó por sus reglas de conservación. Los documentos de evidencia y los resultados adjuntos eliminados no cuentan en ningún intervalo, por lo que las cifras anteriores pueden ser más bajas que entonces. Si una desconexión antigua no quedó registrada, sus días cuentan como si el conector hubiera seguido conectado. La elección actual de qué pruebas cuentan se aplica también a los días pasados.",
+    "help": "Requisitos satisfechos al final de cada intervalo mostrado, según la evidencia y las revisiones registradas hasta entonces. La línea superior representa todos los requisitos aplicables. Límites del pasado: un intervalo aparece sin registro cuando un resultado o documento de evidencia que contaba se eliminó por sus reglas de conservación. Si una desconexión antigua no quedó registrada, sus días cuentan como si el conector hubiera seguido conectado. La elección actual de qué pruebas cuentan se aplica también a los días pasados.",
     "none": "No hay marcos activos",
     "noneHint": "Active un marco para seguir los requisitos que satisface.",
     "openFrameworks": "Abrir marcos"

@@ -44,7 +44,7 @@
     "of": "Requirements met: {{name}}",
     "unit": "of {{total}} met",
     "metOf": "{{met}} of {{total}}",
-    "help": "Requirements met at the end of each period shown, from the evidence and reviews on record by then. The top line is every requirement that applied. Limits of the past: a period reads as not recorded where a result it counted has been deleted under your retention rules. Deleted evidence documents and attached results count in no period, so earlier figures can be lower than they were. If an old disconnection is not on record, its days count as if the connector had stayed connected. Your choice of which tests count holds for past days as it is set today.",
+    "help": "Requirements met at the end of each period shown, from the evidence and reviews on record by then. The top line is every requirement that applied. Limits of the past: a period reads as not recorded where a result or an evidence document it counted has been deleted under your retention rules. If an old disconnection is not on record, its days count as if the connector had stayed connected. Your choice of which tests count holds for past days as it is set today.",
     "none": "No active frameworks",
     "noneHint": "Activate a framework to follow the requirements it meets.",
     "openFrameworks": "Open frameworks"

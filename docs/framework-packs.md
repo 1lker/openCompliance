@@ -345,9 +345,9 @@ Trends and the framework page read a past day the same way: the records made and
 A past day has no figure, and the page says why, when:
 
 - the framework was not active then, for example because it was added after the audit's period.
-- a test result that counted then has been deleted since, or a deleted failure may have replaced a pinned pass. A deleted result keeps its test, time and result, but not what it was read on, so the figure cannot be worked out from it. **A retention period for test results therefore takes away the figures of older audits and of older days in Trends**, once it reaches the results that counted then. Keep them at least as long as you need those figures. The audit package is not affected.
+- something it rests on has been deleted since under the retention rules: a test result that counted then, a result or document version attached to a control then, or a later run that may have changed what an attached result counted as. A deleted result keeps its test, time and result, but not what it was read on, so the figure cannot be worked out from it.
 
-A pinned result or an evidence document that was itself deleted counts on no day, without a notice.
+**A retention period therefore takes away the figures of older audits and of older days in Trends**, once it reaches what counted then. Keep test results and documents at least as long as you need those figures. The audit package is not affected.
 
 - Every requirement that is not a section counts. It is **not applicable** when somebody [decided that](#requirements-that-do-not-apply), when the approved Statement of Applicability excludes it (ISO/IEC 27001 Annex A), or when controls are mapped to it and every one is excluded from the Statement of Applicability. It then leaves the denominator, and the count beside the figure says how many did.
 - A requirement is **met** when at least one applicable control is mapped to it and every applicable mapped control has current evidence, no check pinned to its current revision failed or lacked evidence, none of those controls' own tests fails or lacks evidence today, and every policy the requirement needs is in force.

@@ -11,7 +11,7 @@ use chrono::{DateTime, NaiveTime, Utc};
 use open_compliance_connectors::past_targets::{PastTargets, TargetRun};
 use sqlx::{FromRow, PgConnection};
 
-use super::readiness::{RecordedTest, last_day, packs_reading, packs_with_replaced_pass};
+use super::readiness::{RecordedTest, last_day, packs_reading, packs_with_lost_evidence};
 use crate::{
     AppError,
     checks::{CheckStatus, PASS_COUNTS_DAYS, result_counts_at},
@@ -623,7 +623,15 @@ pub async fn deleted_results(
              LEFT JOIN custom_rules custom
                ON (custom.workspace_id, custom.id) = (deleted.workspace_id, deleted.rule_id)
              WHERE deleted.workspace_id = $1 AND checks.tombstoned_at IS NOT NULL
-               AND checks.status <> 'not_applicable' AND checks.checked_at < $3
+               AND checks.checked_at < $3
+               -- A run with nothing to test counts for nothing, but it kept an older result from counting.
+               AND (checks.status <> 'not_applicable' OR EXISTS (
+                        SELECT 1 FROM connector_check_records older
+                        JOIN checks kept ON (kept.workspace_id, kept.id) = (older.workspace_id, older.check_id)
+                        WHERE (older.workspace_id, older.provider, older.rule_id)
+                            = (deleted.workspace_id, deleted.provider, deleted.rule_id)
+                          AND kept.tombstoned_at IS NULL AND kept.status <> 'not_applicable'
+                          AND kept.checked_at < checks.checked_at))
          ) result WHERE greatest(result.counted_until, result.shown_until) > $2",
     )
     .bind(workspace)
@@ -635,8 +643,8 @@ pub async fn deleted_results(
 }
 
 /// The packs that have no figure as of the past moment `end`: a control of theirs
-/// read a test of which a result that counted then has been deleted since, or has a pass attached
-/// that a failure deleted since may have replaced ([`packs_with_replaced_pass`]). Every pack, where
+/// read a test of which a result that counted then has been deleted since, or its attached evidence of
+/// that moment has lost something since ([`packs_with_lost_evidence`]). Every pack, where
 /// the deleted result's test is not known. A deleted result keeps its test, not its target or what
 /// it failed on, so the figure cannot be read from what is left.
 pub async fn packs_missing_results(
@@ -660,7 +668,7 @@ pub async fn packs_missing_results(
             (_, None) => return Ok(packs.iter().copied().collect()),
         }
     }
-    let mut missing = packs_with_replaced_pass(connection, workspace, packs, end).await?;
+    let mut missing = packs_with_lost_evidence(connection, workspace, packs, end).await?;
     if !rules.is_empty() {
         let rules: Vec<&str> = rules.into_iter().collect();
         missing.extend(packs_reading(connection, workspace, packs, &rules, end).await?);

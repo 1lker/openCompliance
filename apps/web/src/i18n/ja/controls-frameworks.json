@@ -2114,8 +2114,8 @@
   "suggestionsDismissed_other": "候補{{value}}件を見送りました",
   "figureInactive": "この日の数値はありません。フレームワークが有効ではありませんでした。",
   "figureInactiveShort": "数値なし（フレームワークが当時無効）",
-  "figureMissing": "この日の数値はありません。一部のテスト結果が削除されました。",
-  "figureMissingShort": "数値なし（一部のテスト結果が削除済み）",
+  "figureMissing": "この日の数値はありません。証拠の一部が削除されました。",
+  "figureMissingShort": "数値なし（証拠の一部が削除済み）",
   "frameworkLevel": {
     "choose": "レベルを選択",
     "change": "レベルを変更",

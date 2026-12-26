@@ -1356,6 +1356,106 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
     assert_eq!(framework["readiness"]["controls"]["met"], 0, "{framework}");
     assert_eq!(f.met_by_day().await[3], Some(0));
 
+    // What was attached to the control counted on the days it was there, though somebody took it off
+    // since. Once it is deleted those days have no figure, and the days after still do.
+    for (deleted, met) in [
+        ("check", [Some(1), Some(0), Some(1), Some(1)]),
+        ("later check", [Some(0), Some(1), Some(1), Some(1)]),
+        ("document", [Some(1); 4]),
+    ] {
+        let f = fixture().await;
+        let control = f.evidenced_control("synthetic-rule-without-runs").await;
+        let (first, later) = match deleted {
+            "later check" => ("failed", "passed"),
+            _ => ("passed", "failed"),
+        };
+        if deleted == "document" {
+            sqlx::query(
+                "WITH document AS (
+                     INSERT INTO evidence_documents
+                         (workspace_id,title,classification,owner_member_id,created_by_member_id,request_id)
+                     VALUES ($1,'Review','internal','operator','operator','attached') RETURNING id
+                 ), stored AS (
+                     INSERT INTO evidence_document_versions
+                         (workspace_id,document_id,version,content_digest,size_bytes,content_type,
+                          file_name,uploaded_by_member_id,request_id)
+                     SELECT $1,id,1,repeat('d',64),1,'text/plain','review.txt','operator','attached'
+                     FROM document RETURNING document_id
+                 )
+                 INSERT INTO control_document_pins
+                     (workspace_id,control_id,control_revision,document_id,document_version,
+                      content_digest,evidence_on,pinned_by_member_id,pinned_at,request_id,
+                      removed_at,removed_by_member_id)
+                 SELECT $1,$2,1,document_id,1,repeat('d',64),current_date-10,'operator',
+                        statement_timestamp()-make_interval(days=>$3),'attached',
+                        statement_timestamp()-interval '1 day','operator'
+                 FROM stored",
+            )
+            .bind(&f.workspace)
+            .bind(control)
+            .bind(RUN_DAYS_AGO)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        } else {
+            f.connector_run("attached", RULE, first, RUN_DAYS_AGO).await;
+            f.next_run_on("attached", "later", later, 2).await;
+            let (_, review) = call(
+                &f.app,
+                "/api/checks/attached/review",
+                Some(&f.operator),
+                None,
+            )
+            .await;
+            let link = json!({
+                "workspaceId":f.workspace,"memberId":"operator","expectedRevision":1,"checkId":"attached",
+                "evidenceRevisionDigest":review["evidenceRevisionDigest"]
+            });
+            let path = format!("/api/controls/{control}/evidence-links");
+            let (status, linked) = call(&f.app, &path, Some(&f.operator), Some(link)).await;
+            assert_eq!(status, StatusCode::CREATED, "{linked}");
+            sqlx::query(
+                "UPDATE control_evidence_links
+                 SET linked_at=checked_at,removed_at=statement_timestamp()-interval '1 day',
+                     removed_by_member_id='operator'
+                 WHERE workspace_id=$1",
+            )
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        }
+        assert_eq!(f.met_by_day().await, met, "{deleted}");
+        match deleted {
+            "check" => f.delete_result("attached").await,
+            "later check" => f.delete_result("later").await,
+            _ => {
+                f.backdate("evidence_document_versions", "tombstoned_at", 0, "TRUE")
+                    .await;
+            }
+        }
+        // The later run changed nothing before it ran.
+        let first_day = if deleted == "later check" {
+            Some(0)
+        } else {
+            None
+        };
+        assert_eq!(
+            f.met_by_day().await,
+            [first_day, None, Some(1), Some(1)],
+            "{deleted}"
+        );
+        let today = f.today().await;
+        let ended = f
+            .engagement("ended", today - Days::new(90), today - Days::new(1), true)
+            .await;
+        let (_, then) = f.read_period(&ended).await;
+        assert_eq!(
+            then["readiness"]["resultsDeleted"], true,
+            "{deleted}: {then}"
+        );
+    }
+
     // A linked failure and the later runs on its target are one result of the control's own test,
     // wherever they are counted: the failure stands until a run proves it fixed.
     let f = fixture().await;

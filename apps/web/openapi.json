@@ -153381,7 +153381,7 @@
           },
           "resultsDeleted": {
             "type": "boolean",
-            "description": "Whether a test result that counted on that day has been deleted since: the figure can read\ntoo low without it, and too high where it was a failure."
+            "description": "Whether a test result or an evidence document that counted on that day has been deleted since:\nthe figure can read too low without it, and too high where it was a failure."
           },
           "wasActive": {
             "type": "boolean",
@@ -160966,7 +160966,7 @@
           },
           "resultsDeleted": {
             "type": "boolean",
-            "description": "Whether a test result that counted on that past day has been deleted since: the figure can\nread too low without it, and too high where it was a failure."
+            "description": "Whether a test result or an evidence document that counted on that past day has been deleted\nsince: the figure can read too low without it, and too high where it was a failure."
           },
           "wasActive": {
             "type": "boolean",

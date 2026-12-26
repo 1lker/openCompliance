@@ -10,10 +10,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **The figure of a past audit can change with this update.** The framework figure of an audit whose period is over, or
   that was closed, left out what the controls' own tests said then, so it could read too low, or miss a failure. It now
   counts the test results of that day, as **Trends** does. An audit closed early is judged at the moment it was closed and
-  no longer follows today. The framework page read as of such an audit changes the same way. Where a result that counted
-  then has been deleted, or the framework was added later, no figure is shown and the page says so. A retention period for
-  test results therefore takes away older figures. A test marked as not applicable, or a framework switched on or off,
-  counts from that day on, in Trends too. No record changes. Migration `0722_tests_followed_then` ([Framework packs](docs/framework-packs.md#readiness)).
+  no longer follows today. The framework page read as of such an audit changes the same way. Where a result or
+  document that counted then has been deleted, or the framework was added later, no figure is shown and the page says so,
+  in Trends too. A retention period therefore takes away older figures. A test marked as not applicable, or a framework
+  switched on or off, counts from that day on, in Trends too. No record changes. Migration `0722_tests_followed_then`
+  ([Framework packs](docs/framework-packs.md#readiness)).
 - **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
   FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
   implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the

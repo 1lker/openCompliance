@@ -2173,8 +2173,8 @@
   "suggestionsDismissed_other": "{{value}} sugerencias descartadas",
   "figureInactive": "No hay cifra para este día: el marco no estaba activo.",
   "figureInactiveShort": "Sin cifra: el marco no estaba activo",
-  "figureMissing": "No hay cifra para este día: se eliminaron algunos resultados de pruebas.",
-  "figureMissingShort": "Sin cifra: algunos resultados de pruebas eliminados",
+  "figureMissing": "No hay cifra para este día: se eliminó parte de su evidencia.",
+  "figureMissingShort": "Sin cifra: parte de la evidencia eliminada",
   "frameworkLevel": {
     "choose": "Elegir nivel",
     "change": "Cambiar nivel",

@@ -2114,8 +2114,8 @@
   "suggestionsDismissed_other": "{{value}} voorstellen genegeerd",
   "figureInactive": "Geen cijfer voor deze dag: het normenkader was niet actief.",
   "figureInactiveShort": "Geen cijfer: normenkader was niet actief",
-  "figureMissing": "Geen cijfer voor deze dag: enkele testresultaten zijn verwijderd.",
-  "figureMissingShort": "Geen cijfer: enkele testresultaten verwijderd",
+  "figureMissing": "Geen cijfer voor deze dag: een deel van het bewijs is verwijderd.",
+  "figureMissingShort": "Geen cijfer: een deel van het bewijs verwijderd",
   "frameworkLevel": {
     "choose": "Niveau kiezen",
     "change": "Niveau wijzigen",

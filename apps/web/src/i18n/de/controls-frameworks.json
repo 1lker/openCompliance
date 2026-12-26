@@ -2114,8 +2114,8 @@
   "suggestionsDismissed_other": "{{value}} Vorschläge verworfen",
   "figureInactive": "Kein Wert für diesen Tag: Das Regelwerk war nicht aktiv.",
   "figureInactiveShort": "Kein Wert: Regelwerk war nicht aktiv",
-  "figureMissing": "Kein Wert für diesen Tag: Einige Testergebnisse wurden gelöscht.",
-  "figureMissingShort": "Kein Wert: einige Testergebnisse gelöscht",
+  "figureMissing": "Kein Wert für diesen Tag: Einige seiner Nachweise wurden gelöscht.",
+  "figureMissingShort": "Kein Wert: einige Nachweise gelöscht",
   "frameworkLevel": {
     "choose": "Stufe wählen",
     "change": "Stufe ändern",

@@ -2173,8 +2173,8 @@
   "suggestionsDismissed_other": "{{value}} suggerimenti scartati",
   "figureInactive": "Nessun dato per questo giorno: il framework non era attivo.",
   "figureInactiveShort": "Nessun dato: framework non attivo",
-  "figureMissing": "Nessun dato per questo giorno: alcuni risultati dei test sono stati eliminati.",
-  "figureMissingShort": "Nessun dato: alcuni risultati dei test eliminati",
+  "figureMissing": "Nessun dato per questo giorno: alcune delle sue evidenze sono state eliminate.",
+  "figureMissingShort": "Nessun dato: alcune evidenze eliminate",
   "frameworkLevel": {
     "choose": "Scegli livello",
     "change": "Cambia livello",
