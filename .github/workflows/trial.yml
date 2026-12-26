@@ -27,6 +27,9 @@ jobs:
       - env:
           SARIF: ${{ steps.check.outputs.sarif }}
         run: |
+          # Now only the second of the two databases is left, as if the first had been repaired.
+          jq 'del(.runs[].results[] | select(.locations[0].logicalLocations[0].fullyQualifiedName | endswith("[\"a\"]")))' "$SARIF" > one.sarif
+          mv one.sarif "$SARIF"
           jq 'del(.runs[].results[].partialFingerprints.primaryLocationLineHash) | .runs[].tool.driver.name = "Trial without fingerprint"' "$SARIF" > without.sarif
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
