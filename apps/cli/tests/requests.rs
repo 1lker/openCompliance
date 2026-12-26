@@ -647,6 +647,40 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
         let (code, _) = check_plan(executable, &plan, &["--source", source]);
         assert_eq!(code, i32::from(counts[0] > 0), "{before} to {after} days");
     }
+    // Following the advice can destroy what is running, a database with its data, so it says so.
+    for (kind, setting, wrong, code) in [
+        (
+            "aws_db_instance",
+            "storage_encrypted",
+            false,
+            "storage_encrypted = true",
+        ),
+        (
+            "aws_neptune_cluster_instance",
+            "publicly_accessible",
+            true,
+            "publicly_accessible = false",
+        ),
+    ] {
+        let new = resource(
+            "",
+            kind,
+            "main",
+            serde_json::json!({setting: wrong}),
+            none(),
+        );
+        let mut running = new.clone();
+        running["change"]["actions"] = serde_json::json!(["update"]);
+        running["change"]["before"] = new["change"]["after"].clone();
+        for (database, warns) in [(new, false), (running, true)] {
+            let (_, found) = check_plan(executable, &plan(&[database]), &["--source", source]);
+            let findings = found["findings"].as_array().unwrap();
+            let mut fixes = findings.iter().map(|finding| &finding["fix"]);
+            let fix = fixes.find(|fix| fix["code"] == code).unwrap();
+            let advice = fix["advice"].as_str().unwrap_or_default();
+            assert_eq!(advice.contains("destroys"), warns, "{fix}");
+        }
+    }
     assert_eq!(
         check_plan(
             executable,

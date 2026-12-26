@@ -2,6 +2,7 @@
 //! the JSON of its plan. It needs no server and no token, sends nothing, and never runs
 //! Terraform. An answer about code is no evidence about the running account.
 
+mod fix;
 mod github;
 mod hcl;
 mod links;
@@ -24,6 +25,7 @@ use std::{
 
 use serde_json::Value;
 
+use fix::Fix;
 use plan::Plan;
 use report::{Excepted, Idle, Line, Repaired, Report};
 use settings::{Exception, Settings};
@@ -234,6 +236,7 @@ pub fn run(
                     Vec::new()
                 },
                 requirements: requirements[finding.rule].clone(),
+                fix: Fix::of(resource, &finding.seen.broken, settings.limits.backup_days),
                 reasons: match verdict {
                     Verdict::Broken => finding.seen.broken,
                     _ => finding.seen.unclear,

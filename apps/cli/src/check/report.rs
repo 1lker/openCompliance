@@ -7,6 +7,7 @@ use chrono::NaiveDate;
 use serde_json::{Value, json};
 
 use super::{
+    fix::Fix,
     requirements::Requirement,
     settings::Exception,
     verdict::{Reason, Since, Verdict},
@@ -29,12 +30,18 @@ pub struct Line {
     pub besides: Vec<Reason>,
     pub requirements: Vec<Requirement>,
     pub exception: Option<Excepted>,
+    pub fix: Fix,
 }
 
 impl Line {
     /// Whether an exception that has not ended covers it.
     pub fn is_excepted(&self) -> bool {
         self.exception.as_ref().is_some_and(|one| !one.ended)
+    }
+
+    /// How to repair it. What somebody has accepted needs no repair.
+    pub fn repair(&self) -> Option<&Fix> {
+        Some(&self.fix).filter(|fix| !self.is_excepted() && !fix.is_empty())
     }
 
     /// Whether the change brings the result an exception covers, or makes it worse.
@@ -287,6 +294,19 @@ impl Report {
         beside
     }
 
+    /// How to repair a finding, one text for each line.
+    pub fn repair(texts: &Texts, line: &Line) -> Vec<String> {
+        let Some(fix) = line.repair() else {
+            return Vec::new();
+        };
+        let advice = [texts.text("checkFix"), fix.advice(texts)].join(" ");
+        let code = fix.code().map(|code| format!("  {code}"));
+        [advice.trim_end().to_owned()]
+            .into_iter()
+            .chain(code)
+            .collect()
+    }
+
     /// What stands below the findings: what was read, and what the answer does not cover.
     pub fn notes(&self, texts: &Texts) -> Vec<String> {
         let mut notes = vec![texts.fill(
@@ -356,6 +376,9 @@ impl Report {
                 );
                 for beside in self.beside(texts, line) {
                     let _ = writeln!(text, "    {beside}");
+                }
+                for repair in Self::repair(texts, line) {
+                    let _ = writeln!(text, "    {repair}");
                 }
             }
         }
@@ -441,6 +464,10 @@ impl Report {
                 "reason": texts.reasons(&line.reasons),
                 "undecidedBesides": (!line.besides.is_empty())
                     .then(|| texts.reasons(&line.besides)),
+                "fix": line.repair().map(|fix| json!({
+                    "code": Some(fix.code().collect::<Vec<_>>().join("\n")).filter(|code| !code.is_empty()),
+                    "advice": Some(fix.advice(texts)).filter(|advice| !advice.is_empty()),
+                })),
                 "exception": line.exception.as_ref().map(|one| json!({
                     "owner": plain(&one.owner),
                     "reason": plain(&one.reason),

@@ -123,7 +123,13 @@ fn distribution(resource: &Resource) -> Option<Seen> {
                 .filter(|_| resource.unknown(name)[at][SETTING] != true);
             match policy.map(answers_plain_http) {
                 Some(Some(false)) => {}
-                Some(Some(true)) => seen.breaks("whyPlainHttp"),
+                Some(Some(true)) => {
+                    let mut reason = Reason::from("whyPlainHttp").with("block", name);
+                    if let Some(path) = behavior["path_pattern"].as_str() {
+                        reason = reason.with("path", path);
+                    }
+                    seen.breaks(reason);
+                }
                 Some(None) => {
                     seen.unclear(Reason::from("whyUnreadable").with("setting", SETTING));
                 }

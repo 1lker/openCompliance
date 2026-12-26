@@ -61,6 +61,13 @@ It asks 15 of the [tests the AWS connector runs](connectors/aws-account-setup.md
 
 Each result is one of three. **Breaks a requirement**: the code sets something the requirement does not allow. **Cannot be decided**: the plan does not hold the value yet, the value is marked as sensitive, or the code leaves it to AWS. **In order**: the plan settles it. The number of undecided results is always printed.
 
+Under each broken requirement stands how to fix it. Where one text is right for everybody, that is the code to write, such as `publicly_accessible = false`. What only you can know, such as who needs an open port, it says in words.
+
+- If the resource comes from a module, or the value from a variable, change it there. A public access block belongs in the module that makes the bucket.
+- A setting that stands in a block is shown with that block. If the code already has the block, set the value in it.
+- Encryption cannot be switched on for storage that exists already: Terraform destroys the database, disk or file system and makes an empty one. `oc` says so beside the code, as it does for other fixes that interrupt what is running. Copy the data first.
+- Plan again after the fix. The answer covers what the plan holds, not what the fix does to your users.
+
 The plan also holds how each resource is before the change, so `oc` asks the same tests about that. A broken requirement is **new with this change**, or it was **already so before**; one that is gone after the change is listed as **repaired**. A fault counts as already there only when the test found it before too and the change touches nothing the test read for it, on the resource or on what protects it, such as a public access block. It stays old when something new starts to use it: an old policy with full access attached to a new user, or an old open security group put on a running server. A fault that was already there is still broken. With `--only-new` it does not fail the command, so a team with old faults can start at once:
 
 ```sh
@@ -127,6 +134,7 @@ jobs:
 - Run it on `pull_request`, never on `pull_request_target`: a plan runs code of the pull request, and that event hands it your secrets.
 - `strict: true` fails also when something cannot be decided. `strict` and `only-new` take `true` or `false` and nothing else. `settings` names a settings file. `oc` names a command that is already on the runner, for one without internet access.
 - To keep the findings in code scanning, pass the output `sarif` to `github/codeql-action/upload-sarif`, with the permission `security-events: write`. Add `if: always()`, because the check ends with an error when it finds one. The upload warns about an "inconsistent fingerprint value" for each finding. That is expected: the check sets its own from the test and the address, so that GitHub keeps apart the resources of one `for_each`, which share a line.
+- If you check the same code for two environments, such as dev and prod, give each upload its own `category`. Code scanning still shows one alert for a finding that both have. It closes when both are fixed, and dismissing it dismisses it for both. The summary and the status of each job stay apart.
 - The Action runs on Linux and macOS.
 
 Elsewhere, call `oc` yourself. Three options write the same answer for GitHub, or for a tool that reads SARIF. They need no token and post nothing.

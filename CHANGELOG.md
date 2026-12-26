@@ -35,10 +35,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   service-linked roles no longer leave a policy unjudged. All three tests have a new version: approve exceptions to
   them again, earlier ones do not carry over.
 - **Check infrastructure code before it goes live.** `oc check plan` reads the JSON of a Terraform or OpenTofu plan and
-  says which framework requirements a change would break, with 15 of the tests the AWS connector runs. It tells new
-  faults from old ones, takes exceptions with an owner and a last day, and needs no server and no token. A GitHub
-  Action shows the findings beside the code of a pull request. Releases hold the signed `oc` command for Linux and
-  macOS ([Use oc in scripts and CI](docs/cli.md#check-a-terraform-plan)).
+  says which framework requirements a change would break and how to fix it, with 15 of the tests the AWS connector
+  runs. It tells new faults from old ones, takes exceptions with an owner and a last day, and needs no server and no
+  token. A GitHub Action shows the findings beside the code of a pull request. Releases hold the signed `oc` command
+  for Linux and macOS ([Use oc in scripts and CI](docs/cli.md#check-a-terraform-plan)).
 
 ## 0.5.0 (2026-12-26)
 

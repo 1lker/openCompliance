@@ -165,6 +165,15 @@ impl Report {
                     let place = place.map(|place| format!("<br>{}", code(place)));
                     let mut why = vec![texts.reasons(&line.reasons)];
                     why.extend(self.beside(&texts, line));
+                    if let Some(fix) = line.repair() {
+                        let advice = [texts.text("checkFix"), fix.advice(&texts)].join(" ");
+                        why.push(advice);
+                        why.extend(fix.code().map(|line| {
+                            // Blanks at the start of a line are not shown.
+                            let text = line.trim_start();
+                            "&nbsp;".repeat(line.len() - text.len()) + &code(text)
+                        }));
+                    }
                     format!(
                         "| {}{} | {} | {} {}<br>{} |",
                         code(&line.address),
@@ -246,10 +255,14 @@ impl Report {
                 place.map(|(file, line)| format!("file={},line={line},", escaped(file, true)));
             let title = escaped(&headline(texts, line), true);
             let why = format!("{}: {}", line.address, texts.reasons(&line.reasons));
+            let mut text = vec![escaped(&why, false)];
+            let repair = Self::repair(texts, line);
+            text.extend(repair.iter().map(|line| escaped(line, false)));
             format!(
                 "::{level} {}title={title}::{}",
                 place.unwrap_or_default(),
-                escaped(&why, false)
+                // A line break, as a command writes it.
+                text.join("%0A")
             )
         });
         commands.collect::<Vec<_>>().join("\n")
@@ -299,11 +312,13 @@ impl Report {
                     if line.place.is_none() {
                         why = format!("{why} {}", texts.text("checkNoLine"));
                     }
+                    let mut message = vec![format!("{}: {why}", plain(&line.address))];
+                    message.extend(Self::repair(texts, line));
                     let mut result = json!({
                         "ruleId": rule_id(line),
                         "level": self.level(line),
                         "message": {
-                            "text": unlinked(&format!("{}: {why}", plain(&line.address))),
+                            "text": unlinked(&message.join("\n")),
                         },
                         "baselineState": match line.since {
                             Since::New => "new",
