@@ -27,6 +27,14 @@ oc check plan plan.json --framework iso-iec-27001 --framework tr-kvkk
 oc --json check plan plan.json | jq '.findings[] | select(.result == "broken")'
 ```
 
+To see an answer without Terraform or an account, run it on the [example](../actions/check-plan/example/main.tf) in a checkout of this repository, from its root. It needs an `oc` newer than 0.4.0, or one you build with `cargo install --locked --path apps/cli`:
+
+```sh
+oc check plan actions/check-plan/example/plan.json --source actions/check-plan/example
+```
+
+The example holds a new fault, an old one, one the change repairs, and an SSH rule that cannot be decided, which counts twice because two tests ask about it. It ends with status 1 on purpose, because of the two faults.
+
 It asks 15 of the [tests the AWS connector runs](connectors/aws-account-setup.md) on an account, and judges the settings the same way:
 
 - no S3 bucket allows public read or write access
