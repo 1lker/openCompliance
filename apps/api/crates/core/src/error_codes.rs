@@ -190,6 +190,7 @@ define_error_codes! {
     DocumentVersionHeld => "document_version_held",
     DocumentVersionRetained => "document_version_retained",
     DomainAlreadyListed => "domain_already_listed",
+    DoraFunctionInUse => "dora_function_in_use",
     DpaReferenceRequired => "dpa_reference_required",
     DpiaAlreadyExists => "dpia_already_exists",
     DpiaNotRequired => "dpia_not_required",
