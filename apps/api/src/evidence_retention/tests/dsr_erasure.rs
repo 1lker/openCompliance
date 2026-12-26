@@ -1225,16 +1225,33 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .await
     .unwrap();
     let second_path = format!("/api/data-subject-requests/{second}");
-    let (status, second) = send_json(&app, Method::GET, &second_path, &operator, None).await;
-    assert_eq!(status, StatusCode::OK, "{second}");
-    let paused: Vec<_> = second["request"]["erasureKeptAccounts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|row| row["provider"] == "sentry")
-        .map(|row| (row["account"].clone(), row["state"].clone()))
-        .collect();
-    assert_eq!(paused, [(json!("pause.first"), json!("unlisted"))]);
+    // Once a read has closed the entry itself, only the request the removal belonged to keeps its own answer.
+    for (path, closed, expected) in [
+        (&second_path, false, "unlisted"),
+        (&second_path, true, "closed"),
+        (&request_path, true, "unlisted"),
+    ] {
+        sqlx::query(
+            "UPDATE system_account_history
+             SET unlisted_since = last_read_at + interval '1 hour', closed_at = last_read_at + interval '2 hours'
+             WHERE workspace_id = $1 AND account = 'pause.first' AND $2",
+        )
+        .bind(&workspace)
+        .bind(closed)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let (status, shown) = send_json(&app, Method::GET, path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{shown}");
+        let paused: Vec<_> = shown["request"]["erasureKeptAccounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|row| row["provider"] == "sentry")
+            .map(|row| (row["account"].clone(), row["state"].clone()))
+            .collect();
+        assert_eq!(paused, [(json!("pause.first"), json!(expected))]);
+    }
     let others: Vec<String> = sqlx::query_scalar(
         "SELECT email FROM system_account_history
          WHERE workspace_id = $1 AND account_key = 'early' ORDER BY first_read_at",

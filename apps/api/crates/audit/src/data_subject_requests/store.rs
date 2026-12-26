@@ -3335,7 +3335,8 @@ async fn load_kept_entries(
          -- Whichever request a removal belonged to, only the state it knew is read here, never whose it was.
          -- 'unlisted' sorts last, so it wins where two removals knew different things.
          removed_after AS MATERIALIZED (
-             SELECT entry.id::bigint AS entry_id, max(accounts->>'state') AS state
+             SELECT entry.id::bigint AS entry_id, max(accounts->>'state') AS state,
+                    max(accounts->>'state') FILTER (WHERE any_run.dsr_id = $2) AS own_state
              FROM dsr_erasure_runs any_run
              CROSS JOIN LATERAL jsonb_array_elements(any_run.response->'sharedAccounts') AS accounts
              CROSS JOIN LATERAL jsonb_array_elements_text(accounts->'left') AS entry(id)
@@ -3364,8 +3365,10 @@ async fn load_kept_entries(
                                AND listed.closed_at IS NOT NULL)
                          THEN 'closed'
                          -- What was known when a later entry was removed: nothing else tells how it ended.
-                         WHEN removed_after.state IS NOT NULL THEN removed_after.state
+                         -- Another request's removal says less than a read that closed this very entry.
+                         WHEN removed_after.own_state IS NOT NULL THEN removed_after.own_state
                          WHEN account.closed_at IS NOT NULL THEN 'closed'
+                         WHEN removed_after.state IS NOT NULL THEN removed_after.state
                          -- A read that closed the account at once leaves no date on the entry before it. Where
                          -- another entry follows, the account went on, and nobody knows how it ended.
                          WHEN COALESCE(account.unlisted_since, account.unread_since) IS NULL AND EXISTS (
