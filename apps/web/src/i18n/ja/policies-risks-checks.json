@@ -752,7 +752,6 @@
     "notLinkedReason_one": "未追加のため次の管理策との関連付けはありません：",
     "notLinkedReason_other": "未追加のため次の管理策との関連付けはありません：",
     "inForceRevision": "第{{value}}版が発効中",
-    "showAll": "全{{value}}件を表示",
     "replacesRevision": "第{{value}}版を置換",
     "reviewReasonText": "理由：{{reason}}",
     "changeWithReason": "{{change}}。{{reason}}",

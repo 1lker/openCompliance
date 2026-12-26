@@ -3,6 +3,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
+use open_compliance_core::invalid_field::{InField, invalid_field, refused_body};
 
 use super::{
     AnswerTierQuestions, ApproveVendor, Change, ChangeVendorOwner, CreateVendor, EditVendor,
@@ -40,7 +41,7 @@ pub async fn create(
     payload: Result<Json<CreateVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let (mut tx, member, _) = vendor_member(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(refused_body)?;
     input.binding.bind(&member)?;
     input.fields.normalize()?;
     input.catalog_vendor_id = optional_catalog_vendor_id(input.catalog_vendor_id.as_deref())?;
@@ -163,9 +164,10 @@ pub async fn edit(
     payload: Result<Json<EditVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
+    let Json(mut input) = payload.map_err(refused_body)?;
     input.fields.normalize()?;
-    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)?;
+    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)
+        .in_field("dpaExemptionReason")?;
     input.catalog_vendor_id = optional_catalog_vendor_id(input.catalog_vendor_id.as_deref())?;
     // A link names a vendor the starter catalog ships: an unknown ID would leave no way back in the form.
     if let Some(catalog_vendor_id) = &input.catalog_vendor_id
@@ -174,7 +176,7 @@ pub async fn edit(
             .iter()
             .any(|vendor| &vendor.id == catalog_vendor_id)
     {
-        return Err(invalid());
+        return Err(invalid_field("catalogVendorId"));
     }
     let digest = request_digest("edit", &input)?;
     let fields = &input.fields;
@@ -224,7 +226,7 @@ pub async fn answer_tier(
     payload: Result<Json<AnswerTierQuestions>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     let digest = request_digest("tier", &input)?;
     let answers = &input.answers;
     revise(
@@ -278,11 +280,13 @@ pub async fn approve(
     payload: Result<Json<ApproveVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
-    input.conditions = optional_text(input.conditions.as_deref(), TEXT_MAX)?;
-    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)?;
+    let Json(mut input) = payload.map_err(refused_body)?;
+    input.conditions =
+        optional_text(input.conditions.as_deref(), TEXT_MAX).in_field("conditions")?;
+    input.dpa_exemption_reason = optional_text(input.dpa_exemption_reason.as_deref(), TEXT_MAX)
+        .in_field("dpaExemptionReason")?;
     if !valid_date(Some(input.approved_on)) {
-        return Err(invalid());
+        return Err(invalid_field("approvedOn"));
     }
     let digest = request_digest("approve", &input)?;
     revise(
@@ -302,7 +306,7 @@ pub async fn approve(
                 return Err(conflict(ErrorCode::VendorNotProposed));
             }
             if input.approved_on > today {
-                return Err(invalid());
+                return Err(invalid_field("approvedOn"));
             }
             draft.status = VendorStatus::Approved;
             draft.approved_by_member_id = Some(member.member_id.clone());
@@ -339,7 +343,7 @@ pub async fn start_use(
     payload: Result<Json<StartVendorUse>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     let digest = request_digest("use", &input)?;
     revise(
         writer,
@@ -386,10 +390,10 @@ pub async fn offboard(
     payload: Result<Json<OffboardVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
-    input.confirmation = text(&input.confirmation, TEXT_MAX)?;
+    let Json(mut input) = payload.map_err(refused_body)?;
+    input.confirmation = text(&input.confirmation, TEXT_MAX).in_field("confirmation")?;
     if !valid_date(Some(input.ended_on)) {
-        return Err(invalid());
+        return Err(invalid_field("endedOn"));
     }
     let digest = request_digest("offboard", &input)?;
     revise(
@@ -407,7 +411,7 @@ pub async fn offboard(
         |mut draft, today, _| {
             draft.require_open()?;
             if input.ended_on > today {
-                return Err(invalid());
+                return Err(invalid_field("endedOn"));
             }
             draft.status = VendorStatus::Ended;
             draft.ended_on = Some(input.ended_on);
@@ -443,9 +447,9 @@ pub async fn change_owner(
     payload: Result<Json<ChangeVendorOwner>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     if !valid_id(&input.owner_member_id) {
-        return Err(invalid());
+        return Err(invalid_field("ownerMemberId"));
     }
     let digest = request_digest("owner", &input)?;
     let owner_member_id = &input.owner_member_id;
@@ -492,8 +496,8 @@ pub async fn reopen(
     payload: Result<Json<ReopenVendor>, JsonRejection>,
 ) -> Result<(StatusCode, Json<VendorResponse>), AppError> {
     let writer = writer(&state, &headers).await?;
-    let Json(mut input) = payload.map_err(|_| invalid())?;
-    input.reason = text(&input.reason, TEXT_MAX)?;
+    let Json(mut input) = payload.map_err(refused_body)?;
+    input.reason = text(&input.reason, TEXT_MAX).in_field("reason")?;
     let digest = request_digest("reopen", &input)?;
     let reason = input.reason.clone();
     revise(

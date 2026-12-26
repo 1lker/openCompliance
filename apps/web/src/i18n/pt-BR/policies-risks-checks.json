@@ -787,7 +787,6 @@
     "notLinkedReason_many": "Estes controles ainda não foram adicionados e não estão vinculados:",
     "notLinkedReason_other": "Estes controles ainda não foram adicionados e não estão vinculados:",
     "inForceRevision": "Revisão {{value}} em vigor",
-    "showAll": "Ver todos ({{value}})",
     "replacesRevision": "Substitui a revisão {{value}}",
     "reviewReasonText": "Motivo: {{reason}}",
     "changeWithReason": "{{change}}. {{reason}}",

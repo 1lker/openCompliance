@@ -20,6 +20,7 @@ import { PhoneRegisterTabs } from "./ViewTabs";
 import { HeaderShortcuts } from "./HeaderShortcuts";
 import { ArrivalBackLink } from "./ArrivalBackLink";
 import { LeadFactsContext, RecordPropertiesContext } from "./Facts";
+import { EmptyStateHeadingLevel } from "../headingLevel";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { PageSlotsContext, SlottedLeadFactsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
@@ -823,7 +824,9 @@ function WorkspacePage({
       <HeaderAreasContext.Provider value={areas}>
         <PageSlotsContext.Provider value={slots}>
           <SlottedLeadFactsContext.Provider value={pillLabels && { labels: pillLabels, keepsFirst: isConnector }}>
-            <RowColumnsScope>{wrapped}</RowColumnsScope>
+            <RowColumnsScope>
+              <EmptyStateHeadingLevel.Provider value={2}>{wrapped}</EmptyStateHeadingLevel.Provider>
+            </RowColumnsScope>
           </SlottedLeadFactsContext.Provider>
           {overlays}
         </PageSlotsContext.Provider>

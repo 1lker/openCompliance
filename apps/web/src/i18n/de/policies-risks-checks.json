@@ -752,7 +752,6 @@
     "notLinkedReason_one": "Nicht verknüpft, da diese Maßnahme noch fehlt:",
     "notLinkedReason_other": "Nicht verknüpft, da diese Maßnahmen noch fehlen:",
     "inForceRevision": "Version {{value}} in Kraft",
-    "showAll": "Alle {{value}} anzeigen",
     "replacesRevision": "Ersetzt Version {{value}}",
     "reviewReasonText": "Grund: {{reason}}",
     "changeWithReason": "{{change}}. {{reason}}",

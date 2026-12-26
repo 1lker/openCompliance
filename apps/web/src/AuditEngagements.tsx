@@ -574,6 +574,8 @@ export default function AuditEngagements({
             filteredEmptyState
           ) : list === "closed" ? (
             closedEmptyState
+          ) : counts?.closed ? (
+            <EmptyState isCompact headingLevel={2} title={auditT("noOpenEngagements")} />
           ) : (
             emptyState
           )

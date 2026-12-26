@@ -36,7 +36,11 @@
     "requested_task_finished": "The task you asked for is done: {{title}}",
     "returned_for_changes": "{{title}} was sent back to you for changes",
     "returned_unassigned": "{{title}} was sent back and needs a new assignee",
-    "retest_ready": "The fix is verified and ready for your retest: {{title}}"
+    "retest_ready": "The fix is verified and ready for your retest: {{title}}",
+    "finding_confirmed": "The tester confirmed the finding: {{title}}",
+    "finding_resolved": "The tester reports it resolved: {{title}}",
+    "finding_still_open": "The tester reports it still open: {{title}}",
+    "finding_inconclusive": "The retest was inconclusive: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "After that day your Trust Center shows this framework by name only, without a status.",

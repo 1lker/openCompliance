@@ -754,7 +754,6 @@
     "notLinkedReason_one": "Aucun lien avec cette mesure, car elle n’a pas encore été ajoutée :",
     "notLinkedReason_other": "Ces mesures ne sont pas liées, car elles n’ont pas encore été ajoutées :",
     "inForceRevision": "Révision {{value}} en vigueur",
-    "showAll": "Tout afficher ({{value}})",
     "replacesRevision": "Remplace la révision {{value}}",
     "reviewReasonText": "Motif : {{reason}}",
     "changeWithReason": "{{change}}. {{reason}}",

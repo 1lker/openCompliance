@@ -787,7 +787,6 @@
     "notLinkedReason_many": "Controlli non collegati perché non ancora aggiunti:",
     "notLinkedReason_other": "Controlli non collegati perché non ancora aggiunti:",
     "inForceRevision": "Revisione {{value}} in vigore",
-    "showAll": "Mostra tutti ({{value}})",
     "replacesRevision": "Sostituisce la revisione {{value}}",
     "reviewReasonText": "Motivo: {{reason}}",
     "changeWithReason": "{{change}}. {{reason}}",

@@ -36,7 +36,11 @@
     "requested_task_finished": "L’attività che ha richiesto è completata: {{title}}",
     "returned_for_changes": "{{title}} le è stato rinviato per modifiche",
     "returned_unassigned": "{{title}} è stato rinviato e richiede un nuovo assegnatario",
-    "retest_ready": "La correzione è verificata, può ripetere il test: {{title}}"
+    "retest_ready": "La correzione è verificata, può ripetere il test: {{title}}",
+    "finding_confirmed": "Il test ha confermato il rilievo: {{title}}",
+    "finding_resolved": "Risolto secondo il nuovo test: {{title}}",
+    "finding_still_open": "Ancora aperto secondo il nuovo test: {{title}}",
+    "finding_inconclusive": "Il nuovo test non è conclusivo: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "Dopo, il suo Trust Center mostra questo framework solo con il nome, senza stato.",

@@ -752,7 +752,6 @@
     "notLinkedReason_one": "Not linked to this control, because it is not added yet:",
     "notLinkedReason_other": "Not linked to these controls, because they are not added yet:",
     "inForceRevision": "Revision {{value}} in force",
-    "showAll": "Show all {{value}}",
     "replacesRevision": "Replaces revision {{value}}",
     "reviewReasonText": "Reason: {{reason}}",
     "changeWithReason": "{{change}}. {{reason}}",
