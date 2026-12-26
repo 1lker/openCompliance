@@ -37,6 +37,7 @@ TOOL = "Running app scan"
 # the healthy example of December 2026 reaches, which stands beside it. When a change to the app or the
 # example lowers the usual count, lower the floor in the same pull request.
 LEAST_ATTACKS = {
+    "quiet_before_attack": 1,  # the app's background work had ended before the first picture of the rows
     "own_reads_before": 200,  # 212 lists and settings the attacker reads in its own workspace
     "own_reads_after": 200,  # 212, the same again after the attacks
     "marked_answers": 36,  # 38 answers that show the first workspace its own marker
