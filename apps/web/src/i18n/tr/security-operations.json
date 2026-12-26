@@ -819,6 +819,18 @@
       "count": "{{number}} açık, saldırılarda kullanılıyor",
       "sort": "Önce saldırılarda kullanılanlar"
     },
+    "likelihood": {
+      "label": "Saldırıda kullanılma olasılığı",
+      "value": "30 gün içinde tahminen {{percent}}",
+      "partlyScored_one": "{{total}} CVE'den {{value}} tanesinin puanı var",
+      "partlyScored_other": "{{total}} CVE'den {{value}} tanesinin puanı var",
+      "row": "Saldırıda kullanılma olasılığı {{percent}}",
+      "noScore": "Puanı yok",
+      "rowNoScore": "Saldırıda kullanılma olasılığı: puanı yok",
+      "list": "EPSS, <date/>",
+      "oldList": "EPSS, <date/>, güncel olmayabilir",
+      "sort": "Önce saldırı olasılığı yüksek olanlar"
+    },
     "selectionUnavailable": "Seçilen güvenlik açıklarından birine artık erişilemiyor. Sayfayı yenileyip tekrar deneyin.",
     "statusRequestReused": "Bu istek kimliği başka bir durum değişikliği için zaten kullanıldı. Pencereyi kapatıp tekrar deneyin.",
     "statusChangeFailed": "Seçilen güvenlik açıklarının durumu değiştirilemedi. Hiçbir değişiklik yapılmadı. Tekrar deneyin.",

@@ -832,6 +832,18 @@
       "count": "{{number}} aperte con sfruttamento noto",
       "sort": "Sfruttamento noto prima"
     },
+    "likelihood": {
+      "label": "Probabilità di sfruttamento",
+      "value": "{{percent}} stimato entro 30 giorni",
+      "partlyScored_one": "{{value}} CVE su {{total}} ha un punteggio",
+      "partlyScored_other": "{{value}} CVE su {{total}} hanno un punteggio",
+      "row": "Probabilità di sfruttamento: {{percent}}",
+      "noScore": "Nessun punteggio",
+      "rowNoScore": "Probabilità di sfruttamento: nessun punteggio",
+      "list": "EPSS del <date/>",
+      "oldList": "EPSS del <date/>, forse non aggiornato",
+      "sort": "Prima la probabilità di sfruttamento più alta"
+    },
     "selectionUnavailable": "Una delle vulnerabilità selezionate non è più disponibile. Ricaricare e riprovare.",
     "statusRequestReused": "ID richiesta già usato per un altro cambio di stato. Chiudere e riprovare.",
     "statusChangeFailed": "Impossibile modificare lo stato delle vulnerabilità selezionate. Nessuna modifica apportata. Riprovare.",

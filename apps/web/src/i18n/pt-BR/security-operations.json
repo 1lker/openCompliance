@@ -832,6 +832,18 @@
       "count": "{{number}} abertas com exploração conhecida",
       "sort": "Exploração conhecida primeiro"
     },
+    "likelihood": {
+      "label": "Probabilidade de exploração",
+      "value": "{{percent}} estimados em 30 dias",
+      "partlyScored_one": "{{value}} de {{total}} CVEs tem pontuação",
+      "partlyScored_other": "{{value}} de {{total}} CVEs têm pontuação",
+      "row": "Probabilidade de exploração: {{percent}}",
+      "noScore": "Sem pontuação",
+      "rowNoScore": "Probabilidade de exploração: sem pontuação",
+      "list": "EPSS de <date/>",
+      "oldList": "EPSS de <date/>, pode estar desatualizado",
+      "sort": "Maior probabilidade de exploração primeiro"
+    },
     "selectionUnavailable": "Uma das vulnerabilidades selecionadas não está mais disponível. Recarregue e tente novamente.",
     "statusRequestReused": "Este ID de solicitação já foi usado em outra alteração de status. Feche e tente novamente.",
     "statusChangeFailed": "Não foi possível alterar o status das vulnerabilidades selecionadas. Nada mudou. Tente novamente.",

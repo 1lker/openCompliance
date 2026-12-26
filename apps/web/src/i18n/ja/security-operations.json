@@ -819,6 +819,18 @@
       "count": "未完了・悪用確認済み{{number}}件",
       "sort": "悪用確認済みを先に"
     },
+    "likelihood": {
+      "label": "悪用される可能性",
+      "value": "30日以内に推定{{percent}}",
+      "partlyScored_one": "CVE {{total}}件中{{value}}件にスコアあり",
+      "partlyScored_other": "CVE {{total}}件中{{value}}件にスコアあり",
+      "row": "悪用される可能性{{percent}}",
+      "noScore": "スコアなし",
+      "rowNoScore": "悪用される可能性：スコアなし",
+      "list": "EPSS（<date/>時点）",
+      "oldList": "EPSS（<date/>時点、古い可能性あり）",
+      "sort": "悪用される可能性が高い順"
+    },
     "selectionUnavailable": "選択した脆弱性の一部が利用できなくなりました。再読み込みしてお試しください。",
     "statusRequestReused": "このリクエスト ID は別の状態変更で使用済みです。閉じてからもう一度お試しください。",
     "statusChangeFailed": "選択した脆弱性の状態を変更できませんでした。変更はありません。もう一度お試しください。",
