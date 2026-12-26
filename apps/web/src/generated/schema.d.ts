@@ -141,7 +141,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server refuses to keep several accounts when one belongs to somebody who left; it judges no other risk. */
+        /** @description Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server refuses an account marked as left or leaving, which is decided on its own; it judges no other risk. */
         post: operations["decideAccessReviewAccounts"];
         delete?: never;
         options?: never;
@@ -29374,6 +29374,7 @@ export interface components {
             decidedAt: string;
             decidedBy: components["schemas"]["PersonRef"];
             decision: components["schemas"]["AccessDecision"];
+            departure: components["schemas"]["AccessReviewDeparture"] | null;
             reason: string | null;
         };
         EarlierExceptionPage: {
@@ -46042,6 +46043,7 @@ export interface components {
              *     nothing is saved and the answer is `revision_changed`.
              */
             expectedDecidedAt?: string | null;
+            expectedDeparture?: components["schemas"]["AccessReviewDeparture"] | null;
             memberId: string;
             reason?: string | null;
             workspaceId: string;
@@ -58028,7 +58030,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt (revision_changed) */
+            /** @description The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt or its departure is not expectedDeparture (revision_changed) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -58109,7 +58111,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is kept */
+            /** @description The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left) or one is marked as leaving (revision_changed); nothing is kept */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -58190,7 +58192,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is decided */
+            /** @description The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left) or one is marked as left or leaving (revision_changed); nothing is decided */
             409: {
                 headers: {
                     [name: string]: unknown;

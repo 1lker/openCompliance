@@ -647,7 +647,7 @@
             }
           },
           "409": {
-            "description": "The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt (revision_changed)",
+            "description": "The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt or its departure is not expectedDeparture (revision_changed)",
             "content": {
               "application/json": {
                 "schema": {
@@ -749,7 +749,7 @@
             }
           },
           "409": {
-            "description": "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is kept",
+            "description": "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left) or one is marked as leaving (revision_changed); nothing is kept",
             "content": {
               "application/json": {
                 "schema": {
@@ -777,7 +777,7 @@
         "tags": [
           "access_reviews::keep"
         ],
-        "description": "Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server refuses to keep several accounts when one belongs to somebody who left; it judges no other risk.",
+        "description": "Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server refuses an account marked as left or leaving, which is decided on its own; it judges no other risk.",
         "operationId": "decideAccessReviewAccounts",
         "parameters": [
           {
@@ -852,7 +852,7 @@
             }
           },
           "409": {
-            "description": "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is decided",
+            "description": "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left) or one is marked as left or leaving (revision_changed); nothing is decided",
             "content": {
               "application/json": {
                 "schema": {
@@ -120096,7 +120096,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AccessReviewDeparture",
-                "description": "The account's person has left or is leaving. Null once the review is signed off, on the\nviewer's own account, and when nobody or more than one person may own the account."
+                "description": "The account's person has left or is leaving: now while the review is open, and as the decider\ncould see it once it is signed off. Null on the viewer's own account, when nobody or more\nthan one person may own the account, and for a decision made before this was kept."
               },
               {
                 "type": "null"
@@ -157536,7 +157536,8 @@
           "decision",
           "reason",
           "decidedBy",
-          "decidedAt"
+          "decidedAt",
+          "departure"
         ],
         "properties": {
           "decidedAt": {
@@ -157548,6 +157549,17 @@
           },
           "decision": {
             "$ref": "#/components/schemas/AccessDecision"
+          },
+          "departure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewDeparture",
+                "description": "That the account's person had left or was leaving, as whoever decided could see it."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reason": {
             "type": [
@@ -214666,6 +214678,17 @@
             ],
             "format": "date-time",
             "description": "The account's `decidedAt` as the member read it, null when nobody had decided it. If someone decided it since,\nnothing is saved and the answer is `revision_changed`."
+          },
+          "expectedDeparture": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewDeparture",
+                "description": "The account's `departure` as the member read it, null when it had none. The decision keeps it. If the account\nhas another one now, nothing is saved and the answer is `revision_changed`."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "memberId": {
             "type": "string"

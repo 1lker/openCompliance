@@ -59,6 +59,12 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
   const mfa = unknown("mfa") ?? (account.mfa != null && t(account.mfa ? "enabledMfa" : "noMfa"));
   // A decided account of an open review keeps the facts its decision rested on in sight.
   const decidedOn = isOpenReview && !isUndecided && <DecisionLines lines={[mfa, unknown("activity") ?? lastUse]} />;
+  const left = (
+    <>
+      <DecisionFlags reasons={risk.departure ? [risk.departure] : []} />
+      <DecisionLines lines={[account.departure?.hrActive && t("personHrActive")]} />
+    </>
+  );
   const missing = gaps
     ? risk.missing.filter(({ key }) => key !== "reach" && (!system || !gaps.get(system)?.has(key)))
     : risk.missing;
@@ -104,12 +110,14 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
           <DecisionDone reference={reference && <bdi>{reference}</bdi>}>
             {account.state === "removed" ? t("removed") : t("changed")} <DateText value={(account.removedOn ?? account.changedOn)!} />
           </DecisionDone>
+          {left}
           {decidedOn}
         </>
       ) : isPending ? (
         <>
           <DecisionFlags reasons={[t(account.state === "changed" ? "changeRequested" : "removalOpen")]} />
           <DecisionLines lines={[decided]} />
+          {left}
           {decidedOn}
         </>
       ) : isOpenReview && account.state === "kept" ? (
@@ -132,6 +140,7 @@ export function AccountRow({ account, detail, gaps, end, likelyKept, ownDecider,
         <>
           <DecisionFlags reasons={[...(risk.isHighAccess && risk.flags.length > 0 ? [t("highAccess")] : []), ...risk.flags]} />
           <DecisionLines lines={[
+            account.departure?.hrActive && t("personHrActive"),
             ...missing.map(({ text }) => text),
             !risk.isIdle && lastUse,
           ]} />

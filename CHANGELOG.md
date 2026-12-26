@@ -370,8 +370,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   dialog, a field the server refuses takes the focus once the answer is in, and a message about a failed save scrolls into view,
   as in a side panel.
 - **Access reviews** put the accounts of people who have left first, with their last day, and those of people whose HR
-  system names a last day. The reviewer still decides, one account at a time. An account that more than one person
-  may own gets no mark ([Access reviews](docs/access-reviews.md#review-and-remove-access)).
+  system names a last day. The reviewer still decides, one account at a time, and the signed-off review keeps
+  what they saw. An account that more than one person may own gets no mark
+  ([Access reviews](docs/access-reviews.md#review-and-remove-access)). Migration `0710_access_review_departures`.
 - Findings of Amazon Inspector can enter **Vulnerabilities**, with an owner and a due date. Turn on **Add Amazon Inspector
   findings** on the AWS page; it is off until then and needs no new permission. A finding closes only when Inspector has
   scanned its resource, or says that it is gone, and no longer reports the finding, and never after a run that could not

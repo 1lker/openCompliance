@@ -42,7 +42,7 @@ On an erasure request, use **Execute evidence erasure** for each record that nam
 
 Some records name people and have no erasure of their own, because changing them would change evidence:
 
-- the name, email and typed name on a policy acknowledgement, and the accounts listed in an access review;
+- the name, email and typed name on a policy acknowledgement, and the accounts listed in an access review, with the mark that their person had left and the last day, as each decision kept them;
 - signed documents and their signatures;
 - what an audit engagement froze when its scope was released, and exported packages;
 - text that people typed themselves, such as comments, notes, incident timelines and meeting attendees. Edit or delete these where the screen allows it.

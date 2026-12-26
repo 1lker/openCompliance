@@ -206,11 +206,19 @@ impl Fixture {
         decision: &str,
         reason: Option<&str>,
     ) -> (StatusCode, Value) {
+        // Like the app, says which mark the decider read on the account.
+        let path = format!("{REVIEWS}/{review}");
+        let (_, read) = call(&self.app, &path, Some(cookie), None).await;
+        let shown = read["accounts"].as_array().and_then(|accounts| {
+            let found = accounts.iter().find(|found| found["id"] == account)?;
+            Some(found["departure"].clone())
+        });
         let mut payload = json!({
             "workspaceId": self.workspace,
             "memberId": member,
             "accountId": account,
             "decision": decision,
+            "expectedDeparture": shown,
         });
         if let Some(reason) = reason {
             payload["reason"] = json!(reason);
@@ -1588,14 +1596,50 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
             .await;
             assert_eq!(sqlstate(refused), "23514");
             // Not by whoever decided it, only by somebody else.
+            let marked = request == "waiting";
             for (cookie, member, expected) in [
                 (&fixture.priya, "priya", StatusCode::CONFLICT),
-                (&fixture.dana, "dana", StatusCode::OK),
+                (
+                    &fixture.dana,
+                    "dana",
+                    if marked {
+                        StatusCode::CONFLICT
+                    } else {
+                        StatusCode::OK
+                    },
+                ),
             ] {
                 let (status, body) = fixture
                     .decide_several(cookie, member, &review, &[&bot], "keep", None)
                     .await;
                 assert_eq!(status, expected, "{body}");
+            }
+            if marked {
+                // Neither is a mark overlooked by who names none, or another day than the one shown.
+                for shown in [
+                    Value::Null,
+                    json!({ "state": "left", "lastDay": "2026-01-30", "hrActive": false }),
+                ] {
+                    let (status, body) = call(
+                        &fixture.app,
+                        &format!("{REVIEWS}/{review}/decisions"),
+                        Some(&fixture.dana),
+                        Some(json!({
+                            "workspaceId": fixture.workspace,
+                            "memberId": "dana",
+                            "accountId": bot,
+                            "decision": "keep",
+                            "expectedDeparture": shown,
+                        })),
+                    )
+                    .await;
+                    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+                    assert_eq!(body["error"], "revision_changed");
+                }
+                let (status, body) = fixture
+                    .decide(&fixture.dana, "dana", &review, &bot, "keep", None)
+                    .await;
+                assert_eq!(status, StatusCode::OK, "{body}");
             }
         }
         review
@@ -1748,7 +1792,29 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &changed).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["review"]["signerTookPart"], true);
+    // One account's person has left, and only the HR system names a last day of another's.
+    let run = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    };
+    run("INSERT INTO policy_directory_people (workspace_id, display_name, email, active, left_on, left_at)
+         VALUES ($1, 'Sam Lee', 'deploy-bot', false, '2026-01-31', '2026-01-31T12:00:00Z'),
+                ($1, 'Omar Haddad', 'omar@example.com', true, NULL, NULL)")
+        .await;
+    run("INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+         VALUES ($1, 'personio', statement_timestamp(), true, jsonb_build_object(
+             'complete', true, 'asOf', statement_timestamp(), 'people', jsonb_build_array(jsonb_build_object(
+                 'id', '1', 'status', 'active', 'sourceStatus', 'active', 'startDate', '2020-01-01',
+                 'endDate', '2999-12-31', 'workEmail', 'omar@example.com'))))")
+        .await;
     let waiting = shared("waiting").await;
+    // What the records say later does not change what a decision was made on.
+    run("DELETE FROM hr_rosters WHERE workspace_id = $1").await;
+    run("DELETE FROM policy_directory_people WHERE workspace_id = $1 AND display_name IN ('Sam Lee', 'Omar Haddad')")
+        .await;
 
     let lena = member(
         &fixture.pool,
@@ -1794,9 +1860,38 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &waiting).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     give(Preset::ComplianceManager).await;
+    // The signed review keeps what each decider could see, and shows a viewer only what they may know.
+    let left = |day: Value| json!({ "state": "left", "lastDay": day, "hrActive": false });
+    let leaving = json!({ "state": "leaving", "lastDay": "2999-12-31", "hrActive": false });
+    for (cookie, deploy_bot, omar) in [
+        (&fixture.priya, left(json!("2026-01-31")), leaving),
+        (&lena, left(json!("2026-01-31")), Value::Null),
+        (&fixture.dana, left(Value::Null), Value::Null),
+    ] {
+        let path = format!("{REVIEWS}/{waiting}");
+        let (_, body) = call(&fixture.app, &path, Some(cookie), None).await;
+        let marks: Vec<&Value> = body["accounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|account| &account["departure"])
+            .collect();
+        assert_eq!(marks, [&Value::Null, &deploy_bot, &omar]);
+        // The decision that was replaced keeps its own mark.
+        let earlier = &body["accounts"][1]["earlierDecisions"][0]["departure"];
+        assert_eq!(earlier, &deploy_bot);
+    }
+    // An administrator, who knows more than the file may say, adds it.
+    run(
+        "UPDATE workspace_members SET presets = '{administrator,compliance_manager}'
+         WHERE workspace_id = $1 AND member_id = 'lena'",
+    )
+    .await;
     let evidence = Evidence::new(&fixture, &waiting, &lena).await;
     let (status, body) = evidence.add(evidence.control).await;
     assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["accounts"][2]["departure"]["state"], "leaving");
+    give(Preset::ComplianceManager).await;
     assert_eq!(body["review"]["signerTookPart"], true);
     let former = body["formerManagers"].as_array().unwrap();
     assert_eq!(former.len(), 1, "{former:?}");
@@ -1836,6 +1931,10 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
         ("omar@example.com", "yes", ""),
     ] {
         let line = lines.iter().find(|line| line.contains(account)).unwrap();
+        // Control owners read the file, so it leaves out the day and what only the HR system said.
+        assert_eq!(line.contains(",left,"), account == "deploy-bot");
+        assert_eq!(line.contains(" (left)"), account == "deploy-bot");
+        assert!(!line.contains("2999-12-31") && !line.contains("2026-01-31"));
         let (_, last) = line
             .rsplit_once(&format!(",yes,{decided_by_signer},Lena Brandt ({day}),"))
             .unwrap();
