@@ -155,6 +155,7 @@ pub async fn download(
     } = binding;
     let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
     let bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, AppError> {
+        let _turn = turn;
         let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
         let document = || document::document(&snapshot, organization.as_deref(), &language);
         match format {

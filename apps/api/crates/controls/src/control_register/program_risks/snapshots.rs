@@ -1079,6 +1079,7 @@ pub async fn export_download(
     let allow_missing_characters = binding.allow_missing_characters;
     let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
     let bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, AppError> {
+        let _turn = turn;
         let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
         match format {
             RiskSnapshotExportFormat::Json => serde_json::to_vec(&RiskAssessmentSnapshotExport {

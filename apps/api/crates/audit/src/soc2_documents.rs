@@ -1550,6 +1550,7 @@ pub async fn export(
     let format = input.format;
     let allow_missing_characters = input.allow_missing_characters;
     let bytes = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
         let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
         match format {
             Soc2DocumentFormat::Docx => {
