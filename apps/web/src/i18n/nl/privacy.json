@@ -2352,7 +2352,7 @@
     "uploadFailed": "Kan de vragenlijst niet uploaden. Probeer het opnieuw.",
     "upload": "Uploaden",
     "file": "Bestand",
-    "fileHint": "Een CSV-bestand, een Excel-werkmap (.xlsx), een Word-document (.docx) of een pdf (.pdf). Elk blad en elke tabel met een kolom met de kop ‘Vraag’ wordt gelezen, in elke taal van de app, en na het kiezen van het bestand kun je de kolommen wijzigen. In een document worden ook vragen in de tekst gelezen. In een pdf wordt elk formulierveld gelezen dat zijn vraag noemt. Een pdf zonder zulke velden wordt gelezen als een document.",
+    "fileHint": "Een CSV-, Excel- (.xlsx), Word- (.docx) of pdf-bestand. Elk blad en elke tabel met een kolom met de kop ‘Vraag’, in elke taal van de app, wordt gelezen, en na het kiezen van het bestand kun je de kolommen wijzigen. Ook gelezen: vragen in de tekst van een document of van een pdf zonder formuliervelden, en pdf-formuliervelden die hun vraag noemen.",
     "name": "Naam",
     "senderHint": "De klant of potentiële klant die erom heeft gevraagd.",
     "dueDate": "Uiterste datum (UTC)",

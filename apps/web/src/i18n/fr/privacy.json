@@ -2402,7 +2402,7 @@
     "uploadFailed": "Impossible d’importer le questionnaire. Réessayez.",
     "upload": "Importer",
     "file": "Fichier",
-    "fileHint": "Un fichier CSV, un classeur Excel (.xlsx), un document Word (.docx) ou un PDF (.pdf). Chaque feuille ou tableau ayant une colonne intitulée « Question » est lu, dans toute langue de l’application, et vous pouvez changer les colonnes après avoir choisi le fichier. Dans un document, les questions rédigées dans le texte sont lues aussi. Dans un PDF, chaque champ de formulaire qui indique sa question est lu. Un PDF sans ces champs est lu comme un document.",
+    "fileHint": "Un fichier CSV, Excel (.xlsx), Word (.docx) ou PDF. Chaque feuille ou tableau ayant une colonne intitulée « Question », dans toute langue de l’application, est lu, et vous pouvez changer les colonnes après avoir choisi le fichier. Sont lus aussi : les questions rédigées dans un document ou dans un PDF sans champs de formulaire, et les champs d’un PDF qui indiquent leur question.",
     "name": "Nom",
     "senderHint": "Client ou prospect à l’origine de la demande.",
     "dueDate": "Échéance (UTC)",
