@@ -471,7 +471,8 @@ export default function PolicyRecord({
             ),
           })),
           // Nothing in force yet is what the header's Draft chip already says, so the fact is left out until a revision is.
-          ...(policy.inForceRevision === null ? [] : [{
+          // On the Revision tab the panel at its top says since when.
+          ...(policy.inForceRevision === null || (tab === "revision" && !historical && sameAsInForce) ? [] : [{
             label: sameAsInForce ? t("policies.effectiveFrom") : t("policies.inForce"),
             value:
               sameAsInForce ? (
@@ -706,7 +707,7 @@ export default function PolicyRecord({
           <PeekBlock isFramed>
             {/* The page title is the first text's, so the other text brings its own. */}
             {text.title !== shown.title && <Heading level={2}>{text.title}</Heading>}
-            <MarkdownText text={withoutTitleHeading(text.content, text.title)} placeholders={placeholders} />
+            <MarkdownText text={withoutTitleHeading(text.content, text.title, { plainTemplateTitle: true })} placeholders={placeholders} />
           </PeekBlock>
         </ContentStack>
       </ProseMeasure>

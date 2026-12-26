@@ -854,7 +854,8 @@ export default function SoaSection({
 
           <Region
             isDescriptionShown
-            title={t("annexAControls93")}
+            title={t("annexAControls")}
+            meta={detail ? formatCount(detail.entries.length) : undefined}
             description={
               currentVersion?.status === "draft"
                 ? canManageSoa ? t("selectAnyRowToRecordApplicabilityJustification") : undefined

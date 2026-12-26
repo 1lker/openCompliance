@@ -120,7 +120,7 @@
     "other": "Weitere"
   },
   "download": {
-    "wait": "Derzeit werden zu viele Richtlinien heruntergeladen. Versuchen Sie es später erneut.",
+    "wait": "Derzeit werden zu viele Dateien heruntergeladen. Versuchen Sie es später erneut.",
     "failure": "{{title}} konnte nicht heruntergeladen werden. Versuchen Sie es erneut."
   }
 }

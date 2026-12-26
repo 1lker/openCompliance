@@ -17,6 +17,7 @@ pub mod rules;
 pub mod run;
 pub mod schedule;
 pub mod source;
+pub mod users_mfa;
 
 use std::{io, path::PathBuf, sync::Arc};
 

@@ -28,6 +28,7 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { STALE_TIME } from "../shared/queryTiming";
 import { saveBlob } from "../shared/download";
 import { useMissingInput } from "../ui/forms/useMissingInput";
+import { fileScanRefusal } from "../shared/fileScan";
 
 type Policy = { id: string; revision: number; title: string };
 type Props = {
@@ -73,7 +74,7 @@ function RequestDrawer({ access, policy, onAuthFailure, close, refresh }: Props 
     <FormDrawer title={t("seals.request")} cancelLabel={t("policies.cancel")} submitLabel={t("seals.send")}
       isDirty={Boolean(title || file || signers.some(Boolean))} onClose={close} onSubmit={() => create.mutate()}
       isSubmitting={create.isPending} onMissing={showMissing}
-      error={create.isError ? missingCharactersRefusal(create.error) ?? t(isServerBusyError(create.error) ? "seals.serverBusy" : create.error instanceof ApiError && create.error.status === 503 ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
+      error={create.isError ? missingCharactersRefusal(create.error) ?? fileScanRefusal(create.error) ?? t(isServerBusyError(create.error) ? "seals.serverBusy" : create.error instanceof ApiError && create.error.status === 503 ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
       <FormSection title={t("document")}>
         {policy ? <TightStack>
           <Text weight="semibold">{policy.title}</Text>

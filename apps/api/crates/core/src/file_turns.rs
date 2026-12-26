@@ -28,6 +28,11 @@ const WORD_POLICY_TURNS: usize = 1;
 /// The longest a Word policy waits for its turn. The web app sets no limit on an upload, and the
 /// pictures of one file take a few seconds.
 const WORD_POLICY_TURN_WAIT: Duration = Duration::from_secs(30);
+/// DORA registers written at once: a large one takes tens of megabytes until it is sent.
+const DORA_REGISTER_TURNS: usize = 1;
+/// The longest a register waits for its turn: half of what the web app gives a download
+/// (`EXPORT_TIMEOUT_MS`), so that the file can still be made and sent in the other half.
+const DORA_REGISTER_TURN_WAIT: Duration = Duration::from_secs(10);
 /// Downloads put together at once, whatever they hold: each keeps all its rows or pictures in memory
 /// until its file is written.
 const LARGE_DOWNLOAD_TURNS: usize = 2;
@@ -52,6 +57,8 @@ static ARCHIVES: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(ARCHIVE_TURNS)));
 static WORD_POLICIES: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(WORD_POLICY_TURNS)));
+static DORA_REGISTERS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(DORA_REGISTER_TURNS)));
 static LARGE_DOWNLOADS: LazyLock<Line> =
     LazyLock::new(|| Line::new(LARGE_DOWNLOAD_TURNS, LARGE_DOWNLOAD_WORKSPACE_TURNS));
 static DOCUMENTS: LazyLock<Line> =
@@ -174,6 +181,12 @@ pub async fn migration_archive() -> Result<OwnedSemaphorePermit, AppError> {
 /// connection while waiting, and move the turn into the blocking task that reads.
 pub async fn word_policy() -> Result<OwnedSemaphorePermit, AppError> {
     turn(&WORD_POLICIES, WORD_POLICY_TURN_WAIT).await
+}
+
+/// The turn to load a DORA register and write its files, or `503 server_busy`. Hold no database
+/// connection while waiting, and move the turn into the blocking task that writes.
+pub async fn dora_register() -> Result<OwnedSemaphorePermit, AppError> {
+    turn(&DORA_REGISTERS, DORA_REGISTER_TURN_WAIT).await
 }
 
 /// The turn of the signed-in member to put a large download together. All of them share one count.

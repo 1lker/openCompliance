@@ -38,6 +38,11 @@ pub(crate) enum ProgramRecord<'a> {
         id: String,
         display_name: &'a str,
     },
+    /// A record named as it was at that moment, such as one of the workspace's own lists.
+    Named {
+        id: String,
+        display_name: &'a str,
+    },
     Person {
         id: String,
         /// Their manager before and after the change; both absent when it is about nothing else.
@@ -51,7 +56,14 @@ pub(crate) enum ProgramRecord<'a> {
     },
 }
 
-impl ProgramRecord<'_> {
+impl<'a> ProgramRecord<'a> {
+    pub(crate) fn named(id: i64, display_name: &'a str) -> Self {
+        Self::Named {
+            id: id.to_string(),
+            display_name,
+        }
+    }
+
     pub(crate) fn person(id: i64) -> Self {
         Self::Person {
             id: id.to_string(),

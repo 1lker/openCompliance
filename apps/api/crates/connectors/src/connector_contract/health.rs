@@ -59,6 +59,7 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
         Provider::GoogleCloud => "Google Cloud",
         Provider::Slack => "Slack",
         Provider::EmailDomain => "Email domains",
+        Provider::Websites => "Websites",
         Provider::Azure => "Azure",
         Provider::Aws => "AWS",
         Provider::Entra => "Microsoft Entra ID",
@@ -90,6 +91,7 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
         Provider::Linear => "Linear",
         Provider::Snyk => "Snyk",
         Provider::PeopleJoins => "People joins",
+        Provider::CustomLists => "Your lists",
         Provider::SophosCentral => "Sophos Central",
         Provider::Snowflake => "Snowflake",
         Provider::TenableVm => "Tenable Vulnerability Management",
@@ -121,6 +123,8 @@ pub fn provider_display_name(provider: Provider) -> &'static str {
 pub fn provider_connection_path(provider: Provider) -> String {
     match provider {
         Provider::EmailDomain => "/email-domains".to_owned(),
+        // A workspace's own lists have no screen of their own; they are kept beside its custom tests.
+        Provider::CustomLists => "/tests".to_owned(),
         _ => format!("/{}", provider.as_str().replace('_', "-")),
     }
 }

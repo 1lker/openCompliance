@@ -114,7 +114,13 @@ function AssignmentDetail({
 
   const dueOrStatus =
     assignment.acknowledgedAt !== null ? (
-      <LifecycleText kind="policy_acknowledgement" state="acknowledged" />
+      <TightStack>
+        <LifecycleText kind="policy_acknowledgement" state="acknowledged" />
+        <Text type="supporting" color="secondary">
+          <CheckTimestamp value={assignment.acknowledgedAt} />
+          {assignment.acknowledgedLanguage && ` · ${t("policies.readInLanguage", { language: policyLanguageName(assignment.acknowledgedLanguage) })}`}
+        </Text>
+      </TightStack>
     ) : assignment.state === "overdue" && policy.dueOn ? (
       <DueText date={policy.dueOn} state="overdue" />
     ) : policy.dueOn ? (
@@ -128,11 +134,10 @@ function AssignmentDetail({
   return (
     <ContentStack as="section" aria-labelledby="assigned-revision-heading">
       <TightStack>
-        <Heading id="assigned-revision-heading" level={2} ref={heading} tabIndex={-1}>
-          {t("ack.assignedRevision")}
-        </Heading>
         <InlineRow wrap="nowrap" fill="start" justify="between">
-          <Heading level={3}>{text.title}</Heading>
+          <Heading id="assigned-revision-heading" level={3} accessibilityLevel={2} ref={heading} tabIndex={-1}>
+            {text.title}
+          </Heading>
           <Actions align="end">
             <IconButton
               label={t("ack.downloadPdf")}
@@ -155,16 +160,6 @@ function AssignmentDetail({
             components={{ date: <CheckTimestamp value={policy.publishedAt} /> }}
           />
         </Text>
-        {assignment.acknowledgedAt && (
-          <Text type="supporting" color="secondary">
-            <Trans
-              ns="policies-risks-checks"
-              i18nKey="ack.acknowledgedOn"
-              components={{ date: <CheckTimestamp value={assignment.acknowledgedAt} /> }}
-            />
-            {assignment.acknowledgedLanguage && ` · ${t("policies.readInLanguage", { language: policyLanguageName(assignment.acknowledgedLanguage) })}`}
-          </Text>
-        )}
       </TightStack>
 
       <Facts
@@ -191,7 +186,7 @@ function AssignmentDetail({
       {policy.secondText && (
         <PolicyLanguageSwitch second={policy.secondText} value={language} onChange={setLanguage} isDisabled={model.saving} />
       )}
-      <MarkdownText text={withoutTitleHeading(text.content, text.title)} pictures={policy.pictures} />
+      <MarkdownText text={withoutTitleHeading(text.content, text.title, { plainTemplateTitle: true })} pictures={policy.pictures} />
 
       {model.error && <Banner role="alert" status="error" title={model.error} />}
 

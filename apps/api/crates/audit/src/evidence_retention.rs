@@ -23,12 +23,12 @@ pub mod redactions;
 pub mod rules;
 pub mod types;
 
-pub(crate) use engine::shared_accounts;
 pub use engine::{
     DeleteRecordOutcome, DeleteRecordParams, DeletedRecordOutcome, ExecuteRunParams, RunTxOutcome,
     cleanup_unreferenced_blobs, compute_original_digest, delete_record_to_tombstone,
     execute_retention_run, execute_retention_run_in_tx, list_tombstones, preview, run_manual,
 };
+pub(crate) use engine::{lock_people_sources, shared_accounts};
 pub use holders::{
     RecordMeta, document_titles, evaluate_blockers, lookup_record, lookup_record_for_share,
     record_status,

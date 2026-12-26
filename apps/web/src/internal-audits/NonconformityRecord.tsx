@@ -540,7 +540,7 @@ export default function NonconformityRecord({
       )}
 
       {tab === "effectiveness" && (
-        <Region title={t("effectivenessReviews")}>
+        <Region title={t("effectivenessReviews")} isTitleHidden>
           {detail.effectivenessReviews.length === 0 ? (
             <EmptyState
               isCompact

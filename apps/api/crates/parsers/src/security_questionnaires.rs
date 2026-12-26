@@ -5,4 +5,5 @@
 mod active;
 pub mod document;
 pub mod parse;
+mod pdf_text;
 pub mod workbook;

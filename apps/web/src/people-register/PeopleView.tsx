@@ -18,6 +18,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import AccountList from "./AccountList";
+import PastAccountList from "./PastAccountList";
 import AddNewHireDialog from "./AddNewHireDialog";
 import DeviceList from "./DeviceList";
 import LeaverList from "./LeaverList";
@@ -242,7 +243,9 @@ export default function PeopleView({
         <TrainingList access={access} route={route} onNavigate={navigate} onCreate={() => setCreating("blank")}
           onScopeError={onScopeError} />
       ) : route.tab === "accounts" ? (
-        <AccountList access={access} route={route} onNavigate={navigate} />
+        route.month
+          ? <PastAccountList access={access} route={route} month={route.month} onNavigate={navigate} />
+          : <AccountList access={access} route={route} onNavigate={navigate} />
       ) : route.tab === "devices" ? (
         <DeviceList access={access} route={route} onNavigate={navigate} />
       ) : route.tab === "org-chart" ? (

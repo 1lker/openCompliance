@@ -37,6 +37,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::database_unavailable as db,
+    malware_scan,
     people::{PersonRef, person_sql},
 };
 
@@ -189,7 +190,7 @@ pub(super) async fn page(
     Ok(SigningPage { items, next_before })
 }
 
-#[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError),(status=422,description="The signed PDF could not show some characters of the text or the title",body=pdf::MissingCharacters),(status=503,description="Other documents are being written (`server_busy`); try again shortly",body=ApiError)))]
+#[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError),(status=422,description="The signed PDF could not show some characters of the text or the title, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",body=pdf::MissingCharacters),(status=503,description="Signing is not set up, the malware scanner did not answer (malware_scanner_unavailable), or other documents are being written (`server_busy`); try again shortly",body=ApiError)))]
 pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -245,6 +246,7 @@ pub async fn create(
             pdf::require_printable(&title)?;
             tx.rollback().await.map_err(db)?;
             let bytes = STANDARD.decode(data).map_err(|_| invalid())?;
+            malware_scan::check(&state.pool, &m, &title, &bytes).await?;
             (
                 None,
                 title.trim().to_owned(),
@@ -663,8 +665,8 @@ pub async fn download(
     if file == "source" {
         // A failed read must not count as this session viewing the source.
         tx.rollback().await.map_err(db)?;
-        let bytes = storage
-            .read(&doc.source_hash)
+        let file = storage
+            .pieces(&doc.source_hash)
             .await
             .map_err(|_| unavailable())?;
         let mut tx = connection_wait::begin(&state.pool).await.map_err(db)?;
@@ -687,7 +689,7 @@ pub async fn download(
         }
         event(&mut tx, &m, id, "signature_downloaded").await?;
         tx.commit().await.map_err(db)?;
-        return Ok(attachment::response("application/pdf", "source.pdf", bytes));
+        return Ok(attachment::response("application/pdf", "source.pdf", file));
     }
     if !matches!(file.as_str(), "signed" | "proof") {
         return Err(not_found());
@@ -705,19 +707,19 @@ pub async fn download(
     event(&mut tx, &m, id, "signature_downloaded").await?;
     tx.commit().await.map_err(db)?;
 
-    // The outcome is immutable. Verify the stored bytes without parsing the PDF.
-    let bytes = storage
-        .read(&s.file_hash)
+    // The outcome is immutable. The file is checked against its digest and the digest against its
+    // seal, without parsing the PDF.
+    let sealed = storage
+        .pieces(&s.file_hash)
         .await
         .map_err(|_| unavailable())?;
-    let (bytes, s) = tokio::task::spawn_blocking(move || {
-        seal::verify(&bytes, &s.file_hash, &s.key_id, &s.public_key, &s.signature)?;
-        Ok::<_, AppError>((bytes, s))
-    })
-    .await
-    .map_err(|_| unavailable())??;
+    seal::verify(&s.file_hash, &s.key_id, &s.public_key, &s.signature)?;
     if file == "signed" {
-        Ok(attachment::response("application/pdf", "signed.pdf", bytes))
+        Ok(attachment::response(
+            "application/pdf",
+            "signed.pdf",
+            sealed,
+        ))
     } else {
         let proof = serde_json::json!({"sha256":s.file_hash,"keyId":s.key_id,"publicKey":hex_lower(&s.public_key),"signature":hex_lower(&s.signature),"algorithm":"Ed25519"});
         Ok(attachment::response(

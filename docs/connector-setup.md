@@ -275,6 +275,8 @@ Exit 0 confirms the exact SHA-256 digest of the report, scanner and OCSF version
 
 ## [Email domain setup](connectors/email-domain-setup.md)
 
+## [Website setup](connectors/website-setup.md)
+
 ## Credential management
 
 Operators manage enabled connectors on the **Connectors** screen (`/connectors`, API `/api/connectors/inventory`). It lists each provider with its selected resources, where its secret is read from, its connection health, the last attempt, the last complete run and the next scheduled run. Environment settings are the bootstrap: a connector nobody has changed uses them unchanged. After a rotation the inventory's reference is the active one: startup, every scheduled run, manual capture, the setup check and `check-deployment` sign with it, and the `*_FILE` key is no longer read. A connector secret never stops the server: when the active key cannot be read, the server starts, GitHub health shows failing with the reason, and collection waits until the file is readable again or another reference is rotated in. A restored file needs no restart: manual capture and Verify read it again on their next use, and a scheduled run reads it when it starts. `check-deployment` reports GitHub as invalid while the key in force cannot be read or holds no RSA private key.

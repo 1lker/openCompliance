@@ -15,13 +15,15 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_core::{signin_throttle::FormShare, workspace_logo};
+use open_compliance_core::{
+    file_pieces::held_body, signin_throttle::FormShare, visitor_places::Place, workspace_logo,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as SqlJson};
 use utoipa::ToSchema;
 
 use super::{
-    PUBLICATION_ID_LEN, Visitor, bind_actor, is_public_sql,
+    PUBLICATION_ID_LEN, Visitor, bind_actor, is_public_sql, open_downloads,
     policy_files::{self, Shown},
     policy_line,
 };
@@ -664,7 +666,7 @@ impl PublicText {
     responses(
         (status = 200, description = "The policy text in force as a PDF attachment, without the names of its owner and approvers", content_type = "application/pdf", body = Vec<u8>),
         (status = 404, description = "Published policy not found", body = ApiError),
-        (status = 429, description = "This address asked for too many policy files, or too many are being written; try again later", body = ApiError),
+        (status = 429, description = "This address asked for too many policy files, or too many are being written or sent; try again later", body = ApiError),
         (status = 500, description = "Policy could not be read or written as PDF", body = ApiError)
     )
 )]
@@ -685,7 +687,11 @@ pub async fn public_download(
             .map_err(errors::database_unavailable)?;
         let public = PublicText::load(&mut connection, &slug, &id).await?;
         if let Some(file) = policy_files::kept(public.key(&slug)?) {
-            return Ok(public_file(&public.file_name(), file));
+            return Ok(public_file(
+                &public.file_name(),
+                file,
+                open_downloads::download(&visitor)?,
+            ));
         }
     }
 
@@ -697,6 +703,7 @@ pub async fn public_download(
     if let Some(throttle) = &visitor.throttle {
         throttle.check_public_form(source, EVERY_WORKSPACE, name, share)?;
     }
+    let place = open_downloads::download(&visitor)?;
     // The text and the connection are given back before the wait.
     let turn = policy_line::turn(visitor.source).await?;
     // Read again: during the wait the policy may have changed or left the page, or another
@@ -710,7 +717,7 @@ pub async fn public_download(
     let file_name = public.file_name();
     let shown = public.key(&slug)?;
     if let Some(file) = policy_files::kept(shown) {
-        return Ok(public_file(&file_name, file));
+        return Ok(public_file(&file_name, file, place));
     }
     // Counted before the logo and the pictures are read, which may take several MB.
     if let Some(throttle) = &visitor.throttle {
@@ -725,14 +732,16 @@ pub async fn public_download(
 
     // A revision that became public on its own may hold a character no font carries. It prints as
     // a mark, which serves a visitor better than no file.
-    let file = Bytes::from(public_report_bytes(public.report(), pictures, logo, turn).await?);
-    policy_files::keep(shown, file.clone());
-    Ok(public_file(&file_name, file))
+    let file = policy_files::keep(
+        shown,
+        public_report_bytes(public.report(), pictures, logo, turn).await?,
+    );
+    Ok(public_file(&file_name, file, place))
 }
 
 /// A policy file as visitors get it, which search engines leave out.
-fn public_file(file_name: &str, file: Bytes) -> Response {
-    let mut response = attachment(file_name, file);
+fn public_file(file_name: &str, file: Bytes, place: Place) -> Response {
+    let mut response = attachment(file_name, held_body(file, place));
     response.headers_mut().insert(
         route_guard::X_ROBOTS_TAG,
         HeaderValue::from_static(route_guard::NOINDEX),

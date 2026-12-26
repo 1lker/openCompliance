@@ -43,6 +43,10 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description?
     get label() { return translate("pushResults"); },
     get description() { return translate("pushResultsHint"); },
   },
+  push_records: {
+    get label() { return translate("pushRecords"); },
+    get description() { return translate("pushRecordsHint"); },
+  },
   upload_evidence: {
     get label() { return translate("uploadEvidence"); },
     get description() { return translate("uploadEvidenceHint"); },
@@ -129,6 +133,8 @@ export function isApiTokenRow(value: unknown): value is ApiTokenRow {
     && Array.isArray(value.scopes) && value.scopes.every((scope) => typeof scope === "string" && Object.hasOwn(apiTokenScopes, scope))
     && Array.isArray(value.customRules)
     && value.customRules.every((rule) => isRecord(rule) && typeof rule.id === "string" && typeof rule.title === "string")
+    && Array.isArray(value.customLists)
+    && value.customLists.every((list) => isRecord(list) && isProgramRecordId(list.id) && isNonBlankString(list.name))
     && Array.isArray(value.controls) && value.controls.every(isUploadControl)
     && Array.isArray(value.evidenceRequests) && value.evidenceRequests.every(isUploadEvidenceRequest)
     && typeof value.hint === "string" && /^oct_[0-9a-f]{16}$/.test(value.hint)
