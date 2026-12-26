@@ -219,7 +219,7 @@ export function SheetSection({ sheet, fileName, answers, problem, answerProblem,
       </>)}
       {sheet.read && sheet.preview.questions.length > 0 && sheet.questionColumn === sheet.preview.questionColumn?.toString() && (
         <FoldedRows label={t("questionnaires.foundQuestions")} isIndented>
-          <DividerRows kind="log" aria-label={t("questionnaires.foundQuestions")}>
+          <DividerRows kind="log" isNumbered aria-label={t("questionnaires.foundQuestions")}>
             {sheet.preview.questions.map((question, at) => <Text key={at}><bdi>{question}</bdi></Text>)}
           </DividerRows>
         </FoldedRows>

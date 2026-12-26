@@ -1045,6 +1045,24 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   padding-block: var(--spacing-2);
 }
 
+/* The numbers stand in a column of their own, so that a long entry wraps beside its number. */
+.oc-divider-rows[data-numbered] {
+  counter-reset: oc-divider-row;
+}
+
+.oc-divider-rows[data-numbered] > .oc-divider-row {
+  display: grid;
+  grid-template-columns: minmax(3ch, max-content) minmax(0, 1fr);
+  column-gap: var(--spacing-1);
+  counter-increment: oc-divider-row;
+}
+
+.oc-divider-rows[data-numbered] > .oc-divider-row::before {
+  color: var(--color-text-secondary);
+  content: counter(oc-divider-row);
+  font-variant-numeric: tabular-nums;
+}
+
 .oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {
   padding-block: var(--spacing-4);
 }

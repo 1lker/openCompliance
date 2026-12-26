@@ -120,6 +120,14 @@ const LONE_MARKER = /^(?:[-–—*]|\(?(?:\d{1,3}|[a-z]|[ivxl]{1,6})[.)]|\d{1,3}
 const NUMBER_START = /^(\d{1,3})([.)])\s+/u;
 /** A lettered or many-level number at the start of a line, which starts a paragraph of its own. */
 const LABEL_START = /^(?:\(?(?:[a-z]|[ivxl]{1,6})[.)]|\(\d{1,3}\)|\d{1,3}(?:\.\d{1,3})+\.?)\s/iu;
+/** A lettered label with what opens and closes it. */
+const LETTER_LABEL = /^(\(?)([a-z]|[ivxl]{1,6})([.)])\s/iu;
+/** Words cut short, such as "z. B.", "p. ex." or "i. d. R.": they start like a label, and are none. */
+const ABBREVIATION = /^\(?\p{L}{1,3}\.\s?(?:\p{L}{1,3}\.\s?)+(?:[\s,;)]|$|(?<=\s))/u;
+/** The end of a line that breaks inside such words: "z." with "B." on the next one. */
+const CUT_LETTER = /(?:^|[\s(.])\p{L}\.$/u;
+/** What a writer keeps on one line at the start of a text: words cut short, or a number and its unit, with the next word. */
+const KEPT_START = /^(?:\(?(?:\p{L}{1,3}\.\s)+|\d[\d.,]*\s(?=[%‰€$£°]))?\S+/u;
 const LEADERS = /(?:\.\s?){4,}\s*\d*$/u;
 /** What ends a statement or a question, in any script, and not only a part of it. */
 const STATEMENT_END = /[.!?。！？｡؟।]["'”’»)\]」』]?$/u;
@@ -460,14 +468,16 @@ function joined(text: string, next: string, words: ReadonlySet<string>): string 
 /** Whether the first word of the next line would have fitted on this line, which ends at `right` at the latest: the writer ended it. */
 function hasRoom(line: Line, next: Line, isForm: boolean, right = line.edge): boolean {
   const isUnspaced = UNSPACED.test(next.text[0] ?? "");
-  const word = isUnspaced ? UNSPACED_START.exec(next.text)![0] : next.text.split(" ", 1)[0]!;
+  const isKept = isForm && (ABBREVIATION.test(next.text) || /^\d/u.test(next.text));
+  const word = isUnspaced ? UNSPACED_START.exec(next.text)![0] : isKept ? KEPT_START.exec(next.text)![0] : next.text.split(" ", 1)[0]!;
   const share = isForm ? widthOf(isUnspaced ? word : `${word} `) / Math.max(widthOf(next.text), 0.01) : (word.length + 1) / next.text.length;
   return end(line) + next.width * share < right - SAME_LINE * line.size;
 }
 
 /** Whether `next` starts a paragraph of its own after `line`. */
 function isNewBlock(line: Line, next: Line, pitch: number, isForm: boolean): boolean {
-  if (SURE_BULLET_START.test(next.text) || NUMBER_START.test(next.text) || LABEL_START.test(next.text)) return true;
+  // In a form `labelBond` says whether a number or a letter starts an item.
+  if (SURE_BULLET_START.test(next.text) || (!isForm && (NUMBER_START.test(next.text) || LABEL_START.test(next.text)))) return true;
   if (line.isColumnName || LEADERS.test(line.text) || line.angle !== next.angle) return true;
   if (Math.abs(line.size - next.size) > 0.08 * line.size) return true;
   if (next.page !== line.page || !isBelow(next, line)) {
@@ -810,6 +820,29 @@ function isNextCount(last: Count | null, next: Count | null): boolean {
   return at >= 0 && next.levels[at] === (last.levels[at] ?? 0) + 1 && next.levels.slice(at + 1).every((level) => level === 1);
 }
 
+const ROMAN: Record<string, number> = { i: 1, v: 5, x: 10, l: 50 };
+
+/** What a lettered label may count, as a letter of the alphabet and as a Roman number, with how it is written. */
+function labelOf(text: string): { form: string; values: [letter: number, roman: number] } | null {
+  const [, open, letters, close] = ABBREVIATION.test(text) ? [] : LETTER_LABEL.exec(text) ?? [];
+  if (letters === undefined) return null;
+  const digits = [...letters.toLowerCase()].map((letter) => ROMAN[letter] ?? NaN);
+  const roman = digits.reduce((sum, digit, at) => sum + (digit < (digits[at + 1] ?? 0) ? -digit : digit), 0);
+  const isUpper = letters === letters.toUpperCase();
+  return { form: `${open}${isUpper}${close}`, values: [letters.length === 1 ? letters.toLowerCase().charCodeAt(0) - 96 : NaN, roman] };
+}
+
+/** Whether a lettered label comes right after another: "c)" after "b)", "iv." after "iii.". */
+function isNextLabel(last: string, next: string): boolean {
+  const [from, to] = [labelOf(last), labelOf(next)];
+  return from !== null && to !== null && from.form === to.form && to.values.some((value, at) => value === from.values[at]! + 1);
+}
+
+/** Whether a list starts with this label: "a)", "(i)", "1." or "1.1". */
+function isFirstLabel(text: string): boolean {
+  return (labelOf(text)?.values.includes(1) ?? false) || (countOf(text)?.levels.every((level) => level === 1) ?? false);
+}
+
 /** Whether a row surely starts below another, because a number in it goes on: in a cell of its own, or closed before a text. */
 function isNextRow(last: string[], next: string[]): boolean {
   return next.some((cell, at) => {
@@ -890,12 +923,25 @@ function isRuledApart(line: Line, next: Line, levels: Rule[][]): boolean {
 }
 
 /**
- * Whether a line that starts with a number may as well go on with the one before, which is full and ends no sentence:
- * "TLS" and "1.2 or later" below it.
+ * Whether a line that starts like an item, right below the text of `block`, starts one. "C. If not" below "in Annex",
+ * "1.2 or later" below "TLS" and "z. B." do not: only what fits the items before it does. `last` is the last item's first line.
  */
-function isNumberInDoubt(line: Line, next: Line, pitch: number): boolean {
-  return line.page === next.page && isBelow(next, line) && next.y - line.y <= FORM_PARAGRAPH_GAP * pitch * line.size
-    && !line.isColumnName && line.bold === next.bold && countOf(next.text) !== null && !SENTENCE_END.test(line.text) && !hasRoom(line, next, true);
+function labelBond(block: Line[], next: Line, last: Line | null, count: Count | null): Bond {
+  const before = block.at(-1)!;
+  const number = countOf(next.text);
+  const isLabel = NUMBER_START.test(next.text) || LABEL_START.test(next.text);
+  if (ABBREVIATION.test(next.text)) return "goesOn";
+  let open = 0;
+  for (const { text } of block) for (const sign of text) open = Math.max(0, open + (sign === "(" ? 1 : sign === ")" ? -1 : 0));
+  const isInBrackets = open > 0;
+  if (isInBrackets && /^[^\s(]+\)/u.test(next.text)) return "goesOn";
+  if (isLabel && hasRoom(before, next, true)) return "ended";
+  // The lines of an item below its first one may stand further in than its number, which may be set against its right end.
+  const isAtItem = last !== null && (last.page !== next.page || Math.abs(last.x - next.x) < next.size || (block.length > 1 && next.x < before.x - SAME_SPOT));
+  if (isAtItem && (isNextLabel(last.text, next.text) || isNextCount(count, number))) return !number || number.isClosed ? "ended" : "unsure";
+  if (!isLabel || (last !== null && !isAtItem && next.x > last.x)) return "goesOn";
+  if (SENTENCE_END.test(before.text) && !CUT_LETTER.test(before.text) && !isInBrackets) return isFirstLabel(next.text) ? "ended" : "unsure";
+  return "goesOn";
 }
 
 /**
@@ -1113,6 +1159,7 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
   };
   let isAfterTable = false;
   let count: Count | null = null;
+  let item: Line | null = null;
   for (const section of sections) {
     if (section.kind === "table") {
       blocks.push(tableOf(section.rows, words));
@@ -1122,20 +1169,25 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
     let block: Block | null = null;
     for (const line of section.lines) {
       const last: Line | undefined = block?.lines.at(-1);
+      const first: Line | undefined = block?.lines[0];
       let isNew = !last || isNewBlock(last, line, pitch, isForm);
       if (isForm && last && last.page !== line.page && !last.isColumnName && last.bold === line.bold && gridOfLine(last, grids) === gridOfLine(line, grids)) {
         const bond = startsItem(last, line, count) ? "ended" : bondOf(last, line, last.edge, isPunctuated);
-        isNew = bond === "ended" || (bond === "unsure" && (STATEMENT_END.test(last.text) || isNextCount(count, countOf(line.text))));
+        isNew = bond === "ended" || (bond === "unsure" && (STATEMENT_END.test(last.text) || isNextCount(count, countOf(line.text)) || isNextLabel(item?.text ?? "", line.text)));
       } else if (isForm && last && isRuledApart(last, line, levels)) isNew = true;
-      else if (isForm && last && isNumberInDoubt(last, line, pitch)) {
-        // "8." after "7." is the next question, while "1.2" after "1.1" may also be a version.
-        const next = countOf(line.text);
-        isNew = isNextCount(count, next);
-        if (isNew && !next?.isClosed) unsureTables.add(line.page);
+      else if (isForm && block && !isNew && (LABEL_START.test(line.text) || countOf(line.text) !== null)) {
+        const bond = labelBond(block.lines, line, item, count);
+        isNew = bond !== "goesOn";
+        if (bond === "unsure") unsureTables.add(line.page);
       }
-      // Without room between the questions, a question mark at the end of a full line may end one or stand inside it.
-      if (isForm && last && !isNew && !isSpaced && last.page === line.page && ASKS.test(last.text) && !/^\p{Ll}/u.test(line.text)) unsureTables.add(line.page);
-      if (isNew) count = countOf(line.text) ?? count;
+      // Without room between the questions, a question mark at the end of a full line may end one or stand inside it. Where
+      // the writer sets no marks, numbers or bullets, any full line may.
+      if (isForm && last && !isNew && !isSpaced && last.page === line.page && !/^\p{Ll}/u.test(line.text)
+        && (ASKS.test(last.text) || (!isPunctuated && item !== first && !BULLET_START.test(first!.text) && !SENTENCE_END.test(last.text)))) unsureTables.add(line.page);
+      if (isNew) {
+        count = countOf(line.text) ?? count;
+        if (countOf(line.text) !== null || labelOf(line.text) !== null) item = line;
+      }
       if (block && !isNew) {
         block.text = joined(block.text, line.text, words);
         block.lines.push(line);
