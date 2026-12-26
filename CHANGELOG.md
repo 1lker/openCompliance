@@ -256,6 +256,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
   package. Migration `0696_dora_register`
   ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
+- **Fixed: AWS policies that allow all but a few actions or resources passed as harmless.** Such a policy (`NotAction`,
+  `NotResource`) gives full administrator access as long as it leaves IAM open, because its holder can use IAM to get
+  the rest. The tests on custom policies, on MFA for administrators and on approved Identity Center administrators now count
+  it. **Such policies turn from passed to failed with the next run**, and their holders count as administrators. A policy
+  that leaves out `iam:*`, like AWS's own `PowerUserAccess`, passes as before, unless another of its statements gives IAM
+  back. Where a condition decides, or the policy only lets its holder take over the permissions of somebody else, for
+  example with a new access key, the result is insufficient evidence. A resource such as `arn:aws:*` now counts as every
+  resource. The three tests have a new version, and **approved exceptions do not carry over to it**: propose them again
+  where they still hold
+  ([AWS account setup](docs/connectors/aws-account-setup.md#runs-schedule-and-results)).
 - **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
   state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
   before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
