@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use open_compliance_core::{account_mail::fill, outbound_mail::UNTRANSLATED};
 
-use crate::test_title_search;
+use crate::{devices::statements::WORK_TITLE, test_title_search};
 
 /// The two forms the languages of the app tell apart in an email's counts.
 #[derive(Deserialize)]
@@ -39,6 +39,7 @@ pub(super) struct Words {
     line_due_soon: String,
     pub(super) source_gone: String,
     pub(super) approved_changes: Counted,
+    state_computer: String,
     more: String,
     pub(super) work_count: Counted,
     pub(super) update_count: Counted,
@@ -68,6 +69,7 @@ pub(super) struct Words {
     pub(super) backup_guide: String,
     pub(super) choose: String,
     pub(super) turn_off: String,
+    pub(super) slack_choose: String,
     pub(super) page: PageWords,
 }
 
@@ -151,6 +153,14 @@ impl Words {
             &self.line_due_soon
         };
         fill(line, &[("title", title), ("date", &self.date(due_on))])
+    }
+
+    /// The title of a piece of due work: a text of the product in this language, a record's own as it is.
+    pub(super) fn work_title(&self, title: &str, language: &str) -> String {
+        if title == WORK_TITLE {
+            return self.state_computer.clone();
+        }
+        test_title_search::translated(title, language).unwrap_or_else(|| title.to_owned())
     }
 
     /// The state and the last day of a piece of due work, without its title.

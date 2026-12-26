@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import bookworm_overlay
 import dynamic_check
+import dynamic_gate
 import rust_unsafe_audit
 import web_lockfile_audit
 import zap_scan
@@ -196,6 +197,19 @@ class RoleSwitchProbeTests(unittest.TestCase):
         counted, api_200 = zap_scan.collect_pass_messages(fake_zap_api, "http://127.0.0.1:6404")
         self.assertEqual(counted, 1250)
         self.assertEqual(api_200, {"/api/trailing-check"})
+
+    def test_random_input_that_was_mostly_refused_access_did_not_run(self):
+        def gaps(judged):
+            outcomes = {"accepted": 10, "rejected": judged - 10, "conflicts": 0, "unreachable": 0}
+            return dynamic_gate.api_gaps({
+                "operations": {"tested": 100, "selected": 100},
+                "test_cases": {"generated": 1000},
+                "valid_rates": {"POST /api/changes": {"fuzzing": outcomes}},
+                "errors": [],
+            }, panics=[])
+
+        self.assertEqual(gaps(790), [])
+        self.assertEqual(gaps(90), ["malformed input"])
 
 
 class PnpmLockfileAuditTests(unittest.TestCase):

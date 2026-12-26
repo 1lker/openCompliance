@@ -145,6 +145,7 @@
     "roster": "Example roster (preview)",
     "linkPassword": "Sign-in link or password",
     "linkPasswordPasskey": "Sign-in link, password or passkey",
+    "linkPasskey": "Sign-in link or passkey",
     "identity": "Workspace identity",
     "signInAndAccess": "Sign-in and access",
     "signInAdministratorsOnly": "Only members with the Administrator permissions can change sign-in providers and SAML.",
@@ -1796,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Overdue acknowledgements",
       "policy_acknowledgement_renewal": "Acknowledgement renewal",
       "training": "Training",
+      "device_statement": "Device",
       "mention": "Mention",
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
@@ -1841,6 +1843,7 @@
     "step": {
       "acknowledge_policy": "Read and acknowledge",
       "complete_training": "Complete training",
+      "state_own_computer": "Answer",
       "complete_task": "Complete task",
       "upload_evidence": "Upload evidence",
       "record_report": "Record original report",
@@ -1860,6 +1863,7 @@
       "send_reminders": "Send reminders",
       "review_access": "Review access"
     },
+    "stateComputer": "State your computer's settings",
     "scheduled": {
       "management_review": "Scheduled management review",
       "internal_audit": "Scheduled internal audit"
@@ -2961,7 +2965,7 @@
       "classes": "Retention rules by evidence class",
       "due": "Next due <date/>",
       "updated": "Updated <date/>",
-      "updatedBy": "Updated <date/> by <person/>"
+      "updatedBy": "Updated <date/> <by><word>by</word> <person/></by>"
     },
     "page": {
       "run": "Run retention now",

@@ -5,6 +5,8 @@
   "download": "Kaydı indir",
   "downloaded": "DORA kaydı indirildi.",
   "downloadFailed": "DORA kaydı indirilemedi.",
+  "downloadTooLarge": "Kayıt 200.000 satırı aşıyor. Çok sayıda işlev, hizmet ve ülke içeren sözleşmeleri kontrol edin.",
+  "downloadBusy": "Başka bir DORA kaydı indiriliyor. Birazdan yeniden deneyin.",
   "limit": "İndirilen dosya, bir otoriteye sunulacak bildirim paketi değildir.",
   "empty": "Kayıtlı BİT sözleşmesi yok",
   "entity": "Finansal kuruluş",
@@ -122,6 +124,55 @@
     "securitisation_repository": "Menkul kıymetleştirme veri deposu",
     "other": "Diğer finansal kuruluş"
   },
+  "functions": "İşlevler",
+  "noFunctions": "Kayıtlı işlev yok",
+  "addFunction": "İşlev ekle",
+  "editFunction": "İşlevi düzenle",
+  "functionSaved": "İşlevler güncellendi.",
+  "functionRemoved": "İşlev kaldırıldı.",
+  "functionInUse": "Bir sözleşme artık bu işlevi içeriyor. Önce oradan kaldırın.",
+  "removeFunction": "{{id}} tanımlayıcısı bir daha kullanılmaz.",
+  "functionName": "İşlev adı",
+  "functionTaken": "Başka bir işlev bu ad ve faaliyeti taşıyor.",
+  "supportFunction": "Destek işlevi",
+  "supportFunctionOnly": "Destek işlevi, lisanslı faaliyet değil",
+  "functionsElsewhere": "İşlevleri DORA kaydında ekleyin.",
+  "criticality": "Kritiklik",
+  "assessments": {
+    "yes": "Evet",
+    "no": "Hayır",
+    "not_assessed": "Değerlendirme yapılmadı"
+  },
+  "impacts": {
+    "low": "Düşük",
+    "medium": "Orta",
+    "high": "Yüksek",
+    "not_assessed": "Değerlendirme yapılmadı"
+  },
+  "reasons": "Gerekçe",
+  "interruption": "Kesinti",
+  "hoursHint": "Bir saatten az 1, tanımsız 0 olarak yazılır.",
+  "hours": "saat",
+  "assessment": "Hizmetin değerlendirmesi",
+  "audited": "Sağlayıcı denetlendi",
+  "auditedHint": "Sağlayıcının sertifikaları ve iç denetimleri sayılmaz.",
+  "alternativeProvider": "Alternatif sağlayıcı",
+  "substitutabilities": {
+    "not_substitutable": "Değiştirilemez",
+    "highly_complex": "Çok zor",
+    "medium_complexity": "Orta zorlukta",
+    "easy": "Kolay"
+  },
+  "barriers": {
+    "no_alternatives": "Gerçek bir alternatif yok",
+    "migration": "Taşımak veya geri almak zor",
+    "both": "İkisi de"
+  },
+  "reintegrations": {
+    "easy": "Kolay",
+    "difficult": "Zor",
+    "highly_complex": "Çok zor"
+  },
   "leiHint": "20 karakterlik küresel şirket kimliği.",
   "codeHint": "LEI: her şirket. EUID: yalnızca AB şirketleri.",
   "personalHint": "Burada saklanmaz. İndirdiğiniz dosyaya ekleyin.",
@@ -148,7 +199,6 @@
     "end_date": "Bitiş tarihi",
     "end_reason": "Bitiş nedeni",
     "annual_cost": "Yıllık maliyet",
-    "criticality": "Kritik veya önemli bir işlevi destekliyor",
     "notice_period": "Bizim ihbar süremiz",
     "provider_notice_period": "Sağlayıcının ihbar süresi",
     "governing_law": "Uygulanacak hukuk",
@@ -156,6 +206,21 @@
     "data_storage": "Sağlayıcı veri depoluyor",
     "storage_countries": "Verinin depolandığı ülkeler",
     "data_sensitivity": "Depolanan verinin hassasiyeti",
-    "reliance": "Hizmete bağımlılık"
-  }
+    "reliance": "Hizmete bağımlılık",
+    "functions": "İşlevler",
+    "substitutability": "Değiştirilebilirlik",
+    "substitution_barrier": "Değiştirmenin neden zor olduğu",
+    "last_audit": "Sağlayıcının son denetimi",
+    "exit_plan": "Çıkış planı var",
+    "reintegration": "Hizmeti kuruluş içine alma",
+    "service_impact": "Hizmet durursa etkisi",
+    "alternatives": "Alternatif sağlayıcılar belirlendi",
+    "function_activity": "Lisanslı faaliyet",
+    "function_criticality": "Kritik veya önemli",
+    "function_assessed": "Son değerlendirme",
+    "recovery_time": "Kurtarma süresi hedefi",
+    "recovery_point": "Kurtarma noktası hedefi",
+    "function_impact": "İşlev durursa etkisi"
+  },
+  "supportsCritical": "Kritik veya önemli bir işlevi destekliyor"
 }

@@ -13,6 +13,7 @@ pub(super) mod check_results;
 mod connector_attention;
 mod control_reviews;
 mod dated_registers;
+mod device_statements;
 mod document_signatures;
 mod engagement_follow_ups;
 mod engagements;
@@ -102,6 +103,7 @@ pub const SOURCES: &[&Source] = &[
     &policy_acknowledgement_follow_ups::OVERDUE,
     &policy_acknowledgement_follow_ups::RENEWALS,
     &trainings::SOURCE,
+    &device_statements::SOURCE,
     &mentions::SOURCE,
     &ad_hoc_tasks::SOURCE,
     &ad_hoc_tasks::MISSING_OWNERS,

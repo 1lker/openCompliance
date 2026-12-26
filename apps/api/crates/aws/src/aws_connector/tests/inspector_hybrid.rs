@@ -114,6 +114,7 @@ async fn inspector_v2_failing_receipt_never_leaks_injected_secrets() {
                 Some(now - ChronoDuration::days(3)),
             ),
             InspectorCoveredResource {
+                account: None,
                 resource_id: "ASIAIOSFODNN7EXAMPLE".to_owned(),
                 resource_type: Some("AWS_EC2_INSTANCE".to_owned()),
                 scan_type: Some("NETWORK".to_owned()),
@@ -122,6 +123,7 @@ async fn inspector_v2_failing_receipt_never_leaks_injected_secrets() {
                 last_scanned_at: None,
             },
             InspectorCoveredResource {
+                account: None,
                 resource_id: "SecretAccessKey=super-secret-value".to_owned(),
                 resource_type: Some("AWS_ACCOUNT".to_owned()),
                 scan_type: Some("PACKAGE".to_owned()),

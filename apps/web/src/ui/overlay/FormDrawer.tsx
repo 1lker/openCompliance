@@ -13,6 +13,7 @@ import {
   createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject, type SyntheticEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { hasLeftSubmit } from "../../shared/formFocus";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
 import { FormErrorSummary, harvestFormErrors, sameErrorSummary, type FormErrorSummaryItem } from "../forms/FormErrorSummary";
@@ -36,6 +37,7 @@ import { useHoldBack } from "./useHoldBack";
 import { useRefusedSave } from "./useRefusedSave";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { SessionLock } from "./SessionLock";
+import { useShowFailedSave } from "./useShowFailedSave";
 import { useScrollEdges } from "./useScrollEdges";
 import { PAGE_DRAWER_WIDTH, WIDE_DRAWER_WIDTH } from "./widths";
 import { translate as commonText } from "../../i18n/common";
@@ -173,6 +175,8 @@ export function FormDrawer({
   const [submitTick, setSubmitTick] = useState(0);
   const [focusSummaryTick, setFocusSummaryTick] = useState(0);
   const awaitingErrorsRef = useRef(0);
+  /** What had the focus when the primary was pressed: see `hasLeftSubmit`. */
+  const submittedFromRef = useRef<Element | null>(null);
   const isDirtyRef = useRef(isDirty);
   isDirtyRef.current = isDirty;
   const holdsInput = isDirty || isParentDirty;
@@ -231,19 +235,7 @@ export function FormDrawer({
     }
   }, [effectiveOpen]);
 
-  /**
-   * The buttons stay in view anywhere in a long form, so a save that fails while the reader is far down brings its
-   * banner into view, as a refused save does.
-   */
-  useEffect(() => {
-    if (!effectiveOpen || !error || isSubmitting) return;
-    const frame = window.requestAnimationFrame(() => {
-      formNodeRef.current
-        ?.querySelector<HTMLElement>('[role="alert"]:not([data-astryx-modal-live-region])')
-        ?.scrollIntoView({ block: "center" });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [effectiveOpen, error, isSubmitting]);
+  useShowFailedSave({ isOpen: effectiveOpen, error, isSubmitting, rootRef: formNodeRef });
 
   useEffect(() => {
     if (!isSubmitting) return;
@@ -252,7 +244,7 @@ export function FormDrawer({
     setSummaryActive(false);
   }, [isSubmitting]);
 
-  const applySubmitHarvest = useCallback((harvested: FormErrorSummaryItem[]) => {
+  const applySubmitHarvest = useCallback((form: HTMLFormElement, harvested: FormErrorSummaryItem[]) => {
     if (harvested.length >= 2) {
       awaitingErrorsRef.current = 0;
       setSummaryErrors(harvested);
@@ -264,7 +256,7 @@ export function FormDrawer({
       awaitingErrorsRef.current = 0;
       setSummaryErrors([]);
       setSummaryActive(false);
-      harvested[0]!.focus();
+      if (!hasLeftSubmit(form, submittedFromRef.current)) harvested[0]!.focus();
       return true;
     }
     setSummaryErrors([]);
@@ -277,7 +269,7 @@ export function FormDrawer({
     const form = formNodeRef.current;
     if (!form) return;
     const harvested = harvestFormErrors(form, summaryRef.current);
-    if (applySubmitHarvest(harvested)) return;
+    if (applySubmitHarvest(form, harvested)) return;
 
     // A form whose submit handler flips validation state asynchronously gets one frame to render its errors.
     awaitingErrorsRef.current = submitTick;
@@ -288,7 +280,7 @@ export function FormDrawer({
       const next = harvestFormErrors(form, summaryNode);
       if (next.length > 0) {
         observer.disconnect();
-        applySubmitHarvest(next);
+        applySubmitHarvest(form, next);
       }
     });
     observer.observe(form, {
@@ -313,7 +305,8 @@ export function FormDrawer({
     // Schedule after callers' own requestAnimationFrame invalid-field focusers so the error summary keeps focus.
     const frame = window.requestAnimationFrame(() => {
       const node = summaryRef.current;
-      if (!node || !node.isConnected) return;
+      const form = formNodeRef.current;
+      if (!node || !node.isConnected || !form || hasLeftSubmit(form, submittedFromRef.current)) return;
       node.scrollIntoView({ block: "nearest" });
       node.focus();
     });
@@ -435,6 +428,7 @@ export function FormDrawer({
     // The second click of a double-click on a step's primary lands on the next step's primary: it is not a press of that one.
     if (clickCountRef.current > 1 && gestureStepRef.current !== stepKey) return;
     if (effectiveOpen && !isSubmitting && !blocked && !refused.isSaveStarted()) {
+      submittedFromRef.current = document.activeElement;
       if (onMissing) {
         setSubmitTick((count) => count + 1);
         onMissing();

@@ -113,6 +113,7 @@ const workActions: readonly WorkAction[] = [
   "send_reminders",
   "start_renewal",
   "complete_training",
+  "state_own_computer",
   "complete_task",
   "open_offboarding",
   "open_new_hire",
@@ -194,6 +195,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "policy_acknowledgements_overdue",
   "policy_acknowledgement_renewal",
   "training",
+  "device_statement",
   "mention",
   "ad_hoc_task",
   "offboarding_overdue",
@@ -762,6 +764,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
       return policyRecordHref(item.id, { tab: "acknowledgements" });
     // A training is done over My work: its peek opens the material and records the member's completion.
     case "training":
+    // A person states their own computer's settings in a drawer over My work.
+    case "device_statement":
       return workspaceHref("my-work", { peek: workItemKey(item) });
     // A mention names its record as `<kind>:<id>`, or `evidence_request:<control ID>:<request ID>`, and opens its comments.
     case "mention":

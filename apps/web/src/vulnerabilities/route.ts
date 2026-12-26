@@ -39,6 +39,7 @@ export const VULNERABILITY_SORT_OPTIONS: { value: VulnerabilitySort; label: stri
   { value: "due_asc", get label() { return translate("vulnerabilities.dueFirst"); } },
   { value: "due_desc", get label() { return translate("vulnerabilities.dueLast"); } },
   { value: "exploited_first", get label() { return translate("vulnerabilities.exploited.sort"); } },
+  { value: "likelihood_first", get label() { return translate("vulnerabilities.likelihood.sort"); } },
 ];
 
 /**

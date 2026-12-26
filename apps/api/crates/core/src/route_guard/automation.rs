@@ -1,9 +1,11 @@
 //! Versioned, allow-listed calls to the same guarded routes used by members.
 //! No URL, workspace, member or browser credentials come from the caller.
+use crate::invalid_field::{InField, InvalidFieldError, invalid_field, refused_body};
 use axum::{
     Extension, Json,
+    extract::rejection::JsonRejection,
     extract::{Query, State},
-    http::{Extensions, HeaderMap, Method, header},
+    http::{Extensions, HeaderMap, Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -12,10 +14,19 @@ use utoipa::ToSchema;
 
 use super::InternalApi;
 use crate::{
-    ApiError, AppError, AppState,
+    ApiError, AppError, AppState, ErrorCode,
     api_tokens::{self, Scope},
     errors, valid_id,
 };
+
+/// A body over the route's limit answers `413`; any other refused body names its field.
+fn refused_token_body(rejection: JsonRejection) -> AppError {
+    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        AppError::payload_too_large(ErrorCode::PayloadTooLarge)
+    } else {
+        refused_body(rejection)
+    }
+}
 
 struct Call {
     state: AppState,
@@ -325,6 +336,8 @@ pub struct TokenEvidence {
     request_body = TokenEvidence,
     responses((status = 201, description = "Evidence recorded", body = Object),
               (status = 200, description = "Repeated request", body = Object),
+              (status = 400, description = "A field is missing, unknown or invalid, which `field` and `problem` name", body = InvalidFieldError),
+              (status = 413, description = "The body is too large", body = ApiError),
               (status = 409, description = "Revision or request conflict", body = ApiError))
 )]
 pub async fn evidence(
@@ -332,11 +345,12 @@ pub async fn evidence(
     Extension(internal): Extension<InternalApi>,
     extensions: Extensions,
     headers: HeaderMap,
-    Json(input): Json<TokenEvidence>,
+    payload: Result<Json<TokenEvidence>, JsonRejection>,
 ) -> Result<Response, AppError> {
-    let id = positive(&input.control_id)?;
+    let Json(input) = payload.map_err(refused_token_body)?;
+    let id = positive(&input.control_id).in_field("controlId")?;
     if !valid_id(&input.request_id) {
-        return Err(errors::invalid());
+        return Err(invalid_field("requestId"));
     }
     let mut body = json!(input);
     body.as_object_mut()
@@ -366,6 +380,8 @@ pub struct TokenRun {
     post, path = "/api/v1/connector-runs", operation_id = "runTokenConnector",
     request_body = TokenRun,
     responses((status = 200, description = "Run requested", body = Object),
+              (status = 400, description = "A field is missing, unknown or invalid, which `field` and `problem` name", body = InvalidFieldError),
+              (status = 413, description = "The body is too large", body = ApiError),
               (status = 202, description = "Run accepted", body = Object))
 )]
 pub async fn run(
@@ -373,14 +389,15 @@ pub async fn run(
     Extension(internal): Extension<InternalApi>,
     extensions: Extensions,
     headers: HeaderMap,
-    Json(input): Json<TokenRun>,
+    payload: Result<Json<TokenRun>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    let Json(input) = payload.map_err(refused_token_body)?;
     let path = match input.connector.as_str() {
         "github" => "/connectors/github/tests/run",
         "slack" => "/connectors/slack/run",
         "aws" => "/connectors/aws/runs",
         "azure" => "/connectors/azure/runs",
-        _ => return Err(errors::invalid()),
+        _ => return Err(invalid_field("connector")),
     };
     let response = Call {
         state,
@@ -411,6 +428,8 @@ pub struct TokenHandoff {
     post, path = "/api/v1/audit-handoffs", operation_id = "exportTokenHandoff",
     request_body = TokenHandoff,
     responses((status = 200, description = "Signed audit handoff", content_type = "application/zip", body = Vec<u8>),
+              (status = 400, description = "A field is missing, unknown or invalid, which `field` and `problem` name", body = InvalidFieldError),
+              (status = 413, description = "The body is too large", body = ApiError),
               (status = 404, description = "Engagement not found", body = ApiError))
 )]
 pub async fn handoff(
@@ -418,9 +437,10 @@ pub async fn handoff(
     Extension(internal): Extension<InternalApi>,
     extensions: Extensions,
     headers: HeaderMap,
-    Json(input): Json<TokenHandoff>,
+    payload: Result<Json<TokenHandoff>, JsonRejection>,
 ) -> Result<Response, AppError> {
-    let id = engagement_id(&input.engagement_id)?;
+    let Json(input) = payload.map_err(refused_token_body)?;
+    let id = engagement_id(&input.engagement_id).in_field("engagementId")?;
     Call {
         state,
         internal,

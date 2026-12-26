@@ -133,29 +133,31 @@ The vendor's trust or security page, from Details, is the fourth signal. The reg
 DORA (Regulation (EU) 2022/2554, Article 28(3)) asks financial entities to keep a register of their contracts with ICT service providers, in the tables of Implementing Regulation (EU) 2024/2956. When DORA is one of the workspace's active frameworks, members who manage vendors see:
 
 - **Vendors > DORA register**: the financial entity and every vendor with an ICT contract, with the number of facts each still lacks, most first. Open a vendor to read which facts are missing, for the provider and for each contract. Approved vendors and vendors in use without such a contract are listed at the end, because some of them may provide ICT services too.
+- **Functions**, on the same tab: what the financial entity does and how critical each function is. A contract names the functions its services support, and they decide whether it supports a critical or important one. A function that a contract names cannot be removed, and its identifier (F1, F2) is never used again.
 - **ICT contracts** and **ICT provider** on a vendor's Details tab. The provider's registered name is the vendor's legal entity.
 
 Other workspaces see none of this. Turning DORA off hides the facts and keeps them.
 
-A fact counts as missing when the official instructions make it mandatory for what is recorded. Notice periods, governing law, countries, data storage and reliance are asked for only when the contract supports a critical or important function. The register says what is missing, not whether an authority would accept it.
+A fact counts as missing when the official instructions make it mandatory for what is recorded. Notice periods, governing law, countries, data storage, reliance and the assessment of the service are asked for only when the contract supports a critical or important function. The register says what is missing, not whether an authority would accept it.
 
 - An overarching contract and the contracts that belong to it state their cost once: on either level, or on both with the parts that differ.
 - A company outside the EU needs an LEI. A EUID or another code is named as missing.
 - The app keeps no passport or national identity number, because every saved version of a vendor's facts stays. Choose the type of number, and add the number to the downloaded files yourself.
 
-**Download register** gives a ZIP with one CSV file for each official table, `missing-facts.csv` and a `README.txt`. The columns carry their official codes, as corrected on 19 September 2025.
+**Download register** gives a ZIP with one CSV file for each official table, `missing-facts.csv` and a `README.txt`. The columns carry their official codes, as corrected on 19 September 2025. The files together hold at most 200,000 rows: a contract takes one for each combination of its functions, types of service and countries. A larger register is refused, never cut. Check then whether some contracts list more of them than they need.
 
 | Tables | In the download |
 |---|---|
-| 01.01, 02.01, 02.02, 03.01, 03.02, 04.01, 05.01 | Filled from the register |
+| 01.01, 02.01, 02.02, 03.01, 03.02, 04.01, 05.01, 06.01 | Filled from the register |
+| 07.01 assessments | Contracts that support a critical or important function. A contract is assessed as a whole, so each of its services repeats the assessment |
 | 05.02 supply chains | Direct providers only (rank 1) |
-| 01.02, 01.03, 02.03, 03.03, 06.01, 07.01, 99.01 | Header only: the app does not hold these facts |
+| 01.02, 01.03, 02.03, 03.03, 99.01 | Header only: the app does not hold these facts |
 
 What it does not do:
 
 - It does not build the file an authority takes, use its codes for the options or run its validation rules.
 - It holds one financial entity that signs and uses every contract itself: no group, no branches.
-- It holds no functions, no assessments of services and no subcontractors.
+- It holds no subcontractors, and it does not check a licensed activity against the official list.
 - A contract with several services has one set of facts for all of them, and each contract belongs to one vendor.
 
 ## Access

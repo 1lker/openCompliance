@@ -1,7 +1,19 @@
+import { FormLayoutContext } from "@astryxdesign/core/FormLayout";
 import { Selector } from "@astryxdesign/core/Selector";
+import { use, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 type Choice = { value: string; label: string };
+
+/**
+ * Facts the register counts as missing while they are empty, although the form saves without them. A form drawer
+ * announces every field that isn't marked optional as required; these are neither.
+ */
+export function OpenFacts({ children }: { children: ReactNode }) {
+  const layout = use(FormLayoutContext);
+  const open = useMemo(() => ({ ...layout, direction: layout?.direction ?? "vertical" as const, defaultOptionality: undefined }), [layout]);
+  return <FormLayoutContext value={open}>{children}</FormLayoutContext>;
+}
 
 /** A fact chosen from a list. It can stay open: the register names what nobody has filled in yet. */
 export function OpenChoice<T extends string>({ label, description, value, options, hasSearch, isDisabled, onChange }: {

@@ -378,7 +378,7 @@ export default function OnePasswordPeopleRegion({
         <Region
           level={3}
           title={t("providers.onepassword.accountsWithNoHRRosterMatch")}
-          meta={t("providers.onepassword.accounts", { count: unmatchedAccounts.length, amount: connectorCount(unmatchedAccounts.length) })}
+          meta={connectorCount(unmatchedAccounts.length)}
           description={t("providers.onepassword.activeAccountsWithNoHRMatchFailUnless")}
         >
           <UnmatchedAccountsTable accounts={unmatchedAccounts} />

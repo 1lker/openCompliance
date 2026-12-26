@@ -876,7 +876,7 @@ export default function PolicyAcknowledgements({
     if (overview && overview.legacyAssignmentsCount > 0) {
       items.push({
         value: LEGACY_ROUND_VALUE,
-        label: t("ack.directCount", { value: formatInlineCount(overview.legacyAssignmentsCount) }),
+        label: overview.rounds.length > 0 ? t("ack.directCount", { value: formatInlineCount(overview.legacyAssignmentsCount) }) : t("ack.directOnly"),
       });
     }
     return items;
@@ -1748,7 +1748,8 @@ export default function PolicyAcknowledgements({
             <FilterBar
               label={t("ack.filterAcknowledgements")}
               count={
-                !isLegacyView && matchingRoundDetail && roundStatus !== "error"
+                // Unfiltered, the facts above already count everyone.
+                !isLegacyView && matchingRoundDetail && roundStatus !== "error" && (statusFilter !== "all" || trimmedSearch)
                   ? t("ack.recipientCount", {
                       count: matchingRoundDetail.recipients.length,
                       value: formatInlineCount(matchingRoundDetail.recipients.length),

@@ -1292,6 +1292,23 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
     assert_eq!(no_key.status, StatusCode::BAD_REQUEST);
     assert_eq!(no_key.error(), "idempotency_key_required");
 
+    // A refused change names the field and never repeats what was sent.
+    let mut unknown_category = payload.clone();
+    unknown_category["category"] = json!("s3cret");
+    let refused = send(
+        &app,
+        Method::POST,
+        V1_CHANGES,
+        Auth::Token(&change_token, Some("refused-change")),
+        Some(unknown_category),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        refused.body,
+        json!({"error": "invalid_request", "field": "category", "problem": "invalid"})
+    );
+
     // Valid token + Idempotency-Key creates change with automation_api metadata.
     let created = send(
         &app,

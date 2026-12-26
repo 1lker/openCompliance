@@ -145,6 +145,7 @@
     "roster": "Örnek üye listesi (önizleme)",
     "linkPassword": "Giriş bağlantısı veya şifre",
     "linkPasswordPasskey": "Giriş bağlantısı, şifre veya geçiş anahtarı",
+    "linkPasskey": "Giriş bağlantısı veya geçiş anahtarı",
     "identity": "Çalışma alanı kimliği",
     "signInAndAccess": "Giriş ve erişim",
     "signInAdministratorsOnly": "Oturum açma sağlayıcılarını ve SAML ayarlarını yalnızca Yönetici yetkileri olan üyeler değiştirebilir.",
@@ -1796,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Gecikmiş okundu onayları",
       "policy_acknowledgement_renewal": "Okuma teyidini yenileme",
       "training": "Eğitim",
+      "device_statement": "Cihaz",
       "mention": "Bahsetme",
       "ad_hoc_task": "Görev",
       "offboarding_overdue": "Geciken işten ayrılma",
@@ -1841,6 +1843,7 @@
     "step": {
       "acknowledge_policy": "Oku ve okuduğunu onayla",
       "complete_training": "Eğitimi tamamla",
+      "state_own_computer": "Yanıtla",
       "complete_task": "Görevi tamamla",
       "upload_evidence": "Kanıt yükle",
       "record_report": "İlk raporu kaydet",
@@ -1860,6 +1863,7 @@
       "send_reminders": "Hatırlatma gönder",
       "review_access": "Erişimi incele"
     },
+    "stateComputer": "Bilgisayarınızın ayarlarını bildirin",
     "scheduled": {
       "management_review": "Planlanan yönetimin gözden geçirmesi",
       "internal_audit": "Planlanan iç denetim"
@@ -2961,7 +2965,7 @@
       "classes": "Kanıt sınıfına göre saklama kuralları",
       "due": "Sonraki süre sonu: <date/>",
       "updated": "Güncelleme tarihi: <date/>",
-      "updatedBy": "Güncelleme tarihi: <date/> · Güncelleyen: <person/>"
+      "updatedBy": "Güncelleme tarihi: <date/> · <by><word>Güncelleyen:</word> <person/></by>"
     },
     "page": {
       "run": "Saklama kurallarını şimdi uygula",
