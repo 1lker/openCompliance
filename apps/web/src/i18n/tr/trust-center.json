@@ -231,6 +231,7 @@
     "summary": "Herkese açık özet",
     "who": "Kimler indirebilir?",
     "anyone": "Herkes",
+    "whileVisible": "Yalnızca Güven Merkezi görünürken.",
     "request": "Talep üzerine",
     "existing": "Gönderilen bağlantılar süreleri dolana kadar çalışır.",
     "validUntil": "Geçerlilik sonu",

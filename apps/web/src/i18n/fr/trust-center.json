@@ -236,6 +236,7 @@
     "summary": "Résumé public",
     "who": "Qui peut le télécharger",
     "anyone": "Tout le monde",
+    "whileVisible": "Uniquement tant que le Trust Center est visible.",
     "request": "Sur demande",
     "existing": "Les liens déjà envoyés restent valables jusqu’à expiration.",
     "validUntil": "Valable jusqu’au",

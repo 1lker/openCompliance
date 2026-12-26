@@ -236,6 +236,7 @@
     "summary": "Resumo público",
     "who": "Quem pode baixar",
     "anyone": "Qualquer pessoa",
+    "whileVisible": "Somente enquanto a Central de Confiança estiver visível.",
     "request": "Sob solicitação",
     "existing": "Os links já enviados valem até expirar.",
     "validUntil": "Válido até",

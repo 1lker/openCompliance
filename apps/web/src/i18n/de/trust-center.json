@@ -231,6 +231,7 @@
     "summary": "Öffentliche Zusammenfassung",
     "who": "Downloadberechtigung",
     "anyone": "Alle",
+    "whileVisible": "Nur solange das Trust Center sichtbar ist.",
     "request": "Auf Anfrage",
     "existing": "Bereits versendete Links gelten bis zum Ablauf.",
     "validUntil": "Gültig bis",

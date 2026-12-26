@@ -236,6 +236,7 @@
     "summary": "Riepilogo pubblico",
     "who": "Chi può scaricarlo",
     "anyone": "Chiunque",
+    "whileVisible": "Solo finché il Trust Center è visibile.",
     "request": "Su richiesta",
     "existing": "I link già inviati restano validi fino alla scadenza.",
     "validUntil": "Valido fino al",

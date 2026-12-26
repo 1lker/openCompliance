@@ -236,6 +236,7 @@
     "summary": "Resumen público",
     "who": "Quién puede descargarlo",
     "anyone": "Cualquier persona",
+    "whileVisible": "Solo mientras el Centro de confianza esté visible.",
     "request": "Previa solicitud",
     "existing": "Los enlaces ya enviados funcionan hasta que caduquen.",
     "validUntil": "Válido hasta",
