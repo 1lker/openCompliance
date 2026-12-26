@@ -102,13 +102,13 @@ export function parsePlaceholderFields(tokens: readonly string[]): PlaceholderFi
 const INLINE_MARK = /[\\`*[<]/g;
 /** An underscore at the edge of a word, which the policy's PDF reads as emphasis. */
 const EDGE_UNDERSCORE = /(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu;
-/** What makes a line a heading, a quote or a list item when it starts with it. */
-const LEADING_MARK = /^(\d*)([#+.)-](?=\s|$)|>)/;
+/** Where a mark goes in a text that would open a heading, list item, quote or table: before its sign, or before the dot of its number (`1. FC`, `1.5 Degrees`). */
+const LEADING_MARK = /^(?:\d+(?=[.)])|(?=[#>+|~-]))/;
 
 /** A typed value as Markdown that shows the same characters. A web address keeps its underscores, or its link would break. */
 function valueInMarkdown(value: string): string {
   const escaped = value.trim().replace(INLINE_MARK, "\\$&");
-  return (value.includes("://") ? escaped : escaped.replace(EDGE_UNDERSCORE, "\\_")).replace(LEADING_MARK, "$1\\$2");
+  return (value.includes("://") ? escaped : escaped.replace(EDGE_UNDERSCORE, "\\_")).replace(LEADING_MARK, "$&\\");
 }
 
 /** `values` as they go into a policy's text, which is Markdown: `*Star* Ltd` keeps its stars and `1. FC Example` its number. */
