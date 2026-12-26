@@ -106,5 +106,21 @@
   "checkSettingsUnused": "Kullanılmadı, çünkü plana daha yakın olan ayar dosyasında root = true yazıyor: {file}",
   "checkTwoSettings": "Hiçbir şey denetlenmedi. İki ayar dosyası var ve yalnızca plana yakın olan okunur. Onu silin veya diğerinin yerine geçecekse içine root = true yazın.",
   "checkNoSuchResource": "Bir istisna bu planda olmayan bir kaynağı gösteriyor: {test}, {address}",
-  "checkExceptionOutgrown": "Bunu bu değişiklik getiriyor veya kötüleştiriyor, istisnayı yeniden okuyun."
+  "checkExceptionOutgrown": "Bunu bu değişiklik getiriyor veya kötüleştiriyor, istisnayı yeniden okuyun.",
+  "checkFix": "Düzeltmek için:",
+  "fixReplaces": "Dikkat: bu kaynak zaten var ve Terraform bunun için onu silip yenisini oluşturur. Önce kopyalamazsanız içindeki veri kaybolur.",
+  "fixTokens": "Sunucuda hâlâ token olmadan metadata isteyen yazılımlar artık yanıt alamaz.",
+  "fixSignIn": "Çağıranların bundan sonra isteklerini imzalaması gerekir.",
+  "fixBucket": "Herkese açık erişimi engelleyin. Kodda bu bucket için zaten bir public access block varsa değerleri orada ayarlayın. Herkese açık politikayı ya da ACL'yi de koddan çıkarın, çünkü AWS bunu engellenmiş bir bucket'ta reddeder. Bucket'ı herkesin okuması isteniyorsa bir istisna kaydedin.",
+  "fixPorts": "{source} yerine yalnızca ihtiyacı olan adresleri içeri alın.",
+  "fixPolicyOpen": "Herkes yerine, buna ihtiyacı olan hesapları ya da rolleri principal olarak yazın.",
+  "fixFullAdmin": "Hepsi yerine, gereken işlemleri ve kaynakları yazın.",
+  "fixPrivate": "İnternetten bağlananların erişimi kesilir, bu yüzden önce onlara başka bir yol açın.",
+  "fixReplacesInstance": "Dikkat: Terraform bunun için çalışan bu örneği silip yenisini oluşturur. Veri kümede kalır.",
+  "fixOutage": "Yedekleri açmak çalışan bir veritabanını kısa süre erişilemez yapar.",
+  "fixInside": "Kodda bu blok zaten varsa değeri onun içinde ayarlayın. İkinci bir blok reddedilir ya da yeni bir şey ekler.",
+  "fixHttp": "Tarayıcılar yönlendirmeyi izler, ama düz HTTP ile veri gönderen bir istemci hata alabilir.",
+  "fixTemplate": "Bu, şablonun yeni bir sürümünü oluşturur. Sonuç bundan sonra karar verilemiyor olur, çünkü eski sürümü ya da varsayılanı kullananlar onunla devam eder.",
+  "fixEvery": "Bu, kodun bu bölümünün oluşturduğu her bucket'ı engeller. Herkesin okuması istenen bir bucket varsa onu dışarıda bırakın.",
+  "fixModule": "Bunu bucket'ı oluşturan modülün içine, aynı sağlayıcı için yazın."
 }

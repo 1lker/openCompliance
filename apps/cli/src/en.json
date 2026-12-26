@@ -108,5 +108,21 @@
   "checkSettingsUnused": "Not used, because the settings file nearer to the plan says root = true: {file}",
   "checkTwoSettings": "Nothing was checked. Two settings files apply, and only the nearer one is read. Delete it, or write root = true in it if it is meant to replace the other one.",
   "checkNoSuchResource": "An exception names a resource that is not in this plan: {test}, {address}",
-  "checkExceptionOutgrown": "This change brings it or makes it worse, so read the exception again."
+  "checkExceptionOutgrown": "This change brings it or makes it worse, so read the exception again.",
+  "checkFix": "To fix it:",
+  "fixReplaces": "Careful: this resource already exists, and Terraform destroys it and makes a new one for this. What is stored on it is lost unless you copy it first.",
+  "fixTokens": "Software on the server that still asks for metadata without a token stops getting an answer.",
+  "fixSignIn": "Callers must then sign their requests.",
+  "fixBucket": "Block public access. If the code already has a public access block for this bucket, set the values there. Take the public policy or ACL out of the code as well, because AWS refuses it on a blocked bucket. If everyone is meant to read the bucket, record an exception.",
+  "fixPorts": "Let in only the addresses that need it, in place of {source}.",
+  "fixPolicyOpen": "Name the accounts or roles that need it as the principal, in place of everyone.",
+  "fixFullAdmin": "Name the actions and resources that are needed, in place of all of them.",
+  "fixPrivate": "Whoever connects from the internet is cut off, so give them another way in first.",
+  "fixReplacesInstance": "Careful: Terraform destroys this running instance and makes a new one for this. The data stays in the cluster.",
+  "fixOutage": "Turning backups on makes a running database unavailable for a short time.",
+  "fixInside": "If the code already has this block, set the value in it. A second one would be refused or would add something.",
+  "fixHttp": "Browsers follow the redirect, but a client that sends data over plain HTTP may fail.",
+  "fixTemplate": "This makes a new version of the template. The result is then undecided, because whatever names an older version, or the default one, goes on with that.",
+  "fixEvery": "This blocks every bucket that this part of the code makes. Leave out one that everyone is meant to read.",
+  "fixModule": "Write it in the module that makes the bucket, for the same provider."
 }
