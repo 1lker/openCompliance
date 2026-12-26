@@ -20,6 +20,7 @@
     "add": "Aggiungi un altro firmatario",
     "explain": "Quando tutti hanno firmato, il richiedente e i firmatari possono scaricare un PDF sigillato con un certificato di completamento.",
     "createFailed": "Impossibile inviare la richiesta. Controllare la revisione pubblicata e i membri selezionati.",
+    "serverBusy": "Il server è occupato e non è stato salvato nulla. Riprovare tra un minuto.",
     "uploadFailed": "Impossibile accettare questo PDF. Esportare un PDF appiattito e non cifrato, senza flussi di riferimenti incrociati, flussi di oggetti, contenuti attivi, moduli, link o annotazioni, quindi riprovare.",
     "hash": "SHA-256 del documento",
     "sign": "Firma documento",

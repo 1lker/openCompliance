@@ -12,7 +12,7 @@ import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { missingCharactersRefusal } from "../pdf-characters/missingCharacters";
 import { sessionScopeKey } from "../shared/access";
-import { readApiError } from "../shared/apiError";
+import { isServerBusyError, readApiError } from "../shared/apiError";
 import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
@@ -89,7 +89,7 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
         <FormDrawer size="wide" title={doc.title} subtitle={t("policies.numberedRevision", { value: formatInlineCount(doc.revision) })}
           submitLabel={t("policies.signRevision")} isSubmitting={sign.isPending} onSubmit={() => sign.mutate()}
           isDirty={Boolean(name || consent)} onClose={() => view.reset()}
-          error={sign.isError ? missingCharactersRefusal(sign.error, name) ?? t("policies.signatureNotConfirmed") : undefined}
+          error={sign.isError ? missingCharactersRefusal(sign.error, name) ?? t(isServerBusyError(sign.error) ? "seals.serverBusy" : "policies.signatureNotConfirmed") : undefined}
           onMissing={showMissing}>
           <FormSection title={t("document")}>
             <MarkdownText text={doc.content} pictures={doc.pictures} />

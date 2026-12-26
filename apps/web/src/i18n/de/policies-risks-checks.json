@@ -20,6 +20,7 @@
     "add": "Weiteren Unterzeichner hinzufügen",
     "explain": "Wenn alle unterzeichnet haben, können die anfragende Person und die Unterzeichner ein versiegeltes PDF mit Abschlusszertifikat herunterladen.",
     "createFailed": "Die Anfrage konnte nicht gesendet werden. Prüfen Sie die veröffentlichte Version und die ausgewählten Mitglieder.",
+    "serverBusy": "Der Server ist ausgelastet, es wurde nichts gespeichert. Versuchen Sie es in einer Minute erneut.",
     "uploadFailed": "Dieses PDF konnte nicht angenommen werden. Exportieren Sie ein reduziertes, unverschlüsseltes PDF ohne Querverweis-Streams, Objekt-Streams, aktive Inhalte, Formulare, Links oder Anmerkungen und versuchen Sie es erneut.",
     "hash": "SHA-256 des Dokuments",
     "sign": "Dokument unterzeichnen",

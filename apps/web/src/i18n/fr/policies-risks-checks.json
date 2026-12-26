@@ -20,6 +20,7 @@
     "add": "Ajouter un autre signataire",
     "explain": "Une fois que tout le monde a signé, le demandeur et les signataires peuvent télécharger un PDF scellé accompagné d’un certificat d’achèvement.",
     "createFailed": "Impossible d’envoyer la demande. Vérifiez la révision publiée et les membres sélectionnés.",
+    "serverBusy": "Le serveur est occupé et rien n’a été enregistré. Réessayez dans une minute.",
     "uploadFailed": "Impossible d’accepter ce PDF. Exportez un PDF aplati et non chiffré, sans flux de références croisées, flux d’objets, contenu actif, formulaires, liens ni annotations, puis réessayez.",
     "hash": "SHA-256 du document",
     "sign": "Signer le document",

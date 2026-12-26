@@ -73,7 +73,7 @@ function RequestDrawer({ access, policy, onAuthFailure, close, refresh }: Props 
     <FormDrawer title={t("seals.request")} cancelLabel={t("policies.cancel")} submitLabel={t("seals.send")}
       isDirty={Boolean(title || file || signers.some(Boolean))} onClose={close} onSubmit={() => create.mutate()}
       isSubmitting={create.isPending} onMissing={showMissing}
-      error={create.isError ? missingCharactersRefusal(create.error) ?? t(create.error instanceof ApiError && create.error.status === 503 && !isServerBusyError(create.error) ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
+      error={create.isError ? missingCharactersRefusal(create.error) ?? t(isServerBusyError(create.error) ? "seals.serverBusy" : create.error instanceof ApiError && create.error.status === 503 ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
       <FormSection title={t("document")}>
         {policy ? <TightStack>
           <Text weight="semibold">{policy.title}</Text>
@@ -140,7 +140,7 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
   return (
     <FormDrawer title={t("policies.reviewAndSign")} size="wide" cancelLabel={t("policies.cancel")} submitLabel={t("seals.sign")}
       isSubmitting={sign.isPending} isDirty={Boolean(name || consent)} onClose={close} onSubmit={() => sign.mutate()}
-      onMissing={showMissing} disabledReason={!opened || !url ? t("seals.openFirst") : undefined} error={blocked ? t("seals.blocked") : preview.isError ? t("seals.previewFailed") : sign.isError ? missingCharactersRefusal(sign.error, name) ?? t("policies.signatureNotConfirmed") : undefined}>
+      onMissing={showMissing} disabledReason={!opened || !url ? t("seals.openFirst") : undefined} error={blocked ? t("seals.blocked") : preview.isError ? t("seals.previewFailed") : sign.isError ? missingCharactersRefusal(sign.error, name) ?? t(isServerBusyError(sign.error) ? "seals.serverBusy" : "policies.signatureNotConfirmed") : undefined}>
       <FormSection title={t("document")}>
         <Text weight="semibold">{item.title}</Text>
         <InlineRow>
