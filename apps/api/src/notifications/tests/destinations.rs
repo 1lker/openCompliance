@@ -370,6 +370,11 @@ async fn direct_slack_messages_reach_only_a_certain_match(pool: &PgPool) {
         .collect();
     assert_eq!(sent.len(), 1, "{sent:?}");
     assert_eq!(sent[0]["channel"], "D1");
+    // Like the email, it says what the assignment asks, and says nothing twice.
+    assert_eq!(
+        sent[0]["blocks"][1]["text"]["text"],
+        "You answer for this control and its evidence"
+    );
     // A record's title cannot call a whole channel.
     assert!(!sent[0]["text"].as_str().unwrap().contains("<!channel>"));
 
