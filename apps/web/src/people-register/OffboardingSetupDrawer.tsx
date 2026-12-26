@@ -220,6 +220,7 @@ export default function OffboardingSetupDrawer({
       <OverlayPresence value={opened?.kind === "days" ? true : null}>
         <FormDialog
           title={t("offboardingSetupDrawer.deadlineForRemovingAccess")}
+          subtitle={t("offboardingSetupDrawer.deadlineEffect")}
           onClose={close}
           onSubmit={() => run((signal) => saveRemovalDays(access, parsedDays, signal), t("offboardingSetupDrawer.deadlineSaved"),
             (code) => code === "offboarding_removal_days_invalid" ? t("offboardingSetupDrawer.enter0To30Days") : t("offboardingSetupDrawer.couldNotSaveTheDeadlineTryAgain"))}

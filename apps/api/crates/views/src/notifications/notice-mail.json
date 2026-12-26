@@ -29,6 +29,10 @@
     "lineOverdue": "{{title}} (Overdue, due {{date}})",
     "lineDueSoon": "{{title}} (Due soon, due {{date}})",
     "sourceGone": "Its source is no longer read, so it can be closed without proof",
+    "approvedChanges": {
+      "one": "{{count}} approved change to carry out",
+      "other": "{{count}} approved changes to carry out"
+    },
     "more": "and {{count}} more",
     "workCount": {
       "one": "{{count}} item assigned to you due soon or overdue.",
@@ -161,6 +165,10 @@
     "lineOverdue": "{{title}} (Gecikti, son tarih {{date}})",
     "lineDueSoon": "{{title}} (Son tarihi yakın: {{date}})",
     "sourceGone": "Kaynağı artık okunmuyor, bu yüzden kanıt göstermeden kapatılabilir",
+    "approvedChanges": {
+      "one": "Uygulanacak {{count}} onaylı değişiklik",
+      "other": "Uygulanacak {{count}} onaylı değişiklik"
+    },
     "more": "ve {{count}} tane daha",
     "workCount": {
       "one": "Size atanan, son tarihi yaklaşan veya geçen {{count}} iş var.",
@@ -293,6 +301,10 @@
     "lineOverdue": "{{title}} (Überfällig, fällig am {{date}})",
     "lineDueSoon": "{{title}} (Bald fällig, am {{date}})",
     "sourceGone": "Die Quelle wird nicht mehr gelesen, daher ist ein Abschluss ohne Nachweis möglich",
+    "approvedChanges": {
+      "one": "{{count}} genehmigte Änderung umzusetzen",
+      "other": "{{count}} genehmigte Änderungen umzusetzen"
+    },
     "more": "und {{count}} weitere",
     "workCount": {
       "one": "{{count}} Ihnen zugewiesene Aufgabe ist bald fällig oder überfällig.",
@@ -425,6 +437,10 @@
     "lineOverdue": "{{title}} (En retard, échéance le {{date}})",
     "lineDueSoon": "{{title}} (Échéance proche, le {{date}})",
     "sourceGone": "Sa source n’est plus lue, la tâche peut donc être clôturée sans preuve",
+    "approvedChanges": {
+      "one": "{{count}} changement approuvé à mettre en œuvre",
+      "other": "{{count}} changements approuvés à mettre en œuvre"
+    },
     "more": "et {{count}} de plus",
     "workCount": {
       "one": "{{count}} tâche qui vous est attribuée arrive à échéance ou est en retard.",
@@ -557,6 +573,10 @@
     "lineOverdue": "{{title}} (Vencido, fecha límite: {{date}})",
     "lineDueSoon": "{{title}} (Próximo a vencer, fecha límite: {{date}})",
     "sourceGone": "Su origen ya no se lee, por lo que se puede cerrar sin evidencia",
+    "approvedChanges": {
+      "one": "{{count}} cambio aprobado por implementar",
+      "other": "{{count}} cambios aprobados por implementar"
+    },
     "more": "y {{count}} más",
     "workCount": {
       "one": "Tiene asignado {{count}} elemento próximo a vencer o vencido.",
@@ -689,6 +709,10 @@
     "lineOverdue": "{{title}} (In ritardo, scadenza {{date}})",
     "lineDueSoon": "{{title}} (In scadenza il {{date}})",
     "sourceGone": "La fonte non viene più letta, quindi è possibile chiudere l’attività senza evidenze",
+    "approvedChanges": {
+      "one": "{{count}} modifica approvata da attuare",
+      "other": "{{count}} modifiche approvate da attuare"
+    },
     "more": "e altri {{count}}",
     "workCount": {
       "one": "{{count}} elemento assegnato è in scadenza o in ritardo.",
@@ -821,6 +845,10 @@
     "lineOverdue": "{{title}} (Em atraso, prazo: {{date}})",
     "lineDueSoon": "{{title}} (Prazo próximo: {{date}})",
     "sourceGone": "A origem não é mais lida, então é possível encerrar sem evidência",
+    "approvedChanges": {
+      "one": "{{count}} mudança aprovada a implementar",
+      "other": "{{count}} mudanças aprovadas a implementar"
+    },
     "more": "e mais {{count}}",
     "workCount": {
       "one": "{{count}} item atribuído a você está com prazo próximo ou em atraso.",
@@ -953,6 +981,10 @@
     "lineOverdue": "{{title}} (Te laat, deadline {{date}})",
     "lineDueSoon": "{{title}} (Deadline nadert: {{date}})",
     "sourceGone": "De bron wordt niet meer gelezen, dus je kunt dit zonder bewijs afsluiten",
+    "approvedChanges": {
+      "one": "{{count}} goedgekeurde wijziging uit te voeren",
+      "other": "{{count}} goedgekeurde wijzigingen uit te voeren"
+    },
     "more": "en nog {{count}}",
     "workCount": {
       "one": "{{count}} item dat aan je is toegewezen heeft een naderende of verstreken deadline.",
@@ -1085,6 +1117,10 @@
     "lineOverdue": "{{title}}（期限超過、期限：{{date}}）",
     "lineDueSoon": "{{title}}（期限間近、期限：{{date}}）",
     "sourceGone": "情報源の読み取りが終了しているため、証拠なしで完了できます",
+    "approvedChanges": {
+      "one": "未実施の承認済み変更 {{count}}件",
+      "other": "未実施の承認済み変更 {{count}}件"
+    },
     "more": "ほか{{count}}件",
     "workCount": {
       "one": "あなたに割り当てられた期限間近または期限超過の項目が{{count}}件あります。",

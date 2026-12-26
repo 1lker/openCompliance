@@ -23,7 +23,7 @@ The pictures come from a prototype with example data, at 1440 and 360 px. They s
 1. **A page says the result first.** One sentence, built from the page's own data, tells what happened: "Lena Brandt reviewed 21 accounts in Google Workspace, GitHub, and AWS. Three lost access, two had access changed, and 16 stayed as they were." Its first half is in primary ink, the rest calmer. It never gives a verdict such as "compliant" or "ready for audit".
 2. **What waits for work stands first.** The first section holds what is broken or needs a decision. What is in order follows, quieter.
 3. **One strong button on a screen.** The filled button is for the screen's main task. Every other button is quiet. A primary that cannot be pressed yet is neutral.
-4. **Each fact is said once.** Under a group named "Check failed" a row does not say "Check failed" again; it adds something: "2 of 18 checks failed".
+4. **Each fact is said once.** Under a group named "Check failed" a row does not say "Check failed" again; it adds something: "2 of 18 checks failed". A count in the tab, the heading or the panel above does not come back in the line below it. Two numbers that can differ are not a repeat.
 5. **What is missing or unknown is said.** An empty place says in one line what is missing ("No evidence linked"), so a gap never disappears from a page. An unknown value is written out ("No reason recorded"), never left blank and never shown as zero.
 
 ## Preserve visible information and actions

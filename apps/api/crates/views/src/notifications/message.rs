@@ -207,6 +207,9 @@ pub struct DigestLine {
     /// Whether nothing reads what the task is about any more, so it can be closed without proof.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     source_gone: bool,
+    /// How many approved changes the line stands for, when it is more than the one its title names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    approved_changes: Option<i64>,
     /// The picture an email shows before it.
     #[serde(default)]
     icon: RowIcon,
@@ -227,6 +230,15 @@ pub struct Failures {
 }
 
 impl DigestLine {
+    /// The title in `language`. A failed check is listed under its test's title.
+    fn title(&self, language: &str) -> String {
+        match self.approved_changes {
+            Some(count) => notice_mail::words(language).approved_changes.of(count),
+            None => test_title_search::translated(&self.title, language)
+                .unwrap_or_else(|| self.title.clone()),
+        }
+    }
+
     /// The title on a channel that people other than the recipient read.
     fn shared_title(&self) -> &str {
         if self.new_hire {
@@ -520,7 +532,10 @@ impl Message {
                 .items
                 .into_iter()
                 .map(|item| DigestLine {
-                    title: item.title,
+                    title: item.approved_changes.map_or(item.title, |count| {
+                        notice_mail::words(UNTRANSLATED).approved_changes.of(count)
+                    }),
+                    approved_changes: item.approved_changes,
                     due_on: item.due_on,
                     overdue: item.overdue,
                     leaver: Some(item.leaver),
@@ -941,10 +956,8 @@ impl Message {
                 if !lines.is_empty() {
                     body.push_str(&format!("{}\n\n", words.work));
                     for line in lines {
-                        // A failed check is listed under its test's title.
-                        let title = test_title_search::translated(&line.title, language);
-                        let title = title.as_deref().unwrap_or(&line.title);
-                        let mut text = words.due_line(title, line.due_on, line.overdue);
+                        let mut text =
+                            words.due_line(&line.title(language), line.due_on, line.overdue);
                         if line.source_gone {
                             text = format!("{} {}", words.sentence(&text), words.source_gone);
                         }
@@ -1084,8 +1097,7 @@ impl Message {
                     let detail = words.due_detail(line.due_on, line.overdue);
                     Row {
                         icon: line.icon,
-                        title: test_title_search::translated(&line.title, language)
-                            .unwrap_or_else(|| line.title.clone()),
+                        title: line.title(language),
                         detail: Some(if line.source_gone {
                             format!("{} {}", words.sentence(&detail), words.source_gone)
                         } else {
@@ -1794,7 +1806,13 @@ mod tests {
             };
             let told = NotificationEventKind::ALL
                 .into_iter()
-                .filter(|kind| *kind != NotificationEventKind::VendorSignalChanged)
+                .filter(|kind| {
+                    !matches!(
+                        kind,
+                        NotificationEventKind::VendorSignalChanged
+                            | NotificationEventKind::FindingReported
+                    )
+                })
                 .map(|kind| headline(kind.as_str()))
                 .chain(
                     [
@@ -1802,6 +1820,10 @@ mod tests {
                         "revoked",
                         "engagement_invited",
                         "returned_unassigned",
+                        "finding_confirmed",
+                        "finding_resolved",
+                        "finding_still_open",
+                        "finding_inconclusive",
                     ]
                     .map(headline),
                 )

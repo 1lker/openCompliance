@@ -1,8 +1,9 @@
 use super::*;
 use crate::{
-    access::Role,
+    access::{Member, Role},
     capabilities::Preset,
     members::{
+        email_changed::EmailChanged,
         store,
         types::{NewMember, SignInSetup},
     },
@@ -257,7 +258,9 @@ async fn storable(
     Ok(!taken)
 }
 
-/// Writes one user or group. `local_sign_in` is as in [`store::change_email`].
+/// Writes one user or group. `local_sign_in` is as in [`store::change_email`]. An administrator whose
+/// address it replaced is told, like after a change by hand, with the emails it returns: send them
+/// once the change is committed.
 pub(super) async fn write(
     db: &mut PgConnection,
     token: &ApiToken,
@@ -265,7 +268,7 @@ pub(super) async fn write(
     kind: Kind,
     id: Option<i64>,
     action: Action,
-) -> Result<(i64, &'static str), Failure> {
+) -> Result<(i64, &'static str, Option<EmailChanged>), Failure> {
     let w = &token.workspace_id;
     let old = if id.is_some() {
         read(
@@ -341,7 +344,7 @@ pub(super) async fn write(
         source
             .event(db, id, None, Some(id), &format!("Group {verb}"), None)
             .await?;
-        return Ok((id, verb));
+        return Ok((id, verb, None));
     }
     let actor = &token.actor_id;
     let active = match data.get("active") {
@@ -390,6 +393,7 @@ pub(super) async fn write(
             return Err(Failure(errors::conflict(ErrorCode::Conflict), "uniqueness"));
         }
     }
+    let mut told = None;
     if !previous && (active || id.is_none()) {
         let input = NewMember {
             workspace_id: w.clone(),
@@ -435,6 +439,10 @@ pub(super) async fn write(
         }
         sqlx::query("UPDATE workspace_member_profiles SET display_name=$3,contact_email=$4 WHERE workspace_id=$1 AND member_id=$2")
             .bind(w).bind(&member).bind(&name).bind(&email).execute(&mut *db).await?;
+        // The directory gives nobody administrator access, but whoever has the new address signs in with it.
+        if active && !before.is_empty() && replaced && administers(db, w, &member).await? {
+            told = Some(EmailChanged::read(db, w, &member, before.to_owned()).await?);
+        }
     }
     if active {
         sqlx::query("INSERT INTO policy_directory_people(workspace_id,member_id,display_name,email) VALUES ($1,$2,$3,$4)
@@ -475,7 +483,22 @@ pub(super) async fn write(
     source
         .event(db, id, Some(&member), None, &format!("User {verb}"), None)
         .await?;
-    Ok((id, verb))
+    Ok((id, verb, told))
+}
+
+async fn administers(
+    db: &mut PgConnection,
+    workspace: &str,
+    member: &str,
+) -> Result<bool, sqlx::Error> {
+    let member: Option<Member> = sqlx::query_as(
+        "SELECT * FROM effective_workspace_members WHERE workspace_id = $1 AND member_id = $2",
+    )
+    .bind(workspace)
+    .bind(member)
+    .fetch_optional(db)
+    .await?;
+    Ok(member.is_some_and(|member| member.has_workspace_administration()))
 }
 
 async fn group(

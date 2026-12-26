@@ -145,6 +145,7 @@
     "roster": "Voorbeeldlijst (preview)",
     "linkPassword": "Aanmeldlink of wachtwoord",
     "linkPasswordPasskey": "Aanmeldlink, wachtwoord of passkey",
+    "linkPasskey": "Aanmeldlink of passkey",
     "identity": "Identiteit van de werkruimte",
     "signInAndAccess": "Aanmelden en toegang",
     "signInAdministratorsOnly": "Alleen leden met de rechten Beheerder kunnen aanmeldproviders en SAML wijzigen.",
@@ -1845,6 +1846,7 @@
       "upload_evidence": "Bewijs uploaden",
       "record_report": "Oorspronkelijk rapport vastleggen",
       "record_retest": "Hertest vastleggen",
+      "implement_change": "Uitvoering vastleggen",
       "assign_remediation": "Herstel toewijzen",
       "review_control": "Maatregel beoordelen",
       "open_check": "Controle openen",
@@ -1863,6 +1865,8 @@
       "management_review": "Geplande directiebeoordeling",
       "internal_audit": "Geplande interne audit"
     },
+    "carryOutChanges_one": "{{value}} goedgekeurde wijziging uitvoeren",
+    "carryOutChanges_other": "{{value}} goedgekeurde wijzigingen uitvoeren",
     "reviewControls_one": "{{value}} maatregel beoordelen",
     "reviewControls_other": "{{value}} maatregelen beoordelen",
     "checks": {
@@ -2137,6 +2141,7 @@
       "back": "Terug naar {{clientName}}",
       "connect": "{{clientName}} koppelen?",
       "redirect": "Keert terug naar {{returnsTo}}",
+      "selfNamed": "Elke app kan zich {{clientName}} noemen. Sta toegang alleen toe als je de koppeling zelf hebt gestart en het adres hierboven kent.",
       "problem": "{{clientName}} heeft een verzoek gestuurd dat deze werkruimte niet kan accepteren",
       "problemHint": "Ga terug naar {{clientName}} en maak opnieuw verbinding. ({{problem}})"
     }
@@ -2238,6 +2243,7 @@
     "oidcSubjectHint": "Alleen als je dit weet. Anders wordt het account bij de eerste aanmelding gekoppeld.",
     "operatorPermissions": "Machtigingen voor operators",
     "choosePermissions": "Kies één of meer opties.",
+    "administratorAlone": "Beheerder alleen opent geen maatregelen, beleid of audits.",
     "copyFailure": "Kan de link niet kopiëren. Selecteer de link en kopieer deze handmatig.",
     "bulk": {
       "added_one": "{{value}} lid toegevoegd",
@@ -2956,7 +2962,7 @@
       "classes": "Bewaarregels per bewijsklasse",
       "due": "Volgende keer op <date/>",
       "updated": "Bijgewerkt op <date/>",
-      "updatedBy": "Bijgewerkt op <date/> door <person/>"
+      "updatedBy": "Bijgewerkt op <date/> <by><word>door</word> <person/></by>"
     },
     "page": {
       "run": "Bewaarbeleid nu uitvoeren",

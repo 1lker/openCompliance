@@ -16,14 +16,14 @@ import { ControlScopeError } from "../controls/transport";
 import { documentSearch } from "../evidence-documents/route";
 import { acceptedFiles, formatBytes } from "../evidence-documents/transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
-import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
+import { ApiError, apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { documentName } from "../shared/documentName";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { formatDate } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, RowGroup, RowGroups, Rows } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, RowGroup, RowGroups, Rows, TightStack, Timeline, TimelineEntry } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -48,12 +48,17 @@ import {
   type OffboardingItem,
   type OffboardingRecord,
 } from "./offboardingTransport";
-import { leaverVendorsQuery, peopleKeys, rememberLeaver } from "./queries";
+import { accountsToCheck, removalsToRecord } from "./personSentence";
+import { leaverVendorsQuery, peopleKeys, personRecordQuery, rememberLeaver } from "./queries";
 import { REFERENCE_MAX } from "./constants";
+import { personRecordHref } from "./route";
 import { todayUtc } from "./today";
 import { useProofDocument } from "./useProofDocument";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
+
+/** The status of a refusal because the record changed in the meantime. */
+const CONFLICT = 409;
 
 type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; item: OffboardingItem };
 
@@ -186,6 +191,14 @@ export default function LeaverPeek({
   const [confirmsSeveral, setConfirmsSeveral] = useState(false);
   const [addsVendors, setAddsVendors] = useState(false);
   const vendors = useQuery({ ...leaverVendorsQuery(access, record?.id ?? ""), enabled: !readOnly && record !== undefined });
+  // The same accounts, counted the same way, as on the person's own page.
+  const person = useQuery({ ...personRecordQuery(access, record?.person.id ?? ""), enabled: !readOnly && record !== undefined });
+  const toCheck = person.data ? accountsToCheck(person.data) : 0;
+  const removals = person.data ? removalsToRecord(person.data) : 0;
+  const accountLines = person.isError ? [t("accountList.couldNotLoad")] : [
+    ...(toCheck > 0 ? [t("personRecord.checkAccounts", { count: toCheck, value: inlineCount(toCheck) })] : []),
+    ...(removals > 0 ? [t("personRecord.removalsOpen", { count: removals, value: inlineCount(removals) })] : []),
+  ];
   const offered = readOnly ? 0 : vendors.data?.length ?? 0;
   const proofFile = useProofDocument(access, { isAsking: opened?.kind === "confirm", isAllowed: !readOnly });
   const { file, limits } = proofFile;
@@ -203,6 +216,11 @@ export default function LeaverPeek({
     }
     const code = apiErrorCode(failure);
     const task = opened?.item.kind === "checklist";
+    // The list changed under the panel: it reads the record and what is left to offer again.
+    if (isNotFoundError(failure) || (failure instanceof ApiError && failure.status === CONFLICT)) {
+      void queryClient.invalidateQueries({ queryKey: peopleKeys.leavers(access) });
+      if (record) void queryClient.invalidateQueries({ queryKey: peopleKeys.leaverVendors(access, record.id) });
+    }
     if (code === "offboarding_removal_date_invalid") return t("leaverPeek.invalidDate");
     if (code === "offboarding_removal_before_start") return t("leaverPeek.beforeStart");
     if (code === "offboarding_self_confirmation") return t(task ? "leaverPeek.ownDeparture" : "leaverPeek.ownRemoval");
@@ -254,7 +272,9 @@ export default function LeaverPeek({
       toast.done(t("leaverVendors.takenOff"));
     },
     onError: (failure) => {
-      const text = failureText(failure, t("leaverVendors.takeOffFailed"), () => undefined);
+      const text = apiErrorCode(failure) === "offboarding_self_confirmation"
+        ? t("leaverVendors.ownList")
+        : failureText(failure, t("leaverVendors.takeOffFailed"), () => undefined);
       if (text) toast.failed(text);
     },
   });
@@ -265,6 +285,8 @@ export default function LeaverPeek({
   // Rows of one state stand under it once. A checklist item has its own group only where it words the state in its own way.
   const stateWord = (item: OffboardingItem) =>
     t(`status.${item.kind === "checklist" ? "offboarding_checklist" : "offboarding"}.${item.state}`);
+  // The vendors left to offer are named only while the list has open work: nobody records that the person had no account there.
+  const isSettled = items.length > 0 && items.every((item) => item.state === "on_time" || item.state === "late");
   const groups = new Map<string, OffboardingItem[]>();
   for (const item of items) {
     const key = `${item.state}:${stateWord(item)}`;
@@ -319,6 +341,11 @@ export default function LeaverPeek({
                 <MetadataListItem label={hasChecklist ? t("leaverPeek.offboarding") : t("leaverPeek.accessRemoval")}>
                   <OffboardingStatus entry={record} detail={removalText(record)} />
                 </MetadataListItem>
+                {accountLines.length > 0 && record && <MetadataListItem label={t("personRecord.accounts")}>
+                  <TightStack>
+                    {accountLines.map((line) => <Link key={line} href={personRecordHref(record.person.id)} color="inherit">{line}</Link>)}
+                  </TightStack>
+                </MetadataListItem>}
                 <MetadataListItem label={t("leaverPeek.left")}>
                   <DateText value={record.leftOn} />
                 </MetadataListItem>
@@ -351,11 +378,6 @@ export default function LeaverPeek({
               actions={offered > 0 || (!readOnly && vendors.isError)
                 ? <Button variant="secondary" label={t("leaverVendors.add")} onClick={() => setAddsVendors(true)} />
                 : undefined}>
-              {offered > 0 && (
-                <Text type="supporting" color="secondary">
-                  {t("leaverVendors.offered", { count: offered, value: inlineCount(offered) })}
-                </Text>
-              )}
               {items.length === 0 ? (
                 <Text color="secondary">
                   {checklistConfigured
@@ -422,7 +444,27 @@ export default function LeaverPeek({
                   </RowGroups>
                 </ContentStack>
               )}
+              {offered > 0 && !isSettled && (
+                <Text type="supporting" color="secondary">
+                  {t("leaverVendors.offered", { count: offered, value: inlineCount(offered) })}
+                </Text>
+              )}
             </PeekBlock>
+            {record.vendorChanges.length > 0 && (
+              <PeekBlock title={t("leaverVendors.history")}>
+                <Timeline aria-label={t("leaverVendors.history")}>
+                  {record.vendorChanges.map(({ name, added, by, at }) => (
+                    <TimelineEntry
+                      key={`${at} ${name}`}
+                      icon={added ? "oc:add" : "oc:withdrawn"}
+                      title={<bdi>{t(added ? "leaverVendors.added" : "leaverVendors.takenOffTitle", { name })}</bdi>}
+                      by={[<bdi key="by">{personFact(by)}</bdi>]}
+                      at={<DateText value={at} withTime />}
+                    />
+                  ))}
+                </Timeline>
+              </PeekBlock>
+            )}
           </>
         )}
       </PeekPanel>

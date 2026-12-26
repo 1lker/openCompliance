@@ -228,6 +228,7 @@
     "takeOff": "Von dieser Liste nehmen",
     "takenOff": "Anbieter von der Liste genommen.",
     "takeOffFailed": "Der Anbieter konnte nicht von der Liste genommen werden. Versuchen Sie es erneut.",
+    "ownList": "Sie können keinen Anbieter von Ihrer eigenen Liste nehmen. Bitten Sie jemand anderen.",
     "vendors": "Anbieter",
     "vendor": "Anbieter",
     "status": "Status",
@@ -238,7 +239,10 @@
     "addFailed": "Die Anbieter konnten nicht hinzugefügt werden. Versuchen Sie es erneut.",
     "readFailed": "Die Anbieter konnten nicht geladen werden.",
     "none": "Alle erfassten Anbieter stehen in dieser Liste.",
-    "noMatch": "Kein Anbieter passt zu Ihrer Suche."
+    "noMatch": "Kein Anbieter passt zu Ihrer Suche.",
+    "history": "Anbieterverlauf",
+    "added": "{{name}} hinzugefügt",
+    "takenOffTitle": "{{name}} entfernt"
   },
   "newHires": {
     "title": "Neueinstellungen",
@@ -466,6 +470,7 @@
     "saveDeadline": "Frist speichern",
     "daysAfterTheEndDate": "Tage nach dem Enddatum",
     "zeroDaysHint": "0 bedeutet bis zum Ablauf des letzten Tages. Die meisten Zugriffsrichtlinien sehen 1 vor.",
+    "deadlineEffect": "Die neue Frist gilt auch für frühere Austritte.",
     "addASystem": "System hinzufügen",
     "checklistItemAdded": "Checklistenpunkt hinzugefügt.",
     "systemAdded": "System hinzugefügt.",
@@ -1140,14 +1145,14 @@
       "late": "Verspätet entfernt",
       "open": "Offen",
       "overdue": "Überfällig",
-      "nothing_to_check": "Nichts zu prüfen"
+      "nothing_to_check": "Nichts verfolgt"
     },
     "offboarding_checklist": {
       "on_time": "Fristgerecht",
       "late": "Verspätet",
       "open": "Offen",
       "overdue": "Überfällig",
-      "nothing_to_check": "Nichts zu prüfen"
+      "nothing_to_check": "Nichts verfolgt"
     },
     "new_hire": {
       "in_progress": "In Arbeit",
@@ -1476,5 +1481,48 @@
     "endedUnclear": "Unklar: Eine Gruppe oder eine übergeordnete Rolle kann noch Zugriff geben",
     "missing": "Dieses Konto ist auf dieser Listenseite nicht enthalten.",
     "leftOn": "Ausgetreten"
+  },
+  "accountHistory": {
+    "history": "Verlauf",
+    "loading": "Verlauf wird geladen",
+    "couldNotLoad": "Der Verlauf konnte nicht geladen werden.",
+    "couldNotRefresh": "Der Verlauf konnte nicht aktualisiert werden.",
+    "time": "Zeitraum",
+    "now": "Jetzt",
+    "showNow": "Aktuellen Stand anzeigen",
+    "everyAccount": "Alle Konten",
+    "entries_one": "{{value}} Eintrag",
+    "entries_other": "{{value}} Einträge",
+    "seen": "Gesehen",
+    "seenSince": "Gesehen seit {{from}}",
+    "seenOn": "Gesehen am {{date}}",
+    "seenBetween": "Gesehen {{from}} – {{until}}",
+    "inMonth": "Konten im {{month}}",
+    "partlyKnown_one": "{{value}} System wurde im {{month}} nicht durchgehend gelesen.",
+    "partlyKnown_other": "{{value}} Systeme wurden im {{month}} nicht durchgehend gelesen.",
+    "showDetails": "Details anzeigen",
+    "access": "Zugriff",
+    "awsAccount": "AWS-Konto {{id}}",
+    "knownFrom": "Bekannt ab {{date}}: {{systems}}.",
+    "notRead": "Zwischen {{from}} und {{until}} nicht gelesen: {{systems}}.",
+    "notReadSince": "Seit {{from}} nicht gelesen: {{systems}}.",
+    "nothingKnown": "Über Konten im {{month}} ist nichts bekannt.",
+    "erased": "Gelöschte Person",
+    "erasedHint": "Die Angaben zur Person wurden gelöscht",
+    "rolesErased": "Rollen gelöscht",
+    "firstRead": "Erste Lesung. Davor ist nichts bekannt.",
+    "changedAfter": "Geändert nach der Lesung am {{from}}.",
+    "accountsUnread_one": "{{value}} Konto wird seit {{date}} nicht mehr gelesen: {{systems}}.",
+    "accountsUnread_other": "{{value}} Konten werden seit {{date}} nicht mehr gelesen: {{systems}}.",
+    "noLongerRead": "Nicht mehr gelesen",
+    "accountsUnlisted_one": "{{value}} Konto ist seit {{date}} nicht mehr aufgeführt, der Zugriff kann aber fortbestehen: {{systems}}.",
+    "accountsUnlisted_other": "{{value}} Konten sind seit {{date}} nicht mehr aufgeführt, der Zugriff kann aber fortbestehen: {{systems}}.",
+    "changedOrClosed": "Geändert oder geschlossen",
+    "renamedAfter": "Name oder Login geändert nach der Lesung am {{from}}.",
+    "readAgain": "Wieder gelesen. Die Zeit davor ist nicht bekannt.",
+    "connectionChanged": "Verbindung nach dieser Lesung geändert",
+    "gap": "Nicht gelesen",
+    "gapNote": "Änderungen in dieser Zeit haben kein Datum.",
+    "gapSince": "Seit {{date}}"
   }
 }

@@ -3,22 +3,29 @@ import { formatDate } from "../ui/format";
 import type { SystemAccount } from "./accountsTransport";
 import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
 
-/** One account of a person: as its system lists it now, as the newest access review of that system lists it, or both. */
-export type KnownAccount = { key: string; listed?: SystemAccount; reviewed?: PersonAccount };
+/**
+ * One account of a person: as its system lists it now, as the newest access review of that system lists it, or both.
+ * The app's own account also says when the membership behind it was closed, which a review from before does not know.
+ */
+export type KnownAccount = { key: string; listed?: SystemAccount; reviewed?: PersonAccount; closed?: "closed_with_departure" | "closed_since" };
 
 /** Every account known of a person, each once. What waits for a removal comes first, then high access, what no longer stands last. */
-export function knownAccounts({ accounts, systemAccounts }: PersonRecord): KnownAccount[] {
+export function knownAccounts({ accounts, systemAccounts, directoryPerson: { appMembership } }: PersonRecord): KnownAccount[] {
+  const closed = appMembership === "closed_with_departure" || appMembership === "closed_since" ? appMembership : undefined;
   const reviewed = new Map(accounts.flatMap((account) => account.systemAccountId ? [[account.systemAccountId, account] as const] : []));
   const known: KnownAccount[] = [
     ...systemAccounts.map((listed) => ({ key: listed.id, listed, reviewed: reviewed.get(listed.id) })),
-    ...accounts.flatMap((account, index) => account.systemAccountId ? [] : [{ key: `${account.reviewId}:${index}`, reviewed: account }]),
+    ...accounts.flatMap((account, index) => account.systemAccountId ? [] : [{
+      key: `${account.reviewId}:${index}`, reviewed: account, closed: account.source === "workspace_members" ? closed : undefined,
+    }]),
   ];
   const rank = (account: KnownAccount) => awaitsRemoval(account) ? 0 : !isOpenAccount(account) ? 3 : account.listed?.reach === "high" ? 1 : 2;
   return known.sort((a, b) => rank(a) - rank(b));
 }
 
-/** Whether the account may still stand: its system lists it as open or does not say that access ended, or only an access review knows it and lists it. */
-export function isOpenAccount({ listed, reviewed }: KnownAccount): boolean {
+/** Whether the account may still stand: its system lists it as open or does not say that access ended, or only an access review knows it and lists it, and the app membership behind it was not closed since. */
+export function isOpenAccount({ listed, reviewed, closed }: KnownAccount): boolean {
+  if (closed) return false;
   return listed ? listed.state === "open" || listed.state === "unlisted" : reviewed?.state !== "removed";
 }
 
@@ -30,6 +37,16 @@ export function isRemovedButListed({ listed, reviewed }: KnownAccount): boolean 
 /** Whether an access review decided to remove the account and nobody recorded that it was. */
 export function awaitsRemoval({ reviewed }: KnownAccount): boolean {
   return reviewed?.state === "removal_open";
+}
+
+/** How many accounts of someone who left may still stand, beside those whose removal is already decided. */
+export function accountsToCheck(record: PersonRecord): number {
+  return record.person.active ? 0 : knownAccounts(record).filter((account) => isOpenAccount(account) && !awaitsRemoval(account)).length;
+}
+
+/** How many accounts an access review decided to remove, with nobody having recorded the removal. */
+export function removalsToRecord(record: PersonRecord): number {
+  return knownAccounts(record).filter(awaitsRemoval).length;
 }
 
 /**

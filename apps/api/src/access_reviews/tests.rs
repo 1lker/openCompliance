@@ -1611,6 +1611,9 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     .await;
     assert_eq!(read["canSignOff"], false, "{read}");
     assert_eq!(read["participantSigns"], true);
+    // Who may sign it is named to the reviewer, who may not.
+    assert_eq!(read["nextSigners"][0]["id"], "priya", "{read}");
+    assert_eq!(read["nextSigners"].as_array().unwrap().len(), 1);
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &pair).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["review"]["signerTookPart"], true);
@@ -2972,6 +2975,18 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     let open = open["accounts"].as_array().unwrap();
     let gone = open.iter().find(|a| a["account"] == "gone").unwrap();
     assert_eq!(gone["state"], "unlisted");
+    let gone: i64 = sqlx::query_scalar(
+        "INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account,
+             reach, blocked, first_read_at, last_read_at, unlisted_since)
+         SELECT workspace_id, provider, source.scope, 'gone', 'gone', 'unknown', false,
+                account.last_listed_at, account.last_listed_at, source.read_at
+         FROM system_accounts account JOIN system_account_sources source USING (workspace_id, provider)
+         WHERE workspace_id = $1 AND account.account = 'gone' RETURNING id",
+    )
+    .bind(&fixture.workspace)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
 
     // A complete one does, and an account still open for somebody who left is found by name.
     sqlx::query(
@@ -2994,9 +3009,68 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     .execute(&fixture.pool)
     .await
     .unwrap();
+    // Until now the system said that Priya was an ordinary member.
+    sqlx::query(
+        "UPDATE system_account_history SET roles = '{member}', reach = 'usual'
+         WHERE workspace_id = $1 AND account = 'priya-shah'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    // And that Lena's account was somebody else's.
+    sqlx::query(
+        "UPDATE system_account_history SET display_name = 'Holder before'
+         WHERE workspace_id = $1 AND account = 'lena-fischer'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
     read(state).await;
     let ended = list("ended").await;
     assert_eq!(names(&ended), ["gone"]);
+    let path = format!("{ACCOUNTS}/history/{gone}");
+    let (_, gone) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    let ended_at = &gone["entries"][0]["closedAt"];
+    assert_eq!(*ended_at, ended["sources"][0]["readAt"], "{gone}");
+    // The history keeps both roles and the reads the change lies between. The failed read left no
+    // trace in it, and one that changed nothing only prolonged the entries of the others.
+    let month = chrono::Utc::now().format("%Y-%m");
+    let history = format!("{ACCOUNTS}/history");
+    let path = format!("{history}?month={month}&show=high_access&q=priya-shah");
+    let (status, admins) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{admins}");
+    assert_eq!(admins["total"], 1, "{admins}");
+    let latest = &admins["accounts"][0];
+    assert_eq!(latest["notBefore"], first["sources"][0]["readAt"]);
+    assert_eq!(latest["firstReadAt"], ended["sources"][0]["readAt"]);
+    assert_eq!(latest["current"], true);
+    let entry = format!("{history}/{}", latest["id"].as_str().unwrap());
+    let (status, both) = call(&fixture.app, &entry, Some(&fixture.priya), None).await;
+    assert_eq!(status, StatusCode::OK, "{both}");
+    assert_eq!(both["entries"][0], *latest);
+    assert_eq!(both["entries"][1]["reach"], "usual");
+    assert_eq!(both["entries"][1]["changedBy"], latest["firstReadAt"]);
+    assert_eq!(both["gaps"], json!([]));
+    // An account given to somebody else keeps the earlier name in the earlier entry.
+    let path = format!("{history}?month={month}&q=holder%20before");
+    let (_, before) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    assert_eq!(before["total"], 1, "{before}");
+    assert_eq!(before["accounts"][0]["current"], false);
+    let path = format!("{history}?month={month}");
+    let (_, foreign) = call(&fixture.app, &path, Some(outsider), None).await;
+    assert_eq!(
+        (&foreign["accounts"], &foreign["systems"]),
+        (&json!([]), &json!([]))
+    );
+    let foreign = call(&fixture.app, &entry, Some(outsider), None).await;
+    let missing = format!("{history}/{}", i64::MAX);
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        foreign,
+        call(&fixture.app, &missing, Some(outsider), None).await
+    );
     assert_eq!(ended["accounts"][0]["state"], "closed");
     assert_eq!(
         ended["accounts"][0]["endedAt"],
@@ -3023,6 +3097,43 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
         (&record["systemAccounts"], &record["sharedEmail"]),
         (&json!([]), &json!(true))
     );
+    // Nor does a past month say whose it was, unless only one of them worked here then.
+    let path = format!("{history}?month={month}&q=tomas-berg");
+    let (_, past) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    assert_eq!(past["accounts"][0]["severalPeople"], true, "{past}");
+    sqlx::query(
+        "UPDATE policy_directory_people
+         SET active = true, left_on = NULL, left_at = NULL,
+             joined_on = current_date + 1, joined_on_known = true
+         WHERE workspace_id = $1 AND display_name = 'Tomas Berg again'",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let (_, past) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    let holder = &past["accounts"][0]["person"]["displayName"];
+    assert_eq!(holder, "Tomas Berg", "{past}");
+    // Who starts on the 1st was not here in the month before, though the account was still listed then.
+    let first_of_month = chrono::Datelike::with_day(&chrono::Utc::now().date_naive(), 1).unwrap();
+    for statement in [
+        "UPDATE policy_directory_people SET joined_on = $2
+         WHERE workspace_id = $1 AND display_name = 'Tomas Berg again'",
+        "UPDATE system_account_history SET first_read_at = $2::date - 40
+         WHERE workspace_id = $1 AND account = 'tomas-berg'",
+    ] {
+        sqlx::query(statement)
+            .bind(&fixture.workspace)
+            .bind(first_of_month)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    }
+    let month_before = (first_of_month - chrono::Days::new(1)).format("%Y-%m");
+    let path = format!("{history}?month={month_before}&q=tomas-berg");
+    let (_, past) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    let holder = &past["accounts"][0]["person"]["displayName"];
+    assert_eq!(holder, "Tomas Berg", "{past}");
     sqlx::query(
         "UPDATE policy_directory_people SET email = NULL
          WHERE workspace_id = $1 AND display_name = 'Tomas Berg again'",
@@ -3035,6 +3146,16 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     // Settings that may name another account hide the earlier list, and what only it named did not
     // lose access.
     earlier("elsewhere").await;
+    sqlx::query(
+        "INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account,
+             reach, blocked, first_read_at, last_read_at)
+         SELECT workspace_id, provider, scope, 'elsewhere', 'elsewhere', 'unknown', false, read_at, read_at
+         FROM system_account_sources WHERE workspace_id = $1",
+    )
+    .bind(&fixture.workspace)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
     sqlx::query(
         "INSERT INTO connector_settings_removals (workspace_id, provider, restored_at)
          SELECT workspace_id, provider, statement_timestamp()
@@ -3050,6 +3171,13 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
     read(state).await;
     assert_eq!(list("open").await["total"], 5);
     assert_eq!(names(&list("ended").await), ["gone"]);
+    // The history says that it is not read any more, not that it ended.
+    let path = format!("{history}?month={month}&q=elsewhere");
+    let (_, unread) = call(&fixture.app, &path, Some(&fixture.priya), None).await;
+    let entry = &unread["accounts"][0];
+    assert_eq!(entry["changedBy"], Value::Null, "{unread}");
+    assert_eq!(unread["unread"][0]["since"], entry["unreadSince"]);
+    assert_eq!(unread["unread"][0]["accounts"], 1);
 
     // Everybody in Azure is moved into a group whose members are unknown: nobody's access ended, and
     // nobody vanishes. Once no such group is left, a missing account is closed, also by an empty list.
@@ -3116,6 +3244,26 @@ async fn the_list_of_accounts_closes_only_what_a_complete_read_leaves_out(
             .collect();
         assert_eq!(rows, kept, "{target}");
     }
+    // The history tells the same: the group is gone from the list, and only Lena's access and Omar's
+    // later one are known to have ended.
+    let entries: Vec<(String, bool, bool, bool)> = sqlx::query_as(
+        "SELECT account, unlisted_since IS NOT NULL, closed_at IS NOT NULL, unread_since IS NOT NULL
+         FROM system_account_history
+         WHERE workspace_id = $1 AND provider = 'azure' ORDER BY account, first_read_at",
+    )
+    .bind(&fixture.workspace)
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        entries,
+        [
+            ("group:staff".to_owned(), true, false, false),
+            ("lena".to_owned(), true, true, false),
+            ("omar".to_owned(), true, false, false),
+            ("omar".to_owned(), false, false, false),
+        ]
+    );
 }
 
 const AZURE: &str = "tenant/subscription";
