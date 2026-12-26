@@ -4729,6 +4729,7 @@
       "theSealedAPIKeyIsDeletedAndScheduled": "APIキーを削除し、実行を停止します。過去の結果は残ります。",
       "theServerCouldNotReadTheJumpCloudAPI": "サーバーがJumpCloud APIキーファイルを読み取れませんでした。サーバー管理者に確認を依頼してください。",
       "theseAreJumpCloudOpenAPIScopesCheckedByThe": "APIキーの管理者にRead Onlyロールを割り当ててください。",
+      "ifJumpCloudNoLongerManagesComputers": "JumpCloudでコンピューターを管理しなくなった場合は、接続を解除してからもう一度接続してください。",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "このAPIキーは複数の組織にアクセスできます。組織IDを入力してください。",
       "undecided2": "未判定",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "英数字、ハイフン、アンダースコアを使用して128文字以内で入力してください。",

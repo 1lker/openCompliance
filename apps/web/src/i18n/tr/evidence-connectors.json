@@ -4729,6 +4729,7 @@
       "theSealedAPIKeyIsDeletedAndScheduled": "API anahtarı silinir ve çalıştırmalar durur. Önceki sonuçlar kalır.",
       "theServerCouldNotReadTheJumpCloudAPI": "Sunucu JumpCloud API anahtarı dosyasını okuyamadı. Sunucu yöneticisinden dosyayı kontrol etmesini isteyin.",
       "theseAreJumpCloudOpenAPIScopesCheckedByThe": "API anahtarının yöneticisine Read Only rolünü verin.",
+      "ifJumpCloudNoLongerManagesComputers": "JumpCloud artık bilgisayar yönetmiyorsa bağlantısını kesip yeniden bağlayın.",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Bu API anahtarı birden çok kuruluşa erişiyor. Kuruluş kimliği girin.",
       "undecided2": "Karar verilmedi",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "En fazla 128 karakter olacak şekilde harf, rakam, kısa çizgi veya alt çizgi kullanın.",

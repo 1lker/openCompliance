@@ -403,6 +403,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   day they can first be asked, and are asked again every 90 days. The answers are shown as the person's own word, only to
   them and to those who manage the program, and change no test result. Earlier answers are kept. Nobody is asked until
   you choose **Ask people** ([People](docs/people.md#without-a-device-manager)). Migration `0711_device_statements`.
+- When JumpCloud refuses to list its computers (HTTP `403`), the last whole list stays, marked incomplete, as with every
+  other device manager. Before, its computers disappeared from **People** > **Devices**. If JumpCloud no longer manages
+  computers, disconnect it and connect it again
+  ([JumpCloud](docs/connectors/jumpcloud-setup.md)).
 - **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
   FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
   implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
