@@ -11,7 +11,7 @@ For a team deployment, follow the [cloud installer](../deploy/cloud/README.md) o
 Install Git, OpenSSL and Docker Engine 28 or later with Compose. `scripts/setup.sh` stops on an older Docker, which lets other machines on your network reach the server. Then run:
 
 ```sh
-git clone --depth 1 --branch v0.4.0 https://github.com/1lker/openCompliance.git
+git clone --depth 1 --branch v0.5.0 https://github.com/1lker/openCompliance.git
 cd openCompliance
 scripts/setup.sh
 docker compose up -d --wait
@@ -83,7 +83,7 @@ The script completes only a server that the quick start made in the same folder.
    ```sh
    COMPOSE_PROJECT_NAME=open-compliance-shared
    OPEN_COMPLIANCE_POSTGRES_PASSWORD='...'
-   OPEN_COMPLIANCE_VERSION=0.4.0
+   OPEN_COMPLIANCE_VERSION=0.5.0
    OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE=/etc/open-compliance/encryption-secret
    COMPOSE_FILE=compose.yaml:compose.image.yaml:compose.https.yaml:compose.evidence-store.yaml:compose.encryption-secret.yaml
    ```
