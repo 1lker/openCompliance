@@ -9,7 +9,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useEffect, useState, type MouseEvent } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import { readinessWords } from "../framework-packs/Readiness";
+import { auditReadinessWords } from "../framework-packs/Readiness";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { loadHandoffExports } from "../handoff-package/transport";
 import { sameMemberScope } from "../shared/access";
@@ -320,7 +320,7 @@ export function EngagementPeek({
                         </Mark>
                         {detail?.frameworkReadiness && (
                           <Text type="supporting" color="secondary" hasTabularNumbers>
-                            {readinessWords(detail.frameworkReadiness.figure, "short")} {auditT("asOf2")}{" "}
+                            {auditReadinessWords(detail.frameworkReadiness)} {auditT("asOf2")}{" "}
                             <DateText value={detail.frameworkReadiness.judgedOn} />
                           </Text>
                         )}

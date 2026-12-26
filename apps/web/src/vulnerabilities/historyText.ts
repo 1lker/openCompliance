@@ -84,6 +84,8 @@ const SENTENCES: Sentence[] = [
   [/^Marked ignored in (.*?)(?: \(ignore ID (.*)\))?; existing Open Compliance disposition preserved\.$/s,
     (scanner, id) => ignored("ignoredDecisionStays", scanner!, id)],
   [/^Un-ignored in (.*?)(?: \(previous ignore ID (.*)\))?\.$/s, (scanner, id) => ignored("unignored", scanner!, id)],
+  [/^(.*) no longer lists this\.$/s, (scanner) => translate("vulnerabilities.historyText.unlisted", { scanner })],
+  [/^(.*) lists this again\.$/s, (scanner) => translate("vulnerabilities.historyText.listedAgain", { scanner })],
 ];
 
 /** A history entry in the reader's language; one this version does not recognise is shown as it was recorded. */

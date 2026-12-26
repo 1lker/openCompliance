@@ -15,6 +15,7 @@ import { ControlScopeError } from "../controls/transport";
 import CheckPeek from "../evidence/CheckPeek";
 import { checkSubjectText } from "../evidence/CheckSourceFacts";
 import { MemberPerson } from "../people/useMemberPeople";
+import { ComputerStatementDrawer } from "../people-register/ComputerStatementDrawer";
 import MyTrainingPeek from "../people-register/MyTrainingPeek";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
@@ -580,6 +581,21 @@ export default function WorkItemPeek({
                 hasNavigation={hasNavigation}
                 onClose={onClosePeek}
                 onUpload={onStartAction && (() => onStartAction(peekItem))}
+              />
+            );
+          }
+
+          if (peekItem.kind === "device_statement") {
+            return (
+              <ComputerStatementDrawer
+                key={focusKey}
+                access={access}
+                onClose={onClosePeek}
+                onAccessError={onAccessError}
+                onSaved={(message) => {
+                  onClosePeek();
+                  onMutated(message, false);
+                }}
               />
             );
           }

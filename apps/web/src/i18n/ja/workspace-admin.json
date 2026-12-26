@@ -145,6 +145,7 @@
     "roster": "名簿の例（プレビュー）",
     "linkPassword": "サインインリンクまたはパスワード",
     "linkPasswordPasskey": "サインインリンク、パスワード、またはパスキー",
+    "linkPasskey": "サインインリンクまたはパスキー",
     "identity": "ワークスペースの基本情報",
     "signInAndAccess": "サインインとアクセス",
     "signInAdministratorsOnly": "サインインプロバイダーと SAML を変更できるのは、管理者の権限を持つメンバーだけです。",
@@ -1796,6 +1797,7 @@
       "policy_acknowledgements_overdue": "期限超過の確認",
       "policy_acknowledgement_renewal": "確認の更新",
       "training": "研修",
+      "device_statement": "デバイス",
       "mention": "メンション",
       "ad_hoc_task": "タスク",
       "offboarding_overdue": "期限を過ぎた退職手続き",
@@ -1841,10 +1843,12 @@
     "step": {
       "acknowledge_policy": "読んで確認",
       "complete_training": "研修を修了",
+      "state_own_computer": "回答",
       "complete_task": "タスクを完了",
       "upload_evidence": "証拠をアップロード",
       "record_report": "元の報告を記録",
       "record_retest": "再テストを記録",
+      "implement_change": "実施を記録",
       "assign_remediation": "是正を割り当て",
       "review_control": "管理策をレビュー",
       "open_check": "チェックを開く",
@@ -1859,10 +1863,13 @@
       "send_reminders": "リマインダーを送信",
       "review_access": "アクセス権をレビュー"
     },
+    "stateComputer": "自分のコンピューターの設定を申告",
     "scheduled": {
       "management_review": "予定されたマネジメントレビュー",
       "internal_audit": "予定された内部監査"
     },
+    "recordChanges_one": "承認済みの変更{{value}}件を記録",
+    "recordChanges_other": "承認済みの変更{{value}}件を記録",
     "reviewControls_one": "管理策{{value}}件をレビュー",
     "reviewControls_other": "管理策{{value}}件をレビュー",
     "checks": {
@@ -2678,7 +2685,7 @@
     "olderPageFailed": "以前の{{label}}を読み込めませんでした。",
     "loading": "{{label}}を読み込み中",
     "loadOlder": "以前の{{label}}を読み込む",
-    "reasons": "登録：{{entry}} 廃止：{{retirement}}",
+    "reasons": "登録：{{entry}} · 廃止：{{retirement}}",
     "enteredBy": "登録者 <person/>、登録日 <date/>",
     "retiredBy": "廃止者 <person/>、廃止日 <date/>",
     "correctedBy": "訂正者 <person/>、訂正日 <date/>",
@@ -2872,7 +2879,7 @@
       "cookie_consents": "ウェブサイトの Cookie バナーで訪問者が行った選択です。",
       "connector_receipts": "自動チェックの結果、コネクタの記録、レビューの受領証です。",
       "uploaded_documents": "アップロード済みの証拠文書とファイルの各版です。",
-      "people_records": "無効化したメンバーのプロフィール、および削除・退職後のディレクトリアカウント、人事名簿、コード管理サービスのID、ベンダーの連絡先です。",
+      "people_records": "無効化したメンバーのプロフィール、および削除・退職後のディレクトリアカウント、人事名簿、自社のリスト、コード管理サービスのID、ベンダーの連絡先です。",
       "activity_log": "ワークスペースのアクティビティイベント。"
     },
     "blockerKind": {
@@ -2958,7 +2965,7 @@
       "classes": "証拠の分類別の保存ルール",
       "due": "次回期限 <date/>",
       "updated": "更新日 <date/>",
-      "updatedBy": "更新日時 <date/>、更新者 <person/>"
+      "updatedBy": "更新日時 <date/>、<by><word>更新者</word> <person/></by>"
     },
     "page": {
       "run": "今すぐ保存ルールを適用",
@@ -3150,7 +3157,15 @@
       "requestExample": "18",
       "gitlabApproval": "GitLabの事後承認",
       "memberId": "メンバーID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "自社リストのレコード",
+      "listRecordId": "レコードID",
+      "listRecordNoValue": "空",
+      "listRecordSearch": "レコードを検索",
+      "listRecordEmpty": "リストにレコードはありません。",
+      "listRecordNone": "一致するレコードはありません",
+      "listRecordMore": "さらに入力すると他のレコードが表示されます。",
+      "listRecordFailed": "レコードを読み込めませんでした。"
     },
     "blockerReasons": {
       "pinned": "管理策の現在の証拠に固定済み",

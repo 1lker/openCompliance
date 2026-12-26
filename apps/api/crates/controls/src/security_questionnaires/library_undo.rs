@@ -4,7 +4,7 @@
 //! Undoing takes the answers the import added out of the library and gives back those it replaced.
 //! An answer someone edited since is that person's and stays. A questionnaire keeps every answer it
 //! took, because it may have been sent; the preview says how many questions of open questionnaires
-//! hold one, so a person can look at them.
+//! hold one, or a draft that used one, so a person can look at them.
 
 use axum::{
     Json,
@@ -41,7 +41,8 @@ pub struct QuestionnaireAnswerImport {
     restored: i64,
     /// Answers that would stay, because someone edited them since.
     kept: i64,
-    /// Questions of open questionnaires that hold an answer taken from this import. They keep it.
+    /// Questions of open questionnaires that hold an answer taken from this import, or a draft that
+    /// used one. They keep it.
     in_use: i64,
 }
 
@@ -115,7 +116,9 @@ async fn read_import(
                    ON (questionnaire.workspace_id, questionnaire.id)
                       = (question.workspace_id, question.questionnaire_id)
                  WHERE question.workspace_id = $1 AND questionnaire.completed_at IS NULL
-                   AND question.source_origin->>'importId' = $2::text) AS in_use
+                   AND (question.source_origin->>'importId' = $2::text
+                        OR question.draft_sources @> jsonb_build_array(jsonb_build_object(
+                            'origin', jsonb_build_object('importId', $2::text))))) AS in_use
          FROM questionnaire_answer_imports import
          WHERE import.workspace_id = $1 AND import.id = $2"
     ))

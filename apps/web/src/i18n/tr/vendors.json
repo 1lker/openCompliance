@@ -48,6 +48,14 @@
       "empty": "Kayıtlı sağlayıcı bilgisi yok",
       "saved": "Sağlayıcı bilgisi güncellendi"
     },
+    "ictSubcontractors": {
+      "title": "BİT alt yüklenicileri",
+      "add": "BİT alt yüklenicisi ekle",
+      "edit": "BİT alt yüklenicisini düzenle",
+      "empty": "Kayıtlı BİT alt yüklenicisi yok",
+      "hint": "Yalnızca kritik veya önemli bir işlevin bağlı olduğu firmalar.",
+      "saved": "BİT alt yüklenicileri güncellendi"
+    },
     "role": "Rol",
     "member": "Çalışma alanı üyesi",
     "responsibility": "Sorumluluk",

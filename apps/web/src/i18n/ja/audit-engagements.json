@@ -34,6 +34,7 @@
   "closed": "終了済み",
   "noMatchingEngagements": "一致する監査案件はありません",
   "noAuditEngagementsMatchYourCurrentSearchOrStatus": "現在の検索条件またはステータスフィルターに一致する監査案件はありません。",
+  "noOpenEngagements": "未完了の監査案件はありません",
   "noClosedEngagements": "終了した監査案件はありません",
   "anEngagementMovesHereOnceItIsCompletedOr": "監査案件が完了するか監査チームのアクセス期間が終了すると、ここに移動します。",
   "theEvidenceCouldNotBeAddedTryAgain": "証拠を追加できませんでした。再試行してください。",
@@ -695,7 +696,6 @@
   "withAuditor": "監査人が対応中",
   "toReview": "レビュー対象",
   "closedClosed": "終了済み {{closed}}",
-  "allAll": "すべて {{all}}",
   "requestColumn": "依頼",
   "requests": "依頼",
   "whatTheAuditTeamAskedForAssignEachRequest": "回答を作成し、別の人に送信を依頼してください。",
@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "グループ：{{sourceGroupName}}",
   "group": "グループ",
   "direct": "直接",
+  "excludedInStatement": "適用宣言書で除外：{{value}}件",
   "noReasonRecorded": "理由の記録なし",
   "noDueDate": "期限なし",
   "couldNotLoadThisAcknowledgementRoster": "この確認対象者名簿を読み込めませんでした。",
@@ -1740,5 +1741,6 @@
     "approved": "承認",
     "count_one": "{{value}}件の例外",
     "count_other": "{{value}}件の例外"
-  }
+  },
+  "requirementsNotApplicable": "適用外の要求事項"
 }

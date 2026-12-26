@@ -147,6 +147,25 @@ impl RegisterCsv {
     }
 }
 
+/// Runs `write`, which makes a whole CSV file, away from the request threads: a long list takes seconds,
+/// and other requests must not wait for them. The writing holds `turn` until it ends, also when the
+/// client has left by then.
+///
+/// # Errors
+///
+/// `500 export_unavailable` when the writing breaks off.
+pub async fn write_file<T: Send + 'static>(
+    turn: impl Send + 'static,
+    write: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, AppError> {
+    tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        write()
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))
+}
+
 /// A value of an enum by the name the API and the imports give it; blank without one.
 pub fn word(value: impl Serialize) -> String {
     match serde_json::to_value(value) {

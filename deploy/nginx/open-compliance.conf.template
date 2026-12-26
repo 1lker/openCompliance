@@ -120,6 +120,12 @@ http {
             proxy_pass http://open_compliance_app;
         }
 
+        # An import has every evidence file of the archive looked at by the operator's malware scanner first.
+        location = /api/migrations {
+            proxy_read_timeout 210s;
+            proxy_pass http://open_compliance_app;
+        }
+
         location / {
             proxy_pass http://open_compliance_app;
         }

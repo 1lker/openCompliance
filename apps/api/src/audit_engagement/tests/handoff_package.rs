@@ -18,7 +18,7 @@ use crate::{
         manifest::{fingerprint, sha256_hex},
         package::document_path,
         signed_app,
-        signing::{KEY_CREATED, KEY_ROTATED, test_key},
+        signing::{KEY_CREATED, KEY_ROTATED, first_key, test_key},
         test_support::{archive, files, manifest, secret},
         verify::{command as verify_command, verify},
     },
@@ -732,16 +732,20 @@ async fn two_first_exports_at_once_sign_with_one_key() {
     let mut holder = f.pool.begin().await.unwrap();
     hold_first_key(&f, &mut holder).await;
     let pid = backend(&mut holder).await;
-    let exports = ["operator", "auditor"].map(|member| spawn_export(&f, member));
+    // The export finds no key and waits to insert one. The other export takes its transaction
+    // directly, because this process would make its request wait for the first file. It finds no key
+    // either, and must sign with the one the first export makes.
+    let export = spawn_export(&f, "auditor");
+    wait_for_blocked(&f.pool, &[pid], 1).await;
+    let other = tokio::spawn(first_key(f.pool.clone(), secret(), f.workspace.clone()));
     wait_for_blocked(&f.pool, &[pid], 2).await;
     holder.rollback().await.unwrap();
-    let mut fingerprints = Vec::new();
-    for export in exports {
-        let (status, bytes) = export.await.unwrap();
-        assert_eq!(status, StatusCode::OK);
-        fingerprints.push(manifest(&bytes).signing_key.fingerprint);
-    }
-    assert_eq!(fingerprints[0], fingerprints[1]);
+    let (status, bytes) = export.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        manifest(&bytes).signing_key.fingerprint,
+        fingerprint(&other.await.unwrap())
+    );
     let (keys, linked): (i64, i64) = sqlx::query_as(
         "SELECT count(*), count(created_by_export_id) FROM handoff_signing_keys WHERE workspace_id = $1",
     )
@@ -1260,7 +1264,7 @@ fn assert_packaged_records(zip: &[u8], handoff: &Value, carried_document: &str) 
 
 fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_audit_team: usize) {
     let sections = preview["sections"].as_object().unwrap();
-    assert_eq!(sections.len(), 28, "{preview}");
+    assert_eq!(sections.len(), 29, "{preview}");
     let records = |kind: &str| {
         let listed = handoff["records"].as_array().unwrap().iter();
         listed.filter(|record| record["kind"] == kind).count()
@@ -1298,6 +1302,12 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         .iter()
         .filter(|report| report.get("withdrawn").and_then(Value::as_bool) == Some(true))
         .count();
+    // The title of a withdrawn report's finding stays out of the package.
+    assert!(
+        reports.iter().all(|report| {
+            report.get("findingTitle").is_some() != (report["withdrawn"] == true)
+        })
+    );
 
     let doc_versions = handoff["documentVersions"].as_array().unwrap();
     let active_docs = doc_versions
@@ -1372,6 +1382,10 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         "incidents": records("incident"),
         "changes": records("change"),
         "vulnerabilities": records("vulnerability"),
+        "requirementsNotApplicable": handoff
+            .get("requirementsNotApplicable")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len),
     });
     assert_eq!(preview["sections"], expected_sections, "{preview}");
     assert_eq!(preview["sections"]["auditTeam"], expected_audit_team);

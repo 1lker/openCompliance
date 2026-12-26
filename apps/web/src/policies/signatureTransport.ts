@@ -3,7 +3,7 @@ import type { components } from "../generated/schema";
 import { reachesSection } from "../workspace-session/capabilities";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 export type SigningRequest = components["schemas"]["SigningRequest"];
 type Input = Omit<components["schemas"]["NewSignatureRequest"], "workspaceId" | "memberId">
@@ -16,9 +16,9 @@ export const signatureKeys = {
     ["signature-source", ...sessionScopeKey(access), item.id, item.sourceHash] as const,
 };
 
-async function request(path: string, options?: RequestInit, endpoint = "/api/signature-requests") {
+async function request(path: string, options?: RequestInit, endpoint = "/api/signature-requests", timeoutMs?: number) {
   const response = await fetch(endpoint + path, {
-    ...options, cache: "no-store", signal: withRequestTimeout(options?.signal ?? undefined),
+    ...options, cache: "no-store", signal: withRequestTimeout(options?.signal ?? undefined, timeoutMs),
   });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   return response;
@@ -36,11 +36,12 @@ export async function listSignatureRequests(access: WorkspaceAccess, policyId: s
   return { items: page.items, nextBefore: page.nextBefore ?? null };
 }
 
+/** The server may write the policy as a PDF first, and wait for its turn to do so. */
 export function postSignature(access: WorkspaceAccess, id: string, input: Input) {
   return request("/" + encodeURIComponent(id), {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...input, workspaceId: access.workspaceId, memberId: access.memberId }),
-  });
+  }, undefined, LARGE_DOWNLOAD_TIMEOUT_MS);
 }
 
 export async function signatureFile(id: string, file: "source" | "signed" | "proof", signal?: AbortSignal) {

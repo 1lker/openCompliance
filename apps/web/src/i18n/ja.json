@@ -257,6 +257,7 @@
     "google-cloud": "サインインしてGoogle Cloudを表示",
     "slack": "サインインしてSlackを表示",
     "email-domains": "サインインしてメールドメインを表示",
+    "websites": "サインインしてWebサイトを表示",
     "azure": "サインインしてAzureの接続を表示",
     "aws": "サインインしてAWSアカウントを表示",
     "entra": "サインインしてMicrosoft Entra IDを表示",

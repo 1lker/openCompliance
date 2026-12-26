@@ -48,6 +48,14 @@
       "empty": "Nenhum dado do prestador registrado",
       "saved": "Dados do prestador atualizados"
     },
+    "ictSubcontractors": {
+      "title": "Subcontratantes de TIC",
+      "add": "Adicionar subcontratante de TIC",
+      "edit": "Editar subcontratante de TIC",
+      "empty": "Nenhum subcontratante de TIC registrado",
+      "hint": "Somente aqueles dos quais depende uma função crítica ou importante.",
+      "saved": "Subcontratantes de TIC atualizados"
+    },
     "role": "Função",
     "member": "Membro do espaço de trabalho",
     "responsibility": "Responsabilidade",

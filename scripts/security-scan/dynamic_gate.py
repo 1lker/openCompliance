@@ -37,6 +37,7 @@ TOOL = "Running app scan"
 # the healthy example of December 2026 reaches, which stands beside it. When a change to the app or the
 # example lowers the usual count, lower the floor in the same pull request.
 LEAST_ATTACKS = {
+    "quiet_before_attack": 1,  # the app's background work had ended before the first picture of the rows
     "own_reads_before": 200,  # 212 lists and settings the attacker reads in its own workspace
     "own_reads_after": 200,  # 212, the same again after the attacks
     "marked_answers": 36,  # 38 answers that show the first workspace its own marker
@@ -58,6 +59,9 @@ LEAST_ZAP_MESSAGES = 1_600  # 1,700 in each of these passes
 LEAST_ZAP_ANSWERED = 0.95
 # Share of the API's operations that malformed input has to reach.
 LEAST_OPERATIONS_TESTED = 0.9
+# Share of the random requests that the app took, refused for their content or found no record for: 74 to
+# 79% on the healthy example. A member who lost the role or the session gets 401 or 403 for nearly all.
+LEAST_INPUT_JUDGED = 0.5
 LOGGED_REQUEST = re.compile(r"HTTP request completed.* status=(\d{3})\b")
 # What Rust writes when code panics; the request gets no answer.
 PANIC = re.compile(r"panicked at (\S+?):(\d+):\d+:\s*(.*)")
@@ -225,7 +229,17 @@ def api_lines(api):
 
 def api_gaps(api, panics):
     tested, selected = api["operations"]["tested"], api["operations"]["selected"]
-    is_short = not selected or tested < LEAST_OPERATIONS_TESTED * selected
+    judged = sum(
+        outcomes[name]
+        for phases in api["valid_rates"].values()
+        for outcomes in phases.values()
+        for name in ("accepted", "rejected", "conflicts", "unreachable")
+    )
+    is_short = (
+        not selected
+        or tested < LEAST_OPERATIONS_TESTED * selected
+        or judged < LEAST_INPUT_JUDGED * api["test_cases"]["generated"]
+    )
     return ["malformed input"] if is_short or (api["errors"] and not panics) else []
 
 

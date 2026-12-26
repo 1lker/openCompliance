@@ -8,8 +8,11 @@ use axum::{
     response::Response,
 };
 use chrono::NaiveDate;
-use open_compliance_core::register_csv_export::{
-    CsvSeparator, ExportQuery, RegisterCsv, day, list, moment, refuse_more, word,
+use open_compliance_core::{
+    file_turns,
+    register_csv_export::{
+        CsvSeparator, ExportQuery, RegisterCsv, day, list, moment, refuse_more, word, write_file,
+    },
 };
 
 use super::{
@@ -22,7 +25,7 @@ use super::{
 };
 use crate::{ApiError, AppError, AppState, config::DueSoonWindow, errors, limits::EXPORT_ROWS_MAX};
 
-const HEADER: [&str; 21] = [
+const HEADER: [&str; 24] = [
     "Title",
     "Severity",
     "Status",
@@ -42,6 +45,9 @@ const HEADER: [&str; 21] = [
     "Known exploited",
     "Known exploited, listed on",
     "CISA list of",
+    "EPSS score",
+    "CVEs with an EPSS score",
+    "EPSS scores of",
     "Description",
     "Updated at (UTC)",
 ];
@@ -60,10 +66,34 @@ fn exploited_word(item: &Vulnerability, has_list: bool) -> String {
     .to_owned()
 }
 
-/// `list_day` is the day CISA released the list this server compares with, none without a list.
+/// The EPSS score as published, or why there is none: an empty cell could be read as zero.
+fn likelihood_word(item: &Vulnerability, has_scores: bool, file: &RegisterCsv) -> String {
+    match &item.exploit_likelihood {
+        Some(scored) => file.decimal(Some(scored.probability)),
+        None if item.cve_ids.is_empty() => "No CVE to compare".to_owned(),
+        None if has_scores => "No score".to_owned(),
+        None => "Not compared".to_owned(),
+    }
+}
+
+/// How many of its CVEs have a score, since the highest one says nothing about the others.
+fn scored_word(item: &Vulnerability, has_scores: bool) -> String {
+    if !has_scores || item.cve_ids.is_empty() {
+        return String::new();
+    }
+    let scored = item
+        .exploit_likelihood
+        .as_ref()
+        .map_or(0, |scored| scored.scored_cves);
+    format!("{scored} of {}", item.cve_ids.len())
+}
+
+/// `list_day` is the day CISA released the list this server compares with, `scores_day` the day of
+/// its EPSS scores; none without them.
 fn cells(
     item: &Vulnerability,
     list_day: Option<NaiveDate>,
+    scores_day: Option<NaiveDate>,
     file: &RegisterCsv,
 ) -> [String; HEADER.len()] {
     let text = |value: &Option<String>| value.clone().unwrap_or_default();
@@ -90,6 +120,9 @@ fn cells(
         exploited_word(item, list_day.is_some()),
         day(item.known_exploited.first().map(|listed| listed.added_on)),
         day(list_day.filter(|_| !item.cve_ids.is_empty())),
+        likelihood_word(item, scores_day.is_some(), file),
+        scored_word(item, scores_day.is_some()),
+        day(scores_day.filter(|_| !item.cve_ids.is_empty())),
         item.description.clone(),
         moment(Some(item.updated_at)),
     ]
@@ -116,8 +149,10 @@ fn cells(
         (status = 400, description = "A filter the list refuses, or a page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
+        (status = 409, description = "Another download of the member is being prepared (`download_in_progress`)", body = ApiError),
         (status = 422, description = "More than 50,000 vulnerabilities match (`export_too_large`)", body = ApiError),
-        (status = 500, description = "Vulnerabilities could not be read", body = ApiError)
+        (status = 500, description = "Vulnerabilities could not be read", body = ApiError),
+        (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export(
@@ -126,6 +161,7 @@ pub async fn export(
     headers: HeaderMap,
     query: RawQuery,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::large_download(&state, &headers).await?;
     let (mut tx, member, reader) = vulnerability_reader(&state, &headers).await?;
     let mut query = ExportQuery::read(query)?;
     let separator = query.take("separator")?.unwrap_or_default();
@@ -134,10 +170,14 @@ pub async fn export(
     let page = read_page(&mut tx, member, reader, query, due_soon, EXPORT_ROWS_MAX).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     refuse_more(page.has_more)?;
-    let mut file = RegisterCsv::new(separator, &HEADER);
-    let list_day = page.exploited_list.released_at.map(|at| at.date_naive());
-    for item in &page.vulnerabilities {
-        file.row(&cells(item, list_day, &file));
-    }
-    Ok(file.download("vulnerabilities"))
+    write_file(turn, move || {
+        let mut file = RegisterCsv::new(separator, &HEADER);
+        let list_day = page.exploited_list.released_at.map(|at| at.date_naive());
+        let scores_day = page.likelihood_list.scored_at.map(|at| at.date_naive());
+        for item in &page.vulnerabilities {
+            file.row(&cells(item, list_day, scores_day, &file));
+        }
+        file.download("vulnerabilities")
+    })
+    .await
 }

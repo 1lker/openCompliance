@@ -6,6 +6,10 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::{DateTime, Days, Duration, NaiveDate, NaiveTime, Utc};
+use open_compliance_connectors::{
+    connector_contract::Provider,
+    device_roster::{self, Device, DevicePosture, Platform, Roster},
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -208,6 +212,58 @@ impl Fixture {
             )
             .await;
         assert_eq!(status, StatusCode::OK, "{body}");
+    }
+
+    /// One read of a device manager: Noor's laptop, and Priya's once she has one.
+    async fn read_laptops(&self, days_ago: i64, complete: bool, noor: bool, priya: Option<bool>) {
+        let as_of = Utc::now() - Duration::days(days_ago);
+        let laptops: Vec<_> = [("noor", Some(noor)), ("priya", priya)]
+            .into_iter()
+            .filter_map(|(name, encrypted)| Some((name, encrypted?)))
+            .collect();
+        let roster = Roster {
+            as_of,
+            complete,
+            devices: laptops
+                .iter()
+                .map(|(name, _)| Device {
+                    id: (*name).to_owned(),
+                    serial_number: None,
+                    hostname: Some(format!("{name}-laptop")),
+                    entra_device_id: None,
+                    platform: Platform::Macos,
+                    source_platform: Some("macOS".to_owned()),
+                })
+                .collect(),
+        };
+        let postures: Vec<_> = laptops
+            .iter()
+            .map(|(name, encrypted)| DevicePosture {
+                device_id: (*name).to_owned(),
+                user_email: Some(format!("{name}@example.com")),
+                disk_encrypted: Some(*encrypted),
+                screen_lock: None,
+                firewall: None,
+                antivirus: None,
+                reportable: Vec::new(),
+                outdated: Vec::new(),
+                needs_setup: Vec::new(),
+                left_out: Vec::new(),
+                os_version: None,
+                last_seen_at: Some(as_of),
+            })
+            .collect();
+        let mut tx = self.pool.begin().await.unwrap();
+        device_roster::record_with_postures(
+            &mut tx,
+            &self.workspace,
+            Provider::Intune,
+            &roster,
+            &postures,
+        )
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
     }
 
     async fn get(&self, path: &str, cookie: &str) -> (StatusCode, Value) {
@@ -750,9 +806,9 @@ async fn a_recorded_vendor_joins_only_the_list_it_is_put_on(
         let items = record["items"].as_array().unwrap().clone();
         items.into_iter().find(|item| item["vendorId"] == *ids[0])
     };
-    // Added twice, it stands there once.
-    for _ in 0..2 {
-        let (status, body) = add(&ids[0]).await;
+    // Added twice, it stands there once, and one its connector follows by now is not added at all.
+    for vendor in [&ids[0], &ids[0], &ids[3]] {
+        let (status, body) = add(vendor).await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
         assert_eq!(body["record"]["counts"]["systems"], 2, "{body}");
     }
@@ -790,6 +846,20 @@ async fn a_recorded_vendor_joins_only_the_list_it_is_put_on(
     let (status, body) = post(&take_off).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(vendor_item(&body["record"]).is_none());
+    // It leaves a trace of who put it there and who took it off.
+    let changes: Vec<_> = body["record"]["vendorChanges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|change| json!([change["name"], change["added"], change["by"]["id"]]))
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            json!(["Figma", false, "priya"]),
+            json!(["Figma", true, "priya"])
+        ]
+    );
     assert_eq!(offered().await, ["Figma", "Trial tool"]);
 }
 
@@ -1332,7 +1402,8 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     f: &Fixture,
     other: &Fixture,
 ) {
-    let first_read = today() - Days::new(20);
+    let today = open_compliance_core::test_support::utc_today(&f.pool).await;
+    let first_read = today - Days::new(20);
     sqlx::query(
         "INSERT INTO people_source_first_reads (workspace_id, provider, first_read_on)
          VALUES ($1, 'rippling', $2)",
@@ -1351,15 +1422,10 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
             first_read - Days::new(1),
         ),
         ("2", "Started That Day", "same@example.com", first_read),
-        ("3", "Noor New", "noor@example.com", today() - Days::new(10)),
-        (
-            "4",
-            "Priya Shah",
-            "priya@example.com",
-            today() - Days::new(9),
-        ),
+        ("3", "Noor New", "noor@example.com", today - Days::new(10)),
+        ("4", "Priya Shah", "priya@example.com", today - Days::new(9)),
         // Added by hand without a start date before the source listed them: the day is a filler.
-        ("5", "No Start Date", "no-date@example.com", today()),
+        ("5", "No Start Date", "no-date@example.com", today),
     ] {
         sqlx::query(
             "INSERT INTO policy_directory_people
@@ -1437,7 +1503,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     assert!(queued.contains("Noor New"), "{work}");
     assert!(queued.contains("2 steps"), "{work}");
 
-    let done = |key: &str, reference: &str| json!({ "stepKey": key, "completedOn": today(), "reference": reference });
+    let done = |key: &str, reference: &str| json!({ "stepKey": key, "completedOn": today, "reference": reference });
     let confirmations = format!("{record}/confirmations");
     let foreign = other
         .post(
@@ -1505,12 +1571,12 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     .bind(&f.workspace)
     .bind(json!([{
         "workEmail": "noor@example.com", "status": "completed", "outcomeCategory": "refused",
-        "completedOn": today() - Days::new(12)
+        "completedOn": today - Days::new(12)
     }]))
     .execute(&f.pool)
     .await
     .unwrap();
-    f.sync_noor(today() - Days::new(11)).await;
+    f.sync_noor(today - Days::new(11)).await;
     f.get(NEW_HIRES, &f.priya).await;
     let (_, body) = f.get(&record, &f.priya).await;
     let step = |body: &Value, key: &str| {
@@ -1529,7 +1595,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     assert_eq!(body["record"]["state"], "overdue");
     assert_eq!(
         body["record"]["startOn"],
-        json!(today() - Days::new(11)),
+        json!(today - Days::new(11)),
         "{body}"
     );
     assert_eq!(body["record"]["dateChanges"].as_array().unwrap().len(), 1);
@@ -1539,7 +1605,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     f.sync_noor(first_read - Days::new(900)).await;
     let (_, page) = f.get(NEW_HIRES, &f.priya).await;
     assert_eq!(page["total"], 1, "{page}");
-    f.sync_noor(today() - Days::new(11)).await;
+    f.sync_noor(today - Days::new(11)).await;
     f.get(NEW_HIRES, &f.priya).await;
     let recorded: NaiveDate = sqlx::query_scalar(
         "SELECT joined_on FROM policy_directory_people
@@ -1549,7 +1615,7 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     .fetch_one(&f.pool)
     .await
     .unwrap();
-    assert_eq!(recorded, today() - Days::new(10));
+    assert_eq!(recorded, today - Days::new(10));
 
     // Whoever the background check test exempts is not asked for a screening.
     sqlx::query(
@@ -1588,6 +1654,47 @@ async fn new_hires_start_after_the_first_read_and_only_proof_completes_a_step(
     assert_eq!(removed["state"], "not_required", "{body}");
     assert_eq!(removed["removal"]["removedBy"]["id"], "priya", "{body}");
     assert_eq!(body["record"]["state"], "completed_late", "{body}");
+
+    // Only a whole read after the due date shows a laptop late. Noor's was not encrypted at the last
+    // whole read before it, and the read after it failed; Priya's was seen unencrypted too late.
+    let (status, body) = f
+        .write(
+            Method::PUT,
+            &format!("{NEW_HIRES}/recorded-steps/device"),
+            &f.priya,
+            "priya",
+            json!({"tracked": true, "ownerMemberId": "priya", "dueOffsetDays": 5}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    // Priya's laptop is found by her email, which her account's own directory entry has too.
+    sqlx::query(
+        "UPDATE policy_directory_people SET email = NULL
+         WHERE workspace_id = $1 AND member_id = 'priya'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    for (days_ago, complete, noor_encrypted, priya_encrypted) in [
+        (7, true, false, None),
+        (3, false, false, None),
+        (2, true, true, Some(false)),
+        (1, true, true, Some(true)),
+    ] {
+        f.read_laptops(days_ago, complete, noor_encrypted, priya_encrypted)
+            .await;
+        open_compliance_controls::new_hires::sweep_workspace(&f.pool, &f.workspace)
+            .await
+            .unwrap();
+    }
+    for (path, state) in [
+        (record.clone(), "done"),
+        (format!("{NEW_HIRES}/{own}"), "late"),
+    ] {
+        let (_, body) = f.get(&path, &f.priya).await;
+        assert_eq!(step(&body, "device")["state"], state, "{body}");
+    }
 
     // Someone who is not a new hire after all is not found again. It takes a reason, and nobody
     // takes their own checklist off the list.

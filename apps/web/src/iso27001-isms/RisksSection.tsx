@@ -60,6 +60,7 @@ import {
 } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 function FreezeSnapshotDialog({
   access,
@@ -281,7 +282,7 @@ export default function RisksSection({
         return;
       }
       if (!incompletePdf.offer(failure, () => void handleExportSnapshot(id, format, true))) {
-        toast.failed(t("couldNotExportTheRiskAssessmentSnapshot"));
+        toast.failed(downloadFailureText(failure, t("couldNotExportTheRiskAssessmentSnapshot")));
       }
     } finally {
       if (exportControllerRef.current === controller) {

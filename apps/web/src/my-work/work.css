@@ -105,6 +105,11 @@
   block-size: 1.75rem;
 }
 
+/* A "Complete" button is wider than this place, most of all on a phone: centred, its circle keeps clear of the kind tile. */
+.work-list .oc-list-row-select:has(> .astryx-button) {
+  justify-content: center;
+}
+
 /* The checkbox place is only held while rows are being selected or one of them can be completed in place. */
 .work-list:not(:has(.oc-list-row-select > *)) .oc-list-row-select {
   display: none;
