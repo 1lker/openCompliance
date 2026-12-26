@@ -6,7 +6,7 @@ import { isProgramRecordId, type ScopePage } from "../program-scope/transport";
 import { ApiError, errorCodeFromPayload, readErrorPayload } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isOneOf, isPositiveSafeInteger, isRecord, isTimestamp, isValidId, isValidText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
-import { withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import type { PersonRecord } from "../ui/Person";
 import { iso27001IsmsKeys } from "./queries";
 import type { Kind } from "./registerApi";
@@ -152,7 +152,7 @@ export async function downloadRegister(access: WorkspaceAccess, kind: Kind, form
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, kind, format, approvalId, allowMissingCharacters }),
     cache: "no-store",
-    signal: withRequestTimeout(signal),
+    signal: withRequestTimeout(signal, LARGE_DOWNLOAD_TIMEOUT_MS),
   });
   signal.throwIfAborted();
   if (!response.ok) {

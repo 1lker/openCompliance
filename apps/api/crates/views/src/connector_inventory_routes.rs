@@ -1252,6 +1252,9 @@ pub(crate) async fn connected_count(state: &AppState, workspace: &str) -> Result
             Provider::EmailDomain => {
                 open_compliance_email_domain::email_domain::has_domains(&mut db, workspace).await
             }
+            Provider::Websites => {
+                open_compliance_websites::websites::has_websites(&mut db, workspace).await
+            }
             Provider::PeopleJoins => {
                 open_compliance_hr::people_joins::store::health_state(&mut db, workspace)
                     .await

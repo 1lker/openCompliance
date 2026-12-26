@@ -446,7 +446,9 @@ async fn in_place_draft_edits_preserve_author_enforce_independence_and_keep_appe
     );
 
     // Alice (original author) is still refused as self-approval even after Bob edited her draft.
-    let today = utc_day(&pool, 0).await;
+    let today = open_compliance_core::test_support::utc_today(&pool)
+        .await
+        .to_string();
     let (status, alice_self) = call(
         &app,
         &format!("{revisions_path}/1/review"),

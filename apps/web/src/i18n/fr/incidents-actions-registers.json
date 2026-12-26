@@ -1504,7 +1504,7 @@
   "applicableExcluded": "Applicable / Exclue",
   "approvedBy": "Approuvé par",
   "lastUpdatedBy": "Dernière mise à jour par",
-  "annexAControls93": "Mesures de l’annexe A (93)",
+  "annexAControls": "Mesures de l’annexe A",
   "selectAnyRowToRecordApplicabilityJustification": "Sélectionnez une ligne pour saisir applicabilité, justification, état et mesures.",
   "approvedVersionEntriesAreImmutableSelectAny": "Les entrées approuvées ne sont plus modifiables. Sélectionnez une ligne pour la lire.",
   "filterAnnexAControls": "Filtrer les mesures de l’annexe A",
@@ -2366,5 +2366,7 @@
   "notifications": "Notifications",
   "notRecorded": "Non enregistré",
   "closedOrOwnedStayUnchanged": "Les incidents clos ou déjà attribués à ce membre restent inchangés.",
+  "riskLinked": "Lié à un risque",
+  "riskUnlinked": "Dissocié d’un risque",
   "requirementsNotApplicable": "Exigences non applicables"
 }

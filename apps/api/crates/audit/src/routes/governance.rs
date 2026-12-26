@@ -129,6 +129,11 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_64K)),
         )
         .route(
+            "/vendors/dora-register/functions",
+            route_guard::put(Members(MANAGE_PROGRAM), vendors::dora::functions::replace)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
             "/vendors/{id}/ict-contracts",
             route_guard::get(Members(MANAGE_PROGRAM), vendors::dora::facts::contracts)
                 .put(
@@ -145,6 +150,15 @@ pub(super) fn routes() -> ApiRoutes {
                     vendors::dora::facts::replace_provider,
                 )
                 .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/vendors/{id}/ict-subcontractors",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::dora::subcontractors::list)
+                .put(
+                    Members(MANAGE_PROGRAM),
+                    vendors::dora::subcontractors::replace,
+                )
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/vendors/{id}/revisions",

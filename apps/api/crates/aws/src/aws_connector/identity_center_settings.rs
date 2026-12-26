@@ -1,6 +1,6 @@
 //! Per-workspace test settings, provider-bound validators, and offline replay judges for the
 //! three AWS IAM Identity Center rules:
-//! - `aws-identity-center-privileged-access-approved@1`
+//! - `aws-identity-center-privileged-access-approved@2`
 //! - `aws-identity-center-leavers-deactivated@1`
 //! - `aws-identity-center-session-duration@1`
 //!
@@ -23,7 +23,7 @@ use super::{
     },
     rules::{
         IDENTITY_CENTER_LEAVERS_DEACTIVATED, IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
-        IDENTITY_CENTER_SESSION_DURATION,
+        IDENTITY_CENTER_SESSION_DURATION, PRIVILEGED_ACCESS_V1,
     },
 };
 use crate::{
@@ -183,10 +183,16 @@ pub const IDENTITY_CENTER_PARAMETER_INPUTS: &[RuleParameterInput] = &[
 ];
 
 /// Offline replay judges for all three AWS IAM Identity Center rules.
-pub const IDENTITY_CENTER_JUDGES: [Judge; 3] = [
+pub const IDENTITY_CENTER_JUDGES: [Judge; 4] = [
     Judge {
         rule_id: IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED.id,
         rule_version: IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED.version,
+        judge: judge_privileged_access,
+    },
+    // The settings and what was recorded did not change with version 2.
+    Judge {
+        rule_id: PRIVILEGED_ACCESS_V1.id,
+        rule_version: PRIVILEGED_ACCESS_V1.version,
         judge: judge_privileged_access,
     },
     Judge {
@@ -340,7 +346,7 @@ pub(crate) fn unreadable_judged(rule_id: &str) -> Option<serde_json::Value> {
 }
 
 // ---------------------------------------------------------------------------
-// 1. aws-identity-center-privileged-access-approved@1
+// 1. aws-identity-center-privileged-access-approved@2
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

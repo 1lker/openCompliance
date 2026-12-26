@@ -15,7 +15,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
 import { CheckLinkDrawer } from "./CheckLinkDrawer";
 import type { CheckSummary, EvidenceLink } from "./evidenceTransport";
-import { newerResultFact, replacingFailure } from "./NewerResult";
+import { newerResultFact } from "./NewerResult";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
@@ -23,6 +23,26 @@ import { UnlinkEvidenceDialog, unlinkItem } from "./UnlinkEvidenceDialog";
 import { LINKED_CHECKS_HEADING_ID } from "./useControlProof";
 import { useControlEvidence } from "./useControlEvidence";
 import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
+
+/** "Linked result: …" for a result that no longer counts itself. One that was not applicable is never replaced. */
+const LINKED_RESULT_KEYS = {
+  passed: "linkedResultPassed",
+  failed: "linkedResultFailed",
+  insufficient_evidence: "linkedResultInsufficient",
+  not_applicable: "linkedResultPassed",
+} as const;
+
+/**
+ * The later results a link's row names beside its state: the run it counts with where that run said something else, and
+ * the newest one where that is another run.
+ */
+function newerFacts({ result, counted, newerResult }: EvidenceLink) {
+  if (!counted) return [newerResultFact(result, newerResult)].filter(Boolean);
+  return [
+    newerResultFact(counted.result, { result: counted.runResult, checkedAt: counted.checkedAt }),
+    newerResult?.checkedAt !== counted.checkedAt && newerResultFact(null, newerResult),
+  ].filter(Boolean);
+}
 
 export default function ControlEvidence({
   access,
@@ -154,27 +174,29 @@ export default function ControlEvidence({
       {vm.page?.links.length ? (
         <ProofList label={t("evidenceLinkedToThisControl")}>
           {vm.page.links.map((link) => {
-            const failure = replacingFailure(link.result, link.newerResult);
-            const reading = checkReading(failure ? failure.result : link.result);
-            const newer = !failure && newerResultFact(link.result, link.newerResult);
+            const counted = link.counted;
+            const reading = checkReading(counted?.result ?? link.result);
+            const newer = newerFacts(link);
             return <ProofRow
               key={link.id}
               tone={reading.tone}
               // On a phone the state stands under the facts, so the later result follows it there.
-              state={narrow && newer ? <TightStack>{reading.state}{newer}</TightStack> : reading.state}
+              state={narrow && newer.length > 0 ? <TightStack>{reading.state}{...newer}</TightStack> : reading.state}
               title={testTitle(link.checkTitle)}
               detail={(
                 <InlineFacts
                   items={[
-                    <>{t("checked")} <DateText value={failure ? failure.checkedAt : link.checkedAt} withTime /></>,
-                    failure && (
-                      <Trans ns="controls-frameworks" i18nKey="linkedResultPassed"
+                    // A run that said something else than the link counts with stands as the newer result.
+                    (!counted || counted.runResult === counted.result)
+                      && <>{t("checked")} <DateText value={(counted ?? link).checkedAt} withTime /></>,
+                    counted && (
+                      <Trans ns="controls-frameworks" i18nKey={LINKED_RESULT_KEYS[link.result]}
                         components={{ date: <DateText value={link.checkedAt} withTime /> }} />
                     ),
                     link.controlRevision < latestControlRevision
                       && t("revision1Current2", { value: link.controlRevision, second: latestControlRevision }),
                     link.selfReported && t("selfReported"),
-                    !narrow && newer,
+                    ...(narrow ? [] : newer),
                   ]}
                 />
               )}

@@ -1,5 +1,7 @@
 import { useListSearch } from "../../routes/useListSearch";
+import { KEPT_REQUESTS_MAX } from "../../shared/limits";
 import { formatCount } from "../../ui/format";
+import { useEffect, useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -143,6 +145,15 @@ export default function AccessRequestsSection({
     request.requesterEmail, request.purpose, ...request.documents.map((doc) => doc.title))) ?? [];
   const pending = requests?.filter((request) => request.status === "pending").length ?? 0;
   const waiting = visible.filter((request) => request.status === "pending");
+  const hasMenu = waiting.length > 1;
+  const menuUsed = useRef(false);
+  const { restoreFocus } = search;
+  // The menu goes once it has declined what waited; the keyboard then continues at the search.
+  useEffect(() => {
+    if (hasMenu || !menuUsed.current) return;
+    menuUsed.current = false;
+    restoreFocus();
+  }, [hasMenu, restoreFocus]);
   const erase = (request: TrustCenterAccessRequest) => ({
     label: t("requests.erase"), variant: "destructive" as const, isDisabled: busy, onClick: () => onErase(request),
   });
@@ -251,29 +262,29 @@ export default function AccessRequestsSection({
       />
     ),
   }];
+  // The tab above already says how many wait.
+  const declineAll = hasMenu ? (
+    <MoreMenu
+      label={t("requests.moreAll")}
+      alignment="end"
+      items={[{
+        label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
+        variant: "destructive",
+        isDisabled: busy,
+        onClick: () => { menuUsed.current = true; onDeclineWaiting(waiting, waiting.length < pending); },
+      }]}
+    />
+  ) : undefined;
   return (
     <Region
       title={t("requests.title")}
       isTitleHidden
-      meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
-      actions={waiting.length > 1 ? (
-        <MoreMenu
-          label={t("requests.moreAll")}
-          alignment="end"
-          items={[{
-            label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
-            variant: "destructive",
-            isDisabled: busy,
-            onClick: () => onDeclineWaiting(waiting, waiting.length < pending),
-          }]}
-        />
-      ) : undefined}
     >
       {refreshFailed && (
         <PageFailure kind="refresh" headingLevel={3} title={t("requests.refreshFailed")} loadedAt={loadedAt} onRetry={onRetry} />
       )}
-      {(requests?.length || search.q) ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : null}
-      {keptCount > 0 && <Text color="secondary">{t("requests.kept", { count: keptCount, number: formatCount(keptCount) })}</Text>}
+      {(requests?.length || search.q) ? <FilterBar committedSearch={search.q} endContent={declineAll}>{search.input}</FilterBar> : null}
+      {keptCount > 0 && <Text color="secondary">{t(keptCount < KEPT_REQUESTS_MAX ? "requests.kept" : "requests.keptFull", { count: keptCount, number: formatCount(keptCount) })}</Text>}
       {requests?.length && !visible.length ? (
         <SearchEmpty variant="no-results" />
       ) : status === "loading" && !requests ? (

@@ -6,10 +6,11 @@ import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList"
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { SearchableItem } from "@astryxdesign/core/Typeahead";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { customListsKey, readCustomLists } from "../custom-lists/transport";
 import { listCustomRules } from "../custom-rules/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { sessionScopeKey } from "../shared/access";
@@ -31,13 +32,13 @@ import {
 } from "./transport";
 import { noUploadTargetToChoose, UploadTargetChoices, useUploadTargets, withoutGoneTargets } from "./UploadTargetChoices";
 
-type Field = "name" | "scopes" | "customRules" | "uploadTargets" | "expiresOn";
+type Field = "name" | "scopes" | "customRules" | "customLists" | "uploadTargets" | "expiresOn";
 
 /** The scopes this form grants: an AI assistant token is made by each member for themselves, in AI assistants. */
 const scopeKeys = (Object.keys(apiTokenScopes) as ApiTokenScope[]).filter((scope) => scope !== "ai_assistant" && scope !== "scim");
 
-/** What the form opens with when a custom rule's "Create API token" link opened it: the push scope and that rule. */
-export type CreateApiTokenPreset = { scope: "push_results"; rule?: string };
+/** What the form opens with when the "Create API token" link of a custom rule or a list opened it: the scope and that one. */
+export type CreateApiTokenPreset = { scope: "push_results"; rule?: string } | { scope: "push_records"; list?: string };
 
 /** A request names the request by its prompt; its control's title is the line under it. */
 const requestItem = (request: ApiTokenEvidenceRequest): SearchableItem =>
@@ -99,7 +100,11 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
   const [customRules, setCustomRules] = useState<string[]>([]);
   const [evidenceRequests, setEvidenceRequests] = useState<SearchableItem[]>([]);
   const [controls, setControls] = useState<SearchableItem[]>([]);
+  // The list a link named is chosen from the start; its box shows it once the lists are read.
+  const [initialLists] = useState<string[]>(() => (!service && preset?.scope === "push_records" && preset.list ? [preset.list] : []));
+  const [customLists, setCustomLists] = useState<string[]>(initialLists);
   const pushes = scopes.includes("push_results");
+  const sends = scopes.includes("push_records");
   const canUploadRequests = reachesSection(access, "uploadTokenEvidenceRequests");
   const canUploadControls = reachesSection(access, "uploadTokenControls");
   const canUploadEvidence = canUploadRequests || canUploadControls;
@@ -110,9 +115,19 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     if (scope === "create_evidence") return canUploadControls;
     if (scope === "write_controls" && !meets(access, "contribution:own_controls")) return false;
     if (scope === "write_tasks" && !meets(access, "contribution:assigned_work")) return false;
-    if (scope === "manage_frameworks" || scope.startsWith("write_") || scope === "export_audit_handoff" || scope === "record_changes") return meets(access, "program_management:workspace");
+    if (scope === "manage_frameworks" || scope.startsWith("write_") || scope === "export_audit_handoff" || scope === "record_changes" || scope === "push_records") return meets(access, "program_management:workspace");
     return true;
   });
+  const canSend = availableScopes.includes("push_records");
+  const lists = useQuery({
+    queryKey: customListsKey(access),
+    queryFn: ({ signal }) => readCustomLists(access, withRequestTimeout(signal)),
+    enabled: canSend,
+  });
+  // Without a list the scope cannot be met, so it cannot be chosen.
+  const noLists = lists.data?.length === 0;
+  const listChoices = lists.data ?? [];
+  const chosenLists = customLists.filter((id) => listChoices.some((list) => list.id === id));
   const uploads = canUploadEvidence && scopes.includes("upload_evidence");
   // The rules are read as soon as the push scope can be chosen, so a workspace with none says so beside that scope.
   const canPush = availableScopes.includes("push_results");
@@ -143,7 +158,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
   const offeredScopes = noRulesDefined ? initialScopes.filter((scope) => scope !== "push_results") : initialScopes;
   // The linked rule is chosen once, when it is among the rules read. Until then the next page is read on its own, so a
   // rule past the first page is chosen too; an unknown rule leaves the choice to the person.
-  const linkedRule = useRef(preset?.rule);
+  const linkedRule = useRef(preset?.scope === "push_results" ? preset.rule : undefined);
   const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage } = rules;
   useEffect(() => {
     const rule = linkedRule.current;
@@ -217,6 +232,9 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
       noUploadTarget ? { field: "scopes", message: noUploadTarget } : null,
       // A list with choices and none chosen says so beside the list.
       !pushes || customRules.length || !ruleChoices.length ? null : { field: "customRules", message: t("chooseRule") },
+      !sends || chosenLists.length ? null : lists.data?.length
+        ? { field: "customLists", message: t("chooseList") }
+        : { field: "scopes", message: t(noLists ? "addListFirst" : "waitLists") },
       !uploads || evidenceRequests.length || controls.length || noUploadTarget ? null
         : { field: "uploadTargets", message: t("chooseUploadTarget") },
       expiryProblem(expiresOn, dateRejected, expiry),
@@ -229,6 +247,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     serverError.submitted();
     onSubmit({
       ...(service ? { serviceAccount: true } : {}), name: name.trim(), scopes, ...(pushes ? { customRules } : {}),
+      ...(sends ? { customLists: chosenLists } : {}),
       ...(uploads ? { evidenceRequests: ids(evidenceRequests), controls: ids(controls) } : {}), expiresOn,
     });
   }
@@ -237,6 +256,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     <FormDrawer cancelLabel={t("cancel")} title={t(service ? "createService" : "createAPIToken")} size="wide"
       onClose={onClose} onSubmit={submit} submitLabel={t(service ? "createService" : "createAPIToken")} isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== offeredScopes.join() || customRules.join() !== initialRules.join()
+        || customLists.join() !== initialLists.join()
         || evidenceRequests.length > 0 || controls.length > 0
         || expiresOn !== expiry.defaultExpiresOn || dateRejected}
       error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
@@ -268,11 +288,11 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
             ...(nameMessage ? { name: nameMessage } : {}), ...(expiryMessage ? { expiresOn: expiryMessage } : {}),
           }));
         }}>
-        {availableScopes.map((scope) => (scope === "push_results" && noRulesDefined ? (
-          // With no custom rule the scope cannot be met: it is unavailable and says where to define one. No link
+        {availableScopes.map((scope) => ((scope === "push_results" && noRulesDefined) || (scope === "push_records" && noLists) ? (
+          // With no custom rule or list the scope cannot be met: it is unavailable and says where to add one. No link
           // goes here: a disabled item takes no pointer events.
           <CheckboxListItem key={scope} value={scope} label={apiTokenScopes[scope].label} isDisabled
-            description={<>{t("defineRuleHint")}</>} />
+            description={<>{t(scope === "push_records" ? "addListFirst" : "defineRuleHint")}</>} />
         ) : (
           // A node, not a string: the list item cuts a string description to one line.
           <CheckboxListItem key={scope} value={scope} label={apiTokenScopes[scope].label}
@@ -320,6 +340,14 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
           )}
         </>
       ))}
+      {sends && (lists.data ? listChoices.length > 0 && (
+        <CheckboxList label={t("ownLists")} value={chosenLists} isDisabled={busy} status={fieldStatus(shown, "customLists")}
+          onChange={(next) => { setCustomLists(next); clearProblem("customLists"); }}>
+          {listChoices.map((list) => <CheckboxListItem key={list.id} value={list.id} label={list.name} />)}
+        </CheckboxList>
+      ) : lists.isError && !lists.isFetching ? (
+        <PageFailure kind="load" title={t("listsLoadError")} onRetry={() => void lists.refetch()} />
+      ) : <RegionSkeleton label={t("loadingLists")} rows={2} />)}
       {/* A picker's change, such as a removed choice, fires no change on the form: it is an edit of its own. */}
       {uploads && (
         <>

@@ -7,32 +7,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after
-  it was taken off no longer fills the days in between, and a repository taken out of scope, or an AWS account added
-  again, keeps what it said on the days before. This holds for changes made after the update, for the audit, the
-  framework page and **Trends**. Migration `0723_past_links_and_scope` ([Framework
-  packs](docs/framework-packs.md#readiness)).
-- **The figure of a past audit can change with this update.** The framework figure of an audit whose period is over, or
-  that was closed, left out what the controls' own tests said then, so it could read too low, or miss a failure. It now
-  counts the test results of that day, as **Trends** does. An audit closed early is judged at the moment it was closed
-  and no longer follows today. The framework page read as of such an audit changes the same way. Where a result or
-  document that counted then has been deleted, or the framework was added later, no figure is shown and the page says
-  so, in Trends too. A retention period therefore takes away older figures. A test marked as not applicable, or a
-  framework switched on or off, counts from that day on, in Trends too. Your choice of which tests count holds for past
-  days as it is set today. No record changes. Migration `0722_tests_followed_then`
-  ([Framework packs](docs/framework-packs.md#readiness)).
-- **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
-  FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
-  implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
-  others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
-  that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
-  `0705_framework_levels`.
-- **One requirement of a framework can be marked as not applicable**, with a reason. It leaves the framework's figure and
-  everything that asks for work on it, never counts as met, and stays listed with the reason, who decided and when, also
-  for auditors, in the audit package and in the evidence ZIP. An approver who manages the program decides, and can take it
-  back. What the approved ISO/IEC 27001 Statement of Applicability excludes now leaves the figure too, so the figure of a
-  workspace with exclusions can change, also for past days in Trends ([Framework packs](docs/framework-packs.md#requirements-that-do-not-apply)).
-  Migration `0704_requirement_applicability`.
+- **A control's page shows the state a linked check counts with.** The row of a linked check could read passed while the
+  control counted it as failed or as insufficient evidence, or failed after a later run proved it fixed. It now shows what
+  the control counts, and beside it the result it was linked with and the newer one, also when the AWS account of the
+  newer one was removed. In the API, a control's linked checks carry `counted` where it differs from `result`. One count
+  changes: when an AWS account was removed or added again, a linked failure whose resource was later left out of the
+  tests, and whose test then could not be read in full, counts as insufficient evidence instead of failed, as it already
+  did for every other kind of target.
 - **Fixed: taking a failing target out of scope could turn a control green.** When a passed test result linked to a
   control failed later, and the AWS account was then removed or the repository, project, subscription or email domain
   was taken out of scope, the linked result read passed again. It now counts as insufficient evidence until the test
@@ -45,6 +26,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   counts as insufficient evidence. Trends reads past days the same way, so earlier days can change after the update. In
   the evidence ZIP, the note on a later pass that no longer counts also names a target or test that does not count in the
   workspace. Migrations `0718_linked_failures_ended` and `0719_linked_failures_ended_together`.
+- **Malware scan of uploaded files**, off by default. Run ClamAV, for example with the new
+  `deploy/compose/malware-scan.yaml`, and set `OPEN_COMPLIANCE_MALWARE_SCANNER`. A file is then kept only after the
+  scanner found nothing in it. While the scanner does not answer, uploads are refused with the reason, so no unscanned
+  file can pass for a clean one. Files stored before are not scanned
+  ([Malware scan](docs/evidence-documents.md#malware-scan)). Migration `0715_malware_refused_activity`.
+- A policy started from a template always has your workspace's name filled in, also before the company profile is
+  answered, and the draft counts each blank once on every screen. **Assign policy** can create an audience group without
+  leaving the form. The policy on an employee's **My work** opens with its first sentence instead of "Document Control",
+  and a document published on the Trust Center says who can download it.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
@@ -53,11 +43,23 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Management, where no role can be activated on demand. Migration `0695_administrator_populations`
   ([Okta](docs/connectors/okta-setup.md#administrators-as-an-audit-population),
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
+- Members can get their own notices as **direct Slack messages**. An administrator sets it up under **Settings >
+  Notifications** with a Slack app of its own, which can find a person by email address and write to them, and reads no
+  messages. The Slack connector keeps its permissions. Each member turns it on or off per kind of event. Without one
+  certain match in Slack nothing is sent, and the delivery log says so. Migration `0708_slack_direct_messages`
+  ([Notifications](docs/notifications.md#direct-slack-messages)).
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
   rest are shorter.
+- While ISO/IEC 27001 is not active, its page says how many versions of the Statement of Applicability are kept.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
+- The public API and the `oc` command line name the field that a write was refused for: `field` and `problem` stand next
+  to the error, for records, evidence, uploads, changes, webhooks, connector runs and custom test results. An AI
+  assistant whose change is refused is told the same, in its tool's own names. A body that
+  does not fit `POST /api/v1/evidence`, `/connector-runs` or `/audit-handoffs` is now refused with `400` and JSON; it
+  was `422` with plain text. A body over the limit of `/changes` and `/custom-rules/{id}/results` is refused with
+  `413 payload_too_large` as JSON too ([API](docs/api.md)).
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
   fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
@@ -112,6 +114,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
   ([People](docs/people.md#see-every-account-in-one-list)).
+- A workspace that works with SOC 2 alone is no longer asked for an ISO 27001 Statement of Applicability. The evidence item
+  comes back as soon as a framework that may need one is active; an item that was changed, has evidence or
+  has a statement started stays ([Evidence documents](docs/evidence-documents.md)).
+- **Mark left** is also in the menu of a person's panel under **People**. The member list says who can sign in with a
+  password or a passkey, the setup checklist on Home counts the same steps in both of its views, and **Start review**
+  stays the main button of an access review when no system is connected.
 - The other CSV downloads open as columns in Excel in Turkish and German too: leavers, new hires, processing activities,
   policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. All
   CSV files now guard a formula inside a cell as well as at its start. A security questionnaire in a CSV file separated by
@@ -150,6 +158,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
   sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
   again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
+- The email about an assignment says what the record asks for, such as uploading the evidence, and when it is due.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
   Workspaces whose destinations take long to answer come after the others. AI notes on new evidence go out for several
   workspaces at the same time too.
@@ -176,6 +185,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after it was refused. The page of the check showed only the renewal.
 - Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
   before ([SAML single sign-on](docs/saml.md)).
+- An approved change that nobody recorded as carried out stands in **My work** of its requester, or of the program
+  managers when the requester cannot record it. Changes approved before this update appear there at once, several of them
+  as one row that opens exactly those. A change that will not be carried out ends with **Record as not carried out** and a
+  reason, and reads **Not carried out** from then on. The list of approved changes ends many at once with one reason.
+  Migration `0703_change_not_carried_out` ([Changes](docs/changes.md)).
 - A SAML sign-in that cannot finish, because too many came from one address, the server was busy or the answer was not
   complete, goes back to the sign-in screen, which says why. An administrator's connection test goes back to the
   settings. The page that asks to confirm a sign-in from your identity provider follows the language of your browser
@@ -193,6 +207,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
   erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
+- An access review whose accounts are all finished names who can sign it off.
 - Records say more plainly who did what. The approval of a change names an approver who also submitted it. Whoever owned
   a corrective action when it was reported done, or reported it, cannot record its effectiveness review, also after
   handing it over. The form says so at once and how two people get on: its owner reports the action done, and the other
@@ -215,6 +230,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   due date stay as recorded. The list ships with each release, and the server reads the whole of it once a day from
   CISA's repository on GitHub. Nothing about the installation is sent. `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` turns
   the reading off. Migration `0693` adds a column to the vulnerabilities table, which takes a moment on a large register.
+- **How likely a vulnerability is to be exploited.** A vulnerability that names a CVE shows its EPSS score, the estimated
+  chance that it is exploited in the next 30 days, with the date. Sort by it on **Vulnerabilities**; the CSV download has
+  it too. A CVE without a score says so. The scores ship with the server, take about 40 MB in the database, and are read
+  once a day from their publisher's repository on GitHub, under the same setting as the CISA list. Upgrade applies
+  migration `0706_exploit_likelihood`.
 - **Connect GitHub** keeps **GitHub address** and **Certificate authority** under **GitHub Enterprise**, at the end of the
   form. A mistyped address can be corrected while no repository was decided and no result was recorded. After a change of
   address, results of the former GitHub end at once and those of a repository you chose always count. Adding or replacing
@@ -245,6 +265,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   although the connector no longer reads the Region. Such a task now stays open until a run tests the resource again and
   passes, or a member closes it without proof, and says why. Results from before the update are judged as they were. Migration
   `0700_failures_not_tested_again` ([When a pass proves a fix](docs/tests.md#when-a-pass-proves-a-fix)).
+- **Fixed: the same for Google Cloud, Azure, DigitalOcean, MongoDB Atlas, Render, Cloudflare, Netlify, PagerDuty and
+  Snyk.** A task on a virtual machine, Droplet, cluster, service, database, zone, site or project no longer closes as
+  fixed because the resource was stopped, paused, suspended or disabled when the test ran next. It stays open until a
+  run tests the resource again and passes, or a member closes it without proof. Results from before the update are
+  judged as they were.
 - Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
   page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
@@ -260,16 +285,28 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
 - **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
-  requirements without one, and why. Accept or dismiss them one by one or together, and Activity lists each decision
-  (#2609). Migration `0698_control_suggestion_activity`.
+  requirements without one, and why. Accept or dismiss them one by one or together, and Activity lists each decision.
+  Migration `0698_control_suggestion_activity`.
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
 - **Vendors > DORA register**, where DORA is one of your active frameworks: the facts about ICT contracts that Article 28(3)
   asks for, recorded on the vendors you already have. The tab names what each contract, provider and the financial entity
   still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
-  package. Migration `0696_dora_register`
+  package. Record the functions your ICT services support, assess the services behind the critical ones, and name the
+  subcontractors those depend on. Migrations `0696_dora_register`, `0701_dora_register_functions` and
+  `0713_dora_register_subcontractors`
   ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
+- **Fixed: AWS policies that allow all but a few actions or resources passed as harmless.** Such a policy (`NotAction`,
+  `NotResource`) gives full administrator access as long as it leaves IAM open, because its holder can use IAM to get
+  the rest. The tests on custom policies, on MFA for administrators and on approved Identity Center administrators now count
+  it. **Such policies turn from passed to failed with the next run**, and their holders count as administrators. A policy
+  that leaves out `iam:*`, like AWS's own `PowerUserAccess`, passes as before, unless another of its statements gives IAM
+  back. Where a condition decides, or the policy only lets its holder take over the permissions of somebody else, for
+  example with a new access key, the result is insufficient evidence. A resource such as `arn:aws:*` now counts as every
+  resource. The three tests have a new version, and **approved exceptions do not carry over to it**: propose them again
+  where they still hold
+  ([AWS account setup](docs/connectors/aws-account-setup.md#runs-schedule-and-results)).
 - **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
   state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
   before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
@@ -282,6 +319,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   or signs at its end, one short piece typed over and over, or little more than the member's own email, the
   workspace's name or the product's. The list is part of the server, so nothing is asked of another service.
   Passwords members already have keep working.
+- **Fixed: the AWS tests on open ports passed two kinds of open rule.** A rule whose source is a prefix list was not
+  judged; the list's entries are now read, and a list that cannot be read is insufficient evidence that names it. Ranges
+  that let everyone in only together, such as `0.0.0.0/1` and `128.0.0.0/1`, now fail too, for IPv4 and IPv6. So does a
+  security group that leaves out only private or reserved addresses, or admits `2000::/3`, which holds every public IPv6
+  address. This covers the tests on remote administration ports, high-risk ports and Redshift ports. **Such groups turn
+  from passed to failed with the next run.** The AWS managed `SecurityAudit` policy already covers the new reads; a narrower role needs
+  `ec2:GetManagedPrefixListEntries` and `ec2:DescribeManagedPrefixLists`
+  ([AWS account setup](docs/connectors/aws-account-setup.md#open-to-the-whole-internet)).
 - Five new AWS tests: KMS keys rotate automatically, every VPC in use has a working flow log, certificates in use are not
   about to expire (30 days unless you change it), and CloudFront distributions require HTTPS and have a web application
   firewall. They run with the next run of a connected AWS account and may fail there. The AWS managed `SecurityAudit`
@@ -289,10 +334,130 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
   **Assets**, where one that needs no firewall can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
+- The summary of an audit package names a finding report by its finding's title instead of an ID, and `handoff.json` carries
+  that title as `findingTitle`. A withdrawn report keeps the ID only. A person without a name reads "Name not set" with
+  their ID. **Audits** says "No open engagements" when closed ones exist, and pickers show the ID of a person without a
+  name, so two of them can be told apart.
 - Two more AWS tests: EC2 instances require IMDSv2, and S3 buckets require HTTPS. They run with the next run of a connected
   AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
   over HTTP and can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
+- `docker compose up -d --wait` now waits up to 10 minutes for the bundled database, where it gave up after 30 seconds.
+  On a slow disk, or after a power cut, the app then did not start at all. A database that cannot start is still
+  reported at once.
+- When a tester reports on an external finding, the member who assigned it and its remediation owner, when they manage the
+  program, are told the outcome, for example that it is still open. When neither does, everyone who manages it is told.
+  Webhooks send this as `finding_reported`. Migration `0702_finding_report_notices`.
+- A policy's pages say each fact once: the effective date, the title, the number of people asked and the
+  acknowledgement no longer stand twice on one screen.
+- The evidence ZIP of a framework or a control names the approved exceptions to each policy it holds: who or what is
+  exempt, why, until when and who approved it. `evidence.csv` says how many there are
+  ([Export the evidence](docs/framework-packs.md#export-the-evidence)).
+- **A test for MFA on every Microsoft Entra ID account.** **Every Entra ID user has MFA set up** names each enabled member
+  account that is not MFA capable. Guests and disabled accounts are left out and counted; emergency and service accounts
+  can be excluded in the test's settings. What Microsoft does not state never passes. It uses two permissions the
+  administrator MFA test already needs, and the tenant needs Microsoft Entra ID P1 or P2. The test counts for the starter
+  control **Authentication standard**, so a control that passes today can change after the update: to insufficient evidence
+  in a tenant without P1 or P2, where the test can be marked as not applicable, and to failed where people use MFA at
+  another identity provider, such as Okta ([guide](docs/connectors/microsoft-entra-id-setup.md#mfa-for-every-user)).
+- **Questions at the end of a training.** A training can ask up to ten questions, each with one right answer. The person
+  completes it once every answer is right and may try as often as they need. The right answers never reach their browser.
+  Changed questions become a new version, and each completion names the version that was passed, also in the checklist of
+  a new hire that an audit samples. A training without questions works as before ([People](docs/people.md#assign-trainings)).
+  Migration `0707_training_questions`.
+- Forms: after a save that names missing fields, the focus stays on the control you moved to in the meantime. Pressing
+  **Cancel** with the keyboard right after such a save closes the form; now and then nothing happened. In a
+  dialog, a field the server refuses takes the focus once the answer is in, and a message about a failed save scrolls into view,
+  as in a side panel.
+- **Access reviews** put the accounts of people who have left first, with their last day, and those of people whose HR
+  system names a last day. The reviewer still decides, one account at a time. An account that more than one person
+  may own gets no mark ([Access reviews](docs/access-reviews.md#review-and-remove-access)).
+- Findings of Amazon Inspector can enter **Vulnerabilities**, with an owner and a due date. Turn on **Add Amazon Inspector
+  findings** on the AWS page; it is off until then and needs no new permission. A finding closes only when Inspector has
+  scanned its resource, or says that it is gone, and no longer reports the finding, and never after a run that could not
+  read everything. One that Inspector drops without either says so on its record. Migration `0716_vulnerability_feeds`
+  ([AWS account setup](docs/connectors/aws-account-setup.md#inspector-findings-in-the-vulnerability-register)).
+- **One requirement of a framework can be marked as not applicable**, with a reason. It leaves the framework's figure and
+  everything that asks for work on it, never counts as met, and stays listed with the reason, who decided and when, also
+  for auditors, in the audit package and in the evidence ZIP. An approver who manages the program decides, and can take it
+  back. What the approved ISO/IEC 27001 Statement of Applicability excludes now leaves the figure too, so the figure of a
+  workspace with exclusions can change, also for past days in Trends ([Framework packs](docs/framework-packs.md#requirements-that-do-not-apply)).
+  Migration `0704_requirement_applicability`.
+- **Risks and assets are linked.** A risk lists the assets it is about, and an asset has a **Risks** tab; a link can be
+  added or removed on either page by members who manage the program, and both histories keep the change ([Risks](docs/risks.md#link-the-assets-at-risk)).
+  Migration `0709_risk_assets`.
+- **Checks passed before merge**, a new GitHub test. For every pull request merged into the default branch in the last 7
+  days it reads how GitHub itself judged the required checks at that moment, and fails when one had not passed, for
+  example because someone bypassed the rule. A merge GitHub keeps no record for never passes. It needs no new permission.
+  A team that lets administrators bypass required checks will see it fail after the update. The test counts for the starter
+  control **Change approval**, so one that passes today can also change to insufficient evidence, for example when checks
+  became required less than 7 days ago. A run that cannot reach every repository keeps the last result of the others for up
+  to 6 days, while it still counts and their rules stay the same, and a repository read after a longer wait is read back
+  to its last full reading, up to 28 days. The GitHub page shows the oldest day among the repositories a test sums up
+  ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
+- **People** > **Devices** can ask people without a managed computer to state their own computer's settings: disk
+  encryption, screen lock, automatic updates and malware protection. They answer in **My work**, with 14 days from the
+  day they can first be asked, and are asked again every 90 days. The answers are shown as the person's own word, only to
+  them and to those who manage the program, and change no test result. Earlier answers are kept. Nobody is asked until
+  you choose **Ask people** ([People](docs/people.md#without-a-device-manager)). Migration `0711_device_statements`.
+- **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
+  FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
+  implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
+  others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
+  that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
+  `0705_framework_levels`.
+- An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
+  form names the pages to compare, lists the questions so that you can join or split them, and your answers are exported
+  as CSV. A scan is still refused
+  ([Trust Center](docs/trust-center.md#give-the-customers-own-excel-word-or-pdf-file-back)).
+- **Custom tests across two sources.** A custom test can look each resource up in a second source, matched by email,
+  name or serial number: for example, every active Google Workspace account belongs to somebody who works here. **People**
+  is a source of its own, too. The test never passes while either source is missing, read in part, outdated or empty
+  ([Tests](docs/tests.md#add-a-test-of-your-own)).
+- The Trust Center sends its files in pieces, as each reader takes them. A download whose reader has stopped taking it
+  ends, and an address with many files open is asked to wait until some have arrived. The page says so.
+- Stored files that members download arrive the same way: evidence documents, redacted copies, audit attachments, training
+  material, files to sign, scan reports, finding reports and files in comments.
+- A **Websites** connector tests the encryption of your own public websites, wherever they are hosted: a trusted
+  certificate, its renewal at least 14 days before it ends, no TLS 1.0 or 1.1, and a redirect from HTTP to HTTPS. An
+  administrator lists the host names and saves a schedule; no credentials are needed. A name that leads to an address
+  inside your network is never contacted ([Website setup](docs/connectors/website-setup.md)). Migration
+  `0714_websites_connector`.
+- **Large downloads take turns.** The CSV of a register, of the new hires and of the leavers, the PDF of the
+  policies in force and the audit package are put together two at a time, one for each workspace and one for each
+  person. One that waits longer than 30 seconds says that the server is busy. The lists of new hires and leavers hold
+  at most 50,000 rows, as the registers do. The PDF of the policies in force holds at most 32 MiB of pictures; above
+  that, download the policies one by one. Single documents (a policy, a SOC 2 document, an ISO 27001 register or
+  statement, a risk snapshot, the trends report) are written four at a time.
+- **Custom tests on your own data.** Add a list under **Tests**, **Custom rules**, and a script sends its records, such
+  as the accounts of a system without a connector. A custom test can judge the list or compare another source with it.
+  Each list takes one send every 5 minutes, of at most 5,000 records and 2 MB, through an API token that can send to the
+  lists you choose and read nothing. A list decides nothing when it is older than 8 days, empty or sent as incomplete.
+  A record whose column changed its type since the test was written stays undecided, and the test says which column to
+  choose again or is no longer sent. A privacy request can find a record,
+  show all it holds and erase it; it comes back with the next send unless your system leaves it out. Migration
+  `0717_custom_lists`
+  ([API](docs/api.md#records-from-your-own-systems)).
+- **Fleet:** more placeholder serial numbers, such as `Not Available`, `INVALID` or `1234567890`, no longer count as one
+  machine. Two hosts that share one are now both judged, so a test that passed may fail.
+- An archive import or a new nonconformity that is sent again after midnight UTC is recognised as the same request, also
+  when it named no date. It was refused as a request ID used twice.
+- **The figure of a past audit can change with this update.** The framework figure of an audit whose period is over, or
+  that was closed, left out what the controls' own tests said then, so it could read too low, or miss a failure. It now
+  counts the test results of that day, as **Trends** does. An audit closed early is judged at the moment it was closed
+  and no longer follows today. The framework page read as of such an audit changes the same way. Where a result or
+  document that counted then has been deleted, or the framework was added later, no figure is shown and the page says
+  so, in Trends too. A retention period therefore takes away older figures. A test marked as not applicable, or a
+  framework switched on or off, counts from that day on, in Trends too. Your choice of which tests count holds for past
+  days as it is set today. No record changes. Migration `0722_tests_followed_then`
+  ([Framework packs](docs/framework-packs.md#readiness)).
+- The server raises its limit of open files at startup, up to 65,536 where the host allows it, and logs the limit in force
+  ([self-hosting](docs/self-hosting.md#optional-container-resource-limits)).
+- **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after
+  it was taken off no longer fills the days in between, and a repository taken out of scope, or an AWS account added
+  again, keeps what it said on the days before. This holds for changes made after the update, for the audit, the
+  framework page and **Trends**. Migration `0723_past_links_and_scope` ([Framework
+  packs](docs/framework-packs.md#readiness)).
 
 ## 0.4.0 (2026-12-25)
 
@@ -417,8 +582,8 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   `reason`, `requirements`, `dueOn` and `parentTitle` instead of `detail`. Migration `0676_asset_activity_names`.
 - When two people had the same email address one after the other, an erasure for the first one tells their accounts
   apart by the first and last day of each. An account that may belong to the other person stays, and the privacy
-  request lists it under **Accounts kept** ([People](docs/people.md#see-every-account-in-one-list)). In the API, a
-  privacy request has `erasureKeptAccounts`.
+  request lists it under **Accounts kept** ([People](docs/people.md#see-every-account-in-one-list)). An administrator can
+  remove it there once it has closed, or once only the history of accounts still names it. In the API, a privacy request has `erasureKeptAccounts` and `erasureKeptCount`.
 - The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
   it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
   also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,
@@ -435,6 +600,9 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   ([Trust Center](docs/trust-center.md#publish-policies)).
 - "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
+- **People > Accounts** answers who had which role in a past month. Choose the month instead of **Now**; an account's side
+  panel has its **History**. It starts with the last read before this update, names the times a system was not read, and is
+  kept for three years. Migration `0697_system_account_history` ([People](docs/people.md#who-had-access-in-a-past-month)).
 - **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**
   already could: the list as it is filtered, every page of it, and only what the person can see. The files open as columns
   in Excel in Turkish and German too, and all but the incidents can be imported into another workspace

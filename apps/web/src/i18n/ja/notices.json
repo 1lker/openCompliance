@@ -36,7 +36,11 @@
     "requested_task_finished": "依頼したタスクが完了しました: {{title}}",
     "returned_for_changes": "{{title}}が修正のため差し戻されました",
     "returned_unassigned": "{{title}}が差し戻されました。新しい担当者を割り当ててください",
-    "retest_ready": "修正が検証されました。再テストできます: {{title}}"
+    "retest_ready": "修正が検証されました。再テストできます: {{title}}",
+    "finding_confirmed": "テストで指摘事項が確認されました: {{title}}",
+    "finding_resolved": "再テストの結果、解決済みです: {{title}}",
+    "finding_still_open": "再テストの結果、まだ未解決です: {{title}}",
+    "finding_inconclusive": "再テストでは結論に至りませんでした: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "その後、Trust Center ではこのフレームワークは名前だけが表示され、ステータスは表示されません。",

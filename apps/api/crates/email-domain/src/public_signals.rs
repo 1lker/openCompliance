@@ -9,7 +9,7 @@
 //! resolves to a private, loopback or otherwise non-public address is never contacted, and the
 //! catalogue is never asked about it.
 
-use std::{io, net::SocketAddr, sync::Arc, time::Duration};
+use std::{sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
 use futures_util::future::{BoxFuture, join5};
@@ -208,9 +208,7 @@ pub trait PublicSignalReader: Send + Sync {
     }
 }
 
-/// Resolves a host name to socket addresses. Injected so tests never use the system resolver.
-pub type Lookup =
-    Arc<dyn Fn(String, u16) -> BoxFuture<'static, io::Result<Vec<SocketAddr>>> + Send + Sync>;
+pub use open_compliance_connectors::public_tls::Lookup;
 
 /// The reader the server uses: public DNS through `dns` for the email rules, and the system's
 /// address lookup, checked by the outbound guard, for the TLS handshake and the HTTPS fetch.
@@ -222,16 +220,7 @@ pub struct SystemSignalReader {
 
 impl SystemSignalReader {
     pub fn new(dns: Arc<dyn DnsResolver>) -> Self {
-        Self::with_lookup(
-            dns,
-            Arc::new(|host, port| {
-                Box::pin(async move {
-                    tokio::net::lookup_host((host.as_str(), port))
-                        .await
-                        .map(Iterator::collect)
-                })
-            }),
-        )
+        Self::with_lookup(dns, open_compliance_connectors::public_tls::system_lookup())
     }
 
     pub fn with_lookup(dns: Arc<dyn DnsResolver>, lookup: Lookup) -> Self {

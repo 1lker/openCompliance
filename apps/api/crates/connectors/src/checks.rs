@@ -402,7 +402,7 @@ pub fn later_result(
               -- Follows from the same target; it lets `live_connector_heads_repository` find the row directly.
               AND split_part(head.target_id, '#', 1) = split_part(own.target_id, '#', 1)
              LEFT JOIN checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
-             CROSS JOIN LATERAL (SELECT COALESCE({head_known} AND {newest_read}, FALSE) AS value) answered
+             CROSS JOIN LATERAL (SELECT COALESCE(newest.id IS NOT NULL AND {head_known} AND {newest_read}, FALSE) AS value) answered
              CROSS JOIN LATERAL (
                  SELECT newest.id, newest.status, newest.checked_at WHERE answered.value
                  UNION ALL

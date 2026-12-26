@@ -21,6 +21,7 @@ use crate::{
 };
 
 const ASSETS: &str = "/api/assets";
+const RISKS: &str = "/api/program/risks";
 const DATABASE: &str = "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL";
 
 fn router(pool: &PgPool) -> Router {
@@ -368,6 +369,7 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     assert_eq!(aws["assets"][0]["state"], "not_seen");
     assert!(aws["assets"][0]["details"].get("tags").is_none());
     let id = aws["assets"][0]["id"].as_str().unwrap();
+    let cloud_system = id.to_owned();
     let (_, detail) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
     assert_eq!(
         detail["asset"]["details"]["tags"],
@@ -558,4 +560,163 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     assert_eq!(ledger["assets"][0]["scopeEntry"]["name"], "Checkout");
     let (_, kept) = call(&app, &format!("{ASSETS}/{system}"), Some(&operator), None).await;
     assert_eq!(kept, scoped);
+
+    // A risk and an asset are linked from either side, by program management alone. The link tells nobody
+    // else about the asset or the risk, and another workspace's records read as missing ones.
+    let risk = |workspace: &str, member: &str, request: &str, title: &str| {
+        json!({"workspaceId": workspace, "memberId": member, "requestId": request, "title": title,
+            "riskStatement": "Synthetic statement.", "ownerMemberId": member})
+    };
+    let (_, lost) = call(
+        &app,
+        RISKS,
+        Some(&operator),
+        Some(risk(&workspace, "priya", "risk-1", "Payroll data is lost")),
+    )
+    .await;
+    let lost = lost["risk"]["id"].as_str().unwrap().to_owned();
+    let (_, other) = call(
+        &app,
+        RISKS,
+        Some(&foreign),
+        Some(risk(&foreign_workspace, "fay", "risk-1", "Foreign risk")),
+    )
+    .await;
+    let other = other["risk"]["id"].as_str().unwrap().to_owned();
+    let of_risk = format!("{RISKS}/{lost}/assets");
+    let of_asset = format!("{ASSETS}/{system}/risks");
+    let assets = |ids: &[&str]| Some(json!({ "assetIds": ids }));
+    let risks = |ids: &[&str]| Some(json!({ "riskIds": ids }));
+    for cookie in [&reviewer, &participant] {
+        for path in [&of_risk, &of_asset] {
+            let (status, _) = call(&app, path, Some(cookie), None).await;
+            assert_eq!(status, StatusCode::FORBIDDEN);
+        }
+        let (status, _) = call(&app, &of_risk, Some(cookie), assets(&[&system])).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    let hidden = (StatusCode::NOT_FOUND, missing.clone());
+    for (path, cookie, body) in [
+        (&of_risk, &foreign, None),
+        (&of_asset, &foreign, None),
+        (&of_risk, &foreign, assets(&[&system])),
+        (&of_asset, &foreign, risks(&[&other])),
+        (
+            &format!("{RISKS}/{other}/assets"),
+            &foreign,
+            assets(&[&system]),
+        ),
+        (&of_asset, &operator, risks(&[&lost, &other])),
+        (&of_risk, &operator, assets(&[&system, "999999999"])),
+    ] {
+        assert_eq!(call(&app, path, Some(cookie), body).await, hidden, "{path}");
+    }
+    let (status, retired) = call(&app, &of_risk, Some(&operator), assets(&[&system, &web])).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{retired}");
+    let (_, none) = call(&app, &of_risk, Some(&operator), None).await;
+    assert_eq!(none["links"], json!([]), "a refused request links nothing");
+
+    let (status, linked) = call(
+        &app,
+        &of_risk,
+        Some(&operator),
+        assets(&[&system, &api, &cloud_system]),
+    )
+    .await;
+    assert_eq!((status, &linked["changed"]), (StatusCode::OK, &json!(3)));
+    let (status, again) = call(&app, &of_asset, Some(&operator), risks(&[&lost])).await;
+    assert_eq!((status, &again["changed"]), (StatusCode::OK, &json!(0)));
+    let (_, listed) = call(&app, &of_risk, Some(&operator), None).await;
+    let link = |asset: &str| {
+        let links = listed["links"].as_array().unwrap();
+        links.iter().find(|link| link["assetId"] == asset).unwrap()
+    };
+    assert_eq!(link(&system)["name"], "Payroll spreadsheet");
+    assert_eq!(link(&system)["linkedBy"]["id"], "priya");
+    assert_eq!(link(&cloud_system)["region"], "eu-central-1");
+    assert_eq!(link(&cloud_system)["account"], "210987654321");
+    for private in [
+        "description",
+        "details",
+        "classification",
+        "owner",
+        "ownerTag",
+        "tags",
+    ] {
+        for asset in [&system, &cloud_system] {
+            assert!(link(asset).get(private).is_none(), "{private}");
+        }
+    }
+    let (_, listed) = call(&app, &of_asset, Some(&operator), None).await;
+    assert_eq!(listed["links"][0]["title"], "Payroll data is lost");
+    let (_, register) = call(&app, &format!("{RISKS}/{lost}"), Some(&operator), None).await;
+    assert!(!register.to_string().contains("Payroll spreadsheet"));
+
+    // An administrator who does not manage the program reads the asset, not the risk.
+    let admin = sign_in(&pool, &app, &workspace, "ada", Role::Operator).await;
+    sqlx::query(
+        "UPDATE workspace_members SET presets = ARRAY['administrator']::member_preset[]
+         WHERE workspace_id = $1 AND member_id = 'ada'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let record = format!("{ASSETS}/{system}");
+    let (status, seen) = call(&app, &record, Some(&admin), None).await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
+    assert_eq!(seen["history"][0]["event"], "risk_linked");
+    assert!(!seen.to_string().contains("Payroll data is lost"));
+    for path in [&of_risk, &of_asset] {
+        let (status, _) = call(&app, path, Some(&admin), None).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    let unlink = |asset: &str, cookie: &str| {
+        let request = Request::delete(format!("{of_risk}/{asset}"))
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, cookie)
+            .body(Body::empty())
+            .unwrap();
+        let app = app.clone();
+        async move { app.oneshot(request).await.unwrap().status() }
+    };
+    assert_eq!(unlink(&system, &foreign).await, StatusCode::NOT_FOUND);
+    assert_eq!(unlink(&system, &admin).await, StatusCode::FORBIDDEN);
+    assert_eq!(unlink(&system, &operator).await, StatusCode::OK);
+    let (_, ended) = call(&app, &record, Some(&operator), None).await;
+    assert_eq!(ended["history"][0]["event"], "risk_unlinked");
+    assert_eq!(ended["history"][0]["risk"]["title"], "Payroll data is lost");
+    let (_, told) = call(
+        &app,
+        &format!("{RISKS}/{lost}/revisions"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    let told = told["assetLinks"].as_array().unwrap();
+    assert_eq!(told.len(), 4, "every link and the one that ended");
+    assert_eq!(told[0]["linked"], false);
+    assert_eq!(told[0]["name"], "Payroll spreadsheet");
+    let (_, left) = call(&app, &of_risk, Some(&operator), None).await;
+    assert_eq!(left["links"].as_array().unwrap().len(), 2);
+
+    // A closed risk keeps the links it was closed with.
+    let (status, closed) = call(
+        &app,
+        &format!("{RISKS}/{lost}/close"),
+        Some(&operator),
+        Some(
+            json!({"workspaceId": workspace, "memberId": "priya", "requestId": "close-1",
+            "expectedRevision": 1, "reason": "Synthetic reason."}),
+        ),
+    )
+    .await;
+    assert!(status.is_success(), "{closed}");
+    let (status, refused) = call(&app, &of_risk, Some(&operator), assets(&[&system])).await;
+    assert_eq!(
+        (status, &refused["error"]),
+        (StatusCode::CONFLICT, &json!("risk_closed"))
+    );
+    assert_eq!(unlink(&api, &operator).await, StatusCode::CONFLICT);
 }
