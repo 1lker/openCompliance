@@ -2131,6 +2131,7 @@
     "saved": "Stufe gespeichert.",
     "couldNotSave": "Die Stufe konnte nicht gespeichert werden. Versuchen Sie es erneut.",
     "outsideCount": "{{value}} außerhalb der Stufe",
+    "ended": "Es gilt keine Stufe mehr, daher zählt jede Anforderung.",
     "since": "seit {{date}}",
     "outside": "Außerhalb der Stufe",
     "outsideSentence_one": "{{total}} liegt außerhalb der gewählten Stufe ({{level}}).",
