@@ -2164,7 +2164,8 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
     let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
-    assert!(turns.await.unwrap().contains_key(&REPOSITORY.to_string()));
+    let turns = turns.await.unwrap();
+    assert!(turns[&REPOSITORY.to_string()].rules.is_some());
     drop(database);
     let outcomes = outcome_by_rule(&report["repositories"][0]);
     assert_eq!(

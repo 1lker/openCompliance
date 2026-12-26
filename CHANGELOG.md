@@ -12,7 +12,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   example because someone bypassed the rule. A merge GitHub keeps no record for never passes. It needs no new permission.
   A team that lets administrators bypass required checks will see it fail after the update. The test counts for the starter
   control **Change approval**, so one that passes today can also change to insufficient evidence, for example when checks
-  became required less than 7 days ago
+  became required less than 7 days ago. A run that cannot reach every repository keeps the last result of the others for up
+  to 6 days, while their rules stay the same
   ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
 - **A test for MFA on every Microsoft Entra ID account.** **Every Entra ID user has MFA set up** names each enabled member
   account that is not MFA capable. Guests and disabled accounts are left out and counted; emergency and service accounts

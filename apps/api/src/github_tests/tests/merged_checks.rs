@@ -5,7 +5,7 @@ use chrono::{DateTime, Duration, Utc};
 use super::*;
 use crate::{
     connector_contract::CheckResult,
-    github_tests::merged_checks::{self, Budget, Repository},
+    github_tests::merged_checks::{self, Budget, Reading, Repository, Turn},
 };
 
 const PULLS: &str = "/repos/northwind/payments-api/pulls";
@@ -194,36 +194,48 @@ pub(super) async fn commits(
 
 const PERMISSIONS: [&str; 4] = ["metadata", rules::PULL_REQUESTS, ADMINISTRATION, CONTENTS];
 
+/// The rules every synthetic reading is made under.
+const RULES: &str = "main, with the rules 0a1b2c3d4e5f.";
+
+async fn read(source: &Synthetic, budget: &mut Budget, turn: Option<&Turn>) -> Reading {
+    let (transport, credentials, server) = serve(source).await;
+    let installation = transport.installation(&credentials).await.unwrap();
+    let repository = Repository {
+        id: NonZeroU64::new(REPOSITORY).unwrap(),
+        full_name: "northwind/payments-api",
+        default_branch: "main",
+        rules: Some(RULES),
+        turn,
+    };
+    let read = merged_checks::read(
+        &transport,
+        &credentials,
+        &installation,
+        repository,
+        Utc::now(),
+        budget,
+    )
+    .await;
+    server.abort();
+    read
+}
+
 async fn judge(source: &Synthetic) -> CheckResult {
     judge_within(source, &mut Budget::for_run()).await
 }
 
 async fn judge_within(source: &Synthetic, budget: &mut Budget) -> CheckResult {
-    let (transport, credentials, server) = serve(source).await;
-    let installation = transport.installation(&credentials).await.unwrap();
     let started_at = Utc::now();
-    let facts = facts(Ok(None), Ok(Vec::new()));
-    let read = merged_checks::read(
-        &transport,
-        &credentials,
-        &installation,
-        Repository {
-            id: NonZeroU64::new(REPOSITORY).unwrap(),
-            full_name: &facts.full_name,
-            default_branch: &facts.default_branch,
-        },
-        started_at,
-        budget,
-    )
-    .await;
-    server.abort();
+    let Reading::Judged(read) = read(source, budget, None).await else {
+        panic!("no last result to keep");
+    };
     merged_checks::result(
         "northwind",
         Target {
             id: REPOSITORY.to_string(),
-            name: facts.full_name.clone(),
+            name: "northwind/payments-api".to_owned(),
         },
-        Some(&facts.default_branch),
+        Some("main"),
         read.as_ref().map_err(|gap| *gap),
         started_at,
         Utc::now(),
@@ -361,10 +373,40 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
     assert_eq!(result.collection().coverage.state(), CoverageState::Partial);
     assert!(result.failing_resources().is_empty());
     // Without time left nothing was asked, and the repository keeps its turn for the next run.
-    let result = judge_within(&source, &mut Budget::of(std::time::Duration::ZERO)).await;
+    let result = judge_within(&source, &mut Budget::of(std::time::Duration::ZERO, 9)).await;
     assert_eq!(result.outcome(), InsufficientEvidence);
     assert!(said(&result, "merged-pull-requests").contains("ran out"));
     assert_eq!(result.collection().run.window_from, None);
+    // Its last result stands meanwhile, while it is recent and was read under the same rules.
+    let turn = |days, rules: &str| Turn {
+        read_at: Utc::now() - Duration::days(days),
+        rules: Some(rules.to_owned()),
+    };
+    for (turn, kept) in [
+        (turn(2, RULES), true),
+        (turn(6, RULES), false),
+        (turn(2, "main, with the rules ffffffffffff."), false),
+    ] {
+        let mut spent = Budget::of(std::time::Duration::ZERO, 9);
+        let read = read(&source, &mut spent, Some(&turn)).await;
+        assert_eq!(matches!(read, Reading::Kept), kept, "{turn:?}");
+    }
+    // One that gets only what others left over waits as well, but a failure it shows counts.
+    for bypassed in [false, true] {
+        let source = Synthetic::new(&PERMISSIONS);
+        source.with(|github| github.history = green());
+        let mut budget = Budget::of(std::time::Duration::from_secs(60), 4);
+        let turn = turn(2, RULES);
+        let first = read(&source, &mut budget, Some(&turn)).await;
+        assert!(matches!(first, Reading::Judged(Ok(_))));
+        if bypassed {
+            source.with(|github| {
+                github.history.suites[2] = suite(11, "c0", "c1", 3, &[checks("active", "fail")]);
+            });
+        }
+        let second = read(&source, &mut budget, Some(&turn)).await;
+        assert_eq!(matches!(second, Reading::Kept), !bypassed, "{second:?}");
+    }
     // The same refusal without a failure, and a list of merges that broke off, never pass.
     for path in [format!("{SUITES}/22"), SUITES.to_owned(), PULLS.to_owned()] {
         let source = Synthetic::new(&PERMISSIONS);
