@@ -337,6 +337,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   scanned its resource, or says that it is gone, and no longer reports the finding, and never after a run that could not
   read everything. One that Inspector drops without either says so on its record. Migration `0716_vulnerability_feeds`
   ([AWS account setup](docs/connectors/aws-account-setup.md#inspector-findings-in-the-vulnerability-register)).
+- **One requirement of a framework can be marked as not applicable**, with a reason. It leaves the framework's figure and
+  everything that asks for work on it, never counts as met, and stays listed with the reason, who decided and when, also
+  for auditors, in the audit package and in the evidence ZIP. An approver who manages the program decides, and can take it
+  back. What the approved ISO/IEC 27001 Statement of Applicability excludes now leaves the figure too, so the figure of a
+  workspace with exclusions can change, also for past days in Trends ([Framework packs](docs/framework-packs.md#requirements-that-do-not-apply)).
+  Migration `0704_requirement_applicability`.
 
 ## 0.4.0 (2026-12-25)
 

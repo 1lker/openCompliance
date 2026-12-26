@@ -1682,6 +1682,8 @@
     "scope_entry_first_day_corrected": "corrigiu o primeiro dia no escopo em <target/>",
     "framework_activated": "ativou o referencial <target/>",
     "framework_deactivated": "desativou o referencial <target/>",
+    "framework_requirement_not_applicable": "marcou <target/> como não aplicável",
+    "framework_requirement_applicable_again": "marcou <target/> novamente como aplicável",
     "people_person_added": "adicionou <target/> às pessoas",
     "people_person_corrected": "corrigiu os dados de <target/>",
     "people_person_left": "registrou a saída de <target/>",

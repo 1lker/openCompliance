@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "Gruppo: {{sourceGroupName}}",
   "group": "Gruppo",
   "direct": "Diretta",
+  "excludedInStatement": "Esclusi nella dichiarazione di applicabilità: {{value}}",
   "noReasonRecorded": "Nessuna motivazione registrata",
   "noDueDate": "Nessuna scadenza",
   "couldNotLoadThisAcknowledgementRoster": "Impossibile caricare l’elenco delle conferme di presa visione.",
@@ -1808,5 +1809,6 @@
     "count_one": "{{value}} eccezione",
     "count_other": "{{value}} eccezioni",
     "count_many": "{{value}} eccezioni"
-  }
+  },
+  "requirementsNotApplicable": "Requisiti non applicabili"
 }

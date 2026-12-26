@@ -1046,6 +1046,7 @@
   "groupSourceGroupName": "Grup: {{sourceGroupName}}",
   "group": "Grup",
   "direct": "Doğrudan",
+  "excludedInStatement": "Uygulanabilirlik Bildirgesi'nde hariç tutulan: {{value}}",
   "noReasonRecorded": "Gerekçe kaydedilmedi",
   "noDueDate": "Son tarih yok",
   "couldNotLoadThisAcknowledgementRoster": "Bu okundu onayı listesi yüklenemedi.",
@@ -1740,5 +1741,6 @@
     "approved": "Onaylandı",
     "count_one": "{{value}} istisna",
     "count_other": "{{value}} istisna"
-  }
+  },
+  "requirementsNotApplicable": "Uygulanamaz gereksinimler"
 }

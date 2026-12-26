@@ -135,6 +135,7 @@ import {
   type FeedbackDrawerKind,
 } from "./ReviewerFeedbackForms";
 import EngagementResponsibilities from "./EngagementResponsibilities";
+import { RequirementsNotApplicable } from "./RequirementsNotApplicable";
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
@@ -963,6 +964,9 @@ export function EngagementDetailSheet({
     || engagement.assuranceType === "iso27001_surveillance"
     || engagement.frameworkPack?.framework === "iso-iec-27001";
   const canReviewSelections = access.role === "reviewer" && !locked;
+  const requirementsNotApplicable = canReadPinned ? detail.requirementsNotApplicable ?? [] : [];
+  const excludedInStatement = canReadPinned ? detail.requirementsExcludedInStatement ?? 0 : 0;
+  const hasNotApplicableSection = requirementsNotApplicable.length > 0 || excludedInStatement > 0;
   const pinnedPolicies = canReadPinned ? detail.policies ?? [] : [];
   const pinnedPolicyRosters = canReadPinned ? detail.policyRosters ?? [] : [];
   const pinnedControls = canReadPinned ? detail.controls ?? [] : [];
@@ -1658,7 +1662,8 @@ export function EngagementDetailSheet({
   const governanceCount = heldPolicyCount + pinnedPolicyRosters.length
     + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0) + (pinnedStatement ? 1 : 0)
     + (engagement.assuranceChanges?.length ?? 0)
-    + (selectedIsoSoa ? 1 : 0) + selectedRiskSnapshots.length + (detail.githubWindowSample ? 1 : 0);
+    + (selectedIsoSoa ? 1 : 0) + selectedRiskSnapshots.length + (detail.githubWindowSample ? 1 : 0)
+    + requirementsNotApplicable.length;
   const hasResponsibilitiesSection = responsibilitiesShared || canShareResponsibilities;
   const hasPinnedPoliciesOrScope = Boolean(
     pinnedPolicies.length > 0
@@ -1670,6 +1675,7 @@ export function EngagementDetailSheet({
     || hasRiskSnapshotsSection
     || responsibilitiesShared
     || pinnedStatement
+    || hasNotApplicableSection
     || Boolean(detail.githubWindowSample),
   );
   // A failed read is shown inside the tab, but does not create the tab on its own.
@@ -2338,6 +2344,10 @@ export function EngagementDetailSheet({
                 canRemove={canManageProgram && !locked}
                 onAuthFailure={onAuthFailure}
               />
+            )}
+
+            {hasNotApplicableSection && (
+              <RequirementsNotApplicable requirements={requirementsNotApplicable} excludedInStatement={excludedInStatement} />
             )}
 
             {hasResponsibilitiesSection && (

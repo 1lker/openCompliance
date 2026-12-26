@@ -666,6 +666,8 @@
     "people_person_corrected": "Kişinin bilgileri düzeltildi",
     "framework_activated": "Çerçeve açıldı",
     "framework_deactivated": "Çerçeve kapatıldı",
+    "framework_requirement_not_applicable": "Gereksinim uygulanmaz olarak işaretlendi",
+    "framework_requirement_applicable_again": "Gereksinim yeniden uygulanır olarak işaretlendi",
     "people_person_added": "Kişi eklendi",
     "people_person_left": "Kişi ayrıldı olarak işaretlendi",
     "people_departure_undone": "Ayrılış geri alındı",

@@ -2318,5 +2318,6 @@
   },
   "notifications": "通知",
   "notRecorded": "未記録",
-  "closedOrOwnedStayUnchanged": "終了済みと、すでにこのメンバーが担当するものは変更されません。"
+  "closedOrOwnedStayUnchanged": "終了済みと、すでにこのメンバーが担当するものは変更されません。",
+  "requirementsNotApplicable": "適用外の要求事項"
 }

@@ -667,6 +667,8 @@
     "people_person_corrected": "Dados de uma pessoa corrigidos",
     "framework_activated": "Referencial ativado",
     "framework_deactivated": "Referencial desativado",
+    "framework_requirement_not_applicable": "Requisito marcado como não aplicável",
+    "framework_requirement_applicable_again": "Requisito marcado novamente como aplicável",
     "people_person_added": "Pessoa adicionada",
     "people_person_left": "Saída de uma pessoa registrada",
     "people_departure_undone": "Saída desfeita",

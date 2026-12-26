@@ -1915,6 +1915,7 @@
   "mappedRequirement": "Se asoció {{value}} a {{second}}.",
   "importSummary": "{{value}} requisitos listos para importar como {{second}} ({{third}}).",
   "percentageOfTotal": "{{value}} % · {{second}} de {{third}}",
+  "notApplicableCount": "{{value}} no aplicables",
   "dueSoonSuffix": " · Vencen pronto: {{value}}",
   "readinessSummary": "Preparación: {{value}} % · {{second}} de {{third}} requisitos satisfechos{{fourth}}",
   "namedRatio": "{{value}}: {{second}} de {{third}}",
@@ -2173,5 +2174,26 @@
   "suggestionsAccepted_other": "{{value}} sugerencias aceptadas",
   "suggestionsDismissed_one": "{{value}} sugerencia descartada",
   "suggestionsDismissed_many": "{{value}} sugerencias descartadas",
-  "suggestionsDismissed_other": "{{value}} sugerencias descartadas"
+  "suggestionsDismissed_other": "{{value}} sugerencias descartadas",
+  "requirementApplicability": {
+    "mark": "Marcar como no aplicable",
+    "markTitle": "Marcar {{value}} como no aplicable",
+    "marked": "Marcado como no aplicable",
+    "takenBack": "Decisión retirada",
+    "takeBack": "Retirar",
+    "leftOutInStatement": "Excluido en la declaración de aplicabilidad",
+    "openStatement": "Abrir declaración",
+    "noReason": "No se registró ningún motivo.",
+    "reason": "Motivo",
+    "placeholder": "Por ejemplo, no procesamos pagos con tarjeta.",
+    "consequence": "Sale del recuento y nunca cuenta como cumplido. Los auditores ven el motivo.",
+    "auditorQuestions": "Un auditor cuestionará esta exclusión.",
+    "reasonMissing": "Escriba por qué no se aplica.",
+    "takeBackTitle": "¿Retirar esta decisión?",
+    "takeBackBody": "{{value}} vuelve a contar. La decisión queda en el historial.",
+    "saved": "{{value}} marcado como no aplicable.",
+    "savedBack": "{{value}} vuelve a aplicarse.",
+    "couldNotSave": "No se pudo guardar la decisión. Inténtelo de nuevo.",
+    "packChanged": "Este marco ha cambiado. Vuelva a cargar la página."
+  }
 }

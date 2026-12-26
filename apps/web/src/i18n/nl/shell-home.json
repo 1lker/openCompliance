@@ -1642,6 +1642,8 @@
     "scope_entry_first_day_corrected": "corrigeerde de eerste dag van een toepassingsgebied: <target/>",
     "framework_activated": "schakelde normenkader in: <target/>",
     "framework_deactivated": "schakelde normenkader uit: <target/>",
+    "framework_requirement_not_applicable": "markeerde eis als niet van toepassing: <target/>",
+    "framework_requirement_applicable_again": "markeerde eis weer als van toepassing: <target/>",
     "people_person_added": "voegde een persoon toe: <target/>",
     "people_person_corrected": "corrigeerde de gegevens van <target/>",
     "people_person_left": "markeerde <target/> als vertrokken",

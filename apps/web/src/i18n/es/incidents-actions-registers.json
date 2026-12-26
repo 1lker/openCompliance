@@ -2365,5 +2365,6 @@
   },
   "notifications": "Notificaciones",
   "notRecorded": "Sin registrar",
-  "closedOrOwnedStayUnchanged": "Los incidentes cerrados o ya asignados a este miembro no cambian."
+  "closedOrOwnedStayUnchanged": "Los incidentes cerrados o ya asignados a este miembro no cambian.",
+  "requirementsNotApplicable": "Requisitos no aplicables"
 }

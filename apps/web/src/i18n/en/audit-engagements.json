@@ -1046,6 +1046,7 @@
   "groupSourceGroupName": "Group: {{sourceGroupName}}",
   "group": "Group",
   "direct": "Direct",
+  "excludedInStatement": "Excluded in the Statement of Applicability: {{value}}",
   "noReasonRecorded": "No reason recorded",
   "noDueDate": "No due date",
   "couldNotLoadThisAcknowledgementRoster": "Could not load this acknowledgement roster.",
@@ -1740,5 +1741,6 @@
     "approved": "Approved",
     "count_one": "{{value}} exception",
     "count_other": "{{value}} exceptions"
-  }
+  },
+  "requirementsNotApplicable": "Requirements that do not apply"
 }

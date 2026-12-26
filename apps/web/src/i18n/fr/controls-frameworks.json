@@ -1909,6 +1909,7 @@
   "mappedRequirement": "Association de {{value}} à {{second}} effectuée.",
   "importSummary": "{{value}} exigences prêtes à être importées sous le nom {{second}} ({{third}}).",
   "percentageOfTotal": "{{value}} % · {{second}} sur {{third}}",
+  "notApplicableCount": "{{value}} non applicables",
   "dueSoonSuffix": " · Échéance proche : {{value}}",
   "readinessSummary": "Préparation : {{value}} % · Exigences satisfaites : {{second}} sur {{third}}{{fourth}}",
   "namedRatio": "{{value}} : {{second}} sur {{third}}",
@@ -2173,5 +2174,26 @@
   "suggestionsAccepted_other": "{{value}} suggestions acceptées",
   "suggestionsDismissed_one": "{{value}} suggestion ignorée",
   "suggestionsDismissed_many": "{{value}} suggestions ignorées",
-  "suggestionsDismissed_other": "{{value}} suggestions ignorées"
+  "suggestionsDismissed_other": "{{value}} suggestions ignorées",
+  "requirementApplicability": {
+    "mark": "Marquer comme non applicable",
+    "markTitle": "Marquer {{value}} comme non applicable",
+    "marked": "Marquée comme non applicable",
+    "takenBack": "Décision annulée",
+    "takeBack": "Annuler la décision",
+    "leftOutInStatement": "Exclue dans la déclaration d’applicabilité",
+    "openStatement": "Ouvrir la déclaration",
+    "noReason": "Aucun motif n’a été enregistré.",
+    "reason": "Motif",
+    "placeholder": "Par exemple, nous ne traitons pas de paiements par carte.",
+    "consequence": "Elle sort du décompte et n’est jamais comptée comme satisfaite. Les auditeurs voient le motif.",
+    "auditorQuestions": "Un auditeur remettra cette exclusion en question.",
+    "reasonMissing": "Indiquez pourquoi elle ne s’applique pas.",
+    "takeBackTitle": "Annuler cette décision ?",
+    "takeBackBody": "{{value}} compte à nouveau. La décision reste dans l’historique.",
+    "saved": "{{value}} marquée comme non applicable.",
+    "savedBack": "{{value}} s’applique à nouveau.",
+    "couldNotSave": "La décision n’a pas pu être enregistrée. Réessayez.",
+    "packChanged": "Ce référentiel a changé. Rechargez la page."
+  }
 }

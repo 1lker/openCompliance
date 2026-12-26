@@ -1909,6 +1909,7 @@
   "mappedRequirement": "{{value}} associato a {{second}}.",
   "importSummary": "Requisiti da importare come {{second}} ({{third}}): {{value}}.",
   "percentageOfTotal": "{{value}}% · {{second}} su {{third}}",
+  "notApplicableCount": "{{value}} non applicabili",
   "dueSoonSuffix": " · {{value}} in scadenza",
   "readinessSummary": "{{value}}% · Requisiti soddisfatti: {{second}} su {{third}}{{fourth}}",
   "namedRatio": "{{value}}: {{second}} su {{third}}",
@@ -2173,5 +2174,26 @@
   "suggestionsAccepted_other": "{{value}} suggerimenti accettati",
   "suggestionsDismissed_one": "{{value}} suggerimento scartato",
   "suggestionsDismissed_many": "{{value}} suggerimenti scartati",
-  "suggestionsDismissed_other": "{{value}} suggerimenti scartati"
+  "suggestionsDismissed_other": "{{value}} suggerimenti scartati",
+  "requirementApplicability": {
+    "mark": "Contrassegna come non applicabile",
+    "markTitle": "Contrassegna {{value}} come non applicabile",
+    "marked": "Contrassegnato come non applicabile",
+    "takenBack": "Decisione ritirata",
+    "takeBack": "Ritira",
+    "leftOutInStatement": "Escluso nella dichiarazione di applicabilità",
+    "openStatement": "Apri dichiarazione",
+    "noReason": "Nessun motivo registrato.",
+    "reason": "Motivo",
+    "placeholder": "Ad esempio, non elaboriamo pagamenti con carta.",
+    "consequence": "Esce dal conteggio e non risulta mai soddisfatto. Gli auditor vedono il motivo.",
+    "auditorQuestions": "Un auditor metterà in discussione questa esclusione.",
+    "reasonMissing": "Scrivi perché non è applicabile.",
+    "takeBackTitle": "Ritirare questa decisione?",
+    "takeBackBody": "{{value}} torna nel conteggio. La decisione resta nella cronologia.",
+    "saved": "{{value}} contrassegnato come non applicabile.",
+    "savedBack": "{{value}} è di nuovo applicabile.",
+    "couldNotSave": "Impossibile salvare la decisione. Riprova.",
+    "packChanged": "Questo framework è cambiato. Ricarica la pagina."
+  }
 }

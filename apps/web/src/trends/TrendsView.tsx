@@ -16,8 +16,9 @@ import { saveBlob } from "../shared/download";
 import { EXPORT_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { ChartTable, comparedSteps, ProgressTrend, ProgressTrendGrid, ResultColumns, ResultSpark, type ChartStep, type ChartTableRow } from "../ui/charts";
 import { useActionToast } from "../ui/feedback";
+import { leftOutWords } from "../framework-packs/pack-display";
 import { formatCount, formatDate, formatDayMonth, formatDaySpan, formatNumberChange } from "../ui/format";
-import { DateRangeFilter, Page, PageFailure, Region } from "../ui/layout";
+import { DateRangeFilter, Page, PageFailure, Region, TightStack } from "../ui/layout";
 import { OutcomePanel } from "../ui/layout/OutcomePanel";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { Mark } from "../ui/marks/Mark";
@@ -200,7 +201,12 @@ function RequirementsOverTime({ trends, steps }: { trends: Trends; steps: readon
             cells: [step.label, ...shown.map(({ requirements }) => {
               const point = requirements[index];
               return point
-                ? t("requirements.metOf", { met: formatCount(point.met), total: formatCount(point.applicable) })
+                ? (
+                  <TightStack>
+                    <Text hasTabularNumbers>{t("requirements.metOf", { met: formatCount(point.met), total: formatCount(point.applicable) })}</Text>
+                    {point.notApplicable > 0 && <Text type="supporting" color="secondary" hasTabularNumbers>{leftOutWords(point)}</Text>}
+                  </TightStack>
+                )
                 : t("notRecorded");
             })],
           })).reverse()}
@@ -215,7 +221,7 @@ function RequirementsOverTime({ trends, steps }: { trends: Trends; steps: readon
               label={t("requirements.of", { name: trend.name })}
               unit={(of) => t("requirements.unit", { total: formatCount(of) })}
               steps={steps}
-              values={trend.requirements.map((point) => point && { done: point.met, of: point.applicable })}
+              values={trend.requirements.map((point) => point && { done: point.met, of: point.applicable, note: leftOutWords(point) })}
             />
           ))}
         </ProgressTrendGrid>

@@ -141,6 +141,18 @@ const TABLES: &[Table] = &[
         ],
     },
     Table {
+        key: "requirementsNotApplicable",
+        heading: "Requirements that do not apply",
+        columns: &[
+            ("Framework", Text("/framework")),
+            ("Requirement", Text("/identifier")),
+            ("Title", Text("/title")),
+            ("Reason", Text("/reason")),
+            ("Decided by", Text("/decidedBy/displayName")),
+            ("Decided on", Day("/decidedAt")),
+        ],
+    },
+    Table {
         key: "governanceRecords",
         heading: "Governance records",
         columns: &[
@@ -687,6 +699,13 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
             })
             .collect();
         table(&mut content, shown.heading, &header, rows);
+    }
+    let excluded = &handoff["requirementsExcludedInStatement"];
+    if excluded.is_u64() {
+        let _ = writeln!(
+            content,
+            "\nRequirements excluded in the Statement of Applicability: {excluded}."
+        );
     }
     table(
         &mut content,
