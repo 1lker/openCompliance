@@ -255,6 +255,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
   over HTTP and can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
+- `docker compose up -d --wait` now waits up to 10 minutes for the bundled database, where it gave up after 30 seconds.
+  On a slow disk, or after a power cut, the app then did not start at all. A database that cannot start is still
+  reported at once.
 
 ## 0.4.0 (2026-12-25)
 

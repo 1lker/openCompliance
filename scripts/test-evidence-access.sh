@@ -16,7 +16,12 @@ export OPEN_COMPLIANCE_DATABASE_URL="postgres://portable:${pg_password}@db:5432/
 
 test -z "$(docker compose -p "$project" ps -aq)"
 cleanup() {
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        docker compose -p "$project" logs >&2 || true
+    fi
     docker compose -p "$project" down --volumes >/dev/null
+    exit "$status"
 }
 trap cleanup EXIT
 
@@ -24,7 +29,7 @@ trap cleanup EXIT
 docker compose -p "$project" up ${OPEN_COMPLIANCE_ACCESS_TEST_BUILD---build} -d
 # The first start runs every migration on an empty database, so it takes longer than a later one.
 start_retries="${START_RETRIES:-60}"
-curl -fsS --retry "$start_retries" --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
+curl -fsS --retry "$start_retries" --max-time 5 --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
 
 docker compose -p "$project" exec -T db psql -X -U portable -v ON_ERROR_STOP=1 <<'SQL'
 -- Both workspaces are past their first sign-in (they name a website), so Home shows the workspace, not the setup flow.
