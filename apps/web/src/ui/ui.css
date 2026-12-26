@@ -401,6 +401,28 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* On a phone the actions stay beside the title while its longest word fits there. Otherwise, as with larger text, they
+ * move under it, so no word breaks. The headers below that place their actions themselves are left alone. */
+@media (width < 40rem) {
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) {
+    flex-wrap: wrap;
+  }
+
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) > .oc-header-title-slot {
+    flex-basis: min-content;
+  }
+
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) .oc-header-heading {
+    --_astryx-text-overflow-wrap: break-word;
+    overflow-wrap: break-word;
+  }
+
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) > .oc-header-actions {
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+  }
+}
+
 /* On a wide page the actions stay beside the title while it keeps 12rem, enough for one long word of a title. With larger
  * text they move under it, before the title breaks inside a word. */
 .oc-page-header-row[data-wide] > .oc-header-title-slot {
