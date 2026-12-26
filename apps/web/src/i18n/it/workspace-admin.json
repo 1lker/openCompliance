@@ -3278,12 +3278,12 @@
   },
   "areas": {
     "title": "Aree facoltative",
-    "hint": "Le aree disattivate scompaiono dal menu per tutti; i record restano.",
-    "shown": "{{area}} è di nuovo nel menu",
-    "hidden": "{{area}} è uscita dal menu",
+    "hint": "Le aree tolte escono dal menu del tuo team; i record restano.",
+    "shown": "Di nuovo nel menu: {{area}}",
+    "hidden": "Tolto dal menu: {{area}}. I record restano.",
     "failed": "Impossibile salvare la modifica. Riprovare.",
-    "off": "{{area}}: disattivato in quest’area di lavoro",
-    "turnOn": "Attiva",
+    "off": "Non è nel menu: {{area}}",
+    "turnOn": "Mostra nel menu",
     "about": {
       "vulnerabilities": "Rilievi da scanner e penetration test, con le relative scadenze di correzione.",
       "governance": "I registri degli obblighi legali e contrattuali, dei sistemi di IA e dei processi aziendali con i relativi obiettivi di ripristino.",

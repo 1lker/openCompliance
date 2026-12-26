@@ -3191,12 +3191,12 @@
   },
   "areas": {
     "title": "İsteğe bağlı alanlar",
-    "hint": "Kapattığınız alanlar herkesin menüsünden kalkar; kayıtları kalır.",
-    "shown": "{{area}} menüye geri geldi",
-    "hidden": "{{area}} menüden çıktı",
+    "hint": "Kaldırdığınız alanlar ekibinizin menüsünden çıkar; kayıtları kalır.",
+    "shown": "Menüye geri geldi: {{area}}",
+    "hidden": "Menüden kaldırıldı: {{area}}. Kayıtlar kalır.",
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
-    "off": "{{area}} bu çalışma alanında kapalı",
-    "turnOn": "Aç",
+    "off": "Menüde değil: {{area}}",
+    "turnOn": "Menüde göster",
     "about": {
       "vulnerabilities": "Tarayıcılardan ve sızma testlerinden gelen bulgular ve giderme süreleri.",
       "governance": "Yasal ve sözleşmesel yükümlülüklerin, yapay zekâ sistemlerinin ve kurtarma hedefleriyle birlikte iş süreçlerinin kayıtları.",

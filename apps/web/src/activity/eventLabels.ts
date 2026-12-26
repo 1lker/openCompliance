@@ -906,7 +906,7 @@ export function changedValue(event: ActivityEvent): { label: string; value: stri
   };
 }
 
-/** The optional areas a change switched off and on: "Turned off: Governance". */
+/** The optional areas a change took off the menu and brought back: "Taken off the menu: Governance". */
 export function areasChangeText(event: ActivityEvent): string | null {
   const change = event.areasChange;
   if (!change) return null;

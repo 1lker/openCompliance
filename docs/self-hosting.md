@@ -331,7 +331,7 @@ Under **Periods** on **Settings > Workspace**, an administrator chooses how many
 
 ### Optional areas
 
-A workspace that does not use **Vulnerabilities**, **Governance**, **Privacy** or **Trust Center** can take each off the menu for every member under **Settings → Workspace → Optional areas**. The pages still open from a link and say that the area is off, their records stay, and an administrator can turn an area on again at any time. **Activity** names who switched which area. External reviewers and testers keep every area in their menu, because it holds what was shared with them. A published Trust Center stays public.
+A workspace that does not use **Vulnerabilities**, **Governance**, **Privacy** or **Trust Center** can take each off its team's menu under **Settings → Workspace → Optional areas**. The pages still open from a link and say that they are not in the menu, their records stay, and an administrator can show an area in the menu again at any time. **Activity** names who changed which area. External reviewers and testers keep every area in their menu, because it holds what was shared with them. A published Trust Center stays public.
 
 ### Starter controls
 

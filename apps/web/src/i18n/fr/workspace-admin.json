@@ -3278,12 +3278,12 @@
   },
   "areas": {
     "title": "Domaines facultatifs",
-    "hint": "Les domaines désactivés quittent le menu pour tous ; leurs enregistrements restent.",
-    "shown": "{{area}} est de retour dans le menu",
-    "hidden": "{{area}} a quitté le menu",
+    "hint": "Les domaines retirés quittent le menu de votre équipe ; leurs enregistrements restent.",
+    "shown": "De retour dans le menu : {{area}}",
+    "hidden": "Retiré du menu : {{area}}. Les enregistrements restent.",
     "failed": "Impossible d’enregistrer la modification. Réessayez.",
-    "off": "{{area}} : désactivé dans cet espace de travail",
-    "turnOn": "Activer",
+    "off": "Absent du menu : {{area}}",
+    "turnOn": "Afficher dans le menu",
     "about": {
       "vulnerabilities": "Constats issus des scanners et des tests d’intrusion, avec leurs délais de remédiation.",
       "governance": "Les registres des obligations légales et contractuelles, des systèmes d’IA et des processus métier avec leurs objectifs de reprise.",

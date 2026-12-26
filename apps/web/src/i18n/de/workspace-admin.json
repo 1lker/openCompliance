@@ -3191,12 +3191,12 @@
   },
   "areas": {
     "title": "Optionale Bereiche",
-    "hint": "Deaktivierte Bereiche verschwinden für alle aus dem Menü; ihre Datensätze bleiben.",
-    "shown": "{{area}} ist wieder im Menü",
-    "hidden": "{{area}} wurde aus dem Menü entfernt",
+    "hint": "Entfernte Bereiche verschwinden aus dem Menü Ihres Teams; ihre Datensätze bleiben.",
+    "shown": "Wieder im Menü: {{area}}",
+    "hidden": "Aus dem Menü genommen: {{area}}. Die Einträge bleiben.",
     "failed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
-    "off": "{{area}} ist in diesem Arbeitsbereich deaktiviert",
-    "turnOn": "Aktivieren",
+    "off": "Nicht im Menü: {{area}}",
+    "turnOn": "Im Menü zeigen",
     "about": {
       "vulnerabilities": "Feststellungen aus Scannern und Penetrationstests mit ihren Behebungsfristen.",
       "governance": "Die Register der gesetzlichen und vertraglichen Pflichten, der KI-Systeme und der Geschäftsprozesse mit ihren Wiederherstellungszielen.",

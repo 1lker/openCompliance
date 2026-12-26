@@ -3278,12 +3278,12 @@
   },
   "areas": {
     "title": "Áreas opcionales",
-    "hint": "Las áreas desactivadas desaparecen del menú para todos; sus registros se conservan.",
-    "shown": "{{area}} vuelve a estar en el menú",
-    "hidden": "{{area}} ya no está en el menú",
+    "hint": "Las áreas que quite salen del menú de su equipo; sus registros se conservan.",
+    "shown": "De vuelta en el menú: {{area}}",
+    "hidden": "Fuera del menú: {{area}}. Los registros se conservan.",
     "failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
-    "off": "{{area}}: desactivado en este espacio de trabajo",
-    "turnOn": "Activar",
+    "off": "No está en el menú: {{area}}",
+    "turnOn": "Mostrar en el menú",
     "about": {
       "vulnerabilities": "Hallazgos de escáneres y pruebas de penetración, con sus plazos de corrección.",
       "governance": "Los registros de obligaciones legales y contractuales, de sistemas de IA y de procesos de negocio con sus metas de recuperación.",

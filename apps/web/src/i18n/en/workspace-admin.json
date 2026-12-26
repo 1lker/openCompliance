@@ -3191,12 +3191,12 @@
   },
   "areas": {
     "title": "Optional areas",
-    "hint": "Areas you turn off leave the menu for everyone; their records stay.",
-    "shown": "{{area}} is back in the menu",
-    "hidden": "{{area}} left the menu",
+    "hint": "Areas you take off leave your team’s menu; their records stay.",
+    "shown": "Back in the menu: {{area}}",
+    "hidden": "Taken off the menu: {{area}}. The records stay.",
     "failed": "Could not save the change. Try again.",
-    "off": "{{area}} is off in this workspace",
-    "turnOn": "Turn on",
+    "off": "Not in the menu: {{area}}",
+    "turnOn": "Show in menu",
     "about": {
       "vulnerabilities": "Findings from scanners and penetration tests, with their remediation deadlines.",
       "governance": "The registers of legal and contractual obligations, of AI systems and of business processes with their recovery targets.",

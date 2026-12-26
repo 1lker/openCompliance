@@ -9,7 +9,10 @@ import { meets } from "../workspace-session/capabilities";
 import { useAreaSwitch } from "./useAreaSwitch";
 import { workspaceBrandQuery, type WorkspaceBrand } from "./workspaceBrand";
 
-/** On a page of an area the workspace switched off, opened from a link: says so, and an administrator may turn it on. */
+/**
+ * On a page of an area the workspace switched off, opened from a link: says that it is not in the menu, and an
+ * administrator may show it there again. The feature itself goes on, such as a published Trust Center.
+ */
 export function AreaOffNotice({ access, view }: { access: WorkspaceAccess; view: View }) {
   const brand = useQuery({ ...workspaceBrandQuery(access), meta: { shellBackground: true } }).data;
   const area = areaOfView(view);

@@ -3191,12 +3191,12 @@
   },
   "areas": {
     "title": "Optionele onderdelen",
-    "hint": "Uitgezette onderdelen verdwijnen voor iedereen uit het menu; de records blijven.",
-    "shown": "{{area}} staat weer in het menu",
-    "hidden": "{{area}} is uit het menu gehaald",
+    "hint": "Onderdelen die u weghaalt verdwijnen uit het menu van uw team; de records blijven.",
+    "shown": "Terug in het menu: {{area}}",
+    "hidden": "Uit het menu gehaald: {{area}}. De records blijven.",
     "failed": "Kan de wijziging niet opslaan. Probeer het opnieuw.",
-    "off": "{{area}} staat uit in deze werkruimte",
-    "turnOn": "Aanzetten",
+    "off": "Niet in het menu: {{area}}",
+    "turnOn": "In menu tonen",
     "about": {
       "vulnerabilities": "Bevindingen uit scanners en penetratietests, met hun hersteltermijnen.",
       "governance": "De registers van wettelijke en contractuele verplichtingen, van AI-systemen en van bedrijfsprocessen met hun hersteldoelen.",

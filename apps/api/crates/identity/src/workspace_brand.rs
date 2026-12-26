@@ -533,6 +533,17 @@ pub async fn set_brand(
 pub(crate) const HIDEABLE_AREAS: &[&str] =
     &["vulnerabilities", "governance", "privacy", "trust-center"];
 
+/// An area's English name, for a file that leaves the app.
+pub fn area_name(area: &str) -> &str {
+    match area {
+        "vulnerabilities" => "Vulnerabilities",
+        "governance" => "Governance",
+        "privacy" => "Privacy",
+        "trust-center" => "Trust Center",
+        other => other,
+    }
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkspaceAreas {
