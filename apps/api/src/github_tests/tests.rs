@@ -2164,7 +2164,36 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         .await;
     assert_eq!(status, StatusCode::OK, "{report}");
     let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
-    assert!(turns.await.unwrap().contains_key(&REPOSITORY.to_string()));
+    let turns = turns.await.unwrap();
+    let last = &turns[&REPOSITORY.to_string()];
+    assert!(last.rules.is_some() && last.counts);
+    // Connecting again ends every pass, so a run that does not reach the repository may not keep it.
+    sqlx::query(
+        "INSERT INTO connector_settings_removals (workspace_id, provider, restored_at)
+         VALUES ($1, 'github', clock_timestamp())",
+    )
+    .bind(&test.workspace)
+    .execute(&mut *database)
+    .await
+    .unwrap();
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    assert!(!turns.await.unwrap()[&REPOSITORY.to_string()].counts);
+    // GitHub fails while the next run reads: it was the repository's turn, but the run after it goes
+    // back to the reading that was finished.
+    let suites = "/repos/northwind/payments-api/rulesets/rule-suites";
+    source.with(|github| {
+        github
+            .refused
+            .insert(suites.to_owned(), StatusCode::BAD_GATEWAY)
+    });
+    let (status, _) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    let stopped = &turns.await.unwrap()[&REPOSITORY.to_string()];
+    assert!(stopped.read_at > last.read_at && last.read_to.is_some() && !stopped.cut_short);
+    assert_eq!(stopped.read_to, last.read_to);
     drop(database);
     let outcomes = outcome_by_rule(&report["repositories"][0]);
     assert_eq!(
