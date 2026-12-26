@@ -33,6 +33,7 @@
   "connectors/deel-setup": "Deel setup",
   "connectors/digitalocean-setup": "DigitalOcean setup",
   "connectors/email-domain-setup": "Email domain setup",
+  "connectors/website-setup": "Website setup",
   "connectors/fleet-setup": "Fleet setup",
   "connectors/github-app-setup": "GitHub App setup",
   "connectors/gitlab-setup": "GitLab setup",

@@ -295,7 +295,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
         <Region
           level={3}
           title={t("providers.microsoftDefenderEndpoint.unmatchedDefenderMachines")}
-          meta={t("providers.microsoftDefenderEndpoint.machines", { count: unmatchedMachines.length, amount: connectorCount(unmatchedMachines.length) })}
+          meta={connectorCount(unmatchedMachines.length)}
           description={t("providers.microsoftDefenderEndpoint.notUniquelyMatchedToADeviceRosterComputer")}
         >
           <UnmatchedMachinesTable machines={unmatchedMachines} />

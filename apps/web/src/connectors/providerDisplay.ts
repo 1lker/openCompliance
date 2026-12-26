@@ -126,6 +126,12 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "security",
     get setup() { return connectorSetup("email-domains", connectorText("connectors.openEmailDomains"), "email-domain-setup"); },
   },
+  websites: {
+    get label() { return connectorText("connectors.websites"); },
+    get resources() { return connectorText("connectors.websites"); },
+    category: "security",
+    get setup() { return connectorSetup("websites", connectorText("connectors.openWebsites"), "website-setup"); },
+  },
   azure: {
     get label() { return connectorText("connectors.azure"); },
     get resources() { return connectorText("connectors.subscriptions"); },

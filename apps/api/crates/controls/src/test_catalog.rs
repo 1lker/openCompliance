@@ -347,6 +347,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     crate::email_domain::CATALOG[9],
     crate::email_domain::CATALOG[10],
     crate::email_domain::CATALOG[11],
+    crate::websites::CATALOG[0],
+    crate::websites::CATALOG[1],
+    crate::websites::CATALOG[2],
+    crate::websites::CATALOG[3],
     azure::CATALOG[0],
     azure::CATALOG[1],
     azure::CATALOG[2],
@@ -401,6 +405,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     github_tests::rules::CATALOG[19],
     github_tests::rules::CATALOG[20],
     github_tests::rules::CATALOG[21],
+    github_tests::rules::CATALOG[22],
     aws::CATALOG_S3_PUBLIC_ACCESS,
     aws::CATALOG_CLOUDTRAIL,
     aws::CATALOG_ROOT_MFA,
@@ -500,6 +505,7 @@ pub const SHIPPED: &[CatalogRule] = &[
     entra::M365_CATALOG[3],
     entra::CATALOG_RISK_DETECTIONS_TRIAGED,
     entra::CATALOG_LEAVERS_DISABLED,
+    entra::CATALOG_USERS_MFA,
     okta_connector::rules::CATALOG,
     okta_connector::log_streams::CATALOG,
     okta_connector::posture::CATALOG[0],
@@ -792,6 +798,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(google_directory::essential_eight::RULES);
     rules.extend(google_directory::essential_eight::HISTORICAL_RULES);
     rules.extend(crate::email_domain::CATALOG.iter().map(|entry| entry.rule));
+    rules.extend(crate::websites::CATALOG.iter().map(|entry| entry.rule));
     rules.extend(crate::azure::rules::RULES);
     rules.extend(azure::V1_RULES);
     rules.extend(azure::V2_RULES);
@@ -925,7 +932,7 @@ pub fn rule_parameters() -> impl Iterator<Item = RuleParameters> {
         .chain(entra::PARAMETERS)
         .chain(entra::M365_PARAMETERS)
         .chain(entra::IDENTITY_PROTECTION_PARAMETERS)
-        .chain([entra::LEAVERS_PARAMETERS])
+        .chain([entra::LEAVERS_PARAMETERS, entra::USERS_MFA_PARAMETERS])
         .chain(intune::rules::PARAMETERS)
         .chain(jamf_pro::rules::PARAMETERS)
         .chain(kandji::rules::PARAMETERS)
@@ -1057,7 +1064,7 @@ pub fn replay_judges() -> Vec<Judge> {
         .chain(entra::HISTORICAL_JUDGES)
         .chain(entra::M365_JUDGES)
         .chain(entra::IDENTITY_PROTECTION_JUDGES)
-        .chain([entra::LEAVERS_JUDGE])
+        .chain([entra::LEAVERS_JUDGE, entra::USERS_MFA_JUDGE])
         .chain(intune::rules::JUDGES)
         .chain(jamf_pro::rules::JUDGES)
         .chain(kandji::rules::JUDGES)

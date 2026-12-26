@@ -179,6 +179,26 @@ impl AppError {
         self.code
     }
 
+    /// Answers a refusal under a route's own `code` instead of `invalid_request`, with the field it
+    /// names. Every other error stays as it is.
+    #[must_use]
+    pub fn invalid_as(mut self, code: ErrorCode) -> Self {
+        if self.code == ErrorCode::InvalidRequest && self.status == StatusCode::BAD_REQUEST {
+            self.code = code;
+            if let Some(payload) = &mut self.payload {
+                payload["error"] = code.as_str().into();
+            }
+        }
+        self
+    }
+
+    /// `400 invalid_request` that says nothing more.
+    pub(crate) fn is_plain_invalid(&self) -> bool {
+        self.code == ErrorCode::InvalidRequest
+            && self.status == StatusCode::BAD_REQUEST
+            && self.payload.is_none()
+    }
+
     pub fn is_not_found(&self) -> bool {
         self.status == StatusCode::NOT_FOUND
     }

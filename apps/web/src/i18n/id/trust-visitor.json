@@ -120,7 +120,7 @@
     "other": "Lainnya"
   },
   "download": {
-    "wait": "Terlalu banyak kebijakan sedang diunduh saat ini. Coba lagi nanti.",
+    "wait": "Terlalu banyak file sedang diunduh saat ini. Coba lagi nanti.",
     "failure": "{{title}} tidak dapat diunduh. Coba lagi."
   }
 }

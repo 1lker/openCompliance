@@ -315,7 +315,7 @@ export default function KnowBe4PeopleRegion({
         <Region
           level={3}
           title={t("providers.knowbe4.unmatchedHRRosterPeople")}
-          meta={t("providers.common.people2", { count: unmatchedRosterPeople.length, amount: connectorCount(unmatchedRosterPeople.length) })}
+          meta={connectorCount(unmatchedRosterPeople.length)}
           description={t("providers.knowbe4.activeNonExcludedHRRosterPeopleWhoDid")}
         >
           <UnmatchedRosterPeopleTable people={unmatchedRosterPeople} />
@@ -326,7 +326,7 @@ export default function KnowBe4PeopleRegion({
         <Region
           level={3}
           title={t("providers.knowbe4.unmatchedKnowBe4Users")}
-          meta={t("providers.knowbe4.users", { count: unmatchedKnowbe4Users.length, amount: connectorCount(unmatchedKnowbe4Users.length) })}
+          meta={connectorCount(unmatchedKnowbe4Users.length)}
           description={t("providers.knowbe4.activeKnowBe4UsersWhoseEmailAddressesAndAliases")}
         >
           <UnmatchedKnowBe4UsersTable users={unmatchedKnowbe4Users} />

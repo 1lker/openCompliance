@@ -20,6 +20,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     api_tokens::{self, ApiToken, Scope},
     errors::{self, database_unavailable as db},
+    invalid_field::{InvalidFieldError, invalid_field, read_fields, refused_body},
     valid_id,
     validation::positive_id,
 };
@@ -217,7 +218,7 @@ impl Call {
                 .remove("expectedVersion")
                 .and_then(|v| v.as_i64())
                 .filter(|n| *n > 0)
-                .ok_or_else(errors::invalid)?;
+                .ok_or_else(|| invalid_field("expectedVersion"))?;
             format!(
                 "{}/revisions/{revision}/submit",
                 path.trim_end_matches("/submit")
@@ -227,6 +228,12 @@ impl Call {
         };
         let task = scope == Scope::WriteTasks;
         let edit_task = task && path != "/work-items/ad-hoc" && !path.ends_with("/complete");
+        if fields
+            .get("expectedVersion")
+            .is_some_and(|version| version.as_i64().is_none_or(|version| version < 1))
+        {
+            return Err(invalid_field("expectedVersion"));
+        }
         if !task && let Some(version) = fields.remove("expectedVersion") {
             fields.insert("expectedRevision".into(), version);
         }
@@ -564,7 +571,7 @@ macro_rules! write {
             responses(
                 (status = 200, description = "Saved or replayed receipt", body = RecordWriteReceipt),
                 (status = 201, description = "Record or revision created", body = RecordWriteReceipt),
-                (status = 400, description = "Invalid fields or idempotency key", body = ApiError),
+                (status = 400, description = "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid", body = InvalidFieldError),
                 (status = 403, description = "Scope or permission denied", body = ApiError),
                 (status = 404, description = "Record not found", body = ApiError),
                 (status = 409, description = "Version, state or idempotency conflict", body = ApiError)
@@ -578,8 +585,8 @@ macro_rules! write {
             $(Path($id): Path<String>,)?
             payload: Result<Json<Value>, JsonRejection>,
         ) -> Result<Response, AppError> {
-            let Json(body) = payload.map_err(|_| errors::invalid())?;
-            serde_json::from_value::<$input>(body.clone()).map_err(|_| errors::invalid())?;
+            let Json(body) = payload.map_err(refused_body)?;
+            read_fields::<$input>(&body)?;
             let path = format!($target $(, positive_id(&$id)?)?);
             Call { state, internal, extensions, headers }.send(Scope::$scope, path, body).await
         }

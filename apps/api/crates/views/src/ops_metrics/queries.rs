@@ -40,12 +40,13 @@ pub struct NotificationAndAlertCounts {
 }
 
 /// Every connector provider in deterministic catalog order.
-pub const ALL_PROVIDERS: [Provider; 59] = [
+pub const ALL_PROVIDERS: [Provider; 60] = [
     Provider::Github,
     Provider::GoogleWorkspace,
     Provider::GoogleCloud,
     Provider::Slack,
     Provider::EmailDomain,
+    Provider::Websites,
     Provider::Azure,
     Provider::Aws,
     Provider::Entra,
@@ -271,6 +272,28 @@ pub(crate) async fn connector_snapshots(
               AND s.next_due_at IS NOT NULL
               AND EXISTS (
                   SELECT 1 FROM email_domains d WHERE d.workspace_id = s.workspace_id
+              )
+        ),
+        website_sched AS (
+            SELECT s.workspace_id,
+                   s.next_due_at,
+                   s.lease_expires_at,
+                   (SELECT min(r.started_at)
+                    FROM website_runs r
+                    WHERE r.workspace_id = s.workspace_id
+                      AND NOT r.complete
+                      AND r.id > COALESCE(
+                          (SELECT max(done.id)
+                           FROM website_runs done
+                           WHERE done.workspace_id = s.workspace_id AND done.complete),
+                          0
+                      )) AS failed_since
+            FROM website_schedules s
+            WHERE s.workspace_id <> $1
+              AND s.interval_hours IS NOT NULL
+              AND s.next_due_at IS NOT NULL
+              AND EXISTS (
+                  SELECT 1 FROM websites d WHERE d.workspace_id = s.workspace_id
               )
         ),
         azure_sched AS (
@@ -1778,6 +1801,29 @@ pub(crate) async fn connector_snapshots(
                (SELECT count(*) FROM email_domain_runs WHERE workspace_id <> $1 AND NOT complete),
                (SELECT count(*)
                 FROM email_domain_sched
+                WHERE next_due_at <= statement_timestamp()
+                  AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp()))
+
+        UNION ALL
+
+        SELECT 'websites'::text,
+               COALESCE((
+                   SELECT max(GREATEST(
+                       0.0::double precision,
+                       EXTRACT(EPOCH FROM (statement_timestamp() - next_due_at))::double precision,
+                       COALESCE(
+                           EXTRACT(EPOCH FROM (statement_timestamp() - failed_since))::double precision,
+                           0.0::double precision
+                       )
+                   ))
+                   FROM website_sched
+               ), 0.0::double precision),
+               COALESCE(EXTRACT(EPOCH FROM (
+                   SELECT max(finished_at) FROM website_runs WHERE workspace_id <> $1 AND complete
+               ))::double precision, 0.0::double precision),
+               (SELECT count(*) FROM website_runs WHERE workspace_id <> $1 AND NOT complete),
+               (SELECT count(*)
+                FROM website_sched
                 WHERE next_due_at <= statement_timestamp()
                   AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp()))
 

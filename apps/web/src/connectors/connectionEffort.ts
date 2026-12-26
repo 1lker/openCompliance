@@ -62,6 +62,7 @@ export const connectionEffort: Record<ConnectorProvider, string> = {
   get tenable_vm() { return connectorText("connectors.accessKeySecretKey"); },
   get vercel() { return connectorText("connectors.teamAccessToken"); },
   get email_domain() { return connectorText("connectors.noCredentialsRequired"); },
+  get websites() { return connectorText("connectors.noCredentialsRequired"); },
   get custom_lists() { return connectorText("connectors.noCredentialsRequired"); },
   get people_joins() { return connectorText("connectors.noCredentialsRequired"); },
 };

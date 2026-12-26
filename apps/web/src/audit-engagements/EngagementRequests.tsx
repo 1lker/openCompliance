@@ -950,7 +950,7 @@ export default function EngagementRequests({ access, engagement, controls, locke
     { value: "open", label: auditT("filterCount", { label: operator ? auditT("open") : auditT("waiting"), value: inlineCount(counts.open) }) },
     { value: "answered", label: auditT("filterCount", { label: operator ? auditT("withAuditor") : auditT("toReview"), value: inlineCount(counts.answered) }) },
     { value: "closed", label: auditT("closedClosed", { closed: inlineCount(counts.closed) }) },
-    { value: "all", label: auditT("allAll", { all: inlineCount(counts.all) }) },
+    { value: "all", label: auditT("all") },
   ];
   const chooseFilter = (value: string | null) =>
     setFilter(value === "answered" || value === "closed" || value === "all" ? value : "open");
