@@ -50,6 +50,13 @@ export const INVENTORY_PROVIDERS = [
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 
+/** A provider that is connected and set up: all but the lists a workspace sends itself. */
+export type ConnectedProvider = Exclude<ConnectorProvider, "custom_lists">;
+
+export function isConnectedProvider(provider: ConnectorProvider): provider is ConnectedProvider {
+  return provider !== "custom_lists";
+}
+
 export function isInventoryProvider(provider: ConnectorProvider): provider is InventoryProvider {
   return (INVENTORY_PROVIDERS as readonly ConnectorProvider[]).includes(provider);
 }

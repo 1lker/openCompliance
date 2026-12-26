@@ -8,6 +8,7 @@ use axum::{
     http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::invalid_field::{InField, refused_body};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
@@ -205,7 +206,7 @@ fn validate_transition(
     if raw_reason.trim().is_empty() {
         return Err(invalid_code(ErrorCode::ReasonRequired));
     }
-    text(raw_reason, limits::TEXT_MAX)
+    text(raw_reason, limits::TEXT_MAX).in_field("reason")
 }
 
 pub(super) async fn read_current_risk(
@@ -434,7 +435,7 @@ pub async fn close(
     headers: HeaderMap,
     payload: Result<Json<CloseProgramRisk>, JsonRejection>,
 ) -> Result<Json<ProgramRiskResponse>, AppError> {
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     apply_transition(
         &state,
         headers,
@@ -471,7 +472,7 @@ pub async fn reopen(
     headers: HeaderMap,
     payload: Result<Json<ReopenProgramRisk>, JsonRejection>,
 ) -> Result<Json<ProgramRiskResponse>, AppError> {
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     apply_transition(
         &state,
         headers,

@@ -6,9 +6,9 @@ name: Cancel closed pull request runs
 #
 # The two concurrency groups below are the ones checks.yml and contribution-checks.yml use for this
 # pull request. A run takes its groups before it gets a runner, so those two workflows, which hold
-# most of the queue, stop at once instead of after this job's own wait. Only the short `verify` job of
-# Checks still runs, and this job starts after it. The groups are written with
-# the pull request's number because github.ref is the base branch once a pull request is merged.
+# most of the queue, stop at once instead of after this job's own wait. A draft's light Checks run has
+# another group, and the step below cancels it. The groups are written with the pull request's number
+# because github.ref is the base branch once a pull request is merged.
 # Keep the names the same in all three files.
 on:
   pull_request:

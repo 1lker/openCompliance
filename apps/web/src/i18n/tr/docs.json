@@ -33,6 +33,7 @@
   "connectors/deel-setup": "Deel kurulumu",
   "connectors/digitalocean-setup": "DigitalOcean kurulumu",
   "connectors/email-domain-setup": "E-posta alan adı kurulumu",
+  "connectors/website-setup": "Web sitesi kurulumu",
   "connectors/fleet-setup": "Fleet kurulumu",
   "connectors/github-app-setup": "GitHub App kurulumu",
   "connectors/gitlab-setup": "GitLab kurulumu",

@@ -6,7 +6,10 @@ use std::{collections::BTreeMap, future::Future, time::Duration};
 use chrono::{DateTime, Utc};
 use tokio::time::Instant;
 
-use super::left_out::{self, LeftOut};
+use super::{
+    inspector_feed::{self, InspectorFeed},
+    left_out::{self, LeftOut},
+};
 use crate::connector_contract::CoverageReason;
 
 /// Why one provider call returned no usable answer.
@@ -180,6 +183,8 @@ pub(crate) struct SecurityGroupRule {
     pub(crate) to_port: Option<i32>,
     pub(crate) cidr_ipv4: Option<String>,
     pub(crate) cidr_ipv6: Option<String>,
+    /// The ID of the prefix list that is the rule's source or destination.
+    pub(crate) prefix_list: Option<String>,
 }
 
 /// A network interface that uses a security group, and the instance it is attached to.
@@ -691,11 +696,38 @@ pub(crate) struct InspectorFinding {
     /// Resource type (`AWS_EC2_INSTANCE`, `AWS_ECR_CONTAINER_IMAGE`, `AWS_LAMBDA_FUNCTION`, ...).
     pub(crate) resource_type: Option<String>,
     pub(crate) resource_id: Option<String>,
+    pub(crate) report: InspectorReport,
+}
+
+/// What an Inspector finding says that only the vulnerability register needs.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct InspectorReport {
+    /// The account the finding is about, which an organization's administrator may not be.
+    pub(crate) account: Option<String>,
+    pub(crate) title: Option<String>,
+    pub(crate) description: Option<String>,
+    pub(crate) last_observed_at: Option<DateTime<Utc>>,
+    pub(crate) cvss: Option<InspectorCvss>,
+    pub(crate) references: Vec<String>,
+    /// IDs of related vulnerabilities, such as the CVEs of an advisory.
+    pub(crate) related: Vec<String>,
+    /// The packages with their versions and the version that fixes each.
+    pub(crate) packages: Vec<String>,
+}
+
+/// A CVSS 3 or 4 base score with the vector it was computed from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct InspectorCvss {
+    pub(crate) version: String,
+    pub(crate) score_tenths: i16,
+    pub(crate) vector: String,
 }
 
 /// One resource coverage row from Amazon Inspector v2 (`inspector2:ListCoverage`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct InspectorCoveredResource {
+    /// The account that holds it, which an organization's administrator may not be.
+    pub(crate) account: Option<String>,
     pub(crate) resource_id: String,
     pub(crate) resource_type: Option<String>,
     pub(crate) scan_type: Option<String>,
@@ -1454,6 +1486,10 @@ pub(crate) trait Source: Sync {
     fn left_out(&self) -> &LeftOut {
         &left_out::NOTHING
     }
+    /// Where the run keeps Inspector's findings for the vulnerability register.
+    fn inspector_feed(&self) -> &InspectorFeed {
+        &inspector_feed::OFF
+    }
     fn public_access_block(
         &self,
     ) -> impl Future<Output = Result<Option<PublicAccessBlock>, CallError>> + Send;
@@ -1514,6 +1550,21 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityGroupRule>, CallError>> + Send;
+    /// The current version of a prefix list, `None` for a list without versions.
+    fn prefix_list_version(
+        &self,
+        region: &str,
+        list: &str,
+    ) -> impl Future<Output = Result<Option<i64>, CallError>> + Send;
+    /// The CIDR blocks of a prefix list, the account's own, one shared with it or one of AWS's,
+    /// at one version or, without one, at the current one.
+    fn prefix_list_entries(
+        &self,
+        region: &str,
+        list: &str,
+        version: Option<i64>,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
     /// The network interfaces that use one security group.
     fn group_interfaces(
         &self,

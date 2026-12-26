@@ -263,6 +263,7 @@
     "google-cloud": "Inicie sesión para ver Google Cloud",
     "slack": "Inicie sesión para ver Slack",
     "email-domains": "Inicie sesión para ver Dominios de correo",
+    "websites": "Inicie sesión para ver Sitios web",
     "azure": "Inicie sesión para ver la conexión con Azure",
     "aws": "Inicie sesión para ver la cuenta de AWS",
     "entra": "Inicie sesión para ver Microsoft Entra ID",

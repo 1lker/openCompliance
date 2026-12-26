@@ -95,6 +95,7 @@ function countedRow(row: ConnectorTestRow, entry: TestCatalogEntry | undefined):
   if (deciding.length === 0) return { ...judged, result };
   // A target no run has read yet has no day of its own, and the next run settles it.
   const readOnes = deciding.filter((scope) => !isUnreadTarget(scope));
+  const days = readOnes.map((scope) => scope.checkedAt).sort();
   return {
     ...judged,
     finding: undefined,
@@ -111,7 +112,8 @@ function countedRow(row: ConnectorTestRow, entry: TestCatalogEntry | undefined):
     coverageReasons: [...new Set(readOnes.flatMap((scope) => scope.coverageReasons))],
     unsetSettings: [...new Set(deciding.flatMap((scope) => scope.unsetSettings ?? []))],
     overlappingSettings: [...new Set(deciding.flatMap((scope) => scope.overlappingSettings ?? []))],
-    checkedAt: readOnes.map((scope) => scope.checkedAt).sort().at(-1) ?? null,
+    checkedAt: days.at(-1) ?? null,
+    oldestCheckedAt: days.at(0) ?? null,
     checkId: deciding.length === 1 ? deciding[0]!.checkId : null,
   };
 }

@@ -13,6 +13,7 @@ use crate::{
         responsibilities::{self, ResponsibilityKey},
     },
     errors,
+    framework_packs::applicability::{self, NotApplicableRequirement},
 };
 
 /// Most rows of one record list a draft names; a longer list is cut and says how many are left.
@@ -81,6 +82,8 @@ pub(super) struct Records {
     /// approver of the document does not read.
     pub(super) incidents: i64,
     pub(super) categories: Vec<String>,
+    /// The criteria decided as not applicable, with the reason.
+    pub(super) not_applicable: Vec<NotApplicableRequirement>,
     pub(super) controls: Vec<Control>,
     pub(super) vendors: Vec<Vendor>,
     pub(super) vendor_changes: i64,
@@ -272,6 +275,18 @@ pub(super) async fn read(
     .fetch_all(&mut *connection)
     .await
     .map_err(unavailable)?;
+    let packs: Vec<i64> = sqlx::query_scalar(
+        "SELECT pack.id FROM framework_packs pack
+         WHERE pack.workspace_id = $1 AND pack.origin = 'shipped' AND pack.framework LIKE 'aicpa-soc2-%'
+           AND COALESCE((SELECT activation.active FROM framework_pack_activations activation
+                         WHERE (activation.workspace_id, activation.pack_id) = (pack.workspace_id, pack.id)
+                         ORDER BY activation.id DESC LIMIT 1), false)",
+    )
+    .bind(workspace)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(unavailable)?;
+    let not_applicable = applicability::listed(&mut *connection, workspace, &packs, None).await?;
     let controls = sqlx::query_as::<_, Control>(
         "SELECT control.external_code AS code,
                 COALESCE((SELECT revision.definition->>'title' FROM program_control_revisions revision
@@ -289,6 +304,7 @@ pub(super) async fn read(
                          ON (pack.workspace_id, pack.id) = (requirement.workspace_id, requirement.pack_id)
                        WHERE (mapping.workspace_id, mapping.control_id) = (control.workspace_id, control.id)
                          AND mapping.unmapped_at IS NULL AND pack.framework LIKE 'aicpa-soc2-%'
+                         AND requirement.id NOT IN (SELECT requirement_id FROM requirements_not_applicable($1, NULL))
                          AND COALESCE((SELECT activation.active FROM framework_pack_activations activation
                                        WHERE (activation.workspace_id, activation.pack_id) = (pack.workspace_id, pack.id)
                                        ORDER BY activation.id DESC LIMIT 1), false))
@@ -351,6 +367,7 @@ pub(super) async fn read(
             .filter(|last| *last <= today),
         data_kinds,
         categories,
+        not_applicable,
         controls,
         vendors,
         next_period,

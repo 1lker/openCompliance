@@ -394,7 +394,7 @@ export default function PolicyRegister({
                 />
                 {section.rows.length < section.count && (
                   <Actions isFlush>
-                    <ActionLink label={t("policies.showAll", { value: formatInlineCount(section.count) })} onClick={section.onShowAll} />
+                    <ActionLink label={t("showMoreRows", { ns: "shell-home", value: formatInlineCount(section.count - section.rows.length) })} onClick={section.onShowAll} />
                   </Actions>
                 )}
               </RowSection>

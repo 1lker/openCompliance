@@ -1502,7 +1502,7 @@
   "applicableExcluded": "Uygulanabilir / Kapsam dışı",
   "approvedBy": "Onaylayan",
   "lastUpdatedBy": "Son güncelleyen",
-  "annexAControls93": "Ek A kontrolleri (93)",
+  "annexAControls": "Ek A kontrolleri",
   "selectAnyRowToRecordApplicabilityJustification": "Uygulanabilirlik, gerekçe, durum ve kontrolleri kaydetmek için bir satır seçin.",
   "approvedVersionEntriesAreImmutableSelectAny": "Onaylı girdiler değiştirilemez. Okumak için bir satır seçin.",
   "filterAnnexAControls": "Ek A kontrollerini filtrele",
@@ -2318,5 +2318,8 @@
   },
   "notifications": "Bildirimler",
   "notRecorded": "Kaydedilmedi",
-  "closedOrOwnedStayUnchanged": "Kapalı olaylar ve üyenin zaten sorumlu olduğu olaylar değişmez."
+  "closedOrOwnedStayUnchanged": "Kapalı olaylar ve üyenin zaten sorumlu olduğu olaylar değişmez.",
+  "riskLinked": "Bir riske bağlandı",
+  "riskUnlinked": "Bir riskle bağlantısı kaldırıldı",
+  "requirementsNotApplicable": "Uygulanamaz gereksinimler"
 }

@@ -151,7 +151,7 @@ function ReviewRows({ register, title, description, rows }: { register: ImportRe
       </DividerRows>
       {shown.length < rows.length && (
         <Actions align="start">
-          <Button type="button" variant="secondary" label={t("showAll", { number: formatCount(rows.length) })}
+          <Button type="button" variant="secondary" label={t("showMoreRows", { ns: "shell-home", value: formatCount(rows.length - shown.length) })}
             onClick={() => setShowsAll(true)} />
         </Actions>
       )}

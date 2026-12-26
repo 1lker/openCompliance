@@ -726,6 +726,9 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onEdi
     const read = sectionReads[shownSections.indexOf(section)];
     return section !== linkedSection && !read?.isError && read?.data?.items.length === 0;
   };
+  // A subcontractor works under a contract, so its section comes with the vendor's first one.
+  const isOffered = (section: SectionName) => section !== "ictSubcontractors" || section === linkedSection || held?.section === section
+    || !isWithoutRecords("ictContracts") || !isWithoutRecords(section);
   const isEmptySection = (section: SectionName) =>
     held?.isOpen && held.section === section ? held.isRow : isWithoutRecords(section);
   const vendorRecords = (section: SectionName, isRow: boolean) => (
@@ -733,7 +736,7 @@ function Details({ onAccessChange, access, vendor, tiering, linkedSection, onEdi
       isLinked={section === linkedSection} onEditVendor={onEditVendor} onAccessChange={onAccessChange}
       onOpenChange={(isOpen) => setHeld(isOpen ? { section, isRow, isOpen } : (last) => last && { ...last, isOpen })} />
   );
-  const emptySections = keepsSections ? shownSections.filter(isEmptySection) : [];
+  const emptySections = keepsSections ? shownSections.filter((section) => isOffered(section) && isEmptySection(section)) : [];
   const emptyHeadingId = useId();
   // Once closed, a section with its first record moves up the page, and one without its last moves back. The button that
   // had the focus goes with the old place, so the focus follows to the new one.

@@ -20,15 +20,22 @@ A test your plan or setup can never answer, for example because the product is n
 
 ## When a pass proves a fix
 
-A later pass proves a failure fixed only when its run tested again what had failed. For AWS a run records what it did not test again:
+A later pass proves a failure fixed only when its run tested again what had failed. For these connectors a run records what it did not test again:
 
-- a server that is stopped, in the tests that judge only running servers
-- a GuardDuty detector or a Systems Manager association in a Region where servers exist but none of them runs
-- anything in a Region the connector no longer reads
+- **AWS**: a server that is stopped, in the tests that judge only running servers; a GuardDuty detector or a Systems Manager association in a Region where servers exist but none of them runs; anything in a Region the connector no longer reads
+- **Google Cloud**: a virtual machine that is not running, VM Threat Detection while machines exist but none of them runs, and an App Engine version that is not serving
+- **Azure**: a virtual machine that is not running, in the test of alerts on server logs
+- **DigitalOcean**: a Droplet that is switched off
+- **MongoDB Atlas**: a cluster that is paused, and a project whose clusters are all paused
+- **Render**: a service or database that is suspended, with its disks and custom domains
+- **Cloudflare**: a zone that is paused, or that the account holds only as a secondary or internal zone
+- **Netlify**: a site that is disabled
+- **PagerDuty**: a service that is disabled
+- **Snyk**: an open issue of a project that is deactivated, in the test of deadlines
 
-The failure then counts as over, so a new failure gets its own alert and task, but the task is not verified and an accepted exception stays in force. You can close the task without proof, or wait for a run that tests the resource again. A server AWS no longer lists is gone, and a later pass is the proof. In the record of a failure that does not name everything that failed, no single resource can be compared: a pass proves it fixed only when its run skipped no stopped server and read every Region the failed run did.
+The failure then counts as over, so a new failure gets its own alert and task, but the task is not verified and an accepted exception stays in force. You can close the task without proof, or wait for a run that tests the resource again. A resource the source no longer lists is gone, and a later pass is the proof. In the record of a failure that does not name everything that failed, no single resource can be compared: a pass proves it fixed only when its run skipped nothing that is stopped and read every Region the failed run did.
 
-Runs from before this was recorded, and every other connector, still count a later complete pass as the fix. The Google Cloud tests of running virtual machines also skip stopped ones, so check such a machine itself before you rely on the fix in an audit.
+Runs from before this was recorded still count a later complete pass as the fix. So do the other connectors. A user account that is suspended or disabled is different: its access has ended, so a later pass does prove that failure fixed. A resource that your settings exclude from a test, for example by a tag, is not tested again either: check it yourself before you rely on the fix in an audit.
 
 ## Leave one resource out
 
@@ -64,7 +71,7 @@ The owner of a test answers for its failures. Unless someone chooses another own
 
 ## Add a test of your own
 
-- **New custom test** builds a test from data the connectors already collected, such as repositories, accounts, cloud resources or devices. Choose the source, the resources it applies to and the conditions each must meet, then **Preview result** before you save. Map it to the controls it checks. It runs after each collection. A fact the source did not report, or a collection that is incomplete or older than 8 days, gives insufficient evidence.
+- **New custom test** builds a test from data the connectors already collected, such as repositories, accounts, cloud resources or devices. Choose the source, the resources it applies to and the conditions each must meet, then **Preview result** before you save. Map it to the controls it checks. It runs after each collection. A fact the source did not report, or a collection that is incomplete or older than 8 days, gives insufficient evidence. Under **Compare with another source** the test also looks each resource up in a second source: for example, every Google Workspace account that is not suspended has a person in **People** who is working. Accounts and people match by email, devices by serial number or name, everything else by name; case, doubled spaces and a final dot do not count, and an alias is another address. A name, number or address that several records of one source share matches nothing, nor does a placeholder serial number such as `0` or `Default string`, so what depends on it stays undecided. **People** cannot be compared with the accounts it comes from: when your people come from Google Workspace, every Google Workspace account is also a person. A source can also be one of [your own lists](api.md#records-from-your-own-systems). A list taken from the system it is compared with proves nothing. If either source is missing, incomplete, outdated or empty, the result is insufficient evidence.
 - **Define custom rule** is for a check no connector makes, such as a backup restore test. A script reports its results with an API token ([Custom rules and pushed results](api.md#custom-rules-and-pushed-results)).
 
 For who may change settings, propose and approve, see [permissions](permissions.md).

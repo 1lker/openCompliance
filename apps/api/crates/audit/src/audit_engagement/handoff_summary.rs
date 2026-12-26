@@ -11,6 +11,7 @@ use crate::{
     AppError,
     control_register::policies::pdf::{self, Report},
     handoff_package::{format::HANDOFF_FILE, manifest::EngagementHeader},
+    people::NAME_NOT_SET,
 };
 
 /// Rows a list shows; the rest are read in `handoff.json`.
@@ -137,6 +138,18 @@ const TABLES: &[Table] = &[
             ("Record", Text("/title")),
             ("Kind", Words("/kind")),
             ("File", Text("/file")),
+        ],
+    },
+    Table {
+        key: "requirementsNotApplicable",
+        heading: "Requirements that do not apply",
+        columns: &[
+            ("Framework", Text("/framework")),
+            ("Requirement", Text("/identifier")),
+            ("Title", Text("/title")),
+            ("Reason", Text("/reason")),
+            ("Decided by", Text("/decidedBy/displayName")),
+            ("Decided on", Day("/decidedAt")),
         ],
     },
     Table {
@@ -395,16 +408,24 @@ fn checks(handoff: &Value) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// A person by display name. The ID follows a name that is not set, so two such people stay apart.
+pub(super) fn person(display_name: Option<&str>, member_id: &str) -> String {
+    match display_name.map(str::trim) {
+        Some(name) if !name.is_empty() => name.to_owned(),
+        _ => format!("{NAME_NOT_SET} ({member_id})"),
+    }
+}
+
 fn team(handoff: &Value) -> Vec<Vec<String>> {
     list(handoff, "auditTeam")
         .iter()
         .map(|reviewer| {
-            let name = reviewer["displayName"]
-                .as_str()
-                .or_else(|| reviewer["memberId"].as_str())
-                .unwrap_or_default();
+            let name = person(
+                reviewer["displayName"].as_str(),
+                reviewer["memberId"].as_str().unwrap_or_default(),
+            );
             vec![
-                plain(name),
+                plain(&name),
                 if reviewer["lead"] == true {
                     "Lead auditor"
                 } else {
@@ -416,6 +437,18 @@ fn team(handoff: &Value) -> Vec<Vec<String>> {
             ]
         })
         .collect()
+}
+
+/// A finding report by its finding's title. A withdrawn one is named by its ID, because its title
+/// is not in the package.
+fn report_name(report: &Value) -> String {
+    report["findingTitle"].as_str().map_or_else(
+        || {
+            let id = report["findingId"].as_str().unwrap_or_default();
+            plain(&format!("Withdrawn report ({id})"))
+        },
+        plain,
+    )
 }
 
 /// The finding reports, also those withdrawn since they were selected.
@@ -430,7 +463,7 @@ fn reports(handoff: &Value) -> Vec<Vec<String>> {
                 (cell(report, Words("/outcome")), "/assessedOn")
             };
             vec![
-                cell(report, Text("/findingId")),
+                report_name(report),
                 outcome,
                 cell(report, Day(on)),
                 cell(report, Text("/summary")),
@@ -463,6 +496,19 @@ fn single_records(handoff: &Value) -> Vec<Vec<String>> {
                 cell(soa, Text("/excludedCount")),
             ),
             cell(soa, Day("/approvedAt")),
+        ]);
+    }
+    let level = &handoff["frameworkLevel"];
+    if level.is_object() {
+        rows.push(vec![
+            cell(level, Text("/framework")),
+            "Framework level".to_owned(),
+            format!(
+                "{}: {} requirements outside it",
+                cell(level, Text("/name")),
+                cell(level, Text("/outsideLevel")),
+            ),
+            cell(level, Day("/chosenAt")),
         ]);
     }
     let sample = &handoff["githubWindowSample"];
@@ -514,6 +560,12 @@ const RECORD_PLACES: &[RecordPlace] = &[
             ("/evidenceRevisionDigest", "/evidenceRevisionDigest"),
         ],
         "/evidence/title",
+    ),
+    (
+        "report",
+        "reports",
+        &[("/findingId", "/findingId"), ("/id", "/reportId")],
+        "/findingTitle",
     ),
     (
         "manual_evidence",
@@ -661,6 +713,13 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
             .collect();
         table(&mut content, shown.heading, &header, rows);
     }
+    let excluded = &handoff["requirementsExcludedInStatement"];
+    if excluded.is_u64() {
+        let _ = writeln!(
+            content,
+            "\nRequirements excluded in the Statement of Applicability: {excluded}."
+        );
+    }
     table(
         &mut content,
         "Finding reports",
@@ -676,17 +735,17 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
     let feedback = list(handoff, "feedback")
         .iter()
         .map(|event| {
-            let author = event["authorDisplayName"]
-                .as_str()
-                .or_else(|| event["authorMemberId"].as_str())
-                .unwrap_or_default();
+            let author = person(
+                event["authorDisplayName"].as_str(),
+                event["authorMemberId"].as_str().unwrap_or_default(),
+            );
             let kind = event["disposition"]
                 .as_str()
                 .or_else(|| event["kind"].as_str())
                 .unwrap_or_default();
             vec![
                 cell(event, Day("/recordedAt")),
-                plain(author),
+                plain(&author),
                 words(kind),
                 record_of(handoff, &event["selection"]),
                 cell(event, Text("/message")),
@@ -722,9 +781,13 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
 }
 
 /// The bytes of `summary.pdf`. A character the PDF cannot show never holds up the export:
-/// `handoff.json` has the text as it was typed.
-pub(super) async fn write(handoff: &[u8], facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
+/// `handoff.json` has the text as it was typed. The writing holds `turn` until it ends.
+pub(super) async fn write(
+    handoff: &[u8],
+    facts: &Facts<'_>,
+    turn: impl Send + 'static,
+) -> Result<Vec<u8>, AppError> {
     let handoff: Value =
         serde_json::from_slice(handoff).map_err(|_| super::handoff::unavailable())?;
-    pdf::report_bytes(report(&handoff, facts)).await
+    pdf::report_bytes(report(&handoff, facts), turn).await
 }

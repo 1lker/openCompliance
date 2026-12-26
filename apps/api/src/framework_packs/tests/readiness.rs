@@ -361,6 +361,339 @@ async fn only_this_frameworks_closed_periods_are_listed_latest_first_and_each_ot
     a_test_the_library_gains_checks_an_adopted_control_from_that_day().await;
     a_past_day_doubts_pull_requests_while_a_window_was_not_read().await;
     a_past_day_doubts_passes_while_another_account_was_not_read().await;
+    a_requirement_that_does_not_apply_leaves_every_figure_and_stays_listed().await;
+    a_chosen_level_counts_only_its_requirements_everywhere().await;
+}
+
+impl Fixture {
+    /// Adopts the starter control for change approval and answers its ID.
+    async fn adopt_change_approval(&self) -> String {
+        let soc2 = format!("{PACKS}/shipped/aicpa-soc2-security/2017/activation");
+        let on = activation(&self.workspace, "soc2-on", true);
+        call(&self.app, &soc2, Some(&self.operator), Some(on)).await;
+        let version = self.get("/api/starter-controls").await["version"].clone();
+        let (status, created) = call(
+            &self.app,
+            "/api/starter-controls/adoptions",
+            Some(&self.operator),
+            Some(
+                json!({"workspaceId":self.workspace,"memberId":"operator","requestId":"adopt",
+                "libraryVersion":version,"entryIds":["change-approval"],"ownerMemberId":"operator",
+                "packs":[{"framework":"aicpa-soc2-security","edition":"2017"}]}),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        created["adoption"]["created"][0]["controlId"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    /// Decides whether `requirement` of the pack at `pack` applies.
+    async fn decide(&self, pack: &str, requirement: &str, body: Value) -> (StatusCode, Value) {
+        self.put(
+            format!("{pack}/requirements/{requirement}/applicability"),
+            body,
+        )
+        .await
+    }
+
+    async fn put(&self, path: String, body: Value) -> (StatusCode, Value) {
+        put_call(&self.app, &path, &self.operator, body).await
+    }
+
+    async fn get(&self, path: &str) -> Value {
+        let (status, view) = call(&self.app, path, Some(&self.operator), None).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {view}");
+        view
+    }
+
+    /// Chooses the level of the framework at `pack`.
+    async fn choose_level(&self, pack: &str, body: Value) -> (StatusCode, Value) {
+        self.put(format!("{pack}/level"), body).await
+    }
+
+    /// The figure's requirements that apply and that do not, today or on a period's last day.
+    async fn applying(&self, period: Option<&str>) -> (Value, Value) {
+        let period = period.map_or_else(String::new, |id| format!("?period={id}"));
+        let view = self.get(&format!("{PACK}/readiness{period}")).await;
+        let figure = &view["readiness"]["figure"];
+        (
+            figure["applicable"].clone(),
+            figure["notApplicable"].clone(),
+        )
+    }
+}
+
+pub(super) async fn put_call(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let request = Request::put(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let answer = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&answer).unwrap())
+}
+
+async fn a_chosen_level_counts_only_its_requirements_everywhere() {
+    let f = fixture().await;
+    let adopted = f.adopt_change_approval().await;
+    let cmmc = format!("{PACKS}/shipped/cmmc/2.0-32cfr170");
+    let (status, active) = call(
+        &f.app,
+        &format!("{cmmc}/activation"),
+        Some(&f.operator),
+        Some(activation(&f.workspace, "cmmc-on", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{active}");
+    // Applicable requirements in the figure, in the list of frameworks and in the open list, and
+    // those outside the level.
+    let counted = async || {
+        let figure = f.get(&format!("{cmmc}/readiness")).await["readiness"]["figure"].clone();
+        let gaps = f.get(&format!("{cmmc}/requirements")).await;
+        let packs = f.get(PACKS).await;
+        let listed = packs["packs"].as_array().unwrap();
+        let listed = listed.iter().find(|pack| pack["framework"] == "cmmc");
+        let listed = listed.unwrap();
+        assert_eq!(listed["readiness"], figure);
+        for count in [
+            &listed["requirementCount"],
+            &gaps["pack"]["requirementCount"],
+            &gaps["counts"]["noControl"],
+        ] {
+            assert_eq!(*count, figure["applicable"], "{listed}");
+        }
+        assert_eq!(
+            gaps["counts"].get("outsideLevel"),
+            figure.get("outsideLevel")
+        );
+        (figure["applicable"].clone(), figure["outsideLevel"].clone())
+    };
+    // The CMMC requirements offered for the adopted control: in the list, and on the control itself.
+    let offered = async || {
+        let library = f.get("/api/starter-controls").await;
+        let listed = library["mappingUpdates"].as_array().unwrap().iter();
+        let listed: Vec<Value> = listed
+            .flat_map(|update| update["requirements"].as_array().unwrap().clone())
+            .filter(|item| item["framework"] == "cmmc")
+            .map(|item| item["identifier"].clone())
+            .collect();
+        let path = format!("/api/starter-controls/controls/{adopted}/library-update");
+        let added = f.get(&path).await["addedRequirements"].clone();
+        let added = added.as_array().unwrap().iter();
+        let added: Vec<Value> = added
+            .filter(|item| item["framework"] == "cmmc" && item["packActive"] == true)
+            .map(|item| item["identifier"].clone())
+            .collect();
+        assert_eq!(listed, added);
+        listed
+    };
+    assert_eq!(counted().await, (json!(149), Value::Null));
+    let every_offer = offered().await;
+    let first = every_offer[0].as_str().unwrap();
+    for (applies, count) in [(false, every_offer.len() - 1), (true, every_offer.len())] {
+        let decision = json!({"applies":applies,"reason":"Synthetic reason."});
+        let (status, answer) = f.decide(&cmmc, first, decision).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert_eq!(offered().await.len(), count);
+    }
+    for refused in [
+        json!({"level":"L4"}),
+        json!({"level":"L2","withPrivacy":true}),
+    ] {
+        let (status, _) = f.choose_level(&cmmc, refused).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    // Another workspace's pack reads as one that does not exist.
+    let other = fixture().await;
+    f.import_pack(1).await;
+    assert_eq!(
+        other.choose_level(PACK, json!({"level":"L2"})).await,
+        other
+            .choose_level(&format!("{PACK}9"), json!({"level":"L2"}))
+            .await
+    );
+    let today = f.today().await;
+    let closed = f
+        .engagement("level", today, today + Days::new(5), true)
+        .await;
+    // Level 2 restates Level 1, and Level 3 adds to Level 2.
+    for (level, applicable, outside) in [("L1", 15, 134), ("L2", 110, 39), ("L3", 134, 15)] {
+        let (status, chosen) = f.choose_level(&cmmc, json!({"level":level})).await;
+        assert_eq!(status, StatusCode::OK, "{chosen}");
+        assert_eq!(chosen["levels"]["chosen"]["level"], level);
+        assert_eq!(counted().await, (json!(applicable), json!(outside)));
+        // Change approval belongs to Level 2, so Level 1 offers no mapping to it.
+        assert_eq!(offered().await.is_empty(), level == "L1");
+        if level == "L1" {
+            // An audit closed now keeps this level in its line and in its figure.
+            sqlx::query(
+                "UPDATE audit_engagements SET revoked_at = statement_timestamp(),
+                        revoked_by_member_id = 'operator',
+                        framework_pack_id = (SELECT id FROM framework_packs
+                                             WHERE workspace_id = $1 AND framework = 'cmmc')
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&f.workspace)
+            .bind(&closed)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        }
+        let audited = f.get(&format!("/api/audit-engagements/{closed}")).await;
+        let figure = &audited["frameworkReadiness"]["figure"];
+        assert_eq!(audited["frameworkLevel"]["level"], "L1");
+        assert_eq!(audited["frameworkLevel"]["outsideLevel"], 134);
+        assert_eq!(figure["level"]["level"], "L1");
+        assert_eq!(figure["applicable"], 15);
+    }
+    let (status, back) = f.choose_level(&cmmc, json!({"level":null})).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert_eq!(counted().await, (json!(149), Value::Null));
+}
+
+async fn a_requirement_that_does_not_apply_leaves_every_figure_and_stays_listed() {
+    const REASON: &str = "We take no card payments.";
+    let f = fixture().await;
+    let today = f.today().await;
+    f.import_pack(3).await;
+    let control = f.control("Card data control", "R2").await;
+    let open = f
+        .engagement("open", today - Days::new(90), today + Days::new(5), true)
+        .await;
+    let closed = f
+        .engagement("closed", today - Days::new(90), today, true)
+        .await;
+    f.backdate("audit_engagements", "created_at", 60, "TRUE")
+        .await;
+    let leave_out = || json!({"applies":false,"reason":REASON});
+
+    let (status, _) = f
+        .decide(PACK, "R2", json!({"applies":false,"reason":" "}))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // Another workspace's pack reads as one that does not exist.
+    let other = fixture().await;
+    assert_eq!(
+        other.decide(PACK, "R2", leave_out()).await,
+        other.decide(PACK, "missing", leave_out()).await
+    );
+    let (status, decided) = f.decide(PACK, "R2", leave_out()).await;
+    assert_eq!(status, StatusCode::OK, "{decided}");
+    assert_eq!(decided["applicability"]["notApplicable"], true);
+
+    // Out of today's figure and the list's counts, in sight with its reason, and in the closed
+    // period as before: nobody had decided anything by then.
+    assert_eq!(f.applying(None).await, (json!(2), json!(1)));
+    assert_eq!(f.applying(Some(&closed)).await, (json!(3), json!(0)));
+    let gaps = f.get(&format!("{PACK}/requirements")).await;
+    assert_eq!(
+        gaps["counts"],
+        json!({"noControl":2,"mapped":0,"notApplicable":1})
+    );
+    assert_eq!(gaps["pack"]["requirementCount"], 2);
+    let shown = requirement(&gaps, "R2");
+    assert_eq!(shown["state"], "not_applicable");
+    assert_eq!(shown["readiness"], "not_applicable");
+    assert_eq!(shown["applicability"]["decisions"][0]["reason"], REASON);
+    let packs = f.get(PACKS).await;
+    let listed = packs["packs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|pack| pack["framework"] == "readiness-ops")
+        .unwrap();
+    assert_eq!(listed["requirementCount"], 2);
+    assert_eq!(listed["readiness"]["applicable"], 2);
+
+    // The audit names it with the reason; one closed before the decision does not.
+    let audited = f.get(&format!("/api/audit-engagements/{open}")).await;
+    assert_eq!(audited["requirementsNotApplicable"][0]["identifier"], "R2");
+    assert_eq!(audited["requirementsNotApplicable"][0]["reason"], REASON);
+    // Switching the framework off later takes nothing out of an audit that was closed before.
+    sqlx::query(
+        "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(&open)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    // Neither does a decision made after it was closed, even on the same day, add to it.
+    let (status, later) = f.decide(PACK, "R3", leave_out()).await;
+    assert_eq!(status, StatusCode::OK, "{later}");
+    for (request, active) in [("ops-off", false), ("ops-on", true)] {
+        let (status, switched) = call(
+            &f.app,
+            &format!("{PACK}/activation"),
+            Some(&f.operator),
+            Some(activation(&f.workspace, request, active)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{switched}");
+        let kept = f.get(&format!("/api/audit-engagements/{open}")).await;
+        let listed = kept["requirementsNotApplicable"].as_array().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0]["identifier"], "R2");
+    }
+    let (status, back) = f.decide(PACK, "R3", json!({"applies":true})).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    // The period of the other one ended before the decision, so its list has none.
+    sqlx::query(
+        "UPDATE audit_engagements SET revoked_at = statement_timestamp() - interval '1 day',
+                revoked_by_member_id = 'operator'
+         WHERE workspace_id = $1 AND id = $2",
+    )
+    .bind(&f.workspace)
+    .bind(&closed)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let before = f.get(&format!("/api/audit-engagements/{closed}")).await;
+    assert_eq!(before.get("requirementsNotApplicable"), None);
+    // The control itself still counts elsewhere.
+    assert!(
+        !f.exported(control, None)
+            .await
+            .contains("not-applicable.csv")
+    );
+
+    let (status, back) = f.decide(PACK, "R2", json!({"applies":true})).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    assert_eq!(
+        back["applicability"]["decisions"].as_array().unwrap().len(),
+        2
+    );
+    assert_eq!(f.applying(None).await, (json!(3), json!(0)));
+
+    // Nobody leaves out a clause of ISO/IEC 27001, and its Annex A is decided in the statement.
+    let iso = format!("{PACKS}/shipped/iso-iec-27001/2022");
+    let (status, active) = call(
+        &f.app,
+        &format!("{iso}/activation"),
+        Some(&f.operator),
+        Some(activation(&f.workspace, "iso-on", true)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{active}");
+    for (identifier, code) in [
+        ("5.2", "requirement_always_applies"),
+        ("A.5.1", "requirement_in_statement"),
+    ] {
+        let refused = f.decide(&iso, identifier, leave_out()).await;
+        assert_eq!(refused, (StatusCode::CONFLICT, json!({"error":code})));
+    }
 }
 
 /// The first of the days the Trends checks below read, counted back from today.

@@ -298,7 +298,7 @@ async fn all_evidence_kinds_pin_review_summarize_and_export_with_offline_tamper_
             .await
             .unwrap();
     let period_from = today.checked_sub_days(Days::new(30)).unwrap().to_string();
-    let period_until = today.checked_add_days(Days::new(1)).unwrap().to_string();
+    let period_until = today.checked_add_days(Days::new(2)).unwrap().to_string();
     let evidence_day = today.checked_sub_days(Days::new(2)).unwrap().to_string();
     let due_day = today.checked_add_days(Days::new(14)).unwrap().to_string();
 
@@ -1554,7 +1554,7 @@ async fn items_to_review_matches_review_summary_waiting_for_review_under_redacti
             .await
             .unwrap();
     let period_from = today.checked_sub_days(Days::new(30)).unwrap().to_string();
-    let period_until = today.checked_add_days(Days::new(1)).unwrap().to_string();
+    let period_until = today.checked_add_days(Days::new(2)).unwrap().to_string();
     let evidence_day = today.checked_sub_days(Days::new(2)).unwrap().to_string();
     let due_day = today.checked_add_days(Days::new(14)).unwrap().to_string();
     let merged_at = format!("{evidence_day}T12:00:00Z");
@@ -1910,7 +1910,7 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
             .await
             .unwrap();
     let period_from = today.checked_sub_days(Days::new(30)).unwrap().to_string();
-    let period_until = today.checked_add_days(Days::new(1)).unwrap().to_string();
+    let period_until = today.checked_add_days(Days::new(2)).unwrap().to_string();
     let evidence_day = today.checked_sub_days(Days::new(2)).unwrap().to_string();
     let due_day = today.checked_add_days(Days::new(14)).unwrap().to_string();
 
