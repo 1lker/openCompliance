@@ -1522,7 +1522,7 @@ pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Resul
         if room == 0 {
             break;
         }
-        let kept: Vec<serde_json::Value> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        let kept: Vec<(i64, serde_json::Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH unsent AS (
                  DELETE FROM trust_center_unconfirmed_requests
                  WHERE workspace_id = $3 AND id IN (
@@ -1530,7 +1530,7 @@ pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Resul
                      WHERE u.workspace_id = $3 AND {UNSENT_SQL} AND NOT {BEHIND_CONFIRMED_SQL}
                      ORDER BY u.id LIMIT $4)
                  RETURNING id, request)
-             SELECT request FROM unsent ORDER BY id"
+             SELECT id, request FROM unsent ORDER BY id"
         )))
         .bind(sends_email)
         .bind(CONFIRMATION_ATTEMPTS)
@@ -1542,13 +1542,15 @@ pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Resul
         if kept.is_empty() {
             break;
         }
-        for request in kept {
+        for (id, request) in kept {
             // A request that a newer version cannot read or refuses cannot be shown either, and must
             // not hold up the others.
             let Ok(request) = serde_json::from_value::<CreateAccessRequest>(request) else {
+                tracing::warn!(workspace = %slug, id, "Dropped a kept Trust Center request that this version cannot read");
                 continue;
             };
             let Ok(mut request) = request.check() else {
+                tracing::warn!(workspace = %slug, id, "Dropped a kept Trust Center request that this version's rules refuse");
                 continue;
             };
             request.document_ids = on_request(&mut tx, slug, &request.document_ids).await?;
