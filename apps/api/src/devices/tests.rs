@@ -326,6 +326,39 @@ async fn a_participant_reads_only_their_own_devices() {
         state("sam", fixture.sam.clone()).await,
         StatusCode::NOT_FOUND
     );
+    // A read of the device manager that failed leaves Sam managed.
+    let mut tx = fixture.pool.begin().await.unwrap();
+    let failed = Roster {
+        as_of: Utc::now(),
+        complete: false,
+        devices: Vec::new(),
+    };
+    device_roster::record_with_postures(
+        &mut tx,
+        &fixture.workspace,
+        Provider::Kandji,
+        &failed,
+        &[],
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert!(!work(fixture.sam.clone()).await);
+    assert_eq!(
+        state("sam", fixture.sam.clone()).await,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        fixture.get(DEVICES, &fixture.priya).await.1["summary"]["meets"],
+        0
+    );
+    fixture
+        .record(
+            Provider::Kandji,
+            Utc::now(),
+            &[("sam-mac", Some("sam@example.com"), Some(true))],
+        )
+        .await;
     assert_eq!(
         state("rita", fixture.rita.clone()).await,
         StatusCode::FORBIDDEN
