@@ -292,12 +292,14 @@ pub async fn report_bytes(report: Report, turn: impl Send + 'static) -> Result<V
 }
 
 /// Sends `report` as a PDF attachment named `file_name`, with the workspace's logo when it has one.
-/// A report with characters the PDF cannot show is refused unless `allow_missing_characters`.
+/// A report with characters the PDF cannot show is refused unless `allow_missing_characters`. The
+/// writing holds `turn` until it ends.
 pub async fn report_response(
     report: Report,
     file_name: &str,
     logo: Option<StoredLogo>,
     allow_missing_characters: bool,
+    turn: impl Send + 'static,
 ) -> Result<Response, AppError> {
     let Report {
         title,
@@ -316,7 +318,7 @@ pub async fn report_response(
     let query = PdfQuery {
         allow_missing_characters,
     };
-    respond(title, vec![document], file_name, logo, &query, ()).await
+    respond(title, vec![document], file_name, logo, &query, turn).await
 }
 
 /// The bytes of `report` as a PDF for a reader outside the workspace: the `pictures` its text names

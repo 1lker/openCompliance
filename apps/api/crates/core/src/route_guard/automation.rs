@@ -411,7 +411,9 @@ pub struct TokenHandoff {
     post, path = "/api/v1/audit-handoffs", operation_id = "exportTokenHandoff",
     request_body = TokenHandoff,
     responses((status = 200, description = "Signed audit handoff", content_type = "application/zip", body = Vec<u8>),
-              (status = 404, description = "Engagement not found", body = ApiError))
+              (status = 404, description = "Engagement not found", body = ApiError),
+              (status = 409, description = "Another download of the member is being prepared (`download_in_progress`)", body = ApiError),
+              (status = 503, description = "Other downloads are being prepared (`server_busy`); try again shortly", body = ApiError))
 )]
 pub async fn handoff(
     State(state): State<AppState>,

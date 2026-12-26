@@ -92924,6 +92924,15 @@ export interface operations {
                     "application/json": components["schemas"]["MissingCharacters"];
                 };
             };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     download: {
@@ -129948,6 +129957,15 @@ export interface operations {
                     "application/json": components["schemas"]["MissingCharacters"];
                 };
             };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     decideSignatureRequest: {
@@ -134409,8 +134427,26 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Another download of the member is being prepared (`download_in_progress`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other downloads are being prepared (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -146938,6 +146974,15 @@ export interface operations {
             };
             /** @description The report could not be read or written as PDF */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Other documents are being written (`server_busy`); try again shortly */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -45543,6 +45543,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
@@ -93181,6 +93191,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -98533,8 +98553,28 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being prepared (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -115319,6 +115359,16 @@
           },
           "500": {
             "description": "The report could not be read or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
