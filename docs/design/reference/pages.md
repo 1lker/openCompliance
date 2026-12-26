@@ -61,6 +61,8 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 - A `TabList` in a drawer or the content: the same quieter pills, at least 32 px.
 - Never underline-only tabs, never a hand-made `role="tablist"` (lint), never per-screen tab CSS.
 - A tab and a heading with the same words never sit together: the region passes `isTitleHidden`.
+- A tab that counts its list is the only place for that count: no "200 waiting" under "Access requests 200". Where a panel above the tabs counts them, the tabs carry no count.
+- A heading's count is the bare number, "Domains 3", never "Domains, 3 domains". Under a group that states its count the button says "Show 17 more", not "Show all 25".
 
 ### Regions
 

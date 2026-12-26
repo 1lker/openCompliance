@@ -1529,7 +1529,7 @@
   "applicableExcluded": "Aplicables / Excluidos",
   "approvedBy": "Aprobado por",
   "lastUpdatedBy": "Última actualización por",
-  "annexAControls93": "Controles del anexo A (93)",
+  "annexAControls": "Controles del anexo A",
   "selectAnyRowToRecordApplicabilityJustification": "Seleccione una fila para registrar aplicabilidad, justificación, estado y controles.",
   "approvedVersionEntriesAreImmutableSelectAny": "Las entradas aprobadas no se pueden cambiar. Seleccione una fila para leerla.",
   "filterAnnexAControls": "Filtrar controles del anexo A",
@@ -2365,5 +2365,8 @@
   },
   "notifications": "Notificaciones",
   "notRecorded": "Sin registrar",
-  "closedOrOwnedStayUnchanged": "Los incidentes cerrados o ya asignados a este miembro no cambian."
+  "closedOrOwnedStayUnchanged": "Los incidentes cerrados o ya asignados a este miembro no cambian.",
+  "riskLinked": "Vinculado a un riesgo",
+  "riskUnlinked": "Desvinculado de un riesgo",
+  "requirementsNotApplicable": "Requisitos no aplicables"
 }

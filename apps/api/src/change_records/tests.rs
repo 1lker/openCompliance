@@ -1879,6 +1879,89 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         "rejected edit: {}",
         edit_rejected.text
     );
+
+    // An approved change nobody will carry out ends with a reason, and never as an implementation.
+    let end =
+        json!({ "requestId": "edit-guard-end-d", "reason": "The provider withdrew the feature" });
+    let not_approved = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{id_c}/not-carried-out"),
+        Auth::Session(&alice),
+        Some(end.clone()),
+    )
+    .await;
+    assert_eq!(not_approved.error(), "invalid_state_transition");
+    let created_d = send(
+        &app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "edit-guard-d",
+            "title": "Preview feature switch",
+            "category": "saas-security-configuration",
+            "changeType": "standard",
+            "submit": true,
+        })),
+    )
+    .await;
+    assert_eq!(created_d.body["change"]["state"], "approved");
+    let path_d = format!(
+        "{CHANGES}/{}",
+        created_d.body["change"]["id"].as_str().unwrap()
+    );
+    let end_path = format!("{path_d}/not-carried-out");
+    let without_reason = send(
+        &app,
+        Method::POST,
+        &end_path,
+        Auth::Session(&alice),
+        Some(json!({ "requestId": "edit-guard-end-d", "reason": " " })),
+    )
+    .await;
+    assert_eq!(without_reason.status, StatusCode::BAD_REQUEST);
+    for _ in 0..2 {
+        let ended = send(
+            &app,
+            Method::POST,
+            &end_path,
+            Auth::Session(&bob),
+            Some(end.clone()),
+        )
+        .await;
+        assert_eq!(ended.status, StatusCode::OK, "{}", ended.text);
+        let change = &ended.body["change"];
+        assert_eq!(change["state"], "not_carried_out");
+        assert_eq!(change["closureNote"], "The provider withdrew the feature");
+        assert_eq!(change["closedBy"]["id"], "bob");
+        assert!(change["closedAt"].is_string() && change["implementedAt"].is_null());
+        assert_eq!(
+            change["checklist"].as_array().unwrap()[3..],
+            [true, false, false]
+        );
+    }
+    let late = send(
+        &app,
+        Method::POST,
+        &format!("{path_d}/implement"),
+        Auth::Session(&alice),
+        Some(json!({
+            "requestId": "edit-guard-impl-d",
+            "actualAt": "2026-12-06T10:00:00Z",
+            "outcome": "successful",
+        })),
+    )
+    .await;
+    assert_eq!(late.error(), "invalid_state_transition");
+    let detail = send(&app, Method::GET, &path_d, Auth::Session(&alice), None).await;
+    let actions: Vec<_> = detail.body["history"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| event["action"] == "not_carried_out")
+        .collect();
+    assert_eq!(actions.len(), 1, "{}", detail.text);
 }
 
 #[tokio::test]

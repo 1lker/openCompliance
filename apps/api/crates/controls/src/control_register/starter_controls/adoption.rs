@@ -79,8 +79,9 @@ pub struct StarterLibrary {
     /// Adopted controls the library maps to requirements of frameworks activated after
     /// adoption; each is applied as a new revision through the library update.
     mapping_updates: Vec<MappingUpdate>,
-    /// Requirements of active shipped frameworks that a control the team wrote itself is mapped to,
-    /// directly or through a section above them. A starter control for them could double that one.
+    /// Requirements of active shipped frameworks that need no starter control: a control the team
+    /// wrote itself is mapped to them, directly or through a section above them, so another one
+    /// could double it, or they do not apply.
     own_coverage: Vec<RequirementRef>,
 }
 
@@ -91,7 +92,8 @@ struct EntryDecision {
 }
 
 /// The requirements of active shipped packs that controls not adopted from the library are mapped to,
-/// those inside a section such a control is still mapped to included.
+/// those inside a section such a control is still mapped to included, and the requirements that do
+/// not apply.
 async fn own_coverage(
     connection: &mut PgConnection,
     member: &Member,
@@ -115,6 +117,12 @@ async fn own_coverage(
                    SELECT 1 FROM control_adoption_entries e
                    WHERE (e.workspace_id, e.control_id) = (c.workspace_id, c.id)
                      AND e.library_entry_id IS NOT NULL)
+             UNION
+             SELECT r.workspace_id, r.pack_id, r.identifier
+             FROM requirements_not_applicable($1, NULL) excluded
+             JOIN framework_pack_requirements r
+               ON (r.workspace_id, r.id) = ($1, excluded.requirement_id)
+             WHERE r.pack_id = ANY($2)
              UNION
              SELECT r.workspace_id, r.pack_id, r.identifier
              FROM covered

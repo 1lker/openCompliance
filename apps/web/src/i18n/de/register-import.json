@@ -116,7 +116,6 @@
   "line": "Zeile {{line}}",
   "nowCalled": "Heißt jetzt {{name}}",
   "nowCalled_people": "Unter „Personen“ als {{name}}",
-  "showAll": "Alle {{number}} anzeigen",
   "changed": "Das Register hat sich seit der Prüfung der Datei geändert.",
   "changedHelp": "Es wurde nichts hinzugefügt. Sehen Sie sich die Zeilen noch einmal an, bevor Sie sie hinzufügen.",
   "open": "Aus CSV importieren",

@@ -91,6 +91,8 @@ const eventLabels: Record<string, string> = {
   get retired() { return translate("retiredStatus"); },
   get left_out_of_tests() { return translate("assetTests.leftOut"); },
   get tested_again() { return translate("assetTests.back"); },
+  get risk_linked() { return translate("riskLinked"); },
+  get risk_unlinked() { return translate("riskUnlinked"); },
 };
 
 /** The sign of a history entry: what a listing said, or what a person changed. Anything else is a plain change. */
@@ -124,6 +126,22 @@ export function eventLabel(event: string, asset: Pick<Asset, "kind" | "provider"
 /** The connector that lists an asset, by its display name, or null for a system recorded by hand. */
 export function sourceLabel(asset: Pick<Asset, "provider">): string | null {
   return asset.provider ? providerLabel(asset.provider) : null;
+}
+
+/** What an asset is and where it comes from, in two words: `GitHub repository`, or `System` for one recorded by hand. */
+export function assetKindText(asset: Pick<Asset, "kind" | "provider">): string {
+  const source = sourceLabel(asset);
+  return source ? translate(`source_${asset.kind}`, { source }) : kindLabels[asset.kind];
+}
+
+/**
+ * What tells two assets of one name apart: the kind, and for a cloud system also its region and account. The
+ * inventory holds those in `details`; a link to an asset says them itself.
+ */
+export function assetLine(asset: Pick<Asset, "kind" | "provider"> & { region?: unknown; account?: unknown; accountName?: unknown }): string {
+  const { region, account, accountName } = isCloudSystem(asset) ? asset : {};
+  return [assetKindText(asset), region, accountName ?? account]
+    .filter((part) => typeof part === "string" && part.trim() !== "").join(" · ");
 }
 
 /** A connector's display name. */

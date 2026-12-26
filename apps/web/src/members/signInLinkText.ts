@@ -32,7 +32,9 @@ export function signInSummary(member: MemberRow, method: SignInMethod): string {
     return member.codeExpiresAt ? translate("members.sent") : translate("members.notLinked");
   }
   if (awaitsFirstSignIn(member)) return translate("members.noInvitation");
-  return invited(member) && member.codeExpiresAt ? translate("members.invitationLink") : translate("members.signInLink");
+  if (invited(member) && member.codeExpiresAt) return translate("members.invitationLink");
+  if (member.hasPassword) return translate(member.hasPasskey ? "settings.linkPasswordPasskey" : "settings.linkPassword");
+  return translate(member.hasPasskey ? "settings.linkPasskey" : "members.signInLink");
 }
 
 /** Words before the expiry of a pending link. */

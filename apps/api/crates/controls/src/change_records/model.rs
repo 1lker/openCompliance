@@ -36,6 +36,8 @@ pub enum ChangeState {
     Implemented,
     ImplementedWithoutApproval,
     Closed,
+    /// Approved, then ended with a reason without ever being carried out.
+    NotCarriedOut,
     Rejected,
 }
 
@@ -48,6 +50,7 @@ impl ChangeState {
             Self::Implemented => "implemented",
             Self::ImplementedWithoutApproval => "implemented_without_approval",
             Self::Closed => "closed",
+            Self::NotCarriedOut => "not_carried_out",
             Self::Rejected => "rejected",
         }
     }
@@ -89,6 +92,7 @@ pub enum ChangeHistoryAction {
     ImplementedWithoutApproval,
     Closed,
     ClosedWithoutApproval,
+    NotCarriedOut,
     Imported,
     ApiRecorded,
 }
@@ -106,6 +110,7 @@ impl ChangeHistoryAction {
             Self::ImplementedWithoutApproval => "implemented_without_approval",
             Self::Closed => "closed",
             Self::ClosedWithoutApproval => "closed_without_approval",
+            Self::NotCarriedOut => "not_carried_out",
             Self::Imported => "imported",
             Self::ApiRecorded => "api_recorded",
         }
@@ -331,7 +336,7 @@ pub enum ChangeSort {
     DateDesc,
     /// Earliest change date first (actual, else planned, else recorded), then newest first.
     DateAsc,
-    /// Changes awaiting approval first, then the other open changes, then closed and rejected
+    /// Changes awaiting approval first, then the other open changes, then the finished
     /// ones; each group by planned date, earliest first (no planned date last), then newest first.
     NeedsAction,
 }
@@ -346,7 +351,7 @@ impl ChangeSort {
             Self::DateAsc => "COALESCE(c.actual_at, c.planned_at, c.created_at) ASC, c.id DESC",
             Self::NeedsAction => {
                 "CASE WHEN c.state = 'awaiting_approval' THEN 0 \
-                      WHEN c.state IN ('closed', 'rejected') THEN 2 \
+                      WHEN c.state IN ('closed', 'not_carried_out', 'rejected') THEN 2 \
                       ELSE 1 END ASC, \
                  c.planned_at ASC NULLS LAST, c.id DESC"
             }
@@ -577,6 +582,14 @@ pub struct CloseChangeRequest {
     pub request_id: String,
     #[serde(default)]
     pub note: Option<String>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeNotCarriedOutRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub reason: String,
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -190,9 +190,9 @@ const CHANGE_SELECT_PREFIX: &str = concat!(
             (btrim(c.risk_impact_note) <> ''),
             (btrim(c.testing_note) <> '' AND btrim(c.rollback_plan) <> ''),
             (c.approved_at IS NOT NULL
-                OR (c.change_type = 'standard' AND c.state IN ('approved', 'implemented', 'closed'))),
+                OR (c.change_type = 'standard' AND c.state IN ('approved', 'implemented', 'closed', 'not_carried_out'))),
             (c.implemented_at IS NOT NULL),
-            (c.closed_at IS NOT NULL OR c.state = 'closed')
+            (c.state <> 'not_carried_out' AND (c.closed_at IS NOT NULL OR c.state = 'closed'))
         ] AS checklist,
         c.source,
         c.source_name,

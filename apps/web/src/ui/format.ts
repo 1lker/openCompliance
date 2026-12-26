@@ -259,3 +259,8 @@ export function formatDuration(from: string, to: string): string | undefined {
   const [unit, size] = length < HOUR ? ["minute", MINUTE] as const : length < HOURS_UNTIL ? ["hour", HOUR] as const : ["day", DAY] as const;
   return formatPeriod(Math.floor(length / size), unit);
 }
+
+/** A share from 0 to 1 as a percentage with at most one decimal, in the reader's language. */
+export function formatPercent(share: number): string {
+  return new Intl.NumberFormat(i18n.language, { style: "percent", maximumFractionDigits: 1 }).format(share);
+}

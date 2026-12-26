@@ -122,6 +122,7 @@ fn control_derived_joins() -> String {
     // rule into every field and lateral join that uses them.
     let awaiting = &evidence_requests::REQUEST_AWAITING_SUBMISSION;
     let review_due_on = reviews::review_due_on("c.workspace_id", "c.id", "snapshot.definition");
+    let asked = evidence_items::item_asked_sql("item", None);
     format!(
         "CROSS JOIN LATERAL (
              SELECT snapshot.revision = (
@@ -215,7 +216,7 @@ fn control_derived_joins() -> String {
                          LIMIT 1
                      ) latest_item ON TRUE
                      WHERE (item.workspace_id, item.control_id) = (c.workspace_id, c.id)
-                       AND latest_item.status = 'active'
+                       AND latest_item.status = 'active' AND {asked}
                  ),
                  'openEvidenceRequests', (
                      SELECT count(*)

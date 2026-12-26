@@ -33,6 +33,7 @@ use crate::{
 };
 
 pub mod acceptances;
+pub mod asset_links;
 pub mod closure;
 pub mod export;
 pub mod import;

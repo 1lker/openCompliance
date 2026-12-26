@@ -30,6 +30,8 @@ export type AudienceGroupsPickerState = {
   error: string;
   loadMore: () => void;
   retry: () => void;
+  /** Puts a group that was just created at the top of the list, where the next read has it too. */
+  add: (group: PolicyAudienceGroup) => void;
 };
 
 /**
@@ -202,6 +204,11 @@ export function useAudienceGroupsPicker({
     setReloadNonce((value) => value + 1);
   }, [failedAction, loadMore, nextBefore]);
 
+  const add = useCallback((group: PolicyAudienceGroup) => {
+    setGroups((prev) => [group, ...prev.filter(({ id }) => id !== group.id)]);
+    setLoadedById((prev) => new Map(prev).set(group.id, group));
+  }, []);
+
   const knownById = useMemo<ReadonlyMap<string, AudienceGroupSummary>>(() => {
     const merged = new Map<string, AudienceGroupSummary>();
     if (seedGroups) {
@@ -225,5 +232,6 @@ export function useAudienceGroupsPicker({
     error,
     loadMore,
     retry,
+    add,
   };
 }
