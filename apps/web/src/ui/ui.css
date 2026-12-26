@@ -2938,6 +2938,11 @@ a:has(.oc-break-at-separators) {
   max-block-size: calc(var(--spacing-11) * 4);
 }
 
+/* A name longer than the list ends in an ellipsis, so its remove button stays in reach. */
+.oc-tray-list > * {
+  max-inline-size: 100%;
+}
+
 /* Keyboard-focusable scroll regions in read-only overlays show an inset focus ring only on keyboard focus. */
 .oc-scroll-region:focus:not(:focus-visible) {
   outline: none;
@@ -2970,6 +2975,8 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-picker-table tbody tr > td:first-child {
+  /* A single long word breaks instead of pushing the other columns out of the drawer. */
+  overflow-wrap: anywhere;
   border-start-start-radius: var(--radius-element);
   border-end-start-radius: var(--radius-element);
 }
