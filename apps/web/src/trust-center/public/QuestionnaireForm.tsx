@@ -12,6 +12,7 @@ import { fieldStatus, hasFieldProblems, useActionToast, type FieldProblems } fro
 import { FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { postVisitorRequest } from "./transport";
+import { fileScanRefusal } from "../../shared/fileScan";
 
 const MAX_MB = 1;
 const MAX_QUESTIONS = 500;
@@ -68,6 +69,8 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
 
   function failure() {
     if (!send.error) return undefined;
+    const refused = fileScanRefusal(send.error);
+    if (refused) return refused;
     if (send.error instanceof ApiError) {
       if (send.error.status === 429) return t("rateLimited");
       if (send.error.status === 413) return t("upload.large", { size: MAX_MB });

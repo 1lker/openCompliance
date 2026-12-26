@@ -23,6 +23,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { hasLeftSubmit } from "../../shared/formFocus";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
 import "../ui.css";
@@ -43,6 +44,7 @@ import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useHoldBack } from "./useHoldBack";
 import { useRefusedSave } from "./useRefusedSave";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
+import { useShowFailedSave } from "./useShowFailedSave";
 import { useScrollEdges } from "./useScrollEdges";
 
 /** Every dialog is as wide as claude.ai's: the theme's `--oc-dialog-width` (520 px). */
@@ -218,6 +220,7 @@ export function FormDialog({
   const bodyRef = useRef<HTMLElement | null>(null);
   bodyRef.current = bodyEl;
   const refused = useRefusedSave({ isOpen: effectiveOpen, isDirty: checkDirtyNow, isSubmitting, isSubmitDisabled, rootRef: bodyRef });
+  useShowFailedSave({ isOpen: effectiveOpen, error, isSubmitting, rootRef: bodyRef });
 
   const { confirming, requestClose, guardLink, keepEditing, discard } = useDiscardOnClose({
     isOpen: effectiveOpen,
@@ -266,6 +269,29 @@ export function FormDialog({
 
   const blocked = Boolean(retained.disabledReason) || isSubmitDisabled;
 
+  /** The last press that has not found a field to move to yet, and what had the focus then. */
+  const pressRef = useRef<{ form: HTMLFormElement; submittedFrom: Element | null } | null>(null);
+  const isSubmittingRef = useRef(isSubmitting);
+  isSubmittingRef.current = isSubmitting;
+
+  /** Moves to the first field that needs input, unless the person has gone to another control since the press. */
+  const focusFirstError = useCallback(() => {
+    const press = pressRef.current;
+    if (!press?.form.isConnected || isSubmittingRef.current) return;
+    const first = harvestFormErrors(press.form)[0];
+    if (!first) return;
+    pressRef.current = null;
+    if (!hasLeftSubmit(press.form, press.submittedFrom)) first.focus();
+  }, []);
+
+  // A save the server refused because of a field moves there once the answer is in, as in a drawer.
+  useEffect(() => {
+    if (!effectiveOpen) pressRef.current = null;
+    if (isSubmitting || !pressRef.current) return;
+    const frame = requestAnimationFrame(focusFirstError);
+    return () => cancelAnimationFrame(frame);
+  }, [effectiveOpen, isSubmitting, focusFirstError]);
+
   const stop = isSubmitting && !isClosing ? onStop : undefined;
   const isHeld = (isSubmitting && !stop) || isClosing;
   const close = (open: boolean) => { if (!open) (stop ?? requestClose)(); };
@@ -273,7 +299,7 @@ export function FormDialog({
   function handleSubmit(event: SyntheticEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSubmitting || isClosing || blocked || refused.isSaveStarted()) return;
-    const form = event.currentTarget;
+    pressRef.current = { form: event.currentTarget, submittedFrom: document.activeElement };
     if (onMissing) {
       onMissing();
     } else {
@@ -281,7 +307,7 @@ export function FormDialog({
       onSubmit?.();
     }
     // A press that saved nothing because a field needs input moves there, as in a drawer.
-    requestAnimationFrame(() => { if (form.isConnected) harvestFormErrors(form)[0]?.focus(); });
+    requestAnimationFrame(focusFirstError);
   }
 
   const body = (
@@ -462,7 +488,10 @@ export function ConfirmDialog({
       variant={retained.actionVariant ?? "destructive"}
       isLoading={isBusy || isChecking}
       isDisabled={isClosing}
-      onClick={() => { if (!isBusy && !isChecking && !isClosing) onConfirm(); }}
+      onClick={(event) => {
+        // The second click of a double click can come before the first one has set `isBusy`: it would send twice.
+        if (event.detail < 2 && !isBusy && !isChecking && !isClosing) onConfirm();
+      }}
     />
   );
 

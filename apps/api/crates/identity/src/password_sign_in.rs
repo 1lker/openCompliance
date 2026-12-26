@@ -57,7 +57,12 @@ const TURN_WAIT: Duration = Duration::from_secs(10);
 /// never on the example or demo servers, whose members are not real, and not on a server that
 /// hosts several companies, where an email alone does not say which company's member signs in.
 fn offered(state: &AppState) -> bool {
-    state.access.oidc.is_none() && !state.access.approval_example && !state.access.multi_workspace
+    offered_under(&state.access)
+}
+
+/// Whether a server with this policy lets members sign in with a password or a passkey.
+pub(crate) fn offered_under(policy: &access::AccessPolicy) -> bool {
+    policy.oidc.is_none() && !policy.approval_example && !policy.multi_workspace
 }
 
 fn refused() -> AppError {
@@ -511,6 +516,8 @@ macro_rules! saml_only {
     };
 }
 
+pub(crate) use saml_only;
+
 // After `saml_only!`, which the passkey and reset queries use too.
 pub mod passkeys;
 pub mod providers;
@@ -639,7 +646,7 @@ pub async fn options(
     };
     Ok(Json(SignInOptions {
         password,
-        passkey: password && passkeys::passkeys_offered(&state),
+        passkey: password && passkeys::passkeys_offered(&state.access),
         password_reset: password && mailer.is_some(),
         providers,
     }))
@@ -744,7 +751,7 @@ pub async fn show(
     let can_replace = offered
         && password.is_some()
         && access::opened_by_link_within(&mut tx, &state, &headers, RESET_MINUTES).await?;
-    let passkeys_offered = offered && passkeys::passkeys_offered(&state);
+    let passkeys_offered = offered && passkeys::passkeys_offered(&state.access);
     let passkeys = passkeys::passkeys_of(&mut tx, &member).await?;
     let can_add_passkey = passkeys_offered
         && member.embedded_origin.is_none()

@@ -398,6 +398,7 @@ export default function HomeQueue({
               headingId={HEADING_ID}
               asOf={data.asOf}
               access={access}
+              scope={scope}
               showOwner={program}
               onOpen={open}
               activePeekKey={actionItem ? null : peekKey}

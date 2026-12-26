@@ -1,6 +1,6 @@
 //! Comprehensive fixture, fail-closed, stress-export, secret-hygiene, and offline judged replay
 //! tests for the three AWS IAM Identity Center rules:
-//! - `aws-identity-center-privileged-access-approved@1`
+//! - `aws-identity-center-privileged-access-approved@2`
 //! - `aws-identity-center-leavers-deactivated@1`
 //! - `aws-identity-center-session-duration@1`
 
@@ -332,8 +332,48 @@ pub(super) fn healthy_account(fake: &mut Fake) {
     );
 }
 
+/// Who may hold a permission set whose inline policy cannot be judged, and whether the test on
+/// administrators still passes.
+pub(super) const UNJUDGED_HOLDERS: [(Option<&str>, bool); 4] = [
+    (None, true),
+    (Some(PRIYA_ID), true),
+    (Some(CLEO_ID), false),
+    // The directory does not list this one.
+    (Some("u-unknown-0009"), false),
+];
+
+/// Gives `holder` a permission set whose inline policy cannot be judged.
+pub(super) fn hold_unjudged_permission_set(fake: &mut Fake, holder: Option<&str>) {
+    let policy = r#"{"Statement":{"Effect":"Allow","NotAction":"ec2:*","Resource":"*","Condition":{"Bool":{"aws:MultiFactorAuthPresent":"true"}}}}"#;
+    let [region, instance, set] = [US, INSTANCE_ARN, READONLY_PS_ARN].map(str::to_owned);
+    fake.sso_inline_policy.insert(
+        (region.clone(), instance.clone(), set.clone()),
+        Ok(Some(policy.to_owned())),
+    );
+    fake.sso_provisioned_accounts.insert(
+        (region, instance, set, None),
+        page(vec![ACCOUNT.to_owned()]),
+    );
+    let assignments = holder.map(|user| IdentityCenterAssignment {
+        account_id: ACCOUNT.to_owned(),
+        permission_set_arn: READONLY_PS_ARN.to_owned(),
+        principal_id: user.to_owned(),
+        principal_type: IdentityCenterPrincipalType::User,
+    });
+    fake.sso_account_assignments.insert(
+        (
+            US.to_owned(),
+            INSTANCE_ARN.to_owned(),
+            ACCOUNT.to_owned(),
+            READONLY_PS_ARN.to_owned(),
+            None,
+        ),
+        page(assignments.into_iter().collect()),
+    );
+}
+
 // ---------------------------------------------------------------------------
-// Rule 1: aws-identity-center-privileged-access-approved@1
+// Rule 1: aws-identity-center-privileged-access-approved@2
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------

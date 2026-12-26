@@ -29,6 +29,7 @@ import type {
   UpdateSettingsInput,
 } from "../types";
 import { REVALIDATE_INTERVAL_MS } from "../../shared/queryTiming";
+import { fileScanRefusal } from "../../shared/fileScan";
 
 const translate = i18n.getFixedT(null, "trust-center");
 
@@ -176,6 +177,8 @@ function updateDocumentFailureMessage(error: unknown): TrustCenterFailure {
 function settingsFailureMessage(error: unknown): TrustCenterFailure {
   const characters = missingCharactersRefusal(error);
   if (characters) return { message: characters };
+  const refused = fileScanRefusal(error);
+  if (refused) return { message: refused };
   if (error instanceof ApiError && error.code === "payload_too_large") {
     return { message: translate("failure.size") };
   }

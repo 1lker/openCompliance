@@ -1,7 +1,7 @@
 import { listDisplay, type ListDisplay } from "../ui/listDisplay";
 import { hrefForViewSearch } from "../routes/paths";
-import { CHANGE_CATEGORIES, CHANGE_SOURCES, CHANGE_STATES, CHANGE_TYPES } from "./constants";
-import type { ChangeCategory, ChangeSort, ChangeSource, ChangeState, ChangeType } from "./types";
+import { CHANGE_CATEGORIES, CHANGE_SOURCES, CHANGE_STATES, CHANGE_TYPES, CHANGE_WORK, CHANGE_WORK_STATES } from "./constants";
+import type { ChangeCategory, ChangeSort, ChangeSource, ChangeState, ChangeType, ChangeWork, ChangeWorkState } from "./types";
 
 export type ChangeRecordTab = "overview" | "implementation" | "history";
 
@@ -29,6 +29,10 @@ export interface ChangeRegisterRoute extends ListDisplay {
   type: ChangeType | null;
   category: ChangeCategory | null;
   source: ChangeSource | null;
+  /** With `state` approved: whose changes without a recorded implementation, as the row in My work counts them. */
+  work: ChangeWork | null;
+  /** The group of that row in My work. */
+  workState: ChangeWorkState | null;
   sort: ChangeSort;
   /** Page number, from 1. */
   page: number;
@@ -69,6 +73,7 @@ function parsePage(value: string | null): number {
 
 export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
   const params = new URLSearchParams(search);
+  const work = validEnum(params.get("work"), CHANGE_WORK);
   return {
     q: params.get("q") ?? "",
     from: validDate(params.get("from")),
@@ -77,6 +82,8 @@ export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
     type: validEnum(params.get("type"), CHANGE_TYPES),
     category: validEnum(params.get("category"), CHANGE_CATEGORIES),
     source: validEnum(params.get("source"), CHANGE_SOURCES),
+    work,
+    workState: work && validEnum(params.get("due"), CHANGE_WORK_STATES),
     ...display.read(params),
     sort: parseSort(params.get("sort")),
     page: parsePage(params.get("page")),
@@ -90,6 +97,11 @@ function setPaging(params: URLSearchParams, route: Pick<ChangeRegisterRoute, "so
   if (route.page > 1) params.set("page", String(route.page));
 }
 
+function setWork(params: URLSearchParams, { work, workState }: Pick<ChangeRegisterRoute, "work" | "workState">) {
+  if (work) params.set("work", work);
+  if (work && workState) params.set("due", workState);
+}
+
 export function buildChangeRegisterSearch(route: ChangeRegisterRoute): string {
   const params = new URLSearchParams({ view: "changes" });
   if (route.q.trim()) params.set("q", route.q);
@@ -99,6 +111,7 @@ export function buildChangeRegisterSearch(route: ChangeRegisterRoute): string {
   if (route.type) params.set("type", route.type);
   if (route.category) params.set("category", route.category);
   if (route.source) params.set("source", route.source);
+  setWork(params, route);
   display.write(params, route);
   setPaging(params, route);
   if (route.peekId) params.set("peek", `change:${route.peekId}`);
@@ -134,6 +147,7 @@ export function buildChangeRecordSearch(
   if (register.type) params.set("type", register.type);
   if (register.category) params.set("category", register.category);
   if (register.source) params.set("source", register.source);
+  setWork(params, register);
   display.write(params, register);
   setPaging(params, register);
   return `?${params}`;
@@ -152,13 +166,15 @@ export function changeRecordHref(
     type: null,
     category: null,
     source: null,
+    work: null,
+    workState: null,
     sort: DEFAULT_CHANGE_SORT,
     page: 1,
   };
   return hrefForViewSearch(buildChangeRecordSearch(changeId, tab, preserved));
 }
 
-export function hasActiveChangeFilters(route: Pick<ChangeRegisterRoute, "q" | "from" | "to" | "state" | "type" | "category" | "source">): boolean {
+export function hasActiveChangeFilters(route: Pick<ChangeRegisterRoute, "q" | "from" | "to" | "state" | "type" | "category" | "source" | "work">): boolean {
   return Boolean(
     route.q.trim()
     || route.from
@@ -166,6 +182,7 @@ export function hasActiveChangeFilters(route: Pick<ChangeRegisterRoute, "q" | "f
     || route.state
     || route.type
     || route.category
-    || route.source,
+    || route.source
+    || route.work,
   );
 }

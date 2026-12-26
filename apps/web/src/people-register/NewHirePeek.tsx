@@ -44,6 +44,7 @@ import NewHireChecklist from "./NewHireChecklist";
 import { useProofDocument } from "./useProofDocument";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
+import { fileScanRefusal } from "../shared/fileScan";
 
 type Opened = { kind: "confirm" | "withdraw"; step: NewHireStep } | { kind: "dismiss" };
 
@@ -103,7 +104,7 @@ export default function NewHirePeek({
         : code === "new_hire_own_checklist" ? t("newHires.ownChecklist")
         : code === "new_hire_already_confirmed" ? t("newHires.alreadyDone")
           : code === "document_type_not_allowed" || code === "document_too_large" ? t("leaverPeek.proofRefused")
-            : isNotFoundError(failure) ? t("newHires.stepGone") : fallback);
+            : isNotFoundError(failure) ? t("newHires.stepGone") : fileScanRefusal(failure) ?? fallback);
   };
 
   const confirm = useMutation({
