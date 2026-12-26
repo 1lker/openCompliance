@@ -22,14 +22,14 @@ const SOLO_EMERGENCY_CLOSE_HISTORY_NOTE: &str =
 
 use super::{
     model::{
-        ApproveChangeRequest, ChangeHistoryAction, ChangeImplementationResponse, ChangeRecord,
-        ChangeRecordDetailResponse, ChangeRecordPage, ChangeRecordResponse, ChangeSettingsResponse,
-        ChangeSort, ChangeState, ChangeSystemChoice, ChangeSystemsPage, ChangeType,
-        CloseChangeRequest, CreateChangeRecord, DetailQuery, ImplementChangeRequest,
-        ListChangesQuery, RejectChangeRequest, ReturnChangeToDraftRequest, SubmitChangeRequest,
-        SystemsQuery, UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields,
-        emergency_due_at, has_happened, optional_bounded_text, sha256_digest, valid_day,
-        valid_timestamp, validate_change_fields, validate_evidence_document_ids,
+        ApproveChangeRequest, ChangeHistoryAction, ChangeImplementationResponse,
+        ChangeNotCarriedOutRequest, ChangeRecord, ChangeRecordDetailResponse, ChangeRecordPage,
+        ChangeRecordResponse, ChangeSettingsResponse, ChangeSort, ChangeState, ChangeSystemChoice,
+        ChangeSystemsPage, ChangeType, CloseChangeRequest, CreateChangeRecord, DetailQuery,
+        ImplementChangeRequest, ListChangesQuery, RejectChangeRequest, ReturnChangeToDraftRequest,
+        SubmitChangeRequest, SystemsQuery, UpdateChangeRecord, UpdateChangeSettings,
+        ValidChangeFields, emergency_due_at, has_happened, optional_bounded_text, sha256_digest,
+        valid_day, valid_timestamp, validate_change_fields, validate_evidence_document_ids,
         validate_request_id,
     },
     store::{
@@ -1409,6 +1409,103 @@ pub async fn close(
             &member.workspace_id,
             &member.member_id,
             "change_record_closed",
+            Some(change_id),
+        )
+        .await?;
+    }
+
+    let mut change = fetch_change(
+        &mut tx,
+        &member.workspace_id,
+        locked.id,
+        Some(&member.member_id),
+    )
+    .await?
+    .ok_or_else(not_found)?;
+    people::as_seen_by(member.role, std::slice::from_mut(&mut change));
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(ChangeRecordResponse {
+        access: member,
+        change,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/changes/{id}/not-carried-out", operation_id = "recordChangeNotCarriedOut",
+    params(("id" = String, Path, description = "Change record ID")),
+    request_body = ChangeNotCarriedOutRequest,
+    responses(
+        (status = 200, description = "The approved change ended without being carried out", body = ChangeRecordResponse),
+        (status = 400, description = "Invalid requestId or reason", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "Change record unavailable in this workspace", body = ApiError),
+        (status = 409, description = "invalid_state_transition or request_id_reused", body = ApiError),
+        (status = 500, description = "Change record could not be saved", body = ApiError)
+    )
+)]
+/// Ends an approved change that nobody carried out. The record keeps the reason, the member and the
+/// time where a closed change keeps its closure, and no implementation.
+pub async fn not_carried_out(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<ChangeNotCarriedOutRequest>, JsonRejection>,
+) -> Result<Json<ChangeRecordResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let change_id = parse_path_change_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let request_id = validate_request_id(&input.request_id)?;
+    let reason = text(&input.reason, TEXT_MAX)?;
+    let digest = sha256_digest("not_carried_out", &(change_id, &reason))?;
+
+    let locked = lock_change_workspace(&mut tx, &member.workspace_id, change_id).await?;
+    if !check_transition_replay(
+        &mut tx,
+        &member.workspace_id,
+        locked.id,
+        &member.member_id,
+        &request_id,
+        &digest,
+    )
+    .await?
+    {
+        if locked.state != ChangeState::Approved {
+            return Err(conflict(ErrorCode::InvalidStateTransition));
+        }
+        sqlx::query(
+            "UPDATE change_records
+             SET state = 'not_carried_out',
+                 closed_at = statement_timestamp(),
+                 closed_by_member_id = $3,
+                 closure_note = $4,
+                 updated_at = statement_timestamp()
+             WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(&member.workspace_id)
+        .bind(locked.id)
+        .bind(&member.member_id)
+        .bind(&reason)
+        .execute(&mut *tx)
+        .await
+        .map_err(database_input)?;
+        append_history(
+            &mut tx,
+            &member.workspace_id,
+            locked.id,
+            ChangeHistoryAction::NotCarriedOut,
+            &member.member_id,
+            Some(locked.state),
+            ChangeState::NotCarriedOut,
+            Some(&reason),
+            Some(&request_id),
+            Some(&digest),
+        )
+        .await?;
+        record_activity(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            "change_record_not_carried_out",
             Some(change_id),
         )
         .await?;

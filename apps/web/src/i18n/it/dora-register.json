@@ -5,6 +5,8 @@
   "download": "Scarica registro",
   "downloaded": "Registro DORA scaricato.",
   "downloadFailed": "Impossibile scaricare il registro DORA.",
+  "downloadTooLarge": "Il registro supera le 200.000 righe. Controlla i contratti con molte funzioni, servizi e paesi.",
+  "downloadBusy": "È in corso il download di un altro registro DORA. Riprova tra poco.",
   "limit": "Il download non è un pacchetto di segnalazione per un’autorità.",
   "empty": "Nessun contratto TIC registrato",
   "entity": "Entità finanziaria",
@@ -125,6 +127,55 @@
     "securitisation_repository": "Repertorio di dati sulle cartolarizzazioni",
     "other": "Altra entità finanziaria"
   },
+  "functions": "Funzioni",
+  "noFunctions": "Nessuna funzione registrata",
+  "addFunction": "Aggiungi funzione",
+  "editFunction": "Modifica funzione",
+  "functionSaved": "Funzioni aggiornate.",
+  "functionRemoved": "Funzione rimossa.",
+  "functionInUse": "Un contratto ora indica questa funzione. Rimuovila prima da lì.",
+  "removeFunction": "L’identificativo {{id}} non sarà più riutilizzato.",
+  "functionName": "Nome della funzione",
+  "functionTaken": "Un’altra funzione ha questo nome e questa attività.",
+  "supportFunction": "Funzione di supporto",
+  "supportFunctionOnly": "Funzione di supporto, senza attività autorizzata",
+  "functionsElsewhere": "Aggiungi le funzioni nel registro DORA.",
+  "criticality": "Criticità",
+  "assessments": {
+    "yes": "Sì",
+    "no": "No",
+    "not_assessed": "Valutazione non effettuata"
+  },
+  "impacts": {
+    "low": "Basso",
+    "medium": "Medio",
+    "high": "Alto",
+    "not_assessed": "Valutazione non effettuata"
+  },
+  "reasons": "Motivazione",
+  "interruption": "Interruzione",
+  "hoursHint": "Meno di un’ora vale 1, non definito vale 0.",
+  "hours": "ore",
+  "assessment": "Valutazione del servizio",
+  "audited": "Il fornitore è stato sottoposto ad audit",
+  "auditedHint": "Certificati e audit interni del fornitore non contano.",
+  "alternativeProvider": "Fornitore alternativo",
+  "substitutabilities": {
+    "not_substitutable": "Non sostituibile",
+    "highly_complex": "Molto complessa",
+    "medium_complexity": "Complessità media",
+    "easy": "Facile"
+  },
+  "barriers": {
+    "no_alternatives": "Nessuna alternativa reale",
+    "migration": "Migrazione o reinternalizzazione difficile",
+    "both": "Entrambi"
+  },
+  "reintegrations": {
+    "easy": "Facile",
+    "difficult": "Difficile",
+    "highly_complex": "Molto complessa"
+  },
   "leiHint": "Identificativo aziendale mondiale di 20 caratteri.",
   "codeHint": "LEI: qualsiasi azienda. EUID: solo aziende UE.",
   "personalHint": "Non conservato qui. Aggiungilo al download.",
@@ -151,7 +202,6 @@
     "end_date": "Data di fine",
     "end_reason": "Motivo della fine",
     "annual_cost": "Costo annuo",
-    "criticality": "Supporta una funzione essenziale o importante",
     "notice_period": "Il nostro preavviso",
     "provider_notice_period": "Preavviso del fornitore",
     "governing_law": "Legge applicabile",
@@ -159,6 +209,21 @@
     "data_storage": "Il fornitore archivia dati",
     "storage_countries": "Paesi di archiviazione dei dati",
     "data_sensitivity": "Sensibilità dei dati archiviati",
-    "reliance": "Dipendenza dal servizio"
-  }
+    "reliance": "Dipendenza dal servizio",
+    "functions": "Funzioni",
+    "substitutability": "Sostituibilità",
+    "substitution_barrier": "Perché è difficile da sostituire",
+    "last_audit": "Ultimo audit del fornitore",
+    "exit_plan": "Esiste un piano di uscita",
+    "reintegration": "Reinternalizzazione del servizio",
+    "service_impact": "Impatto se il servizio cessa",
+    "alternatives": "Fornitori alternativi individuati",
+    "function_activity": "Attività autorizzata",
+    "function_criticality": "Essenziale o importante",
+    "function_assessed": "Ultima valutazione",
+    "recovery_time": "Obiettivo di tempo di ripristino",
+    "recovery_point": "Obiettivo di punto di ripristino",
+    "function_impact": "Impatto se la funzione cessa"
+  },
+  "supportsCritical": "Supporta una funzione essenziale o importante"
 }

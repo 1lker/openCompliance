@@ -135,12 +135,14 @@ pub enum NotificationEventKind {
     ReturnedForChanges,
     /// The fix of a finding was verified; its tester is told that the retest can start.
     RetestReady,
+    /// The tester recorded a report on a finding; who assigned it and who answers for its fix are told.
+    FindingReported,
     /// No nightly backup of the installation has finished in time.
     BackupOverdue,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -172,6 +174,7 @@ impl NotificationEventKind {
         Self::RequestedTaskFinished,
         Self::ReturnedForChanges,
         Self::RetestReady,
+        Self::FindingReported,
         Self::BackupOverdue,
     ];
 
@@ -208,6 +211,7 @@ impl NotificationEventKind {
             Self::RequestedTaskFinished => "requested_task_finished",
             Self::ReturnedForChanges => "returned_for_changes",
             Self::RetestReady => "retest_ready",
+            Self::FindingReported => "finding_reported",
             Self::BackupOverdue => "backup_overdue",
         }
     }
@@ -245,6 +249,7 @@ impl NotificationEventKind {
             "requested_task_finished" => Some(Self::RequestedTaskFinished),
             "returned_for_changes" => Some(Self::ReturnedForChanges),
             "retest_ready" => Some(Self::RetestReady),
+            "finding_reported" => Some(Self::FindingReported),
             "backup_overdue" => Some(Self::BackupOverdue),
             _ => None,
         }
@@ -275,7 +280,8 @@ impl NotificationEventKind {
             Self::Assignment
             | Self::AccessReviewAssigned
             | Self::RequestedTaskFinished
-            | Self::RetestReady => NotificationCategory::Assignments,
+            | Self::RetestReady
+            | Self::FindingReported => NotificationCategory::Assignments,
             Self::AuditorFollowUp
             | Self::AuditorReply
             | Self::AuditorResolved

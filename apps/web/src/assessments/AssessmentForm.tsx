@@ -51,11 +51,13 @@ type Props = {
   access: WorkspaceAccess;
   kind: Kind;
   previous?: Version;
+  /** Opened from the activity as its unfinished DPIA, so the form is named after that. */
+  continuesDraft?: boolean;
   close: () => void;
   saved: (id: string) => void;
 };
 
-export default function AssessmentForm({ access, kind, previous, close, saved }: Props) {
+export default function AssessmentForm({ access, kind, previous, continuesDraft, close, saved }: Props) {
   const { t, i18n } = useTranslation("privacy");
   const { onAccessChange } = useWorkspaceRoute();
   const options = useOptions(access, true);
@@ -196,7 +198,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
     <FormDrawer
       isOpen
       size="wide"
-      title={previous ? t("assessment.edit") : t(`assessment.new_${kind}`)}
+      title={continuesDraft ? t("processing.continueDpiaDraft") : previous ? t("assessment.edit") : t(`assessment.new_${kind}`)}
       isDirty={dirty}
       isSubmitting={save.isPending}
       isSubmitDisabled={!data || options.isError || Boolean(existingDpia)}

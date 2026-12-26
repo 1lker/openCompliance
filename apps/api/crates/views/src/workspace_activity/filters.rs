@@ -168,7 +168,7 @@ impl ActivityRecordType {
             Self::Risk => "(a.risk_id IS NOT NULL OR commented.record_kind = 'risk')",
             Self::Incident => "a.incident_id IS NOT NULL",
             Self::Vulnerability => {
-                "(a.vulnerability_id IS NOT NULL OR a.kind IN ('vulnerability_policy_updated', 'vulnerability_imported'))"
+                "(a.vulnerability_id IS NOT NULL OR a.kind IN ('vulnerability_policy_updated', 'vulnerability_imported', 'vulnerability_feed_turned_on', 'vulnerability_feed_turned_off'))"
             }
             Self::Vendor => {
                 "(a.kind IN ('audit_vendor_read', 'audit_vendor_revisions_read', 'audit_vendor_comments_read') OR commented.record_kind = 'vendor')"

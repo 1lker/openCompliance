@@ -339,6 +339,11 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/data-subject-requests/{id}/erasure/kept-accounts/remove",
+            route_guard::post(Members(PRIVACY), data_subject_requests::remove_kept_account)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
             "/data-subject-requests/{id}/erasure/execute",
             route_guard::post(Members(PRIVACY), data_subject_requests::execute_erasure)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),

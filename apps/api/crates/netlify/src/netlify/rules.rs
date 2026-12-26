@@ -1230,20 +1230,27 @@ impl Receipt {
     }
 }
 
-/// Evaluates every rule in [`ALL`] for one run and returns the ten contract [`CheckResult`]s.
+/// Evaluates every rule in [`ALL`] for one run and returns the ten contract [`CheckResult`]s. Those on
+/// sites tell which disabled sites they passed over, named as their failures name them.
 pub fn results(workspace: &str, inputs: &Inputs, started_at: DateTime<Utc>) -> Vec<CheckResult> {
     let started_at = started_at.min(inputs.observed_at);
+    let on_sites = |result: CheckResult| {
+        let disabled = inputs.sites.iter().filter(|site| !site.is_active());
+        result.passing_over(disabled.map(|site| format!("site/{}", site.id)).collect())
+    };
     vec![
         evaluate_owner_count(workspace, inputs, started_at),
         evaluate_owner_roster(workspace, inputs, started_at),
         evaluate_leavers(workspace, inputs, started_at),
         evaluate_audit_log(inputs, started_at),
-        evaluate_site_https(workspace, inputs, started_at),
-        evaluate_tls_certs(workspace, inputs, started_at),
-        evaluate_env_marked_secret(workspace, inputs, started_at),
-        evaluate_env_production_isolated(workspace, inputs, started_at),
-        evaluate_secrets_scanning(workspace, inputs, started_at),
-        evaluate_database_backups(workspace, inputs, started_at),
+        on_sites(evaluate_site_https(workspace, inputs, started_at)),
+        on_sites(evaluate_tls_certs(workspace, inputs, started_at)),
+        on_sites(evaluate_env_marked_secret(workspace, inputs, started_at)),
+        on_sites(evaluate_env_production_isolated(
+            workspace, inputs, started_at,
+        )),
+        on_sites(evaluate_secrets_scanning(workspace, inputs, started_at)),
+        on_sites(evaluate_database_backups(workspace, inputs, started_at)),
     ]
 }
 
