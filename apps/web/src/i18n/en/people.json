@@ -1137,6 +1137,7 @@
     "wrongType": "Your comment was added, but {{files}} could not be attached: this type of file is not accepted.",
     "tooLarge": "Your comment was added, but {{files}} could not be attached: it is larger than the upload limit.",
     "noStorage": "Your comment was added, but {{files}} could not be attached: this server has no file storage.",
+    "scanRefused": "Your comment was added, but {{files}} could not be attached. {{reason}}",
     "attachFailed": "Your comment was added, but {{files}} could not be attached. Delete the comment and add it again to retry.",
     "evidenceRequest": "evidence request",
     "aMember": "a member",

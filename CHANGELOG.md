@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Malware scan of uploaded files**, off by default. Run ClamAV, for example with the new
+  `deploy/compose/malware-scan.yaml`, and set `OPEN_COMPLIANCE_MALWARE_SCANNER`. A file is then kept only after the
+  scanner found nothing in it. While the scanner does not answer, uploads are refused with the reason, so no unscanned
+  file can pass for a clean one. Files stored before are not scanned
+  ([Malware scan](docs/evidence-documents.md#malware-scan)). Migration `0715_malware_refused_activity`.
 - A policy started from a template always has your workspace's name filled in, also before the company profile is
   answered, and the draft counts each blank once on every screen. **Assign policy** can create an audience group without
   leaving the form. The policy on an employee's **My work** opens with its first sentence instead of "Document Control",
