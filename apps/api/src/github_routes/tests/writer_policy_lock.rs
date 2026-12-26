@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 317] {
+fn writers() -> [Writer; 319] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -288,6 +288,20 @@ fn writers() -> [Writer; 317] {
             method: Method::POST,
             path: "/api/vendors/1/public-signals/changes/seen",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"ids":["1"]}),
+            event: None,
+        },
+        Writer {
+            name: "record a change as not carried out",
+            method: Method::POST,
+            path: "/api/changes/1/not-carried-out",
+            body: |_, _| json!({"requestId": "not-carried-out-lock", "reason": "Never done"}),
+            event: None,
+        },
+        Writer {
+            name: "record several changes as not carried out",
+            method: Method::POST,
+            path: "/api/changes/not-carried-out",
+            body: |_, _| json!({"requestId": "several-not-carried-out-lock", "reason": "Never done", "changeIds": ["1"]}),
             event: None,
         },
         Writer {
