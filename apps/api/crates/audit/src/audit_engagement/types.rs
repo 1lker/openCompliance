@@ -22,7 +22,7 @@ use crate::{
     errors::{self, not_found},
     evidence_retention::{redactions::RedactionSummary, types::RestrictedExportClass},
     framework_packs::{
-        applicability::{self, NotApplicableRequirement},
+        applicability::{self, AuditedApplicability, NotApplicableRequirement},
         readiness::ReadinessFigure,
     },
     people::{NamesPeople, PersonRef},
@@ -444,16 +444,21 @@ pub struct AuditEngagementDetail {
     #[schema(required = false)]
     pub(super) risk_snapshots: Vec<RiskAssessmentSnapshotHeader>,
     /// Framework readiness figure for the engagement's linked active pack (operators only,
-    /// judged as of the period's last day once ended or today while open).
+    /// judged as of the period's last day once ended, the day it was closed when that came first, or
+    /// today while open).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(super) framework_readiness: Option<EngagementFrameworkReadiness>,
     /// Requirements of the engagement's framework that the workspace decided do not apply, with who
-    /// decided it, when and why: those in force now, or when the engagement was closed. The Statement
-    /// of Applicability is a record of its own.
+    /// decided it, when and why, on the day the readiness figure is judged on. The Statement of
+    /// Applicability is a record of its own.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub(super) requirements_not_applicable: Vec<NotApplicableRequirement>,
+    /// How many requirements of the framework the approved Statement of Applicability excludes on that day.
+    #[serde(skip_serializing_if = "is_zero")]
+    #[schema(required = false)]
+    pub(super) requirements_excluded_in_statement: u32,
     /// Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,
     /// follow-ups, responses, and resolutions.
     pub(super) feedback_count: i64,
@@ -575,13 +580,33 @@ pub(crate) struct WithdrawnMeta {
     pub withdrawn_reason: Option<String>,
 }
 
+/// Whether an answer leaves the count out.
+pub(super) fn is_zero(count: &u32) -> bool {
+    *count == 0
+}
+
+impl AuditEngagement {
+    /// The day the engagement's framework is judged on: the last day of its period once that is over,
+    /// or the day it was closed when that came first. `None` while it is open and its period runs.
+    pub(super) fn judged_on(&self) -> Option<NaiveDate> {
+        let period_end = (self.period_state == PeriodState::Ended)
+            .then(|| self.period_until.pred_opt())
+            .flatten();
+        let closed = self
+            .completed_at
+            .or(self.revoked_at)
+            .map(|at| at.date_naive());
+        [period_end, closed].into_iter().flatten().min()
+    }
+}
+
 /// The requirements of the engagement's framework that do not apply, as the audit team reads them.
 pub(super) async fn requirements_not_applicable(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
-) -> Result<Vec<NotApplicableRequirement>, AppError> {
+) -> Result<AuditedApplicability, AppError> {
     let Some(pack) = &engagement.framework_pack else {
-        return Ok(Vec::new());
+        return Ok(AuditedApplicability::default());
     };
     applicability::for_audit(
         connection,
@@ -589,7 +614,7 @@ pub(super) async fn requirements_not_applicable(
         pack.origin,
         &pack.framework,
         &pack.edition,
-        engagement.completed_at.or(engagement.revoked_at),
+        engagement.judged_on(),
     )
     .await
 }

@@ -20,14 +20,14 @@ use axum::{
     },
     http::HeaderMap,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, active_pack, catalogue::RequiredPolicyItem,
-    families::SHIPPED_FAMILIES,
+    families::SHIPPED_FAMILIES, readiness::recorded_before,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
@@ -242,17 +242,31 @@ pub async fn listed(
     .map_err(database_unavailable)
 }
 
-/// The requirements an audit judged against the pack `framework` and `edition` lists as not
-/// applicable: those decided one by one. The Statement of Applicability is an audit record of its own.
-/// An audit of one part of a framework that ships in parts lists every active part.
+/// What an audit says about the requirements of its framework that do not apply.
+#[derive(Clone, Debug, Default)]
+pub struct AuditedApplicability {
+    /// Those decided one by one, each with its reason.
+    pub requirements: Vec<NotApplicableRequirement>,
+    /// How many the approved Statement of Applicability excludes. The statement is an audit record of
+    /// its own and gives the reasons.
+    pub excluded_in_statement: u32,
+}
+
+/// The requirements that do not apply in an audit judged against the pack `framework` and `edition`,
+/// at the end of `on` (today when it is `None`). The audit's own framework counts whether or not it is
+/// active; an audit of one part of a framework that ships in parts also lists the parts active then.
 pub async fn for_audit(
     connection: &mut PgConnection,
     workspace: &str,
     origin: Origin,
     framework: &str,
     edition: &str,
-    before: Option<DateTime<Utc>>,
-) -> Result<Vec<NotApplicableRequirement>, AppError> {
+    on: Option<NaiveDate>,
+) -> Result<AuditedApplicability, AppError> {
+    let before = match on {
+        Some(day) => Some(recorded_before(day).ok_or_else(invalid)?),
+        None => None,
+    };
     let parts: Vec<&str> = SHIPPED_FAMILIES
         .iter()
         .find(|family| origin == Origin::Shipped && family.parts.contains(&framework))
@@ -260,20 +274,29 @@ pub async fn for_audit(
     let packs: Vec<i64> = sqlx::query_scalar(
         "SELECT p.id FROM framework_packs p
          WHERE p.workspace_id = $1 AND p.origin = $2 AND p.framework = ANY($3) AND p.edition = $4
-           AND COALESCE((SELECT a.active FROM framework_pack_activations a
-                         WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
-                         ORDER BY a.id DESC LIMIT 1), false)",
+           AND (p.framework = $5
+                OR COALESCE((SELECT a.active FROM framework_pack_activations a
+                             WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
+                               AND ($6::timestamptz IS NULL OR a.recorded_at < $6)
+                             ORDER BY a.id DESC LIMIT 1), false))",
     )
     .bind(workspace)
     .bind(origin)
     .bind(parts)
     .bind(edition)
+    .bind(framework)
+    .bind(before)
     .fetch_all(&mut *connection)
     .await
     .map_err(database_unavailable)?;
-    let mut found = listed(connection, workspace, &packs, before).await?;
-    found.retain(|requirement| !requirement.in_statement);
-    Ok(found)
+    let (excluded, requirements): (Vec<_>, Vec<_>) = listed(connection, workspace, &packs, before)
+        .await?
+        .into_iter()
+        .partition(|requirement| requirement.in_statement);
+    Ok(AuditedApplicability {
+        requirements,
+        excluded_in_statement: u32::try_from(excluded.len()).unwrap_or(u32::MAX),
+    })
 }
 
 /// Keeps the decisions about requirements that a new edition of the workspace's own framework carries

@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "Gruppe: {{sourceGroupName}}",
   "group": "Gruppe",
   "direct": "Direkt",
+  "excludedInStatement": "In der Erklärung zur Anwendbarkeit ausgeschlossen: {{value}}",
   "noReasonRecorded": "Kein Grund erfasst",
   "noDueDate": "Keine Fälligkeit",
   "couldNotLoadThisAcknowledgementRoster": "Diese Bestätigungsliste konnte nicht geladen werden.",

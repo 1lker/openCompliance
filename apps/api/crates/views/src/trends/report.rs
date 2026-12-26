@@ -98,7 +98,13 @@ fn requirements(framework: &FrameworkTrend, index: usize) -> String {
         .flatten()
         .map_or_else(
             || NOT_RECORDED.to_owned(),
-            |figure| format!("{} of {}", figure.met, figure.applicable),
+            |figure| {
+                let met = format!("{} of {}", figure.met, figure.applicable);
+                match figure.not_applicable {
+                    0 => met,
+                    left_out => format!("{met}, {left_out} not applicable"),
+                }
+            },
         )
 }
 

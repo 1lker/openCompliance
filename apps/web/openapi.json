@@ -123294,7 +123294,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/EngagementFrameworkReadiness",
-                "description": "Framework readiness figure for the engagement's linked active pack (operators only,\njudged as of the period's last day once ended or today while open)."
+                "description": "Framework readiness figure for the engagement's linked active pack (operators only,\njudged as of the period's last day once ended, the day it was closed when that came first, or\ntoday while open)."
               },
               {
                 "type": "null"
@@ -123383,12 +123383,18 @@
             "$ref": "#/components/schemas/RecordFeedback",
             "description": "Where each record stands with the reviewer. The ledger itself is read in pages."
           },
+          "requirementsExcludedInStatement": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many requirements of the framework the approved Statement of Applicability excludes on that day.",
+            "minimum": 0
+          },
           "requirementsNotApplicable": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/NotApplicableRequirement"
             },
-            "description": "Requirements of the engagement's framework that the workspace decided do not apply, with who\ndecided it, when and why: those in force now, or when the engagement was closed. The Statement\nof Applicability is a record of its own."
+            "description": "Requirements of the engagement's framework that the workspace decided do not apply, with who\ndecided it, when and why, on the day the readiness figure is judged on. The Statement of\nApplicability is a record of its own."
           },
           "responsibilitiesShared": {
             "type": "boolean",
@@ -165576,6 +165582,12 @@
               "$ref": "#/components/schemas/HandoffAuditRequest"
             },
             "description": "The audit team's request list as the audit team sees it: each request with its sent\nanswers and decisions, and the shared thread. Internal owners, dates and notes stay out."
+          },
+          "requirementsExcludedInStatement": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many requirements of the framework the approved Statement of Applicability excludes. The\nstatement gives the reasons.",
+            "minimum": 0
           },
           "requirementsNotApplicable": {
             "type": "array",
@@ -236223,7 +236235,8 @@
         "description": "The requirements a framework met at the end of one step.",
         "required": [
           "met",
-          "applicable"
+          "applicable",
+          "notApplicable"
         ],
         "properties": {
           "applicable": {
@@ -236234,6 +236247,11 @@
           "met": {
             "type": "integer",
             "format": "int64"
+          },
+          "notApplicable": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements that did not apply then; never counted as met."
           }
         }
       },

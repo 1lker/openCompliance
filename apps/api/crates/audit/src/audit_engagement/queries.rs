@@ -12,12 +12,11 @@ use super::{
     AuditEngagement, AuditEngagementDetail, AuditEngagementPage, AuditTarget, ENGAGEMENT_FIELDS,
     ENGAGEMENT_STATE_SQL, EngagementFrameworkReadiness, EngagementListCounts,
     MAX_ENGAGEMENT_RECORDS, PAGE_SIZE, PEOPLE_SQL, PinnedSelection, ReviewEvidenceKind,
-    ReviewKindSummary, ReviewSummary, SCOPE, applicability_statement,
-    assurance::assurance_sql,
+    ReviewKindSummary, ReviewSummary, SCOPE, applicability_statement, assurance::assurance_sql,
     controls, document_versions, engagement_in_scope, event, feedback, github_window_sample,
     governance_records, handoff, iso27001_soa, manual_evidence, named_selections,
-    period::{PERIOD_STATE_SQL, PeriodState},
-    policies, policy_rosters, prowler, responsibilities, risk_snapshots, risks, team,
+    period::PERIOD_STATE_SQL, policies, policy_rosters, prowler, responsibilities, risk_snapshots,
+    risks, team,
 };
 use crate::{
     ApiError, AppError, AppState,
@@ -560,11 +559,6 @@ pub async fn read(
     .map_err(errors::database_unavailable)?;
     let framework_readiness = if !member.is_reviewer() {
         if let Some(pack) = engagement.framework_pack.as_ref() {
-            let on = if engagement.period_state == PeriodState::Ended {
-                engagement.period_until.pred_opt()
-            } else {
-                None
-            };
             crate::framework_packs::readiness::of_pack(
                 &mut tx,
                 &member,
@@ -572,7 +566,7 @@ pub async fn read(
                 &pack.framework,
                 &pack.edition,
                 window.map(|Extension(w)| w),
-                on,
+                engagement.judged_on(),
             )
             .await?
             .map(|report| EngagementFrameworkReadiness {
@@ -585,7 +579,7 @@ pub async fn read(
     } else {
         None
     };
-    let mut requirements_not_applicable =
+    let mut not_applicable =
         super::types::requirements_not_applicable(&mut tx, &engagement).await?;
     if selections.len()
         + vendor_ids.len()
@@ -629,7 +623,7 @@ pub async fn read(
     people::as_seen_by(member.role, &mut management_reviews);
     people::as_seen_by(member.role, &mut nonconformities);
     people::as_seen_by(member.role, &mut iso27001_soa);
-    people::as_seen_by(member.role, &mut requirements_not_applicable);
+    people::as_seen_by(member.role, &mut not_applicable.requirements);
     Ok(Json(AuditEngagementDetail {
         access: member,
         engagement,
@@ -653,7 +647,8 @@ pub async fn read(
         responsibilities_shared,
         risk_snapshots,
         framework_readiness,
-        requirements_not_applicable,
+        requirements_not_applicable: not_applicable.requirements,
+        requirements_excluded_in_statement: not_applicable.excluded_in_statement,
         feedback_count,
         has_feedback: feedback_count > 0,
         review_summary,

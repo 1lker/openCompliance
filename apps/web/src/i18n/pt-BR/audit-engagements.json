@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "Grupo: {{sourceGroupName}}",
   "group": "Grupo",
   "direct": "Direto",
+  "excludedInStatement": "Excluídos na declaração de aplicabilidade: {{value}}",
   "noReasonRecorded": "Nenhum motivo registrado",
   "noDueDate": "Sem prazo",
   "couldNotLoadThisAcknowledgementRoster": "Não foi possível carregar esta lista de ciência.",

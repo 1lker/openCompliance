@@ -17,6 +17,18 @@ import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { decideRequirement, type PackKey, type Requirement } from "./transport";
 
+/** Article 5 of the EU and the UK GDPR: the principles every processing of personal data follows. */
+const GDPR_PRINCIPLES = "ART-5";
+const GDPR = ["eu-gdpr", "uk-gdpr"];
+/** The common criteria, which every SOC 2 report covers. */
+const SOC2_COMMON_CRITERIA = "aicpa-soc2-security";
+
+/** Whether auditors expect the requirement of everybody, so leaving it out needs a reason they accept. */
+function isAlwaysExpected({ origin, framework }: PackKey, { identifier }: Requirement): boolean {
+  return origin === "shipped"
+    && (framework === SOC2_COMMON_CRITERIA || (GDPR.includes(framework) && identifier === GDPR_PRINCIPLES));
+}
+
 type Deciding = {
   access: WorkspaceAccess;
   pack: PackKey;
@@ -68,7 +80,10 @@ export function MarkRequirementNotApplicable(props: Deciding) {
       <OverlayPresence value={isOpen || null}>
         <ReasonDialog
           title={t("requirementApplicability.markTitle", { value: props.requirement.identifier })}
-          consequence={t("requirementApplicability.consequence")}
+          consequence={[
+            t("requirementApplicability.consequence"),
+            isAlwaysExpected(props.pack, props.requirement) && t("requirementApplicability.auditorQuestions"),
+          ].filter(Boolean).join(" ")}
           reasonLabel={t("requirementApplicability.reason")}
           reasonPlaceholder={t("requirementApplicability.placeholder")}
           reasonValue={reason}

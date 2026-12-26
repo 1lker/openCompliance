@@ -55,7 +55,7 @@ use crate::{
         types::RestrictedExportClass,
     },
     external_findings::Report,
-    framework_packs::applicability::NotApplicableRequirement,
+    framework_packs::applicability::{AuditedApplicability, NotApplicableRequirement},
     handoff_package::{
         format::SUMMARY_FILE,
         manifest::{EngagementHeader, Exporter},
@@ -205,6 +205,7 @@ struct CollectedHandoff {
     nonconformities: Vec<governance_records::SelectedNonconformity>,
     iso27001_soa: Option<Iso27001SoaExport>,
     requirements_not_applicable: Vec<NotApplicableRequirement>,
+    requirements_excluded_in_statement: u32,
     risk_snapshots: Vec<RiskAssessmentSnapshot>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
     checks: Vec<HandoffCheck>,
@@ -337,6 +338,11 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     requirements_not_applicable: Vec<NotApplicableRequirement>,
+    /// How many requirements of the framework the approved Statement of Applicability excludes. The
+    /// statement gives the reasons.
+    #[serde(skip_serializing_if = "super::types::is_zero")]
+    #[schema(required = false)]
+    requirements_excluded_in_statement: u32,
     /// Selected frozen Risk Assessment Snapshots, newest first. People are named without their
     /// membership status.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -551,8 +557,10 @@ async fn collect_handoff(
     crate::people::as_seen_by(crate::access::Role::Reviewer, &mut nonconformities);
 
     let iso27001_soa = iso27001_soa::export_for_handoff(tx, &engagement).await?;
-    let mut requirements_not_applicable =
-        super::types::requirements_not_applicable(tx, &engagement).await?;
+    let AuditedApplicability {
+        requirements: mut requirements_not_applicable,
+        excluded_in_statement: requirements_excluded_in_statement,
+    } = super::types::requirements_not_applicable(tx, &engagement).await?;
     crate::people::as_seen_by(
         crate::access::Role::Reviewer,
         &mut requirements_not_applicable,
@@ -1165,6 +1173,7 @@ async fn collect_handoff(
         nonconformities,
         iso27001_soa,
         requirements_not_applicable,
+        requirements_excluded_in_statement,
         risk_snapshots,
         feedback,
         checks,
@@ -1238,6 +1247,7 @@ async fn assemble(
         nonconformities,
         iso27001_soa,
         requirements_not_applicable,
+        requirements_excluded_in_statement,
         risk_snapshots,
         feedback,
         checks,
@@ -1457,6 +1467,7 @@ async fn assemble(
         nonconformities,
         iso27001_soa,
         requirements_not_applicable,
+        requirements_excluded_in_statement,
         risk_snapshots,
         populations: handoff_populations,
         requests,
