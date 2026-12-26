@@ -40,7 +40,8 @@
     "changedTo": "changed to"
   },
   "download": {
-    "serverBusy": "The server is busy. Try the download again in a minute."
+    "serverBusy": "The server is busy. Try the download again in a minute.",
+    "inProgress": "Another download is being prepared. Try again when it is ready."
   },
   "dialog": {
     "back": "Back",

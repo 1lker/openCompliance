@@ -3750,6 +3750,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 assets match (`export_too_large`)",
             "content": {
@@ -6383,7 +6393,7 @@
             }
           },
           "409": {
-            "description": "Signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)",
+            "description": "Another download of the member is being prepared (download_in_progress), signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -36679,6 +36689,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 controls match (`export_too_large`)",
             "content": {
@@ -53621,6 +53641,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 incidents match (`export_too_large`)",
             "content": {
@@ -69684,6 +69714,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "The file would hold more than 50,000 rows (`export_too_large`)",
             "content": {
@@ -70647,6 +70687,16 @@
           },
           "403": {
             "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73173,7 +73223,7 @@
             }
           },
           "409": {
-            "description": "No policy has a revision in force",
+            "description": "No policy has a revision in force, or another download of the member is being prepared (`download_in_progress`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -79621,6 +79671,16 @@
           },
           "403": {
             "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -104101,6 +104161,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 vendors match (`export_too_large`)",
             "content": {
@@ -109756,6 +109826,16 @@
           },
           "403": {
             "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -155107,6 +155187,7 @@
           "openai_run_in_progress",
           "clerk_run_in_progress",
           "doppler_run_in_progress",
+          "download_in_progress",
           "hetzner_run_in_progress",
           "terraform_run_in_progress",
           "kubernetes_run_in_progress",

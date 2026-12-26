@@ -1,11 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { translate as commonText } from "../i18n/common";
 import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
-import { ApiError, apiErrorCode, isServerBusyError } from "../shared/apiError";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { downloadFailureText } from "../shared/downloadFailure";
 import RegisterImportDrawer from "../register-import/RegisterImportDrawer";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Page, ViewTabs } from "../ui/layout";
@@ -110,9 +110,8 @@ export default function PeopleView({
       ({ blob, filename }) => { saveBlob(blob, filename); toast.done(done); },
       (failure: unknown) => {
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onScopeError(failure);
-        else toast.failed(isServerBusyError(failure) ? commonText("download.serverBusy")
-          : apiErrorCode(failure) === "export_too_large" ? t("export.tooLarge", { ns: "register-import" })
-          : failed);
+        else toast.failed(apiErrorCode(failure) === "export_too_large" ? t("export.tooLarge", { ns: "register-import" })
+          : downloadFailureText(failure, failed));
       },
     ).finally(() => setExporting(false));
   };

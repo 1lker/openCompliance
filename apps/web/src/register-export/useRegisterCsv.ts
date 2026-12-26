@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { translate as commonText } from "../i18n/common";
-import { isAuthError, isServerBusyError, readApiError, ApiError } from "../shared/apiError";
+import { isAuthError, readApiError, ApiError } from "../shared/apiError";
+import { downloadFailureText } from "../shared/downloadFailure";
 import { csvSeparator, parseFilename, saveBlob } from "../shared/download";
 import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
@@ -64,7 +64,7 @@ export function useRegisterCsv(
       (failure: unknown) => {
         if (isAuthError(failure)) onAccessChange(failure);
         else if (failure instanceof ApiError && failure.code === "export_too_large") toast.failed(t("export.tooLarge"));
-        else toast.failed(isServerBusyError(failure) ? commonText("download.serverBusy") : t("export.failed"), { retry: download });
+        else toast.failed(downloadFailureText(failure, t("export.failed")), { retry: download });
       },
     ).finally(() => setDownloading(false));
   };

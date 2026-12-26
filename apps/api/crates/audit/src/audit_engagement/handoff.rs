@@ -1495,8 +1495,8 @@ pub async fn preview(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
 ) -> Result<Json<HandoffPreview>, AppError> {
-    // The preview builds the package's contents too, so it waits as the export does.
-    let _turn = file_turns::large_download().await?;
+    // The preview builds the package's contents too, but it is a page: it never waits behind files.
+    let _turn = file_turns::document(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let collected = collect_handoff(
@@ -1535,7 +1535,7 @@ pub async fn preview(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 409, description = "Signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)", body = ApiError),
+        (status = 409, description = "Another download of the member is being prepared (download_in_progress), signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)", body = ApiError),
         (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 6,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be", body = ApiError),
         (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError),
         (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
@@ -1550,7 +1550,7 @@ pub async fn export(
     payload: Result<Json<EngagementActor>, JsonRejection>,
 ) -> Result<Response, AppError> {
     // Shared with the task that writes the summary, which goes on when the client has left.
-    let turn = Arc::new(file_turns::large_download().await?);
+    let turn = Arc::new(file_turns::large_download(&state, &headers).await?);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;

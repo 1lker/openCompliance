@@ -40,7 +40,8 @@
     "changedTo": "şuna değişti"
   },
   "download": {
-    "serverBusy": "Sunucu şu anda meşgul. Bir dakika sonra yeniden indirin."
+    "serverBusy": "Sunucu şu anda meşgul. Bir dakika sonra yeniden indirin.",
+    "inProgress": "Başka bir indirme hazırlanıyor. O bitince yeniden deneyin."
   },
   "dialog": {
     "back": "Geri",

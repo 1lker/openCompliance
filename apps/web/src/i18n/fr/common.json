@@ -40,7 +40,8 @@
     "changedTo": "remplacé par"
   },
   "download": {
-    "serverBusy": "Le serveur est occupé. Relancez le téléchargement dans une minute."
+    "serverBusy": "Le serveur est occupé. Relancez le téléchargement dans une minute.",
+    "inProgress": "Un autre téléchargement est en préparation. Réessayez quand il sera prêt."
   },
   "dialog": {
     "back": "Retour",
