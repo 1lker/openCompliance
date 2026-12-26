@@ -1880,6 +1880,7 @@
       "upload_evidence": "Carica evidenze",
       "record_report": "Registra rapporto originale",
       "record_retest": "Registra nuovo test",
+      "implement_change": "Registra attuazione",
       "assign_remediation": "Assegna intervento correttivo",
       "review_control": "Riesamina controllo",
       "open_check": "Apri verifica",
@@ -1898,6 +1899,9 @@
       "management_review": "Riesame di direzione pianificato",
       "internal_audit": "Audit interno pianificato"
     },
+    "carryOutChanges_one": "Attua {{value}} modifica approvata",
+    "carryOutChanges_other": "Attua {{value}} modifiche approvate",
+    "carryOutChanges_many": "Attua {{value}} modifiche approvate",
     "reviewControls_one": "Riesamina {{value}} controllo",
     "reviewControls_many": "Riesamina {{value}} controlli",
     "reviewControls_other": "Riesamina {{value}} controlli",

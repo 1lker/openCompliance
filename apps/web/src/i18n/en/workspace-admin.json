@@ -1845,6 +1845,7 @@
       "upload_evidence": "Upload evidence",
       "record_report": "Record original report",
       "record_retest": "Record retest",
+      "implement_change": "Record implementation",
       "assign_remediation": "Assign remediation",
       "review_control": "Review control",
       "open_check": "Open check",
@@ -1863,6 +1864,8 @@
       "management_review": "Scheduled management review",
       "internal_audit": "Scheduled internal audit"
     },
+    "carryOutChanges_one": "Carry out {{value}} approved change",
+    "carryOutChanges_other": "Carry out {{value}} approved changes",
     "reviewControls_one": "Review {{value}} control",
     "reviewControls_other": "Review {{value}} controls",
     "checks": {

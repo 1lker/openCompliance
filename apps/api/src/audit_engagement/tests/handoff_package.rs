@@ -1298,6 +1298,12 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         .iter()
         .filter(|report| report.get("withdrawn").and_then(Value::as_bool) == Some(true))
         .count();
+    // The title of a withdrawn report's finding stays out of the package.
+    assert!(
+        reports.iter().all(|report| {
+            report.get("findingTitle").is_some() != (report["withdrawn"] == true)
+        })
+    );
 
     let doc_versions = handoff["documentVersions"].as_array().unwrap();
     let active_docs = doc_versions

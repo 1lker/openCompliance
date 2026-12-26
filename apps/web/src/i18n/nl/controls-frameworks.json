@@ -2056,6 +2056,7 @@
   "exportDownloadZip": "ZIP downloaden",
   "exportTooLarge": "Dit is meer bewijs dan in één ZIP past. Kies een kortere periode of exporteer de maatregelen één voor één.",
   "exportNotCreated": "De ZIP kon niet worden gemaakt.",
+  "exportTookTooLong": "Dit duurde te lang. Er lopen mogelijk andere exports.",
   "exportContentsUnread": "Het bewijs kon niet worden geteld.",
   "evidenceExported": "Bewijs geëxporteerd",
   "exportDownloadedFile": "Gedownload bestand",

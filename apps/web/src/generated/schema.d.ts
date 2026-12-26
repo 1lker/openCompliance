@@ -1955,6 +1955,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changes/{id}/not-carried-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ends an approved change that nobody carried out. The record keeps the reason, the member and the
+         *     time where a closed change keeps its closure, and no implementation.
+         */
+        post: operations["recordChangeNotCarriedOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changes/{id}/reject": {
         parameters: {
             query?: never;
@@ -10844,6 +10864,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/program/accounts/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPastSystemAccounts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/accounts/history/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSystemAccountHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/program/applicability-statements": {
         parameters: {
             query?: never;
@@ -17686,6 +17738,8 @@ export interface components {
              *     again.
              */
             needsOtherDecision: boolean;
+            /** @description The members who may sign the open review off. Empty for a viewer who reads only a part of the review. */
+            nextSigners: components["schemas"]["PersonRef"][];
             /**
              * @description Whether everybody who may sign the open review off took part in it, so that the signed-off
              *     review will say so. The same for every viewer.
@@ -17939,6 +17993,13 @@ export interface components {
             /** Format: date-time */
             recordedAt: string;
             recordedByMemberId: string;
+        };
+        ActiveHandoffReport: components["schemas"]["Report"] & {
+            /**
+             * @description The title of the finding the report belongs to. A withdrawn report has none here: the audit
+             *     team no longer sees it.
+             */
+            findingTitle: string;
         };
         /**
          * @description Activity also retains comments made before tests stopped taking comments.
@@ -18488,6 +18549,15 @@ export interface components {
             domain: string;
             memberId: string;
             workspaceId: string;
+        };
+        /** @description An AWS account that was added to the connection later than the first read. */
+        AddedAwsAccount: {
+            id: string;
+            /**
+             * Format: date-time
+             * @description The first read that covered it.
+             */
+            since: string;
         };
         AddedRequirement: {
             edition: string;
@@ -22136,7 +22206,7 @@ export interface components {
             version: number;
         };
         /** @enum {string} */
-        ChangeHistoryAction: "created" | "edited" | "submitted" | "returned_to_draft" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "closed_without_approval" | "imported" | "api_recorded";
+        ChangeHistoryAction: "created" | "edited" | "submitted" | "returned_to_draft" | "approved" | "rejected" | "implemented" | "implemented_without_approval" | "closed" | "closed_without_approval" | "not_carried_out" | "imported" | "api_recorded";
         ChangeHistoryEvent: {
             action: components["schemas"]["ChangeHistoryAction"];
             actor: components["schemas"]["PersonRef"];
@@ -22173,6 +22243,10 @@ export interface components {
             requestId: string;
             state: components["schemas"]["IncidentState"];
             workspaceId: string;
+        };
+        ChangeNotCarriedOutRequest: {
+            reason: string;
+            requestId: string;
         };
         /** @enum {string} */
         ChangeOutcome: "successful" | "rolled_back" | "failed";
@@ -22300,7 +22374,7 @@ export interface components {
         /** @enum {string} */
         ChangeSource: "manual" | "csv_import" | "automation_api";
         /** @enum {string} */
-        ChangeState: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "rejected";
+        ChangeState: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "not_carried_out" | "rejected";
         ChangeSystemChoice: {
             id: string;
             kind: components["schemas"]["ChangeSystemKind"];
@@ -32615,7 +32689,7 @@ export interface components {
             /** @description `"document_version"` or `"check_receipt"`. */
             targetKind: string;
         };
-        HandoffReport: components["schemas"]["Report"] | components["schemas"]["WithdrawnHandoffReport"];
+        HandoffReport: components["schemas"]["ActiveHandoffReport"] | components["schemas"]["WithdrawnHandoffReport"];
         /**
          * @description Hands items of a member to a new owner: every open item of `kind` the member owns, or, with
          *     `id`, that one item (`parentId` names an evidence request's control). An item assignment wins
@@ -38988,6 +39062,11 @@ export interface components {
             state: components["schemas"]["OffboardingState"];
             /** @description Whether the departure still stands, so a mistaken one can be undone. */
             undoable: boolean;
+            /**
+             * @description The recorded vendors that were put on this list, also those taken off again, the latest
+             *     change first.
+             */
+            vendorChanges: components["schemas"]["OffboardingVendorChange"][];
         };
         /** @description One leaver's record after a change. */
         OffboardingRecordResponse: {
@@ -39077,6 +39156,15 @@ export interface components {
             id: string;
             name: string;
             status: components["schemas"]["OffboardingVendorStatus"];
+        };
+        /** @description A recorded vendor that was put on a leaver's list or taken off it. */
+        OffboardingVendorChange: {
+            added: boolean;
+            /** Format: date-time */
+            at: string;
+            by: components["schemas"]["PersonRef"];
+            /** @description The name the vendor had when it was put on the list. */
+            name: string;
         };
         /**
          * @description Where the workspace stands with a vendor.
@@ -40457,6 +40545,84 @@ export interface components {
              * @description One-time recovery codes not used yet.
              */
             recoveryCodesLeft: number;
+        };
+        /** @description What a system said about one account over a stretch of reads. */
+        PastSystemAccount: {
+            /** @description What the system called the account; null once the details of its person were erased. */
+            account: string | null;
+            /** @description Whether the system listed it as an account that cannot sign in. */
+            blocked: boolean;
+            /**
+             * Format: date-time
+             * @description The next read of this connection, which no longer said so. Null when there was none, and when it
+             *     did not cover the account.
+             */
+            changedBy: string | null;
+            /**
+             * Format: date-time
+             * @description The later read that did show that such an account's access ended. Null while none did.
+             */
+            closedAt: string | null;
+            /** @description Whether the system's latest complete read still said so. */
+            current: boolean;
+            displayName: string | null;
+            email: string | null;
+            /** Format: date-time */
+            firstReadAt: string;
+            id: string;
+            /** Format: date-time */
+            lastReadAt: string;
+            /**
+             * Format: date-time
+             * @description The last read before, which did not say so. Null when no earlier read that covered the account is kept.
+             */
+            notBefore: string | null;
+            person: components["schemas"]["SystemAccountPerson"] | null;
+            provider: string;
+            reach: components["schemas"]["RoleReach"];
+            /** @description The roles and groups the system stated; empty when it stated none, or once they were erased. */
+            roles: string[];
+            /** @description Whether it matches more than one person, so it is not said whose it is. */
+            severalPeople: boolean;
+            /**
+             * Format: date-time
+             * @description The next read, when it no longer listed the account but does not show every role: a group or a
+             *     role above may still give access.
+             */
+            unlistedSince: string | null;
+            /**
+             * Format: date-time
+             * @description The next read, when it no longer covered the account. Nobody knows what happened to it since.
+             */
+            unreadSince: string | null;
+        };
+        PastSystemAccountPage: {
+            access: components["schemas"]["Member"];
+            accounts: components["schemas"]["PastSystemAccount"][];
+            /** @description The AWS accounts not covered from the start of the month on, although AWS was read before. */
+            awsAccounts: components["schemas"]["AddedAwsAccount"][];
+            /** @description The gaps that reach into the month. */
+            gaps: components["schemas"]["SystemAccountGap"][];
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            pageSize: number;
+            /** @description Every system whose accounts were ever read, also one that is no longer connected. */
+            systems: components["schemas"]["SystemAccountKnowledge"][];
+            /**
+             * Format: int64
+             * @description Entries matching the filters.
+             */
+            total: number;
+            /**
+             * Format: int64
+             * @description Entries of the month before any filter.
+             */
+            unfiltered: number;
+            /** @description The accounts no longer listed in all of the month whose access may have remained. */
+            unlisted: components["schemas"]["UncertainSystemAccounts"][];
+            /** @description The accounts that were read before and not in all of the month, because the reads no longer covered them. */
+            unread: components["schemas"]["UncertainSystemAccounts"][];
         };
         /** @description One account of a pasted list. */
         PastedAccount: {
@@ -50871,6 +51037,8 @@ export interface components {
              * @description The first read that listed it, which says nothing about when it was created.
              */
             firstListedAt: string;
+            /** @description The latest entry of its history, which `readSystemAccountHistory` takes. Null when none is kept. */
+            historyId: string | null;
             id: string;
             /** Format: date-time */
             lastActivity: string | null;
@@ -50887,9 +51055,41 @@ export interface components {
             severalPeople: boolean;
             state: components["schemas"]["SystemAccountState"];
         };
+        /** @description Time without a complete read, in which nobody knows what a system would have said. */
+        SystemAccountGap: {
+            /**
+             * Format: date-time
+             * @description The last read before it.
+             */
+            from: string;
+            provider: string;
+            /**
+             * Format: date-time
+             * @description The first read after it; null while there is none.
+             */
+            until: string | null;
+        };
+        SystemAccountHistory: {
+            access: components["schemas"]["Member"];
+            /** @description Up to 100 entries, the latest first. */
+            entries: components["schemas"]["PastSystemAccount"][];
+            /** @description The gaps since the first entry shown. */
+            gaps: components["schemas"]["SystemAccountGap"][];
+        };
+        /** @description From when on the accounts of a system are known. */
+        SystemAccountKnowledge: {
+            provider: string;
+            /** Format: date-time */
+            since: string;
+        };
         SystemAccountPage: {
             access: components["schemas"]["Member"];
             accounts: components["schemas"]["SystemAccount"][];
+            /**
+             * Format: date-time
+             * @description The first read whose list is kept, from which `listPastSystemAccounts` has an answer.
+             */
+            historySince: string | null;
             /** Format: int64 */
             page: number;
             /** Format: int64 */
@@ -53447,6 +53647,17 @@ export interface components {
             /** @description The policy's name in the pack list. */
             title: string;
         };
+        /** @description Accounts nobody knows about any more, although their system is read. */
+        UncertainSystemAccounts: {
+            /** Format: int64 */
+            accounts: number;
+            provider: string;
+            /**
+             * Format: date-time
+             * @description The first read that no longer told.
+             */
+            since: string;
+        };
         /** @description What a visitor is about to confirm. */
         UnconfirmedRequest: {
             /** @description Public titles of the requested documents that are still shared on request. */
@@ -55253,7 +55464,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "decide_policy_exception" | "renew_policy_exception" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "implement_change" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "decide_policy_exception" | "renew_policy_exception" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -65038,7 +65249,7 @@ export interface operations {
                 from?: string;
                 /** @description End UTC date of the period (inclusive, YYYY-MM-DD). */
                 to?: string;
-                state?: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "rejected";
+                state?: "draft" | "awaiting_approval" | "approved" | "implemented" | "implemented_without_approval" | "closed" | "not_carried_out" | "rejected";
                 changeType?: "standard" | "normal" | "emergency";
                 category?: "cloud-console-and-iam" | "idp-and-sso-policies" | "saas-security-configuration" | "dns-tls-and-email-auth" | "production-database-manual" | "endpoint-mdm-and-edr-policies";
                 systemId?: string;
@@ -65926,6 +66137,87 @@ export interface operations {
                 };
             };
             /** @description Implementation could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordChangeNotCarriedOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Change record ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeNotCarriedOutRequest"];
+            };
+        };
+        responses: {
+            /** @description The approved change ended without being carried out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRecordResponse"];
+                };
+            };
+            /** @description Invalid requestId or reason */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description invalid_state_transition or request_id_reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Change record could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -110882,6 +111174,141 @@ export interface operations {
                 };
             };
             /** @description Accounts could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listPastSystemAccounts: {
+        parameters: {
+            query: {
+                /** @description The month in UTC, such as `2026-05`; not a later one than this month. */
+                month: string;
+                /** @description Search an account, its name, email or roles, or its person's name or email. */
+                q?: string;
+                /** @description `all` (default) or `high_access`. */
+                show?: "all" | "high_access";
+                /** @description Only the accounts of this system. */
+                provider?: string;
+                /** @description 1-based page of up to 50 entries. */
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 entries of what the connected systems said about their accounts in a month, by person. An account whose roles changed in the month has one entry for each. Only complete reads count, and the time without one is named */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PastSystemAccountPage"];
+                };
+            };
+            /** @description Invalid month, filter or page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The history could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readSystemAccountHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of any entry of the account */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every entry kept of the same account, the latest first, and the time without a complete read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemAccountHistory"];
+                };
+            };
+            /** @description Invalid ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Entry unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The history could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

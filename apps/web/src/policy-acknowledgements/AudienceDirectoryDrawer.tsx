@@ -55,7 +55,6 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import {
   addAudienceGroupMembers,
-  createAudienceGroup,
   createAudiencePerson,
   createDirectoryExclusion,
   endDirectoryExclusion,
@@ -69,6 +68,7 @@ import {
   type PolicyDirectoryHrConflict,
   type PolicyDirectoryPerson,
 } from "./transport";
+import NewAudienceGroupDrawer from "./NewAudienceGroupDrawer";
 import { useAudiencePeoplePicker } from "./useAudiencePeoplePicker";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { roleLabels } from "../workspace-nav";
@@ -152,8 +152,6 @@ export default function AudienceDirectoryDrawer({
   const [dialogSubmitting, setDialogSubmitting] = useState(false);
 
   // Sub-form field states (reset whenever a sub-form opens)
-  const [groupName, setGroupName] = useState("");
-  const [groupDescription, setGroupDescription] = useState("");
   const [pickedPersonIds, setPickedPersonIds] = useState<string[]>([]);
 
   const [personName, setPersonName] = useState("");
@@ -220,7 +218,7 @@ export default function AudienceDirectoryDrawer({
 
   const subDialogUsesPeoplePicker =
     isOpen &&
-    (dialog?.kind === "new_group" || dialog?.kind === "add_members" || dialog?.kind === "new_exclusion");
+    (dialog?.kind === "add_members" || dialog?.kind === "new_exclusion");
 
   const dialogPeoplePicker = useAudiencePeoplePicker({
     access,
@@ -497,30 +495,6 @@ export default function AudienceDirectoryDrawer({
     }
   }
 
-  const newGroupPeopleOptions = useMemo(() => {
-    const options: Array<{ value: string; label: string }> = [];
-    const seen = new Set<string>();
-    for (const person of dialogPeoplePicker.people) {
-      seen.add(person.id);
-      options.push({
-        value: person.id,
-        label: person.email ? t("ack.nameAndEmail", { name: person.displayName, email: person.email }) : person.displayName,
-      });
-    }
-    for (const personId of pickedPersonIds) {
-      if (seen.has(personId)) continue;
-      seen.add(personId);
-      const known = dialogPeoplePicker.knownById.get(personId);
-      options.push({
-        value: personId,
-        label: known
-          ? (known.email ? t("ack.nameAndEmail", { name: known.displayName, email: known.email }) : known.displayName)
-          : t("ack.personId", { id: personId }),
-      });
-    }
-    return options;
-  }, [dialogPeoplePicker.knownById, dialogPeoplePicker.people, pickedPersonIds, t]);
-
   const exclusionPeopleOptions = useMemo(() => {
     const options: Array<{ value: string; label: string }> = [];
     const seen = new Set<string>();
@@ -598,11 +572,6 @@ export default function AudienceDirectoryDrawer({
 
   function openNewGroup() {
     subOpenerRef.current = newGroupBtnRef.current;
-    dialogRequestRef.current = undefined;
-    setGroupName("");
-    setGroupDescription("");
-    setPickedPersonIds([]);
-    setDialogErrorKey("");
     setDialog({ kind: "new_group" });
   }
 
@@ -781,19 +750,7 @@ export default function AudienceDirectoryDrawer({
     setDialogSubmitting(true);
     setDialogErrorKey("");
     try {
-      if (dialog.kind === "new_group") {
-        const trimmedName = groupName.trim();
-        const trimmedDesc = groupDescription.trim();
-        const input = {
-          name: trimmedName,
-          description: trimmedDesc || null,
-          personIds: pickedPersonIds,
-        };
-        const requestId = dialogRequestId(JSON.stringify(["new_group", input]));
-        await createAudienceGroup(access, input, requestId, withRequestTimeout(controller.signal));
-        if (controller.signal.aborted) return;
-        toast.done(t("ack.groupCreated", { name: trimmedName }));
-      } else if (dialog.kind === "add_members") {
+      if (dialog.kind === "add_members") {
         const input = { personIds: pickedPersonIds };
         const requestId = dialogRequestId(JSON.stringify(["add_members", dialog.group.id, input]));
         const res = await addAudienceGroupMembers(
@@ -857,16 +814,14 @@ export default function AudienceDirectoryDrawer({
       setDialogSubmitting(false);
       if (isScopeFailure(failure)) {
         onScopeErrorRef.current(failure);
-        // A refused save in New audience group, Add directory person or Record exclusion stays in that drawer with
+        // A refused save in Add directory person or Record exclusion stays in that drawer with
         // what was typed while the drawer holds the refusal.
         if (isAuthError(failure)) stopUnlessDeferred(() => onCloseRef.current());
         else onCloseRef.current();
         return;
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
-      if (code === "policy_audience_group_exists") {
-        setDialogErrorKey("ack.duplicateGroup");
-      } else if (code === "person_email_taken") {
+      if (code === "person_email_taken") {
         setDialogErrorKey("ack.personEmailTaken");
       } else if (code === "policy_exclusion_already_active") {
         setDialogErrorKey("ack.duplicateExclusion");
@@ -899,8 +854,7 @@ export default function AudienceDirectoryDrawer({
       ? undefined
       : t("ack.peopleCount", { count: people.length, value: formatInlineCount(people.length) });
 
-  const { showMissing, missingStatus } = useMissingInput(dialog?.kind === "new_group" ? (groupName.trim() ? null : ["groupName", t("ack.groupNameRequired")])
-    : dialog?.kind === "add_members" ? (pickedPersonIds.length > 0 ? null : ["people", t("ack.selectPeopleToAdd")])
+  const { showMissing, missingStatus } = useMissingInput(dialog?.kind === "add_members" ? (pickedPersonIds.length > 0 ? null : ["people", t("ack.selectPeopleToAdd")])
       : dialog?.kind === "new_person"
         ? (!personName.trim() ? ["personName", t("ack.displayNameRequired")] : personJoinedRejected ? ["joinedOn", t("ack.invalidJoined")] : null)
         : dialog?.kind === "new_exclusion"
@@ -1338,87 +1292,17 @@ export default function AudienceDirectoryDrawer({
       </InfoDrawer>
 
       <OverlayPresence value={dialog?.kind === "new_group"}>
-        <FormDrawer
-          title={t("ack.newAudienceGroup")}
-          size="wide"
-          isOpen
+        <NewAudienceGroupDrawer
+          access={access}
           onClose={closeDialog}
-          onSubmit={() => void submitDialog()}
-          submitLabel={t("ack.createGroup")}
-          isSubmitting={dialogSubmitting}
-          isDirty={Boolean(groupName.trim() || groupDescription.trim() || pickedPersonIds.length > 0)}
-          onMissing={showMissing}
-          error={dialogError || undefined}
-        >
-          <TextInput
-            label={t("ack.groupName")} status={missingStatus("groupName")}
-            placeholder={t("ack.groupPlaceholder")}
-            value={groupName}
-            isDisabled={dialogSubmitting}
-            onChange={setGroupName}
-          />
-          <TextInput
-            label={t("ack.description")}
-            isOptional
-            placeholder={t("ack.descriptionPlaceholder")}
-            value={groupDescription}
-            isDisabled={dialogSubmitting}
-            onChange={setGroupDescription}
-          />
-          <TightStack>
-            {showDialogPeopleSearch && (
-              <TextInput
-                label={t("ack.searchDirectoryPeople")}
-                isOptional
-                type="search"
-                startIcon="search"
-                hasClear
-                placeholder={t("ack.searchDirectoryHint")}
-                value={dialogPeoplePicker.searchQuery}
-                isDisabled={dialogSubmitting}
-                onChange={dialogPeoplePicker.setSearchQuery}
-              />
-            )}
-            <MultiSelector
-              triggerDisplay="labels"
-              label={t("ack.initialMembers")}
-              isOptional
-              placeholder={!dialogPeoplePicker.hasLoaded && dialogPeoplePicker.loading ? t("ack.loadingPeople") : t("ack.selectPeople")}
-              options={newGroupPeopleOptions}
-              value={pickedPersonIds}
-              onChange={setPickedPersonIds}
-              hasSearch
-              searchPlaceholder={t("ack.searchPeople")}
-              hasClear
-              emptyText={
-                dialogPeoplePicker.searchQuery.trim()
-                  ? t("ack.noMatchingActive")
-                  : t("ack.noActivePeople")
-              }
-              isLoading={dialogPeoplePicker.loading}
-              isDisabled={dialogSubmitting}
-            />
-            {dialogPeoplePicker.error && (
-              <PageFailure
-                kind="load"
-                title={dialogPeoplePicker.error}
-                onRetry={dialogPeoplePicker.retry}
-              />
-            )}
-            {dialogPeoplePicker.hasMore && (
-              <Actions>
-                <Button
-                  type="button"
-                  label={t("ack.loadMorePeople")}
-                  variant="ghost"
-                  isLoading={dialogPeoplePicker.loadingMore}
-                  isDisabled={dialogSubmitting}
-                  onClick={dialogPeoplePicker.loadMore}
-                />
-              </Actions>
-            )}
-          </TightStack>
-        </FormDrawer>
+          onCreated={() => {
+            setDialog(null);
+            reloadAll();
+            onChanged();
+          }}
+          onScopeError={onScopeError}
+          onLeave={onClose}
+        />
       </OverlayPresence>
 
       <OverlayPresence value={dialog?.kind === "add_members" ? dialog.group : null}>

@@ -2056,6 +2056,7 @@
   "exportDownloadZip": "Download ZIP",
   "exportTooLarge": "This is more evidence than one ZIP holds. Choose a shorter period or export one control at a time.",
   "exportNotCreated": "The ZIP could not be created.",
+  "exportTookTooLong": "This took too long. Other exports may be running.",
   "exportContentsUnread": "The evidence could not be counted.",
   "evidenceExported": "Evidence exported",
   "exportDownloadedFile": "Downloaded file",

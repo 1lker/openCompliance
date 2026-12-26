@@ -1302,7 +1302,7 @@
     "sendBack": "差し戻す",
     "remediation": "改善対応",
     "readOnly": "読み取り専用",
-    "managedByWorkspaceOperators": "ワークスペースの運用担当者が管理します。",
+    "managedByWorkspaceOperators": "企業の担当者が管理します。",
     "couldNotLoadTheRemediationTask": "改善タスクを読み込めませんでした。",
     "loadingRemediation": "改善対応を読み込み中",
     "noOneOwnsTheFixYetAssign": "修正の責任者が未定です。責任者と期限を指定してください。",

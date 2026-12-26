@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A policy started from a template always has your workspace's name filled in, also before the company profile is
+  answered, and the draft counts each blank once on every screen. **Assign policy** can create an audience group without
+  leaving the form. The policy on an employee's **My work** opens with its first sentence instead of "Document Control",
+  and a document published on the Trust Center says who can download it.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
@@ -112,6 +116,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
   sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
   again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
+- The email about an assignment says what the record asks for, such as uploading the evidence, and when it is due.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
   Workspaces whose destinations take long to answer come after the others. AI notes on new evidence go out for several
   workspaces at the same time too.
@@ -138,6 +143,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after it was refused. The page of the check showed only the renewal.
 - Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
   before ([SAML single sign-on](docs/saml.md)).
+- An approved change that nobody recorded as carried out stands in **My work** of its requester, or of the program
+  managers when the requester cannot record it. Changes approved before this update appear there at once, several of them
+  as one row. A change that will not be carried out ends with **Record as not carried out** and a reason, and reads **Not
+  carried out** from then on. Migration `0703_change_not_carried_out` ([Changes](docs/changes.md)).
 - A SAML sign-in that cannot finish, because too many came from one address, the server was busy or the answer was not
   complete, goes back to the sign-in screen, which says why. An administrator's connection test goes back to the
   settings. The page that asks to confirm a sign-in from your identity provider follows the language of your browser
@@ -155,6 +164,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
   erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
+- An access review whose accounts are all finished names who can sign it off.
 - Records say more plainly who did what. The approval of a change names an approver who also submitted it. Whoever owned
   a corrective action when it was reported done, or reported it, cannot record its effectiveness review, also after
   handing it over. The form says so at once and how two people get on: its owner reports the action done, and the other
@@ -207,6 +217,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   although the connector no longer reads the Region. Such a task now stays open until a run tests the resource again and
   passes, or a member closes it without proof, and says why. Results from before the update are judged as they were. Migration
   `0700_failures_not_tested_again` ([When a pass proves a fix](docs/tests.md#when-a-pass-proves-a-fix)).
+- **Fixed: the same for Google Cloud, Azure, DigitalOcean, MongoDB Atlas, Render, Cloudflare, Netlify, PagerDuty and
+  Snyk.** A task on a virtual machine, Droplet, cluster, service, database, zone, site or project no longer closes as
+  fixed because the resource was stopped, paused, suspended or disabled when the test ran next. It stays open until a
+  run tests the resource again and passes, or a member closes it without proof. Results from before the update are
+  judged as they were.
 - Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
   page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
@@ -251,10 +266,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
   **Assets**, where one that needs no firewall can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
+- The summary of an audit package names a finding report by its finding's title instead of an ID, and `handoff.json` carries
+  that title as `findingTitle`. A withdrawn report keeps the ID only. A person without a name reads "Name not set" with
+  their ID. **Audits** says "No open engagements" when closed ones exist, and pickers show the ID of a person without a
+  name, so two of them can be told apart.
 - Two more AWS tests: EC2 instances require IMDSv2, and S3 buckets require HTTPS. They run with the next run of a connected
   AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
   over HTTP and can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
+- `docker compose up -d --wait` now waits up to 10 minutes for the bundled database, where it gave up after 30 seconds.
+  On a slow disk, or after a power cut, the app then did not start at all. A database that cannot start is still
+  reported at once.
 
 ## 0.4.0 (2026-12-25)
 
@@ -397,6 +419,9 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   ([Trust Center](docs/trust-center.md#publish-policies)).
 - "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
+- **People > Accounts** answers who had which role in a past month. Choose the month instead of **Now**; an account's side
+  panel has its **History**. It starts with the last read before this update, names the times a system was not read, and is
+  kept for three years. Migration `0697_system_account_history` ([People](docs/people.md#who-had-access-in-a-past-month)).
 - **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**
   already could: the list as it is filtered, every page of it, and only what the person can see. The files open as columns
   in Excel in Turkish and German too, and all but the incidents can be imported into another workspace
