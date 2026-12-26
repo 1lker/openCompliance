@@ -216,9 +216,11 @@ export default function RequiredPolicies({ state, actionLabel, canAct, createdFr
     const listedFor = item.kind === "adopted" ? item.row : item.policy;
     const [first, ...others] = item.kind === "adopted" ? item.row.policies : [];
     const codes = codesText(listedFor.requirements, namesFramework);
+    // The row's title already links to a policy of the same name.
+    const isSameName = first !== undefined && first.policy.title.trim().toLowerCase() === rowTitleOf(item).trim().toLowerCase();
     return (
       <InlineFacts items={[
-        first && <bdi key="policy">{others.length > 0
+        first && !(isSameName && others.length === 0) && <bdi key="policy">{others.length > 0
           ? t("policies.linkedPolicies", { title: first.policy.title, count: others.length, value: formatInlineCount(others.length) })
           : first.policy.title}</bdi>,
         first && <LinkedPolicyFact key="state" policy={first.policy} />,

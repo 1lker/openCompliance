@@ -365,6 +365,13 @@ pub struct OffboardingRecord {
     pub state: OffboardingState,
     pub counts: OffboardingCounts,
     pub items: Vec<OffboardingItem>,
+    /// The recorded vendors that were put on this list, also those taken off again, the latest
+    /// change first.
+    pub vendor_changes: Vec<OffboardingVendorChange>,
+    /// The connected systems left out of `items` because their first run ever already found the
+    /// access closed. They need no vendor on the list either.
+    #[serde(skip)]
+    pub(crate) closed_before: Vec<Provider>,
     /// The audit engagements that sampled this leaver, oldest sample first.
     pub samples: Vec<OffboardingSample>,
     /// Whether the departure still stands, so a mistaken one can be undone.
@@ -378,6 +385,17 @@ pub struct OffboardingRecord {
     pub closed_role: Option<ClosedRole>,
 }
 
+/// A recorded vendor that was put on a leaver's list or taken off it.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OffboardingVendorChange {
+    /// The name the vendor had when it was put on the list.
+    pub name: String,
+    pub added: bool,
+    pub by: PersonRef,
+    pub at: DateTime<Utc>,
+}
+
 impl NamesPeople for OffboardingRecord {
     fn people(&mut self) -> Vec<&mut PersonRef> {
         let mut people = Vec::new();
@@ -387,6 +405,7 @@ impl NamesPeople for OffboardingRecord {
                 people.push(&mut confirmation.confirmed_by);
             }
         }
+        people.extend(self.vendor_changes.iter_mut().map(|change| &mut change.by));
         people
     }
 }
@@ -669,6 +688,10 @@ struct SystemRow {
     /// to everybody who leaves.
     departure_id: Option<i64>,
     vendor_id: Option<i64>,
+    #[sqlx(json)]
+    created_by: PersonRef,
+    #[sqlx(json(nullable))]
+    archived_by: Option<PersonRef>,
 }
 
 impl From<SystemRow> for OffboardingSystem {
@@ -693,10 +716,18 @@ fn system_columns() -> String {
         "offboarding_systems.workspace_id",
         "offboarding_systems.owner_member_id"
     );
+    let created_by = person_sql!(
+        "offboarding_systems.workspace_id",
+        "offboarding_systems.created_by_member_id"
+    );
+    let archived_by = person_sql!(
+        "offboarding_systems.workspace_id",
+        "offboarding_systems.archived_by_member_id"
+    );
     format!(
         "id, name, kind, created_at, archived_at, due_offset_days, evidence_required,
          departure_id, vendor_id,
-         {owner} AS owner,
+         {owner} AS owner, {created_by} AS created_by, {archived_by} AS archived_by,
          CASE WHEN owner_member_id IS NOT NULL THEN EXISTS (
              SELECT 1 FROM workspace_members m
              WHERE (m.workspace_id, m.member_id) =
@@ -801,7 +832,7 @@ async fn connectors(
     Ok(connectors)
 }
 
-#[derive(FromRow)]
+#[derive(Clone, FromRow)]
 struct DepartureRow {
     id: i64,
     person_id: i64,
@@ -1444,8 +1475,10 @@ struct Timing {
 /// Leaves out a connected system whose test first ran after the record was finished and whose
 /// very first run already found the account closed, as did every later run that names the person:
 /// the removal reads as late only because the test came later. Whatever is not proven that way
-/// stays on the record.
-fn without_later_tests(items: Vec<(OffboardingItem, Timing)>) -> Vec<OffboardingItem> {
+/// stays on the record. The second list names the systems left out.
+fn without_later_tests(
+    items: Vec<(OffboardingItem, Timing)>,
+) -> (Vec<OffboardingItem>, Vec<Provider>) {
     let keep: Vec<bool> = items
         .iter()
         .map(|(item, timing)| {
@@ -1469,11 +1502,44 @@ fn without_later_tests(items: Vec<(OffboardingItem, Timing)>) -> Vec<Offboarding
             !was_finished
         })
         .collect();
-    items
+    let (kept, left_out): (Vec<_>, Vec<_>) = items
         .into_iter()
         .zip(keep)
-        .filter_map(|((item, _), keep)| keep.then_some(item))
-        .collect()
+        .partition(|(_, is_kept)| *is_kept);
+    (
+        kept.into_iter().map(|((item, _), _)| item).collect(),
+        left_out
+            .into_iter()
+            .filter_map(|((item, _), _)| item.provider)
+            .collect(),
+    )
+}
+
+/// Who put which vendor on a leaver's list and who took one off, the latest first.
+fn vendor_changes(systems: &[SystemRow], departure: &DepartureRow) -> Vec<OffboardingVendorChange> {
+    let mut changes: Vec<_> = systems
+        .iter()
+        .filter(|system| system.departure_id == Some(departure.id))
+        .flat_map(|system| {
+            let change = |added, by: &PersonRef, at| OffboardingVendorChange {
+                name: system.name.clone(),
+                added,
+                by: by.clone(),
+                at,
+            };
+            [
+                Some(change(true, &system.created_by, system.created_at)),
+                system
+                    .archived_by
+                    .as_ref()
+                    .zip(system.archived_at)
+                    .map(|(by, at)| change(false, by, at)),
+            ]
+        })
+        .flatten()
+        .collect();
+    changes.sort_by(|a, b| (b.at, &a.name).cmp(&(a.at, &b.name)));
+    changes
 }
 
 fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
@@ -1650,7 +1716,7 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         };
         items.push((item, timing));
     }
-    let items = without_later_tests(items);
+    let (items, closed_before) = without_later_tests(items);
     let mut counts = OffboardingCounts {
         systems: items.len() as i64,
         ..OffboardingCounts::default()
@@ -1684,6 +1750,8 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         state,
         counts,
         items,
+        vendor_changes: vendor_changes(&evidence.systems, departure),
+        closed_before,
         samples: evidence
             .samples
             .iter()
@@ -2360,11 +2428,13 @@ pub async fn sampled_record(
         record.undoable = false;
         record.app_membership = None;
         record.closed_role = None;
+        // What was put on the list by mistake, and by whom, is not part of the sample.
+        record.vendor_changes.clear();
         record
             .samples
             .retain(|sample| sample.engagement_id == engagement);
         for item in &mut record.items {
-            // The audit team reads only the vendors the engagement selects.
+            // The audit team sees the vendor's name, as of every system, but not its ID in the register.
             item.vendor_id = None;
             if let Some(confirmation) = &mut item.confirmation {
                 confirmation

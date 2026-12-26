@@ -210,7 +210,7 @@ function CapturePullRequest({
 
   return (
     <FormDrawer
-      title={t("providers.github.singlePullRequest")}
+      title={t("providers.github.recordPullRequest")}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={t("providers.github.recordPullRequest")}

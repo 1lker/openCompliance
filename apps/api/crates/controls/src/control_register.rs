@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use open_compliance_core::invalid_field::{InField, invalid_field, refused_body};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction, types::Json as DbJson};
 use utoipa::ToSchema;
@@ -121,6 +122,7 @@ fn control_derived_joins() -> String {
     // rule into every field and lateral join that uses them.
     let awaiting = &evidence_requests::REQUEST_AWAITING_SUBMISSION;
     let review_due_on = reviews::review_due_on("c.workspace_id", "c.id", "snapshot.definition");
+    let asked = evidence_items::item_asked_sql("item", None);
     format!(
         "CROSS JOIN LATERAL (
              SELECT snapshot.revision = (
@@ -214,7 +216,7 @@ fn control_derived_joins() -> String {
                          LIMIT 1
                      ) latest_item ON TRUE
                      WHERE (item.workspace_id, item.control_id) = (c.workspace_id, c.id)
-                       AND latest_item.status = 'active'
+                       AND latest_item.status = 'active' AND {asked}
                  ),
                  'openEvidenceRequests', (
                      SELECT count(*)
@@ -584,30 +586,41 @@ struct ControlDefinition {
     #[schema(max_length = 2000)]
     scope: String,
     owner_member_id: String,
+    #[serde(deserialize_with = "applicability")]
     applicability: Applicability,
     #[schema(max_length = 2000)]
     applicability_rationale: Option<String>,
+    #[serde(deserialize_with = "next_review_on")]
     next_review_on: NaiveDate,
     #[serde(flatten)]
     evidence: evidence_schedule::EvidenceSchedule,
 }
 
+open_compliance_core::named_fields! {
+    applicability: Applicability = "applicability",
+    next_review_on: NaiveDate = "nextReviewOn",
+}
+
 impl ControlDefinition {
     fn normalize(&mut self) -> Result<(), AppError> {
-        self.title = text(&self.title, TITLE_MAX)?;
-        self.objective = text(&self.objective, TEXT_MAX)?;
-        self.scope = text(&self.scope, TEXT_MAX)?;
+        self.title = text(&self.title, TITLE_MAX).in_field("title")?;
+        self.objective = text(&self.objective, TEXT_MAX).in_field("objective")?;
+        self.scope = text(&self.scope, TEXT_MAX).in_field("scope")?;
         self.applicability_rationale = self
             .applicability_rationale
             .as_deref()
             .filter(|reason| !reason.trim().is_empty())
             .map(|reason| text(reason, TEXT_MAX))
-            .transpose()?;
+            .transpose()
+            .in_field("applicabilityRationale")?;
         if self.applicability == Applicability::Excluded && self.applicability_rationale.is_none() {
             return Err(invalid_code(ErrorCode::ExclusionRationaleRequired));
         }
-        if !valid_id(&self.owner_member_id) || !(1..=9999).contains(&self.next_review_on.year()) {
-            return Err(invalid());
+        if !valid_id(&self.owner_member_id) {
+            return Err(invalid_field("ownerMemberId"));
+        }
+        if !(1..=9999).contains(&self.next_review_on.year()) {
+            return Err(invalid_field("nextReviewOn"));
         }
         self.evidence.normalize()
     }
@@ -651,7 +664,7 @@ pub struct CreateControl {
 impl CreateControl {
     fn validate(&mut self, member: &Member) -> Result<(), AppError> {
         if self.review_interval_months.is_some_and(|months| months < 1) {
-            return Err(invalid());
+            return Err(invalid_field("reviewIntervalMonths"));
         }
         self.input.validate(member)
     }
@@ -1124,7 +1137,7 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<ControlResponse>), AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let due_soon = due_soon_days(window);
-    let Json(mut payload) = payload.map_err(|_| invalid())?;
+    let Json(mut payload) = payload.map_err(refused_body)?;
     payload.validate(&member)?;
     if let Some(months) = payload.review_interval_months {
         let max: i32 = sqlx::query_scalar("SELECT program_control_review_interval_max()")

@@ -16,11 +16,12 @@ use crate::{
     },
     control_register::{
         CONTROL_OWNERS, TODAY_UTC, current_control_definitions,
-        evidence_items::latest_covering_evidence_on_sql,
+        evidence_items::{item_asked_sql, latest_covering_evidence_on_sql},
     },
     errors,
     framework_packs::{
         Origin,
+        applicability::{LeftOutOfShipped, REQUIREMENT_APPLIES},
         catalogue::{self, PolicyNeed},
     },
     route_guard::{ADMINISTER, MANAGE_PROGRAM, OWN_CONTROLS},
@@ -155,6 +156,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
          WHERE c.definition->>'applicability' = 'applicable'{owner_clause}
            AND latest.status = 'active'
            AND latest.definition->>'need' = 'required'
+           AND {asked}
            AND EXISTS (
                SELECT 1
                FROM framework_requirement_mappings m
@@ -164,7 +166,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
                  ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
                WHERE (m.workspace_id, m.control_id) = ($1, c.id)
                  AND m.unmapped_at IS NULL
-                 AND {PACK_ACTIVE}
+                 AND {PACK_ACTIVE} AND {REQUIREMENT_APPLIES}
            )
            AND (
                doc.latest_on IS NULL
@@ -181,6 +183,7 @@ fn evidence_items_where(owner_clause: &str) -> String {
                )
            )",
         controls = current_control_definitions(),
+        asked = item_asked_sql("i", None),
         latest_on = latest_covering_evidence_on_sql("i", "latest.definition", "c.revision", None),
     )
 }
@@ -340,7 +343,10 @@ async fn program_steps_and_policies(
     inputs: &mut Inputs,
 ) -> Result<(), AppError> {
     let counted = setup_checklist::count_records(connection, member, window).await?;
-    let policies = collect_required_policies(&counted.packs);
+    let policies = collect_required_policies(
+        &counted.packs,
+        &LeftOutOfShipped::read(connection, &member.workspace_id).await?,
+    );
     inputs.policy_entries = policies.entries;
     inputs.policy_titles = policies.titles;
     inputs.policy_unconditional = policies.unconditional;
@@ -393,13 +399,22 @@ async fn connector_step(
     Ok(())
 }
 
-fn collect_required_policies(packs: &[JudgedPack]) -> RequiredPolicies {
+fn collect_required_policies(
+    packs: &[JudgedPack],
+    left_out: &LeftOutOfShipped,
+) -> RequiredPolicies {
     let mut listed: BTreeMap<&'static str, (&'static str, bool)> = BTreeMap::new();
     for entry in packs {
         if entry.pack.origin != Origin::Shipped {
             continue;
         }
         for item in catalogue::required_policies(&entry.pack.framework, &entry.pack.edition) {
+            if left_out
+                .needing(&entry.pack.framework, &entry.pack.edition, item)
+                .is_none()
+            {
+                continue;
+            }
             let unconditional = item.need != PolicyNeed::RequiredWhenApplicable;
             listed
                 .entry(item.starter_control.as_str())

@@ -36,7 +36,11 @@
     "requested_task_finished": "La tarea que solicitó está terminada: {{title}}",
     "returned_for_changes": "{{title}} se le devolvió para hacer cambios",
     "returned_unassigned": "{{title}} se devolvió y necesita otra persona asignada",
-    "retest_ready": "La corrección está verificada, lista para su nueva prueba: {{title}}"
+    "retest_ready": "La corrección está verificada, lista para su nueva prueba: {{title}}",
+    "finding_confirmed": "La prueba confirmó el hallazgo: {{title}}",
+    "finding_resolved": "Resuelto según la nueva prueba: {{title}}",
+    "finding_still_open": "Sigue abierto según la nueva prueba: {{title}}",
+    "finding_inconclusive": "La nueva prueba no fue concluyente: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "Después, su Trust Center muestra este marco solo con su nombre, sin estado.",

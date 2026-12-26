@@ -32,12 +32,14 @@ pub mod constants;
 pub mod exploited;
 pub mod export;
 pub mod import;
+pub mod likelihood;
 pub mod policy;
 pub mod store;
 pub mod types;
 
 pub use constants::BODY_LIMIT;
 pub use exploited::{ExploitedList, KnownExploited};
+pub use likelihood::{ExploitLikelihood, LikelihoodList};
 pub use types::{
     AcceptanceDecision, AcceptanceDecisionKind, AcceptanceState, ApplyVulnerabilityImport,
     ChangeVulnerabilityOwner, ClosedTimeliness, CreateVulnerability, DecideFalsePositive,
@@ -200,6 +202,7 @@ async fn read_page(
     .map_err(errors::database_unavailable)?;
 
     let exploited_list = exploited::read_list(tx).await?;
+    let likelihood_list = likelihood::read_list(tx).await?;
 
     people::as_seen_by(member.role, &mut vulnerabilities);
     names_as_seen_by(&member, &mut vulnerabilities);
@@ -211,6 +214,7 @@ async fn read_page(
         has_more,
         summary,
         exploited_list,
+        likelihood_list,
     })
 }
 
