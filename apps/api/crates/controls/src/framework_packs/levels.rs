@@ -16,12 +16,12 @@ use axum::{
     },
     http::HeaderMap,
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{Origin, PackPath, REQUIREMENT_IS_SECTION, active_pack, readiness::recorded_before};
+use super::{Origin, PackPath, REQUIREMENT_IS_SECTION, active_pack};
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
     access::Member,
@@ -327,20 +327,16 @@ pub(super) async fn of_pack(
     }))
 }
 
-/// The level the pack `framework` and `edition` was worked towards at the end of `on` (today when it is
-/// `None`), for an audit judged against it.
+/// The level the pack `framework` and `edition` was worked towards just before `before` (today when it
+/// is `None`), for an audit judged against it.
 pub async fn for_audit(
     connection: &mut PgConnection,
     workspace: &str,
     origin: Origin,
     framework: &str,
     edition: &str,
-    on: Option<NaiveDate>,
+    before: Option<DateTime<Utc>>,
 ) -> Result<Option<ChosenLevel>, AppError> {
-    let before = match on {
-        Some(day) => Some(recorded_before(day).ok_or_else(invalid)?),
-        None => None,
-    };
     let pack: Option<i64> = sqlx::query_scalar(
         "SELECT id FROM framework_packs
          WHERE workspace_id = $1 AND origin = $2 AND framework = $3 AND edition = $4",

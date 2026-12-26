@@ -2175,6 +2175,7 @@
     "choose": "Choisir le niveau",
     "change": "Changer de niveau",
     "title": "Quel niveau visez-vous ?",
+    "effect": "Seules les exigences de ce niveau comptent. Les autres restent dans la liste.",
     "every": "Les {{value}} exigences",
     "lowBaseline": "Référentiel faible",
     "moderateBaseline": "Référentiel modéré",

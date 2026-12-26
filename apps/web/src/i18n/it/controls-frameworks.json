@@ -2175,6 +2175,7 @@
     "choose": "Scegli livello",
     "change": "Cambia livello",
     "title": "A quale livello puntate?",
+    "effect": "Contano solo i requisiti di questo livello. Gli altri restano nell'elenco.",
     "every": "Tutti i {{value}} requisiti",
     "lowBaseline": "Baseline bassa",
     "moderateBaseline": "Baseline moderata",

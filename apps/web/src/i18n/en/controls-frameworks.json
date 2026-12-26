@@ -2116,6 +2116,7 @@
     "choose": "Choose level",
     "change": "Change level",
     "title": "Which level do you work towards?",
+    "effect": "Only requirements of this level count. The others stay in the list.",
     "every": "All {{value}} requirements",
     "lowBaseline": "Low baseline",
     "moderateBaseline": "Moderate baseline",

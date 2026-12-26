@@ -2116,6 +2116,7 @@
     "choose": "Niveau kiezen",
     "change": "Niveau wijzigen",
     "title": "Naar welk niveau werkt u toe?",
+    "effect": "Alleen vereisten van dit niveau tellen mee. De andere blijven in de lijst.",
     "every": "Alle {{value}} vereisten",
     "lowBaseline": "Baseline laag",
     "moderateBaseline": "Baseline matig",

@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -445,18 +445,17 @@ pub struct AuditEngagementDetail {
     #[schema(required = false)]
     pub(super) risk_snapshots: Vec<RiskAssessmentSnapshotHeader>,
     /// Framework readiness figure for the engagement's linked active pack (operators only,
-    /// judged as of the period's last day once ended, the day it was closed when that came first, or
-    /// today while open).
+    /// judged as of the period's last day once ended or today while open).
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(super) framework_readiness: Option<EngagementFrameworkReadiness>,
     /// Requirements of the engagement's framework that the workspace decided do not apply, with who
-    /// decided it, when and why, on the day the readiness figure is judged on. The Statement of
-    /// Applicability is a record of its own.
+    /// decided it, when and why: those in force now, at the end of the period or when the engagement
+    /// was closed, whichever came first. The Statement of Applicability is a record of its own.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     pub(super) requirements_not_applicable: Vec<NotApplicableRequirement>,
-    /// How many requirements of the framework the approved Statement of Applicability excludes on that day.
+    /// How many requirements of the framework the approved Statement of Applicability excludes then.
     #[serde(skip_serializing_if = "is_zero")]
     #[schema(required = false)]
     pub(super) requirements_excluded_in_statement: u32,
@@ -592,17 +591,16 @@ pub(super) fn is_zero(count: &u32) -> bool {
 }
 
 impl AuditEngagement {
-    /// The day the engagement's framework is judged on: the last day of its period once that is over,
-    /// or the day it was closed when that came first. `None` while it is open and its period runs.
-    pub(super) fn judged_on(&self) -> Option<NaiveDate> {
+    /// The moment that decides which requirements did not apply in this engagement, and its level: the end of its
+    /// period once that is over, or when it was closed if that came first. `None` while it is open and
+    /// its period runs.
+    pub(super) fn decided_before(&self) -> Option<DateTime<Utc>> {
         let period_end = (self.period_state == PeriodState::Ended)
-            .then(|| self.period_until.pred_opt())
-            .flatten();
-        let closed = self
-            .completed_at
-            .or(self.revoked_at)
-            .map(|at| at.date_naive());
-        [period_end, closed].into_iter().flatten().min()
+            .then(|| self.period_until.and_time(NaiveTime::MIN).and_utc());
+        [period_end, self.completed_at.or(self.revoked_at)]
+            .into_iter()
+            .flatten()
+            .min()
     }
 }
 
@@ -620,7 +618,7 @@ pub(super) async fn requirements_not_applicable(
         pack.origin,
         &pack.framework,
         &pack.edition,
-        engagement.judged_on(),
+        engagement.decided_before(),
     )
     .await
 }
@@ -639,7 +637,7 @@ pub(super) async fn framework_level(
         pack.origin,
         &pack.framework,
         &pack.edition,
-        engagement.judged_on(),
+        engagement.decided_before(),
     )
     .await
 }
