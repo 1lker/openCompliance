@@ -1845,6 +1845,7 @@
       "upload_evidence": "Kanıt yükle",
       "record_report": "İlk raporu kaydet",
       "record_retest": "Tekrar testini kaydet",
+      "implement_change": "Uygulamayı kaydet",
       "assign_remediation": "Düzeltme görevi ata",
       "review_control": "Kontrolü incele",
       "open_check": "Doğrulamayı aç",
@@ -1863,6 +1864,8 @@
       "management_review": "Planlanan yönetimin gözden geçirmesi",
       "internal_audit": "Planlanan iç denetim"
     },
+    "carryOutChanges_one": "{{value}} onaylı değişikliği uygula",
+    "carryOutChanges_other": "{{value}} onaylı değişikliği uygula",
     "reviewControls_one": "{{value}} kontrolü incele",
     "reviewControls_other": "{{value}} kontrolü incele",
     "checks": {

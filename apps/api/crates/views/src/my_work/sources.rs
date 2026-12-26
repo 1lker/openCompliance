@@ -94,6 +94,7 @@ pub const SOURCES: &[&Source] = &[
     &data_subject_requests::SOURCE,
     &vulnerabilities::SOURCE,
     &change_records::SOURCE,
+    &change_records::IMPLEMENTATIONS,
     &incidents::BREACHES,
     &incidents::REPORTS,
     &incidents::STUCK,
