@@ -7,6 +7,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
+use open_compliance_core::invalid_field::{InField, invalid_field, missing_field, refused_body};
 use open_compliance_core::trust_center_is_public_sql;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -943,7 +944,7 @@ pub async fn create(
     payload: Result<Json<CreatePolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     bind_actor(
         &member,
         &input.workspace_id,
@@ -1157,7 +1158,7 @@ pub async fn revise(
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
-    let Json(input) = payload.map_err(|_| invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     bind_actor(
         &member,
         &input.workspace_id,
@@ -1172,7 +1173,7 @@ pub async fn revise(
         Some(class) => Some(change(class, input.change_reason.as_deref())?),
         None => {
             if input.change_reason.is_some() {
-                return Err(invalid());
+                return Err(missing_field("changeClass"));
             }
             None
         }
@@ -1245,7 +1246,7 @@ pub async fn revise(
                 _ => {}
             }
             if current.revision == 1 && optional_change.is_some() {
-                return Err(invalid());
+                return Err(invalid_field("changeClass"));
             }
             let effective_change = match optional_change {
                 Some(next_change) => Some(next_change),
@@ -1369,7 +1370,7 @@ pub async fn revise(
         .await
         .map_err(errors::database_unavailable)?;
         if has_published && optional_change.is_none() {
-            return Err(invalid());
+            return Err(missing_field("changeClass"));
         }
         let current = revision(&mut tx, &member, id, input.expected_revision).await?;
         let (second, outdated) = second_change.apply(&current, &title, &content);
@@ -1433,14 +1434,16 @@ fn require_read_edits(read: Option<i32>, current: &PolicyRevision) -> Result<(),
 }
 
 fn normalize(title: &str, content: &str) -> Result<(String, String), AppError> {
-    let title = text(title, TITLE_MAX)?;
+    let title = text(title, TITLE_MAX).in_field("title")?;
     let content = content.replace("\r\n", "\n");
-    if title.chars().any(char::is_control)
-        || content.trim().is_empty()
+    if title.chars().any(char::is_control) {
+        return Err(invalid_field("title"));
+    }
+    if content.trim().is_empty()
         || content.chars().count() > CONTENT_MAX
         || content.chars().any(|ch| !allowed_content_char(ch))
     {
-        return Err(invalid());
+        return Err(invalid_field("content"));
     }
     Ok((title, content))
 }
@@ -1448,9 +1451,10 @@ fn normalize(title: &str, content: &str) -> Result<(String, String), AppError> {
 fn change(class: PolicyChangeClass, reason: Option<&str>) -> Result<PolicyChange, AppError> {
     let reason = reason
         .map(|reason| text(reason, limits::TEXT_MAX))
-        .transpose()?;
+        .transpose()
+        .in_field("changeReason")?;
     if class == PolicyChangeClass::Minor && reason.is_none() {
-        return Err(invalid());
+        return Err(missing_field("changeReason"));
     }
     Ok(PolicyChange { class, reason })
 }

@@ -116,7 +116,6 @@
   "line": "Line {{line}}",
   "nowCalled": "Now called {{name}}",
   "nowCalled_people": "On People as {{name}}",
-  "showAll": "Show all {{number}}",
   "changed": "The register changed after the file was checked.",
   "changedHelp": "Nothing was added. Look at the rows again before you add them.",
   "open": "Import from CSV",

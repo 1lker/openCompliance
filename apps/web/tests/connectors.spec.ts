@@ -19,10 +19,10 @@ const emailDomainsPath = /\/api\/email-domains$/;
 const websitesPath = /\/api\/websites$/;
 const peopleJoinsPath = /\/api\/people-joins$/;
 
-/** Every connector the API contract names; the Connectors page lists each one. */
+/** Every connector the API contract names; the Connectors page lists each one. The lists a workspace sends itself are no connector. */
 const contractProviders = (JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8")) as {
   components: { schemas: { ConnectorProvider: { enum: string[] } } };
-}).components.schemas.ConnectorProvider.enum;
+}).components.schemas.ConnectorProvider.enum.filter((provider) => provider !== "custom_lists");
 const operator = { workspaceId: "northwind", memberId: "priya-shah", role: "operator" } satisfies WorkspaceAccess;
 
 const github: Connector = {

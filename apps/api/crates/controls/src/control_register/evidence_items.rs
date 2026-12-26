@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 
 use super::{
     ControlActivity, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
-    evidence_links::{self, counted_link_join},
+    evidence_links::{self, counted_link_join, link_is_evidence, recorded_link_is_evidence},
     evidence_schedule::{
         EvidenceInterval, OnDay, already_said, control_test_results, recorded_test_results,
     },
@@ -41,7 +41,7 @@ use crate::{
 pub mod records;
 pub mod shipped;
 
-use records::{LinkedEvidenceRecord, MatchScope};
+use records::{LinkedEvidenceRecord, MatchScope, STATEMENT_ITEM};
 
 /// What kind of evidence an item is.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -554,6 +554,10 @@ pub fn latest_covering_evidence_on_sql(
         definition_expr,
         control_revision_expr,
         before,
+        &before.map_or_else(
+            || link_is_evidence("l", None),
+            |cutoff| recorded_link_is_evidence("l", cutoff),
+        ),
         &tests_on_sql(
             definition_expr,
             &today,
@@ -586,6 +590,7 @@ pub(crate) fn covering_evidence_recorded_sql(
         definition_expr,
         control_revision_expr,
         Some(before),
+        &link_is_evidence("l", Some(before)),
         &tests_on_sql(
             definition_expr,
             "TRUE",
@@ -611,13 +616,15 @@ fn tests_on_sql(definition_expr: &str, reads_tests: &str, results: &str) -> Stri
     )
 }
 
-/// The expression every reader above shares: `tests_on` is the newest day of the test results the
+/// The expression every reader above shares: `is_evidence` says whether the linked check `l` still is
+/// evidence ([`evidence_links::link_is_evidence`]), and `tests_on` is the newest day of the test results the
 /// item reads ([`tests_on_sql`]).
 fn covering_evidence_sql(
     item_alias: &str,
     definition_expr: &str,
     control_revision_expr: &str,
     before: Option<&str>,
+    is_evidence: &str,
     tests_on: &str,
 ) -> String {
     let applicable_pin = super::APPLICABLE_PIN;
@@ -643,11 +650,75 @@ fn covering_evidence_sql(
                AND {standing_pin} AND {applicable_pin}),
             (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
              FROM control_evidence_links l
-             WHERE {covering_check}),
+             WHERE {covering_check} AND {is_evidence}),
             {records_on},
             {tests_on}
         )",
         records_on = records::record_evidence_on_sql(item_alias, before),
+    )
+}
+
+/// The shipped frameworks that ask for a statement of applicability. HDS certifies on top of ISO/IEC 27001.
+pub const STATEMENT_FRAMEWORKS: [&str; 4] =
+    ["iso-iec-27001", "iso-iec-27701", "iso-iec-42001", "fr-hds"];
+
+/// SQL predicate: the workspace may owe a Statement of Applicability. It owes none while no active
+/// framework may ask for one, as with SOC 2 alone. As in the setup checklist, a custom framework may
+/// ask for it and a workspace that has chosen no framework yet is not judged. One that keeps a
+/// statement already goes on. `before` is as in [`latest_covering_evidence_on_sql`].
+fn statement_asked_sql(workspace: &str, before: Option<&str>) -> String {
+    let frameworks = STATEMENT_FRAMEWORKS
+        .map(|framework| format!("'{framework}'"))
+        .join(", ");
+    let recorded = recorded_before("activation.recorded_at", before);
+    let created = recorded_before("statement.created_at", before);
+    let active = format!(
+        "SELECT 1 FROM framework_packs pack
+              WHERE pack.workspace_id = {workspace}
+                AND (SELECT activation.active FROM framework_pack_activations activation
+                     WHERE (activation.workspace_id, activation.pack_id) = (pack.workspace_id, pack.id)
+                       AND {recorded}
+                     ORDER BY activation.id DESC LIMIT 1)"
+    );
+    format!(
+        "(NOT EXISTS ({active})
+          OR EXISTS ({active} AND (pack.origin = 'custom' OR pack.framework IN ({frameworks})))
+          OR EXISTS (SELECT 1 FROM iso27001_soa_versions statement
+              WHERE statement.workspace_id = {workspace} AND {created}))"
+    )
+}
+
+/// SQL condition: `column` was recorded before the cut-off, or no past day is asked for.
+fn recorded_before(column: &str, before: Option<&str>) -> String {
+    before.map_or_else(
+        || "TRUE".to_owned(),
+        |cutoff| format!("({cutoff} IS NULL OR {column} < {cutoff})"),
+    )
+}
+
+/// SQL predicate: the program asks for the evidence item `item`. Every item is, except the
+/// Statement of Applicability in a workspace that owes none ([`statement_asked_sql`]). An item
+/// somebody changed or linked evidence to stays.
+pub fn item_asked_sql(item: &str, before: Option<&str>) -> String {
+    let statement = statement_asked_sql(&format!("{item}.workspace_id"), before);
+    let revised = recorded_before("changed.revised_at", before);
+    let linked = recorded_before("linked.linked_at", before);
+    let links = ["documents", "checks", "records"]
+        .map(|kind| {
+            format!(
+                "
+          OR EXISTS (SELECT 1 FROM control_evidence_item_{kind} linked
+              WHERE (linked.workspace_id, linked.item_id) = ({item}.workspace_id, {item}.id)
+                AND {linked})"
+            )
+        })
+        .concat();
+    format!(
+        "({item}.library_item_id IS DISTINCT FROM '{STATEMENT_ITEM}'
+          OR {statement}
+          OR EXISTS (SELECT 1 FROM control_evidence_item_revisions changed
+              WHERE (changed.workspace_id, changed.item_id) = ({item}.workspace_id, {item}.id)
+                AND changed.revision > 1 AND {revised}){links})"
     )
 }
 
@@ -660,6 +731,7 @@ pub(super) fn required_item_lacking_sql(
     interval: &str,
 ) -> String {
     let latest_on = latest_covering_evidence_on_sql("i", "item_latest.definition", revision, None);
+    let asked = item_asked_sql("i", None);
     let months: String = [
         EvidenceInterval::Monthly,
         EvidenceInterval::Quarterly,
@@ -680,6 +752,7 @@ pub(super) fn required_item_lacking_sql(
             CROSS JOIN LATERAL (SELECT {latest_on} AS latest_on) covered
             WHERE (i.workspace_id, i.control_id) = ({workspace}, {control})
               AND item_latest.status = 'active' AND item_latest.definition->>'need' = 'required'
+              AND {asked}
               AND (covered.latest_on IS NULL
                    OR (item_latest.definition->>'cadence' = 'periodic'
                        AND (covered.latest_on + make_interval(months =>
@@ -708,6 +781,7 @@ fn item_select(columns: &str, filter: &str) -> String {
         "latest.definition",
         "current_rev.revision",
         None,
+        &link_is_evidence("l", None),
         "own_tests.latest_on",
     );
     let not_reported = crate::custom_rules::check_not_reported(
@@ -765,7 +839,7 @@ fn item_select(columns: &str, filter: &str) -> String {
              ORDER BY p.evidence_on DESC, p.id DESC LIMIT 1
          ) newest ON TRUE
          CROSS JOIN LATERAL (
-             SELECT count(DISTINCT counted.check_id) AS count,
+             SELECT count(DISTINCT counted.check_id) FILTER (WHERE counted.result <> 'not_applicable') AS count,
                     count(DISTINCT counted.check_id) FILTER (WHERE counted.result = 'failed') AS failed_count,
                     max(counted.checked_at) FILTER (WHERE counted.result = 'failed') AS latest_failed_check_at,
                     count(DISTINCT counted.check_id) FILTER (
@@ -1082,7 +1156,10 @@ pub async fn list(
     require_control(&mut tx, &member, id, false).await?;
     let rows = sqlx::query_as::<_, ItemRow>(sqlx::AssertSqlSafe(format!(
         "{} ORDER BY i.id LIMIT $4",
-        item_query("latest.status <> 'retired' AND ($3::bigint IS NULL OR i.id > $3)")
+        item_query(&format!(
+            "latest.status <> 'retired' AND ($3::bigint IS NULL OR i.id > $3) AND {}",
+            item_asked_sql("i", None)
+        ))
     )))
     .bind(&member.workspace_id)
     .bind(id)
@@ -1809,11 +1886,13 @@ struct AttachedRow {
     library_definition: DbJson<EvidenceItemDefinition>,
     /// The item's newest revision retires it.
     retired: bool,
+    /// The program asks for the item ([`item_asked_sql`]).
+    asked: bool,
 }
 
 /// What the shipped item set would add to or change on a control adopted from a starter entry.
 /// Nothing for a control that did not come from the library, and nothing for an item the
-/// control retired. Reads only.
+/// control retired or the program does not ask for. Reads only.
 async fn library_changes(
     connection: &mut PgConnection,
     member: &Member,
@@ -1832,9 +1911,17 @@ async fn library_changes(
     let Some(entry) = entry else {
         return Ok(Vec::new());
     };
-    let attached = sqlx::query_as::<_, AttachedRow>(
+    let owes_statement: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT {}",
+        statement_asked_sql("$1", None)
+    )))
+    .bind(&member.workspace_id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let attached = sqlx::query_as::<_, AttachedRow>(sqlx::AssertSqlSafe(format!(
         "SELECT i.id, i.library_item_id, i.library_version, i.library_definition,
-                latest.status = 'retired' AS retired
+                latest.status = 'retired' AS retired, {asked} AS asked
          FROM control_evidence_items i
          CROSS JOIN LATERAL (
              SELECT r.status FROM control_evidence_item_revisions r
@@ -1842,7 +1929,8 @@ async fn library_changes(
              ORDER BY r.revision DESC LIMIT 1
          ) latest
          WHERE i.workspace_id = $1 AND i.control_id = $2 AND i.library_item_id IS NOT NULL",
-    )
+        asked = item_asked_sql("i", None),
+    )))
     .bind(&member.workspace_id)
     .bind(control_id)
     .fetch_all(connection)
@@ -1854,7 +1942,8 @@ async fn library_changes(
         let shipped = item.definition();
         match attached.iter().find(|row| row.library_item_id == item.id) {
             // A retired item left the control; a newer set neither brings it back nor changes it.
-            Some(row) if row.retired => {}
+            Some(row) if row.retired || !row.asked => {}
+            None if item.id == STATEMENT_ITEM && !owes_statement => {}
             None => changes.push(EvidenceItemLibraryChange {
                 library_item_id: item.id.clone(),
                 change: EvidenceItemChangeKind::Added,

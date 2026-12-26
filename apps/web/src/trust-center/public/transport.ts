@@ -2,6 +2,7 @@ import { isCommitmentIcon } from "./commitmentIcons";
 import type { components, paths } from "../../generated/schema";
 import { readApiError } from "../../shared/apiError";
 import { isNonNegativeSafeInteger, isOptionalString, isPositiveSafeInteger, isRecord, isTimestamp } from "../../shared/decoders";
+import { parseFilename } from "../../shared/download";
 import { FILE_PREVIEW_TIMEOUT_MS, withRequestTimeout } from "../../shared/timeouts";
 import { isCalendarDate } from "../../ui/format";
 import { isTrustCenterUpdate, type TrustCenterUpdate } from "../types";
@@ -447,9 +448,22 @@ export async function acceptAccessTerms(
   return decodeGrant(await response.json(), slug, token);
 }
 
-/** One published policy as a PDF. The server may first wait for its turn to write the file. */
-export async function fetchPolicyFile(path: string): Promise<Blob> {
-  const response = await fetch(path, { credentials: "omit", signal: withRequestTimeout(undefined, FILE_PREVIEW_TIMEOUT_MS) });
+/**
+ * One published file with the name the server gives it. The server may first wait for its turn to write it, so only the
+ * wait for its answer is limited: the file itself takes as long as the visitor's connection needs.
+ */
+export async function fetchPublicFile(path: string, fallbackName: string): Promise<{ blob: Blob; fileName: string }> {
+  const answered = new AbortController();
+  const timer = window.setTimeout(() => answered.abort(), FILE_PREVIEW_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(path, { credentials: "omit", signal: answered.signal });
+  } finally {
+    window.clearTimeout(timer);
+  }
   if (!response.ok) throw await readApiError(response);
-  return response.blob();
+  return {
+    blob: await response.blob(),
+    fileName: parseFilename(response.headers.get("content-disposition"), fallbackName),
+  };
 }

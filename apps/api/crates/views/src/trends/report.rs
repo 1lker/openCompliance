@@ -98,7 +98,18 @@ fn requirements(framework: &FrameworkTrend, index: usize) -> String {
         .flatten()
         .map_or_else(
             || NOT_RECORDED.to_owned(),
-            |figure| format!("{} of {}", figure.met, figure.applicable),
+            |figure| {
+                let mut text = format!("{} of {}", figure.met, figure.applicable);
+                for (count, words) in [
+                    (figure.not_applicable, "not applicable"),
+                    (figure.outside_level, "outside the level"),
+                ] {
+                    if count > 0 {
+                        let _ = write!(text, ", {count} {words}");
+                    }
+                }
+                text
+            },
         )
 }
 

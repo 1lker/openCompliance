@@ -60,8 +60,12 @@ const LINK_SELECT: &str = concat!(
 ///   the place of a failure only once that failure is proven fixed (`connector_check_fixed_by`);
 /// - a later insufficient result takes the place of an insufficient one, and of a failure proven fixed
 ///   unless a newer failure stands;
-/// - one that was not applicable tested nothing and takes the place of none: the latest failure or
-///   pass before it still speaks.
+/// - one that was not applicable tested nothing, so the latest failure or pass before it still
+///   speaks. It takes the place of a failure only when it ended every failure since the linked check,
+///   because all that failed is left out of the tests (`linked_failures_ended`). The link then
+///   counts as not applicable, never as passed, and as insufficient evidence once its source or
+///   target is gone or its test does not count. It read everything, though, so after a failure proven
+///   fixed an insufficient result before it counts no longer.
 ///
 /// A failure proven fixed never speaks again. When no later result counts, for example because the
 /// pass is too old or its source is disconnected, the link counts as insufficient evidence.
@@ -110,18 +114,22 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
                  WHERE {link}.result = 'failed' AND pass.check_id IS NOT NULL AND pass.provider IS NULL
                  LIMIT 1
              ) fixed ON TRUE
+             LEFT JOIN LATERAL {ended} ended ON TRUE
              LEFT JOIN LATERAL (
                  SELECT 1 AS place, newest.check_id, newest.status, newest.checked_at
                  WHERE newest.status = 'insufficient_evidence'
-                   AND ({link}.result = 'insufficient_evidence'
+                   AND ({link}.result = 'insufficient_evidence' OR ended.check_id IS NOT NULL
                         OR (fixed.check_id IS NOT NULL
                             AND (answer.status = 'failed' AND {answer_counts}) IS NOT TRUE))
                  UNION ALL
-                 SELECT 2, answer.check_id, answer.status, answer.checked_at
+                 SELECT 2, ended.check_id, ended.result, ended.checked_at
+                 WHERE ended.result IS NOT NULL
+                 UNION ALL
+                 SELECT 3, answer.check_id, answer.status, answer.checked_at
                  WHERE answer.check_id IS NOT NULL AND {answer_counts}
                    AND ({link}.result <> 'failed' OR answer.status = 'failed' OR fixed.check_id IS NOT NULL)
                  UNION ALL
-                 SELECT 3, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
+                 SELECT 4, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
                         COALESCE(pass.checked_at, fixed.checked_at)
                  WHERE fixed.check_id IS NOT NULL
                  ORDER BY 1 LIMIT 1
@@ -130,7 +138,38 @@ pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
         newest = later(LaterResults::Any),
         answer = later(LaterResults::Answers),
         pass = later(LaterResults::Passes),
+        ended = linked_failures_ended(link, before),
         answer_counts = later_result_counts(&workspace, "answer", before),
+    )
+}
+
+/// SQL: a call of `linked_failures_ended` for the linked check `link`, as of `before`: a row whose
+/// `stands` holds is the run with which the link counts as not applicable.
+fn linked_failures_ended(link: &str, before: Option<&str>) -> String {
+    format!(
+        "linked_failures_ended({link}.workspace_id, {link}.check_id, {link}.result::text, {})",
+        before.unwrap_or("NULL")
+    )
+}
+
+/// SQL condition: the linked check `link` (`control_evidence_links`) is evidence. One that was not
+/// applicable is none, and nor is one that counts as not applicable since
+/// ([`counted_link_join`]): it must not date its control or cover an item. With `before` (a
+/// `timestamptz` expression) it is asked for that moment.
+pub(crate) fn link_is_evidence(link: &str, before: Option<&str>) -> String {
+    format!(
+        "({link}.result <> 'not_applicable'
+          AND NOT EXISTS (SELECT 1 FROM {} ended WHERE ended.result = 'not_applicable'))",
+        linked_failures_ended(link, before)
+    )
+}
+
+/// SQL condition: [`link_is_evidence`] today while `before` is NULL. On the last day of a closed audit
+/// period, which `before` ends, the result the check was linked with decides.
+pub(crate) fn recorded_link_is_evidence(link: &str, before: &str) -> String {
+    format!(
+        "({link}.result <> 'not_applicable' AND ({before} IS NOT NULL OR {today}))",
+        today = link_is_evidence(link, None)
     )
 }
 

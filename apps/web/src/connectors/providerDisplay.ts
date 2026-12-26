@@ -454,6 +454,13 @@ export const providerDisplay: Record<ConnectorProvider, ProviderDisplay> = {
     category: "identity",
     get setup() { return connectorSetup("zendesk", connectorText("connectors.openZendesk"), "zendesk-setup"); },
   },
+  // The lists a workspace sends itself, which only custom tests read. They are kept on Tests, not among the connectors.
+  custom_lists: {
+    get label() { return connectorText("connectors.customLists"); },
+    get resources() { return connectorText("connectors.customLists"); },
+    category: "people",
+    get setup() { return { view: null, href: null, label: connectorText("connectors.customLists"), guideAnchor: null }; },
+  },
   people_joins: {
     get label() { return connectorText("connectors.peopleJoins"); },
     get resources() { return connectorText("connectors.hrRosterScreeningAndTrainingImports"); },

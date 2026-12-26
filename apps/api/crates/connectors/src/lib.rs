@@ -36,6 +36,7 @@ pub mod training_roster;
 pub mod vendor_apps;
 pub mod vendor_names;
 pub mod vulnerability_feed;
+pub mod vulnerability_feed_setting;
 pub mod vulnerability_primitives;
 
 use open_compliance_core::{

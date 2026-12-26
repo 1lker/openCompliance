@@ -1,4 +1,5 @@
 import { formatNumber } from "../i18n";
+import { fileScanRefusal } from "../shared/fileScan";
 import { translate } from "../i18n/securityOperations";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -464,6 +465,8 @@ export function prowlerRegisterErrorMessage(failure: unknown, fallback: string):
     return fallback;
   }
 
+  const refused = fileScanRefusal(failure);
+  if (refused) return refused;
   const body = failure.body;
   switch (failure.code) {
     case "prowler_report_too_large": {

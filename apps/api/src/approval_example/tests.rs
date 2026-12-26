@@ -128,6 +128,7 @@ async fn ensure_example_seeded(url: &str, pool: &PgPool) {
                     .unwrap(),
             );
             content::seed(&seeded_state).await.unwrap();
+            assert!(!content::incomplete(&seeded_state).await.unwrap());
             if let Some(run) = run {
                 sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
                     "DO $$ BEGIN EXECUTE format('COMMENT ON DATABASE %I IS %L',

@@ -951,6 +951,17 @@ export const connectorMarks: Record<ConnectorProvider, ConnectorMark> = {
     rule: "Zendesk's own geometric Z emblem from zendesk.com's official favicon SVG, the files its vendor entry uses: Kale (#03363D) on light, white (#FFFFFF) on dark.",
     checkedOn: "2026-12-18",
   },
+  custom_lists: {
+    decision: "tile",
+    tile: "directory",
+    researchId: "custom-lists",
+    researchDecision: "name-only",
+    owner: "none (no external brand)",
+    sourceUrl: "not_found",
+    guidelinesUrl: "not_found",
+    rule: "Lists the workspace sends from its own systems; there is no third-party brand to show.",
+    checkedOn: "2026-12-26",
+  },
   people_joins: {
     decision: "tile",
     tile: "directory",

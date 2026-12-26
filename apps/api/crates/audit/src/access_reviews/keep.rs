@@ -12,8 +12,8 @@ use sqlx::{Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
-    AccessDecision, AccessReviewDetail, TEXT_MAX, bound_to_session, lock_open_review, read_detail,
-    reviewer_scope, work,
+    AccessDecision, AccessReviewDetail, TEXT_MAX, bound_to_session, departures, lock_open_review,
+    read_detail, reviewer_scope, work,
 };
 use crate::{ApiError, AppError, AppState, ErrorCode, access, access::Member, errors, validation};
 
@@ -58,7 +58,7 @@ pub struct DecideAccessAccounts {
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "One is the viewer's own account (access_review_own_account), or the session does not match; nothing is kept", body = ApiError),
         (status = 404, description = "Access review or an account unavailable in this scope; nothing is kept", body = ApiError),
-        (status = 409, description = "The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is kept", body = ApiError),
+        (status = 409, description = "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is kept", body = ApiError),
         (status = 500, description = "Decisions could not be stored", body = ApiError)
     )
 )]
@@ -88,7 +88,7 @@ pub async fn keep(
     path = "/api/access-reviews/{id}/decisions/several",
     operation_id = "decideAccessReviewAccounts",
     description = "Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. \
-        The web app offers this only for accounts without a warning. The server does not judge an account's risk and does not refuse one that has a warning.",
+        The web app offers this only for accounts without a warning. The server refuses to keep several accounts when one belongs to somebody who left; it judges no other risk.",
     params(("id" = String, Path, description = "Access review ID")),
     request_body = DecideAccessAccounts,
     responses(
@@ -97,7 +97,7 @@ pub async fn keep(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "One is the viewer's own account (access_review_own_account), or the session does not match; nothing is decided", body = ApiError),
         (status = 404, description = "Access review or an account unavailable in this scope; nothing is decided", body = ApiError),
-        (status = 409, description = "The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is decided", body = ApiError),
+        (status = 409, description = "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is decided", body = ApiError),
         (status = 500, description = "Decisions could not be stored", body = ApiError)
     )
 )]
@@ -172,6 +172,17 @@ async fn decide_undecided(
     }
     if found.iter().any(|(_, decided)| *decided) {
         return Err(errors::conflict(ErrorCode::AccessReviewAccountDecided));
+    }
+    if decision == AccessDecision::Keep && account_ids.len() > 1 {
+        let departures = departures::read(&mut tx, member, id)
+            .await
+            .map_err(errors::database_unavailable)?;
+        if accounts
+            .iter()
+            .any(|account| departures.gone(&account.to_string()))
+        {
+            return Err(errors::conflict(ErrorCode::AccessReviewPersonLeft));
+        }
     }
     sqlx::query(
         "UPDATE access_review_accounts

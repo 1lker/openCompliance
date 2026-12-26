@@ -38,6 +38,7 @@ import {
 } from "./recordLinks";
 import {
   ACCESS_DEADLINE,
+  REFUSED_FILE,
   auditPolicyEventLabels,
   auditStatementRead,
   checkExceptionEventLabels,
@@ -80,6 +81,7 @@ const labels = new Map<string, () => string>([
   ...vendorReadEventLabels,
   ...recordCommentEventLabels,
   ["access_issued", () => translate("events.access_issued")],
+  ["malware_refused", () => translate("events.malware_refused")],
   ["finding_template_created", () => translate("events.finding_template_created")],
   ["finding_template_updated", () => translate("events.finding_template_updated")],
   ["finding_template_deleted", () => translate("events.finding_template_deleted")],
@@ -143,6 +145,9 @@ const labels = new Map<string, () => string>([
   ["custom_rule_created", () => translate("events.custom_rule_created")],
   ["custom_rule_revised", () => translate("events.custom_rule_revised")],
   ["custom_rule_retired", () => translate("events.custom_rule_retired")],
+  ["custom_list_created", () => translate("events.custom_list_created")],
+  ["custom_list_removed", () => translate("events.custom_list_removed")],
+  ["custom_list_sent", () => translate("events.custom_list_sent")],
   ["aws_account_added", () => translate("events.aws_account_added")],
   ["aws_account_removed", () => translate("events.aws_account_removed")],
   ["aws_schedule_configured", () => translate("events.aws_schedule_configured")],
@@ -179,12 +184,17 @@ const labels = new Map<string, () => string>([
   ["new_hire_step_withdrawn", () => translate("events.new_hire_step_withdrawn")],
   ["people_list_confirmed", () => translate("events.people_list_confirmed")],
   ["people_list_confirmation_withdrawn", () => translate("events.people_list_confirmation_withdrawn")],
+  ["device_statements_requested", () => translate("events.device_statements_requested")],
+  ["device_statements_stopped", () => translate("events.device_statements_stopped")],
   ["test_not_applicable", () => translate("events.test_not_applicable")],
   ["test_applicable_again", () => translate("events.test_applicable_again")],
   ["people_source_changed", () => translate("events.people_source_changed")],
   ["people_person_corrected", () => translate("events.people_person_corrected")],
   ["framework_activated", () => translate("events.framework_activated")],
   ["framework_deactivated", () => translate("events.framework_deactivated")],
+  ["framework_level_chosen", () => translate("events.framework_level_chosen")],
+  ["framework_requirement_not_applicable", () => translate("events.framework_requirement_not_applicable")],
+  ["framework_requirement_applicable_again", () => translate("events.framework_requirement_applicable_again")],
   ["people_person_added", () => translate("events.people_person_added")],
   ["people_person_left", () => translate("events.people_person_left")],
   ["people_departure_undone", () => translate("events.people_departure_undone")],
@@ -201,6 +211,8 @@ const labels = new Map<string, () => string>([
   ["scope_entry_retired", () => translate("events.scope_entry_retired")],
   ["scope_entry_reentered", () => translate("events.scope_entry_reentered")],
   ["people_source_decided", () => translate("events.people_source_decided")],
+  ["slack_messages_connected", () => translate("events.slack_messages_connected")],
+  ["slack_messages_removed", () => translate("events.slack_messages_removed")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
   ["email_settings_removed", () => translate("events.email_settings_removed")],
   ["password_reset_requested", () => translate("events.password_reset_requested")],
@@ -537,6 +549,7 @@ const labels = new Map<string, () => string>([
   ["change_record_rejected", () => translate("events.change_record_rejected")],
   ["change_record_implemented", () => translate("events.change_record_implemented")],
   ["change_record_closed", () => translate("events.change_record_closed")],
+  ["change_record_not_carried_out", () => translate("events.change_record_not_carried_out")],
   ["change_record_imported", () => translate("events.change_record_imported")],
   ["change_record_settings_updated", () => translate("events.change_record_settings_updated")],
   ["processing_activity_created", () => translate("events.processing_activity_created")],
@@ -561,6 +574,8 @@ const labels = new Map<string, () => string>([
   ["vulnerability_false_positive_confirmed", () => translate("events.vulnerability_false_positive_confirmed")],
   ["vulnerability_false_positive_rejected", () => translate("events.vulnerability_false_positive_rejected")],
   ["vulnerability_policy_updated", () => translate("events.vulnerability_policy_updated")],
+  ["vulnerability_feed_turned_on", () => translate("events.vulnerability_feed_turned_on")],
+  ["vulnerability_feed_turned_off", () => translate("events.vulnerability_feed_turned_off")],
   ["vulnerability_imported", () => translate("events.vulnerability_imported")],
   ["vulnerability_reviewer_selected", () => translate("events.vulnerability_reviewer_selected")],
   ["vulnerability_reviewer_unselected", () => translate("events.vulnerability_reviewer_unselected")],
@@ -902,6 +917,7 @@ const personDetailLabels: Record<components["schemas"]["PersonDetail"], string> 
 export function personChangeLines(event: ActivityEvent): string[] {
   const record = event.programRecord;
   if (record) {
+    if (record.id === REFUSED_FILE) return [];
     if (record.previousName === null && record.currentName === null) return [];
     return [translate("settingChange", {
       before: record.previousName ?? translate("personNoValue"), after: record.currentName ?? translate("personNoValue"),
@@ -966,7 +982,7 @@ const trustCenterChangedFieldLabels = {
  * ("risk_treatment_item_created", "incident_timeline_recorded"), a setting, an import and a kind whose own record is not
  * among the named targets (an asset) stay out, since their one named record may be another.
  */
-const RECORD_OWN_EVENT = /^(?:governance|processing_activity|change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
+const RECORD_OWN_EVENT = /^(?:governance|processing_activity|change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|not_carried_out|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
 
 /**
  * The event's records with the label of its one record marked as said when the event is that record's own change, so
@@ -977,6 +993,11 @@ export function namedTargetsOnce(event: ActivityEvent): NamedTarget[] {
   const primary = named.filter((target) => !target.supporting);
   if (primary.length !== 1 || !RECORD_OWN_EVENT.test(event.kind)) return named;
   return named.map((target) => (target === primary[0] ? { ...target, isKindSaid: true } : target));
+}
+
+/** The name of the file the malware scan refused. There is no record to link: the file was never stored. */
+export function refusedFileName(event: ActivityEvent): string | undefined {
+  return event.programRecord?.id === REFUSED_FILE ? event.programRecord.displayName ?? undefined : undefined;
 }
 
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
@@ -1157,8 +1178,15 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   }
   if (event.programRecord && event.programRecord.id !== ACCESS_DEADLINE) {
     const { id, displayName: name } = event.programRecord;
-    if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
+    if (id === REFUSED_FILE) {
+      if (name !== null) named.push({ label: translate("refusedFile"), value: name });
+      if (event.programRecord.currentName !== null) {
+        named.push({ label: translate("scanFinding"), value: event.programRecord.currentName });
+      }
+    } else if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
       named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });
+    } else if (event.kind.startsWith("custom_list_")) {
+      named.push({ label: translate("ownList"), value: name ?? `#${id}`, link: null });
     } else if (event.kind.startsWith("asset_")) {
       named.push({
         label: translate("asset"),

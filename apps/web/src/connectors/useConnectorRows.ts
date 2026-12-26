@@ -17,7 +17,8 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import { exampleTestsQuery, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay, type FileImportSource } from "./providerDisplay";
 import {
-  isInventoryProvider, type Connector, type ConnectorProvider, type ConnectorRefusal, type InventoryProvider,
+  isConnectedProvider, isInventoryProvider, type ConnectedProvider, type Connector, type ConnectorProvider, type ConnectorRefusal,
+  type InventoryProvider,
 } from "./transport";
 import { TASK_SYNC_PROVIDERS, taskSyncSettingsQuery, type TaskSyncProvider } from "../task-sync/transport";
 import { ApiError } from "../shared/apiError";
@@ -86,7 +87,7 @@ const SERVER_ERROR_STATUS = 500;
 /** The server asks to wait: the read can work a moment later, so it is a failure and not a refusal. */
 const RATE_LIMITED_STATUS = 429;
 
-type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
+type OwnProvider = Exclude<ConnectedProvider, InventoryProvider>;
 
 function readOf<T>(query: { data: T | undefined; isError: boolean }, describe: (data: T) => OwnConnection): OwnRead {
   if (query.data) return { status: "ready", connection: describe(query.data) };
@@ -251,7 +252,7 @@ export function useConnectorRows(
   const taskSync = useTaskSyncRows(access);
   const { isExampleWorkspace } = useExampleIdentity(access);
   const exampleTests = useQuery(exampleTestsQuery(access, isExampleWorkspace));
-  const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).map((provider): ConnectorRow => {
+  const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).filter(isConnectedProvider).map((provider): ConnectorRow => {
     if (isInventoryProvider(provider)) {
       const connector = inventory?.find((item) => item.provider === provider);
       return connector ? { provider, kind: "inventory", connector } : notEnabled(provider);

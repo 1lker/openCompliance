@@ -1,5 +1,5 @@
 use axum::{http::HeaderMap, response::Response};
-use open_compliance_core::document_access::readable_sql;
+use open_compliance_core::{document_access::readable_sql, file_pieces::FilePieces};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 
 use super::{
@@ -99,8 +99,20 @@ pub async fn read_stored(store: &EvidenceStore, digest: &str) -> Result<Vec<u8>,
     })
 }
 
+/// The stored file for a digest, checked against it and sent in pieces.
+pub async fn stored_pieces(store: &EvidenceStore, digest: &str) -> Result<FilePieces, AppError> {
+    store.pieces(digest).await.map_err(|_| {
+        tracing::error!("Stored evidence document bytes are missing or changed");
+        AppError::internal(ErrorCode::DocumentUnavailable)
+    })
+}
+
 /// Response headers that keep a stored document from rendering or running in the browser.
-pub fn attachment(content_type: &str, file_name: &str, bytes: Vec<u8>) -> Response {
+pub fn attachment(
+    content_type: &str,
+    file_name: &str,
+    bytes: impl Into<axum::body::Body>,
+) -> Response {
     open_compliance_core::attachment::response(content_type, file_name, bytes)
 }
 

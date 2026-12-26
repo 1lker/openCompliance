@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/securityOperations";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
@@ -8,11 +8,12 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
+import type { WorkspaceAccess } from "../api";
 import { type ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { Facts, TightStack } from "../ui/layout";
-import { FormDialog } from "../ui/overlay/Dialogs";
+import { FormDialog, ReasonDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { canRejectChange, isOwnRequest } from "./changeActions";
@@ -29,6 +30,9 @@ import {
   approveChangeRecord,
   changeErrorKey,
   closeChangeRecord,
+  recordChangeNotCarriedOut,
+  recordChangesNotCarriedOut,
+  type ChangesToEnd,
   rejectChangeRecord,
   returnChangeToDraft,
   submitChangeForApproval,
@@ -736,6 +740,142 @@ function RejectChangeDialogContent({
         />
       </FormLayout>
     </FormDialog>
+  );
+}
+
+/** Ends an approved change that will not be carried out, with the reason the record keeps. */
+export function NotCarriedOutDialog({ isOpen, record, ...props }: ChangeActionDialogProps) {
+  return (
+    <OverlayPresence value={isOpen && record ? record : null}>
+      {(activeRecord) => <NotCarriedOutDialogContent key={activeRecord.id} record={activeRecord} {...props} />}
+    </OverlayPresence>
+  );
+}
+
+function NotCarriedOutDialogContent({ access, record, onSaved, ...form }: ActiveChangeActionDialogProps) {
+  const { t } = useTranslation("security-operations");
+  return (
+    <NotCarriedOutForm
+      {...form}
+      subtitle={record.title}
+      consequence={t("changes.notCarriedOutHelp")}
+      actionLabel={t("changes.recordNotCarriedOut")}
+      refusedKey="changes.notCarriedOutBlocked"
+      save={async (requestId, reason, signal) => {
+        const updated = await recordChangeNotCarriedOut(access, record.id, requestId, reason, signal);
+        return () => onSaved(updated, t("changes.notCarriedOutSaved", { title: updated.title }));
+      }}
+    />
+  );
+}
+
+/** Ends several approved changes with one reason, all or none. `target` names them; `null` closes the dialog. */
+export function SeveralNotCarriedOutDialog({ access, target, onClose, onSaved, onAccessChange }: {
+  access: WorkspaceAccess;
+  target: ChangesToEnd | null;
+  /** `isStale` when the server refused because the list had changed. */
+  onClose: (isStale: boolean) => void;
+  onSaved: (message: string) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const { t } = useTranslation("security-operations");
+  return (
+    <OverlayPresence value={target}>
+      {(active) => {
+        const count = "changeIds" in active ? active.changeIds.length : active.matching.count;
+        return (
+          <NotCarriedOutForm
+            subtitle={t("changes.count", { count, value: formatInlineCount(count) })}
+            consequence={t("changes.severalNotCarriedOutHelp")}
+            actionLabel={t("changes.recordSeveralNotCarriedOut", { count, value: formatInlineCount(count) })}
+            refusedKey="changes.severalNotCarriedOutStale"
+            save={async (requestId, reason, signal) => {
+              const ended = await recordChangesNotCarriedOut(access, active, requestId, reason, signal);
+              return () => onSaved(t("changes.severalNotCarriedOutSaved", { count: ended, value: formatInlineCount(ended) }));
+            }}
+            onClose={onClose}
+            onAccessChange={onAccessChange}
+          />
+        );
+      }}
+    </OverlayPresence>
+  );
+}
+
+function NotCarriedOutForm({ subtitle, consequence, actionLabel, refusedKey, save, onClose, onAccessChange }: {
+  subtitle: string;
+  consequence: string;
+  actionLabel: string;
+  /** Says that a change is no longer approved, so nothing was recorded. */
+  refusedKey: string;
+  /** Records the reason and returns what to do once it is saved. */
+  save: (requestId: string, reason: string, signal: AbortSignal) => Promise<() => void>;
+  onClose: (isStale: boolean) => void;
+  onAccessChange: (error?: ApiError) => void;
+}) {
+  const { t } = useTranslation("security-operations");
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const requestIdRef = useRef(createRequestId());
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => controllerRef.current?.abort(), []);
+
+  async function submit() {
+    if (busy) return;
+    const validation = noteValidationError(reason);
+    if (validation) {
+      setReasonError(validation);
+      return;
+    }
+    setError("");
+    setBusy(true);
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    try {
+      const finish = await save(requestIdRef.current, reason.trim(), controller.signal);
+      if (!controller.signal.aborted) finish();
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
+        requestIdRef.current = createRequestId();
+      }
+      const message = handleActionFailure(failure, onAccessChange, "changes.notCarriedOutFailed", {
+        request_id_reused: "changes.notCarriedOutFailed",
+        invalid_state_transition: refusedKey,
+      });
+      if (message !== null) setError(message);
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  // The reason cannot be saved any more, so closing leads straight back to the list.
+  const isRefused = error === refusedKey;
+  return (
+    <ReasonDialog
+      title={t("changes.recordNotCarriedOut")}
+      subtitle={subtitle}
+      consequence={consequence}
+      reasonLabel={t("changes.notCarriedOutReason")}
+      reasonValue={reason}
+      onReasonChange={(next) => {
+        setReason(next);
+        setReasonError(null);
+        requestIdRef.current = createRequestId();
+      }}
+      reasonError={reasonError ? t(reasonError, { limit: formatCount(CHANGE_TEXT_MAX) }) : undefined}
+      onMissing={reason.trim() ? undefined : () => setReasonError("changes.notCarriedOutReasonRequired")}
+      actionLabel={actionLabel}
+      actionVariant="primary"
+      isSubmitting={busy}
+      error={error ? t(error) : undefined}
+      onSubmit={() => void submit()}
+      isDirty={isRefused ? false : undefined}
+      onClose={() => onClose(isRefused)}
+    />
   );
 }
 
