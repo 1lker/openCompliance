@@ -78,7 +78,7 @@ The table names the layers, not every crate: `ls apps/api/crates` lists them, an
 
 ## Migrations
 
-- **Widen a CHECK constraint with `NOT VALID`.** A migration that only lets a table accept one more value, such as a new `kind` of `access_events`, ends the new constraint with `NOT VALID`. Without it PostgreSQL reads every row again, about 3 seconds for 2 million entries, once for each migration in the update, while the server is down. `NOT VALID` skips only the rows already there, which the old, narrower rule has let in. Every later insert and update is checked as before. Don't add a `VALIDATE CONSTRAINT`: it reads the whole table again and finds nothing.
+- **Widen a CHECK constraint with `NOT VALID`.** A migration that only lets a table accept one more value, such as a new `kind` of `access_events`, ends the new constraint with `NOT VALID`. Without it PostgreSQL reads every row again, about 3 seconds for 2 million entries, once for each migration in the update, while the server is down. `NOT VALID` skips only the rows already there, which the old, narrower rule has let in. Every later insert and update is checked as before. Don't add a `VALIDATE CONSTRAINT`: it reads the whole table again and finds nothing. Read the installed rule with `pg_get_expr`, as below, not with `pg_get_constraintdef` as some older migrations do: that returns the words `NOT VALID` as part of the text.
 
   ```sql
   DO $$
