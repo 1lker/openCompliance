@@ -1832,6 +1832,14 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
         (
             "create_evidence",
             &evidence,
+            "title",
+            Some(json!("a".repeat(5000))),
+            "title",
+            "invalid",
+        ),
+        (
+            "create_evidence",
+            &evidence,
             "documentDigest",
             Some(json!("s3cret")),
             "documentDigest",
@@ -3119,6 +3127,10 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
         (
             json!({"recordEvents":["s3cret"]}),
             json!({"error":"invalid_request","field":"recordEvents","problem":"invalid"}),
+        ),
+        (
+            json!({"events":["failed_checks", 7]}),
+            json!({"error":"invalid_request","field":"events[1]","problem":"invalid"}),
         ),
     ] {
         let mut body = webhook_input();

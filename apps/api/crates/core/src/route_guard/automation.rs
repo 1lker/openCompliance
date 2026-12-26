@@ -1,11 +1,11 @@
 //! Versioned, allow-listed calls to the same guarded routes used by members.
 //! No URL, workspace, member or browser credentials come from the caller.
-use crate::invalid_field::{InField, InvalidFieldError, invalid_field, refused_body};
+use crate::invalid_field::{InField, InvalidFieldError, invalid_field, refused_token_body};
 use axum::{
     Extension, Json,
     extract::rejection::JsonRejection,
     extract::{Query, State},
-    http::{Extensions, HeaderMap, Method, StatusCode, header},
+    http::{Extensions, HeaderMap, Method, header},
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -14,19 +14,10 @@ use utoipa::ToSchema;
 
 use super::InternalApi;
 use crate::{
-    ApiError, AppError, AppState, ErrorCode,
+    ApiError, AppError, AppState,
     api_tokens::{self, Scope},
     errors, valid_id,
 };
-
-/// A body over the route's limit answers `413`; any other refused body names its field.
-fn refused_token_body(rejection: JsonRejection) -> AppError {
-    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        AppError::payload_too_large(ErrorCode::PayloadTooLarge)
-    } else {
-        refused_body(rejection)
-    }
-}
 
 struct Call {
     state: AppState,
