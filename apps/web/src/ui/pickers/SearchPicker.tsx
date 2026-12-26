@@ -70,7 +70,13 @@ type SharedProps<T> = {
 
 export type SearchPickerProps<T> = SharedProps<T> & (
   | { isMultiple?: false; value: SearchableItem | null; onChange: (record: T | null) => void }
-  | { isMultiple: true; value: readonly SearchableItem[]; onChange: (items: SearchableItem[]) => void }
+  | {
+    isMultiple: true;
+    value: readonly SearchableItem[];
+    onChange: (items: SearchableItem[]) => void;
+    /** A chosen record keeps the supporting line of its option, where two records may have one name. */
+    hasLineInToken?: boolean;
+  }
 );
 
 /** The menu shows every record a server answer holds; it never drops some of them unseen. */
@@ -200,10 +206,9 @@ export function SearchPicker<T>(props: SearchPickerProps<T>) {
           {...shared}
           handleRef={many}
           presentation="popover"
-          // A chosen record says as much as its option did, so two of one name stay apart.
           renderToken={(item, onRemove) => (
             <Token className="oc-record-token" isDisabled={isDisabled} onRemove={isDisabled ? undefined : onRemove}
-              label={[item.label, supportingLine(item)].filter(Boolean).join(" · ")} />
+              label={props.isMultiple && props.hasLineInToken ? [item.label, supportingLine(item)].filter(Boolean).join(" · ") : item.label} />
           )}
           value={[...props.value]}
           onChange={(items) => {

@@ -282,6 +282,7 @@ function LinkDrawer({ access, of, recordId, linked, onAccessError, onClose, onLi
     >
       <SearchPicker<SearchableItem>
         isMultiple
+        hasLineInToken
         access={access}
         label={t(words.title)}
         isRequired
