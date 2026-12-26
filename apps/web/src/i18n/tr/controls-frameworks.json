@@ -1047,6 +1047,8 @@
   "couldNotDeactivate1NothingWasChanged": "{{value}} devre dışı bırakılamadı. Değişiklik yapılmadı.",
   "active": "Etkin",
   "overview": "Genel bakış",
+  "soaVersionsKept_one": "{{count}} sürüm saklanıyor",
+  "soaVersionsKept_other": "{{count}} sürüm saklanıyor",
   "statementOfApplicability": "Uygulanabilirlik Bildirgesi",
   "riskAssessment": "Risk değerlendirmesi",
   "clauses410": "4–10. maddeler",

@@ -1047,6 +1047,8 @@
   "couldNotDeactivate1NothingWasChanged": "{{value}}を無効にできませんでした。変更はありません。",
   "active": "有効",
   "overview": "概要",
+  "soaVersionsKept_one": "{{count}} 件のバージョンを保管中",
+  "soaVersionsKept_other": "{{count}} 件のバージョンを保管中",
   "statementOfApplicability": "適用宣言書",
   "riskAssessment": "リスクアセスメント",
   "clauses410": "箇条4～10",

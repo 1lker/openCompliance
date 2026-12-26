@@ -1047,6 +1047,8 @@
   "couldNotDeactivate1NothingWasChanged": "{{value}} konnte nicht deaktiviert werden. Es wurde nichts geändert.",
   "active": "Aktiv",
   "overview": "Übersicht",
+  "soaVersionsKept_one": "{{count}} Version aufbewahrt",
+  "soaVersionsKept_other": "{{count}} Versionen aufbewahrt",
   "statementOfApplicability": "Erklärung zur Anwendbarkeit",
   "riskAssessment": "Risikobeurteilung",
   "clauses410": "Abschnitte 4–10",
