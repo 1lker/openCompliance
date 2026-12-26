@@ -396,7 +396,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
   `0705_framework_levels`.
 - An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
-  form names the pages to compare, and your answers are exported as CSV. A scan is still refused
+  form names the pages to compare, lists the questions so that you can join or split them, and your answers are exported
+  as CSV. A scan is still refused
   ([Trust Center](docs/trust-center.md#give-the-customers-own-excel-word-or-pdf-file-back)).
 - **Custom tests across two sources.** A custom test can look each resource up in a second source, matched by email,
   name or serial number: for example, every active Google Workspace account belongs to somebody who works here. **People**
