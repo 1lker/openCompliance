@@ -144,7 +144,7 @@ function withSaved(item: CustomTestSourceChoice, saved: readonly CustomTestCondi
   return {
     ...item,
     fields: [...item.fields, ...kept],
-    matchKeys: item.matchKeys.length > 0 || !matchBy ? item.matchKeys : [matchBy],
+    matchKeys: !matchBy || item.matchKeys.includes(matchBy) ? item.matchKeys : [...item.matchKeys, matchBy],
   };
 }
 
