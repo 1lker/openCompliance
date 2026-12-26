@@ -752,7 +752,6 @@
     "notLinkedReason_one": "Niet gekoppeld aan deze maatregel omdat die nog niet is toegevoegd:",
     "notLinkedReason_other": "Niet gekoppeld aan deze maatregelen omdat die nog niet zijn toegevoegd:",
     "inForceRevision": "Versie {{value}} van kracht",
-    "showAll": "Alle {{value}} tonen",
     "replacesRevision": "Vervangt versie {{value}}",
     "reviewReasonText": "Reden: {{reason}}",
     "changeWithReason": "{{change}}. {{reason}}",

@@ -116,7 +116,6 @@
   "line": "{{line}} 行目",
   "nowCalled": "現在の名前: {{name}}",
   "nowCalled_people": "登録名: {{name}}",
-  "showAll": "{{number}} 件すべて表示",
   "changed": "ファイルの確認後に台帳が変更されました。",
   "changedHelp": "何も追加されていません。追加する前に行をもう一度確認してください。",
   "open": "CSV からインポート",

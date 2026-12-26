@@ -708,7 +708,6 @@
   "withAuditor": "Denetçide",
   "toReview": "İncelenecekler",
   "closedClosed": "Kapalı {{closed}}",
-  "allAll": "Tümü {{all}}",
   "requestColumn": "Talep",
   "requests": "Talepler",
   "whatTheAuditTeamAskedForAssignEachRequest": "Yanıtları hazırlayın, göndermeyi başka birine bırakın.",

@@ -603,6 +603,8 @@
     "byOperatorOrigin": "Vom Operator festgelegt",
     "defaultValue": "Standard ({{source}}, {{version}})",
     "ran": "Ausgeführt <date/>",
+    "count_one": "{{total}} Test",
+    "count_other": "{{total}} Tests",
     "filtered_one": "{{shown}} von {{total}} Test",
     "filtered_other": "{{shown}} von {{total}} Tests",
     "showing_one": "{{start}}–{{end}} von {{total}} Test",

@@ -708,7 +708,6 @@
   "withAuditor": "With auditor",
   "toReview": "To review",
   "closedClosed": "Closed {{closed}}",
-  "allAll": "All {{all}}",
   "requestColumn": "Request",
   "requests": "Requests",
   "whatTheAuditTeamAskedForAssignEachRequest": "Prepare each answer, then have someone else send it.",

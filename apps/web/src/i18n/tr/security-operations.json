@@ -601,6 +601,8 @@
     "byOperatorOrigin": "Yönetici tarafından ayarlandı",
     "defaultValue": "Varsayılan ({{source}}, {{version}})",
     "ran": "Son çalıştırma <date/>",
+    "count_one": "{{total}} test",
+    "count_other": "{{total}} test",
     "filtered_one": "{{shown}}/{{total}} test",
     "filtered_other": "{{shown}}/{{total}} test",
     "showing_one": "{{total}} testten {{start}}–{{end}} arası gösteriliyor",

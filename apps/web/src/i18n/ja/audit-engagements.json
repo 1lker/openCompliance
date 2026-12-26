@@ -696,7 +696,6 @@
   "withAuditor": "監査人が対応中",
   "toReview": "レビュー対象",
   "closedClosed": "終了済み {{closed}}",
-  "allAll": "すべて {{all}}",
   "requestColumn": "依頼",
   "requests": "依頼",
   "whatTheAuditTeamAskedForAssignEachRequest": "回答を作成し、別の人に送信を依頼してください。",

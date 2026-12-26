@@ -601,6 +601,8 @@
     "byOperatorOrigin": "Set by operator",
     "defaultValue": "Default ({{source}}, {{version}})",
     "ran": "Ran <date/>",
+    "count_one": "{{total}} test",
+    "count_other": "{{total}} tests",
     "filtered_one": "{{shown}} of {{total}} test",
     "filtered_other": "{{shown}} of {{total}} tests",
     "showing_one": "Showing {{start}}–{{end}} of {{total}} test",
