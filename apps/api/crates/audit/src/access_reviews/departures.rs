@@ -207,8 +207,8 @@ const OWNERS: &str = "WITH accounts AS (
 /// Reads the departures of the open review `id`. The viewer's own accounts get none.
 ///
 /// Every reviewer learns that somebody the people records list as a leaver left, because the
-/// decision rests on it. The day is for those who read the leavers under People. What only the HR
-/// system says is for those who read the people records.
+/// decision rests on it. The day is for those who read the leavers under People. A last day ahead and
+/// what only the HR system says are for those who read the people records.
 pub(super) async fn read(
     connection: &mut PgConnection,
     member: &Member,
@@ -256,7 +256,13 @@ pub(super) async fn read(
                     })
             };
             let departure = match owner.left_on {
-                Some(day) if day > today => None,
+                // A read of the people list records a last day ahead of time.
+                Some(day) if day > today => reads_people.then_some(AccessReviewDeparture {
+                    state: AccessReviewDepartureState::Leaving,
+                    hr_active: false,
+                    last_day: Some(day),
+                    hr_only: true,
+                }),
                 Some(day) => Some(AccessReviewDeparture {
                     state: AccessReviewDepartureState::Left,
                     hr_active: hr_active(day),

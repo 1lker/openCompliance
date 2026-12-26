@@ -18,7 +18,10 @@ use crate::{
     access_reviews::{AccessReviewAccountState, AccessReviewSource, live::Connections},
     control_register::policies::audience::{PolicyDirectoryPerson, load_person},
     errors::{self, database_unavailable},
-    people_register::{self, RegisterPerson},
+    people_register::{
+        self, RegisterPerson,
+        hr_active::{HrListedActive, listed_active},
+    },
     system_accounts::{self, SystemAccount, SystemAccountSource},
     validation::positive_id,
 };
@@ -93,6 +96,9 @@ pub struct PersonRecord {
     /// The person as the directory lists them, with the app membership that marking them as left can
     /// close and that undoing their departure opens again.
     directory_person: PolicyDirectoryPerson,
+    /// They left, but the HR system lists them as active; null when it does not say so.
+    #[schema(required = true)]
+    hr_active: Option<HrListedActive>,
     /// The person's newest checklist as a new hire; null when they have none.
     #[schema(required = true)]
     new_hire_id: Option<String>,
@@ -268,6 +274,10 @@ pub async fn read(
         .await?
         .ok_or_else(errors::not_found)?;
     let directory_person = load_person(&mut tx, workspace, id).await?;
+    let hr_active = listed_active(&mut tx, workspace, Some(id))
+        .await?
+        .active
+        .remove(&id);
     let policies = policies(&mut tx, workspace, id).await?;
     let trainings = trainings(&mut tx, workspace, id).await?;
     let mut accounts = accounts(&mut tx, workspace, id, shared_email).await?;
@@ -296,6 +306,7 @@ pub async fn read(
         access: member,
         person,
         directory_person,
+        hr_active,
         new_hire_id,
         policies,
         trainings,

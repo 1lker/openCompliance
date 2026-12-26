@@ -1440,9 +1440,9 @@
   "undoDeparture": {
     "undoDeparture": "Annuler le départ",
     "question": "Annuler le départ de {{name}} ?",
-    "consequence": "La personne fait de nouveau partie de l’effectif et ses politiques en attente rouvrent.",
-    "consequenceWithMembership": "Les politiques en attente et l’accès ({{role}}) rouvrent, avec les risques et tâches que personne n’a repris. Non rétablis : jetons d’API, connexions d’assistant, places dans les audits, revues attribuées, choix de notification.",
-    "consequenceMembershipStays": "Ses politiques en attente rouvrent, mais son accès à l’application reste fermé.",
+    "consequence": "La personne fait de nouveau partie de l’effectif et ses politiques en attente rouvrent. Le départ ne compte plus dans les audits. Les comptes des systèmes connectés ne changent pas.",
+    "consequenceWithMembership": "Les politiques en attente et l’accès ({{role}}) rouvrent, avec les risques et tâches que personne n’a repris. Non rétablis : jetons d’API, connexions d’assistant, places dans les audits, revues attribuées, choix de notification. Le départ ne compte plus dans les audits. Les comptes des systèmes connectés ne changent pas.",
+    "consequenceMembershipStays": "Ses politiques en attente rouvrent, mais son accès à l’application reste fermé. Le départ ne compte plus dans les audits. Les comptes des systèmes connectés ne changent pas.",
     "emailTaken": "Une autre personne utilise maintenant cette adresse e-mail dans Personnes. Corrigez d’abord l’une des deux.",
     "memberExists": "Un autre membre utilise maintenant cette adresse e-mail. Modifiez-la d’abord dans Membres.",
     "administratorOnly": "L’accès à l’application a été fermé avec ce départ. Un administrateur peut l’annuler.",
@@ -1457,6 +1457,35 @@
     "closed": "Fermé avec le départ",
     "closedSince": "Fermé",
     "stillOpen": "Toujours ouvert"
+  },
+  "recordReturn": {
+    "recordReturn": "Enregistrer le retour",
+    "question": "Enregistrer le retour de {{name}} ?",
+    "consequence": "Les politiques en attente rouvrent et le départ reste enregistré. L’accès à l’application et les comptes des systèmes connectés ne changent pas.",
+    "returnedOn": "Premier jour du retour",
+    "chooseDay": "Choisissez un jour après le {{leftOn}}, au plus tard aujourd’hui.",
+    "done": "{{name}} compte de nouveau parmi l’effectif depuis le {{date}}.",
+    "failed": "Impossible d’enregistrer le retour. Réessayez."
+  },
+  "hrActive": {
+    "notice_one": "{{value}} personne partie figure comme active dans le système RH",
+    "notice_other": "{{value}} personnes parties figurent comme actives dans le système RH",
+    "notice_many": "{{value}} personnes parties figurent comme actives dans le système RH",
+    "show": "Afficher",
+    "filter": "Actives dans le système RH",
+    "since_one": "{{source}} indique cette personne comme de nouveau active depuis le {{date}}",
+    "since_other": "{{source}} indiquent cette personne comme de nouveau active depuis le {{date}}",
+    "since_many": "{{source}} indiquent cette personne comme de nouveau active depuis le {{date}}",
+    "starts_one": "{{source}} indique un premier jour le {{date}}",
+    "starts_other": "{{source}} indiquent un premier jour le {{date}}",
+    "starts_many": "{{source}} indiquent un premier jour le {{date}}",
+    "still_one": "{{source}} indique toujours cette personne comme active, au {{date}}",
+    "still_other": "{{source}} indiquent toujours cette personne comme active, au {{date}}",
+    "still_many": "{{source}} indiquent toujours cette personne comme active, au {{date}}",
+    "disagree_one": "Les systèmes RH se contredisent : {{source}} indique un départ.",
+    "disagree_other": "Les systèmes RH se contredisent : {{source}} indiquent un départ.",
+    "disagree_many": "Les systèmes RH se contredisent : {{source}} indiquent un départ.",
+    "outdated": "La liste RH du {{date}} est trop ancienne pour être comparée aux départs."
   },
   "personRecord": {
     "openFullRecord": "Ouvrir la fiche complète",

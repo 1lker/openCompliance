@@ -1440,9 +1440,9 @@
   "undoDeparture": {
     "undoDeparture": "Deshacer la baja",
     "question": "¿Deshacer la baja de {{name}}?",
-    "consequence": "Vuelve a constar en activo y se reabren sus políticas pendientes.",
-    "consequenceWithMembership": "Se reabren las políticas pendientes y el acceso ({{role}}), con los riesgos y tareas que nadie asumió. No se recuperan: tokens de API, conexiones de asistentes, puestos en auditorías, revisiones asignadas, preferencias de notificación.",
-    "consequenceMembershipStays": "Se reabren sus políticas pendientes, pero su acceso a la aplicación sigue cerrado.",
+    "consequence": "Vuelve a constar en activo y se reabren sus políticas pendientes. La baja deja de contar en las auditorías. Las cuentas en los sistemas conectados no cambian.",
+    "consequenceWithMembership": "Se reabren las políticas pendientes y el acceso ({{role}}), con los riesgos y tareas que nadie asumió. No se recuperan: tokens de API, conexiones de asistentes, puestos en auditorías, revisiones asignadas, preferencias de notificación. La baja deja de contar en las auditorías. Las cuentas en los sistemas conectados no cambian.",
+    "consequenceMembershipStays": "Se reabren sus políticas pendientes, pero su acceso a la aplicación sigue cerrado. La baja deja de contar en las auditorías. Las cuentas en los sistemas conectados no cambian.",
     "emailTaken": "Otra persona usa ahora este correo en Personas. Corrija primero uno de los dos.",
     "memberExists": "Otro miembro usa ahora este correo. Cámbielo primero en Miembros.",
     "administratorOnly": "Su acceso a la aplicación se cerró con esta baja. Un administrador puede deshacerla.",
@@ -1457,6 +1457,35 @@
     "closed": "Cerrado con la baja",
     "closedSince": "Cerrado",
     "stillOpen": "Sigue abierto"
+  },
+  "recordReturn": {
+    "recordReturn": "Registrar regreso",
+    "question": "¿Registrar el regreso de {{name}}?",
+    "consequence": "Se reabren las políticas pendientes y la baja queda registrada. El acceso a la aplicación y las cuentas en los sistemas conectados no cambian.",
+    "returnedOn": "Primer día tras el regreso",
+    "chooseDay": "Elija un día posterior al {{leftOn}} y no posterior a hoy.",
+    "done": "{{name}} vuelve a constar en activo desde el {{date}}.",
+    "failed": "No se pudo registrar el regreso. Inténtelo de nuevo."
+  },
+  "hrActive": {
+    "notice_one": "{{value}} persona que se fue figura como activa en el sistema de RR. HH.",
+    "notice_other": "{{value}} personas que se fueron figuran como activas en el sistema de RR. HH.",
+    "notice_many": "{{value}} personas que se fueron figuran como activas en el sistema de RR. HH.",
+    "show": "Mostrar",
+    "filter": "Activas en RR. HH.",
+    "since_one": "{{source}} vuelve a indicar a esta persona como activa desde el {{date}}",
+    "since_other": "{{source}} vuelven a indicar a esta persona como activa desde el {{date}}",
+    "since_many": "{{source}} vuelven a indicar a esta persona como activa desde el {{date}}",
+    "starts_one": "{{source}} indica el {{date}} como primer día",
+    "starts_other": "{{source}} indican el {{date}} como primer día",
+    "starts_many": "{{source}} indican el {{date}} como primer día",
+    "still_one": "{{source}} sigue indicando a esta persona como activa, a fecha de {{date}}",
+    "still_other": "{{source}} siguen indicando a esta persona como activa, a fecha de {{date}}",
+    "still_many": "{{source}} siguen indicando a esta persona como activa, a fecha de {{date}}",
+    "disagree_one": "Los sistemas de RR. HH. no coinciden: {{source}} indica que se fue.",
+    "disagree_other": "Los sistemas de RR. HH. no coinciden: {{source}} indican que se fue.",
+    "disagree_many": "Los sistemas de RR. HH. no coinciden: {{source}} indican que se fue.",
+    "outdated": "La lista de RR. HH. del {{date}} es demasiado antigua para compararla con las bajas."
   },
   "personRecord": {
     "openFullRecord": "Abrir el registro completo",

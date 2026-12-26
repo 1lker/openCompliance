@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
@@ -9,6 +10,7 @@ import { downloadFailureText } from "../shared/downloadFailure";
 import RegisterImportDrawer from "../register-import/RegisterImportDrawer";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Page, ViewTabs } from "../ui/layout";
+import { formatDate } from "../ui/format";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Notice } from "../ui/states/Notice";
@@ -96,6 +98,8 @@ export default function PeopleView({
   const source = useQuery({ ...peopleSourceQuery(access), enabled: route.tab === "people" });
   const unread = source.data?.source?.failure ? source.data.source : null;
   const toConfirm = source.data?.source?.current ? source.data.source.toConfirm : 0;
+  const hrActiveLeavers = source.data?.hrActiveLeavers ?? 0;
+  const hrListOutdatedAsOf = source.data?.hrListOutdatedAsOf;
   const navigate = (next: Partial<PeopleRoute>, options: NavigateSearchOptions = { replace: true, settled: true }) =>
     onNavigateSearch(peopleSearch({ ...route, ...next }), options);
   const onScopeError = (failure: unknown) => onAccessChange(failure instanceof ApiError ? failure : undefined);
@@ -260,7 +264,14 @@ export default function PeopleView({
             <Notice status="info" title={t("source.mayHaveLeft", { count: toConfirm, value: inlineCount(toConfirm) })}
               action={<ActionLink href={peopleHref({ tab: "source", accounts: "to_confirm" })} label={t("source.reviewAccounts")} />} />
           )}
-          <PeopleList access={access} onScopeError={onScopeError} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
+          {hrActiveLeavers > 0 && !route.hrActive && (
+            <Notice status="info" title={t("hrActive.notice", { count: hrActiveLeavers, value: inlineCount(hrActiveLeavers) })}
+              action={<ActionLink href={peopleHref({ status: "left", hrActive: true })} label={t("hrActive.show")} />} />
+          )}
+          {hrListOutdatedAsOf && route.status !== "active" && (
+            <Text type="supporting">{t("hrActive.outdated", { date: formatDate(hrListOutdatedAsOf) })}</Text>
+          )}
+          <PeopleList access={access} hrActiveLeavers={hrActiveLeavers} onScopeError={onScopeError} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
         </>
       )}
     </Page>

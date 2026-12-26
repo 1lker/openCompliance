@@ -373,6 +373,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   system names a last day. The reviewer still decides, one account at a time, and the signed-off review keeps
   what they saw. An account that more than one person may own gets no mark
   ([Access reviews](docs/access-reviews.md#review-and-remove-access)). Migration `0710_access_review_departures`.
+- **People** says when the HR system lists somebody who left as active, and names the systems when two disagree. Their
+  page offers **Record return**, which keeps the departure on record, and names a first day that is still ahead. A sync
+  still never reopens a leaver ([People](docs/people.md)). Migration `0712_return_activity`.
 - Findings of Amazon Inspector can enter **Vulnerabilities**, with an owner and a due date. Turn on **Add Amazon Inspector
   findings** on the AWS page; it is off until then and needs no new permission. A finding closes only when Inspector has
   scanned its resource, or says that it is gone, and no longer reports the finding, and never after a run that could not

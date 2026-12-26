@@ -1,4 +1,5 @@
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
+import { Button } from "@astryxdesign/core/Button";
 import { Text } from "@astryxdesign/core/Text";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -6,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AccountStatus } from "../access-reviews/AccountStatus";
-import { memberRole, systemName } from "../access-reviews/accountText";
+import { listText, memberRole, systemName } from "../access-reviews/accountText";
 import { accessReviewsHref } from "../access-reviews/route";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
@@ -17,7 +18,7 @@ import { ApiError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { inlineCount, translate } from "../i18n/people";
-import { ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, RegisterTable, Rows, RowSummary, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, ListRow, Page, PageFailure, RegisterTable, Rows, RowSummary, TightStack } from "../ui/layout";
 import { formatDate } from "../ui/format";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { OutcomeAttention, OutcomeBody, OutcomePanel, OutcomeSection } from "../ui/layout/OutcomePanel";
@@ -26,7 +27,7 @@ import { Mark } from "../ui/marks/Mark";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Person } from "../ui/Person";
-import { RecordNotFound } from "../ui/states";
+import { Notice, RecordNotFound } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { SourceNotices, systemsText } from "./AccountParts";
@@ -42,6 +43,7 @@ import { accountsToCheck, isRemovedButListed, knownAccounts, personSentence, rem
 import { newHirePeekQuery, personRecordQuery } from "./queries";
 import { peopleHref } from "./route";
 import type { PersonAccount, PersonRecord, PersonTask } from "./transport";
+import RecordReturnDialog from "./RecordReturnDialog";
 import UndoDepartureDialog from "./UndoDepartureDialog";
 import { undoDepartureItem } from "./undoDepartureItem";
 
@@ -287,7 +289,7 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
   const { t: policyText } = useTranslation("policies-risks-checks");
   useOwnPageHeader(true);
   const [action, setAction] = useState<PersonAction | null>(null);
-  const [departure, setDeparture] = useState<"mark" | "undo" | null>(null);
+  const [departure, setDeparture] = useState<"mark" | "undo" | { leftOn: string; since: string | null } | null>(null);
   const isValidId = isProgramRecordId(personId);
   const query = useQuery({ ...personRecordQuery(access, personId), enabled: isValidId });
   const record = query.data;
@@ -322,12 +324,16 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
     );
   }
 
-  const { person, directoryPerson } = record;
+  const { person, directoryPerson, hrActive } = record;
+  const returnedOn = hrActive?.since;
+  const startsOn = hrActive?.startsOn;
+  const leftOn = directoryPerson.leftOn;
+  const undoItem = undoDepartureItem(access, directoryPerson.appMembership, () => setDeparture("undo"));
   const actions = [
     ...personActionItems(person, setAction),
     person.active
       ? { label: policyText("ack.markLeft"), variant: "destructive" as const, onClick: () => setDeparture("mark") }
-      : undoDepartureItem(access, directoryPerson.appMembership, () => setDeparture("undo")),
+      : undoItem,
   ];
   const removals = removalsToRecord(record);
   const toCheck = accountsToCheck(record);
@@ -375,6 +381,9 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
             {(form) => form === "mark"
               ? <MarkLeftDialog access={access} person={directoryPerson} onClose={() => setDeparture(null)}
                   onStale={() => void query.refetch()} onScopeError={onScopeError} />
+              : form !== "undo"
+              ? <RecordReturnDialog access={access} person={directoryPerson} leftOn={form.leftOn} since={form.since}
+                  onClose={() => setDeparture(null)} onScopeError={onScopeError} />
               : <UndoDepartureDialog access={access} person={directoryPerson} membership={directoryPerson.appMembership}
                   closedRole={directoryPerson.closedRole} onClose={() => setDeparture(null)} onScopeError={onScopeError} />}
           </OverlayPresence>
@@ -382,6 +391,24 @@ export default function PersonRecordPage({ access, personId, onAccessChange }: {
       )}
     >
       <ContentStack>
+        {hrActive && leftOn && (
+          <Notice status="info"
+            title={t(returnedOn ? "hrActive.since" : startsOn ? "hrActive.starts" : "hrActive.still", {
+              count: hrActive.sources.length, source: listText(hrActive.sources), date: formatDate(returnedOn ?? startsOn ?? hrActive.readAt),
+            })}
+            description={[
+              hrActive.leftSources.length > 0
+                && t("hrActive.disagree", { count: hrActive.leftSources.length, source: listText(hrActive.leftSources) }),
+              !returnedOn && !startsOn && undoItem.description,
+            ].filter(Boolean).join(" ") || undefined}
+            action={!startsOn && (
+              <Actions>
+                <Button label={t("recordReturn.recordReturn")} variant="secondary"
+                  onClick={() => setDeparture({ leftOn, since: hrActive.since })} />
+                {!returnedOn && !undoItem.isDisabled && <Button label={undoItem.label} variant="secondary" onClick={undoItem.onClick} />}
+              </Actions>
+            )} />
+        )}
         <OutcomePanel isSlim {...personSentence(record)}>
           <OutcomeAttention items={open} />
         </OutcomePanel>

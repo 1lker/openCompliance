@@ -1702,6 +1702,7 @@
     "people_person_corrected": "corrigió los datos de una persona · <target/>",
     "people_person_left": "marcó a una persona como baja · <target/>",
     "people_departure_undone": "deshizo una baja · <target/>",
+    "people_return_recorded": "registró un regreso · <target/>",
     "people_membership_kept": "dejó abierto el acceso a la aplicación tras una baja · <target/>",
     "people_manager_changed": "cambió el superior de una persona · <target/>",
     "scope_entry_added": "añadió una entrada de alcance · <target/>",

@@ -115,12 +115,15 @@ function TaskFact({ counts, noun }: { counts: PersonTaskCounts; noun: "policy" |
 export default function PeopleList({
   access,
   route,
+  hrActiveLeavers,
   onNavigate,
   onOpenDirectory,
   onScopeError,
 }: {
   access: WorkspaceAccess;
   route: PeopleRoute;
+  /** How many leavers the HR system lists as active. */
+  hrActiveLeavers: number;
   onNavigate: (next: Partial<PeopleRoute>, options?: { replace?: boolean; settled?: boolean }) => void;
   onOpenDirectory: () => void;
   onScopeError: (failure: unknown) => void;
@@ -129,7 +132,7 @@ export default function PeopleList({
   const narrow = useIsNarrow();
   const { groupOpen, toggle: toggleGroup } = usePageGroups(access, "people");
   const query = useQuery(peoplePageQuery(access, {
-    q: route.q, status: route.status, overdue: route.overdue, group: route.group, page: route.page,
+    q: route.q, status: route.status, overdue: route.overdue, hrActive: route.hrActive, group: route.group, page: route.page,
   }));
   const data = query.data;
   const people = data?.people ?? [];
@@ -153,7 +156,7 @@ export default function PeopleList({
   const groupOptions = [{ value: ANY_GROUP, label: t("peopleList.anyGroup") }, ...chosenGroup, ...listedGroups]
     .sort((a, b) => (a.value === ANY_GROUP ? -1 : b.value === ANY_GROUP ? 1 : a.label.localeCompare(b.label)));
 
-  const hasFilters = Boolean(route.q.trim()) || route.status !== "active" || route.overdue || Boolean(route.group);
+  const hasFilters = Boolean(route.q.trim()) || route.status !== "active" || route.overdue || route.hrActive || Boolean(route.group);
   const peeked = route.peek ? people.find((person) => person.id === route.peek) : undefined;
   const peekIndex = peeked ? people.indexOf(peeked) : -1;
   const open = (id: string | null) => onNavigate({ peek: id }, { replace: route.peek !== null, settled: true });
@@ -173,7 +176,7 @@ export default function PeopleList({
     isOpen: entry.rows.some((person) => person.id === route.peek)
       || groupOpen(entry.section, SECTIONS[entry.section].open),
   }));
-  const narrowedBy = (route.status !== "active" ? 1 : 0) + (route.overdue ? 1 : 0) + (route.group ? 1 : 0);
+  const narrowedBy = (route.status !== "active" ? 1 : 0) + (route.overdue || route.hrActive ? 1 : 0) + (route.group ? 1 : 0);
   const filters = (
     <>
       <FilterSelector
@@ -183,16 +186,16 @@ export default function PeopleList({
         value={route.status}
         defaultValue="active"
         isViewSwitch
-        onChange={(value) => onNavigate({ status: isPeopleStatus(value) ? value : "active", ...FIRST_PAGE })}
+        onChange={(value) => onNavigate({ status: isPeopleStatus(value) ? value : "active", ...(value === "active" && { hrActive: false }), ...FIRST_PAGE })}
       />
       <FilterSelector
         label={t("peopleList.show")}
         isLabelHidden
         showsRestingOption
-        options={SHOW_OPTIONS}
-        value={route.overdue ? "overdue" : "everyone"}
+        options={hrActiveLeavers > 0 || route.hrActive ? [...SHOW_OPTIONS, { value: "hr_active", label: t("hrActive.filter") }] : SHOW_OPTIONS}
+        value={route.hrActive ? "hr_active" : route.overdue ? "overdue" : "everyone"}
         defaultValue="everyone"
-        onChange={(value) => onNavigate({ overdue: value === "overdue", ...FIRST_PAGE })}
+        onChange={(value) => onNavigate({ overdue: value === "overdue", hrActive: value === "hr_active", ...(value === "hr_active" ? { status: "left" } : {}), ...FIRST_PAGE })}
       />
       {groupOptions.length > 1 && (
         <FilterSelector
@@ -299,7 +302,7 @@ export default function PeopleList({
           <EmptyState
             variant="no-results"
             action={<Button label={t("peopleList.clearFilters")} variant="secondary"
-              onClick={() => onNavigate({ q: "", status: "active", overdue: false, group: null, ...FIRST_PAGE })} />}
+              onClick={() => onNavigate({ q: "", status: "active", overdue: false, hrActive: false, group: null, ...FIRST_PAGE })} />}
           >
             {t("peopleList.noPeopleMatchTheFilters")}
           </EmptyState>

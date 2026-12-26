@@ -73594,6 +73594,15 @@
             }
           },
           {
+            "name": "hrActive",
+            "in": "query",
+            "description": "Only leavers whom the HR system lists as active. Needs `status` `left` or `all`.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "erasable",
             "in": "query",
             "description": "Only people whose details a privacy request can erase through their entry.",
@@ -74408,6 +74417,101 @@
           },
           "500": {
             "description": "The person could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/people/{id}/departure/return": {
+      "post": {
+        "tags": [
+          "people_register::departures"
+        ],
+        "operationId": "recordPersonReturn",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Directory person",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordPersonReturn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The person works here again since that day. The departure stays on record with its access removals. An app membership that was closed stays closed, and accounts in connected systems stay as they are. A person who stands in the directory twice is put back in both places. Repeating the request changes nothing."
+          },
+          "400": {
+            "description": "Invalid request, or a day that is not after the last day or is ahead",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management and matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Somebody else in People has this person's email now (person_email_taken)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Return could not be recorded",
             "content": {
               "application/json": {
                 "schema": {
@@ -173330,6 +173434,54 @@
           "soc2_document"
         ]
       },
+      "HrListedActive": {
+        "type": "object",
+        "description": "What the HR system says about somebody the directory lists as a leaver.",
+        "required": [
+          "sources",
+          "leftSources",
+          "since",
+          "startsOn",
+          "readAt"
+        ],
+        "properties": {
+          "leftSources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The HR systems that list them as left, by name: with one here, the systems disagree."
+          },
+          "readAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the HR system was read."
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day it states, when that is after their last day here: they came back. Null when it\nstates none, and then it may only lag behind."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The HR systems that list them as active, by name."
+          },
+          "startsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day it states, when that is still ahead: they are due to come back, and there is\nnothing to record until then. Null with `since`."
+          }
+        }
+      },
       "HrPerson": {
         "type": "object",
         "description": "One person of the roster. No personal email, address, birth date or pay is read.",
@@ -201672,6 +201824,8 @@
           "source",
           "hrSystems",
           "options",
+          "hrActiveLeavers",
+          "hrListOutdatedAsOf",
           "byHand"
         ],
         "properties": {
@@ -201680,6 +201834,19 @@
           },
           "byHand": {
             "$ref": "#/components/schemas/PeopleListByHand"
+          },
+          "hrActiveLeavers": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Leavers whom the HR system lists as active. A read never opens their departure again."
+          },
+          "hrListOutdatedAsOf": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the HR list was read, when that is too long ago to compare it with the leavers."
           },
           "hrSystems": {
             "type": "array",
@@ -202698,6 +202865,7 @@
           "access",
           "person",
           "directoryPerson",
+          "hrActive",
           "newHireId",
           "policies",
           "trainings",
@@ -202721,6 +202889,17 @@
           "directoryPerson": {
             "$ref": "#/components/schemas/PolicyDirectoryPerson",
             "description": "The person as the directory lists them, with the app membership that marking them as left can\nclose and that undoing their departure opens again."
+          },
+          "hrActive": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HrListedActive",
+                "description": "They left, but the HR system lists them as active; null when it does not say so."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "newHireId": {
             "type": [
@@ -215487,6 +215666,28 @@
             "$ref": "#/components/schemas/PeriodStatus"
           }
         }
+      },
+      "RecordPersonReturn": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "returnedOn"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "returnedOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day they work here again: after their last day, and not ahead."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RecordPolicyReview": {
         "type": "object",
