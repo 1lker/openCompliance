@@ -441,7 +441,12 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 .oc-page-type-connection [data-phone-actions] .oc-header-title-row:has(> .oc-connection-unchecked) {
   flex-wrap: nowrap;
+  align-items: flex-start;
   min-inline-size: 0;
+}
+/* The touch target is taller than the title's line: it reaches past it, so the name keeps the line the menu stands on. */
+.oc-page-type-connection [data-phone-actions] .oc-header-title-row > .oc-connection-unchecked {
+  margin-block: min(0px, calc((var(--oc-page-title-leading) - var(--spacing-11)) / 2));
 }
 
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
