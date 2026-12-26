@@ -6,6 +6,7 @@ use open_compliance_connectors::connector_contract::Provider;
 pub(super) fn connected_vendor(provider: Provider) -> Option<&'static str> {
     Some(match provider {
         Provider::EmailDomain
+        | Provider::Websites
         | Provider::Kubernetes
         | Provider::PeopleJoins
         | Provider::CustomLists => return None,

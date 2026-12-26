@@ -2,7 +2,10 @@
 //! to the visitor. An Excel file or a PDF form that can be filled in is kept with the questionnaire for the
 //! workspace, which gives it back with the answers.
 use super::*;
-use crate::validation::{single_line_text, valid_email};
+use crate::{
+    malware_scan,
+    validation::{single_line_text, valid_email},
+};
 use axum::extract::{FromRequest, Request};
 use base64::Engine;
 use evidence_documents::settings::DocumentLimits;
@@ -75,7 +78,9 @@ fn mailbox(value: &str) -> Option<String> {
         (status = 400, description = "Invalid contact or questionnaire", body = ApiError),
         (status = 404, description = "Questionnaire uploads unavailable", body = ApiError),
         (status = 413, description = "File too large", body = ApiError),
-        (status = 429, description = "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day", body = ApiError)
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
+        (status = 429, description = "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day", body = ApiError),
+        (status = 503, description = "The malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn create(
@@ -127,6 +132,7 @@ pub async fn create(
     })
     .await
     .map_err(|_| invalid())??;
+    malware_scan::check_visitor(&bytes).await?;
     let uploaded = if form::is_pdf(&bytes) && !is_csv {
         // The turn is kept until the form is read, also when the visitor is gone.
         let turn = FORMS

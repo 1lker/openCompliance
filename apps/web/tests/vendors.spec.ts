@@ -75,6 +75,8 @@ function toast(page: Page, text: string) {
 }
 
 test("operator approves a personal-data vendor only with a recorded reason, then offboards it after confirming", async ({ page }) => {
+  // The browser stays on the day the expected dates were read, also when midnight UTC passes.
+  await page.clock.setFixedTime(`${today}T12:00:00Z`);
   await routeSession(page, operator);
   // A review exists, so approval is the vendor's next step.
   let current = { ...courier, lastReviewedOn: "2026-11-05" };

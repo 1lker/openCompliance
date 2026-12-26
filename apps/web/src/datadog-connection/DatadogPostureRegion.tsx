@@ -380,7 +380,7 @@ export default function DatadogPostureRegion({ connection }: {
             level={3}
             title={t("providers.datadog.logIndexes")}
             meta={assessment.indexes.length > 0
-              ? t("providers.datadog.indexesTotal", { count: assessment.indexes.length, amount: connectorCount(assessment.indexes.length) })
+              ? connectorCount(assessment.indexes.length)
               : undefined}
             description={t("providers.datadog.effectiveRetentionIsTheGreaterOfStandardTier")}
           >
@@ -397,7 +397,7 @@ export default function DatadogPostureRegion({ connection }: {
             level={3}
             title={t("providers.datadog.logArchives")}
             meta={assessment.archives.length > 0
-              ? t("providers.datadog.archivesTotal", { count: assessment.archives.length, amount: connectorCount(assessment.archives.length) })
+              ? connectorCount(assessment.archives.length)
               : undefined}
           >
             {assessment.archives.length > 0 ? (

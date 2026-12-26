@@ -1,5 +1,6 @@
 import { i18n } from "../i18n";
 import { dateLabel, translate } from "../i18n/securityOperations";
+import { isPreApproved } from "./constants";
 import type { ChangeOutcome, ChangeRecord } from "./types";
 
 /** The calm half says what waits or is missing; more than two reads as a list, which the page below already is. */
@@ -13,9 +14,7 @@ export type ChangeOpening = {
 
 /** Whether the record holds an approval: its own, or the standing one of a standard change once it left its draft. */
 export function isApprovalRecorded(record: ChangeRecord): boolean {
-  if (record.approvedAt) return true;
-  return record.changeType === "standard"
-    && (record.state === "approved" || record.state === "implemented" || record.state === "closed");
+  return Boolean(record.approvedAt) || isPreApproved(record);
 }
 
 /** The notes an approver reads that nobody has written, by the names of their sections. */
@@ -112,6 +111,8 @@ function openingOf(record: ChangeRecord, hasNoApprover: boolean): ChangeOpening 
         : { strong: translate("changes.opening.rejected"), calm: [translate("changes.opening.neverImplemented")] };
     case "closed":
       return closedOpening(record);
+    case "not_carried_out":
+      return { strong: translate("changes.opening.notCarriedOut"), calm: [] };
   }
 }
 

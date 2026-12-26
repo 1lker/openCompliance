@@ -11,7 +11,7 @@ import { findListRecords, LIST_RECORD_PREFIX, type FoundListRecord } from "../cu
 import { fieldLabel, matchKeyLabel, valueLabel } from "../custom-rules/conditions";
 import { listMembers, memberRoles, type MemberRow } from "../members/transport";
 import { listPeople, type RegisterPerson } from "../people-register/transport";
-import { distinctContactEmail, memberLabel } from "../people/personRecord";
+import { memberOptionDescription, memberLabel } from "../people/personRecord";
 import { sessionScopeKey } from "../shared/access";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -181,7 +181,7 @@ export function PeopleRecordField({
     return (membersQuery.data ?? [])
       .map((member): PickerPerson => {
         const roleText = member.role ? memberRoles[member.role] : t("retention.people.deactivated");
-        const detail = [roleText, distinctContactEmail(member.displayName, member.contactEmail)].filter(Boolean).join(" · ");
+        const detail = [roleText, memberOptionDescription(member, member.contactEmail)].filter(Boolean).join(" · ");
         return {
           memberId: member.memberId,
           displayName: memberLabel(member),

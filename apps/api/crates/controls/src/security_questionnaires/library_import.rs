@@ -308,10 +308,12 @@ struct Known {
     is_archived: bool,
 }
 
-/// Leaves out what an undone import had added: it is as good as never added.
+/// Leaves out what an undone import had added: it is as good as never added. An answer that a
+/// person had written or edited before archiving it is theirs, and stays known as archived.
 macro_rules! counts_sql {
     () => {
-        "NOT (archived_at IS NOT NULL AND EXISTS (
+        "NOT (archived_at IS NOT NULL AND entry.request_id LIKE 'import:%'
+             AND entry.revision = entry.import_revision + 1 AND EXISTS (
              SELECT 1 FROM questionnaire_answer_imports import
              WHERE (import.workspace_id, import.id) = (entry.workspace_id, entry.import_id)
                AND import.undone_at IS NOT NULL))"

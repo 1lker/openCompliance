@@ -226,6 +226,7 @@ export default function CustomRules({
       <RowSummary
         title={<Link href={customRuleHref(entry.rule.id)} color="inherit">{entry.rule.title}</Link>}
         status={<WorstResult entry={entry} />}
+        statusSize="long"
         meta={(
           <InlineFacts
             items={[
@@ -266,11 +267,11 @@ export default function CustomRules({
         catalog.searched
           ? <OcEmptyState variant="no-results">{t("rules.noMatches")}</OcEmptyState>
           : archived
-            ? <EmptyState isCompact headingLevel={3} title={t("rules.noRetired")} />
+            ? <EmptyState isCompact headingLevel={2} title={t("rules.noRetired")} />
             : (
             <EmptyState
               isCompact
-              headingLevel={3}
+              headingLevel={2}
               title={reviewer ? t("rules.noShared") : t("rules.empty")}
               description={reviewer
                 ? t("rules.reviewerHint")

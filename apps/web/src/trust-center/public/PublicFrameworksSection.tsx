@@ -1,10 +1,11 @@
 import { Trans, useTranslation } from "react-i18next";
 import { BadgeCheck } from "lucide-react";
-import { PublicFrameworkTile, PublicSection, PublicTileGrid, TextLink } from "../../ui/layout";
+import { PublicFileLink, PublicFrameworkTile, PublicSection, PublicTileGrid, TextLink } from "../../ui/layout";
 import { MarkEmblem } from "../../ui/marks/Mark";
 import { FrameworkStatusText } from "../TrustStatus";
 import { PUBLIC_SECTIONS } from "./sections";
 import type { PublicFramework } from "./types";
+import { usePublicDownload } from "./usePublicDownload";
 
 /**
  * Public tiles of the frameworks this organization runs its compliance program against, each with its emblem, the
@@ -16,6 +17,7 @@ export function PublicFrameworksSection({ frameworks, onRequestAccess }: {
   onRequestAccess: (documentIds: readonly string[]) => void;
 }) {
   const { t } = useTranslation("trust-center");
+  const download = usePublicDownload();
   return (
     <PublicSection
       id={PUBLIC_SECTIONS.frameworks}
@@ -32,9 +34,13 @@ export function PublicFrameworksSection({ frameworks, onRequestAccess }: {
             status={framework.status ? <FrameworkStatusText state={framework.status} /> : undefined}
             proof={certificate ? (
               certificate.downloadPath ? (
-                <TextLink href={certificate.downloadPath} aria-label={t("downloadTitle", { title: certificate.title })}>
+                <PublicFileLink
+                  href={certificate.downloadPath}
+                  onFetch={(href) => download(href, certificate.title)}
+                  aria-label={t("downloadTitle", { title: certificate.title })}
+                >
                   <bdi>{certificate.title}</bdi>
-                </TextLink>
+                </PublicFileLink>
               ) : (
                 <Trans
                   t={t}

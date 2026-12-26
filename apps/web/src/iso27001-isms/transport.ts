@@ -19,7 +19,7 @@ import {
   isRecord,
   isTimestamp,
 } from "../shared/decoders";
-import { withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 export type Iso27001IsmsReadinessResponse = components["schemas"]["Iso27001IsmsReadinessResponse"];
 export type Iso27001ReadinessMetrics = components["schemas"]["Iso27001ReadinessMetrics"];
@@ -1247,7 +1247,7 @@ export async function exportIso27001SoaVersion(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     cache: "no-store",
-    signal: withRequestTimeout(signal),
+    signal: withRequestTimeout(signal, LARGE_DOWNLOAD_TIMEOUT_MS),
   });
   signal.throwIfAborted();
   if (!response.ok) throw await parseErrorResponse(response);
@@ -1388,7 +1388,7 @@ export async function exportRiskAssessmentSnapshot(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     cache: "no-store",
-    signal: withRequestTimeout(signal),
+    signal: withRequestTimeout(signal, LARGE_DOWNLOAD_TIMEOUT_MS),
   });
   signal.throwIfAborted();
   if (!response.ok) throw await parseErrorResponse(response);

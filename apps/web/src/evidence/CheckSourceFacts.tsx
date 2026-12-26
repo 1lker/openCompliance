@@ -110,6 +110,7 @@ const sourceNouns: Record<CheckSource["provider"], SourceNoun> = {
   google_cloud: { get label() { return translate("googleCloudProject"); }, identifier: false },
   slack: { get label() { return translate("slackWorkspace"); }, identifier: false },
   email_domain: { get label() { return translate("emailDomain"); }, identifier: false },
+  websites: { get label() { return translate("website"); }, identifier: false },
   azure: { get label() { return translate("azureSubscription"); }, identifier: false },
   aws: { get label() { return translate("awsAccount"); }, identifier: false },
   entra: { get label() { return translate("microsoftEntraTenant"); }, identifier: false },

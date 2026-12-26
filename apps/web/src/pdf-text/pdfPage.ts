@@ -1,4 +1,5 @@
 import { AnnotationMode, OPS, Util, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { edgesOf, type Box, type Rule } from "./pdfGrid";
 import type { PdfPage, PdfText } from "./pdfLayout";
 
 /**
@@ -7,7 +8,7 @@ import type { PdfPage, PdfText } from "./pdfLayout";
  */
 
 export type ReadPage = PdfPage & {
-  /** Whether the page has text that cannot be put into a draft: signs without a meaning, or an order that would be lost. */
+  /** Whether the page has text that cannot be read: signs without a meaning, or an order that would be lost. */
   isUncertain: boolean;
   /** The text of each font that may give codes instead of letters, see `unreadPage`. */
   suspects: Map<string, string>;
@@ -75,9 +76,6 @@ const SYMBOL: Record<number, string> = {
 };
 
 type Matrix = [number, number, number, number, number, number];
-type Box = [left: number, top: number, right: number, bottom: number];
-/** A drawn line, from one end to the other. */
-type Rule = { from: [number, number]; to: [number, number]; thickness: number };
 type Drawn = { letters: Map<number, string>; text: string };
 type Glyph = { originalCharCode?: number; unicode?: string };
 type Font = {
@@ -146,6 +144,8 @@ async function paintedOn(page: PDFPageProxy) {
   const viewport = page.getViewport({ scale: 1 });
   const fonts = new Map<string, Drawn>();
   const rules: Rule[] = [];
+  /** The lines that may stand around the cells of a table. */
+  const edges: Rule[] = [];
   const saved: (typeof state)[] = [];
   let state = { matrix: IDENTITY, isWhite: false, mode: 0, alpha: 1, font: "", size: 1 };
   let text = { matrix: IDENTITY, x: 0, y: 0, leading: 0 };
@@ -239,7 +239,9 @@ async function paintedOn(page: PDFPageProxy) {
         isPainted = true;
         curves += curvesIn(data[0]);
         if (state.alpha > 0 && !(fills.has(paint) && state.isWhite)) {
-          rules.push(...rulesIn(data[0], Util.transform(viewport.transform, state.matrix) as Matrix));
+          const drawn = rulesIn(data[0], Util.transform(viewport.transform, state.matrix) as Matrix);
+          rules.push(...drawn);
+          edges.push(...drawn.flatMap((rule) => edgesOf(rule, !fills.has(paint))));
         }
         if (fills.has(paint) && !state.isWhite && state.alpha > 0) grounds.push(boxOf(state.matrix, [...bounds] as Box));
         break;
@@ -256,7 +258,7 @@ async function paintedOn(page: PDFPageProxy) {
         break;
     }
   });
-  return { fonts, rules, hasHiddenText, isPainted, curves, pictureShare: picture / (viewport.width * viewport.height) };
+  return { fonts, rules, edges, hasHiddenText, isPainted, curves, pictureShare: picture / (viewport.width * viewport.height) };
 }
 
 /** The fonts of a page. PDF.js hands a font over some time after the page that names it. */
@@ -462,7 +464,9 @@ export async function readPage(page: PDFPageProxy): Promise<ReadPage> {
   page.cleanup();
   const placed = placedOn(texts, viewport.width, viewport.height);
   const { hasHiddenText, isPainted, pictureShare, curves } = painted;
-  return { ...placed, hasStruckText, hasHiddenText, isPainted, pictureShare, curves, suspects, isUncertain: isUncertain || hasTurnedText(placed.texts) };
+  // The lines of a turned page do not turn with its text.
+  const edges = placed.isTurned ? [] : painted.edges;
+  return { ...placed, edges, hasStruckText, hasHiddenText, isPainted, pictureShare, curves, suspects, isUncertain: isUncertain || hasTurnedText(placed.texts) };
 }
 
 /** Whether text stands at an angle among the level text, as turned column heads do: its place there would be lost. */
@@ -476,7 +480,7 @@ function hasTurnedText(texts: (PdfText & { middle: number })[]): boolean {
 }
 
 /** Turns the text so that most of it is level, and slightly tilted text by its own angle. */
-function placedOn(texts: Placed[], width: number, height: number): { height: number; texts: (PdfText & { middle: number })[] } {
+function placedOn(texts: Placed[], width: number, height: number): { height: number; isTurned: boolean; texts: (PdfText & { middle: number })[] } {
   const quarter = Math.PI / 2;
   const weights = new Map<number, number>();
   for (const { text, turn } of texts) {
@@ -486,6 +490,7 @@ function placedOn(texts: Placed[], width: number, height: number): { height: num
   const side = [...weights].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
   const turned = side * quarter;
   return {
+    isTurned: side !== 0,
     height: side % 2 === 0 ? height : width,
     texts: texts.map(({ turn, order: _order, ...text }) => {
       const off = Math.atan2(Math.sin(turn - turned), Math.cos(turn - turned));

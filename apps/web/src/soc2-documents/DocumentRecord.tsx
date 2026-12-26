@@ -16,7 +16,8 @@ import { useIncompletePdf } from "../pdf-characters/useIncompletePdf";
 import { ApiError } from "../shared/apiError";
 import { documentName } from "../shared/documentName";
 import { saveBlob } from "../shared/download";
-import { withRequestTimeout } from "../shared/timeouts";
+import { downloadFailureText } from "../shared/downloadFailure";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -217,7 +218,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
     setIsExporting(true);
     try {
       const { blob, filename } = await exportSoc2Document(access, document.id, document.revision, format,
-        withRequestTimeout(controller.signal), allowMissingCharacters);
+        withRequestTimeout(controller.signal, LARGE_DOWNLOAD_TIMEOUT_MS), allowMissingCharacters);
       if (controller.signal.aborted) return;
       saveBlob(blob, filename);
       toast.done(t("download.done"));
@@ -225,7 +226,7 @@ export default function DocumentRecord({ access, documentId, revision, tab, onNa
       if (controller.signal.aborted) return;
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) onAccessChange(error);
       else if (error instanceof ControlScopeError) onAccessChange();
-      else if (!incompletePdf.offer(error, () => void download(format, true))) toast.failed(t("download.failed"));
+      else if (!incompletePdf.offer(error, () => void download(format, true))) toast.failed(downloadFailureText(error, t("download.failed")));
     } finally {
       exporting.current = null;
       if (!controller.signal.aborted) setIsExporting(false);

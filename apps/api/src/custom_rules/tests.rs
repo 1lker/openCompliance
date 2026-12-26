@@ -2002,21 +2002,34 @@ async fn a_coverage_statement_with_an_unknown_member_is_refused_before_anything_
         StatusCode::OK
     );
     let (_, value) = token(&app, &cookie, "Backup script", &["push_results"], &[RULE_A]).await;
-    let refused = push_value(
-        &app,
-        &value,
-        RULE_A,
-        "complete-with-reason",
-        &result(
-            "orders-db",
-            "passed",
-            Some(json!({ "state": "complete", "reason": "Two shards timed out." })),
-            1,
+    let large = "a".repeat(open_compliance_core::limits::BODY_LIMIT_64K);
+    for (coverage, status, answer) in [
+        (
+            json!({ "state": "complete", "reason": "Two shards timed out." }),
+            StatusCode::BAD_REQUEST,
+            json!({"error": "invalid_result", "field": "coverage.reason", "problem": "unknown"}),
         ),
-    )
-    .await;
-    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
-    assert_eq!(refused.error(), "invalid_result");
+        (
+            json!({ "state": "incomplete", "reason": 7 }),
+            StatusCode::BAD_REQUEST,
+            json!({"error": "invalid_result", "field": "coverage.reason", "problem": "invalid"}),
+        ),
+        (
+            json!({ "state": "incomplete", "reason": large }),
+            StatusCode::PAYLOAD_TOO_LARGE,
+            json!({"error": "payload_too_large"}),
+        ),
+    ] {
+        let refused = push_value(
+            &app,
+            &value,
+            RULE_A,
+            "refused-coverage",
+            &result("orders-db", "passed", Some(coverage), 1),
+        )
+        .await;
+        assert_eq!((refused.status, refused.body), (status, answer));
+    }
     let stored: i64 =
         sqlx::query_scalar("SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1")
             .bind(&workspace)
@@ -2051,7 +2064,11 @@ async fn an_observation_time_outside_the_iso_years_is_refused_before_anything_is
             "{observed_at}: {}",
             refused.text
         );
-        assert_eq!(refused.error(), "invalid_result", "{observed_at}");
+        assert_eq!(
+            refused.body,
+            json!({"error": "invalid_result", "field": "observedAt", "problem": "invalid"}),
+            "{observed_at}"
+        );
     }
     let stored: (i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM custom_rule_results WHERE workspace_id = $1),

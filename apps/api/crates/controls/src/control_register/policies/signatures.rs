@@ -280,13 +280,24 @@ pub struct SignatureDocument {
 
 #[utoipa::path(post,path="/api/document-signatures/{id}",params(("id"=String,Path)),request_body=SignatureAction,
     responses((status=200,body=SignatureDocument),(status=404,body=ApiError),(status=409,body=ApiError),
-        (status=422,description="The signed PDF could not show some characters of the text or the name",body=pdf::MissingCharacters)))]
+        (status=422,description="The signed PDF could not show some characters of the text or the name",body=pdf::MissingCharacters),
+        (status=503,description="Other documents are being written (`server_busy`); try again shortly",body=ApiError)))]
 pub async fn act(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
     payload: Result<Json<SignatureAction>, JsonRejection>,
 ) -> Result<Json<SignatureDocument>, AppError> {
+    // Signing writes the policy with its pictures. The turn comes before the transaction, as for a
+    // download; opening the text needs none.
+    let signs = payload
+        .as_ref()
+        .is_ok_and(|Json(input)| input.consent.is_some() || input.full_name.is_some());
+    let turn = if signs {
+        Some(open_compliance_core::file_turns::document(&state, &headers).await?)
+    } else {
+        None
+    };
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&member, &input.workspace_id, &input.member_id)?;
@@ -349,9 +360,12 @@ pub async fn act(
             signed,
             pictures,
         };
-        let (doc_back, pdf, cert) = tokio::task::spawn_blocking(move || receipt.render(doc))
-            .await
-            .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))??;
+        let (doc_back, pdf, cert) = tokio::task::spawn_blocking(move || {
+            let _turn = turn;
+            receipt.render(doc)
+        })
+        .await
+        .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))??;
         doc = doc_back;
         sqlx::query("INSERT INTO document_signatures (workspace_id,request_id,viewed_at,consented_at,signed_at,full_name,signed_pdf,certificate)
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)")
