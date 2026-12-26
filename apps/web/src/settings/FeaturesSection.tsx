@@ -69,8 +69,9 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
 
   return (
     <>
-      {GROUPS.map(({ group, areas }) => (
-        <SettingsGroup key={group.id} title={group.title}>
+      {GROUPS.map(({ group, areas }, index) => (
+        // What taking a feature off does is said once, behind the first heading.
+        <SettingsGroup key={group.id} title={group.title} description={index === 0 ? t("areas.hint") : undefined}>
           <ToggleRows aria-label={group.title}>
             {areas.map((area) => {
               const use = usage.data?.[area];
@@ -107,7 +108,7 @@ export function FeaturesSection({ access }: { access: WorkspaceAccess }) {
         description={t("areas.askBody")}
         facts={asked ? [
           ...asked.use.frameworks.length > 0 ? [{ label: t("areas.usedFor"), value: listed(asked.use.frameworks) }] : [],
-          ...asked.use.open > 0 ? [{ label: t("areas.stillOpen"), value: work(asked.use) }] : [],
+          ...asked.use.open > 0 ? [{ label: t("areas.work"), value: work(asked.use) }] : [],
           { label: t("areas.kept"), value: t("areas.keptValue") },
         ] : undefined}
         actionLabel={t("areas.turnOff")}
