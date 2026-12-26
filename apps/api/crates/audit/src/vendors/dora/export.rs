@@ -17,7 +17,8 @@ use super::{
     tables::TEMPLATES,
 };
 use crate::{
-    ApiError, AppError, AppState, ErrorCode, access, attachment, errors, handoff_package::zip,
+    ApiError, AppError, AppState, ErrorCode, access, attachment, errors, file_turns,
+    handoff_package::zip,
 };
 
 /// The most rows the files hold together. More than the other registers' `EXPORT_ROWS_MAX`: a contract
@@ -69,7 +70,8 @@ them against those rules.
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
         (status = 422, description = "The files together hold more than 200,000 rows (`export_too_large`)", body = ApiError),
-        (status = 500, description = "Database unavailable", body = ApiError)
+        (status = 500, description = "Database unavailable", body = ApiError),
+        (status = 503, description = "Another register is being written (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn download(
@@ -77,6 +79,8 @@ pub async fn download(
     headers: HeaderMap,
     query: RawQuery,
 ) -> Result<Response, AppError> {
+    // Many registers at once would take all the memory; no database connection is held meanwhile.
+    let turn = file_turns::dora_register().await?;
     let (mut tx, access) = access::guard(&state, &headers).await?;
     let separator = ExportQuery::read(query)?
         .take("separator")?
@@ -84,9 +88,12 @@ pub async fn download(
     let register = Register::load(&mut tx, &access.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     // Very many rows take a while, and other requests must not wait for them.
-    let archive = tokio::task::spawn_blocking(move || archive(&register, separator))
-        .await
-        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))??;
+    let archive = tokio::task::spawn_blocking(move || {
+        let _turn = turn;
+        archive(&register, separator)
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))??;
     Ok(attachment::response(
         "application/zip",
         &format!("dora-register-{}.zip", Utc::now().date_naive()),
