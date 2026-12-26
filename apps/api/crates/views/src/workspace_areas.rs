@@ -9,7 +9,10 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState,
     access::{self, Member},
-    control_register::date_overdue,
+    control_register::{
+        date_overdue,
+        starter_controls::library::{self, Library},
+    },
     errors,
     my_work::{WorkKind, sources::SOURCES},
     workspace_brand::{AreaBlock, HIDEABLE_AREAS, area_block},
@@ -17,11 +20,11 @@ use crate::{
 
 /// What the settings page knows about one optional area.
 struct AreaFacts {
-    /// The shipped frameworks with a requirement whose proof is kept in the area, by pack framework
-    /// ID, with the name a reader knows them by. Read from the text of every pack, so a new pack needs
-    /// its lines here. A requirement that names the area as only one of several ways does not count:
-    /// SOC 2 CC4.1 accepts continuous monitoring in place of internal audits.
-    frameworks: &'static [(&'static str, &'static str)],
+    /// The starter controls whose records are kept in the area. Every framework they are mapped to uses it.
+    controls: &'static [&'static str],
+    /// Frameworks no starter control stands for here, though a requirement in the text of their pack asks
+    /// for the area's records.
+    frameworks: &'static [&'static str],
     /// My work's kinds that are open until somebody finishes them.
     tasks: &'static [WorkKind],
     /// My work's kinds that come back on a date, such as a yearly review: open once the date has passed.
@@ -33,51 +36,64 @@ struct AreaFacts {
 /// The ID My work gives the next audit or review of a yearly rhythm, which has no record yet.
 const CADENCE_ID: &str = "cadence";
 
-const SOC2: (&str, &str) = ("aicpa-soc2-security", "SOC 2");
-const ISO_27001: (&str, &str) = ("iso-iec-27001", "ISO 27001");
+/// The shipped frameworks an area may be used for, by pack framework ID, with the name a reader knows
+/// them by, in the order they are named.
+const FRAMEWORKS: &[(&str, &str)] = &[
+    ("aicpa-soc2-security", "SOC 2"),
+    ("aicpa-soc2-availability", "SOC 2 Availability"),
+    ("aicpa-soc2-confidentiality", "SOC 2 Confidentiality"),
+    (
+        "aicpa-soc2-processing-integrity",
+        "SOC 2 Processing Integrity",
+    ),
+    ("aicpa-soc2-privacy", "SOC 2 Privacy"),
+    ("iso-iec-27001", "ISO 27001"),
+    ("iso-iec-27701", "ISO 27701"),
+    ("iso-iec-42001", "ISO 42001"),
+    ("iso-22301", "ISO 22301"),
+    ("eu-gdpr", "GDPR"),
+    ("uk-gdpr", "UK GDPR"),
+    ("tr-kvkk", "KVKK"),
+    ("ccpa-cpra", "CCPA and CPRA"),
+    ("ca-pipeda", "PIPEDA"),
+    ("ferpa", "FERPA"),
+    ("hipaa-security-rule", "HIPAA"),
+    ("fr-hds", "HDS"),
+    ("21-cfr-part-11", "21 CFR Part 11"),
+    ("pci-dss", "PCI DSS"),
+    ("nist-csf", "NIST CSF"),
+    ("nist-sp-800-53", "NIST SP 800-53"),
+    ("nist-sp-800-171", "NIST SP 800-171"),
+    ("cmmc", "CMMC"),
+    ("fedramp", "FedRAMP"),
+    ("nist-ai-rmf", "NIST AI RMF"),
+    ("eu-ai-act", "EU AI Act"),
+    ("eu-nis2", "NIS2"),
+    ("eu-dora", "DORA"),
+    ("eu-cra", "Cyber Resilience Act"),
+    ("nydfs-500", "NYDFS Part 500"),
+    ("ftc-safeguards", "FTC Safeguards Rule"),
+    ("au-essential-eight", "Essential Eight"),
+    ("uk-cyber-essentials", "Cyber Essentials"),
+    ("tr-big-rehberi", "BİG Rehberi"),
+];
 
 fn facts(area: &str) -> AreaFacts {
     match area {
         "vulnerabilities" => AreaFacts {
-            frameworks: &[
-                SOC2,
-                ISO_27001,
-                ("pci-dss", "PCI DSS"),
-                ("nist-csf", "NIST CSF"),
-                ("nist-sp-800-53", "NIST SP 800-53"),
-                ("nist-sp-800-171", "NIST SP 800-171"),
-                ("cmmc", "CMMC"),
-                ("fedramp", "FedRAMP"),
-                ("eu-nis2", "NIS2"),
-                ("eu-dora", "DORA"),
-                ("eu-cra", "Cyber Resilience Act"),
-                ("nydfs-500", "NYDFS Part 500"),
-                ("ftc-safeguards", "FTC Safeguards Rule"),
-                ("au-essential-eight", "Essential Eight"),
-                ("uk-cyber-essentials", "Cyber Essentials"),
-                ("tr-big-rehberi", "BİG Rehberi"),
-            ],
+            controls: &["vulnerability-management"],
+            frameworks: &[],
             tasks: &[WorkKind::Vulnerability],
             reviews: &[],
             has_records: "EXISTS (SELECT FROM vulnerabilities r WHERE r.workspace_id = $1)",
         },
         "governance" => AreaFacts {
-            frameworks: &[
-                ISO_27001,
-                ("iso-22301", "ISO 22301"),
-                ("iso-iec-27701", "ISO 27701"),
-                ("iso-iec-42001", "ISO 42001"),
-                ("eu-ai-act", "EU AI Act"),
-                ("nist-ai-rmf", "NIST AI RMF"),
-                ("nist-csf", "NIST CSF"),
-                ("eu-nis2", "NIS2"),
-                ("eu-dora", "DORA"),
-                ("nist-sp-800-53", "NIST SP 800-53"),
-                ("fedramp", "FedRAMP"),
-                ("hipaa-security-rule", "HIPAA"),
-                ("fr-hds", "HDS"),
-                ("tr-big-rehberi", "BİG Rehberi"),
+            controls: &[
+                "legal-requirements",
+                "business-continuity",
+                "ai-risk-classification",
             ],
+            frameworks: &[],
             tasks: &[],
             reviews: &[
                 WorkKind::AiSystemReview,
@@ -87,21 +103,14 @@ fn facts(area: &str) -> AreaFacts {
             has_records: "EXISTS (SELECT FROM governance_revisions r WHERE r.workspace_id = $1)",
         },
         "privacy" => AreaFacts {
-            frameworks: &[
-                ISO_27001,
-                ("eu-gdpr", "GDPR"),
-                ("uk-gdpr", "UK GDPR"),
-                ("tr-kvkk", "KVKK"),
-                ("ccpa-cpra", "CCPA and CPRA"),
-                ("ca-pipeda", "PIPEDA"),
-                ("iso-iec-27701", "ISO 27701"),
-                ("aicpa-soc2-privacy", "SOC 2 Privacy"),
-                ("fr-hds", "HDS"),
-                ("ferpa", "FERPA"),
-                ("eu-ai-act", "EU AI Act"),
-                ("nist-sp-800-53", "NIST SP 800-53"),
-                ("tr-big-rehberi", "BİG Rehberi"),
+            controls: &[
+                "processing-records",
+                "lawful-basis",
+                "data-subject-requests",
+                "impact-assessments",
+                "international-transfers",
             ],
+            frameworks: &["ca-pipeda"],
             tasks: &[WorkKind::DataSubjectRequest, WorkKind::PrivacyApproval],
             reviews: &[
                 WorkKind::ProcessingActivity,
@@ -112,42 +121,20 @@ fn facts(area: &str) -> AreaFacts {
                   OR EXISTS (SELECT FROM data_subject_requests r WHERE r.workspace_id = $1))",
         },
         "changes" => AreaFacts {
-            frameworks: &[
-                SOC2,
-                ISO_27001,
-                ("pci-dss", "PCI DSS"),
-                ("nist-sp-800-53", "NIST SP 800-53"),
-                ("nist-sp-800-171", "NIST SP 800-171"),
-                ("cmmc", "CMMC"),
-                ("fedramp", "FedRAMP"),
-                ("eu-nis2", "NIS2"),
-                ("eu-dora", "DORA"),
-                ("ftc-safeguards", "FTC Safeguards Rule"),
-                ("nist-csf", "NIST CSF"),
-                ("tr-big-rehberi", "BİG Rehberi"),
-            ],
+            controls: &["change-approval", "change-management-policy"],
+            frameworks: &[],
             tasks: &[WorkKind::ChangeRecord, WorkKind::ChangeApproval],
             reviews: &[],
             has_records: "EXISTS (SELECT FROM change_records r WHERE r.workspace_id = $1)",
         },
         // Management reviews are in the same registers and go with it.
         "internal-audits" => AreaFacts {
-            frameworks: &[
-                ISO_27001,
-                ("iso-22301", "ISO 22301"),
-                ("eu-dora", "DORA"),
-                ("fr-hds", "HDS"),
-                ("iso-iec-27701", "ISO 27701"),
-                ("iso-iec-42001", "ISO 42001"),
-                ("eu-nis2", "NIS2"),
-                ("eu-ai-act", "EU AI Act"),
-                ("eu-cra", "Cyber Resilience Act"),
-                ("eu-gdpr", "GDPR"),
-                ("uk-gdpr", "UK GDPR"),
-                ("tr-kvkk", "KVKK"),
-                ("ccpa-cpra", "CCPA and CPRA"),
-                ("nydfs-500", "NYDFS Part 500"),
+            controls: &[
+                "internal-audit",
+                "corrective-action",
+                "leadership-oversight",
             ],
+            frameworks: &["eu-gdpr", "uk-gdpr", "tr-big-rehberi"],
             tasks: &[
                 WorkKind::InternalAudit,
                 WorkKind::ManagementReview,
@@ -161,31 +148,22 @@ fn facts(area: &str) -> AreaFacts {
         },
         // Neither SOC 2 documents nor questionnaires are a kind of My work: `area_block` refuses while one is open.
         "soc2-documents" => AreaFacts {
-            frameworks: &[SOC2],
+            controls: &[],
+            frameworks: &["aicpa-soc2-security"],
             tasks: &[],
             reviews: &[],
             has_records: "EXISTS (SELECT FROM soc2_documents r WHERE r.workspace_id = $1)",
         },
         "questionnaires" => AreaFacts {
+            controls: &[],
             frameworks: &[],
             tasks: &[],
             reviews: &[],
             has_records: "EXISTS (SELECT FROM security_questionnaires r WHERE r.workspace_id = $1)",
         },
         "findings" => AreaFacts {
-            frameworks: &[
-                ("pci-dss", "PCI DSS"),
-                ("nist-sp-800-53", "NIST SP 800-53"),
-                ("cmmc", "CMMC"),
-                ("eu-dora", "DORA"),
-                ("nydfs-500", "NYDFS Part 500"),
-                ("ftc-safeguards", "FTC Safeguards Rule"),
-                ("tr-big-rehberi", "BİG Rehberi"),
-                ("nist-sp-800-171", "NIST SP 800-171"),
-                ("fedramp", "FedRAMP"),
-                ("eu-nis2", "NIS2"),
-                ("ccpa-cpra", "CCPA and CPRA"),
-            ],
+            controls: &["corrective-action", "security-testing"],
+            frameworks: &[],
             tasks: &[WorkKind::Finding],
             reviews: &[],
             has_records: "EXISTS (SELECT FROM external_findings r WHERE r.workspace_id = $1)",
@@ -193,6 +171,7 @@ fn facts(area: &str) -> AreaFacts {
         // The Trust Center belongs to no framework, and its requests are no kind of My work, so it is
         // refused while one waits: `area_block`.
         "trust-center" => AreaFacts {
+            controls: &[],
             frameworks: &[],
             tasks: &[],
             reviews: &[],
@@ -201,6 +180,25 @@ fn facts(area: &str) -> AreaFacts {
         },
         _ => unreachable!("every optional area has its facts"),
     }
+}
+
+/// The active frameworks that use an area: those its starter controls are mapped to, and those named
+/// beside them.
+fn frameworks_using(facts: &AreaFacts, library: &Library, active: &[String]) -> Vec<&'static str> {
+    FRAMEWORKS
+        .iter()
+        .filter(|(framework, _)| {
+            active.iter().any(|id| id == framework)
+                && (facts.frameworks.contains(framework)
+                    || facts
+                        .controls
+                        .iter()
+                        .filter_map(|control| library.entry(control))
+                        .flat_map(|entry| &entry.mappings)
+                        .any(|mapping| mapping.framework == *framework))
+        })
+        .map(|(_, name)| *name)
+        .collect()
 }
 
 /// One optional area and what switching it off puts out of sight.
@@ -291,6 +289,7 @@ pub async fn read(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let library = library::shipped()?;
     let mut areas = Vec::with_capacity(HIDEABLE_AREAS.len());
     for area in HIDEABLE_AREAS {
         let facts = facts(area);
@@ -310,12 +309,7 @@ pub async fn read(
                 .map_err(errors::database_unavailable)?;
         areas.push(AreaUse {
             area,
-            frameworks: facts
-                .frameworks
-                .iter()
-                .filter(|(framework, _)| active.iter().any(|id| id == framework))
-                .map(|(_, name)| *name)
-                .collect(),
+            frameworks: frameworks_using(&facts, library, &active),
             open,
             overdue,
             has_records,
