@@ -13,7 +13,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the failure already did, and never as passed. It is no evidence for the control either, so a control without other
   evidence lacks it. Trends reads past days the same way, so earlier days can change after the update. In the evidence
   ZIP, the note on a later pass that no longer counts also names a target or test that does not count in the workspace.
-  Migration `1030_linked_failures_ended`.
+  Migration `0718_linked_failures_ended`.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
