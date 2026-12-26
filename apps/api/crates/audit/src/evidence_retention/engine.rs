@@ -1989,12 +1989,16 @@ async fn erase_person_details(
     let Some(name) = name else {
         return Ok(());
     };
-    sqlx::query("DELETE FROM device_statements WHERE workspace_id = $1 AND person_id = $2")
-        .bind(workspace_id)
-        .bind(person_id)
-        .execute(&mut *connection)
-        .await
-        .map_err(database_unavailable)?;
+    sqlx::query(
+        "WITH askable AS (
+             DELETE FROM device_statement_askable WHERE workspace_id = $1 AND person_id = $2)
+         DELETE FROM device_statements WHERE workspace_id = $1 AND person_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
     sqlx::query(
         "UPDATE policy_directory_person_departures SET roster_ref = NULL
          WHERE workspace_id = $1 AND person_id = $2 AND roster_ref !~ $3",

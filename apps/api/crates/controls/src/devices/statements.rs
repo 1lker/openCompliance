@@ -2,8 +2,9 @@
 //!
 //! A statement is the person's own word. It is kept apart from the devices the device managers report:
 //! no test, count or onboarding step reads it. Whoever has a computer in a connected device manager is
-//! not asked. It stands until `renew_on`, then the person is asked again. Only the person and the
-//! members who manage the program read it, and an erasure of the person's details deletes it.
+//! not asked. It stands until `renew_on`, then the person is asked again; earlier ones are kept. Only the
+//! person and the members who manage the program read them, and an erasure of the person's details
+//! deletes them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,7 +19,7 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_connectors::device_roster::Platform;
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 
 use super::{DeviceOwner, PAGE_SIZE, people_by_digest, read_devices};
@@ -36,10 +37,14 @@ use crate::{
 pub const STAFF: Admits = ANY_INTERNAL_MEMBER.or(&[Role::Participant]);
 /// Days a statement stands before the person has to renew it.
 const VALID_DAYS: i32 = 90;
-/// Days a person has for their first statement.
+/// Days a person has to answer from the day they can be asked.
 const FIRST_DUE_DAYS: i32 = 14;
 /// Days before the end of a statement from which My work asks for the next one.
 const RENEWAL_NOTICE_DAYS: i32 = 14;
+/// How many earlier statements of a person are read, newest first.
+const EARLIER_SHOWN: i64 = 50;
+/// How often [`run_askable_sweep`] looks who can be asked.
+const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// The title of the request in My work. The web and the emails show it in the reader's language.
 pub const WORK_TITLE: &str = "State your computer's settings";
@@ -66,7 +71,7 @@ pub enum StatedPlatform {
     Other,
 }
 
-/// What a person last stated about their own work computer. Nothing has verified it.
+/// What a person stated about their own work computer. Nothing has verified it.
 #[derive(Clone, Debug, FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ComputerStatement {
@@ -79,7 +84,7 @@ pub struct ComputerStatement {
     pub stated_at: DateTime<Utc>,
     /// The last day the statement stands.
     pub renew_on: NaiveDate,
-    /// Whether it still stands today (UTC).
+    /// Whether it still stands today (UTC): never once it is over or a newer one took its place.
     pub current: bool,
 }
 
@@ -91,6 +96,8 @@ pub struct OwnComputer {
     pub asked: bool,
     #[schema(required = true)]
     pub statement: Option<ComputerStatement>,
+    /// The up to 50 statements before it, newest first.
+    pub earlier: Vec<ComputerStatement>,
 }
 
 /// One person with what they stated about their computer, or that they have not yet.
@@ -106,6 +113,9 @@ pub struct PersonStatement {
     pub overdue: bool,
     #[schema(required = true)]
     pub statement: Option<ComputerStatement>,
+    /// The up to 50 statements before it, newest first; only when `person` asks for one person.
+    #[schema(required = true)]
+    pub earlier: Option<Vec<ComputerStatement>>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -154,13 +164,24 @@ pub struct StateOwnComputer {
     pub malware_protection: StatedSetting,
 }
 
-/// SQL: the day a person who never stated anything has to, from the later of the day the workspace
-/// began to ask (`request`) and the day the person was added (`person`).
-fn first_due_sql() -> String {
+/// SQL: the day the next statement of a person is due: the end of the one they made (`statement`), and
+/// never before they had their days to answer since they can be asked (`askable`). Somebody the sweep
+/// has not seen yet can be asked since today.
+fn due_sql() -> String {
     format!(
-        "(GREATEST(request.requested_at, person.created_at) AT TIME ZONE 'UTC')::date + {FIRST_DUE_DAYS}"
+        "GREATEST(statement.renew_on,
+                  (COALESCE(askable.askable_since, statement_timestamp()) AT TIME ZONE 'UTC')::date
+                      + {FIRST_DUE_DAYS})"
     )
 }
+
+/// SQL joins: since when `person` can be asked (`askable`) and their newest statement (`statement`).
+const ASKABLE_AND_STATEMENT: &str = "LEFT JOIN device_statement_askable askable
+      ON (askable.workspace_id, askable.person_id) = (person.workspace_id, person.id)
+    LEFT JOIN LATERAL (
+        SELECT * FROM device_statements newest
+        WHERE (newest.workspace_id, newest.person_id) = (person.workspace_id, person.id)
+        ORDER BY newest.id DESC LIMIT 1) statement ON TRUE";
 
 /// SQL predicate: `person` works here, has an account and is not excluded from what the program asks.
 fn can_be_asked_sql() -> String {
@@ -174,21 +195,81 @@ fn can_be_asked_sql() -> String {
     )
 }
 
-/// SQL predicate: a connected device manager reports a computer of `person`, by the digest of their
-/// email as `device_roster::owner_digest` makes it.
-const HAS_MANAGED_COMPUTER: &str = "EXISTS (
-    SELECT 1 FROM device_rosters roster
-    LEFT JOIN connector_inventory inventory
-      ON (inventory.workspace_id, inventory.provider) = (roster.workspace_id, roster.provider)
-    CROSS JOIN LATERAL jsonb_array_elements(roster.postures) posture
-    WHERE roster.workspace_id = person.workspace_id AND inventory.disconnected_at IS NULL
-      AND btrim(COALESCE(person.email, '')) <> ''
-      AND posture->>'ownerDigest'
-          = encode(sha256(convert_to(lower(btrim(person.email)), 'UTF8')), 'hex')
-      AND EXISTS (
-          SELECT 1 FROM jsonb_array_elements(roster.roster->'devices') device
-          WHERE device->>'id' = posture->>'deviceId'
-            AND device->>'platform' NOT IN ('ios', 'ipados', 'android')))";
+/// SQL predicate: a connected device manager reports a computer of `person`, somebody of workspace `$1`,
+/// by the digest of their email as `device_roster::owner_digest` makes it.
+const HAS_MANAGED_COMPUTER: &str = "COALESCE(
+    encode(sha256(convert_to(lower(NULLIF(btrim(person.email), '')), 'UTF8')), 'hex') IN (
+        SELECT posture->>'ownerDigest' FROM device_rosters roster
+        LEFT JOIN connector_inventory inventory
+          ON (inventory.workspace_id, inventory.provider) = (roster.workspace_id, roster.provider)
+        CROSS JOIN LATERAL jsonb_array_elements(roster.postures) posture
+        JOIN LATERAL jsonb_array_elements(roster.roster->'devices') device
+          ON device->>'id' = posture->>'deviceId'
+        WHERE roster.workspace_id = $1 AND inventory.disconnected_at IS NULL
+          AND posture->>'ownerDigest' IS NOT NULL
+          AND device->>'platform' NOT IN ('ios', 'ipados', 'android')), FALSE)";
+
+/// Brings up to date since when each person of a workspace that asks can be asked: a day for whoever
+/// can be asked from now on, and none for whoever no longer can.
+async fn refresh_askable(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<(), sqlx::Error> {
+    // Asking does not stop in between.
+    sqlx::query("SELECT 1 FROM device_statement_requests WHERE workspace_id = $1 FOR KEY SHARE")
+        .bind(workspace)
+        .execute(&mut *connection)
+        .await?;
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "WITH can AS MATERIALIZED (
+             SELECT person.id FROM policy_directory_people person
+             JOIN device_statement_requests request ON request.workspace_id = person.workspace_id
+             WHERE person.workspace_id = $1 AND {} AND NOT {HAS_MANAGED_COMPUTER}
+         ), gone AS (
+             DELETE FROM device_statement_askable askable
+             WHERE askable.workspace_id = $1 AND askable.person_id NOT IN (SELECT id FROM can)
+         )
+         INSERT INTO device_statement_askable (workspace_id, person_id)
+         SELECT $1, id FROM can ON CONFLICT (workspace_id, person_id) DO NOTHING",
+        can_be_asked_sql()
+    )))
+    .bind(workspace)
+    .execute(&mut *connection)
+    .await?;
+    Ok(())
+}
+
+/// Keeps the day each person can be asked since in every workspace that asks, every ten minutes: a
+/// new account, a departure or a device manager that is disconnected changes it without a request here.
+pub async fn run_askable_sweep(pool: PgPool) {
+    let mut tick = tokio::time::interval(SWEEP_INTERVAL);
+    loop {
+        tick.tick().await;
+        let workspaces: Result<Vec<String>, _> =
+            sqlx::query_scalar("SELECT workspace_id FROM device_statement_requests ORDER BY 1")
+                .fetch_all(&pool)
+                .await;
+        match workspaces {
+            Ok(workspaces) => {
+                for workspace in workspaces {
+                    if let Err(error) = sweep_workspace(&pool, &workspace).await {
+                        tracing::warn!(workspace, %error, "Who can be asked about their computer could not be refreshed");
+                    }
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "Who can be asked about their computer could not be refreshed");
+            }
+        }
+    }
+}
+
+/// One workspace's part of [`run_askable_sweep`].
+pub async fn sweep_workspace(pool: &PgPool, workspace: &str) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    refresh_askable(&mut tx, workspace).await?;
+    tx.commit().await
+}
 
 /// SQL: the request to state their computer's settings that waits for member `$2` of workspace `$1`,
 /// as a source of My work returns it.
@@ -197,19 +278,18 @@ pub fn open_work_sql() -> String {
         "SELECT person.id::text AS id, NULL::text AS parent_id, NULL::integer AS revision,
                 NULL::text AS check_id, NULL::text AS evidence_revision_digest,
                 '{title}' AS title, NULL::text AS detail,
-                COALESCE(statement.renew_on, {first_due}) AS due_on,
+                {due} AS due_on,
                 NULL::timestamptz AS waiting_since, person.member_id AS owner_member_id,
                 TRUE AS owner_active, FALSE AS can_move_due_date
          FROM device_statement_requests request
          JOIN policy_directory_people person ON person.workspace_id = request.workspace_id
-         LEFT JOIN device_statements statement
-           ON (statement.workspace_id, statement.person_id) = (person.workspace_id, person.id)
+         {ASKABLE_AND_STATEMENT}
          WHERE request.workspace_id = $1 AND person.member_id = $2
            AND (statement.renew_on
                 <= (statement_timestamp() AT TIME ZONE 'UTC')::date + {RENEWAL_NOTICE_DAYS}) IS NOT FALSE
            AND {can_be_asked} AND NOT {HAS_MANAGED_COMPUTER}",
         title = WORK_TITLE.replace('\'', "''"),
-        first_due = first_due_sql(),
+        due = due_sql(),
         can_be_asked = can_be_asked_sql(),
     )
 }
@@ -219,6 +299,34 @@ const STATEMENT_COLUMNS: &str =
     "statement.platform, statement.disk_encryption, statement.screen_lock,
     statement.updates, statement.malware_protection, statement.stated_at, statement.renew_on,
     statement.renew_on >= (statement_timestamp() AT TIME ZONE 'UTC')::date AS current";
+
+/// What `person` stated, newest first: what counts now, and the ones before it.
+async fn statements_of(
+    connection: &mut PgConnection,
+    workspace: &str,
+    person: i64,
+) -> Result<(Option<ComputerStatement>, Vec<ComputerStatement>), AppError> {
+    let mut stated = sqlx::query_as::<_, ComputerStatement>(sqlx::AssertSqlSafe(format!(
+        "SELECT {STATEMENT_COLUMNS} FROM device_statements statement
+         WHERE statement.workspace_id = $1 AND statement.person_id = $2
+         ORDER BY statement.id DESC LIMIT $3"
+    )))
+    .bind(workspace)
+    .bind(person)
+    .bind(EARLIER_SHOWN + 1)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter();
+    let newest = stated.next();
+    let earlier = stated
+        .map(|statement| ComputerStatement {
+            current: false,
+            ..statement
+        })
+        .collect();
+    Ok((newest, earlier))
+}
 
 /// The signed-in member's own computer; `None` when they are not asked and stated nothing.
 pub(super) async fn own_computer(
@@ -242,16 +350,13 @@ pub(super) async fn own_computer(
     let Some((person, asked)) = person else {
         return Ok(None);
     };
-    let statement = sqlx::query_as::<_, ComputerStatement>(sqlx::AssertSqlSafe(format!(
-        "SELECT {STATEMENT_COLUMNS} FROM device_statements statement
-         WHERE statement.workspace_id = $1 AND statement.person_id = $2"
-    )))
-    .bind(&member.workspace_id)
-    .bind(person)
-    .fetch_optional(&mut *connection)
-    .await
-    .map_err(errors::database_unavailable)?;
-    Ok((asked || statement.is_some()).then_some(OwnComputer { asked, statement }))
+    let (statement, earlier) =
+        statements_of(&mut *connection, &member.workspace_id, person).await?;
+    Ok((asked || statement.is_some()).then_some(OwnComputer {
+        asked,
+        statement,
+        earlier,
+    }))
 }
 
 fn bound_to(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), AppError> {
@@ -268,7 +373,7 @@ fn bound_to(member: &Member, workspace_id: &str, member_id: &str) -> Result<(), 
     put,
     path = "/api/devices/mine/statement",
     operation_id = "stateOwnComputer",
-    description = "States the settings of the signed-in member's own work computer and replaces what they stated before. It is the person's own word: it changes no test result.",
+    description = "States the settings of the signed-in member's own work computer; what they stated before is kept as earlier answers. It is the person's own word: it changes no test result.",
     request_body = StateOwnComputer,
     responses(
         (status = 204, description = "Statement recorded; it stands for 90 days"),
@@ -307,12 +412,7 @@ pub async fn state_own(
              (workspace_id, person_id, platform, disk_encryption, screen_lock, updates,
               malware_protection, renew_on)
          VALUES ($1, $2, $3, $4, $5, $6, $7,
-                 (statement_timestamp() AT TIME ZONE 'UTC')::date + $8::integer)
-         ON CONFLICT (workspace_id, person_id) DO UPDATE
-         SET platform = EXCLUDED.platform, disk_encryption = EXCLUDED.disk_encryption,
-             screen_lock = EXCLUDED.screen_lock, updates = EXCLUDED.updates,
-             malware_protection = EXCLUDED.malware_protection, stated_at = EXCLUDED.stated_at,
-             renew_on = EXCLUDED.renew_on",
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date + $8::integer)",
     )
     .bind(&member.workspace_id)
     .bind(person)
@@ -352,7 +452,7 @@ pub async fn ask(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     bound_to(&member, &input.workspace_id, &input.member_id)?;
-    if input.asking {
+    let changed = if input.asking {
         ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
         sqlx::query(
             "INSERT INTO device_statement_requests (workspace_id, requested_by_member_id)
@@ -368,7 +468,29 @@ pub async fn ask(
             .execute(&mut *tx)
             .await
     }
-    .map_err(errors::database_unavailable)?;
+    .map_err(errors::database_unavailable)?
+    .rows_affected()
+        > 0;
+    if changed {
+        if input.asking {
+            refresh_askable(&mut tx, &member.workspace_id)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            if input.asking {
+                "device_statements_requested"
+            } else {
+                "device_statements_stopped"
+            },
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -451,8 +573,10 @@ pub async fn list(
     .map_err(errors::database_unavailable)?;
     let mut statements: BTreeMap<i64, ComputerStatement> =
         sqlx::query_as::<_, StatementRow>(sqlx::AssertSqlSafe(format!(
-            "SELECT statement.person_id, {STATEMENT_COLUMNS} FROM device_statements statement
-             WHERE statement.workspace_id = $1 AND ($2::bigint IS NULL OR statement.person_id = $2)"
+            "SELECT DISTINCT ON (statement.person_id) statement.person_id, {STATEMENT_COLUMNS}
+             FROM device_statements statement
+             WHERE statement.workspace_id = $1 AND ($2::bigint IS NULL OR statement.person_id = $2)
+             ORDER BY statement.person_id, statement.id DESC"
         )))
         .bind(workspace)
         .bind(person)
@@ -479,25 +603,26 @@ pub async fn list(
                 encode(sha256(convert_to(lower(NULLIF(btrim(person.email), '')), 'UTF8')), 'hex') AS digest,
                 person.member_id IS NOT NULL AS has_account,
                 {can_be_asked} AS can_be_asked,
-                COALESCE(statement.renew_on, {first_due}) AS due_on,
-                COALESCE(statement.renew_on, {first_due})
-                    < (statement_timestamp() AT TIME ZONE 'UTC')::date AS overdue
+                {due} AS due_on,
+                {due} < (statement_timestamp() AT TIME ZONE 'UTC')::date AS overdue
          FROM policy_directory_people person
-         LEFT JOIN device_statement_requests request ON request.workspace_id = person.workspace_id
-         LEFT JOIN device_statements statement
-           ON (statement.workspace_id, statement.person_id) = (person.workspace_id, person.id)
+         {ASKABLE_AND_STATEMENT}
          WHERE person.workspace_id = $1 AND ($2::bigint IS NULL OR person.id = $2)
            -- Somebody who left shows only on their own page.
            AND (person.active OR $2 IS NOT NULL)
          ORDER BY lower(person.display_name), person.id",
         can_be_asked = can_be_asked_sql(),
-        first_due = first_due_sql(),
+        due = due_sql(),
     )))
     .bind(workspace)
     .bind(person)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let mut earlier = match person {
+        Some(person) => Some(statements_of(&mut tx, workspace, person).await?.1),
+        None => None,
+    };
     let owners = people_by_digest(&mut tx, workspace).await?;
     let (devices, _) = read_devices(&mut tx, workspace, &owners).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -537,6 +662,7 @@ pub async fn list(
             due_on: row.due_on.filter(|_| asked),
             overdue: asked && row.overdue == Some(true),
             statement,
+            earlier: earlier.take(),
         });
     }
     people.sort_by_key(urgency);

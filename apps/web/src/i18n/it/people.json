@@ -82,7 +82,7 @@
   "ownComputer": {
     "title": "Il proprio computer",
     "stateTitle": "Dichiarare le impostazioni del proprio computer",
-    "whoSees": "Dichiarazione personale, visibile solo all’interessato e ai responsabili del programma.",
+    "whoSees": "Dichiarazione personale, visibile solo all’interessato e al team compliance.",
     "choosePlatform": "Scegliere il sistema operativo",
     "chooseAnswer": "Scegliere una risposta",
     "question": {
@@ -91,6 +91,12 @@
       "screenLock": "Lo schermo si blocca da solo?",
       "updates": "Gli aggiornamenti si installano automaticamente?",
       "malwareProtection": "La protezione dai malware è attiva?"
+    },
+    "whereToLook": {
+      "macos": "In Impostazioni di Sistema: Privacy e sicurezza, Schermata di blocco, Generali > Aggiornamento Software. La protezione dai malware è integrata.",
+      "windows": "In Impostazioni: Privacy e sicurezza, Personalizzazione > Schermata di blocco, Windows Update.",
+      "linux": "Nelle impostazioni di sistema: privacy, blocco schermo e aggiornamenti.",
+      "chromeos": "Il blocco schermo è nelle impostazioni di privacy e sicurezza. Il resto è integrato."
     },
     "updates": "Aggiornamenti automatici",
     "malwareProtection": "Protezione dai malware",
@@ -105,6 +111,8 @@
     "saidUnsure_many": "{{value}} risposte «non so»",
     "saidUnsure_other": "{{value}} risposte «non so»",
     "saidYes": "Sì a tutto",
+    "expired": "Scaduto",
+    "earlier": "Risposte precedenti",
     "save": "Salva risposte",
     "saved": "Risposte salvate.",
     "notAsked": "Non è richiesta alcuna dichiarazione sul proprio computer.",

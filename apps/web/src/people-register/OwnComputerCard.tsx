@@ -9,7 +9,7 @@ import { DueText } from "../ui/status/DueText";
 import { ComputerStatementDrawer } from "./ComputerStatementDrawer";
 import type { OwnComputer } from "./computerStatements";
 import { platformLabels } from "./deviceSettings";
-import { openAnswers, StatedAnswersMark } from "./statedSettings";
+import { EarlierAnswers, openAnswers, StatedAnswersMark } from "./statedSettings";
 
 /**
  * What the signed-in person last stated about their own computer, on My work. While the request to renew it waits in
@@ -40,10 +40,11 @@ export function OwnComputerCard({ access, own, isRequested, onSaved, onAccessErr
             <Trans key="stated" ns="people" i18nKey="ownComputer.youStatedOn" components={{ date: <DateText value={statement.statedAt} /> }} />,
             ...openAnswers(statement),
           ]} />}
-          date={canUpdate ? <DueText date={statement.renewOn} state={statement.current ? "none" : "expired"} prefix={t("ownComputer.renewBy")} size="supporting" /> : undefined}
+          date={canUpdate && statement.current ? <DueText date={statement.renewOn} state="none" prefix={t("ownComputer.renewBy")} size="supporting" /> : undefined}
           status={<StatedAnswersMark statement={statement} />}
         />
       </Rows>
+      <EarlierAnswers statements={own.earlier} />
       <OverlayPresence value={isEditing || null}>
         {() => (
           <ComputerStatementDrawer

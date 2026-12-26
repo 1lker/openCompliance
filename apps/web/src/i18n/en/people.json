@@ -79,7 +79,7 @@
   "ownComputer": {
     "title": "Your computer",
     "stateTitle": "State your computer's settings",
-    "whoSees": "Your own word, seen only by you and those running the program.",
+    "whoSees": "Your own word, seen only by you and your compliance team.",
     "choosePlatform": "Choose the operating system",
     "chooseAnswer": "Choose an answer",
     "question": {
@@ -88,6 +88,12 @@
       "screenLock": "Does the screen lock by itself?",
       "updates": "Are updates installed automatically?",
       "malwareProtection": "Is malware protection on?"
+    },
+    "whereToLook": {
+      "macos": "Look in System Settings: Privacy & Security, Lock Screen, General > Software Update. Malware protection is built in.",
+      "windows": "Look in Settings: Privacy & security, Personalization > Lock screen, Windows Update.",
+      "linux": "Look in the system settings under privacy, screen lock and updates.",
+      "chromeos": "Look in Settings: Privacy and security > Lock screen and sign-in. The rest is built in."
     },
     "updates": "Automatic updates",
     "malwareProtection": "Malware protection",
@@ -100,6 +106,8 @@
     "saidUnsure_one": "{{value}} not sure",
     "saidUnsure_other": "{{value}} not sure",
     "saidYes": "Answered yes to all",
+    "expired": "Expired",
+    "earlier": "Earlier answers",
     "save": "Save answers",
     "saved": "Answers saved.",
     "notAsked": "You are not asked about your computer.",

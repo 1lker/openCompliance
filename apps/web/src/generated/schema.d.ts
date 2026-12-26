@@ -7596,7 +7596,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description States the settings of the signed-in member's own work computer and replaces what they stated before. It is the person's own word: it changes no test result. */
+        /** @description States the settings of the signed-in member's own work computer; what they stated before is kept as earlier answers. It is the person's own word: it changes no test result. */
         put: operations["stateOwnComputer"];
         post?: never;
         delete?: never;
@@ -23206,9 +23206,9 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
-        /** @description What a person last stated about their own work computer. Nothing has verified it. */
+        /** @description What a person stated about their own work computer. Nothing has verified it. */
         ComputerStatement: {
-            /** @description Whether it still stands today (UTC). */
+            /** @description Whether it still stands today (UTC): never once it is over or a newer one took its place. */
             current: boolean;
             diskEncryption: components["schemas"]["StatedSetting"];
             malwareProtection: components["schemas"]["StatedSetting"];
@@ -40032,6 +40032,8 @@ export interface components {
         OwnComputer: {
             /** @description False once the workspace stopped asking, or a device manager reports a computer of theirs. */
             asked: boolean;
+            /** @description The up to 50 statements before it, newest first. */
+            earlier: components["schemas"]["ComputerStatement"][];
             statement: components["schemas"]["ComputerStatement"] | null;
         };
         /**
@@ -41286,6 +41288,8 @@ export interface components {
              * @description The day the first or the next statement is due; null when they are not asked.
              */
             dueOn: string | null;
+            /** @description The up to 50 statements before it, newest first; only when `person` asks for one person. */
+            earlier: components["schemas"]["ComputerStatement"][] | null;
             overdue: boolean;
             person: components["schemas"]["DeviceOwner"];
             statement: components["schemas"]["ComputerStatement"] | null;

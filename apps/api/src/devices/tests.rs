@@ -359,9 +359,24 @@ async fn a_participant_reads_only_their_own_devices() {
         fixture.get(DEVICES, &fixture.priya).await.1["summary"]["meets"],
         summary["meets"]
     );
+    // A new answer keeps the one before it, for the person and program management.
+    assert_eq!(
+        state("lee", fixture.lee.clone()).await,
+        StatusCode::NO_CONTENT
+    );
+    let (_, mine) = fixture.get(MINE, &fixture.lee).await;
+    assert_eq!(
+        mine["ownComputer"]["earlier"].as_array().unwrap().len(),
+        1,
+        "{mine}"
+    );
+    assert_eq!(mine["ownComputer"]["earlier"][0]["current"], false);
     // A statement that is over is asked for again, and reads as late.
     sqlx::query(
-        "UPDATE device_statements SET stated_at = now() - interval '91 days', renew_on = current_date - 1
+        "WITH since AS (
+             UPDATE device_statement_askable SET askable_since = now() - interval '91 days'
+             WHERE workspace_id = $1)
+         UPDATE device_statements SET stated_at = now() - interval '91 days', renew_on = current_date - 1
          WHERE workspace_id = $1",
     )
     .bind(&fixture.workspace)
@@ -372,6 +387,67 @@ async fn a_participant_reads_only_their_own_devices() {
     let (_, all) = fixture.get(STATEMENTS, &fixture.priya).await;
     assert_eq!(all["people"][0]["overdue"], true, "{all}");
     assert_eq!(all["people"][0]["statement"]["current"], false, "{all}");
+    // Nobody is late on the day they can be asked again: Sam once the device manager is gone, Lee after
+    // an exclusion, however long ago the workspace began to ask.
+    sqlx::query("DELETE FROM device_rosters WHERE workspace_id = $1")
+        .bind(&fixture.workspace)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    for change in [
+        "INSERT INTO policy_directory_exclusions (workspace_id, person_id, reason, excluded_by_member_id)
+         SELECT workspace_id, id, 'On leave', 'priya' FROM policy_directory_people
+         WHERE workspace_id = $1 AND member_id = 'lee'",
+        "UPDATE policy_directory_exclusions SET ended_at = now(), ended_by_member_id = 'priya'
+         WHERE workspace_id = $1",
+    ] {
+        sqlx::query(change)
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+        crate::devices::statements::sweep_workspace(&fixture.pool, &fixture.workspace)
+            .await
+            .unwrap();
+    }
+    let (_, all) = fixture.get(STATEMENTS, &fixture.priya).await;
+    let due = (Utc::now().date_naive() + Duration::days(14)).to_string();
+    let mut asked_again = 0;
+    for entry in all["people"].as_array().unwrap() {
+        if entry["person"]["displayName"] != "Priya Shah" {
+            assert_eq!(
+                (&entry["overdue"], &entry["dueOn"]),
+                (&json!(false), &json!(due)),
+                "{all}"
+            );
+            asked_again += 1;
+        }
+    }
+    assert_eq!(asked_again, 2, "{all}");
+    // Stopping keeps the answers, and Activity keeps who started and who stopped.
+    for _ in 0..2 {
+        assert_eq!(
+            fixture
+                .put(ASK, "priya", &fixture.priya, json!({ "asking": false }))
+                .await,
+            StatusCode::NO_CONTENT
+        );
+    }
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind, member_id FROM access_events
+         WHERE workspace_id = $1 AND kind LIKE 'device_statements_%' ORDER BY id",
+    )
+    .bind(&fixture.workspace)
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        ["requested", "stopped"]
+            .map(|what| (format!("device_statements_{what}"), "priya".to_owned()))
+    );
+    let (_, all) = fixture.get(STATEMENTS, &fixture.priya).await;
+    assert_eq!(all["people"].as_array().unwrap().len(), 1, "{all}");
 }
 
 #[tokio::test]

@@ -82,7 +82,7 @@
   "ownComputer": {
     "title": "Su ordenador",
     "stateTitle": "Declarar los ajustes de su ordenador",
-    "whoSees": "Es su propia declaración; solo la ven usted y los responsables del programa.",
+    "whoSees": "Es su propia declaración; solo la ven usted y su equipo de cumplimiento.",
     "choosePlatform": "Elija el sistema operativo",
     "chooseAnswer": "Elija una respuesta",
     "question": {
@@ -91,6 +91,12 @@
       "screenLock": "¿Se bloquea sola la pantalla?",
       "updates": "¿Se instalan automáticamente las actualizaciones?",
       "malwareProtection": "¿Está activa la protección contra malware?"
+    },
+    "whereToLook": {
+      "macos": "Consulte Ajustes del Sistema: Privacidad y seguridad, Pantalla bloqueada, General > Actualización de software. La protección contra malware viene incluida.",
+      "windows": "Consulte Configuración: Privacidad y seguridad, Personalización > Pantalla de bloqueo, Windows Update.",
+      "linux": "Consulte los ajustes del sistema: privacidad, bloqueo de pantalla y actualizaciones.",
+      "chromeos": "Consulte el bloqueo de pantalla en los ajustes de privacidad y seguridad. Lo demás viene incluido."
     },
     "updates": "Actualizaciones automáticas",
     "malwareProtection": "Protección contra malware",
@@ -105,6 +111,8 @@
     "saidUnsure_many": "{{value}} respuestas «no lo sé»",
     "saidUnsure_other": "{{value}} respuestas «no lo sé»",
     "saidYes": "Sí a todo",
+    "expired": "Caducado",
+    "earlier": "Respuestas anteriores",
     "save": "Guardar respuestas",
     "saved": "Respuestas guardadas.",
     "notAsked": "No se le pregunta por su ordenador.",

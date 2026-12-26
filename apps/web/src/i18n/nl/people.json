@@ -79,7 +79,7 @@
   "ownComputer": {
     "title": "Je computer",
     "stateTitle": "Instellingen van je computer opgeven",
-    "whoSees": "Je eigen opgave, alleen zichtbaar voor jou en de programmabeheerders.",
+    "whoSees": "Je eigen opgave, alleen zichtbaar voor jou en je complianceteam.",
     "choosePlatform": "Kies het besturingssysteem",
     "chooseAnswer": "Kies een antwoord",
     "question": {
@@ -88,6 +88,12 @@
       "screenLock": "Vergrendelt het scherm vanzelf?",
       "updates": "Worden updates automatisch geïnstalleerd?",
       "malwareProtection": "Staat de bescherming tegen malware aan?"
+    },
+    "whereToLook": {
+      "macos": "Kijk in Systeeminstellingen: Privacy en beveiliging, Toegangsscherm, Algemeen > Software-update. Bescherming tegen malware is ingebouwd.",
+      "windows": "Kijk in Instellingen: Privacy en beveiliging, Persoonlijke instellingen > Vergrendelingsscherm, Windows Update.",
+      "linux": "Kijk in de systeeminstellingen bij privacy, schermvergrendeling en updates.",
+      "chromeos": "Kijk bij schermvergrendeling in de instellingen voor privacy en beveiliging. De rest is ingebouwd."
     },
     "updates": "Automatische updates",
     "malwareProtection": "Bescherming tegen malware",
@@ -100,6 +106,8 @@
     "saidUnsure_one": "{{value}} keer ‘weet ik niet’",
     "saidUnsure_other": "{{value}} keer ‘weet ik niet’",
     "saidYes": "Overal ja op geantwoord",
+    "expired": "Verlopen",
+    "earlier": "Eerdere antwoorden",
     "save": "Antwoorden opslaan",
     "saved": "Antwoorden opgeslagen.",
     "notAsked": "Je hoeft niets over je computer op te geven.",

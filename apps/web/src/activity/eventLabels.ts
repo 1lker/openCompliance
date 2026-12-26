@@ -179,6 +179,8 @@ const labels = new Map<string, () => string>([
   ["new_hire_step_withdrawn", () => translate("events.new_hire_step_withdrawn")],
   ["people_list_confirmed", () => translate("events.people_list_confirmed")],
   ["people_list_confirmation_withdrawn", () => translate("events.people_list_confirmation_withdrawn")],
+  ["device_statements_requested", () => translate("events.device_statements_requested")],
+  ["device_statements_stopped", () => translate("events.device_statements_stopped")],
   ["test_not_applicable", () => translate("events.test_not_applicable")],
   ["test_applicable_again", () => translate("events.test_applicable_again")],
   ["people_source_changed", () => translate("events.people_source_changed")],

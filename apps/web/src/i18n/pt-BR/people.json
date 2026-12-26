@@ -82,7 +82,7 @@
   "ownComputer": {
     "title": "Seu computador",
     "stateTitle": "Declarar as configurações do seu computador",
-    "whoSees": "É a sua própria declaração; só você e os responsáveis pelo programa a veem.",
+    "whoSees": "É a sua própria declaração; só você e sua equipe de conformidade a veem.",
     "choosePlatform": "Escolha o sistema operacional",
     "chooseAnswer": "Escolha uma resposta",
     "question": {
@@ -91,6 +91,12 @@
       "screenLock": "A tela bloqueia sozinha?",
       "updates": "As atualizações são instaladas automaticamente?",
       "malwareProtection": "A proteção contra malware está ativa?"
+    },
+    "whereToLook": {
+      "macos": "Veja em Ajustes do Sistema: Privacidade e Segurança, Tela Bloqueada, Geral > Atualização de Software. A proteção contra malware é nativa.",
+      "windows": "Veja em Configurações: Privacidade e segurança, Personalização > Tela de bloqueio, Windows Update.",
+      "linux": "Veja nas configurações do sistema: privacidade, bloqueio de tela e atualizações.",
+      "chromeos": "Veja o bloqueio de tela nas configurações de privacidade e segurança. O restante é nativo."
     },
     "updates": "Atualizações automáticas",
     "malwareProtection": "Proteção contra malware",
@@ -105,6 +111,8 @@
     "saidUnsure_many": "{{value}} respostas “não sei”",
     "saidUnsure_other": "{{value}} respostas “não sei”",
     "saidYes": "Sim para tudo",
+    "expired": "Expirado",
+    "earlier": "Respostas anteriores",
     "save": "Salvar respostas",
     "saved": "Respostas salvas.",
     "notAsked": "Você não precisa responder sobre seu computador.",

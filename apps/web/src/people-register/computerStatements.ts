@@ -39,15 +39,17 @@ function isPersonStatement(value: unknown): value is PersonStatement {
   return isRecord(value) && isRecord(value.person) && typeof value.person.id === "string"
     && isNonBlankString(value.person.displayName) && typeof value.asked === "boolean" && typeof value.overdue === "boolean"
     && (value.dueOn === null || (typeof value.dueOn === "string" && DATE.test(value.dueOn)))
-    && (value.statement === null || isStatement(value.statement));
+    && (value.statement === null || isStatement(value.statement))
+    && (value.earlier === null || (Array.isArray(value.earlier) && value.earlier.every(isStatement)));
 }
 
 export function decodeOwnComputer(value: unknown): OwnComputer | null {
   if (value === null) return null;
-  if (!isRecord(value) || typeof value.asked !== "boolean" || !(value.statement === null || isStatement(value.statement))) {
+  if (!isRecord(value) || typeof value.asked !== "boolean" || !(value.statement === null || isStatement(value.statement))
+    || !Array.isArray(value.earlier) || !value.earlier.every(isStatement)) {
     throw new Error("Invalid computer statement");
   }
-  return { asked: value.asked, statement: value.statement };
+  return { asked: value.asked, statement: value.statement, earlier: value.earlier };
 }
 
 /** What people stated about their own computers, those with something to follow up first; `person` narrows it to one. */
@@ -74,7 +76,7 @@ export async function askForStatements(access: WorkspaceAccess, asking: boolean,
   await send("/api/program/device-statements/asking", access, body(access, "PUT", { asking }, signal));
 }
 
-/** Records the signed-in member's own word on their computer, in place of what they stated before. */
+/** Records the signed-in member's own word on their computer; what they stated before becomes an earlier answer. */
 export async function stateOwnComputer(access: WorkspaceAccess, input: StatementInput, signal: AbortSignal): Promise<void> {
   await send("/api/devices/mine/statement", access, body(access, "PUT", input, signal));
 }

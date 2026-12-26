@@ -8,10 +8,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - **People** > **Devices** can ask people without a managed computer to state their own computer's settings: disk
-  encryption, screen lock, automatic updates and malware protection. They answer in **My work** and are asked again
-  every 90 days. The answers are shown as the person's own word, only to them and to those who manage the program, and
-  change no test result. Nobody is asked until you choose **Ask people**
-  ([People](docs/people.md#without-a-device-manager)). Migration `1250_device_statements`.
+  encryption, screen lock, automatic updates and malware protection. They answer in **My work**, with 14 days from the
+  day they can first be asked, and are asked again every 90 days. The answers are shown as the person's own word, only to
+  them and to those who manage the program, and change no test result. Earlier answers are kept. Nobody is asked until
+  you choose **Ask people** ([People](docs/people.md#without-a-device-manager)). Migration `0711_device_statements`.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

@@ -79,7 +79,7 @@
   "ownComputer": {
     "title": "Ihr Computer",
     "stateTitle": "Einstellungen Ihres Computers angeben",
-    "whoSees": "Ihre eigene Angabe, sichtbar nur für Sie und die Programmverantwortlichen.",
+    "whoSees": "Ihre eigene Angabe, sichtbar nur für Sie und Ihr Compliance-Team.",
     "choosePlatform": "Betriebssystem auswählen",
     "chooseAnswer": "Antwort auswählen",
     "question": {
@@ -88,6 +88,12 @@
       "screenLock": "Sperrt sich der Bildschirm von selbst?",
       "updates": "Werden Updates automatisch installiert?",
       "malwareProtection": "Ist der Schutz vor Schadsoftware aktiv?"
+    },
+    "whereToLook": {
+      "macos": "Zu finden in den Systemeinstellungen: Datenschutz & Sicherheit, Sperrbildschirm, Allgemein > Softwareupdate. Der Schutz vor Schadsoftware ist eingebaut.",
+      "windows": "Zu finden in den Einstellungen: Datenschutz und Sicherheit, Personalisierung > Sperrbildschirm, Windows Update.",
+      "linux": "Zu finden in den Systemeinstellungen unter Datenschutz, Bildschirmsperre und Updates.",
+      "chromeos": "Zu finden in den Einstellungen für Datenschutz und Sicherheit unter Displaysperre. Der Rest ist eingebaut."
     },
     "updates": "Automatische Updates",
     "malwareProtection": "Schutz vor Schadsoftware",
@@ -100,6 +106,8 @@
     "saidUnsure_one": "{{value}}-mal nicht sicher",
     "saidUnsure_other": "{{value}}-mal nicht sicher",
     "saidYes": "Alles mit Ja beantwortet",
+    "expired": "Abgelaufen",
+    "earlier": "Frühere Antworten",
     "save": "Antworten speichern",
     "saved": "Antworten gespeichert.",
     "notAsked": "Sie werden nicht nach Ihrem Computer gefragt.",

@@ -31,6 +31,11 @@ import { answerLabels } from "./statedSettings";
 /** What each system calls its own disk encryption, so a person can find it in the settings. */
 const ENCRYPTION_NAMES: Partial<Record<StatedPlatform, string>> = { macos: "FileVault", windows: "BitLocker", linux: "LUKS" };
 
+/** Where each system keeps the settings the questions are about; a system we don't know has no line. */
+function whereToLook(platform: StatedPlatform | undefined): string | undefined {
+  return platform && platform !== "other" ? translate(`ownComputer.whereToLook.${platform}`) : undefined;
+}
+
 function question(setting: StatedSettingName, platform: StatedPlatform | undefined): string {
   const name = platform && ENCRYPTION_NAMES[platform];
   return setting === "diskEncryption" && name
@@ -92,6 +97,7 @@ function StatementForm({ access, previous, onClose, onSaved, onAccessError }: Dr
     !draft.platform ? ["platform", t("ownComputer.choosePlatform")]
       : unanswered ? [unanswered, t("ownComputer.chooseAnswer")] : null,
   );
+  const lookIn = whereToLook(draft.platform);
   return (
     <FormDrawer
       title={t("ownComputer.stateTitle")}
@@ -113,6 +119,7 @@ function StatementForm({ access, previous, onClose, onSaved, onAccessError }: Dr
         isDisabled={save.isPending}
         isRequired
       />
+      {lookIn && <Text as="p" color="secondary">{lookIn}</Text>}
       {STATED_SETTINGS.map((setting) => (
         <RadioList
           key={setting}

@@ -82,7 +82,7 @@
   "ownComputer": {
     "title": "Votre ordinateur",
     "stateTitle": "Déclarer les réglages de votre ordinateur",
-    "whoSees": "Votre propre déclaration, visible seulement par vous et les responsables du programme.",
+    "whoSees": "Votre propre déclaration, visible seulement par vous et votre équipe conformité.",
     "choosePlatform": "Choisissez le système d’exploitation",
     "chooseAnswer": "Choisissez une réponse",
     "question": {
@@ -91,6 +91,12 @@
       "screenLock": "L’écran se verrouille-t-il tout seul ?",
       "updates": "Les mises à jour s’installent-elles automatiquement ?",
       "malwareProtection": "La protection contre les logiciels malveillants est-elle active ?"
+    },
+    "whereToLook": {
+      "macos": "Voir Réglages Système : Confidentialité et sécurité, Écran verrouillé, Général > Mise à jour de logiciels. La protection contre les logiciels malveillants est intégrée.",
+      "windows": "Voir Paramètres : Confidentialité et sécurité, Personnalisation > Écran de verrouillage, Windows Update.",
+      "linux": "Voir les paramètres du système : confidentialité, verrouillage de l’écran et mises à jour.",
+      "chromeos": "Voir le verrouillage de l’écran dans les paramètres de confidentialité et de sécurité. Le reste est intégré."
     },
     "updates": "Mises à jour automatiques",
     "malwareProtection": "Protection contre les logiciels malveillants",
@@ -105,6 +111,8 @@
     "saidUnsure_many": "{{value}} réponses incertaines",
     "saidUnsure_other": "{{value}} réponses incertaines",
     "saidYes": "Oui à toutes les questions",
+    "expired": "Expiré",
+    "earlier": "Réponses précédentes",
     "save": "Enregistrer les réponses",
     "saved": "Réponses enregistrées.",
     "notAsked": "Aucune question ne vous est posée sur votre ordinateur.",

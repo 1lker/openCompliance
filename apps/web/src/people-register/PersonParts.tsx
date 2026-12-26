@@ -13,6 +13,7 @@ import { deviceName, osText } from "./DeviceList";
 import { DeviceSettingsMark } from "./deviceSettings";
 import { deviceKey } from "./devicesTransport";
 import { PeopleStatus } from "./PeopleStatus";
+import { EarlierAnswers } from "./statedSettings";
 import { StatementDue, StatementFacts, StatementMark } from "./StatedComputers";
 import { devicesPageQuery, statementsPageQuery, personTrainingRecordsQuery } from "./queries";
 import { peopleHref } from "./route";
@@ -108,13 +109,16 @@ export function PersonComputerStatement({ isPage = false, access, personId }: { 
   return (
     <PersonBlock isPage={isPage} title={t("ownComputer.personTitle")}>
       {entry ? (
-        <RowSummary
-          wrapFacts
-          title={t("ownComputer.computer")}
-          status={<StatementMark entry={entry} />}
-          meta={<StatementFacts entry={entry} />}
-          date={<StatementDue entry={entry} />}
-        />
+        <>
+          <RowSummary
+            wrapFacts
+            title={t("ownComputer.computer")}
+            status={<StatementMark entry={entry} />}
+            meta={<StatementFacts entry={entry} />}
+            date={<StatementDue entry={entry} />}
+          />
+          <EarlierAnswers statements={entry.earlier} />
+        </>
       ) : <PageFailure kind="load" title={t("ownComputer.couldNotLoad")} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
     </PersonBlock>
   );

@@ -45329,7 +45329,7 @@
         "tags": [
           "devices::statements"
         ],
-        "description": "States the settings of the signed-in member's own work computer and replaces what they stated before. It is the person's own word: it changes no test result.",
+        "description": "States the settings of the signed-in member's own work computer; what they stated before is kept as earlier answers. It is the person's own word: it changes no test result.",
         "operationId": "stateOwnComputer",
         "requestBody": {
           "content": {
@@ -134353,7 +134353,7 @@
       },
       "ComputerStatement": {
         "type": "object",
-        "description": "What a person last stated about their own work computer. Nothing has verified it.",
+        "description": "What a person stated about their own work computer. Nothing has verified it.",
         "required": [
           "platform",
           "diskEncryption",
@@ -134367,7 +134367,7 @@
         "properties": {
           "current": {
             "type": "boolean",
-            "description": "Whether it still stands today (UTC)."
+            "description": "Whether it still stands today (UTC): never once it is over or a newer one took its place."
           },
           "diskEncryption": {
             "$ref": "#/components/schemas/StatedSetting"
@@ -192399,12 +192399,20 @@
         "description": "The signed-in member's own computer: whether they are asked about it, and what they last stated.",
         "required": [
           "asked",
-          "statement"
+          "statement",
+          "earlier"
         ],
         "properties": {
           "asked": {
             "type": "boolean",
             "description": "False once the workspace stopped asking, or a device manager reports a computer of theirs."
+          },
+          "earlier": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComputerStatement"
+            },
+            "description": "The up to 50 statements before it, newest first."
           },
           "statement": {
             "oneOf": [
@@ -196471,7 +196479,8 @@
           "asked",
           "dueOn",
           "overdue",
-          "statement"
+          "statement",
+          "earlier"
         ],
         "properties": {
           "asked": {
@@ -196485,6 +196494,16 @@
             ],
             "format": "date",
             "description": "The day the first or the next statement is due; null when they are not asked."
+          },
+          "earlier": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ComputerStatement"
+            },
+            "description": "The up to 50 statements before it, newest first; only when `person` asks for one person."
           },
           "overdue": {
             "type": "boolean"

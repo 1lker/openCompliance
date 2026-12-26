@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 317] {
+fn writers() -> [Writer; 318] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -610,6 +610,13 @@ fn writers() -> [Writer; 317] {
             path: "/api/program/people-source/by-hand/withdraw",
             body: |_, _| json!({}),
             event: Some("people_list_confirmation_withdrawn"),
+        },
+        Writer {
+            name: "ask people about their own computers",
+            method: Method::PUT,
+            path: "/api/program/device-statements/asking",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "asking": true}),
+            event: Some("device_statements_requested"),
         },
         Writer {
             name: "decide whether a test applies",

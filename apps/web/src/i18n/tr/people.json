@@ -79,7 +79,7 @@
   "ownComputer": {
     "title": "Bilgisayarınız",
     "stateTitle": "Bilgisayarınızın ayarlarını bildirin",
-    "whoSees": "Kendi beyanınızdır; yalnızca siz ve programı yürütenler görür.",
+    "whoSees": "Kendi beyanınızdır; yalnızca siz ve uyum ekibiniz görür.",
     "choosePlatform": "İşletim sistemini seçin",
     "chooseAnswer": "Bir yanıt seçin",
     "question": {
@@ -88,6 +88,12 @@
       "screenLock": "Ekran kendiliğinden kilitleniyor mu?",
       "updates": "Güncellemeler otomatik yükleniyor mu?",
       "malwareProtection": "Zararlı yazılım koruması açık mı?"
+    },
+    "whereToLook": {
+      "macos": "Sistem Ayarları'na bakın: Gizlilik ve Güvenlik, Kilitli Ekran, Genel > Yazılım Güncelleme. Zararlı yazılım koruması yerleşiktir.",
+      "windows": "Ayarlar'a bakın: Gizlilik ve güvenlik, Kişiselleştirme > Kilit ekranı, Windows Update.",
+      "linux": "Sistem ayarlarında gizlilik, ekran kilidi ve güncellemeler bölümlerine bakın.",
+      "chromeos": "Ayarlar'da gizlilik ve güvenlik altındaki ekran kilidi bölümüne bakın. Diğerleri yerleşiktir."
     },
     "updates": "Otomatik güncellemeler",
     "malwareProtection": "Zararlı yazılım koruması",
@@ -100,6 +106,8 @@
     "saidUnsure_one": "{{value}} yanıt emin değil",
     "saidUnsure_other": "{{value}} yanıt emin değil",
     "saidYes": "Hepsine evet dendi",
+    "expired": "Süresi doldu",
+    "earlier": "Önceki yanıtlar",
     "save": "Yanıtları kaydet",
     "saved": "Yanıtlar kaydedildi.",
     "notAsked": "Bilgisayarınız size sorulmuyor.",

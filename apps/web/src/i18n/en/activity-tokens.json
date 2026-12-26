@@ -680,6 +680,8 @@
     "google_cloud_exclusion_removed": "Google Cloud project or folder read again",
     "people_list_confirmed": "People list kept by hand confirmed",
     "people_list_confirmation_withdrawn": "Confirmation of the people list withdrawn",
+    "device_statements_requested": "Started asking people about their own computers",
+    "device_statements_stopped": "Stopped asking people about their own computers",
     "test_not_applicable": "Test marked as not applicable",
     "test_applicable_again": "Test marked as applicable again"
   },
