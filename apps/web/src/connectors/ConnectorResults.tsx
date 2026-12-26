@@ -106,6 +106,12 @@ function counts(rows: readonly ConnectorTestRow[]) {
   return { failed, insufficient, passed, notRun, applicable: failed + insufficient + passed + notRun };
 }
 
+/** Tests that never ran are no share of anything: the bar waits for the first result. */
+function hasResultBar(tests: readonly ConnectorTestRow[]) {
+  const { applicable, notRun } = counts(tests);
+  return tests.every(isReady) && applicable > notRun;
+}
+
 /** What the last read found, or why there is nothing newer, then when the next one comes. */
 function sentence(reads: ConnectorReads, rows: readonly ConnectorTestRow[], listed: readonly ConnectorTestRow[]): { lead: string; rest?: string } {
   const say = (key: string, values: Record<string, unknown> = {}) => connectorText(`connectors.say.${key}`, values);
@@ -172,11 +178,9 @@ export function ConnectorOutcome({ reads, rows: listed }: { reads: ConnectorRead
     { ...segment("not_run", notRun, "neutral"), label: notRunLabel(rows) },
     segment("passed", passed, "success"),
   ].filter(({ count }) => count > 0);
-  // Tests that never ran are no share of anything: the bar waits for the first result.
-  const hasBar = rows.every(isReady) && applicable > notRun;
   return (
     <OutcomePanel isSlim {...sentence(reads, rows, listed)}>
-      {hasBar && <SegmentedBar isLead tone="solid" total={applicable} segments={segments} />}
+      {hasResultBar(rows) && <SegmentedBar isLead tone="solid" total={applicable} segments={segments} />}
     </OutcomePanel>
   );
 }
@@ -249,7 +253,11 @@ function useTestRow({ rows, reasonOf, settingsNamed, isReasonNamed, withTime }: 
  * A connector's tests by result, the ones that need someone first. The group says the result once; each row opens its
  * test, and its day opens the check behind the result.
  */
-export function ConnectorTestGroups({ action, ...props }: TestRowsProps & { action?: ReactNode }) {
+export function ConnectorTestGroups({ action, isUnderOutcome = false, ...props }: TestRowsProps & {
+  action?: ReactNode;
+  /** The page's `ConnectorOutcome` stands above with the same rows: a group its bar counts does not say its number again. */
+  isUnderOutcome?: boolean;
+}) {
   const { t } = useTranslation("evidence-connectors");
   const { t: steps } = useTranslation("security-operations");
   const { rows } = props;
@@ -267,6 +275,7 @@ export function ConnectorTestGroups({ action, ...props }: TestRowsProps & { acti
   const uncounted = rows.filter((item) => item.isUncounted).sort(byUrgency);
   const urgentUncounted = uncounted.filter((item) => item.result === "failed" || item.result === "insufficient_evidence").length;
   const tests = testsOf(followed);
+  const isCountedAbove = isUnderOutcome && hasResultBar([...tests.values()]);
   // A test stands in one group, by its most urgent row; a row of it with another result says so itself.
   const groups = GROUPS
     .map((result) => ({ result, items: followed.filter((item) => resultOf(tests.get(item.ruleId)!) === result).sort(byUrgency) }))
@@ -276,7 +285,8 @@ export function ConnectorTestGroups({ action, ...props }: TestRowsProps & { acti
     const isGapShared = reason !== "" && items.length > 1 && items.every((item) => gap(item) === reason);
     const isMixed = result === "not_run" && !isAllLapsed(items);
     return (
-      <DecisionGroup key={result} title={result === "not_run" ? notRunLabel(items) : CHECK_RESULT_FORMS[result].label} count={testsOf(items).size} preview={PREVIEWS[result]}
+      <DecisionGroup key={result} title={result === "not_run" ? notRunLabel(items) : CHECK_RESULT_FORMS[result].label} count={isCountedAbove && result !== "not_applicable" ? undefined : testsOf(items).size}
+        preview={PREVIEWS[result]}
         note={isGapShared ? reason : undefined} action={index === 0 ? action : undefined}>
         {items.map((item) => row(item, isGapShared, item.result !== result || (isMixed && item.isLapsed)))}
       </DecisionGroup>
@@ -315,7 +325,7 @@ export function ConnectorResults({ name, rows, reasonOf, settingsNamed, isReason
         reads={{ name, disconnected, running, gap, lastRunFailed: Boolean(latestRun?.failure), isAnyAttempt: latestRun?.isAnyAttempt, nextRunAt, pending }}
       />
       <OutcomeBody>
-        <ConnectorTestGroups rows={shown} reasonOf={reasonOf} settingsNamed={settingsNamed} isReasonNamed={isReasonNamed} withTime={withTime} />
+        <ConnectorTestGroups isUnderOutcome rows={shown} reasonOf={reasonOf} settingsNamed={settingsNamed} isReasonNamed={isReasonNamed} withTime={withTime} />
         {children}
       </OutcomeBody>
     </>

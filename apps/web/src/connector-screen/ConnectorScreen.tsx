@@ -674,6 +674,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       />
       <OutcomeBody>
       <ConnectorTestGroups
+        isUnderOutcome
         rows={rows}
         reasonOf={(row) => rowReason(row as ScreenTestRow, settingsNamedFor.has(row.ruleId), sourceNamed)}
       />
