@@ -254,7 +254,7 @@
   "theAuditTeamKeepsAccessToTitleUntilThe": "A equipe de auditoria mantém o acesso a {{title}} até a nova data.",
   "reopenTitle": "Reabrir {{title}}?",
   "reopen": "Reabrir",
-  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Seleções e decisões poderão ser alteradas. Administradores criam novos links de acesso.",
+  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Seleções e decisões poderão ser alteradas novamente. Administradores criam novos links de acesso.",
   "completeTitle": "Concluir {{title}}?",
   "completeEngagement": "Concluir trabalho",
   "revokeTitle": "Revogar {{title}}?",

@@ -5979,7 +5979,7 @@
       "chooseRunNowToTestEachWebsite": "Choose Run now to test each listed website.",
       "enterAPublicHostName": "Enter a public host name such as www.example.com, without a port or path.",
       "enterAWebsite": "Enter a website.",
-      "hostNameHint": "As in the address bar, www.example.com. Add each name visitors use.",
+      "hostNameHint": "As in the address bar, e.g. www.example.com. Add each name visitors use.",
       "noWebsiteIsListedYet": "No website is listed yet.",
       "noWebsitesYet": "No websites yet",
       "removeWebsite": "Remove website",

@@ -1396,7 +1396,7 @@
   "couldNotFreezeTheRiskAssessmentSnapshot": "Não foi possível congelar a captura de avaliação de risco. Tente novamente.",
   "freezeRiskAssessmentSnapshot": "Congelar a captura de avaliação de risco",
   "keepNotesWithinCharacters": "Use até {{limit}} caracteres nas notas.",
-  "laterEditsToLiveRisksTreatmentPlan": "Copia o método e todos os riscos. Não pode ser alterada depois.",
+  "laterEditsToLiveRisksTreatmentPlan": "Copia o método e todos os riscos atuais. Não pode ser alterado depois.",
   "snapshotTitle": "Título da captura",
   "enterASnapshotTitle": "Digite um título de captura.",
   "notes": "Observações",

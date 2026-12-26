@@ -5979,7 +5979,7 @@
       "chooseRunNowToTestEachWebsite": "Kies ‘Nu uitvoeren’ om elke website op de lijst te testen.",
       "enterAPublicHostName": "Voer een openbare hostnaam in, zoals www.example.com, zonder poort of pad.",
       "enterAWebsite": "Voer een website in.",
-      "hostNameHint": "Zoals in de adresbalk, www.example.com. Voeg elke gebruikte naam toe.",
+      "hostNameHint": "Zoals in de adresbalk, bijv. www.example.com. Voeg elke naam toe die bezoekers gebruiken.",
       "noWebsiteIsListedYet": "Er staat nog geen website op de lijst.",
       "noWebsitesYet": "Nog geen websites",
       "removeWebsite": "Website verwijderen",

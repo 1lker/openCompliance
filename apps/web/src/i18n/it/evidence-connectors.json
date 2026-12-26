@@ -6095,7 +6095,7 @@
       "chooseRunNowToTestEachWebsite": "Scegliere Esegui ora per verificare ogni sito web in elenco.",
       "enterAPublicHostName": "Inserire un nome host pubblico, ad esempio www.example.com, senza porta né percorso.",
       "enterAWebsite": "Inserire un sito web.",
-      "hostNameHint": "Come nella barra degli indirizzi, www.example.com. Aggiungere ogni nome usato.",
+      "hostNameHint": "Come nella barra degli indirizzi, ad es. www.example.com. Aggiungere ogni nome usato dai visitatori.",
       "noWebsiteIsListedYet": "Nessun sito web ancora in elenco.",
       "noWebsitesYet": "Nessun sito web",
       "removeWebsite": "Rimuovi sito web",

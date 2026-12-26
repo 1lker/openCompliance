@@ -5979,7 +5979,7 @@
       "chooseRunNowToTestEachWebsite": "Wählen Sie „Jetzt ausführen“, um alle aufgeführten Websites zu testen.",
       "enterAPublicHostName": "Geben Sie einen öffentlichen Hostnamen wie www.example.com ein, ohne Port und Pfad.",
       "enterAWebsite": "Geben Sie eine Website ein.",
-      "hostNameHint": "Wie in der Adresszeile, www.example.com. Jeden von Besuchern genutzten Namen hinzufügen.",
+      "hostNameHint": "Wie in der Adresszeile, z. B. www.example.com. Jeden von Besuchern genutzten Namen hinzufügen.",
       "noWebsiteIsListedYet": "Es ist noch keine Website aufgeführt.",
       "noWebsitesYet": "Noch keine Websites",
       "removeWebsite": "Website entfernen",

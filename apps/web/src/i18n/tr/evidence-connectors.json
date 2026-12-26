@@ -5979,7 +5979,7 @@
       "chooseRunNowToTestEachWebsite": "Listedeki her web sitesini test etmek için Şimdi çalıştır seçeneğini kullanın.",
       "enterAPublicHostName": "www.example.com gibi herkese açık bir site adı girin; bağlantı noktası veya yol eklemeyin.",
       "enterAWebsite": "Web sitesi girin.",
-      "hostNameHint": "Adres çubuğundaki gibi, www.example.com. Ziyaretçilerin kullandığı her adı ekleyin.",
+      "hostNameHint": "Adres çubuğundaki gibi, örneğin www.example.com. Ziyaretçilerin kullandığı her adı ekleyin.",
       "noWebsiteIsListedYet": "Listede henüz web sitesi yok.",
       "noWebsitesYet": "Henüz web sitesi yok",
       "removeWebsite": "Web sitesini kaldır",

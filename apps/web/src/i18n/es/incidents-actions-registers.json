@@ -1396,7 +1396,7 @@
   "couldNotFreezeTheRiskAssessmentSnapshot": "No se pudo congelar la instantánea de la apreciación del riesgo. Vuelva a intentarlo.",
   "freezeRiskAssessmentSnapshot": "Congelar instantánea de la apreciación del riesgo",
   "keepNotesWithinCharacters": "Limite las notas a {{limit}} caracteres.",
-  "laterEditsToLiveRisksTreatmentPlan": "Copia el método y todos los riesgos. No se puede cambiar después.",
+  "laterEditsToLiveRisksTreatmentPlan": "Copia el método y todos los riesgos actuales. No se puede cambiar después.",
   "snapshotTitle": "Título de la instantánea",
   "enterASnapshotTitle": "Introduzca un título para la instantánea.",
   "notes": "Notas",

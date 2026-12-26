@@ -11,6 +11,7 @@ import { memberInSentence, memberLabel } from "../people/personRecord";
 import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
+import { todayUtcDate } from "../shared/utcDate";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
@@ -192,7 +193,7 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
       {/* Without a new end date the present one stays: the reader sees here whether access has to be extended. */}
       {!withEndDate && currentEnd && (
         <Facts placement="stack">
-          <MetadataListItem label={auditT("accessEnds")}>
+          <MetadataListItem label={auditT(currentEnd < todayUtcDate() ? "accessEnded" : "accessEnds")}>
             {isOpenEnded(currentEnd) ? auditT("noEndDate") : <DateText value={currentEnd} />}
           </MetadataListItem>
         </Facts>
