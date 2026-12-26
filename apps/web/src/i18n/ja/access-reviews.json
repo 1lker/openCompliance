@@ -59,6 +59,7 @@
   "ticket": "チケットまたは変更",
   "nameRequired": "レビュー名を1行で入力してください。",
   "systemRequired": "システムを1つ以上選択してください。",
+  "systemsOrImport": "システムを接続するか、アカウントをインポートしてください。",
   "connectionChanged": "接続が変更されました。対象システムを確認してください。",
   "csvRequired": "アカウントを1件以上含むCSVファイルを選択してください。",
   "csvLimit": "240 KB未満のCSVファイルを選択してください。",

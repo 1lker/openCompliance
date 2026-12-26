@@ -145,6 +145,7 @@
     "roster": "Lista de ejemplo (vista previa)",
     "linkPassword": "Enlace de inicio de sesión o contraseña",
     "linkPasswordPasskey": "Enlace de inicio de sesión, contraseña o llave de acceso",
+    "linkPasskey": "Enlace de inicio de sesión o llave de acceso",
     "identity": "Identidad del espacio de trabajo",
     "signInAndAccess": "Inicio de sesión y acceso",
     "signInAdministratorsOnly": "Solo los miembros con los permisos de Administrador pueden cambiar los proveedores de inicio de sesión y SAML.",
