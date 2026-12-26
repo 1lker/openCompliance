@@ -36,7 +36,11 @@
     "requested_task_finished": "De taak waar je om vroeg is afgerond: {{title}}",
     "returned_for_changes": "{{title}} is naar je teruggestuurd voor wijzigingen",
     "returned_unassigned": "{{title}} is teruggestuurd en moet opnieuw worden toegewezen",
-    "retest_ready": "De oplossing is geverifieerd, je kunt opnieuw testen: {{title}}"
+    "retest_ready": "De oplossing is geverifieerd, je kunt opnieuw testen: {{title}}",
+    "finding_confirmed": "De test heeft de bevinding bevestigd: {{title}}",
+    "finding_resolved": "Opgelost volgens de hertest: {{title}}",
+    "finding_still_open": "Nog open volgens de hertest: {{title}}",
+    "finding_inconclusive": "De hertest gaf geen uitsluitsel: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "Daarna toont je Trust Center dit normenkader alleen met de naam, zonder status.",

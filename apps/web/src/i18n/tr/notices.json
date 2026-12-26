@@ -36,7 +36,11 @@
     "requested_task_finished": "İstediğiniz görev tamamlandı: {{title}}",
     "returned_for_changes": "{{title}} değişiklik için size geri gönderildi",
     "returned_unassigned": "{{title}} geri gönderildi. Başka birine atayın.",
-    "retest_ready": "Düzeltme doğrulandı, yeniden test edebilirsiniz: {{title}}"
+    "retest_ready": "Düzeltme doğrulandı, yeniden test edebilirsiniz: {{title}}",
+    "finding_confirmed": "Testi yapan kişi bulguyu doğruladı: {{title}}",
+    "finding_resolved": "Testi yapan kişiye göre çözüldü: {{title}}",
+    "finding_still_open": "Testi yapan kişiye göre hâlâ açık: {{title}}",
+    "finding_inconclusive": "Yeniden testten kesin sonuç çıkmadı: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "O günden sonra Güven Merkezi’niz bu çerçevenin yalnızca adını gösterir, durumunu göstermez.",

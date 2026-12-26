@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import type { MissingStatus } from "../../ui/forms/useMissingInput";
-import { OpenChoice, YesNoChoice } from "./Choice";
+import { OpenChoice, OpenFacts, YesNoChoice } from "./Choice";
 import { countryChoices } from "./choices";
 import { codeTypes, companyCodeTypes, isLatin, isPersonalNumber, people } from "./facts";
 import type { IctProvider } from "./transport";
@@ -24,7 +24,7 @@ export function ProviderFields({ row, change, isDisabled, missingStatus, countri
     .map((value) => ({ value, label: t(`codeTypes.${value}`) }));
   const isPersonal = isPersonalNumber(row.codeType);
   return (
-    <>
+    <OpenFacts>
       <FormSection title={t("provider")}>
         <OpenChoice label={t("fact.provider_person")} value={row.person} isDisabled={isDisabled}
           options={people.map((value) => ({ value, label: t(`people.${value}`) }))} onChange={(person) => change({ person })} />
@@ -54,6 +54,6 @@ export function ProviderFields({ row, change, isDisabled, missingStatus, countri
           </FieldPair>
         )}
       </FormSection>
-    </>
+    </OpenFacts>
   );
 }

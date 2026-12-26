@@ -27,6 +27,11 @@ function isTooLarge(error: unknown): boolean {
   return error instanceof ApiError && error.status === TOO_LARGE;
 }
 
+/** The server puts a few archives together at a time, so a count can end while it waits for others. */
+function isTimeout(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "TimeoutError";
+}
+
 function isEmpty(summary: ArchiveSummary): boolean {
   return summary.documents + summary.checks + summary.policies + summary.statements + summary.records + summary.tests === 0;
 }
@@ -120,7 +125,7 @@ export function EvidenceArchiveDialog({ access, subject, isOpen, onClose }: {
           collapsible={false}
           title={isTooLarge(failure)
             ? t("exportTooLarge")
-            : download.error ? t("exportNotCreated") : t("exportContentsUnread")}
+            : isTimeout(failure) ? t("exportTookTooLong") : download.error ? t("exportNotCreated") : t("exportContentsUnread")}
           endContent={isTooLarge(failure) ? undefined : (
             <Button
               type="button"

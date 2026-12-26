@@ -6,7 +6,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
-import { isAuthError, type ApiError } from "../../shared/apiError";
+import { ApiError, isAuthError } from "../../shared/apiError";
 import { useActionToast } from "../../ui/feedback";
 import { ContentStack, FoldedRows, InlineFacts, ListRow, Page, PageFailure, RegisterTable, Rows, RowSection, RowSections, RowSummary } from "../../ui/layout";
 import { Mark } from "../../ui/marks/Mark";
@@ -20,9 +20,11 @@ import { vendorHref, vendorPeekHref, type VendorRoute } from "../route";
 import { countryName } from "./choices";
 import { DoraVendorPeek, missingCount } from "./DoraVendorPeek";
 import { EntityDrawer } from "./EntityDrawer";
+import { FunctionDrawer } from "./FunctionDrawer";
+import { FunctionRows, RemoveFunction } from "./FunctionRows";
 import { MissingFacts } from "./MissingFacts";
 import { doraRegisterQuery } from "./queries";
-import { downloadDoraRegister, type DoraRegister, type DoraRegisterVendor } from "./transport";
+import { downloadDoraRegister, functionsOf, type DoraFunction, type DoraRegister, type DoraRegisterVendor } from "./transport";
 
 /** A vendor's name with its mark, as every list of vendors shows it. */
 function VendorName({ vendor, children }: { vendor: DoraRegisterVendor; children: ReactNode }) {
@@ -96,11 +98,15 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
   const query = useQuery(doraRegisterQuery(access));
   const { data } = query;
   const [isEditing, setIsEditing] = useState(false);
+  /** The open function's number, or null for a new one. */
+  const [editedFunction, setEditedFunction] = useState<{ number: number | null }>();
+  const [removedFunction, setRemovedFunction] = useState<DoraFunction>();
   const download = useMutation({
     mutationFn: downloadDoraRegister,
     onSuccess: () => toast.done(t("downloaded")),
     onError: (failure) => {
       if (isAuthError(failure)) onAccessChange(failure);
+      else if (failure instanceof ApiError && failure.code === "export_too_large") toast.failed(t("downloadTooLarge"));
       else toast.failed(t("downloadFailed"), { retry: () => download.mutate() });
     },
   });
@@ -130,6 +136,16 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
               <EntityDrawer access={access} register={register} onAccessChange={onAccessChange} onClose={() => setIsEditing(false)} />
             )}
           </OverlayPresence>
+          <OverlayPresence value={data && editedFunction ? { data, ...editedFunction } : null}>
+            {(edited) => (
+              <FunctionDrawer access={access} functions={functionsOf(edited.data)} number={edited.number} onAccessChange={onAccessChange}
+                onClose={() => setEditedFunction(undefined)} />
+            )}
+          </OverlayPresence>
+          {data && removedFunction && (
+            <RemoveFunction access={access} register={data} row={removedFunction} onAccessChange={onAccessChange}
+              onClose={() => setRemovedFunction(undefined)} />
+          )}
           <OverlayPresence value={vendors[open] ?? null}>
             {(vendor) => (
               <DoraVendorPeek vendor={vendor} previousId={vendors[open - 1]?.id} nextId={open < 0 ? undefined : vendors[open + 1]?.id}
@@ -160,6 +176,14 @@ export function DoraRegisterList({ access, route, tabs, primaryAction, secondary
                 ))}</Rows>
               </FoldedRows>
             )}
+            <RowSections aria-label={t("functions")}>
+              <RowSection label={t("functions")} count={data.functions.length}
+                add={{ id: "dora-function", label: t("addFunction"), onClick: () => setEditedFunction({ number: null }) }}>
+                {data.functions.length > 0
+                  ? <FunctionRows register={data} onOpen={(number) => setEditedFunction({ number })} onRemove={setRemovedFunction} />
+                  : <EmptyState variant="first-use" headingLevel={3}>{t("noFunctions")}</EmptyState>}
+              </RowSection>
+            </RowSections>
             {data.vendors.length > 0 && <Text as="p" type="supporting" color="secondary">{t("limit")}</Text>}
           </>
         )}

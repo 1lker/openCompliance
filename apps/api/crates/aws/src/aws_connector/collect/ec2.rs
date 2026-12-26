@@ -4,6 +4,9 @@
 use super::Failure;
 use std::collections::BTreeMap;
 
+use open_compliance_posture::network::{
+    self, ADMIN_PORTS, ANYWHERE_IPV4, EVERY_PROTOCOL, InboundRule,
+};
 use tokio::time::Instant;
 
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, regional};
@@ -12,10 +15,6 @@ use crate::aws_connector::{
     source::{BlockPublicAccess, CallError, NetworkInterface, SecurityGroupRule, Source, Volume},
 };
 
-/// The remote administration ports of Security Hub CSPM EC2.53 (IPv4) and EC2.54 (IPv6), a
-/// default Security Hub does not let the user change.
-/// https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-53
-const ADMIN_PORTS: &[i32] = &[22, 3389];
 /// The high-risk ports of Security Hub CSPM EC2.19 (`blockedPorts`), a default Security Hub
 /// does not let the user change.
 /// https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-19
@@ -23,14 +22,6 @@ const HIGH_RISK_PORTS: &[i32] = &[
     20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500,
     5601, 8080, 8088, 8888, 9200, 9300,
 ];
-/// The source ranges that mean the whole internet.
-const ANYWHERE_IPV4: &str = "0.0.0.0/0";
-const ANYWHERE_IPV6: &str = "::/0";
-/// The protocol value of a rule that allows every protocol and every port.
-const EVERY_PROTOCOL: &str = "-1";
-/// TCP and UDP, by name and by protocol number.
-const PORT_PROTOCOLS: &[&str] = &["tcp", "udp", "6", "17"];
-
 pub(super) const RULES_CALL: &str = "EC2 DescribeSecurityGroupRules";
 const INTERFACES_CALL: &str = "EC2 DescribeNetworkInterfaces";
 const VOLUMES_CALL: &str = "EC2 DescribeVolumes";
@@ -55,29 +46,21 @@ pub(crate) async fn group_rules<S: Source>(
     read
 }
 
-/// The ports of `watched` an inbound rule opens to the whole internet. A rule without a port
-/// range opens every port.
+/// The ports of `watched` a rule opens to the whole internet; an outbound rule opens none.
 fn open_ports(rule: &SecurityGroupRule, watched: &[i32]) -> Vec<i32> {
-    let anywhere = rule.cidr_ipv4.as_deref() == Some(ANYWHERE_IPV4)
-        || rule.cidr_ipv6.as_deref() == Some(ANYWHERE_IPV6);
-    let every_protocol = rule.protocol == EVERY_PROTOCOL;
-    if rule.egress
-        || !anywhere
-        || !(every_protocol || PORT_PROTOCOLS.contains(&rule.protocol.as_str()))
-    {
+    if rule.egress {
         return Vec::new();
     }
-    watched
-        .iter()
-        .copied()
-        .filter(|port| {
-            every_protocol
-                || match (rule.from_port, rule.to_port) {
-                    (Some(from), Some(to)) if from >= 0 && to >= 0 => from <= *port && *port <= to,
-                    _ => true,
-                }
-        })
-        .collect()
+    network::open_ports(
+        InboundRule {
+            protocol: &rule.protocol,
+            from_port: rule.from_port,
+            to_port: rule.to_port,
+            cidr_ipv4: rule.cidr_ipv4.as_deref(),
+            cidr_ipv6: rule.cidr_ipv6.as_deref(),
+        },
+        watched,
+    )
 }
 
 fn ports_text(ports: &[i32]) -> String {

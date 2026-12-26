@@ -13,7 +13,8 @@ use super::{
     PAGE_SIZE, TITLE_MAX, TODAY_UTC, current_control_definitions,
     evidence_items::{
         EvidenceItemDefinition, EvidenceItemNeed, EvidenceItemState, EvidenceItemStatus,
-        due_soon_days, item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
+        due_soon_days, item_asked_sql, item_state_with_fallback, latest_covering_evidence_on_sql,
+        parse_interval,
     },
 };
 use crate::{
@@ -21,6 +22,7 @@ use crate::{
     access::{self, Member},
     config::DueSoonWindow,
     errors::{database_unavailable, invalid, not_found},
+    framework_packs::applicability::REQUIREMENT_APPLIES,
     validation::positive_id,
 };
 
@@ -123,6 +125,7 @@ pub async fn list(
          ) latest
          WHERE i.workspace_id = $1 AND c.definition->>'applicability' <> 'excluded'
            AND latest.status = 'active' AND latest.definition->>'type' = 'document'
+           AND {asked}
            AND ($3::text IS NULL
                 OR strpos(lower(latest.definition->>'name'), lower($3)) > 0
                 OR strpos(lower(c.definition->>'title'), lower($3)) > 0
@@ -132,12 +135,13 @@ pub async fn list(
                JOIN framework_pack_requirements r
                  ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
                WHERE (m.workspace_id, m.control_id) = (i.workspace_id, i.control_id)
-                 AND m.unmapped_at IS NULL
+                 AND m.unmapped_at IS NULL AND {REQUIREMENT_APPLIES}
                  AND (SELECT a.active FROM framework_pack_activations a
                       WHERE (a.workspace_id, a.pack_id) = (r.workspace_id, r.pack_id)
                       ORDER BY a.id DESC LIMIT 1)
            )",
         controls = current_control_definitions(),
+        asked = item_asked_sql("i", None),
     )))
     .bind(&member.workspace_id)
     .bind(member.contribution_scope())

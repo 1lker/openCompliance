@@ -243,7 +243,7 @@ const COLLECTED_ASSETS: &str = "FROM assets asset
        AND asset.source = ANY($4)";
 
 /// When a member last changed one of the collection's assets, decided a GitHub repository's scope
-/// or removed an AWS account from it.
+/// or removed an AWS account from it. A link to a risk changes nothing a test reads.
 async fn decided_at(
     connection: &mut PgConnection,
     workspace: &str,
@@ -254,6 +254,7 @@ async fn decided_at(
         "SELECT GREATEST(
              (SELECT max(event.at) FROM asset_events event
               WHERE event.workspace_id = $1 AND event.member_id IS NOT NULL
+                AND event.event NOT IN ('risk_linked', 'risk_unlinked')
                 AND event.asset_id IN (SELECT asset.id {COLLECTED_ASSETS})),
              (SELECT max(repo.decided_at) FROM github_repositories repo
               WHERE repo.workspace_id = $1 AND $2 = 'github'

@@ -8,7 +8,7 @@ import { ApiError, type CheckStatus, type NextAuditMilestone, type Overview, typ
 import { auditEngagementKeys } from "../audit-engagements/queries";
 import { listAuditEngagements } from "../audit-engagements/transport";
 import { entryName, entryPack, entryReadiness, frameworkEntries, isEntryActive, type FrameworkEntry } from "../framework-packs/frameworkFamilies";
-import { packHref } from "../framework-packs/pack-display";
+import { leftOutWords, packHref } from "../framework-packs/pack-display";
 import { packsQuery, readinessQuery } from "../framework-packs/queries";
 import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
@@ -157,7 +157,7 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
           />
         )
         : undefined}
-      detail={hasPercent ? gap : count}
+      detail={hasPercent ? [gap, figure && leftOutWords(figure)].filter(Boolean).join(" · ") || undefined : count}
     />
   );
 }
