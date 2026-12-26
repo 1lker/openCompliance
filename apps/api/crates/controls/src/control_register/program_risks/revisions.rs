@@ -15,7 +15,8 @@ use utoipa::ToSchema;
 
 use super::{
     CreateProgramRisk, FIELDS, ProgramRisk, ProgramRiskResponse, RiskLevel, RiskTreatment,
-    RiskTreatmentStrategy, SCOPE_JOIN, closure, require_active_scope, reviews, settle_exceptions,
+    RiskTreatmentStrategy, SCOPE_JOIN, asset_links, closure, require_active_scope, reviews,
+    settle_exceptions,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -132,6 +133,8 @@ pub struct ProgramRiskRevisionPage {
     handovers: Vec<RiskRevisionHandover>,
     /// Reviews and changes of the review date recorded on the revisions in this page, newest first.
     reviews: Vec<reviews::RiskReviewRecord>,
+    /// Assets linked and unlinked between the oldest revision in this page and the page before it, newest first.
+    asset_links: Vec<asset_links::RiskAssetLinkEvent>,
 }
 
 /// The reason a member handover gave for the owner change a risk revision records.
@@ -207,6 +210,8 @@ pub async fn list(
         closure::list_lifecycle_events(&mut tx, &member.workspace_id, id, min_revision, before)
             .await?;
     let reviews = reviews::list(&mut tx, &member.workspace_id, id, min_revision, before).await?;
+    let asset_links =
+        asset_links::list(&mut tx, &member.workspace_id, id, min_revision, before).await?;
     let numbers: Vec<i32> = revisions.iter().map(|risk| risk.revision).collect();
     let handovers = handover::revision_notes(
         &mut tx,
@@ -232,6 +237,7 @@ pub async fn list(
         lifecycle_events,
         handovers,
         reviews,
+        asset_links,
     }))
 }
 

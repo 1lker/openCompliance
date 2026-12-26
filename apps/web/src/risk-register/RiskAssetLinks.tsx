@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { assetKeys } from "../assets/queries";
 import { assetHref } from "../assets/route";
-import { assetKindText, listAssets } from "../assets/transport";
+import { assetKindText, isCloudSystem, listAssets, type Asset } from "../assets/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
@@ -23,7 +23,7 @@ import { EmptyState, InlineFact, InlineFacts, ListRow, PageFailure, RecordPages,
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { SearchPicker, type SearchAnswer } from "../ui/pickers/SearchPicker";
+import { describedItem, SearchPicker, type SearchAnswer } from "../ui/pickers/SearchPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { riskRegisterKeys } from "./queries";
@@ -68,11 +68,18 @@ function records<T>({ items, nextBefore }: ScopePage<T>, toRecord: (link: T) => 
   return { items: items.map(toRecord), nextBefore };
 }
 
+/** What tells two assets of like names apart: the kind, and for a cloud system also its region and account. */
+function assetLine(asset: Asset): string {
+  const { region, account, accountName }: Record<string, unknown> = isCloudSystem(asset) ? asset.details : {};
+  return [assetKindText(asset), region, accountName ?? account]
+    .filter((part) => typeof part === "string" && part.trim() !== "").join(" · ");
+}
+
 async function searchAssets(access: WorkspaceAccess, q: string, signal: AbortSignal): Promise<SearchAnswer<SearchableItem>> {
   const page = await listAssets(access, {
     q, source: null, kind: null, type: null, account: null, region: null, state: "active", attention: null, page: 1,
   }, signal);
-  return { items: page.assets.map(({ id, name }) => ({ id, label: name })), hasMore: page.matching > page.assets.length };
+  return { items: page.assets.map((asset) => describedItem(asset.id, asset.name, assetLine(asset))), hasMore: page.matching > page.assets.length };
 }
 
 async function searchRisks(access: WorkspaceAccess, q: string, signal: AbortSignal): Promise<SearchAnswer<SearchableItem>> {
@@ -128,11 +135,11 @@ export default function RiskAssetLinks({ access, of, recordId, canChange, isTitl
   const items = links.page?.items ?? [];
   const isPaged = links.pageNumber > 1 || links.hasNext;
 
-  /** Both records' lists and the assets' histories tell of the change. */
+  /** Both records' lists and histories tell of the change. */
   function refresh(changed: readonly string[]) {
     const pairs = changed.map((other) => (of === "risk" ? { risk: recordId, asset: other } : { risk: other, asset: recordId }));
     for (const { risk, asset } of pairs) {
-      for (const key of [riskRegisterKeys.assets(access, risk), assetKeys.risks(access, asset), assetKeys.detail(access, asset)]) {
+      for (const key of [riskRegisterKeys.assets(access, risk), riskRegisterKeys.revisions(access, risk), assetKeys.risks(access, asset), assetKeys.detail(access, asset)]) {
         void queryClient.invalidateQueries({ queryKey: key, exact: true });
       }
     }
@@ -211,10 +218,12 @@ export default function RiskAssetLinks({ access, of, recordId, canChange, isTitl
           linked={items}
           onAccessError={onAccessError}
           onClose={() => setAdding(false)}
-          onLinked={(ids) => {
+          onLinked={(ids, changed) => {
             refresh(ids);
             setAdding(false);
-            toast.done(t(words.linked));
+            toast.done(changed === ids.length ? t(words.linked) : t("riskAssets.linkedSome", {
+              changed: formatInlineCount(changed), chosen: formatInlineCount(ids.length),
+            }));
           }}
         />
       </OverlayPresence>
@@ -248,7 +257,8 @@ function LinkDrawer({ access, of, recordId, linked, onAccessError, onClose, onLi
   linked: readonly LinkedRecord[];
   onAccessError: (failure: unknown) => void;
   onClose: () => void;
-  onLinked: (ids: string[]) => void;
+  /** Called when at least one link is new. */
+  onLinked: (ids: string[], changed: number) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const { t: g } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
@@ -256,7 +266,7 @@ function LinkDrawer({ access, of, recordId, linked, onAccessError, onClose, onLi
   const [chosen, setChosen] = useState<SearchableItem[]>([]);
   const save = useMutation({
     mutationFn: (ids: string[]) => words.link(access, recordId, ids, withRequestTimeout(new AbortController().signal)),
-    onSuccess: (_done, ids) => onLinked(ids),
+    onSuccess: (changed, ids) => { if (changed > 0) onLinked(ids, changed); },
   });
   const problem = chosen.length === 0 ? t(words.choose)
     : chosen.length > LINKED_ITEMS_MAX ? t("governance.limit", { ns: "translation" }) : null;
@@ -272,7 +282,7 @@ function LinkDrawer({ access, of, recordId, linked, onAccessError, onClose, onLi
       isSubmitting={save.isPending}
       onMissing={showMissing}
       isDirty={chosen.length > 0}
-      error={save.isError ? error : undefined}
+      error={save.isError ? error : save.data === 0 ? t("riskAssets.already") : undefined}
       onSubmit={() => { if (!problem) save.mutate(chosen.map(({ id }) => id)); }}
       onClose={onClose}
     >
@@ -284,7 +294,7 @@ function LinkDrawer({ access, of, recordId, linked, onAccessError, onClose, onLi
         isDisabled={save.isPending}
         status={missingStatus("records")}
         value={chosen}
-        onChange={setChosen}
+        onChange={(items) => { save.reset(); setChosen(items); }}
         search={words.search}
         toItem={(item) => item}
         unavailableReason={(id) => (linked.some((link) => link.recordId === id) ? t("riskAssets.already") : undefined)}

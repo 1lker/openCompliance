@@ -4,7 +4,7 @@ import { ControlScopeError, requestControlResponse } from "../controls/transport
 import type { components } from "../generated/schema";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId, listProgramRecords } from "../program-scope/transport";
-import { isNonBlankString, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
+import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
 
 export type RiskAsset = components["schemas"]["RiskAsset"];
 export type AssetRisk = components["schemas"]["AssetRisk"];
@@ -46,10 +46,13 @@ export function listAssetRisks(access: WorkspaceAccess, assetId: string, before:
   return listProgramRecords(assetRisksPath(assetId), "links", decodeAssetRisk, access, before, signal);
 }
 
-async function post(path: string, access: WorkspaceAccess, body: object, signal: AbortSignal) {
-  await requestControlResponse(path, access, {
+/** Gives how many links are new; the others stood already. */
+async function post(path: string, access: WorkspaceAccess, body: object, signal: AbortSignal): Promise<number> {
+  const { payload } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal,
   });
+  if (!isRecord(payload) || !isNonNegativeSafeInteger(payload.changed)) throw new ControlScopeError();
+  return payload.changed;
 }
 
 /** Links assets to a risk. One that is already linked stays as it is, so a retry is safe. */

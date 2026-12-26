@@ -671,6 +671,17 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     let (_, ended) = call(&app, &record, Some(&operator), None).await;
     assert_eq!(ended["history"][0]["event"], "risk_unlinked");
     assert_eq!(ended["history"][0]["risk"]["title"], "Payroll data is lost");
+    let (_, told) = call(
+        &app,
+        &format!("{RISKS}/{lost}/revisions"),
+        Some(&operator),
+        None,
+    )
+    .await;
+    let told = told["assetLinks"].as_array().unwrap();
+    assert_eq!(told.len(), 3, "both links and the one that ended");
+    assert_eq!(told[0]["linked"], false);
+    assert_eq!(told[0]["name"], "Payroll spreadsheet");
     let (_, left) = call(&app, &of_risk, Some(&operator), None).await;
     assert_eq!(left["links"].as_array().unwrap().len(), 1);
 

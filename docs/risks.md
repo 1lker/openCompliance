@@ -10,7 +10,7 @@ Assess likelihood and impact before accounting for safeguards. To reduce the ris
 
 ## Link the assets at risk
 
-Under **Assets** on a risk, link the systems, repositories, accounts or devices the scenario is about. An asset's **Risks** tab shows the same links, and you can add them there too. Only members who manage the program see the links. On a risk, an asset shows its name, kind and state; its owner and details stay on its own page. A closed risk keeps its links, and a retired asset takes no new ones. The asset's history keeps each change.
+Under **Assets** on a risk, link the systems, repositories, accounts or devices the scenario is about. An asset's **Risks** tab shows the same links, and you can add them there too. Only members who manage the program see the links. On a risk, an asset shows its name, kind and state; its owner and details stay on its own page. A closed risk keeps its links, and a retired asset takes no new ones. The histories of both keep each change.
 
 ## Revisit the decision
 

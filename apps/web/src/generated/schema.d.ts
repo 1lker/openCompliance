@@ -43347,6 +43347,8 @@ export interface components {
         };
         ProgramRiskRevisionPage: {
             access: components["schemas"]["Member"];
+            /** @description Assets linked and unlinked between the oldest revision in this page and the page before it, newest first. */
+            assetLinks: components["schemas"]["RiskAssetLinkEvent"][];
             /**
              * @description Why the risk was handed to its new owner, for each revision in this page a member handover
              *     wrote, newest first.
@@ -47623,6 +47625,18 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description How many links the request made or ended; what already stood that way is not counted. */
             changed: number;
+        };
+        /** @description An asset linked to the risk, or unlinked from it. */
+        RiskAssetLinkEvent: {
+            assetId: string;
+            id: string;
+            /** @description False when the link was ended. */
+            linked: boolean;
+            /** @description The asset's name today. */
+            name: string;
+            /** Format: date-time */
+            recordedAt: string;
+            recordedBy: components["schemas"]["PersonRef"];
         };
         RiskAssetPage: {
             access: components["schemas"]["Member"];

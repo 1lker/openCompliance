@@ -203795,11 +203795,19 @@
           "nextBefore",
           "lifecycleEvents",
           "handovers",
-          "reviews"
+          "reviews",
+          "assetLinks"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "assetLinks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskAssetLinkEvent"
+            },
+            "description": "Assets linked and unlinked between the oldest revision in this page and the page before it, newest first."
           },
           "handovers": {
             "type": "array",
@@ -218167,6 +218175,41 @@
             "type": "integer",
             "description": "How many links the request made or ended; what already stood that way is not counted.",
             "minimum": 0
+          }
+        }
+      },
+      "RiskAssetLinkEvent": {
+        "type": "object",
+        "description": "An asset linked to the risk, or unlinked from it.",
+        "required": [
+          "id",
+          "linked",
+          "assetId",
+          "name",
+          "recordedAt",
+          "recordedBy"
+        ],
+        "properties": {
+          "assetId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "linked": {
+            "type": "boolean",
+            "description": "False when the link was ended."
+          },
+          "name": {
+            "type": "string",
+            "description": "The asset's name today."
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedBy": {
+            "$ref": "#/components/schemas/PersonRef"
           }
         }
       },

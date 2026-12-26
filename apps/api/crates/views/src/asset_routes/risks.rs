@@ -130,13 +130,47 @@ fn next_before<T>(links: &mut Vec<T>, id: impl Fn(&T) -> &String) -> Option<Stri
     links.last().map(|link| id(link).clone())
 }
 
-/// Refuses a risk of another workspace as a missing one, and one that is closed when `open` is asked for.
+/// Refuses a risk of another workspace as a missing one, for a read that takes no lock.
+async fn require_readable_risk(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<(), AppError> {
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM program_risks WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    exists.then_some(()).ok_or_else(errors::not_found)
+}
+
+/// Refuses an asset of another workspace as a missing one, for a read that takes no lock: a sync may
+/// hold the asset's row for as long as it runs.
+async fn require_readable_asset(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+) -> Result<(), AppError> {
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS (SELECT 1 FROM assets WHERE workspace_id = $1 AND id = $2)",
+    )
+    .bind(workspace)
+    .bind(id)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    exists.then_some(()).ok_or_else(errors::not_found)
+}
+
+/// Refuses a risk of another workspace as a missing one, and a closed one.
 /// The risks stay as they are until the transaction ends.
 async fn require_risks(
     connection: &mut PgConnection,
     workspace: &str,
     ids: &[i64],
-    open: bool,
 ) -> Result<(), AppError> {
     let closed = sqlx::query_scalar::<_, bool>(
         "SELECT closed_at IS NOT NULL FROM program_risks
@@ -150,7 +184,7 @@ async fn require_risks(
     if closed.len() != ids.len() {
         return Err(errors::not_found());
     }
-    if open && closed.contains(&true) {
+    if closed.contains(&true) {
         return Err(errors::conflict(ErrorCode::RiskClosed));
     }
     Ok(())
@@ -204,7 +238,7 @@ async fn link(
 ) -> Result<usize, AppError> {
     // Every writer takes the assets first, then the risks.
     require_assets(&mut *connection, &member.workspace_id, assets, true).await?;
-    require_risks(&mut *connection, &member.workspace_id, risks, true).await?;
+    require_risks(&mut *connection, &member.workspace_id, risks).await?;
     let added = sqlx::query_as::<_, (i64, i64)>(
         "INSERT INTO risk_assets (workspace_id, risk_id, asset_id, linked_by_member_id)
          SELECT $1, risk, asset, $4 FROM unnest($2::bigint[]) risk, unnest($3::bigint[]) asset
@@ -264,7 +298,7 @@ pub async fn of_risk(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let risk = record_id(&id)?;
     let before = cursor(query)?;
-    require_risks(&mut tx, &member.workspace_id, &[risk], false).await?;
+    require_readable_risk(&mut tx, &member.workspace_id, risk).await?;
     let mut links = sqlx::query_as::<_, RiskAsset>(concat!(
         "SELECT link.id::text AS id, asset.id::text AS asset_id, asset.name, asset.kind,
                 asset.provider, asset.state, link.linked_at, ",
@@ -314,7 +348,7 @@ pub async fn of_asset(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let asset = record_id(&id)?;
     let before = cursor(query)?;
-    require_assets(&mut tx, &member.workspace_id, &[asset], false).await?;
+    require_readable_asset(&mut tx, &member.workspace_id, asset).await?;
     let mut links = sqlx::query_as::<_, AssetRisk>(concat!(
         "SELECT link.id::text AS id, risk.id::text AS risk_id, ",
         risk_title!("risk.workspace_id", "risk.id"),
@@ -450,7 +484,7 @@ pub async fn unlink(
     let risk = record_id(&id)?;
     let asset = record_id(&asset_id)?;
     require_assets(&mut tx, &member.workspace_id, &[asset], false).await?;
-    require_risks(&mut tx, &member.workspace_id, &[risk], true).await?;
+    require_risks(&mut tx, &member.workspace_id, &[risk]).await?;
     let ended = sqlx::query(
         "DELETE FROM risk_assets WHERE workspace_id = $1 AND risk_id = $2 AND asset_id = $3",
     )
