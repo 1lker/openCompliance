@@ -518,7 +518,6 @@ export default function SetupChecklist({ access, onAccessChange }: {
   if (hidden) return null;
   if (loading) return <HomeSetupSkeleton phases={SETUP_PHASES} />;
 
-  // The meter follows the active view, including the profile in the default step total.
   const stages = data?.stages.filter((stage) => stage.steps.some((step) => step.state !== "not_available")) ?? [];
   const done = stages.filter((stage) => stageState(stage) === "done").length;
   const groups = data ? stages.flatMap((stage) => {
@@ -527,12 +526,15 @@ export default function SetupChecklist({ access, onAccessChange }: {
       .map((step) => stepOf(step, data));
     return rows.length ? [{ stage, rows }] : [];
   }) : [];
-  const rows = groups.flatMap((group) => group.rows);
-  if (profile.step) rows.unshift(profile.step);
-  const completed = rows.filter((row) => row.state === "done").length;
+  // Every step counts in both views, so the total stays the same when the stages open.
+  const steps = [
+    ...(profile.step ? [profile.step] : []),
+    ...stages.flatMap((stage) => stage.steps).filter((step) => step.state !== "not_available"),
+  ];
+  const completed = steps.filter((step) => step.state === "done").length;
   const stepCount = t("setup.totalSteps", {
     done: formatCount(completed),
-    total: formatCount(rows.length),
+    total: formatCount(steps.length),
   });
   return (
     <HomeCard
@@ -565,7 +567,7 @@ export default function SetupChecklist({ access, onAccessChange }: {
           <ProgressBar
             label={t("setup.setupProgress")}
             value={byStage ? done : completed}
-            max={Math.max(byStage ? stages.length : rows.length, 1)}
+            max={Math.max(byStage ? stages.length : steps.length, 1)}
             isLabelHidden={!byStage}
             hasValueLabel={byStage}
             formatValueLabel={() => byStage ? t("setup.done", { done: formatCount(done), total: formatCount(stages.length) }) : stepCount}

@@ -34,6 +34,7 @@
   "closed": "Encerrados",
   "noMatchingEngagements": "Nenhum trabalho de auditoria encontrado",
   "noAuditEngagementsMatchYourCurrentSearchOrStatus": "Nenhum trabalho de auditoria corresponde à busca ou ao filtro de status.",
+  "noOpenEngagements": "Nenhum trabalho em aberto",
   "noClosedEngagements": "Nenhum trabalho encerrado",
   "anEngagementMovesHereOnceItIsCompletedOr": "O trabalho aparece aqui ao ser concluído ou quando termina o acesso da equipe de auditoria.",
   "theEvidenceCouldNotBeAddedTryAgain": "Não foi possível adicionar a evidência. Tente novamente.",

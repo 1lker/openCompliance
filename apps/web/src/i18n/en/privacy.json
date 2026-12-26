@@ -604,6 +604,9 @@
       "completed": "DPIA completed"
     },
     "noDpiaYet": "No DPIA recorded yet",
+    "dpiaDraft": "DPIA draft",
+    "continueDraft": "Continue draft",
+    "continueDpiaDraft": "Continue DPIA draft",
     "loadingEvents": "Loading activity",
     "eventsFailed": "Some activity events could not be loaded.",
     "loadingOlderEvents": "Loading older activity",
@@ -714,7 +717,8 @@
       "independent_approver_required": "Choose another active operator; you cannot approve your own submission.",
       "engagement_closed": "This audit engagement is closed and can no longer be changed.",
       "role_not_allowed": "Your role does not permit this action.",
-      "not_found": "The record or linked item could not be found in this workspace."
+      "not_found": "The record or linked item could not be found in this workspace.",
+      "dpia_already_exists": "This activity has a DPIA draft. Close this form and continue the draft."
     },
     "days": "days",
     "download": "download",

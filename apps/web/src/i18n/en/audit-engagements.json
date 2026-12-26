@@ -34,6 +34,7 @@
   "closed": "Closed",
   "noMatchingEngagements": "No matching engagements",
   "noAuditEngagementsMatchYourCurrentSearchOrStatus": "No audit engagements match your current search or status filter.",
+  "noOpenEngagements": "No open engagements",
   "noClosedEngagements": "No closed engagements",
   "anEngagementMovesHereOnceItIsCompletedOr": "An engagement moves here once it is completed or its audit team's access ends.",
   "theEvidenceCouldNotBeAddedTryAgain": "The evidence could not be added. Try again.",

@@ -54,6 +54,12 @@ pub trait NamesPeople {
     fn people(&mut self) -> Vec<&mut PersonRef>;
 }
 
+impl NamesPeople for PersonRef {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![self]
+    }
+}
+
 /// Leaves membership status out of `records` unless `viewer` is an operator: testers, reviewers
 /// and participants see who a record names, never whether that member left the workspace.
 pub fn as_seen_by<'a, T: NamesPeople + 'a>(

@@ -789,6 +789,7 @@
     "requestedTaskFinished": "Requested task finished",
     "returnedForChanges": "Sent back for changes",
     "retestReady": "Ready for a retest",
+    "findingReported": "Tester’s report recorded",
     "oneAttempt": "1 attempt, no retry"
   },
   "inbox": {
@@ -889,7 +890,7 @@
     "demoSetup": "Your server administrator sets this up in a private workspace.",
     "guide": "Open setup guide",
     "guideOnGitHub": "View on GitHub",
-    "workspaceSettings": "Open Workspace settings",
+    "workspaceSettings": "Open Server health",
     "serverSetup": "Your server administrator turns it on in the server's settings, not on this page.",
     "exampleSetup": "The example workspace cannot turn it on. Turn it on on your own server, as the guide describes.",
     "steps": "Steps to turn on {{label}}",
@@ -1278,6 +1279,7 @@
     "change_record_rejected": "rejected change record",
     "change_record_implemented": "implemented a change record",
     "change_record_closed": "closed change record",
+    "change_record_not_carried_out": "recorded a change as not carried out",
     "change_record_imported": "imported change records",
     "change_record_settings_updated": "updated change management settings",
     "processing_activity_created": "created processing activity",
@@ -1766,6 +1768,7 @@
     "change_record_rejected": "rejected change record <target/>",
     "change_record_implemented": "implemented change record <target/>",
     "change_record_closed": "closed change record <target/>",
+    "change_record_not_carried_out": "recorded change <target/> as not carried out",
     "change_record_imported": "imported change records <target/>",
     "change_record_settings_updated": "updated change management settings <target/>",
     "processing_activity_created": "created processing activity <target/>",

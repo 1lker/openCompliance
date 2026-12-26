@@ -342,6 +342,8 @@ pub struct AccessReviewDetail {
     /// Whether everybody who may sign the open review off took part in it, so that the signed-off
     /// review will say so. The same for every viewer.
     pub participant_signs: bool,
+    /// The members who may sign the open review off. Empty for a viewer who reads only a part of the review.
+    pub next_signers: Vec<PersonRef>,
     /// When somebody who took part signs or signed: the program managers who could have signed
     /// instead, but lost that role or left the workspace after the review started. Empty for a viewer
     /// who reads only a part of the review.
@@ -856,6 +858,13 @@ async fn read_detail(
             .iter()
             .any(|again| again.to_string() == account.id);
     }
+    let mut next_signers = if open && all_accounts {
+        work::read_signers(&mut *connection, &member.workspace_id, id)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        Vec::new()
+    };
     let mut former_managers =
         if all_accounts && (signers.participants_only || review.signer_took_part) {
             work::read_former_managers(&mut *connection, &member.workspace_id, id)
@@ -875,6 +884,7 @@ async fn read_detail(
     people::as_seen_by(member.role, [&mut review]);
     people::as_seen_by(member.role, &mut accounts);
     people::as_seen_by(member.role, &mut former_managers);
+    people::as_seen_by(member.role, &mut next_signers);
     let is_reviewer = review.reviewer.id == member.member_id
         || review
             .system_reviewers
@@ -887,6 +897,7 @@ async fn read_detail(
         lacks_signer: signers.nobody,
         needs_other_decision: !decide_again.is_empty(),
         participant_signs: signers.participants_only,
+        next_signers,
         former_managers,
         evidence: added,
         suggested_control,

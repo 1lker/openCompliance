@@ -1502,7 +1502,7 @@
   "applicableExcluded": "Applicable / Excluded",
   "approvedBy": "Approved by",
   "lastUpdatedBy": "Last updated by",
-  "annexAControls93": "Annex A controls (93)",
+  "annexAControls": "Annex A controls",
   "selectAnyRowToRecordApplicabilityJustification": "Select a row to record applicability, justification, status and controls.",
   "approvedVersionEntriesAreImmutableSelectAny": "Approved entries can't be changed. Select a row to read one.",
   "filterAnnexAControls": "Filter Annex A controls",

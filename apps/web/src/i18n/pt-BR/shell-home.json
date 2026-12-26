@@ -809,6 +809,7 @@
     "requestedTaskFinished": "Tarefa solicitada concluída",
     "returnedForChanges": "Devolvido para alterações",
     "retestReady": "Pronto para um novo teste",
+    "findingReported": "Relatório de teste registrado",
     "oneAttempt": "1 tentativa, sem repetição"
   },
   "inbox": {
@@ -912,7 +913,7 @@
     "demoSetup": "O administrador do servidor faz essa configuração em um espaço de trabalho privado.",
     "guide": "Abrir guia de configuração",
     "guideOnGitHub": "Ver no GitHub",
-    "workspaceSettings": "Abrir configurações do espaço de trabalho",
+    "workspaceSettings": "Abrir o estado do servidor",
     "serverSetup": "O administrador ativa esse recurso nas configurações do servidor, fora desta página.",
     "exampleSetup": "O espaço de trabalho de exemplo não permite ativar esse recurso. Ative-o no seu servidor conforme o guia.",
     "steps": "Como ativar {{label}}",
@@ -1318,6 +1319,7 @@
     "change_record_rejected": "rejeitou o registro de mudança",
     "change_record_implemented": "implementou o registro de mudança",
     "change_record_closed": "encerrou o registro de mudança",
+    "change_record_not_carried_out": "registrou uma mudança como não implementada",
     "change_record_imported": "importou registros de mudanças",
     "change_record_settings_updated": "atualizou as configurações de gestão de mudanças",
     "processing_activity_created": "criou a atividade de tratamento",
@@ -1806,6 +1808,7 @@
     "change_record_rejected": "rejeitou o registro de mudança <target/>",
     "change_record_implemented": "implementou o registro de mudança <target/>",
     "change_record_closed": "encerrou o registro de mudança <target/>",
+    "change_record_not_carried_out": "registrou a mudança <target/> como não implementada",
     "change_record_imported": "importou registros de mudanças <target/>",
     "change_record_settings_updated": "atualizou as configurações de gestão de mudanças <target/>",
     "processing_activity_created": "criou a atividade de tratamento <target/>",

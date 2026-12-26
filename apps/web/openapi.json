@@ -11934,6 +11934,7 @@
                 "implemented",
                 "implemented_without_approval",
                 "closed",
+                "not_carried_out",
                 "rejected"
               ]
             }
@@ -13077,6 +13078,109 @@
           },
           "500": {
             "description": "Implementation could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/{id}/not-carried-out": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "summary": "Ends an approved change that nobody carried out. The record keeps the reason, the member and the\ntime where a closed change keeps its closure, and no implementation.",
+        "operationId": "recordChangeNotCarriedOut",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Change record ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeNotCarriedOutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The approved change ended without being carried out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeRecordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId or reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Change record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "invalid_state_transition or request_id_reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Change record could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -67852,7 +67956,7 @@
             }
           },
           "409": {
-            "description": "Latest screening did not require a DPIA (dpia_not_required), another version was saved since the one read (revision_changed), or request ID reused",
+            "description": "Latest screening did not require a DPIA (dpia_not_required), the newest version is an unfinished draft (dpia_already_exists), another version was saved since the one read (revision_changed), or request ID reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -68832,6 +68936,201 @@
           },
           "500": {
             "description": "Accounts could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/accounts/history": {
+      "get": {
+        "tags": [
+          "system_accounts::history"
+        ],
+        "operationId": "listPastSystemAccounts",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "description": "The month in UTC, such as `2026-05`; not a later one than this month.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Search an account, its name, email or roles, or its person's name or email.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "show",
+            "in": "query",
+            "description": "`all` (default) or `high_access`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which past accounts the list shows.",
+              "enum": [
+                "all",
+                "high_access"
+              ]
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "Only the accounts of this system.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "1-based page of up to 50 entries.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 50 entries of what the connected systems said about their accounts in a month, by person. An account whose roles changed in the month has one entry for each. Only complete reads count, and the time without one is named",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PastSystemAccountPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid month, filter or page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The history could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/program/accounts/history/{id}": {
+      "get": {
+        "tags": [
+          "system_accounts::history"
+        ],
+        "operationId": "readSystemAccountHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of any entry of the account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every entry kept of the same account, the latest first, and the time without a complete read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemAccountHistory"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Entry unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The history could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -98594,11 +98893,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -98937,11 +99236,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -99062,11 +99361,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -100119,11 +100418,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -100244,11 +100543,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -100369,11 +100668,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -100494,11 +100793,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -100768,11 +101067,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -100893,11 +101192,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -101018,11 +101317,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -101143,11 +101442,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -102090,11 +102389,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -102215,11 +102514,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -102340,11 +102639,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -102457,11 +102756,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -102582,11 +102881,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -102707,11 +103006,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -102832,11 +103131,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -102957,11 +103256,11 @@
             }
           },
           "400": {
-            "description": "Invalid fields or idempotency key",
+            "description": "A field is missing, unknown or invalid, which `field` and `problem` name, or the idempotency key is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/InvalidFieldError"
                 }
               }
             }
@@ -115937,6 +116236,7 @@
           "lacksSigner",
           "needsOtherDecision",
           "participantSigns",
+          "nextSigners",
           "formerManagers",
           "evidence",
           "suggestedControl"
@@ -115997,6 +116297,13 @@
           "needsOtherDecision": {
             "type": "boolean",
             "description": "Whether it lacks a signer only until somebody else decides the accounts with `decideAgain`\nagain."
+          },
+          "nextSigners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "description": "The members who may sign the open review off. Empty for a viewer who reads only a part of the review."
           },
           "participantSigns": {
             "type": "boolean",
@@ -116723,6 +117030,25 @@
             "type": "string"
           }
         }
+      },
+      "ActiveHandoffReport": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Report"
+          },
+          {
+            "type": "object",
+            "required": [
+              "findingTitle"
+            ],
+            "properties": {
+              "findingTitle": {
+                "type": "string",
+                "description": "The title of the finding the report belongs to. A withdrawn report has none here: the audit\nteam no longer sees it."
+              }
+            }
+          }
+        ]
       },
       "ActivityCommentKind": {
         "type": "string",
@@ -118581,6 +118907,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "AddedAwsAccount": {
+        "type": "object",
+        "description": "An AWS account that was added to the connection later than the first read.",
+        "required": [
+          "id",
+          "since"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The first read that covered it."
+          }
+        }
       },
       "AddedRequirement": {
         "type": "object",
@@ -130538,6 +130882,7 @@
           "implemented_without_approval",
           "closed",
           "closed_without_approval",
+          "not_carried_out",
           "imported",
           "api_recorded"
         ]
@@ -130720,6 +131065,25 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangeNotCarriedOutRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
           }
         },
         "additionalProperties": false
@@ -131294,6 +131658,7 @@
           "implemented",
           "implemented_without_approval",
           "closed",
+          "not_carried_out",
           "rejected"
         ]
       },
@@ -159026,6 +159391,15 @@
           }
         }
       },
+      "FieldProblem": {
+        "type": "string",
+        "description": "What is wrong with a field.",
+        "enum": [
+          "missing",
+          "unknown",
+          "invalid"
+        ]
+      },
       "FinancialEntityKind": {
         "type": "string",
         "description": "The kinds of financial entity of template B_01.01, column 0040.",
@@ -166101,7 +166475,7 @@
       "HandoffReport": {
         "oneOf": [
           {
-            "$ref": "#/components/schemas/Report"
+            "$ref": "#/components/schemas/ActiveHandoffReport"
           },
           {
             "$ref": "#/components/schemas/WithdrawnHandoffReport"
@@ -171640,6 +172014,26 @@
               "$ref": "#/components/schemas/PackProblem"
             },
             "description": "Problems in file order; `line` is the CSV line or the 1-based control position in JSON."
+          }
+        }
+      },
+      "InvalidFieldError": {
+        "type": "object",
+        "description": "A refused request body.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "field": {
+            "type": "string",
+            "description": "The field to correct, such as `treatment.strategy`. Left out when the refusal concerns no\nsingle field."
+          },
+          "problem": {
+            "$ref": "#/components/schemas/FieldProblem",
+            "description": "Sent with `field`."
           }
         }
       },
@@ -180886,6 +181280,14 @@
             "type": "boolean",
             "description": "The member may do more than the administrator who asks, who therefore cannot change them."
           },
+          "hasPasskey": {
+            "type": "boolean",
+            "description": "The member can sign in with a passkey they added, next to their sign-in links."
+          },
+          "hasPassword": {
+            "type": "boolean",
+            "description": "The member can sign in with a password they set, next to their sign-in links."
+          },
           "identityLinked": {
             "type": "boolean"
           },
@@ -188823,6 +189225,7 @@
           "state",
           "counts",
           "items",
+          "vendorChanges",
           "samples",
           "undoable",
           "appMembership",
@@ -188900,6 +189303,13 @@
           "undoable": {
             "type": "boolean",
             "description": "Whether the departure still stands, so a mistaken one can be undone."
+          },
+          "vendorChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingVendorChange"
+            },
+            "description": "The recorded vendors that were put on this list, also those taken off again, the latest\nchange first."
           }
         }
       },
@@ -189141,6 +189551,32 @@
           },
           "status": {
             "$ref": "#/components/schemas/OffboardingVendorStatus"
+          }
+        }
+      },
+      "OffboardingVendorChange": {
+        "type": "object",
+        "description": "A recorded vendor that was put on a leaver's list or taken off it.",
+        "required": [
+          "name",
+          "added",
+          "by",
+          "at"
+        ],
+        "properties": {
+          "added": {
+            "type": "boolean"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "by": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the vendor had when it was put on the list."
           }
         }
       },
@@ -193812,6 +194248,218 @@
             "type": "integer",
             "format": "int64",
             "description": "One-time recovery codes not used yet."
+          }
+        }
+      },
+      "PastSystemAccount": {
+        "type": "object",
+        "description": "What a system said about one account over a stretch of reads.",
+        "required": [
+          "id",
+          "provider",
+          "account",
+          "displayName",
+          "email",
+          "person",
+          "severalPeople",
+          "roles",
+          "reach",
+          "blocked",
+          "notBefore",
+          "firstReadAt",
+          "lastReadAt",
+          "changedBy",
+          "unreadSince",
+          "unlistedSince",
+          "closedAt",
+          "current"
+        ],
+        "properties": {
+          "account": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What the system called the account; null once the details of its person were erased."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "Whether the system listed it as an account that cannot sign in."
+          },
+          "changedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The next read of this connection, which no longer said so. Null when there was none, and when it\ndid not cover the account."
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The later read that did show that such an account's access ended. Null while none did."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether the system's latest complete read still said so."
+          },
+          "displayName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firstReadAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastReadAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notBefore": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The last read before, which did not say so. Null when no earlier read that covered the account is kept."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SystemAccountPerson",
+                "description": "Whose account it was by the directory of today, of the people who worked here then; null when it\nmatches nobody, or more than one person."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "reach": {
+            "$ref": "#/components/schemas/RoleReach"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The roles and groups the system stated; empty when it stated none, or once they were erased."
+          },
+          "severalPeople": {
+            "type": "boolean",
+            "description": "Whether it matches more than one person, so it is not said whose it is."
+          },
+          "unlistedSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The next read, when it no longer listed the account but does not show every role: a group or a\nrole above may still give access."
+          },
+          "unreadSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The next read, when it no longer covered the account. Nobody knows what happened to it since."
+          }
+        }
+      },
+      "PastSystemAccountPage": {
+        "type": "object",
+        "required": [
+          "access",
+          "accounts",
+          "systems",
+          "awsAccounts",
+          "gaps",
+          "unread",
+          "unlisted",
+          "total",
+          "unfiltered",
+          "page",
+          "pageSize"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PastSystemAccount"
+            }
+          },
+          "awsAccounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddedAwsAccount"
+            },
+            "description": "The AWS accounts not covered from the start of the month on, although AWS was read before."
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccountGap"
+            },
+            "description": "The gaps that reach into the month."
+          },
+          "page": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccountKnowledge"
+            },
+            "description": "Every system whose accounts were ever read, also one that is no longer connected."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entries matching the filters."
+          },
+          "unfiltered": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Entries of the month before any filter."
+          },
+          "unlisted": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UncertainSystemAccounts"
+            },
+            "description": "The accounts no longer listed in all of the month whose access may have remained."
+          },
+          "unread": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UncertainSystemAccounts"
+            },
+            "description": "The accounts that were read before and not in all of the month, because the reads no longer covered them."
           }
         }
       },
@@ -228707,7 +229355,8 @@
           "state",
           "firstListedAt",
           "lastListedAt",
-          "endedAt"
+          "endedAt",
+          "historyId"
         ],
         "properties": {
           "account": {
@@ -228738,6 +229387,13 @@
             "type": "string",
             "format": "date-time",
             "description": "The first read that listed it, which says nothing about when it was created."
+          },
+          "historyId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest entry of its history, which `readSystemAccountHistory` takes. Null when none is kept."
           },
           "id": {
             "type": "string"
@@ -228793,6 +229449,77 @@
           }
         }
       },
+      "SystemAccountGap": {
+        "type": "object",
+        "description": "Time without a complete read, in which nobody knows what a system would have said.",
+        "required": [
+          "provider",
+          "from",
+          "until"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last read before it."
+          },
+          "provider": {
+            "type": "string"
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The first read after it; null while there is none."
+          }
+        }
+      },
+      "SystemAccountHistory": {
+        "type": "object",
+        "required": [
+          "access",
+          "entries",
+          "gaps"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PastSystemAccount"
+            },
+            "description": "Up to 100 entries, the latest first."
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SystemAccountGap"
+            },
+            "description": "The gaps since the first entry shown."
+          }
+        }
+      },
+      "SystemAccountKnowledge": {
+        "type": "object",
+        "description": "From when on the accounts of a system are known.",
+        "required": [
+          "provider",
+          "since"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "SystemAccountPage": {
         "type": "object",
         "required": [
@@ -228802,7 +229529,8 @@
           "summary",
           "total",
           "page",
-          "pageSize"
+          "pageSize",
+          "historySince"
         ],
         "properties": {
           "access": {
@@ -228813,6 +229541,14 @@
             "items": {
               "$ref": "#/components/schemas/SystemAccount"
             }
+          },
+          "historySince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The first read whose list is kept, from which `listPastSystemAccounts` has an answer."
           },
           "page": {
             "type": "integer",
@@ -237144,6 +237880,29 @@
           }
         }
       },
+      "UncertainSystemAccounts": {
+        "type": "object",
+        "description": "Accounts nobody knows about any more, although their system is read.",
+        "required": [
+          "provider",
+          "since",
+          "accounts"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The first read that no longer told."
+          }
+        }
+      },
       "UnconfirmedRequest": {
         "type": "object",
         "description": "What a visitor is about to confirm.",
@@ -243631,6 +244390,7 @@
           "open_data_subject_request",
           "open_vulnerability",
           "open_change_record",
+          "implement_change",
           "open_incident",
           "open_incident_follow_up",
           "send_reminders",

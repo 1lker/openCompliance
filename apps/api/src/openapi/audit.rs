@@ -318,6 +318,8 @@ define_openapi! {
         access_reviews::start,
         access_reviews::sources,
         system_accounts::list,
+        system_accounts::history::list,
+        system_accounts::history::read,
         access_reviews::schedule::list_schedules,
         access_reviews::schedule::stop_schedule,
         access_reviews::read,

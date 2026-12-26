@@ -611,6 +611,9 @@
       "completed": "EIPD completada"
     },
     "noDpiaYet": "Aún no hay ninguna EIPD registrada",
+    "dpiaDraft": "Borrador de la EIPD",
+    "continueDraft": "Continuar borrador",
+    "continueDpiaDraft": "Continuar el borrador de la EIPD",
     "loadingEvents": "Cargando actividad",
     "eventsFailed": "No se pudieron cargar algunos eventos de actividad.",
     "loadingOlderEvents": "Cargando actividad anterior",
@@ -721,7 +724,8 @@
       "independent_approver_required": "Seleccione otro operador activo. No puede aprobar su propio envío.",
       "engagement_closed": "Este encargo de auditoría está cerrado y ya no puede modificarse.",
       "role_not_allowed": "Su rol no permite esta acción.",
-      "not_found": "No se encontró el registro o el elemento vinculado en este espacio de trabajo."
+      "not_found": "No se encontró el registro o el elemento vinculado en este espacio de trabajo.",
+      "dpia_already_exists": "Esta actividad tiene un borrador de EIPD. Cierre este formulario y continúe el borrador."
     },
     "days": "días",
     "download": "descarga",
