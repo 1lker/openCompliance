@@ -1539,7 +1539,6 @@
   "controlEvidenceRevision": "Control revision {{revision}}",
   "documentAttachment": "{{title}} (v{{version}})",
   "collectionRunLabel": "Collection run {{id}}",
-  "returnedReason": "Returned: {{reason}}",
   "valueWithLabel": "{{label}} {{value}}",
   "ncReference": "NC-{{id}}",
   "redactedOnly": "Redacted copies only for {{types}}",
