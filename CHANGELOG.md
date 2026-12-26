@@ -10,7 +10,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **A control's page shows the state a linked check counts with.** The row of a linked check could read passed while the
   control counted it as failed or as insufficient evidence, or failed after a later run proved it fixed. It now shows what
   the control counts, and beside it the result it was linked with and the newer one, also when the AWS account of the
-  newer one was removed. In the API, a control's linked checks carry `counted` where it differs from `result`.
+  newer one was removed. In the API, a control's linked checks carry `counted` where it differs from `result`. One count
+  changes: when an AWS account was removed or added again, a linked failure whose resource was later left out of the
+  tests, and whose test then could not be read in full, counts as insufficient evidence instead of failed, as it already
+  did for every other kind of target.
 - **Fixed: taking a failing target out of scope could turn a control green.** When a passed test result linked to a
   control failed later, and the AWS account was then removed or the repository, project, subscription or email domain
   was taken out of scope, the linked result read passed again. It now counts as insufficient evidence until the test

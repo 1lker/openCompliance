@@ -12,7 +12,7 @@ import { CheckResultText, type CheckResult } from "../ui/status/CheckResultBadge
 export function newerResultFact(result: CheckResult | null, newer: Pick<components["schemas"]["NewerResult"], "result" | "checkedAt"> | null | undefined) {
   if (!newer || newer.result === result) return null;
   return (
-    <InlineRow key="newer">
+    <InlineRow key={newer.checkedAt}>
       <Text as="span" type="supporting" color="secondary">
         <Trans ns="controls-frameworks" i18nKey="newerResult" components={{ date: <DateText value={newer.checkedAt} withTime /> }} />
       </Text>
