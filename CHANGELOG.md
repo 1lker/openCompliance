@@ -291,6 +291,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   that title as `findingTitle`. A withdrawn report keeps the ID only. A person without a name reads "Name not set" with
   their ID. **Audits** says "No open engagements" when closed ones exist, and pickers show the ID of a person without a
   name, so two of them can be told apart.
+- The evidence ZIP of a framework or a control names the approved exceptions to each policy it holds: who or what is
+  exempt, why, until when and who approved it. `evidence.csv` says how many there are
+  ([Export the evidence](docs/framework-packs.md#export-the-evidence)).
 
 ## 0.4.0 (2026-12-25)
 
