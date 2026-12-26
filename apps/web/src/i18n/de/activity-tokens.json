@@ -642,6 +642,8 @@
     "passkey_removed": "Passkey entfernt",
     "people_source_changed": "Personenquelle geändert",
     "people_source_decided": "Konten in der Personenquelle geprüft",
+    "slack_messages_connected": "Slack-Direktnachrichten eingerichtet",
+    "slack_messages_removed": "Slack-Direktnachrichten entfernt",
     "email_settings_saved": "E-Mail-Versand eingerichtet",
     "email_settings_removed": "E-Mail-Versand entfernt",
     "password_reset_requested": "Link zum Zurücksetzen des Passworts angefordert",

@@ -146,6 +146,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "people_source_decided",
         "Accounts in the source of people reviewed",
     ),
+    ("slack_messages_connected", "Direct Slack messages set up"),
+    ("slack_messages_removed", "Direct Slack messages removed"),
     ("email_settings_saved", "Email sending set up"),
     ("email_settings_removed", "Email sending removed"),
     ("password_reset_requested", "Password reset link requested"),

@@ -68,6 +68,7 @@ pub(super) struct Words {
     pub(super) backup_guide: String,
     pub(super) choose: String,
     pub(super) turn_off: String,
+    pub(super) slack_choose: String,
     pub(super) page: PageWords,
 }
 

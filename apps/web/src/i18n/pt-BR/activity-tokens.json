@@ -643,6 +643,8 @@
     "passkey_removed": "Chave de acesso removida",
     "people_source_changed": "Origem das pessoas alterada",
     "people_source_decided": "Contas da origem das pessoas revisadas",
+    "slack_messages_connected": "Mensagens diretas do Slack configuradas",
+    "slack_messages_removed": "Mensagens diretas do Slack removidas",
     "email_settings_saved": "Envio de e-mail configurado",
     "email_settings_removed": "Envio de e-mail removido",
     "password_reset_requested": "Link de redefinição de senha solicitado",

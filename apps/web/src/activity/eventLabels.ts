@@ -201,6 +201,8 @@ const labels = new Map<string, () => string>([
   ["scope_entry_retired", () => translate("events.scope_entry_retired")],
   ["scope_entry_reentered", () => translate("events.scope_entry_reentered")],
   ["people_source_decided", () => translate("events.people_source_decided")],
+  ["slack_messages_connected", () => translate("events.slack_messages_connected")],
+  ["slack_messages_removed", () => translate("events.slack_messages_removed")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
   ["email_settings_removed", () => translate("events.email_settings_removed")],
   ["password_reset_requested", () => translate("events.password_reset_requested")],

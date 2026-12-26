@@ -81,11 +81,11 @@ export const deliveryEvents = [
 /** The server's own channels. */
 export const deliveryChannels = ["email", "webhook"] as const;
 /** Every channel a logged message can have gone out on: the server's, and workspace destinations. */
-export const logChannels = ["email", "webhook", "slack", "teams"] as const;
+export const logChannels = ["email", "webhook", "slack", "teams", "slack_direct"] as const;
 export const deliveryStatuses = ["pending", "sent", "failed", "suppressed"] as const;
 export const deliveryFailures = [
   "unreachable", "rejected", "timeout", "no_contact_address", "member_inactive", "no_access", "not_configured", "before_setup",
-  "blocked_destination", "opted_out",
+  "blocked_destination", "opted_out", "slack_person_not_found", "slack_person_unclear", "slack_access_refused",
 ] as const;
 export const channelHealths = ["not_set_up", "needs_attention", "connected"] as const;
 export const destinationKinds = ["slack", "teams", "webhook"] as const;
