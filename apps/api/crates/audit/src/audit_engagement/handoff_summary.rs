@@ -498,6 +498,19 @@ fn single_records(handoff: &Value) -> Vec<Vec<String>> {
             cell(soa, Day("/approvedAt")),
         ]);
     }
+    let level = &handoff["frameworkLevel"];
+    if level.is_object() {
+        rows.push(vec![
+            cell(level, Text("/framework")),
+            "Framework level".to_owned(),
+            format!(
+                "{}: {} requirements outside it",
+                cell(level, Text("/name")),
+                cell(level, Text("/outsideLevel")),
+            ),
+            cell(level, Day("/chosenAt")),
+        ]);
+    }
     let sample = &handoff["githubWindowSample"];
     if sample.is_object() {
         rows.push(vec![

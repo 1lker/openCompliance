@@ -19,6 +19,7 @@ pub mod crosswalks;
 pub mod editor;
 pub mod families;
 pub mod gaps;
+pub mod levels;
 pub mod packs;
 pub mod readiness;
 pub mod suggestions;

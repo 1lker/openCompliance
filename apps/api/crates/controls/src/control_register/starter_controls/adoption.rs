@@ -119,7 +119,7 @@ async fn own_coverage(
                      AND e.library_entry_id IS NOT NULL)
              UNION
              SELECT r.workspace_id, r.pack_id, r.identifier
-             FROM requirements_not_applicable($1, NULL) excluded
+             FROM requirements_left_out($1, NULL) excluded
              JOIN framework_pack_requirements r
                ON (r.workspace_id, r.id) = ($1, excluded.requirement_id)
              WHERE r.pack_id = ANY($2)

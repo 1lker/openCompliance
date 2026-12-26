@@ -23,6 +23,7 @@ use crate::{
     evidence_retention::{redactions::RedactionSummary, types::RestrictedExportClass},
     framework_packs::{
         applicability::{self, AuditedApplicability, NotApplicableRequirement},
+        levels::{self, AuditedLevel},
         readiness::ReadinessFigure,
     },
     people::{NamesPeople, PersonRef},
@@ -458,6 +459,11 @@ pub struct AuditEngagementDetail {
     #[serde(skip_serializing_if = "is_zero")]
     #[schema(required = false)]
     pub(super) requirements_excluded_in_statement: u32,
+    /// The level of the engagement's framework the workspace works towards, on the day the
+    /// readiness figure is judged on. The requirements outside it do not count.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(super) framework_level: Option<AuditedLevel>,
     /// Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,
     /// follow-ups, responses, and resolutions.
     pub(super) feedback_count: i64,
@@ -585,7 +591,7 @@ pub(super) fn is_zero(count: &u32) -> bool {
 }
 
 impl AuditEngagement {
-    /// The moment that decides which requirements did not apply in this engagement: the end of its
+    /// The moment that decides which requirements did not apply in this engagement, and its level: the end of its
     /// period once that is over, or when it was closed if that came first. `None` while it is open and
     /// its period runs.
     pub(super) fn decided_before(&self) -> Option<DateTime<Utc>> {
@@ -607,6 +613,25 @@ pub(super) async fn requirements_not_applicable(
         return Ok(AuditedApplicability::default());
     };
     applicability::for_audit(
+        connection,
+        &engagement.workspace_id,
+        pack.origin,
+        &pack.framework,
+        &pack.edition,
+        engagement.decided_before(),
+    )
+    .await
+}
+
+/// The level of the engagement's framework the workspace works towards, as the audit team reads it.
+pub(super) async fn framework_level(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<Option<AuditedLevel>, AppError> {
+    let Some(pack) = &engagement.framework_pack else {
+        return Ok(None);
+    };
+    levels::for_audit(
         connection,
         &engagement.workspace_id,
         pack.origin,
