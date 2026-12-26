@@ -104038,6 +104038,107 @@
               }
             }
           },
+          "422": {
+            "description": "The files together hold more than 50,000 rows (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/dora-register/functions": {
+      "put": {
+        "tags": [
+          "vendors::dora::functions"
+        ],
+        "operationId": "replaceDoraRegisterFunctions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceDoraFunctions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Functions saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DoraFunctionsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input, or two functions with one activity and name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Another workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale revision, reused request, or a contract names a removed function",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Database unavailable",
             "content": {
@@ -105310,11 +105411,29 @@
                           "arrangement",
                           "services",
                           "isOpenEnded",
+                          "functions",
                           "serviceCountries",
                           "storageCountries",
                           "processingCountries"
                         ],
                         "properties": {
+                          "alternativeProvider": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Who could take over, where alternatives were identified."
+                          },
+                          "alternatives": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctAlternatives"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "annualCost": {
                             "type": [
                               "integer",
@@ -105350,6 +105469,15 @@
                             ],
                             "format": "date"
                           },
+                          "functions": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer",
+                              "format": "int32"
+                            },
+                            "description": "The numbers of the functions its services support.",
+                            "maxItems": 200
+                          },
                           "governingLaw": {
                             "type": [
                               "string",
@@ -105357,9 +105485,40 @@
                             ],
                             "description": "ISO 3166-1 alpha-2 code, as every country here."
                           },
+                          "hasExitPlan": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "impact": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/DiscontinuationImpact",
+                                "description": "The impact of discontinuing the service."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "isAudited": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether the organisation or somebody for it ever audited the provider."
+                          },
                           "isOpenEnded": {
                             "type": "boolean",
                             "description": "True when the contract states no end."
+                          },
+                          "lastAuditOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
                           },
                           "noticeDays": {
                             "type": [
@@ -105394,6 +105553,16 @@
                           "reference": {
                             "type": "string",
                             "description": "The organisation's own reference, the same over time."
+                          },
+                          "reintegration": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctReintegration"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "reliance": {
                             "oneOf": [
@@ -105449,12 +105618,33 @@
                               "null"
                             ]
                           },
+                          "substitutability": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctSubstitutability"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "substitutionBarrier": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctSubstitutionBarrier",
+                                "description": "Only where the provider is not or hardly substitutable."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "supportsCritical": {
                             "type": [
                               "boolean",
                               "null"
                             ],
-                            "description": "Whether the service supports a critical or important function; null while nobody said."
+                            "description": "Whether the service supports a critical or important function; null while nobody said, and\nwhere the contract names its functions, which then answer it."
                           }
                         },
                         "additionalProperties": false
@@ -105566,11 +105756,29 @@
                             "arrangement",
                             "services",
                             "isOpenEnded",
+                            "functions",
                             "serviceCountries",
                             "storageCountries",
                             "processingCountries"
                           ],
                           "properties": {
+                            "alternativeProvider": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "Who could take over, where alternatives were identified."
+                            },
+                            "alternatives": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/IctAlternatives"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "annualCost": {
                               "type": [
                                 "integer",
@@ -105606,6 +105814,15 @@
                               ],
                               "format": "date"
                             },
+                            "functions": {
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "format": "int32"
+                              },
+                              "description": "The numbers of the functions its services support.",
+                              "maxItems": 200
+                            },
                             "governingLaw": {
                               "type": [
                                 "string",
@@ -105613,9 +105830,40 @@
                               ],
                               "description": "ISO 3166-1 alpha-2 code, as every country here."
                             },
+                            "hasExitPlan": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "impact": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/DiscontinuationImpact",
+                                  "description": "The impact of discontinuing the service."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "isAudited": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ],
+                              "description": "Whether the organisation or somebody for it ever audited the provider."
+                            },
                             "isOpenEnded": {
                               "type": "boolean",
                               "description": "True when the contract states no end."
+                            },
+                            "lastAuditOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
                             },
                             "noticeDays": {
                               "type": [
@@ -105650,6 +105898,16 @@
                             "reference": {
                               "type": "string",
                               "description": "The organisation's own reference, the same over time."
+                            },
+                            "reintegration": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/IctReintegration"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             },
                             "reliance": {
                               "oneOf": [
@@ -105705,12 +105963,33 @@
                                 "null"
                               ]
                             },
+                            "substitutability": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/IctSubstitutability"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "substitutionBarrier": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/IctSubstitutionBarrier",
+                                  "description": "Only where the provider is not or hardly substitutable."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
                             "supportsCritical": {
                               "type": [
                                 "boolean",
                                 "null"
                               ],
-                              "description": "Whether the service supports a critical or important function; null while nobody said."
+                              "description": "Whether the service supports a critical or important function; null while nobody said, and\nwhere the contract names its functions, which then answer it."
                             }
                           },
                           "additionalProperties": false
@@ -105753,11 +106032,29 @@
                           "arrangement",
                           "services",
                           "isOpenEnded",
+                          "functions",
                           "serviceCountries",
                           "storageCountries",
                           "processingCountries"
                         ],
                         "properties": {
+                          "alternativeProvider": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "Who could take over, where alternatives were identified."
+                          },
+                          "alternatives": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctAlternatives"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "annualCost": {
                             "type": [
                               "integer",
@@ -105793,6 +106090,15 @@
                             ],
                             "format": "date"
                           },
+                          "functions": {
+                            "type": "array",
+                            "items": {
+                              "type": "integer",
+                              "format": "int32"
+                            },
+                            "description": "The numbers of the functions its services support.",
+                            "maxItems": 200
+                          },
                           "governingLaw": {
                             "type": [
                               "string",
@@ -105800,9 +106106,40 @@
                             ],
                             "description": "ISO 3166-1 alpha-2 code, as every country here."
                           },
+                          "hasExitPlan": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "impact": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/DiscontinuationImpact",
+                                "description": "The impact of discontinuing the service."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "isAudited": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "Whether the organisation or somebody for it ever audited the provider."
+                          },
                           "isOpenEnded": {
                             "type": "boolean",
                             "description": "True when the contract states no end."
+                          },
+                          "lastAuditOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
                           },
                           "noticeDays": {
                             "type": [
@@ -105837,6 +106174,16 @@
                           "reference": {
                             "type": "string",
                             "description": "The organisation's own reference, the same over time."
+                          },
+                          "reintegration": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctReintegration"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "reliance": {
                             "oneOf": [
@@ -105892,12 +106239,33 @@
                               "null"
                             ]
                           },
+                          "substitutability": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctSubstitutability"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "substitutionBarrier": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/IctSubstitutionBarrier",
+                                "description": "Only where the provider is not or hardly substitutable."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "supportsCritical": {
                             "type": [
                               "boolean",
                               "null"
                             ],
-                            "description": "Whether the service supports a critical or important function; null while nobody said."
+                            "description": "Whether the service supports a critical or important function; null while nobody said, and\nwhere the contract names its functions, which then answer it."
                           }
                         },
                         "additionalProperties": false
@@ -148888,6 +149256,16 @@
           }
         }
       },
+      "DiscontinuationImpact": {
+        "type": "string",
+        "description": "The impact of discontinuing a function or a service (B_06.01.0100 and B_07.01.0100).",
+        "enum": [
+          "low",
+          "medium",
+          "high",
+          "not_assessed"
+        ]
+      },
       "DismissNewHire": {
         "type": "object",
         "required": [
@@ -150187,6 +150565,113 @@
           }
         }
       },
+      "DoraFunction": {
+        "type": "object",
+        "description": "One function of the financial entity.",
+        "required": [
+          "name",
+          "isSupport"
+        ],
+        "properties": {
+          "activity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The licensed activity, as Annex II names it for this kind of entity."
+          },
+          "assessedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "When its criticality was last assessed."
+          },
+          "criticality": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FunctionCriticality"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "impact": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DiscontinuationImpact"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isSupport": {
+            "type": "boolean",
+            "description": "True for a support function, which belongs to no licensed activity."
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number after \"F\" in its identifier. Null for a new function: the server gives it one\nthat no function of the register ever had."
+          },
+          "reasons": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recoveryPointHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Recovery point objective in hours, counted as the recovery time is."
+          },
+          "recoveryTimeHours": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Recovery time objective in hours: 1 for less than an hour, 0 where none is defined."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DoraFunctionsResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "revision",
+          "items"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraFunction"
+            }
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pass it as expectedRevision on the next PUT."
+          }
+        }
+      },
       "DoraGap": {
         "type": "string",
         "description": "A fact the register misses.",
@@ -150210,7 +150695,7 @@
           "end_date",
           "end_reason",
           "annual_cost",
-          "criticality",
+          "functions",
           "notice_period",
           "provider_notice_period",
           "governing_law",
@@ -150218,7 +150703,20 @@
           "data_storage",
           "storage_countries",
           "data_sensitivity",
-          "reliance"
+          "reliance",
+          "substitutability",
+          "substitution_barrier",
+          "last_audit",
+          "exit_plan",
+          "reintegration",
+          "service_impact",
+          "alternatives",
+          "function_activity",
+          "function_criticality",
+          "function_assessed",
+          "recovery_time",
+          "recovery_point",
+          "function_impact"
         ]
       },
       "DoraRegister": {
@@ -150228,6 +150726,8 @@
           "entity",
           "entityRevision",
           "entityMissing",
+          "functions",
+          "functionRevision",
           "vendors",
           "withoutContract",
           "overarchingReferences",
@@ -150257,6 +150757,17 @@
             "type": "integer",
             "format": "int32",
             "description": "Pass it as expectedRevision when the entity is replaced; zero while nothing is recorded."
+          },
+          "functionRevision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Pass it as expectedRevision when the functions are replaced; zero while none was recorded."
+          },
+          "functions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraRegisterFunction"
+            }
           },
           "overarchingReferences": {
             "type": "array",
@@ -150304,7 +150815,31 @@
               "boolean",
               "null"
             ],
-            "description": "Null while nobody said whether it supports a critical or important function."
+            "description": "What its functions say, or the answer on the contract; null while that is not known."
+          }
+        }
+      },
+      "DoraRegisterFunction": {
+        "type": "object",
+        "required": [
+          "function",
+          "missing",
+          "contracts"
+        ],
+        "properties": {
+          "contracts": {
+            "type": "integer",
+            "description": "How many contracts name it. A function that a contract names cannot be removed.",
+            "minimum": 0
+          },
+          "function": {
+            "$ref": "#/components/schemas/DoraFunction"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DoraGap"
+            }
           }
         }
       },
@@ -154656,6 +155191,7 @@
           "document_version_held",
           "document_version_retained",
           "domain_already_listed",
+          "dora_function_in_use",
           "dpa_reference_required",
           "dpia_already_exists",
           "dpia_not_required",
@@ -161282,6 +161818,15 @@
           }
         }
       },
+      "FunctionCriticality": {
+        "type": "string",
+        "description": "Whether a function is critical or important (template B_06.01, column 0050).",
+        "enum": [
+          "yes",
+          "no",
+          "not_assessed"
+        ]
+      },
       "GapState": {
         "type": "string",
         "enum": [
@@ -167834,6 +168379,15 @@
           "other"
         ]
       },
+      "IctAlternatives": {
+        "type": "string",
+        "description": "Whether other providers were identified (template B_07.01, column 0110).",
+        "enum": [
+          "yes",
+          "no",
+          "not_assessed"
+        ]
+      },
       "IctArrangement": {
         "type": "string",
         "description": "The kinds of arrangement of template B_02.01, column 0020.",
@@ -167861,6 +168415,15 @@
           "low",
           "medium",
           "high"
+        ]
+      },
+      "IctReintegration": {
+        "type": "string",
+        "description": "How hard it is to bring the service back in house (template B_07.01, column 0090).",
+        "enum": [
+          "easy",
+          "difficult",
+          "highly_complex"
         ]
       },
       "IctReliance": {
@@ -167896,6 +168459,25 @@
           "S17",
           "S18",
           "S19"
+        ]
+      },
+      "IctSubstitutability": {
+        "type": "string",
+        "description": "How hard another provider could take over (template B_07.01, column 0050).",
+        "enum": [
+          "not_substitutable",
+          "highly_complex",
+          "medium_complexity",
+          "easy"
+        ]
+      },
+      "IctSubstitutionBarrier": {
+        "type": "string",
+        "description": "Why another provider could hardly or not take over (template B_07.01, column 0060).",
+        "enum": [
+          "no_alternatives",
+          "migration",
+          "both"
         ]
       },
       "IdentityProvider": {
@@ -213471,6 +214053,29 @@
             "properties": {
               "entity": {
                 "$ref": "#/components/schemas/DoraEntity"
+              }
+            }
+          }
+        ]
+      },
+      "ReplaceDoraFunctions": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/VendorRevisionBinding"
+          },
+          {
+            "type": "object",
+            "required": [
+              "items"
+            ],
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/DoraFunction"
+                },
+                "description": "The complete replacement list.",
+                "maxItems": 200
               }
             }
           }

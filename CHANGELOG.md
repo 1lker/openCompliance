@@ -236,7 +236,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Vendors > DORA register**, where DORA is one of your active frameworks: the facts about ICT contracts that Article 28(3)
   asks for, recorded on the vendors you already have. The tab names what each contract, provider and the financial entity
   still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
-  package. Migration `0696_dora_register`
+  package. Record the functions your ICT services support, and assess the services behind the critical ones. Migrations
+  `0696_dora_register` and `0701_dora_register_functions`
   ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
 - **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
   state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
