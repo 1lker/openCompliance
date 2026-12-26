@@ -3,6 +3,7 @@
 //! nobody may have reviewed yet, so each format escapes them in its own way.
 
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 use super::{
     report::{Line, Report, Texts, plain},
@@ -54,6 +55,14 @@ fn rule_id(line: &Line) -> String {
         Verdict::Undecided => format!("{}/undecided", line.rule),
         _ => line.rule.to_owned(),
     }
+}
+
+/// What tells a finding from every other one, on whatever line of whichever file it stands.
+fn fingerprint(line: &Line) -> String {
+    Sha256::digest(format!("{} {}", rule_id(line), line.address))
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 /// Our own words in Markdown.
@@ -312,6 +321,9 @@ impl Report {
                         }],
                         "partialFingerprints": {
                             "resource/v1": format!("{} {}", rule_id(line), plain(&line.address)),
+                            // The only one GitHub reads. Without it GitHub takes the text of the
+                            // line, which all resources of one `for_each` share.
+                            "primaryLocationLineHash": fingerprint(line),
                         },
                     });
                     if line.is_excepted() {
