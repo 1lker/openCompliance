@@ -120,8 +120,8 @@ const LONE_MARKER = /^(?:[-–—*]|\(?(?:\d{1,3}|[a-z]|[ivxl]{1,6})[.)]|\d{1,3}
 const NUMBER_START = /^(\d{1,3})([.)])\s+/u;
 /** A lettered or many-level number at the start of a line, which starts a paragraph of its own. */
 const LABEL_START = /^(?:\(?(?:[a-z]|[ivxl]{1,6})[.)]|\(\d{1,3}\)|\d{1,3}(?:\.\d{1,3})+\.?)\s/iu;
-/** A lettered label with what opens and closes it. */
-const LETTER_LABEL = /^(\(?)([a-z]|[ivxl]{1,6})([.)])\s/iu;
+/** A lettered label with what opens and closes it, and a number before the letter, as in "1a.". */
+const LETTER_LABEL = /^(\(?\d{0,3})([a-z]|[ivxl]{1,6})([.)])\s/iu;
 /** Words cut short, such as "z. B.", "p. ex." or "i. d. R.": they start like a label, and are none. */
 const ABBREVIATION = /^\(?\p{L}{1,3}\.\s?(?:\p{L}{1,3}\.\s?)+(?:[\s,;)]|$|(?<=\s))/u;
 /** The end of a line that breaks inside such words: "z." with "B." on the next one. */
@@ -878,6 +878,9 @@ function outsidePages(lines: Line[][], tables: GridTable[], isTitle: (line: Line
   });
 }
 
+/** The most items of a list that may be missing between two that follow each other. */
+const MISSING_ITEMS_MAX = 5;
+
 /** Whether a line starts an item of a list: it has a bullet, a list starts with it, or its number goes on after the last one. */
 function startsItem(last: Line, next: Line, lastCount: Count | null): boolean {
   if (SURE_BULLET_START.test(next.text)) return true;
@@ -922,26 +925,65 @@ function isRuledApart(line: Line, next: Line, levels: Rule[][]): boolean {
     at > line.y + UNDERLINE_REACH * line.size && at < next.y - SAME_LINE * next.size && Math.min(left, right) <= line.x && Math.max(left, right) > line.x + line.size));
 }
 
+/** Whether a line starts like an item of a list. */
+function isLabelled(text: string): boolean {
+  return NUMBER_START.test(text) || LABEL_START.test(text) || labelOf(text) !== null || countOf(text) !== null;
+}
+
+/** Whether `next` is the item after this one at the same level of a list. */
+function isNextItem(item: Line, next: Line): boolean {
+  const [from, to] = [countOf(item.text), countOf(next.text)];
+  return isNextLabel(item.text, next.text) || (from?.isClosed === to?.isClosed && isNextCount(from, to));
+}
+
+/** Whether `next` is an item of the list of this one after some that are missing. */
+function isLaterItem(item: Line, next: Line): boolean {
+  const [from, to] = [countOf(item.text), countOf(next.text)];
+  if (!from || !to || from.before !== to.before || from.isClosed !== to.isClosed || from.levels.length !== to.levels.length) return false;
+  const step = to.levels.at(-1)! - from.levels.at(-1)!;
+  return to.levels.slice(0, -1).every((level, at) => level === from.levels[at]) && step > 0 && step <= MISSING_ITEMS_MAX;
+}
+
+/** The items a list has open once this line starts one: those it goes on from are closed. */
+function openItems(items: Line[], line: Line): Line[] {
+  if (!isLabelled(line.text) || ABBREVIATION.test(line.text)) return items;
+  const at = items.map((item) => isNextItem(item, line) || isLaterItem(item, line)).lastIndexOf(true);
+  return [...(at >= 0 ? items.slice(0, at) : isFirstLabel(line.text) ? items : items.filter((item) => item.x < line.x - SAME_SPOT)), line];
+}
+
 /**
- * Whether a line that starts like an item, right below the text of `block`, starts one. "C. If not" below "in Annex",
- * "1.2 or later" below "TLS" and "z. B." do not: only what fits the items before it does. `last` is the last item's first line.
+ * Whether a line that starts like an item, right below the text of `block`, starts one, and whether that is sure. "C. If
+ * not" below "in Annex", "1.2 or later" below "TLS" and "z. B." do not: only what fits the open items of the list does,
+ * or what stands at another place than the text before it. Nothing is decided in silence where the signs disagree.
  */
-function labelBond(block: Line[], next: Line, last: Line | null, count: Count | null): Bond {
+function labelBond(block: Line[], next: Line, items: Line[]): { isNew: boolean; isSure: boolean } {
   const before = block.at(-1)!;
-  const number = countOf(next.text);
-  const isLabel = NUMBER_START.test(next.text) || LABEL_START.test(next.text);
-  if (ABBREVIATION.test(next.text)) return "goesOn";
+  const goesOn = { isNew: false, isSure: true };
+  if (ABBREVIATION.test(next.text)) return goesOn;
   let open = 0;
   for (const { text } of block) for (const sign of text) open = Math.max(0, open + (sign === "(" ? 1 : sign === ")" ? -1 : 0));
-  const isInBrackets = open > 0;
-  if (isInBrackets && /^[^\s(]+\)/u.test(next.text)) return "goesOn";
-  if (isLabel && hasRoom(before, next, true)) return "ended";
-  // The lines of an item below its first one may stand further in than its number, which may be set against its right end.
-  const isAtItem = last !== null && (last.page !== next.page || Math.abs(last.x - next.x) < next.size || (block.length > 1 && next.x < before.x - SAME_SPOT));
-  if (isAtItem && (isNextLabel(last.text, next.text) || isNextCount(count, number))) return !number || number.isClosed ? "ended" : "unsure";
-  if (!isLabel || (last !== null && !isAtItem && next.x > last.x)) return "goesOn";
-  if (SENTENCE_END.test(before.text) && !CUT_LETTER.test(before.text) && !isInBrackets) return isFirstLabel(next.text) ? "ended" : "unsure";
-  return "goesOn";
+  if (open > 0 && /^[^\s(]+\)/u.test(next.text)) return goesOn;
+  const count = countOf(next.text);
+  const isLabel = NUMBER_START.test(next.text) || LABEL_START.test(next.text) || labelOf(next.text) !== null;
+  if (isLabel && hasRoom(before, next, true)) return { isNew: true, isSure: true };
+  const isEnded = SENTENCE_END.test(before.text) && !CUT_LETTER.test(before.text) && open === 0;
+  // Below its first line, the text of a paragraph starts at one place.
+  const isMoved = block.length > 1 && Math.abs(next.x - before.x) > SAME_SPOT;
+  const item = items.filter((other) => isNextItem(other, next)).at(-1);
+  if (item) {
+    // The number of an item may be set against its right end.
+    const isAtItem = item.page !== next.page || Math.abs(item.x - next.x) < next.size;
+    // "1.2" after "1.1" may also be a version.
+    const isVersion = count !== null && !count.isClosed && count.levels.length < 3 && !isEnded && !isMoved;
+    return { isNew: true, isSure: isAtItem && !isVersion };
+  }
+  if (items.some((other) => isLaterItem(other, next) && Math.abs(other.x - next.x) < next.size)) return { isNew: true, isSure: false };
+  if (!isLabel) return goesOn;
+  if (isMoved) return { isNew: true, isSure: isFirstLabel(next.text) };
+  if (isFirstLabel(next.text)) return { isNew: isEnded || count === null || count.isClosed, isSure: isEnded };
+  // "17." and, in a lettered list, "f)" may be items whose list is not known; "C." and "1.2" in a sentence are common words.
+  const isLikelyItem = NUMBER_START.test(next.text) || (LETTER_LABEL.exec(next.text)?.[3] === ")" && items.some((other) => labelOf(other.text) !== null));
+  return { isNew: isEnded, isSure: !isEnded && !isLikelyItem };
 }
 
 /**
@@ -1159,7 +1201,7 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
   };
   let isAfterTable = false;
   let count: Count | null = null;
-  let item: Line | null = null;
+  let items: Line[] = [];
   for (const section of sections) {
     if (section.kind === "table") {
       blocks.push(tableOf(section.rows, words));
@@ -1172,21 +1214,27 @@ export function pdfMarkdown(whole: PdfPage[], isForm = false): {
       const first: Line | undefined = block?.lines[0];
       let isNew = !last || isNewBlock(last, line, pitch, isForm);
       if (isForm && last && last.page !== line.page && !last.isColumnName && last.bold === line.bold && gridOfLine(last, grids) === gridOfLine(line, grids)) {
-        const bond = startsItem(last, line, count) ? "ended" : bondOf(last, line, last.edge, isPunctuated);
-        isNew = bond === "ended" || (bond === "unsure" && (STATEMENT_END.test(last.text) || isNextCount(count, countOf(line.text)) || isNextLabel(item?.text ?? "", line.text)));
+        const label = isLabelled(line.text) ? labelBond(block!.lines, line, items) : null;
+        const bond = startsItem(last, line, count) || (label?.isNew && label.isSure) ? "ended" : bondOf(last, line, last.edge, isPunctuated);
+        if (label?.isNew && !label.isSure) for (const at of [last, line]) unsureTables.add(at.page);
+        isNew = label?.isNew || bond === "ended" || (bond === "unsure" && (STATEMENT_END.test(last.text) || isNextCount(count, countOf(line.text))));
       } else if (isForm && last && isRuledApart(last, line, levels)) isNew = true;
-      else if (isForm && block && !isNew && (LABEL_START.test(line.text) || countOf(line.text) !== null)) {
-        const bond = labelBond(block.lines, line, item, count);
-        isNew = bond !== "goesOn";
-        if (bond === "unsure") unsureTables.add(line.page);
+      else if (isForm && block && !isNew && isLabelled(line.text)) {
+        const bond = labelBond(block.lines, line, items);
+        isNew = bond.isNew;
+        if (!bond.isSure) unsureTables.add(line.page);
+      } else if (isForm && last && !isNew && last.bold !== line.bold) {
+        // A title right below a full line, or a question that is set bold in part.
+        isNew = true;
+        unsureTables.add(line.page);
       }
       // Without room between the questions, a question mark at the end of a full line may end one or stand inside it. Where
       // the writer sets no marks, numbers or bullets, any full line may.
       if (isForm && last && !isNew && !isSpaced && last.page === line.page && !/^\p{Ll}/u.test(line.text)
-        && (ASKS.test(last.text) || (!isPunctuated && item !== first && !BULLET_START.test(first!.text) && !SENTENCE_END.test(last.text)))) unsureTables.add(line.page);
+        && (ASKS.test(last.text) || (!isPunctuated && items.at(-1) !== first && !BULLET_START.test(first!.text) && !SENTENCE_END.test(last.text)))) unsureTables.add(line.page);
       if (isNew) {
         count = countOf(line.text) ?? count;
-        if (countOf(line.text) !== null || labelOf(line.text) !== null) item = line;
+        items = openItems(items, line);
       }
       if (block && !isNew) {
         block.text = joined(block.text, line.text, words);
