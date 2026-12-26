@@ -729,6 +729,18 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .execute(&pool)
     .await
     .unwrap();
+    // What they stated about their own computer, now and before.
+    sqlx::query(
+        "INSERT INTO device_statements (workspace_id, person_id, platform, disk_encryption, screen_lock,
+                                        updates, malware_protection, renew_on)
+         SELECT workspace_id, id, 'macos', 'yes', 'no', 'unsure', 'yes', current_date + 90
+         FROM policy_directory_people, generate_series(1, 2)
+         WHERE workspace_id = $1 AND member_id = 'erased-person'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let (status, dsr) = send_json(
         &app,
@@ -769,6 +781,13 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
     .await;
     assert_eq!(status, StatusCode::OK, "{erased}");
     assert_eq!(erased["tombstones"].as_array().unwrap().len(), 1);
+    let stated: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM device_statements WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(stated, 0);
 
     let stored_req: Value = sqlx::query_scalar(
         "SELECT request FROM workspace_member_requests

@@ -7661,6 +7661,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/devices/mine/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description States the settings of the signed-in member's own work computer; what they stated before is kept as earlier answers. It is the person's own word: it changes no test result. */
+        put: operations["stateOwnComputer"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/document-signatures": {
         parameters: {
             query?: never;
@@ -11039,6 +11056,39 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["exportApplicabilityStatement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/device-statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listDeviceStatements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/program/device-statements/asking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description Starts or stops asking everyone with an account here, and no computer in a connected device manager, to state their own computer's settings. */
+        put: operations["askForDeviceStatements"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -19518,6 +19568,12 @@ export interface components {
         };
         /** @enum {string} */
         Art34ExemptionBasis: "encryption_unintelligible" | "risk_mitigated" | "disproportionate_effort_public_notice";
+        AskForStatements: {
+            /** @description False stops asking; what people stated stays. */
+            asking: boolean;
+            memberId: string;
+            workspaceId: string;
+        };
         /** @description One version of an assessment with its answers and ratings, and every version's summary. */
         Assessment: {
             /** Format: date-time */
@@ -23468,6 +23524,24 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /** @description What a person stated about their own work computer. Nothing has verified it. */
+        ComputerStatement: {
+            /** @description Whether it still stands today (UTC): never once it is over or a newer one took its place. */
+            current: boolean;
+            diskEncryption: components["schemas"]["StatedSetting"];
+            malwareProtection: components["schemas"]["StatedSetting"];
+            platform: components["schemas"]["StatedPlatform"];
+            /**
+             * Format: date
+             * @description The last day the statement stands.
+             */
+            renewOn: string;
+            screenLock: components["schemas"]["StatedSetting"];
+            /** Format: date-time */
+            statedAt: string;
+            /** @description Whether updates of the operating system are installed automatically. */
+            updates: components["schemas"]["StatedSetting"];
+        };
         /** @enum {string} */
         ConditionOperator: "eq" | "in";
         ConditionValue: string | string[];
@@ -27130,6 +27204,24 @@ export interface components {
          * @enum {string}
          */
         DeviceStanding: "meets" | "attention" | "partly_reported" | "not_reported";
+        DeviceStatementPage: {
+            access: components["schemas"]["Member"];
+            /** @description Whether the workspace asks its people now. */
+            asking: boolean;
+            /** Format: int64 */
+            page: number;
+            /** Format: int64 */
+            pageSize: number;
+            /** @description Those with something to follow up first. */
+            people: components["schemas"]["PersonStatement"][];
+            /** Format: int64 */
+            total: number;
+            /**
+             * Format: int64
+             * @description Active people who cannot be asked, because they have no account here.
+             */
+            withoutAccount: number;
+        };
         /** @description Counts over every device of the register, before any filter. */
         DeviceSummary: {
             /** Format: int64 */
@@ -38330,6 +38422,7 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description The devices assigned to the signed-in member's work email. */
             devices: components["schemas"]["PostureDevice"][];
+            ownComputer: components["schemas"]["OwnComputer"] | null;
         };
         MyName: {
             access: components["schemas"]["Member"];
@@ -40498,6 +40591,14 @@ export interface components {
              */
             total: number;
         };
+        /** @description The signed-in member's own computer: whether they are asked about it, and what they last stated. */
+        OwnComputer: {
+            /** @description False once the workspace stopped asking, or a device manager reports a computer of theirs. */
+            asked: boolean;
+            /** @description The up to 50 statements before it, newest first. */
+            earlier: components["schemas"]["ComputerStatement"][];
+            statement: components["schemas"]["ComputerStatement"] | null;
+        };
         /**
          * @description A kind of work a member owns.
          * @enum {string}
@@ -41819,6 +41920,21 @@ export interface components {
          * @enum {string}
          */
         PersonSource: "member" | "hr_roster" | "google_workspace" | "okta" | "entra" | "manual";
+        /** @description One person with what they stated about their computer, or that they have not yet. */
+        PersonStatement: {
+            /** @description False for somebody who stated it earlier and is no longer asked. */
+            asked: boolean;
+            /**
+             * Format: date
+             * @description The day the first or the next statement is due; null when they are not asked.
+             */
+            dueOn: string | null;
+            /** @description The up to 50 statements before it, newest first; only when `person` asks for one person. */
+            earlier: components["schemas"]["ComputerStatement"][] | null;
+            overdue: boolean;
+            person: components["schemas"]["DeviceOwner"];
+            statement: components["schemas"]["ComputerStatement"] | null;
+        };
         /** @description One policy or training asked of a person. */
         PersonTask: {
             /**
@@ -51241,6 +51357,25 @@ export interface components {
             noControl: number;
             notApplicable: number;
         };
+        StateOwnComputer: {
+            diskEncryption: components["schemas"]["StatedSetting"];
+            malwareProtection: components["schemas"]["StatedSetting"];
+            memberId: string;
+            platform: components["schemas"]["StatedPlatform"];
+            screenLock: components["schemas"]["StatedSetting"];
+            updates: components["schemas"]["StatedSetting"];
+            workspaceId: string;
+        };
+        /**
+         * @description The operating system of a computer somebody states the settings of.
+         * @enum {string}
+         */
+        StatedPlatform: "macos" | "windows" | "linux" | "chromeos" | "other";
+        /**
+         * @description A person's answer to one setting.
+         * @enum {string}
+         */
+        StatedSetting: "yes" | "no" | "unsure";
         StatementApplicabilityChange: {
             applicability: components["schemas"]["Applicability"];
             applicabilityRationale?: string | null;
@@ -56123,7 +56258,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "implement_change" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "decide_policy_exception" | "renew_policy_exception" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_vendor_signals" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "implement_change" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding" | "close_membership" | "open_new_hire" | "review_access" | "sign_off_access_review" | "answer_audit_request" | "send_audit_answer" | "decide_audit_answer" | "review_evidence" | "approve_change" | "decide_vulnerability_acceptance" | "confirm_false_positive" | "open_risk_treatment" | "review_risk" | "record_policy_review" | "decide_policy_exception" | "renew_policy_exception" | "revise_policy" | "sign_document" | "review_governance_record" | "review_privacy_assessment" | "approve_privacy_assessment" | "complete_management_review_action" | "state_own_computer";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -56234,7 +56369,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_report" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "risk_review" | "policy_review" | "policy_publication" | "policy_changes" | "policy_exception_decision" | "policy_exception_ending" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "process_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "vendor_signal_change" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_report" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue" | "leaver_membership" | "new_hire_step" | "access_review" | "audit_request" | "evidence_review" | "change_approval" | "vulnerability_decision" | "risk_treatment_item" | "risk_review" | "policy_review" | "policy_publication" | "policy_changes" | "policy_exception_decision" | "policy_exception_ending" | "document_signature" | "privacy_approval" | "ai_system_review" | "obligation_review" | "process_review" | "dpia_review" | "transfer_assessment_review" | "management_review_action" | "device_statement";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -93957,7 +94092,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The managed devices assigned to the signed-in member's work email */
+            /** @description The managed devices assigned to the signed-in member's work email, and what they stated about their own computer */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -93985,6 +94120,73 @@ export interface operations {
                 };
             };
             /** @description Devices could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    stateOwnComputer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StateOwnComputer"];
+            };
+        };
+        responses: {
+            /** @description Statement recorded; it stands for 90 days */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A member of the staff or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The workspace does not ask this member about their computer */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statement could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -112930,6 +113132,134 @@ export interface operations {
                 };
             };
             /** @description Statement or export activity could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDeviceStatements: {
+        parameters: {
+            query?: {
+                /** @description Only this directory person. */
+                person?: string;
+                /** @description 1-based page of up to 50 people. */
+                page?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 people with what they stated about their own computer. Nothing has verified it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStatementPage"];
+                };
+            };
+            /** @description Invalid person or page */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Statements could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    askForDeviceStatements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskForStatements"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Another workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The change could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

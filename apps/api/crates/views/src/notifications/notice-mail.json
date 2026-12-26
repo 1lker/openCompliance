@@ -33,6 +33,7 @@
       "one": "{{count}} approved change to carry out",
       "other": "{{count}} approved changes to carry out"
     },
+    "stateComputer": "State your computer's settings",
     "more": "and {{count}} more",
     "workCount": {
       "one": "{{count}} item assigned to you due soon or overdue.",
@@ -169,6 +170,7 @@
       "one": "Uygulanacak {{count}} onaylı değişiklik",
       "other": "Uygulanacak {{count}} onaylı değişiklik"
     },
+    "stateComputer": "Bilgisayarınızın ayarlarını bildirin",
     "more": "ve {{count}} tane daha",
     "workCount": {
       "one": "Size atanan, son tarihi yaklaşan veya geçen {{count}} iş var.",
@@ -305,6 +307,7 @@
       "one": "{{count}} genehmigte Änderung umzusetzen",
       "other": "{{count}} genehmigte Änderungen umzusetzen"
     },
+    "stateComputer": "Einstellungen Ihres Computers angeben",
     "more": "und {{count}} weitere",
     "workCount": {
       "one": "{{count}} Ihnen zugewiesene Aufgabe ist bald fällig oder überfällig.",
@@ -441,6 +444,7 @@
       "one": "{{count}} changement approuvé à mettre en œuvre",
       "other": "{{count}} changements approuvés à mettre en œuvre"
     },
+    "stateComputer": "Déclarer les réglages de votre ordinateur",
     "more": "et {{count}} de plus",
     "workCount": {
       "one": "{{count}} tâche qui vous est attribuée arrive à échéance ou est en retard.",
@@ -577,6 +581,7 @@
       "one": "{{count}} cambio aprobado por implementar",
       "other": "{{count}} cambios aprobados por implementar"
     },
+    "stateComputer": "Declarar los ajustes de su ordenador",
     "more": "y {{count}} más",
     "workCount": {
       "one": "Tiene asignado {{count}} elemento próximo a vencer o vencido.",
@@ -713,6 +718,7 @@
       "one": "{{count}} modifica approvata da attuare",
       "other": "{{count}} modifiche approvate da attuare"
     },
+    "stateComputer": "Dichiarare le impostazioni del proprio computer",
     "more": "e altri {{count}}",
     "workCount": {
       "one": "{{count}} elemento assegnato è in scadenza o in ritardo.",
@@ -849,6 +855,7 @@
       "one": "{{count}} mudança aprovada a implementar",
       "other": "{{count}} mudanças aprovadas a implementar"
     },
+    "stateComputer": "Declarar as configurações do seu computador",
     "more": "e mais {{count}}",
     "workCount": {
       "one": "{{count}} item atribuído a você está com prazo próximo ou em atraso.",
@@ -985,6 +992,7 @@
       "one": "{{count}} goedgekeurde wijziging uit te voeren",
       "other": "{{count}} goedgekeurde wijzigingen uit te voeren"
     },
+    "stateComputer": "De instellingen van je computer opgeven",
     "more": "en nog {{count}}",
     "workCount": {
       "one": "{{count}} item dat aan je is toegewezen heeft een naderende of verstreken deadline.",
@@ -1121,6 +1129,7 @@
       "one": "未実施の承認済み変更 {{count}}件",
       "other": "未実施の承認済み変更 {{count}}件"
     },
+    "stateComputer": "自分のコンピューターの設定を申告",
     "more": "ほか{{count}}件",
     "workCount": {
       "one": "あなたに割り当てられた期限間近または期限超過の項目が{{count}}件あります。",

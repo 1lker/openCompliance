@@ -69,6 +69,16 @@ Each device has a standing:
 
 Open a device to see why a setting is unknown. The list itself is not a test: the results of the device managers' own checks are under **Evidence → Tests**.
 
+### Without a device manager
+
+Under **Stated by people themselves** on the same tab, **Ask people** asks everyone with an account here and no computer in a connected device manager about their own computer: disk encryption, screen lock, automatic updates and malware protection. Outside auditors and testers are not asked. Each person finds the request in **My work**, has 14 days to answer from the day they can first be asked, and is asked again every 90 days, from 14 days before the date. The 14 days start anew for somebody who comes back, whose exclusion ends, or whose device manager is disconnected.
+
+- The answers are the person's own word. They change no test result, no device count and no onboarding step, and the list shows them apart from the devices.
+- Only the person and those who manage the program see them, never an auditor. Earlier answers are kept and stand folded under the current ones; the latest 50 are shown.
+- Someone whose computer appears in a device manager is no longer asked. A device manager whose connection no longer works still counts, with the computers it last reported, until you disconnect it.
+- Answers older than 90 days read **Expired**. **Stop asking** ends the requests and keeps the answers. **Activity** records who started and who stopped asking.
+- Erasing a person's details deletes their answers. A workspace export holds them.
+
 ## Follow new hires
 
 **New hires** gives everyone who starts one checklist. People who already worked for you when the source was first read are not listed. Use **Add new hire** for someone your source does not list.

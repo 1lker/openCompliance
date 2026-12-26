@@ -1832,6 +1832,7 @@
       "policy_acknowledgements_overdue": "Acuses de recibo vencidos",
       "policy_acknowledgement_renewal": "Renovación del acuse de recibo",
       "training": "Formación",
+      "device_statement": "Dispositivo",
       "mention": "Mención",
       "ad_hoc_task": "Tarea",
       "offboarding_overdue": "Baja vencida",
@@ -1877,6 +1878,7 @@
     "step": {
       "acknowledge_policy": "Leer y confirmar",
       "complete_training": "Completar formación",
+      "state_own_computer": "Responder",
       "complete_task": "Completar tarea",
       "upload_evidence": "Subir evidencia",
       "record_report": "Registrar informe original",
@@ -1896,6 +1898,7 @@
       "send_reminders": "Enviar recordatorios",
       "review_access": "Revisar acceso"
     },
+    "stateComputer": "Declarar los ajustes de su ordenador",
     "scheduled": {
       "management_review": "Revisión por la dirección programada",
       "internal_audit": "Auditoría interna programada"

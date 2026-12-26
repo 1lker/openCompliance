@@ -342,6 +342,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   control **Change approval**, so one that passes today can also change to insufficient evidence, for example when checks
   became required less than 7 days ago
   ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
+- **People** > **Devices** can ask people without a managed computer to state their own computer's settings: disk
+  encryption, screen lock, automatic updates and malware protection. They answer in **My work**, with 14 days from the
+  day they can first be asked, and are asked again every 90 days. The answers are shown as the person's own word, only to
+  them and to those who manage the program, and change no test result. Earlier answers are kept. Nobody is asked until
+  you choose **Ask people** ([People](docs/people.md#without-a-device-manager)). Migration `0711_device_statements`.
 
 ## 0.4.0 (2026-12-25)
 

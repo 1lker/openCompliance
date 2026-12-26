@@ -687,6 +687,8 @@
     "google_cloud_exclusion_removed": "Google Cloudのプロジェクトまたはフォルダーの読み取りを再開",
     "people_list_confirmed": "手動管理のユーザーリストを確認",
     "people_list_confirmation_withdrawn": "ユーザーリストの確認を取り消し",
+    "device_statements_requested": "本人のコンピューターに関する質問を開始",
+    "device_statements_stopped": "本人のコンピューターに関する質問を停止",
     "test_not_applicable": "テストを対象外に設定",
     "test_applicable_again": "テストを再び適用に設定"
   },

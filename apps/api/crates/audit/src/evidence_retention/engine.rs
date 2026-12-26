@@ -1921,6 +1921,7 @@ const ERASE_NAMES_IN_SUMMARIES: &str = "UPDATE notification_deliveries delivery
 /// somebody typed goes too. Activity keeps which details were once corrected without their values, and
 /// so do the technical copies of replies kept for repeated calls. Notices about their departures and
 /// first weeks stay without the name, and the stored summary emails without any leaver's or new hire's.
+/// What they stated about their own computer goes.
 async fn erase_person_details(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -2027,6 +2028,16 @@ async fn erase_person_details(
     let Some(name) = name else {
         return Ok(());
     };
+    sqlx::query(
+        "WITH askable AS (
+             DELETE FROM device_statement_askable WHERE workspace_id = $1 AND person_id = $2)
+         DELETE FROM device_statements WHERE workspace_id = $1 AND person_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
     sqlx::query(
         "UPDATE policy_directory_person_departures SET roster_ref = NULL
          WHERE workspace_id = $1 AND person_id = $2 AND roster_ref !~ $3",
