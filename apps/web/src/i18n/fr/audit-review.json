@@ -118,7 +118,7 @@
   "controlRange_other": "{{shown}} sur {{total}} mesures",
   "statementTitleLimit": "Saisissez un titre pouvant atteindre {{limit}} caractères.",
   "rationaleLimit": "Conservez chaque justification de la déclaration à {{limit}} caractères ou moins.",
-  "allControls": "Voir les {{total}} mesures de sécurité",
+  "allControls": "Voir toutes les mesures de sécurité",
   "findingCouldNotBeRefreshed": "Impossible d’actualiser le constat",
   "couldNotLoadExternalFindings": "Impossible de charger les constats externes",
   "theFindingsCouldNotBeRetrievedTryAgain": "Impossible de récupérer les constats. Réessayez.",

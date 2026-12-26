@@ -18,7 +18,7 @@ use crate::{
         manifest::{fingerprint, sha256_hex},
         package::document_path,
         signed_app,
-        signing::{KEY_CREATED, KEY_ROTATED, test_key},
+        signing::{KEY_CREATED, KEY_ROTATED, first_key, test_key},
         test_support::{archive, files, manifest, secret},
         verify::{command as verify_command, verify},
     },
@@ -732,16 +732,20 @@ async fn two_first_exports_at_once_sign_with_one_key() {
     let mut holder = f.pool.begin().await.unwrap();
     hold_first_key(&f, &mut holder).await;
     let pid = backend(&mut holder).await;
-    let exports = ["operator", "auditor"].map(|member| spawn_export(&f, member));
+    // The export finds no key and waits to insert one. The other export takes its transaction
+    // directly, because this process would make its request wait for the first file. It finds no key
+    // either, and must sign with the one the first export makes.
+    let export = spawn_export(&f, "auditor");
+    wait_for_blocked(&f.pool, &[pid], 1).await;
+    let other = tokio::spawn(first_key(f.pool.clone(), secret(), f.workspace.clone()));
     wait_for_blocked(&f.pool, &[pid], 2).await;
     holder.rollback().await.unwrap();
-    let mut fingerprints = Vec::new();
-    for export in exports {
-        let (status, bytes) = export.await.unwrap();
-        assert_eq!(status, StatusCode::OK);
-        fingerprints.push(manifest(&bytes).signing_key.fingerprint);
-    }
-    assert_eq!(fingerprints[0], fingerprints[1]);
+    let (status, bytes) = export.await.unwrap();
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        manifest(&bytes).signing_key.fingerprint,
+        fingerprint(&other.await.unwrap())
+    );
     let (keys, linked): (i64, i64) = sqlx::query_as(
         "SELECT count(*), count(created_by_export_id) FROM handoff_signing_keys WHERE workspace_id = $1",
     )

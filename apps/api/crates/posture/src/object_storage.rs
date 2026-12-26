@@ -37,3 +37,19 @@ pub fn lets_public_in(public: Option<bool>, blocked: Option<bool>) -> Option<boo
         _ => None,
     }
 }
+
+/// The public group a canned ACL lets in: `Some(None)` for one that lets in no such group, None
+/// for an ACL that S3 does not document.
+/// https://docs.aws.amazon.com/AmazonS3/latest/userguide/acl-overview.html#canned-acl
+pub fn canned_acl_group(acl: &str) -> Option<Option<&'static str>> {
+    match acl {
+        "public-read" | "public-read-write" => Some(Some("AllUsers")),
+        "authenticated-read" => Some(Some("AuthenticatedUsers")),
+        "private"
+        | "aws-exec-read"
+        | "bucket-owner-read"
+        | "bucket-owner-full-control"
+        | "log-delivery-write" => Some(None),
+        _ => None,
+    }
+}

@@ -14,18 +14,20 @@ use std::{
 
 use chrono::{DateTime, Duration, Utc};
 use futures_util::future::join_all;
-use serde_json::Value;
-use sqlx::PgConnection;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use sqlx::{AssertSqlSafe, PgConnection};
 use tokio::time::Instant;
 
 use super::{
     collect,
-    evaluate::{Gap, unread},
+    evaluate::{BranchProtection, BranchRules, Gap, RepositoryFacts, unread},
     rules::{ADMINISTRATION, CONTENTS, MERGED_WITH_PASSING_CHECKS, METADATA, PULL_REQUESTS},
     run,
     security_issues::{clean_inline, fact},
 };
 use crate::{
+    checks::{PASS_COUNTS_DAYS, result_counts},
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, FailingResource,
         Observation, Outcome, Target,
@@ -53,6 +55,25 @@ const RUN_READS: usize = 1_000;
 /// How long one run may spend on this test, so its results are recorded within the run's lease.
 const RUN_TIME: std::time::Duration = std::time::Duration::from_secs(60);
 const READS_AT_ONCE: usize = 8;
+/// How long a repository a run did not reach keeps its last result. Less than the window, so the
+/// next reading reaches back to the last one, and less than the days a pass counts.
+const KEPT_DAYS: i64 = WINDOW_DAYS - 1;
+const _: () = assert!(KEPT_DAYS < PASS_COUNTS_DAYS as i64);
+/// How far back a run looks for each repository's last readings. It reads merges from the end of the
+/// last finished one when that is before the window, so no day between two of them is left out, and
+/// this far back when none was finished. Within what GitHub lists of its evaluations
+/// ([`SUITES_PERIOD`]).
+const LOOK_BACK_DAYS: i32 = 28;
+/// The observation that says which branch and rules a result was read under.
+const RULES_KEY: &str = "branch-rules";
+/// The leading part of the ID of each failing pull request.
+const PULL_REQUEST: &str = "pull-request";
+/// The observation of a reading that left nothing for a later one to read again.
+const FINISHED_KEY: &str = "finished-reading";
+/// The observation of a reading that needed more than one run has.
+const CUT_SHORT_KEY: &str = "cut-short-reading";
+/// The bytes of the digest of the rules a result shows.
+const RULES_BYTES: usize = 6;
 /// A merge queue puts several pull requests on the branch with one push. The push of a merge is
 /// looked for among the nearest ones within these minutes.
 const SAME_PUSH_MINUTES: i64 = 5;
@@ -72,17 +93,17 @@ const NO_EVALUATION: &str = "how it judged the rules of the branch for the merge
 
 pub const CATALOG: CatalogRule = CatalogRule {
     rule: MERGED_WITH_PASSING_CHECKS,
-    resource_scope: "Every pull request merged into the default branch of each repository selected for the GitHub connection in the last 7 days.",
+    resource_scope: "Every pull request merged into the default branch of each repository selected for the GitHub connection in the last 7 days, or since it was last read in full when that is longer ago, up to 28 days.",
     how_to_fix: "Find out why each listed pull request was merged before its required checks passed, and run the checks on the merged change. Then take people and apps that do not need it off the bypass list of the ruleset, or turn on “Do not allow bypassing the above settings” in the branch protection rule. When no check was required, require status checks for the default branch.",
     versions: &[RuleVersion {
         version: MERGED_WITH_PASSING_CHECKS.version,
         why_it_matters: Some(
             "Someone who may bypass the rules can merge a change that never passed its checks.",
         ),
-        checks: "Every pull request merged into the default branch in the 7 days before the run, and GitHub's own evaluation of the branch's rules when each was merged, read with Pull requests (read) and Administration (read). Required status checks of branch protection and rulesets and the required workflows of a ruleset count; rules in evaluate mode do not. GitHub counts a skipped or neutral check as passed. Pull requests a merge queue put on the branch together are found through the commits of that push, read with Contents (read). A merge in the last 10 minutes waits for the next run.",
+        checks: "Every pull request merged into the default branch in the 7 days before the run, or since the repository was last read in full when that is longer ago (up to 28 days), and GitHub's own evaluation of the branch's rules when each was merged, read with Pull requests (read) and Administration (read). Required status checks of branch protection and rulesets and the required workflows of a ruleset count; rules in evaluate mode do not. GitHub counts a skipped or neutral check as passed. Pull requests a merge queue put on the branch together are found through the commits of that push, read with Contents (read). A merge in the last 10 minutes waits for the next run. A repository a run does not reach keeps its last result, passed or not, for up to 6 days while its default branch and rules stay the same; each result says when it was read.",
         passes_when: "Every merge in the period was read, and GitHub states for each that its required checks had passed.",
         fails_when: "GitHub states for at least one merge that a required check had not passed, for example because someone bypassed the rule.",
-        insufficient_when: "No failure was found and the merges or GitHub's evaluations could not be read in full, for example because the GitHub App has not been granted Administration (read), GitHub limited requests, or more merges were made than one run reads (1,000 for all repositories together); GitHub states no evaluation for a merge; a ruleset was deleted, switched on or switched off since, so GitHub no longer shows which checks were required; or no check was required when a pull request was merged.",
+        insufficient_when: "No failure was found and the merges or GitHub's evaluations could not be read in full, for example because the GitHub App has not been granted Administration (read), GitHub limited requests, or more merges were made than one run reads (1,000 for all repositories together, in 60 seconds) and the repository has no reading of the last 6 days under the same rules; GitHub states no evaluation for a merge; a ruleset was deleted, switched on or switched off since, so GitHub no longer shows which checks were required; or no check was required when a pull request was merged.",
     }],
 };
 
@@ -90,42 +111,141 @@ pub const CATALOG: CatalogRule = CatalogRule {
 pub struct Budget {
     time: std::time::Duration,
     reads: usize,
+    /// Whether a repository was read already, so the next one has less than a whole run.
+    begun: bool,
 }
 
 impl Budget {
     pub fn for_run() -> Self {
-        Self::of(RUN_TIME)
+        Self::of(RUN_TIME, RUN_READS)
     }
 
-    pub fn of(time: std::time::Duration) -> Self {
+    pub fn of(time: std::time::Duration, reads: usize) -> Self {
         Self {
             time,
-            reads: RUN_READS,
+            reads,
+            begun: false,
         }
     }
 }
 
-/// When each repository's merges were last read, by its ID, however far that read came. A run
-/// starts with the repository waiting longest, so one that ran out of time goes on with those it
-/// did not reach.
-pub type Turns = BTreeMap<String, DateTime<Utc>>;
+/// The last time a repository's merges were read, however far that read came.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Turn {
+    pub read_at: DateTime<Utc>,
+    /// The end of the period of the last reading that was finished ([`Merges::finished`]), which can
+    /// be an earlier one: a fault in the run that catches up must not lose the days before it.
+    pub read_to: Option<DateTime<Utc>>,
+    /// Whether the last reading needed more than one run has. Reading as far back again would stop
+    /// again, so without a finished reading the next one covers the window alone.
+    pub cut_short: bool,
+    /// Whether its result still counts: a disconnect ends every pass, and a repository taken out of
+    /// scope counts again only from its next reading.
+    pub counts: bool,
+    /// The branch and rules it was read under ([`rules_of`]).
+    pub rules: Option<String>,
+}
+
+/// The last [`Turn`] of each repository, by its ID. A run starts with the repository waiting
+/// longest, so one that ran out of time goes on with those it did not reach.
+pub type Turns = BTreeMap<String, Turn>;
+
+/// The end of the period a run that began at `started_at` reads.
+fn settled(started_at: DateTime<Utc>) -> DateTime<Utc> {
+    started_at - Duration::minutes(SETTLE_MINUTES)
+}
+
+/// Target, when it was read, when the last run that finished reading it began, whether the last
+/// reading was cut short, whether the result counts, and its rules.
+type TurnRow = (
+    String,
+    DateTime<Utc>,
+    Option<DateTime<Utc>>,
+    bool,
+    bool,
+    Option<String>,
+);
 
 /// The [`Turns`] of a workspace. A run states the window of a result only once it read the
 /// repository's merges.
 pub async fn turns(connection: &mut PgConnection, workspace: &str) -> Result<Turns, sqlx::Error> {
-    let rows: Vec<(String, DateTime<Utc>)> = sqlx::query_as(
-        "SELECT record.target_id, max(item.checked_at)
+    let counts = result_counts(
+        "$1",
+        "'github'",
+        "last.target_id",
+        "last.status",
+        "last.checked_at",
+    );
+    let rows: Vec<TurnRow> = sqlx::query_as(AssertSqlSafe(format!(
+        "SELECT last.target_id, last.checked_at, last.finished, last.cut_short, {counts}, last.rules FROM (
+         SELECT DISTINCT ON (record.target_id) record.target_id, item.checked_at, item.status::text AS status,
+                max((record.record #>> '{{run,startedAt}}')::timestamptz)
+                  FILTER (WHERE record.record->'observations' @> jsonb_build_array(jsonb_build_object('key', $5::text)))
+                  OVER (PARTITION BY record.target_id) AS finished,
+                record.record->'observations' @> jsonb_build_array(jsonb_build_object('key', $6::text)) AS cut_short,
+                (SELECT fact->>'detail' FROM jsonb_array_elements(record.record->'observations') fact
+                 WHERE fact->>'key' = $3) AS rules
          FROM connector_check_records record
          JOIN checks item ON item.workspace_id = record.workspace_id AND item.id = record.check_id
          WHERE record.workspace_id = $1 AND record.provider = 'github' AND record.rule_id = $2
            AND record.record->'run'->>'windowFrom' IS NOT NULL
-         GROUP BY record.target_id",
-    )
+           AND item.checked_at > statement_timestamp() - make_interval(days => $4)
+         ORDER BY record.target_id, item.checked_at DESC, record.check_id DESC) last"
+    )))
     .bind(workspace)
     .bind(MERGED_WITH_PASSING_CHECKS.id)
+    .bind(RULES_KEY)
+    .bind(LOOK_BACK_DAYS)
+    .bind(FINISHED_KEY)
+    .bind(CUT_SHORT_KEY)
     .fetch_all(connection)
     .await?;
-    Ok(rows.into_iter().collect())
+    Ok(rows
+        .into_iter()
+        .map(|(target, read_at, finished, cut_short, counts, rules)| {
+            let turn = Turn {
+                read_at,
+                read_to: finished.map(settled),
+                cut_short,
+                counts,
+                rules,
+            };
+            (target, turn)
+        })
+        .collect())
+}
+
+/// The default branch and the protection and rules on it, as a result states them; `None` when they
+/// could not be read, so nobody can say they are the same.
+pub fn rules_of(facts: &RepositoryFacts) -> Option<String> {
+    let mut protection = match facts.protection.as_ref().ok()? {
+        BranchProtection::Protected(settings) => settings.clone(),
+        BranchProtection::Unprotected => json!("unprotected"),
+        BranchProtection::UnavailableOnPlan => json!("unavailable"),
+    };
+    protection.sort_all_objects();
+    let mut rules = match facts.rules.as_ref().ok()? {
+        BranchRules::Rules(rules) => rules
+            .iter()
+            .map(|rule| {
+                let mut rule = rule.clone();
+                rule.sort_all_objects();
+                rule.to_string()
+            })
+            .collect(),
+        BranchRules::UnavailableOnPlan => vec!["unavailable".to_owned()],
+    };
+    // GitHub promises no order for them.
+    rules.sort();
+    let digest: String = Sha256::digest(json!([protection, rules]).to_string())
+        .iter()
+        .take(RULES_BYTES)
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Some(format!(
+        "{}, with the rules {digest}. A run that does not reach this repository keeps the result only while they stay the same.",
+        facts.default_branch
+    ))
 }
 
 /// Why a merge beyond [`RUN_READS`] was not read.
@@ -184,6 +304,36 @@ pub struct Merges {
     pub merges: Vec<Merge>,
     /// Why merges may be missing from the list.
     pub gap: Option<Gap>,
+    /// The branch and rules they were read under.
+    pub rules: Option<String>,
+    /// Whether an earlier finished reading ends where this one begins, or later.
+    pub follows: bool,
+}
+
+impl Merges {
+    /// Whether the run's limits cut the reading short.
+    fn cut_short(&self) -> bool {
+        let limit = |gap: &Gap| *gap == out_of_time() || *gap == too_many();
+        self.gap.as_ref().is_some_and(limit)
+            || self
+                .merges
+                .iter()
+                .any(|merge| matches!(&merge.standing, Standing::Unread(gap) if limit(gap)))
+    }
+
+    /// Whether reading again could tell nothing more. A merge GitHub states no more about counts as
+    /// read, or it would hold the test back for as long as a run looks back.
+    pub fn finished(&self) -> bool {
+        self.gap.is_none()
+            && self.merges.iter().all(|merge| match &merge.standing {
+                Standing::Unread(gap) => gap.reason == CoverageReason::NotStated,
+                _ => true,
+            })
+    }
+
+    fn failed(&self) -> bool {
+        outcome(self) == Outcome::Failed
+    }
 }
 
 /// One evaluation of the branch's rules for a push that reached the branch.
@@ -293,6 +443,29 @@ pub struct Repository<'a> {
     pub id: NonZeroU64,
     pub full_name: &'a str,
     pub default_branch: &'a str,
+    /// What [`rules_of`] says of it now.
+    pub rules: Option<&'a str>,
+    pub turn: Option<&'a Turn>,
+}
+
+impl Repository<'_> {
+    /// Whether the last result still stands while the repository waits for its turn.
+    fn keeps_last(&self, started_at: DateTime<Utc>) -> bool {
+        self.turn.is_some_and(|turn| {
+            turn.counts
+                && turn.read_at > started_at - Duration::days(KEPT_DAYS)
+                && self.rules.is_some()
+                && turn.rules.as_deref() == self.rules
+        })
+    }
+}
+
+/// What a run has to say about one repository.
+#[derive(Debug)]
+pub enum Reading {
+    Judged(Result<Merges, Gap>),
+    /// The run did not reach it, and its last result stands, whatever it was: nothing is recorded.
+    Kept,
 }
 
 /// Reads one repository with a token of its own.
@@ -569,9 +742,16 @@ pub async fn read(
     repository: Repository<'_>,
     started_at: DateTime<Utc>,
     budget: &mut Budget,
-) -> Result<Merges, Gap> {
+) -> Reading {
+    let waiting = |gap| {
+        if repository.keeps_last(started_at) {
+            Reading::Kept
+        } else {
+            Reading::Judged(Err(gap))
+        }
+    };
     if budget.time.is_zero() {
-        return Err(out_of_time());
+        return waiting(out_of_time());
     }
     let begun = Instant::now();
     let deadline = begun + budget.time;
@@ -586,7 +766,18 @@ pub async fn read(
     )
     .await;
     budget.time = budget.time.saturating_sub(begun.elapsed());
-    read
+    match read {
+        // Reached with what others left over: it goes first in the next run, with a whole one. A
+        // failure found on the way is never held back.
+        Ok(merges) if budget.begun && merges.cut_short() && !merges.failed() => {
+            waiting(out_of_time())
+        }
+        Err(gap) if gap == out_of_time() || gap == too_many() => waiting(gap),
+        read => {
+            budget.begun |= read.is_ok();
+            Reading::Judged(read)
+        }
+    }
 }
 
 async fn read_until(
@@ -598,8 +789,14 @@ async fn read_until(
     deadline: Instant,
     budget: &mut Budget,
 ) -> Result<Merges, Gap> {
-    let to = started_at - Duration::minutes(SETTLE_MINUTES);
-    let from = started_at - Duration::days(WINDOW_DAYS);
+    let to = settled(started_at);
+    let window = started_at - Duration::days(WINDOW_DAYS);
+    let last = repository.turn.and_then(|turn| turn.read_to);
+    let from = match (last, repository.turn) {
+        (Some(read_to), _) => read_to.min(window),
+        (None, Some(turn)) if !turn.cut_short => started_at - Duration::days(LOOK_BACK_DAYS.into()),
+        (None, _) => window,
+    };
     for permission in [PULL_REQUESTS, ADMINISTRATION] {
         collect::require(installation, permission)?;
     }
@@ -653,6 +850,8 @@ async fn read_until(
         to,
         merges: merges.into_values().collect(),
         gap,
+        rules: repository.rules.map(str::to_owned),
+        follows: last.is_some(),
     })
 }
 
@@ -757,6 +956,42 @@ pub fn result(
                         .count(),
                 ),
             ));
+            if !read.follows {
+                detail.push(fact(
+                    "earlier-merges".to_owned(),
+                    "Earlier merges",
+                    format!(
+                        "Merges before {} were not tested here: no reading of this repository was finished in the {LOOK_BACK_DAYS} days before this one.",
+                        format_when(Some(read.from), "")
+                    ),
+                ));
+            }
+            if read.finished() {
+                detail.push(fact(
+                    FINISHED_KEY.to_owned(),
+                    "Read in full",
+                    format!(
+                        "Every merge up to {} was read, as far as GitHub states it. A later run goes back to here when more than {WINDOW_DAYS} days have passed.",
+                        format_when(Some(read.to), "")
+                    ),
+                ));
+            }
+            if read.cut_short() && !read.failed() {
+                detail.push(fact(
+                    CUT_SHORT_KEY.to_owned(),
+                    "Stopped at a limit",
+                    format!(
+                        "Reading these merges needs more than one run has. When no reading was finished in {LOOK_BACK_DAYS} days, the next one covers {WINDOW_DAYS} days."
+                    ),
+                ));
+            }
+            if let Some(rules) = &read.rules {
+                detail.push(fact(
+                    RULES_KEY.to_owned(),
+                    "Branch and rules",
+                    rules.clone(),
+                ));
+            }
             if let Some(gap) = read.gap {
                 detail.push(fact(
                     "merged-pull-requests-missing".to_owned(),
@@ -777,7 +1012,7 @@ pub fn result(
             .filter(|merge| matches!(merge.standing, Standing::NotPassed(_)))
             .map(|merge| {
                 FailingResource::new(
-                    format!("pull-request/{}", merge.number),
+                    format!("{PULL_REQUEST}/{}", merge.number),
                     format!("Pull request #{}", merge.number),
                 )
             })
@@ -836,6 +1071,9 @@ pub fn result(
             format!("{} on {}.", MERGED_WITH_PASSING_CHECKS.title, target.name),
         )
         .with_failing_resources(failing.clone())
+        // A change merged without its checks stays merged that way. A later run passes because the
+        // merge left the period, never because it was fixed.
+        .passing_over(vec![PULL_REQUEST.to_owned()])
     };
     run::fitting(workspace, merges.len(), keeping)
 }

@@ -9,7 +9,7 @@ import { dataSharedLabels, type Vendor } from "./transport";
 
 export const sectionNames = ["agreements", "services", "subprocessors", "stakeholders"] as const;
 /** What the register of information of DORA needs; shown only where the workspace keeps one. */
-export const ictSectionNames = ["ictContracts", "ictProvider"] as const;
+export const ictSectionNames = ["ictContracts", "ictProvider", "ictSubcontractors"] as const;
 export type IctSectionName = typeof ictSectionNames[number];
 export type PlainSectionName = typeof sectionNames[number];
 export type SectionName = PlainSectionName | IctSectionName;
@@ -31,7 +31,10 @@ export function isIctSection(value: string): value is IctSectionName {
 }
 
 /** The section's part of its API address. */
-const sectionPaths: Partial<Record<SectionName, string>> = { ictContracts: "ict-contracts", ictProvider: "ict-provider" };
+const sectionPaths: Partial<Record<SectionName, string>> = {
+  ictContracts: "ict-contracts", ictProvider: "ict-provider",
+  ictSubcontractors: "ict-subcontractors",
+};
 
 function validItem(section: SectionName, row: unknown): row is Item {
   if (!isRecord(row)) return false;
@@ -54,6 +57,8 @@ function validItem(section: SectionName, row: unknown): row is Item {
         && [row.startsOn, row.endsOn].every(date => date == null || isControlDate(date));
     case "ictProvider":
       return true;
+    case "ictSubcontractors":
+      return isNonEmptyString(row.name) && isRecord(row.provider) && [row.contracts, row.services].every(Array.isArray);
   }
 }
 

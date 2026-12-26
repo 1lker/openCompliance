@@ -118,7 +118,7 @@
   "controlRange_other": "{{total}} kontrolden {{shown}} tanesi",
   "statementTitleLimit": "En fazla {{limit}} karakterlik bir başlık girin.",
   "rationaleLimit": "Her bildirge gerekçesi en fazla {{limit}} karakter olmalıdır.",
-  "allControls": "{{total}} kontrolün tümünü görüntüle",
+  "allControls": "Tüm kontrolleri görüntüle",
   "findingCouldNotBeRefreshed": "Bulgu yenilenemedi",
   "couldNotLoadExternalFindings": "Dış bulgular yüklenemedi",
   "theFindingsCouldNotBeRetrievedTryAgain": "Bulgular alınamadı. Tekrar deneyin.",

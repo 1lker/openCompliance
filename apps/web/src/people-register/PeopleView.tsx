@@ -1,20 +1,23 @@
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
+import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
-import { ApiError } from "../shared/apiError";
+import { ApiError, apiErrorCode } from "../shared/apiError";
+import { downloadFailureText } from "../shared/downloadFailure";
 import RegisterImportDrawer from "../register-import/RegisterImportDrawer";
 import { useIsNarrow } from "../ui/breakpoints";
 import { Page, ViewTabs } from "../ui/layout";
+import { formatDate } from "../ui/format";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageHeaderMenu } from "../ui/PageHeader";
 import { Notice } from "../ui/states/Notice";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import AccountList from "./AccountList";
 import PastAccountList from "./PastAccountList";
@@ -95,6 +98,8 @@ export default function PeopleView({
   const source = useQuery({ ...peopleSourceQuery(access), enabled: route.tab === "people" });
   const unread = source.data?.source?.failure ? source.data.source : null;
   const toConfirm = source.data?.source?.current ? source.data.source.toConfirm : 0;
+  const hrActiveLeavers = source.data?.hrActiveLeavers ?? 0;
+  const hrListOutdatedAsOf = source.data?.hrListOutdatedAsOf;
   const navigate = (next: Partial<PeopleRoute>, options: NavigateSearchOptions = { replace: true, settled: true }) =>
     onNavigateSearch(peopleSearch({ ...route, ...next }), options);
   const onScopeError = (failure: unknown) => onAccessChange(failure instanceof ApiError ? failure : undefined);
@@ -106,11 +111,12 @@ export default function PeopleView({
       : [exportOffboarding, t("peopleView.leaversExportedAsCSV"), t("peopleView.couldNotExportLeavers")] as const;
     setExporting(true);
     const controller = new AbortController();
-    void read(access, route.period, withRequestTimeout(controller.signal)).then(
+    void read(access, route.period, withRequestTimeout(controller.signal, LARGE_DOWNLOAD_TIMEOUT_MS)).then(
       ({ blob, filename }) => { saveBlob(blob, filename); toast.done(done); },
       (failure: unknown) => {
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onScopeError(failure);
-        else toast.failed(failed);
+        else toast.failed(apiErrorCode(failure) === "export_too_large" ? t("export.tooLarge", { ns: "register-import" })
+          : downloadFailureText(failure, failed));
       },
     ).finally(() => setExporting(false));
   };
@@ -258,7 +264,14 @@ export default function PeopleView({
             <Notice status="info" title={t("source.mayHaveLeft", { count: toConfirm, value: inlineCount(toConfirm) })}
               action={<ActionLink href={peopleHref({ tab: "source", accounts: "to_confirm" })} label={t("source.reviewAccounts")} />} />
           )}
-          <PeopleList access={access} onScopeError={onScopeError} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
+          {hrActiveLeavers > 0 && !route.hrActive && (
+            <Notice status="info" title={t("hrActive.notice", { count: hrActiveLeavers, value: inlineCount(hrActiveLeavers) })}
+              action={<ActionLink href={peopleHref({ status: "left", hrActive: true })} label={t("hrActive.show")} />} />
+          )}
+          {hrListOutdatedAsOf && route.status !== "active" && (
+            <Text type="supporting">{t("hrActive.outdated", { date: formatDate(hrListOutdatedAsOf) })}</Text>
+          )}
+          <PeopleList access={access} hrActiveLeavers={hrActiveLeavers} onScopeError={onScopeError} route={route} onNavigate={navigate} onOpenDirectory={() => setDirectoryOpen(true)} />
         </>
       )}
     </Page>

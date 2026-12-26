@@ -185,6 +185,7 @@ pub(super) async fn respond(
     trends: &Trends,
     logo: Option<StoredLogo>,
     allow_missing_characters: bool,
+    turn: impl Send + 'static,
 ) -> Result<Response, AppError> {
     let mut facts = vec![(
         "Period",
@@ -195,11 +196,11 @@ pub(super) async fn respond(
     }
     facts.push((
         "Limits",
-        "A period has no requirements met on record where a result it counted has been deleted \
-         under your retention rules. Deleted evidence documents and attached results count in no \
-         period, so earlier figures can be lower than they were. If an old disconnection is \
-         not on record, its days count as if the connector had stayed connected. Every period \
-         counts the tests you follow today."
+        "A period has no requirements met on record where a result or an evidence document it counted \
+         has been deleted under your retention rules. If an old disconnection is \
+         not on record, its days count as if the connector had stayed connected. The test \
+         counts show the tests you follow today, and your choice of which tests count holds for past \
+         days as it is set today."
             .to_owned(),
     ));
     facts.push((
@@ -216,6 +217,7 @@ pub(super) async fn respond(
         &format!("trends-{}-{}.pdf", trends.from, trends.to),
         logo,
         allow_missing_characters,
+        turn,
     )
     .await
 }

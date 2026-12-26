@@ -692,6 +692,7 @@
     "ownerAssigned": "Responsable asignado",
     "assignOwner": "Asignar responsable",
     "peopleJoins": "Vínculos de personas",
+    "customLists": "Sus listas",
     "connection": "Conexión",
     "clearFilters": "Borrar filtros",
     "connector": "Conector",
@@ -792,6 +793,8 @@
     "emailDomains": "Dominios de correo",
     "domains": "Dominios",
     "openEmailDomains": "Abrir Dominios de correo",
+    "websites": "Sitios web",
+    "openWebsites": "Abrir Sitios web",
     "azure": "Azure",
     "subscriptions": "Suscripciones",
     "openAzureConnection": "Abrir conexión de Azure",
@@ -1189,6 +1192,7 @@
     "projectConfigurationAndAccessPolicies": "Configuración de proyectos y políticas de acceso",
     "workspaceMembersAndTheirAccountStatus": "Miembros del espacio de trabajo y estado de sus cuentas",
     "publicDNSRecordsForEmailAuthentication": "Registros DNS públicos para autenticar el correo",
+    "encryptionOfYourPublicWebsites": "Certificados y configuración HTTPS de sus sitios web",
     "securitySettingsAcrossSubscriptions": "Configuración de seguridad de las suscripciones",
     "accountSecuritySettingsAndStoragePermissions": "Configuración de seguridad de la cuenta y permisos de almacenamiento",
     "administratorAuthenticationAndRoleAssignments": "Autenticación de administradores y asignaciones de roles",
@@ -2410,17 +2414,7 @@
       "policyText": "Texto de la política",
       "inspectorFeed": {
         "switch": "Añadir los hallazgos de Amazon Inspector",
-        "nextRun": "La próxima ejecución los añade.",
-        "read": "Última lectura: {{when}}.",
-        "partlyRead": "Última lectura incompleta ({{when}}): no se cerró nada sin leer.",
-        "notScanning": "Amazon Inspector no analiza nada en estas cuentas.",
-        "unrated_one": "{{amount}} hallazgo aún no tiene gravedad y no se añade.",
-        "unrated_many": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
-        "unrated_other": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
-        "open": "Abrir la lista",
-        "turnedOn": "Los hallazgos se añadirán desde la próxima ejecución.",
-        "turnedOff": "No se añaden más hallazgos. Los ya añadidos se conservan.",
-        "saveFailed": "No se pudo guardar el ajuste. Inténtelo de nuevo."
+        "notScanning": "Amazon Inspector no analiza nada en estas cuentas."
       }
     },
     "azure": {
@@ -3241,7 +3235,22 @@
       "notEverythingWasReadRunAgain": "No se leyó todo. Repita la ejecución.",
       "notEverythingWasReadRunAgainLater": "No se leyó todo. Repita la ejecución más tarde.",
       "disconnectDeletesKey": "Las ejecuciones se detienen y la clave guardada se elimina. Los resultados anteriores se conservan.",
-      "testsNeedTokenAccess": "Las pruebas afectadas no pueden decidir hasta que el token tenga este acceso."
+      "testsNeedTokenAccess": "Las pruebas afectadas no pueden decidir hasta que el token tenga este acceso.",
+      "vulnerabilityFeed": {
+        "nextRun": "La próxima ejecución los añade.",
+        "read": "Última lectura: {{when}}.",
+        "partlyRead": "Última lectura incompleta ({{when}}): no se cerró nada sin leer.",
+        "unrated_one": "{{amount}} hallazgo aún no tiene gravedad y no se añade.",
+        "unrated_many": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
+        "unrated_other": "{{amount}} hallazgos aún no tienen gravedad y no se añaden.",
+        "waiting_one": "{{amount}} hallazgo que falta en la lista se comprobará en la próxima ejecución.",
+        "waiting_many": "{{amount}} hallazgos que faltan en la lista se comprobarán en la próxima ejecución.",
+        "waiting_other": "{{amount}} hallazgos que faltan en la lista se comprobarán en la próxima ejecución.",
+        "open": "Abrir la lista",
+        "turnedOn": "Los hallazgos se añadirán desde la próxima ejecución.",
+        "turnedOff": "No se añaden más hallazgos. Los ya añadidos se conservan.",
+        "saveFailed": "No se pudo guardar el ajuste. Inténtelo de nuevo."
+      }
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Ya hay una ejecución de CrowdStrike Falcon en curso.",
@@ -4055,7 +4064,11 @@
       "noEmergencyChangeIsWaiting": "Esta pull request no tiene ningún cambio de emergencia pendiente de aprobación. Compruebe la etiqueta de emergencia, los dos ajustes de emergencia de la prueba de aprobación de cambios y la fecha límite.",
       "couldNotLoadEmergencyChanges": "No se pudieron cargar los cambios de emergencia",
       "unlistedRepository": "Repositorio no listado",
-      "recordedBy": "Registrado por"
+      "recordedBy": "Registrado por",
+      "dependabotFeed": {
+        "switch": "Añadir las alertas de Dependabot",
+        "notScanning": "Las alertas de Dependabot están desactivadas en todos los repositorios seleccionados."
+      }
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Ya hay una recopilación de GitLab en curso.",
@@ -5066,7 +5079,7 @@
       "everyManagedComputerIsOnboardedToDefenderFor": "Todos los equipos gestionados están incorporados a Defender for Endpoint y envían datos",
       "exceededTheRetryBudgetAfterRequestsWereThrottled": "agotó los reintentos tras limitarse la frecuencia de las solicitudes. Espere un momento y repita la ejecución.",
       "excludedDeviceNames": "Nombres de dispositivos excluidos",
-      "failingComputersCanBeExemptedOnlyAfterAn": "Solo se pueden eximir los equipos con fallos cuando se confirmen los dispositivos excluidos o se seleccione ninguno en",
+      "failingComputersCanBeExemptedOnlyAfterAn": "Solo se pueden eximir los equipos con fallos cuando se confirmen los dispositivos excluidos o se elija «Ninguno» en",
       "grantAdminConsentOnTheAppRegistrationAnd": ". Conceda el consentimiento de administrador en el registro de la aplicación y repita la ejecución.",
       "grantTenantAdminConsentOnTheAppRegistration": ". Conceda el consentimiento del administrador del inquilino en el registro de la aplicación para los permisos de aplicación de Microsoft Graph",
       "grantTenantAdminConsentOnTheEntraApp": "Conceda el consentimiento del administrador del inquilino en el registro de aplicación de Entra para WindowsDefenderATP",
@@ -6073,6 +6086,31 @@
       "vercelRefusedTheAPIToken": "Vercel rechazó el token de API",
       "vercelTeamOwnerCountWithinAllowedRange": "Número de miembros con rol Owner del equipo de Vercel dentro de los límites permitidos",
       "vercelWebApplicationFirewallEnabledOnEveryProject": "Vercel Web Application Firewall está activado en todos los proyectos"
+    },
+    "websites": {
+      "addAWebsiteFirst": "Primero añada un sitio web.",
+      "addWebsite": "Añadir sitio web",
+      "answersAsRead": "Respuestas del sitio web",
+      "chooseRunNowToTestEachWebsite": "Seleccione Ejecutar ahora para probar cada sitio web de la lista.",
+      "enterAPublicHostName": "Introduzca un nombre de host público, como www.example.com, sin puerto ni ruta.",
+      "enterAWebsite": "Introduzca un sitio web.",
+      "hostNameHint": "El nombre de la barra de direcciones, como www.example.com. Añada cada nombre que usen sus visitantes.",
+      "noWebsiteIsListedYet": "Todavía no hay ningún sitio web en la lista.",
+      "noWebsitesYet": "Aún no hay sitios web",
+      "removeWebsite": "Quitar sitio web",
+      "someWebsitesCouldNotBeRead": "No se pudieron leer algunos sitios web. Las pruebas afectadas quedan con evidencia insuficiente hasta que una ejecución los lea.",
+      "thisIsNotAPass": "La prueba no se ha superado. No se pudo leer el sitio web o su respuesta no permite decidir el resultado.",
+      "thisWebsiteIsAlreadyListed": "Este sitio web ya está en la lista.",
+      "thisWebsiteIsNoLongerListed": "Este sitio web ya no está en la lista.",
+      "viewAnswers": "Ver respuestas",
+      "website": "Sitio web",
+      "websiteLimitReached": "Un espacio de trabajo admite {{amount}} sitios web. Quite uno para añadir otro.",
+      "websitesActions": "Acciones de Sitios web",
+      "websitesCouldNotBeLoaded": "No se pudieron cargar los sitios web.",
+      "websitesCount_one": "{{amount}} sitio web",
+      "websitesCount_many": "{{amount}} sitios web",
+      "websitesCount_other": "{{amount}} sitios web",
+      "whatIsRead": "Cada sitio web se abre como lo haría cualquier visitante. No se necesitan credenciales."
     }
   },
   "taskSync": {

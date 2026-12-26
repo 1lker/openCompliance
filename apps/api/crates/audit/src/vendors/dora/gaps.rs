@@ -6,11 +6,12 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::{
+    companies::{Companies, Company, Cost, Parent},
     entity::DoraEntity,
-    facts::{
-        IctArrangement, ProviderCodeType, ProviderPerson, VendorIctContract, VendorIctProvider,
-    },
+    facts::{IctArrangement, ProviderCodeType, ProviderPerson, VendorIctContract},
     functions::{DoraFunction, FunctionCriticality},
+    group::{DoraGroupUnit, GroupCompanyKind, GroupPlace},
+    subcontractors::VendorIctSubcontractor,
 };
 
 /// A fact the register misses.
@@ -21,6 +22,15 @@ pub enum DoraGap {
     EntityLei,
     EntityCountry,
     EntityKind,
+    /// Whether it is the ultimate parent, or which company is its direct one.
+    DirectParent,
+    TotalAssets,
+    GroupLei,
+    GroupCountry,
+    GroupKind,
+    BranchCode,
+    BranchOffice,
+    BranchCountry,
     LegalName,
     LatinName,
     ProviderPerson,
@@ -31,6 +41,15 @@ pub enum DoraGap {
     ProviderPersonalNumber,
     ProviderCountry,
     ProviderParent,
+    ParentName,
+    ParentLatinName,
+    ParentCountry,
+    /// Its code is no LEI, and a parent outside the Union has to have one.
+    ParentLei,
+    /// Two records of the company, or of its parent, say something else.
+    ProviderConflict,
+    /// Its contracts are in several currencies, and its row takes one.
+    ProviderCurrency,
     /// Another vendor's contract has the same reference.
     UniqueReference,
     OverarchingContract,
@@ -47,6 +66,8 @@ pub enum DoraGap {
     ServiceCountries,
     DataStorage,
     StorageCountries,
+    DataProcessing,
+    ProcessingCountries,
     DataSensitivity,
     Reliance,
     Substitutability,
@@ -56,6 +77,23 @@ pub enum DoraGap {
     Reintegration,
     ServiceImpact,
     Alternatives,
+    /// The subcontractors a critical function depends on, or that there are none.
+    Subcontractors,
+    /// The contract a subcontractor works under.
+    SubcontractorContract,
+    /// The services it supports, among those of its contract.
+    SubcontractorServices,
+    /// The one it serves has no part in the same contract and service.
+    SubcontractorRecipient,
+    /// The company of the group that signed the contract.
+    ContractSigner,
+    /// The companies and branches that use its services.
+    ContractUsers,
+    /// A company uses it and none of its functions stands there, or the reverse.
+    UserFunctions,
+    /// A contract it relies on is not in the register.
+    LinkedContract,
+    FunctionCompany,
     FunctionActivity,
     FunctionCriticality,
     FunctionAssessed,
@@ -72,6 +110,28 @@ impl DoraGap {
             Self::EntityLei => ("B_01.01.0010", "LEI of the financial entity"),
             Self::EntityCountry => ("B_01.01.0030", "Country of the financial entity"),
             Self::EntityKind => ("B_01.01.0040", "Type of financial entity"),
+            Self::DirectParent => (
+                "B_01.02.0060",
+                "Direct parent in the group, or that it is the ultimate parent",
+            ),
+            Self::TotalAssets => ("B_01.02.0110", "Total assets"),
+            Self::GroupLei => ("B_01.02.0010", "LEI of the company"),
+            Self::GroupCountry => ("B_01.02.0030", "Country of the company"),
+            Self::GroupKind => ("B_01.02.0040", "Type of company"),
+            Self::BranchCode => ("B_01.03.0010", "Identification code of the branch"),
+            Self::BranchOffice => ("B_01.03.0020", "Head office of the branch"),
+            Self::BranchCountry => ("B_01.03.0040", "Country of the branch"),
+            Self::ContractSigner => ("B_03.01.0020", "Company that signed the contract"),
+            Self::ContractUsers => (
+                "B_04.01.0020",
+                "Companies and branches that use the services",
+            ),
+            Self::UserFunctions => (
+                "B_02.02.0050",
+                "A function of each company that uses the services, and of no other",
+            ),
+            Self::LinkedContract => ("B_02.03.0020", "Linked contract that is in the register"),
+            Self::FunctionCompany => ("B_06.01.0040", "Company that performs the function"),
             Self::LegalName => ("B_05.01.0050", "Legal entity of the vendor"),
             Self::LatinName => ("B_05.01.0060", "Name in Latin letters"),
             Self::ProviderPerson => ("B_05.01.0070", "Company or individual"),
@@ -89,6 +149,30 @@ impl DoraGap {
             ),
             Self::ProviderCountry => ("B_05.01.0080", "Country of the head office"),
             Self::ProviderParent => ("B_05.01.0110", "Ultimate parent"),
+            Self::ParentName => (
+                "B_05.01.0050",
+                "Name of the ultimate parent, for its own row",
+            ),
+            Self::ParentLatinName => (
+                "B_05.01.0060",
+                "Name of the ultimate parent in Latin letters, for its own row",
+            ),
+            Self::ParentCountry => (
+                "B_05.01.0080",
+                "Country of the ultimate parent, for its own row",
+            ),
+            Self::ParentLei => (
+                "B_05.01.0110",
+                "LEI of the ultimate parent: a company outside the Union has no other code here",
+            ),
+            Self::ProviderConflict => (
+                "B_05.01.0010",
+                "Facts on which all records of the company or its ultimate parent agree",
+            ),
+            Self::ProviderCurrency => (
+                "B_05.01.0100",
+                "Total cost in one currency: its contracts are in several, so add it here",
+            ),
             Self::UniqueReference => ("B_02.01.0010", "Reference that no other contract has"),
             Self::OverarchingContract => ("B_02.01.0030", "Overarching contract in the register"),
             Self::Services => ("B_02.02.0060", "Type of ICT services"),
@@ -103,6 +187,11 @@ impl DoraGap {
             Self::ServiceCountries => ("B_02.02.0130", "Country of provision"),
             Self::DataStorage => ("B_02.02.0140", "Whether the provider stores data"),
             Self::StorageCountries => ("B_02.02.0150", "Location of the data at rest"),
+            Self::DataProcessing => ("B_02.02.0160", "Whether the provider processes data"),
+            Self::ProcessingCountries => (
+                "B_02.02.0160",
+                "Location of management of the data (processing)",
+            ),
             Self::DataSensitivity => ("B_02.02.0170", "Sensitiveness of the data"),
             Self::Reliance => ("B_02.02.0180", "Level of reliance"),
             Self::Substitutability => ("B_07.01.0050", "Substitutability of the provider"),
@@ -115,6 +204,22 @@ impl DoraGap {
             Self::Reintegration => ("B_07.01.0090", "Possibility of reintegration"),
             Self::ServiceImpact => ("B_07.01.0100", "Impact of discontinuing the services"),
             Self::Alternatives => ("B_07.01.0110", "Whether alternatives were identified"),
+            Self::Subcontractors => (
+                "B_05.02.0030",
+                "Subcontractors a critical function depends on, or that there are none",
+            ),
+            Self::SubcontractorContract => (
+                "B_05.02.0010",
+                "Contract the subcontractor works under, as the register has it",
+            ),
+            Self::SubcontractorServices => (
+                "B_05.02.0020",
+                "Type of ICT services it supports, among those of its contract",
+            ),
+            Self::SubcontractorRecipient => (
+                "B_05.02.0060",
+                "Whom it serves in each of its contracts and types of services",
+            ),
             Self::FunctionActivity => ("B_06.01.0020", "Licensed activity, or support function"),
             Self::FunctionCriticality => ("B_06.01.0050", "Whether it is critical or important"),
             Self::FunctionAssessed => ("B_06.01.0070", "Date of the last assessment"),
@@ -132,12 +237,48 @@ fn missing(facts: &[(bool, DoraGap)]) -> Vec<DoraGap> {
         .collect()
 }
 
-pub(super) fn of_entity(entity: &DoraEntity) -> Vec<DoraGap> {
+/// What the entity that keeps the register lacks. `is_group` says that the register has other companies.
+pub(super) fn of_entity(entity: &DoraEntity, is_group: bool) -> Vec<DoraGap> {
     missing(&[
         (entity.name.is_none(), DoraGap::EntityName),
         (entity.lei.is_none(), DoraGap::EntityLei),
         (entity.country.is_none(), DoraGap::EntityCountry),
         (entity.kind.is_none(), DoraGap::EntityKind),
+        (
+            is_group && lacks_parent(entity.place),
+            DoraGap::DirectParent,
+        ),
+        (
+            is_group && entity.total_assets.is_none(),
+            DoraGap::TotalAssets,
+        ),
+    ])
+}
+
+fn lacks_parent(place: GroupPlace) -> bool {
+    !place.is_ultimate_parent && place.parent.is_none()
+}
+
+/// What another company of the group, or a branch, lacks.
+pub(super) fn of_unit(unit: &DoraGroupUnit) -> Vec<DoraGap> {
+    if unit.is_branch {
+        return missing(&[
+            (unit.code.is_none(), DoraGap::BranchCode),
+            (unit.place.parent.is_none(), DoraGap::BranchOffice),
+            (unit.country.is_none(), DoraGap::BranchCountry),
+        ]);
+    }
+    missing(&[
+        (unit.code.is_none(), DoraGap::GroupLei),
+        (unit.country.is_none(), DoraGap::GroupCountry),
+        (unit.kind.is_none(), DoraGap::GroupKind),
+        (lacks_parent(unit.place), DoraGap::DirectParent),
+        (
+            // Only a financial entity has to state them.
+            matches!(unit.kind, Some(GroupCompanyKind::Financial(_)))
+                && unit.total_assets.is_none(),
+            DoraGap::TotalAssets,
+        ),
     ])
 }
 
@@ -148,54 +289,103 @@ pub(super) fn is_latin(name: &str) -> bool {
         .all(|letter| matches!(u32::from(letter), 0..=0x24F | 0x1E00..=0x1EFF))
 }
 
-pub(super) fn of_provider(
-    legal_name: Option<&str>,
-    provider: Option<&VendorIctProvider>,
-) -> Vec<DoraGap> {
-    let unknown = VendorIctProvider::default();
-    let provider = provider.unwrap_or(&unknown);
-    let is_company = provider.person == Some(ProviderPerson::Legal);
-    let is_personal = !is_company
-        && provider
-            .code_type
-            .is_some_and(ProviderCodeType::is_personal);
+/// What the row of a company lacks, and that of its ultimate parent.
+pub(super) fn of_company(company: &Company, companies: &Companies) -> Vec<DoraGap> {
+    let kind = company.code_type.known();
+    let is_company = company.person.known() == Some(ProviderPerson::Legal);
+    let is_personal = !is_company && kind.is_some_and(ProviderCodeType::is_personal);
     let lacks_code = !is_personal
-        && (provider.code.is_none()
-            || (is_company
-                && !provider
-                    .code_type
-                    .is_some_and(ProviderCodeType::is_for_companies)));
-    let lacks_parent = match provider.has_parent {
-        None => true,
-        Some(true) => provider.parent_code.is_none(),
-        Some(false) => false,
+        && (company.code.is_none()
+            || (is_company && !kind.is_none_or(ProviderCodeType::is_for_companies)));
+    let lacks_latin = |company: &Company| {
+        company.latin_name.is_unknown() && company.name.known().is_some_and(|name| !is_latin(name))
     };
+    let lacks_lei = |company: &Company| {
+        company.needs_lei()
+            && company
+                .code_type
+                .known()
+                .is_some_and(|kind| kind != ProviderCodeType::Lei)
+    };
+    let parent = match company.parent.known() {
+        Some(Parent::Other(code, _)) => companies.by_code(code),
+        _ => None,
+    };
+    let of_parent = |lacks: &dyn Fn(&Company) -> bool| parent.is_some_and(lacks);
     missing(&[
-        (legal_name.is_none(), DoraGap::LegalName),
-        (
-            legal_name.is_some_and(|name| !is_latin(name)) && provider.latin_name.is_none(),
-            DoraGap::LatinName,
-        ),
-        (provider.person.is_none(), DoraGap::ProviderPerson),
+        (company.name.is_unknown(), DoraGap::LegalName),
+        (lacks_latin(company), DoraGap::LatinName),
+        (company.person.is_unknown(), DoraGap::ProviderPerson),
         (lacks_code, DoraGap::ProviderCode),
-        (
-            !lacks_code
-                && provider.needs_lei()
-                && provider.code_type != Some(ProviderCodeType::Lei),
-            DoraGap::ProviderLei,
-        ),
+        (!lacks_code && lacks_lei(company), DoraGap::ProviderLei),
         (is_personal, DoraGap::ProviderPersonalNumber),
-        (provider.country.is_none(), DoraGap::ProviderCountry),
-        (lacks_parent, DoraGap::ProviderParent),
+        (company.country.is_unknown(), DoraGap::ProviderCountry),
+        (company.parent.is_unknown(), DoraGap::ProviderParent),
+        (
+            of_parent(&|parent| parent.name.is_unknown()),
+            DoraGap::ParentName,
+        ),
+        (of_parent(&lacks_latin), DoraGap::ParentLatinName),
+        (
+            of_parent(&|parent| parent.country.is_unknown()),
+            DoraGap::ParentCountry,
+        ),
+        (of_parent(&lacks_lei), DoraGap::ParentLei),
+        (
+            company.has_conflict() || of_parent(&|parent| parent.has_conflict()),
+            DoraGap::ProviderConflict,
+        ),
     ])
 }
 
-pub(super) fn of_function(function: &DoraFunction) -> Vec<DoraGap> {
+/// What a direct provider lacks: its company's facts, and one currency for its row.
+pub(super) fn of_provider(company: &Company, companies: &Companies) -> Vec<DoraGap> {
+    let mut gaps = of_company(company, companies);
+    if matches!(company.cost(), Cost::SeveralCurrencies) {
+        gaps.push(DoraGap::ProviderCurrency);
+    }
+    gaps
+}
+
+/// What a subcontractor lacks in the supply chains of `contracts`, those of the vendor. `is_linked`
+/// says that it serves somebody in each of them.
+pub(super) fn of_chain(
+    subcontractor: &VendorIctSubcontractor,
+    contracts: &[VendorIctContract],
+    is_linked: bool,
+) -> Vec<DoraGap> {
+    let own: Vec<_> = contracts
+        .iter()
+        .filter(|contract| subcontractor.contracts.contains(&contract.reference))
+        .collect();
+    let is_nowhere = !subcontractor.serves_vendor && subcontractor.recipients.is_empty();
+    missing(&[
+        (
+            // One of them may have been removed since.
+            own.is_empty() || own.len() < subcontractor.contracts.len(),
+            DoraGap::SubcontractorContract,
+        ),
+        (
+            subcontractor.services.is_empty()
+                || own.iter().any(|contract| {
+                    !contract.services.is_empty() && subcontractor.shared(contract).is_empty()
+                }),
+            DoraGap::SubcontractorServices,
+        ),
+        (is_nowhere || !is_linked, DoraGap::SubcontractorRecipient),
+    ])
+}
+
+pub(super) fn of_function(function: &DoraFunction, is_group: bool) -> Vec<DoraGap> {
     let is_assessed = matches!(
         function.criticality,
         Some(FunctionCriticality::Yes | FunctionCriticality::No)
     );
     missing(&[
+        (
+            is_group && function.company.is_none(),
+            DoraGap::FunctionCompany,
+        ),
         (
             !function.is_support && function.activity.is_none(),
             DoraGap::FunctionActivity,
@@ -225,6 +415,16 @@ pub(super) struct Links {
     pub(super) has_overarching: bool,
     /// Its cost stands on the other level of the overarching arrangement.
     pub(super) is_priced_elsewhere: bool,
+    /// The vendor has a subcontractor recorded for it.
+    pub(super) has_subcontractor: bool,
+    /// The provider is a company of the same group.
+    pub(super) is_intra_group: bool,
+    pub(super) lacks_signer: bool,
+    pub(super) lacks_users: bool,
+    /// Its functions are not those of the companies that use it.
+    pub(super) has_foreign_functions: bool,
+    /// One it relies on is not in the register.
+    pub(super) has_lost_link: bool,
 }
 
 /// Whether the cost of a contract that states none stands on the other level of its overarching
@@ -279,7 +479,14 @@ pub(super) fn of_contract(
             contract.annual_cost.is_none() && !links.is_priced_elsewhere,
             DoraGap::AnnualCost,
         ),
+        (links.lacks_signer, DoraGap::ContractSigner),
+        (links.lacks_users, DoraGap::ContractUsers),
+        (links.has_lost_link, DoraGap::LinkedContract),
         (contract.functions.is_empty(), DoraGap::Functions),
+        (
+            links.has_foreign_functions && !contract.functions.is_empty(),
+            DoraGap::UserFunctions,
+        ),
         (is_undecided, DoraGap::FunctionCriticality),
         (
             is_critical && contract.notice_days.is_none(),
@@ -304,6 +511,16 @@ pub(super) fn of_contract(
         (
             stores && contract.storage_countries.is_empty(),
             DoraGap::StorageCountries,
+        ),
+        (
+            is_critical && contract.processes().is_none(),
+            DoraGap::DataProcessing,
+        ),
+        (
+            is_critical
+                && contract.processes() == Some(true)
+                && contract.processing_countries.is_empty(),
+            DoraGap::ProcessingCountries,
         ),
         (
             is_critical && stores && contract.sensitivity.is_none(),
@@ -342,6 +559,13 @@ pub(super) fn of_contract(
         (
             is_critical && contract.alternatives.is_none(),
             DoraGap::Alternatives,
+        ),
+        (
+            // Of a provider in the group the first one outside it is asked for in any case.
+            (is_critical || links.is_intra_group)
+                && contract.has_subcontractors != Some(false)
+                && !links.has_subcontractor,
+            DoraGap::Subcontractors,
         ),
     ])
 }

@@ -401,6 +401,28 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   margin-inline-start: auto;
 }
 
+/* On a phone the actions stay beside the title while its longest word fits there. Otherwise, as with larger text, they
+ * move under it, so no word breaks. The headers below that place their actions themselves are left alone. */
+@media (width < 40rem) {
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) {
+    flex-wrap: wrap;
+  }
+
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) > .oc-header-title-slot {
+    flex-basis: min-content;
+  }
+
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) .oc-header-heading {
+    --_astryx-text-overflow-wrap: break-word;
+    overflow-wrap: break-word;
+  }
+
+  .oc-page-header-row:not([data-compact-actions], [data-phone-actions], [data-title-primary="true"]) > .oc-header-actions {
+    max-inline-size: 100%;
+    margin-inline-start: auto;
+  }
+}
+
 /* On a wide page the actions stay beside the title while it keeps 12rem, enough for one long word of a title. With larger
  * text they move under it, before the title breaks inside a word. */
 .oc-page-header-row[data-wide] > .oc-header-title-slot {
@@ -441,7 +463,12 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 .oc-page-type-connection [data-phone-actions] .oc-header-title-row:has(> .oc-connection-unchecked) {
   flex-wrap: nowrap;
+  align-items: flex-start;
   min-inline-size: 0;
+}
+/* The touch target is taller than the title's line: it reaches past it, so the name keeps the line the menu stands on. */
+.oc-page-type-connection [data-phone-actions] .oc-header-title-row > .oc-connection-unchecked {
+  margin-block: min(0px, calc((var(--oc-page-title-leading) - var(--spacing-11)) / 2));
 }
 
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
@@ -1043,6 +1070,90 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
 
 .oc-divider-rows[data-rows-kind="log"] .oc-divider-row {
   padding-block: var(--spacing-2);
+}
+
+/* The numbers stand in a column of their own, so that a long entry wraps beside its number. */
+.oc-divider-rows[data-numbered] {
+  counter-reset: oc-divider-row;
+}
+
+.oc-divider-rows[data-numbered] > .oc-divider-row {
+  display: grid;
+  grid-template-columns: minmax(3ch, max-content) minmax(0, 1fr);
+  column-gap: var(--spacing-1);
+  counter-increment: oc-divider-row;
+}
+
+.oc-divider-rows[data-numbered] > .oc-divider-row::before {
+  color: var(--color-text-secondary);
+  content: counter(oc-divider-row);
+  font-variant-numeric: tabular-nums;
+}
+
+.oc-row-with-action-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--spacing-2);
+}
+
+.oc-row-with-action-line-end {
+  display: flex;
+  align-items: center;
+  block-size: 1lh;
+}
+
+/* Two controls below each other keep their touch size apart. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-divider-rows[data-rows-kind="log"] > .oc-divider-row:has(> .oc-row-with-action-line) {
+    padding-block: var(--spacing-3);
+  }
+}
+
+/* A text to split in two: every word can be chosen, and the second part stands on the accent's wash. */
+.oc-split-point {
+  margin: 0;
+}
+
+/* Words are small targets for a finger: their lines stand further apart. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-split-point {
+    line-height: 2.25;
+  }
+
+  .oc-split-point > [role="option"] {
+    padding-block: var(--spacing-1-5);
+  }
+}
+
+.oc-split-point > [role="option"] {
+  cursor: pointer;
+}
+
+.oc-split-point > [data-second] {
+  background-color: var(--oc-selected-bg);
+}
+
+.oc-split-point > [aria-selected="true"] {
+  /* The mark takes its room from the space before it, so the text stays where it is. */
+  margin-inline-start: -2px;
+  border-inline-start: 2px solid var(--color-accent);
+}
+
+.oc-split-point > [role="option"]:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 0;
+}
+
+.oc-split-point > [role="option"]:hover {
+  color: var(--color-accent);
+}
+
+/* Rows out of view take no part in style and layout. The room at the sides keeps focus rings from being cut off. */
+.oc-divider-rows[data-long] > .oc-divider-row {
+  margin-inline: calc(-1 * var(--spacing-1));
+  padding-inline: var(--spacing-1);
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto var(--spacing-11);
 }
 
 .oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {
@@ -2938,6 +3049,11 @@ a:has(.oc-break-at-separators) {
   max-block-size: calc(var(--spacing-11) * 4);
 }
 
+/* A name longer than the list ends in an ellipsis, so its remove button stays in reach. */
+.oc-tray-list > * {
+  max-inline-size: 100%;
+}
+
 /* Keyboard-focusable scroll regions in read-only overlays show an inset focus ring only on keyboard focus. */
 .oc-scroll-region:focus:not(:focus-visible) {
   outline: none;
@@ -2970,6 +3086,8 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-picker-table tbody tr > td:first-child {
+  /* A single long word breaks instead of pushing the other columns out of the drawer. */
+  overflow-wrap: anywhere;
   border-start-start-radius: var(--radius-element);
   border-end-start-radius: var(--radius-element);
 }
@@ -3013,6 +3131,18 @@ a:has(.oc-break-at-separators) {
 
 /* A record's name wraps in the list: two names may differ only in their last word. */
 .oc-person-picker-option.oc-record-option span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* So does a chosen record's, in its token. */
+.oc-record-token {
+  block-size: auto;
+  min-block-size: var(--size-element-sm);
+  white-space: normal;
+}
+
+.oc-record-token > span {
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -3751,6 +3881,26 @@ a:has(.oc-break-at-separators) {
 /* TextLink: a link inside a sentence or a fact, marked apart from the words around it by its semibold weight. */
 .oc-text-link {
   font-weight: var(--font-weight-semibold);
+}
+
+/* A link in a line of facts takes the size of its line, so that it stands on the same baseline as the facts beside it. */
+.oc-facts-line .oc-text-link > .astryx-text {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+@media (width < 40rem), (pointer: coarse) {
+  /* The line is lower than the link's body text was, so an unseen edge keeps its touch target at 20 px or more. */
+  .oc-facts-line .oc-text-link {
+    position: relative;
+  }
+
+  .oc-facts-line .oc-text-link::after {
+    content: "";
+    position: absolute;
+    inset-block: calc(-1 * var(--spacing-0-5));
+    inset-inline: 0;
+  }
 }
 
 /* A long link in a row's facts is cut at the row's end like text; as a box of its own it would leave only the ellipsis. */

@@ -10,6 +10,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
 import { assetHref } from "../assets/route";
+import { assetLine } from "../assets/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { MemberPerson } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -324,6 +325,7 @@ function AssetLinkEntry({ event }: { event: RiskAssetLinkEvent }) {
       by={[personInSentence(event.recordedBy)]}
     >
       <TextLink href={assetHref(event.assetId, null)}>{event.name}</TextLink>
+      <Text as="p" color="secondary">{assetLine(event)}</Text>
     </TimelineEntry>
   );
 }

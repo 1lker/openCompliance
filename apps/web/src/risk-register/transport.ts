@@ -2,6 +2,7 @@ import { translate as commonText } from "../i18n/common";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { formatNumber, i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
+import { ASSET_KINDS, type AssetKind } from "../assets/transport";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
 import { isCheckId } from "../evidence/exceptionRoute";
@@ -73,7 +74,7 @@ export type RiskReviewSchedule = Omit<components["schemas"]["RiskReviewSchedule"
 export type RiskReviewKind = components["schemas"]["RiskReviewKind"];
 export type RiskReviewRecord = OptionalPeople<components["schemas"]["RiskReviewRecord"], "recordedBy">;
 export type RiskRevisionHandover = components["schemas"]["RiskRevisionHandover"];
-export type RiskAssetLinkEvent = components["schemas"]["RiskAssetLinkEvent"];
+export type RiskAssetLinkEvent = components["schemas"]["RiskAssetLinkEvent"] & { kind: AssetKind };
 export type RiskLifecycleEventKind = components["schemas"]["RiskLifecycleEventKind"];
 export type RiskLifecycleEvent = OptionalPeople<components["schemas"]["RiskLifecycleEvent"], "recordedBy">;
 export type RiskTreatmentItem = OptionalPeople<
@@ -516,6 +517,7 @@ function decodeLastReview(value: unknown): NonNullable<RiskReviewSchedule["lastR
 function decodeAssetLink(value: unknown): RiskAssetLinkEvent {
   const raw = record(value);
   if (!isProgramRecordId(raw.id) || !isProgramRecordId(raw.assetId) || typeof raw.linked !== "boolean" || typeof raw.name !== "string"
+    || !isOneOf(ASSET_KINDS, raw.kind)
     || !isTimestamp(raw.recordedAt) || !isRecord(raw.recordedBy) || typeof raw.recordedBy.id !== "string"
     || !personOf(raw.recordedBy, raw.recordedBy.id)) {
     throw new ControlScopeError();

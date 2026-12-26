@@ -11,13 +11,15 @@ use axum::{
     body::Bytes,
     extract::{
         Path, Query, State,
-        rejection::{JsonRejection, PathRejection, QueryRejection},
+        rejection::{BytesRejection, JsonRejection, PathRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, Utc};
 use open_compliance_core::canonical_json::hex_lower;
-use open_compliance_core::invalid_field::{InvalidFieldError, invalid_field, read_fields};
+use open_compliance_core::invalid_field::{
+    InvalidFieldError, invalid_field, read_fields, refused_bytes,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -817,9 +819,13 @@ pub enum CoverageStatement {
     Complete {},
     /// Part of what the rule covers was not read; the reason says what and why.
     Incomplete {
+        #[serde(deserialize_with = "reason")]
         reason: String,
     },
 }
+
+// The tag makes serde read the statement as a whole and lose the place inside it.
+open_compliance_core::named_fields! { reason: String = "reason" }
 
 /// In the contract, one object per state, each refusing any other member.
 impl PartialSchema for CoverageStatement {
@@ -982,6 +988,7 @@ const STORED_RESULT: &str = "SELECT result.check_id AS result_id, result.rule_id
         (status = 403, description = "scope_not_granted, recorded in Activity: the token does not name this custom rule, the rule does not exist, or the path names no rule", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "idempotency_key_reused: the idempotency key was sent before with a different request; custom_rule_retired: the rule is retired and takes no new result", body = ApiError),
+        (status = 413, description = "The body is too large", body = ApiError),
         (status = 500, description = "The result could not be stored", body = ApiError)
     )
 )]
@@ -989,7 +996,7 @@ pub async fn push(
     State(state): State<AppState>,
     path: Result<Path<String>, PathRejection>,
     headers: HeaderMap,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Result<(StatusCode, Json<PushedResult>), AppError> {
     let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
     // A path that names no possible rule is refused like a rule outside the token's scope.
@@ -1029,6 +1036,7 @@ pub async fn push(
         .filter(|key| valid_id(key))
         .ok_or_else(|| invalid_code(ErrorCode::IdempotencyKeyRequired))?
         .to_owned();
+    let body = body.map_err(refused_bytes)?;
     let invalid = || invalid_code(ErrorCode::InvalidResult);
     let mut request: Value = serde_json::from_slice(&body).map_err(|_| invalid())?;
     request.sort_all_objects();

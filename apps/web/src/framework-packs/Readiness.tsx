@@ -81,6 +81,15 @@ export function readinessWords(figure: ReadinessFigure, length: "long" | "short"
 }
 
 /**
+ * An audit's figure as words, or why there is none: the framework was not active yet on the day it is judged on, or a
+ * test result of that day has been deleted since.
+ */
+export function auditReadinessWords({ figure, resultsDeleted, wasActive }: { figure: ReadinessFigure; resultsDeleted: boolean; wasActive: boolean }) {
+  if (!wasActive) return translate("figureInactiveShort");
+  return resultsDeleted ? translate("figureMissingShort") : readinessWords(figure, "short");
+}
+
+/**
  * An active framework's readiness as one labelled bar with its percentage and count ("0% · 0 of 33"): Home's framework
  * tile, the framework list's cards and the framework peek all draw it through this, so the figure reads alike everywhere.
  * `isLabelHidden` keeps the label for screen readers only, for a figure under the framework's own name (Home's lines).
@@ -202,6 +211,8 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
         <RegionSkeleton label={t("loadingReadiness")} rows={3} />
       );
     }
+    const deleted = readiness.resultsDeleted ? t("figureMissing") : undefined;
+    const noFigure = readiness.wasActive ? deleted : t("figureInactive");
     const parts = [
       { part: "controls", label: t("controlsWithCurrentEvidence"), data: readiness.controls },
       { part: "checks", label: t("checksPassing"), data: readiness.checks },
@@ -215,6 +226,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           notMetHref={missingHref(pack, "requirements", period)}
           isNotMetOpen={active === "requirements"}
           isPastPeriod={Boolean(period)}
+          noFigure={noFigure}
           levelAction={levelAction}
         />
         <TileGrid maxColumns={4} aria-label={t("readinessParts")}>

@@ -13,9 +13,12 @@ use super::{collected_from, healthy};
 use crate::aws_connector::{
     Config, Trigger,
     inspector_feed::InspectorFeed,
-    source::{CallError, InspectorCoveredResource, InspectorFinding, InspectorReport},
+    source::{
+        CallError, Ec2Instance, InspectorCoveredResource, InspectorFinding, InspectorReport,
+        MetadataService,
+    },
     store_run,
-    tests::{EU, Fake, page},
+    tests::{EU, Fake, fixtures::ec2_instance, page},
 };
 
 const SERVER: &str = "i-0feed000000000001";
@@ -55,7 +58,8 @@ fn coverage(kind: &str, resource: &str, status: &str, reason: &str) -> Inspector
 /// A finding enters only while the feed is on. It is closed when Inspector scanned its resource and
 /// no longer reports it, and never because a read broke off, a finding changed pages meanwhile, a
 /// rating is missing, a rule suppressed it, the scanning of its resource stopped, or Inspector was
-/// turned off and on and has not scanned yet.
+/// turned off and on and has not scanned yet. One that stays open although it is no longer listed
+/// says so.
 pub(super) async fn only_a_scanned_absence_closes(pool: &PgPool, config: &Config, workspace: &str) {
     const EC2: &str = "AWS_EC2_INSTANCE";
     const ECR: &str = "AWS_ECR_CONTAINER_IMAGE";
@@ -92,6 +96,16 @@ pub(super) async fn only_a_scanned_absence_closes(pool: &PgPool, config: &Config
         (feed.read_state, feed.unrated_count)
     };
     let open = |ignored| ("open".to_owned(), ignored);
+    let unlisted = async || -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT split_part(external_key, ':', 6) FROM vulnerabilities
+             WHERE workspace_id = $1 AND source_unlisted_at IS NOT NULL ORDER BY 1",
+        )
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    };
 
     let mut fake = healthy();
     fake.inspector_findings.insert(
@@ -159,6 +173,11 @@ pub(super) async fn only_a_scanned_absence_closes(pool: &PgPool, config: &Config
     fake.inspector_coverage.insert(key(), page(Vec::new()));
     assert_eq!(run(&fake).await, (Some(FeedReadState::Complete), Some(0)));
     assert_eq!(statuses().await, expected);
+    // Each record says so, for nobody else would look at a finding that only turns overdue.
+    assert_eq!(
+        unlisted().await,
+        ["fixed-later", "suppressed", "unrated-later"]
+    );
     fake.inspector_coverage.insert(
         key(),
         page(vec![
@@ -182,6 +201,7 @@ pub(super) async fn only_a_scanned_absence_closes(pool: &PgPool, config: &Config
     assert_eq!(run(&fake).await, (Some(FeedReadState::Complete), Some(0)));
     assert!(!fake.inspector_misses_once.load(Ordering::SeqCst));
     assert_eq!(statuses().await, expected);
+    assert!(unlisted().await.is_empty());
 
     fake.inspector_findings.insert(
         key(),
@@ -192,5 +212,25 @@ pub(super) async fn only_a_scanned_absence_closes(pool: &PgPool, config: &Config
     );
     assert_eq!(run(&fake).await, (Some(FeedReadState::Complete), Some(1)));
     expected.insert("fixed-later".to_owned(), ("fixed".to_owned(), false));
+    assert_eq!(statuses().await, expected);
+    assert_eq!(unlisted().await, ["suppressed"]);
+
+    // EC2 lists the other server as terminated, whatever Inspector still says of it.
+    fake.inspector_findings.insert(key(), page(Vec::new()));
+    let covered = fake.inspector_coverage.get_mut(&key()).unwrap();
+    covered
+        .as_mut()
+        .unwrap()
+        .items
+        .push(coverage(EC2, OTHER_SERVER, "INACTIVE", "INTERNAL_ERROR"));
+    assert_eq!(run(&fake).await, (Some(FeedReadState::Complete), Some(0)));
+    assert_eq!(statuses().await, expected);
+    let servers = fake.ec2_instances.get_mut(&key()).unwrap();
+    servers.as_mut().unwrap().items.push(Ec2Instance {
+        metadata: MetadataService::Terminated,
+        ..ec2_instance(OTHER_SERVER, false, false, false)
+    });
+    assert_eq!(run(&fake).await, (Some(FeedReadState::Complete), Some(0)));
+    expected.insert("unrated-later".to_owned(), ("fixed".to_owned(), false));
     assert_eq!(statuses().await, expected);
 }

@@ -21,6 +21,15 @@ pub struct RiskAssetLinkEvent {
     asset_id: String,
     /// The asset's name today.
     name: String,
+    /// What the asset is: `repository`, `account`, `device` or `system`.
+    kind: String,
+    /// The connector that lists it; absent for an asset recorded by hand.
+    provider: Option<String>,
+    /// The region, account and account name a cloud connector reports for a system: they tell two
+    /// systems of one name apart. Absent for every other asset, whose details stay in the inventory.
+    region: Option<String>,
+    account: Option<String>,
+    account_name: Option<String>,
     recorded_at: DateTime<Utc>,
     #[sqlx(json)]
     recorded_by: PersonRef,
@@ -37,11 +46,17 @@ pub(super) async fn list(
 ) -> Result<Vec<RiskAssetLinkEvent>, AppError> {
     sqlx::query_as(concat!(
         "SELECT event.id::text AS id, event.event = 'risk_linked' AS linked,
-                asset.id::text AS asset_id, asset.name, event.at AS recorded_at, ",
+                asset.id::text AS asset_id, asset.name, asset.kind, asset.provider,
+                cloud.region, cloud.account, cloud.account_name,
+                event.at AS recorded_at, ",
         person_sql!("event.workspace_id", "event.member_id"),
         " AS recorded_by
          FROM asset_events event
          JOIN assets asset ON (asset.workspace_id, asset.id) = (event.workspace_id, event.asset_id)
+         LEFT JOIN LATERAL (
+             SELECT asset.details->>'region' AS region, asset.details->>'accountName' AS account_name,
+                    NULLIF(split_part(asset.source, '/', 1), '') AS account
+             WHERE asset.kind = 'system' AND asset.provider IS NOT NULL) cloud ON true
          WHERE event.workspace_id = $1 AND event.event IN ('risk_linked', 'risk_unlinked')
            AND COALESCE(event.after->>'riskId', event.before->>'riskId') = $2::bigint::text
            AND ($3::integer IS NULL OR event.at >= (

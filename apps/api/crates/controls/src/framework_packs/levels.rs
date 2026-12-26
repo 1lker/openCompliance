@@ -325,7 +325,11 @@ pub(super) async fn of_pack(
             })
             .count()
     };
-    let options = entry
+    let chosen = chosen(connection, workspace, &[pack], None)
+        .await?
+        .remove(&pack);
+    // A level without any requirement is offered only while it is the one in force.
+    let options: Vec<LevelOption> = entry
         .levels
         .iter()
         .map(|level| LevelOption {
@@ -333,13 +337,20 @@ pub(super) async fn of_pack(
             requirement_count: count(level, false),
             with_privacy_count: entry.offers_privacy.then(|| count(level, true)),
         })
+        .filter(|option| {
+            option.requirement_count > 0
+                || chosen
+                    .as_ref()
+                    .is_some_and(|chosen| chosen.level.level == option.level)
+        })
         .collect();
+    if options.is_empty() {
+        return Ok(None);
+    }
     Ok(Some(FrameworkLevels {
         options,
         requirement_count: marks.len(),
-        chosen: chosen(connection, workspace, &[pack], None)
-            .await?
-            .remove(&pack),
+        chosen,
     }))
 }
 
@@ -392,34 +403,48 @@ pub async fn for_audit(
 }
 
 /// Keeps the level chosen for the earlier edition of the workspace's own framework, with who chose it
-/// and when. An edition that marks no levels offers none, so every requirement counts there.
+/// and when. Answers whether that level ended instead: no requirement of the new edition belongs to it,
+/// so every requirement counts there.
 pub(super) async fn carry_over(
     connection: &mut PgConnection,
     workspace: &str,
     framework: &str,
     new_pack: i64,
-) -> Result<(), AppError> {
-    sqlx::query(
-        "INSERT INTO framework_level_choices
-             (workspace_id, pack_id, level, with_privacy, accepted, chosen_by_member_id, chosen_at)
-         SELECT $1, $3, choice.level, choice.with_privacy, choice.accepted, choice.chosen_by_member_id,
-                choice.chosen_at
-         FROM framework_level_choices choice
+) -> Result<bool, AppError> {
+    let earlier: Option<(i64, Option<String>)> = sqlx::query_as(
+        "SELECT choice.id, choice.level FROM framework_level_choices choice
          WHERE choice.workspace_id = $1 AND choice.pack_id = (
              SELECT max(p.id) FROM framework_packs p
              WHERE p.workspace_id = $1 AND p.origin = 'custom' AND p.framework = $2 AND p.id < $3)
-           AND EXISTS (SELECT 1 FROM framework_pack_requirements r
-                       WHERE (r.workspace_id, r.pack_id) = ($1, $3)
-                         AND requirement_level_marks(r.details) IS NOT NULL)
          ORDER BY choice.id DESC LIMIT 1",
     )
     .bind(workspace)
     .bind(framework)
     .bind(new_pack)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
+    let Some((choice, Some(_))) = earlier else {
+        return Ok(false);
+    };
+    let kept = sqlx::query(
+        "INSERT INTO framework_level_choices
+             (workspace_id, pack_id, level, with_privacy, accepted, chosen_by_member_id, chosen_at)
+         SELECT $1, $3, choice.level, choice.with_privacy, choice.accepted, choice.chosen_by_member_id,
+                choice.chosen_at
+         FROM framework_level_choices choice
+         WHERE (choice.workspace_id, choice.id) = ($1, $2)
+           AND EXISTS (SELECT 1 FROM framework_pack_requirements r
+                       WHERE (r.workspace_id, r.pack_id) = ($1, $3)
+                         AND requirement_level_marks(r.details) && choice.accepted)",
+    )
+    .bind(workspace)
+    .bind(choice)
+    .bind(new_pack)
     .execute(connection)
     .await
     .map_err(database_input)?;
-    Ok(())
+    Ok(kept.rows_affected() == 0)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -475,11 +500,10 @@ pub async fn choose(
         return Err(conflict(ErrorCode::PackSuperseded));
     }
     let workspace = &member.workspace_id;
-    let current = of_pack(&mut tx, workspace, &path, pack.id)
+    let offered = of_pack(&mut tx, workspace, &path, pack.id)
         .await?
-        .ok_or_else(invalid)?
-        .chosen
-        .map(|chosen| chosen.level);
+        .ok_or_else(invalid)?;
+    let current = offered.chosen.map(|chosen| chosen.level);
     let entry = levelled(path.origin, &path.framework).ok_or_else(invalid)?;
     let (wanted, accepted) = match input.level {
         None if input.with_privacy => return Err(invalid()),
@@ -489,6 +513,7 @@ pub async fn choose(
                 .levels
                 .iter()
                 .find(|level| level.id == id)
+                .filter(|_| offered.options.iter().any(|option| option.level == id))
                 .ok_or_else(invalid)?;
             if input.with_privacy && !entry.offers_privacy {
                 return Err(invalid());

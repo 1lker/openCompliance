@@ -147,7 +147,7 @@ export function DocumentPinDrawer(props: DocumentPinDrawerProps) {
       onMissing={usesAttached ? pinInput.showMissing : picker.showMissing && (() => { setSubmitted(true); picker.showMissing?.(); })}
       error={error || (upload ? picker.uploadError : null) || undefined}
     >
-      <FormSection title={t("document")} description={note}>
+      <FormSection title={t("evidence")} description={note}>
       <DocumentVersionPickerFields picker={picker} containerRef={containerRef} isDisabled={busy}
         attached={withDate && attached.length > 0 ? {
           isChosen: usesAttached,

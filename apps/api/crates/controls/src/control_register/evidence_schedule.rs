@@ -14,10 +14,12 @@ use utoipa::{
     },
 };
 
-use super::{TODAY_UTC, evidence_items::records::control_records_sql};
+use super::{
+    TODAY_UTC, evidence_items::records::control_records_sql, evidence_links::link_is_evidence,
+};
 use crate::{
     AppError, ErrorCode, access,
-    checks::standing_failure,
+    checks::failed_since,
     errors::invalid_code,
     route_guard::{ASSIGNED_WORK, Admits},
     test_catalog, valid_id,
@@ -378,7 +380,8 @@ impl OnDay<'_> {
 #[derive(Clone, Copy)]
 enum CheckResults {
     /// Every reported result: a failed or insufficient check still dates its period, as freshness
-    /// counts it.
+    /// counts it. One that counts as not applicable since dates none
+    /// ([`link_is_evidence`]).
     Reported,
     /// Passed results only. A person's evidence request closes on these alone: incomplete evidence
     /// never passes by default. A pass that a later failure had already replaced when it was linked
@@ -387,13 +390,13 @@ enum CheckResults {
 }
 
 impl CheckResults {
-    /// SQL predicate on a linked check row `link` (`control_evidence_links`).
-    fn predicate(self) -> String {
+    /// SQL predicate on a linked check row `link` (`control_evidence_links`) at `on`'s cut-off.
+    fn predicate(self, on: OnDay<'_>) -> String {
         match self {
-            Self::Reported => "link.result<>'not_applicable'".to_owned(),
+            Self::Reported => link_is_evidence("link", on.recorded_before),
             Self::Passed => format!(
-                "link.result='passed' AND NOT EXISTS ({})",
-                standing_failure(
+                "link.result='passed' AND NOT {}",
+                failed_since(
                     "link.workspace_id",
                     "link.check_id",
                     "link.checked_at",
@@ -663,7 +666,10 @@ pub(crate) fn recorded_test_results(
     on: OnDay<'_>,
 ) -> String {
     format!(
-        "SELECT recorded.check_id,''::text AS title,recorded.result,recorded.checked_at,
+        "SELECT recorded.check_id,
+                (SELECT run.title FROM checks run
+                 WHERE (run.workspace_id,run.id)=({workspace},recorded.check_id)) AS title,
+                recorded.result,recorded.checked_at,
                 recorded.rule_id,recorded.provider,recorded.latest_at
          FROM {recorded} recorded WHERE recorded.rule_id IN ({rules})",
         rules = control_test_rules(workspace, control, on),
@@ -692,7 +698,7 @@ fn dated_evidence(
     let link_revision = on_revision("link") + &on.recorded("link.linked_at") + &on.standing("link");
     let drill_revision = on_revision("drill_link") + &on.recorded("drill_link.attached_at");
     let pin_revision = on_revision("pin") + &on.recorded("pin.pinned_at") + &on.standing("pin");
-    let link_result = checks.predicate();
+    let link_result = checks.predicate(on);
     format!(
         "SELECT manual.control_revision AS revision,
                 daterange(COALESCE(manual.covers_from,manual.evidence_on),

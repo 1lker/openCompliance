@@ -55,7 +55,10 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
 use open_compliance_connectors::people_source;
-use open_compliance_core::register_csv_export::{CsvSeparator, RegisterCsv};
+use open_compliance_core::{
+    file_turns,
+    register_csv_export::{CsvSeparator, RegisterCsv, refuse_more, write_file},
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection, PgPool};
@@ -69,7 +72,7 @@ use crate::{
     control_register::policies::audience::ensure_workspace_members_present_in_tx,
     errors,
     evidence_documents::{NamesDocuments, names_as_seen_by},
-    limits::TITLE_MAX,
+    limits::{EXPORT_ROWS_MAX, TITLE_MAX},
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
@@ -916,19 +919,27 @@ async fn departures(
 }
 
 /// The record of every leaver of a period, the latest end date first, and the evidence of the
-/// last batch, whose settings, systems and connectors are the workspace's.
+/// last batch, whose settings, systems and connectors are the workspace's. Refuses a period whose
+/// file holds more than `rows_max` rows, before it reads on.
 async fn records(
     connection: &mut PgConnection,
     workspace: &str,
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
+    rows_max: Option<usize>,
 ) -> Result<(Evidence, Vec<OffboardingRecord>), AppError> {
-    let mut records = Vec::new();
+    let mut records: Vec<OffboardingRecord> = Vec::new();
+    let mut rows = 0;
     let mut after = None;
     loop {
         let batch = departures(&mut *connection, workspace, from, to, after).await?;
         let evidence = evidence(&mut *connection, workspace, &batch).await?;
-        records.extend(batch.iter().map(|departure| build(&evidence, departure)));
+        for departure in &batch {
+            let record = build(&evidence, departure);
+            rows += record.items.len().max(1);
+            records.push(record);
+        }
+        refuse_more(rows_max.is_some_and(|most| rows > most))?;
         match batch.last() {
             Some(last) if batch.len() == LEAVER_BATCH => after = Some((last.left_on, last.id)),
             _ => return Ok((evidence, records)),
@@ -1833,7 +1844,8 @@ pub async fn list(
         return Err(errors::invalid());
     }
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
-    let (evidence, all) = records(&mut tx, &member.workspace_id, query.from, query.to).await?;
+    let (evidence, all) =
+        records(&mut tx, &member.workspace_id, query.from, query.to, None).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let mut summary = OffboardingSummary {
@@ -2380,7 +2392,7 @@ pub async fn sweep_workspace(pool: &PgPool, workspace: &str) -> Result<(), AppEr
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let (_, records) = records(&mut tx, workspace, None, None).await?;
+    let (_, records) = records(&mut tx, workspace, None, None, None).await?;
     sync_overdue(&mut tx, workspace, &records).await?;
     tx.commit().await.map_err(errors::database_unavailable)
 }
@@ -2858,7 +2870,10 @@ pub fn render_csv(
         (status = 400, description = "Invalid period (offboarding_period_invalid)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
-        (status = 500, description = "Leavers could not be read", body = ApiError)
+        (status = 409, description = "Another download of the member is being prepared (`download_in_progress`)", body = ApiError),
+        (status = 422, description = "The file would hold more than 50,000 rows (`export_too_large`)", body = ApiError),
+        (status = 500, description = "Leavers could not be read", body = ApiError),
+        (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export(
@@ -2866,13 +2881,22 @@ pub async fn export(
     headers: HeaderMap,
     query: Result<Query<OffboardingExportQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::large_download(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
     period(query.from, query.to, ErrorCode::OffboardingPeriodInvalid)?;
     ensure_workspace_members_present_in_tx(&mut tx, &member.workspace_id).await?;
-    let (evidence, records) = records(&mut tx, &member.workspace_id, query.from, query.to).await?;
+    let (evidence, records) = records(
+        &mut tx,
+        &member.workspace_id,
+        query.from,
+        query.to,
+        Some(EXPORT_ROWS_MAX),
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let bytes = render_csv(&records, evidence.settings.removal_days, query.separator);
+    let (removal_days, separator) = (evidence.settings.removal_days, query.separator);
+    let bytes = write_file(turn, move || render_csv(&records, removal_days, separator)).await?;
     let name = match (query.from, query.to) {
         (Some(from), Some(to)) => format!("leavers-{from}-to-{to}.csv"),
         (Some(from), None) => format!("leavers-from-{from}.csv"),

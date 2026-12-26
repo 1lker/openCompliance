@@ -1040,7 +1040,8 @@ pub async fn detail(
         (status = 403, description = "Origin, role or session binding refused", body = ApiError),
         (status = 404, description = "Snapshot unavailable in this scope", body = ApiError),
         (status = 422, description = "The PDF cannot show some characters of the text (pdf_characters_missing), or the file exceeds the 8 MiB export limit (export_too_large)", body = MissingCharacters),
-        (status = 500, description = "Snapshot export or activity could not be recorded", body = ApiError)
+        (status = 500, description = "Snapshot export or activity could not be recorded", body = ApiError),
+        (status = 503, description = "Other documents are being written (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export_download(
@@ -1049,6 +1050,7 @@ pub async fn export_download(
     headers: HeaderMap,
     payload: Result<Json<ExportRiskSnapshotRequest>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    let turn = open_compliance_core::file_turns::document(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(binding) = payload.map_err(|_| invalid())?;
@@ -1077,6 +1079,7 @@ pub async fn export_download(
     let allow_missing_characters = binding.allow_missing_characters;
     let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
     let bytes = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, AppError> {
+        let _turn = turn;
         let logo = logo.and_then(open_compliance_core::workspace_logo::StoredLogo::decode);
         match format {
             RiskSnapshotExportFormat::Json => serde_json::to_vec(&RiskAssessmentSnapshotExport {

@@ -257,6 +257,7 @@
     "google-cloud": "Sign in to view Google Cloud",
     "slack": "Sign in to view Slack",
     "email-domains": "Sign in to view email domains",
+    "websites": "Sign in to view websites",
     "azure": "Sign in to view the Azure connection",
     "aws": "Sign in to view the AWS account",
     "entra": "Sign in to view Microsoft Entra ID",

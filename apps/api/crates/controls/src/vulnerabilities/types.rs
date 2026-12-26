@@ -351,6 +351,9 @@ pub struct Vulnerability {
     pub source_severity: Option<VulnerabilitySeverity>,
     #[schema(required = true)]
     pub source_severity_at: Option<DateTime<Utc>>,
+    /// Since when the connected scanner no longer lists the finding, without saying that it is fixed.
+    #[schema(required = true)]
+    pub source_unlisted_at: Option<DateTime<Utc>>,
     pub severity_scale: SeverityScale,
     #[schema(required = true)]
     pub cvss_score: Option<f64>,

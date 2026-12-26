@@ -742,7 +742,7 @@ function ProcessingActivityFormDrawer({
       </FieldPair>
       </FormSection>
 
-      <FormSection title={t("processing.legalBasis")}>
+      <FormSection title={t("processing.lawfulness")}>
       <Selector
         label={t("processing.legalBasis")}
         isOptional

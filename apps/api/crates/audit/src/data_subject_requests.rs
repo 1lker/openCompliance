@@ -1146,16 +1146,16 @@ pub async fn remove_from_engagement(
     post,
     path = "/api/data-subject-requests/{id}/erasure/kept-accounts/remove",
     operation_id = "removeDataSubjectRequestKeptAccount",
-    description = "Removes an account that an erasure of this request kept, once it has closed or only the history of accounts names it.",
+    description = "Removes the chosen entries of accounts that an erasure of this request kept, once the account has closed or only the history of accounts names it. Nothing else goes.",
     params(("id" = String, Path, description = "Data subject request ID")),
     request_body = RemoveDsrKeptAccountRequest,
     responses(
-        (status = 200, description = "The request without the account", body = DataSubjectRequestDetailResponse),
+        (status = 200, description = "The request without the entries", body = DataSubjectRequestDetailResponse),
         (status = 400, description = "Invalid ID or body", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "role_not_allowed: the privacy capability and workspace administration are required", body = ApiError),
-        (status = 404, description = "No such request or kept account in this workspace", body = ApiError),
-        (status = 409, description = "kept_account_open: the account has not closed; legal_hold_active: a legal hold covers it", body = ApiError),
+        (status = 404, description = "No such request or kept entry in this workspace", body = ApiError),
+        (status = 409, description = "kept_account_open: an account has not closed; legal_hold_active: a legal hold covers one", body = ApiError),
         (status = 500, description = "Database unavailable", body = ApiError)
     )
 )]
@@ -1170,7 +1170,10 @@ pub async fn remove_kept_account(
     let dsr_id = positive_id(&id)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     types::bind_actor(&member, &input.workspace_id, &input.member_id)?;
-    store::remove_kept_account(&mut tx, &member, dsr_id, &input.account_id).await?;
+    if input.account_ids.is_empty() || input.account_ids.len() > types::KEPT_ENTRIES_MAX {
+        return Err(invalid());
+    }
+    store::remove_kept_account(&mut tx, &member, dsr_id, &input.account_ids).await?;
     let settings =
         store::read_settings(&mut tx, &member.workspace_id, due_soon_extension(window)).await?;
     let request =
@@ -1190,7 +1193,7 @@ pub async fn remove_kept_account(
     post,
     path = "/api/data-subject-requests/{id}/erasure/execute",
     operation_id = "executeDataSubjectRequestErasure",
-    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
+    description = "Executes data subject request erasure through the shared retention deletion-to-tombstone engine. Targets under `people_records` accept `member:`, `google_admin:`, `hr_roster:`, `azure_devops_identity:`, `azure_devops_pr_author:`, `bitbucket_identity:`, `gitlab_identity:`, `gitlab_mr_author:`, `gitlab_retrospective_approval:`, `vendor_contact:`, `training_snapshot:`, `people_joins_screening_import:`, `people_joins_training_import:`, `account_asset:`, `custom_list_record:`, `okta_admin:`, `entra_admin:`, and `person:` record IDs (using deterministic `:sha256:<64-hex>` compact form for long code-host keys).",
     params(("id" = String, Path, description = "Data subject request ID")),
     request_body = ExecuteDsrErasureRequest,
     responses(

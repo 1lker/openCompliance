@@ -46,13 +46,13 @@ import { awsConnectionKeys, awsRunRefetchInterval } from "./queries";
 import AccountsRegion from "./AccountsRegion";
 import AccountDrawer from "./AccountDrawer";
 import FindAccountsDrawer from "./FindAccountsDrawer";
-import InspectorFeedRegion from "./InspectorFeedRegion";
 import { accountName, testRow, unreadReason, unreadRegions } from "./accounts";
 import {
   loadAwsConnection,
   removeAwsAccount,
   runAwsTests,
   scheduleAwsTests,
+  setAwsInspectorFeed,
   verifyAwsConnection,
   type AwsAccount,
   type AwsConnection as Connection,
@@ -61,6 +61,7 @@ import {
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { CountedRows } from "../connectors/countedRows";
+import VulnerabilityFeedRegion from "../connectors/VulnerabilityFeedRegion";
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 
@@ -667,13 +668,19 @@ export default function AwsConnection({ access }: {
       {!isEveryAccountRead || latestRun === null ? accountsRegion : null}
 
       <ConnectorTestGroups
+        isUnderOutcome
         rows={rows}
         // When no account could be read, the opening sentence says why once for every test.
         reasonOf={lastRunFailed ? () => null : undefined}
       />
       {isEveryAccountRead && latestRun !== null ? accountsRegion : null}
 
-      <InspectorFeedRegion access={access} feed={connection.inspectorFeed} onConnection={setConnection} />
+      <VulnerabilityFeedRegion
+        feed={connection.inspectorFeed}
+        label={t("providers.aws.inspectorFeed.switch")}
+        notScanning={t("providers.aws.inspectorFeed.notScanning")}
+        save={async (enabled) => { setConnection(await setAwsInspectorFeed(access, enabled)); }}
+      />
 
       <Region
         title={t("providers.common.access")}

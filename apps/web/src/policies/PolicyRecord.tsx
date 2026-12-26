@@ -30,7 +30,7 @@ import { ContentStack, ProseMeasure, Region, Facts, InlineFacts, Page, PageHeade
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
-import { withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { meets, reachesSection } from "../workspace-session/capabilities";
 import { trustCenterHref } from "../trust-center/admin/route";
@@ -73,6 +73,7 @@ import {
 } from "./transport";
 import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 export type { PolicyRecordTab };
 type ViewModel = PolicyRecordController;
@@ -330,12 +331,12 @@ export default function PolicyRecord({
     if (downloading) return;
     setDownloading(true);
     try {
-      const file = await downloadPolicyRevision(currentRevision, format, withRequestTimeout(), allowMissingCharacters);
+      const file = await downloadPolicyRevision(currentRevision, format, withRequestTimeout(undefined, LARGE_DOWNLOAD_TIMEOUT_MS), allowMissingCharacters);
       saveBlob(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) vm.rejectScope(failure);
       else if (!incompletePdf.offer(failure, () => void download(format, true))) {
-        toast.failed(t("policies.couldNotDownloadThePolicyTryAgain"), { retry: () => void download(format) });
+        toast.failed(downloadFailureText(failure, t("policies.couldNotDownloadThePolicyTryAgain")), { retry: () => void download(format) });
       }
     } finally {
       setDownloading(false);

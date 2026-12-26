@@ -37,6 +37,14 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/program/people/{id}/departure/return",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                people_register::departures::record_return,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/program/people-source",
             route_guard::get(Members(MANAGE_PROGRAM), people_source::read)
                 .put_collecting(Members(MANAGE_PROGRAM), people_source::choose)

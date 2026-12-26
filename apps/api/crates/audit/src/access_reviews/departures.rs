@@ -1,5 +1,7 @@
-//! Marks the accounts of an open review whose person has left or is about to. The mark is worked
-//! out on every read, so somebody who is reopened in the people records loses it. It proposes: all it stops is keeping the
+//! Marks the accounts of a review whose person has left or is about to. While the review is open the
+//! mark is worked out on every read, so somebody who is reopened in the people
+//! records loses it. A decision stores what its
+//! decider could see, which is what the signed-off review shows. It proposes: all it stops is keeping the
 //! access of somebody who left in one decision with other accounts.
 
 use std::collections::HashMap;
@@ -11,8 +13,9 @@ use super::*;
 
 /// Whether the person has left, or what the HR system's last day says about somebody it still calls
 /// active: that it has passed, or that it is today or ahead.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum AccessReviewDepartureState {
     Left,
     LastDayPassed,
@@ -20,7 +23,7 @@ pub enum AccessReviewDepartureState {
 }
 
 /// What the people records say about the person an account belongs to.
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AccessReviewDeparture {
     pub state: AccessReviewDepartureState,
@@ -31,6 +34,31 @@ pub struct AccessReviewDeparture {
     /// The people records say that they left, but the HR system, read after their last day, still
     /// calls them active. False for a viewer who may not read the people records.
     pub hr_active: bool,
+    /// Only the HR system says so, which only those who read the people records may know.
+    #[serde(default, skip_serializing)]
+    #[schema(ignore)]
+    pub(super) hr_only: bool,
+}
+
+impl AccessReviewDeparture {
+    /// What `member` may read of a mark that a decision stored, or none.
+    pub(super) fn seen_by(mut self, member: &Member) -> Option<Self> {
+        let reads_people = member.reads_people_records();
+        if self.hr_only && !reads_people {
+            return None;
+        }
+        self.hr_active &= reads_people;
+        if !self.hr_only && !manages_program(member) {
+            self.last_day = None;
+        }
+        Some(self)
+    }
+
+    /// Whether both say the same to who reads them.
+    pub(super) fn reads_like(&self, other: &Self) -> bool {
+        (self.state, self.last_day, self.hr_active)
+            == (other.state, other.last_day, other.hr_active)
+    }
 }
 
 #[derive(FromRow)]
@@ -42,10 +70,13 @@ struct Owner {
     joined_on: Option<NaiveDate>,
 }
 
-/// The departures of an open review's accounts, as one viewer may know them.
+/// The departures of a review's accounts, as one viewer may know them.
 #[derive(Default)]
 pub(super) struct Departures {
+    /// With the last day of everybody, also when the viewer may not read it.
     by_account: HashMap<String, AccessReviewDeparture>,
+    /// Whether the viewer reads the day that the people records name.
+    shows_days: bool,
     /// The workspace has a source of people, but its list is missing, incomplete or too old to say
     /// who left or is leaving. Only for a viewer who reads the people records.
     pub(super) unread: bool,
@@ -53,7 +84,27 @@ pub(super) struct Departures {
 
 impl Departures {
     pub(super) fn of(&self, account_id: &str) -> Option<AccessReviewDeparture> {
-        self.by_account.get(account_id).cloned()
+        let mut departure = self.by_account.get(account_id)?.clone();
+        if !self.shows_days && !departure.hr_only {
+            departure.last_day = None;
+        }
+        Some(departure)
+    }
+
+    /// What a decision of this viewer on the account stores, with the day also when they may not read
+    /// it.
+    pub(super) fn to_store(&self, account_id: &str) -> Option<&AccessReviewDeparture> {
+        self.by_account.get(account_id)
+    }
+
+    /// Whether the account's mark is `shown`, the one its reviewer read: a decision never says that
+    /// they knew what they had not seen.
+    pub(super) fn is_shown(&self, account_id: &str, shown: Option<&AccessReviewDeparture>) -> bool {
+        match (self.of(account_id), shown) {
+            (None, None) => true,
+            (Some(now), Some(shown)) => now.reads_like(shown),
+            _ => false,
+        }
     }
 
     /// Whether the viewer sees that the account's person is gone. Somebody who is only leaving does
@@ -63,6 +114,49 @@ impl Departures {
             .get(account_id)
             .is_some_and(|departure| departure.state != AccessReviewDepartureState::Leaving)
     }
+}
+
+/// The departures that the decisions of the signed-off review `id` stored, for this viewer.
+pub(super) async fn read_stored(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<Departures, sqlx::Error> {
+    let rows: Vec<(
+        String,
+        AccessReviewDepartureState,
+        Option<NaiveDate>,
+        bool,
+        bool,
+    )> = sqlx::query_as(
+        "SELECT id::text, departure_state, departure_last_day, departure_hr_only,
+                departure_hr_active
+         FROM access_review_accounts
+         WHERE workspace_id = $1 AND review_id = $2 AND departure_state IS NOT NULL
+           AND member_id IS DISTINCT FROM $3 AND $3 <> ALL(linked_members)",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_all(connection)
+    .await?;
+    let by_account = rows
+        .into_iter()
+        .filter_map(|(account, state, last_day, hr_only, hr_active)| {
+            let departure = AccessReviewDeparture {
+                state,
+                last_day,
+                hr_active,
+                hr_only,
+            };
+            Some((account, departure.seen_by(member)?))
+        })
+        .collect();
+    Ok(Departures {
+        by_account,
+        shows_days: true,
+        unread: false,
+    })
 }
 
 /// The one person each account belongs to, by the rule of the accounts under People: somebody who
@@ -113,8 +207,8 @@ const OWNERS: &str = "WITH accounts AS (
 /// Reads the departures of the open review `id`. The viewer's own accounts get none.
 ///
 /// Every reviewer learns that somebody the people records list as a leaver left, because the
-/// decision rests on it. The day is for those who read the leavers under People. What only the HR
-/// system says is for those who read the people records.
+/// decision rests on it. The day is for those who read the leavers under People. A last day ahead and
+/// what only the HR system says are for those who read the people records.
 pub(super) async fn read(
     connection: &mut PgConnection,
     member: &Member,
@@ -162,11 +256,18 @@ pub(super) async fn read(
                     })
             };
             let departure = match owner.left_on {
-                Some(day) if day > today => None,
+                // A read of the people list records a last day ahead of time.
+                Some(day) if day > today => reads_people.then_some(AccessReviewDeparture {
+                    state: AccessReviewDepartureState::Leaving,
+                    hr_active: false,
+                    last_day: Some(day),
+                    hr_only: true,
+                }),
                 Some(day) => Some(AccessReviewDeparture {
                     state: AccessReviewDepartureState::Left,
                     hr_active: hr_active(day),
-                    last_day: manages_program(member).then_some(day),
+                    last_day: Some(day),
+                    hr_only: false,
                 }),
                 None if reads_people => listed.and_then(|person| by_hr(person, &owner, today)),
                 None => None,
@@ -174,7 +275,11 @@ pub(super) async fn read(
             departure.map(|departure| (owner.account_id, departure))
         })
         .collect();
-    Ok(Departures { by_account, unread })
+    Ok(Departures {
+        by_account,
+        shows_days: manages_program(member),
+        unread,
+    })
 }
 
 /// What the source of people says about somebody the people records list as working here.
@@ -200,5 +305,6 @@ fn by_hr(
         state,
         last_day,
         hr_active: false,
+        hr_only: true,
     })
 }

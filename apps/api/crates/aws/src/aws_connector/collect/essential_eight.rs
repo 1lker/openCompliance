@@ -129,6 +129,7 @@ pub(crate) async fn read_ec2_instances<S: Source>(
         )
         .await
         .map(|mut listed| {
+            source.inspector_feed().servers(region, &listed);
             for server in &mut listed {
                 let rules: &[RuleIdentity] = if server.is_windows {
                     &WINDOWS_SERVER_RULES

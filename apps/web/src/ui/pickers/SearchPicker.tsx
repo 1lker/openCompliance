@@ -1,4 +1,5 @@
 import { Text } from "@astryxdesign/core/Text";
+import { Token } from "@astryxdesign/core/Token";
 import { Tokenizer, type TokenizerHandle } from "@astryxdesign/core/Tokenizer";
 import {
   Typeahead,
@@ -69,7 +70,13 @@ type SharedProps<T> = {
 
 export type SearchPickerProps<T> = SharedProps<T> & (
   | { isMultiple?: false; value: SearchableItem | null; onChange: (record: T | null) => void }
-  | { isMultiple: true; value: readonly SearchableItem[]; onChange: (items: SearchableItem[]) => void }
+  | {
+    isMultiple: true;
+    value: readonly SearchableItem[];
+    onChange: (items: SearchableItem[]) => void;
+    /** A chosen record keeps the supporting line of its option, where two records may have one name. */
+    hasLineInToken?: boolean;
+  }
 );
 
 /** The menu shows every record a server answer holds; it never drops some of them unseen. */
@@ -199,6 +206,10 @@ export function SearchPicker<T>(props: SearchPickerProps<T>) {
           {...shared}
           handleRef={many}
           presentation="popover"
+          renderToken={(item, onRemove) => (
+            <Token className="oc-record-token" isDisabled={isDisabled} onRemove={isDisabled ? undefined : onRemove}
+              label={props.isMultiple && props.hasLineInToken ? [item.label, supportingLine(item)].filter(Boolean).join(" · ") : item.label} />
+          )}
           value={[...props.value]}
           onChange={(items) => {
             const chosen = items.filter(({ id }) => unavailable(id) === undefined);

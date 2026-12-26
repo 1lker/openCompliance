@@ -1,4 +1,4 @@
-import type { DoraEntity, DoraFunction, IctContract, IctProvider } from "./transport";
+import type { DoraEntity, DoraFunction, DoraGroupUnit, DoraRegister, GroupPlace, IctContract, IctProvider, IctSubcontractor } from "./transport";
 
 /** Every value a field takes, checked against the API's own list by the type. */
 function every<T extends string>(values: Record<T, true>): readonly T[] {
@@ -39,6 +39,11 @@ export const services = every<IctContract["services"][number]>({
   S11: true, S12: true, S13: true, S14: true, S15: true, S16: true, S17: true, S18: true, S19: true,
 });
 
+/** What a company of the group can be beside a financial entity. */
+export const nonFinancialKinds = every<Exclude<NonNullable<DoraGroupUnit["kind"]>, NonNullable<DoraEntity["kind"]>>>({
+  intra_group_provider: true, non_financial_other: true,
+});
+
 /** The longest notice the server takes: ten years in days. */
 export const NOTICE_DAYS_MAX = 3650;
 /** The longest recovery objective the server takes: ten years in hours. */
@@ -52,19 +57,27 @@ export const EMPTY_CONTRACT: IctContract = {
   reference: "", arrangement: "standalone", overarchingReference: null, services: [], startsOn: null, isOpenEnded: false,
   endsOn: null, endReason: null, currency: null, annualCost: null, functions: [], supportsCritical: null, noticeDays: null,
   providerNoticeDays: null, governingLaw: null, serviceCountries: [], storesData: null, storageCountries: [],
-  processingCountries: [], sensitivity: null, reliance: null, substitutability: null, substitutionBarrier: null,
+  processesData: null, processingCountries: [], sensitivity: null, reliance: null, substitutability: null, substitutionBarrier: null,
   isAudited: null, lastAuditOn: null, hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null,
+  hasSubcontractors: null, signedBy: null, users: [], linkedContracts: [],
 };
 
 export const EMPTY_FUNCTION: DoraFunction = {
   number: null, name: "", isSupport: false, activity: null, criticality: null, reasons: null, assessedOn: null,
-  recoveryTimeHours: null, recoveryPointHours: null, impact: null,
+  recoveryTimeHours: null, recoveryPointHours: null, impact: null, company: null,
+};
+
+export const EMPTY_UNIT: DoraGroupUnit = {
+  number: null, name: "", isBranch: false, code: null, country: null, kind: null, place: { isUltimateParent: false, parent: null },
+  currency: null, totalAssets: null,
 };
 
 export const EMPTY_PROVIDER: IctProvider = {
   person: null, codeType: null, code: null, latinName: null, country: null, hasParent: null, parentCodeType: null,
-  parentCode: null,
+  parentCode: null, parentName: null, parentLatinName: null, parentCountry: null,
 };
+
+export const EMPTY_SUBCONTRACTOR: IctSubcontractor = { name: "", provider: EMPTY_PROVIDER, contracts: [], services: [], servesVendor: true, recipients: [] };
 
 const LEI_FORM = /^[0-9A-Z]{20}$/;
 
@@ -82,8 +95,49 @@ export function isLatin(name: string): boolean {
   return [...name].every((character) => !/\p{L}/u.test(character) || /\p{Script=Latin}/u.test(character));
 }
 
-/** A function as the register's tables number it. Two may have the same name. */
-export const functionLabel = ({ number, name }: DoraFunction) => `F${number} · ${name}`;
+/** A function as the register's tables number it, in a group with its company. Two may have the same name. */
+export const functionLabel = ({ number, name, company }: DoraFunction, companies: readonly Company[]) =>
+  [`F${number}`, name, ...(companies.length > 1 ? companies.filter((entry) => entry.number === company).map((entry) => entry.name) : [])].join(" · ");
+
+/** The number that stands for the entity that keeps the register. */
+export const MAINTAINER = 0;
+
+export type Company = { number: number; name: string; place: GroupPlace };
+
+/** The companies of the register, the entity that keeps it first. Only it, where nobody recorded a group. */
+export function companiesOf({ entity, group }: DoraRegister, unnamed: string): Company[] {
+  return [
+    { number: MAINTAINER, name: entity.name ?? unnamed, place: entity.place },
+    ...group.flatMap(({ unit }) => unit.isBranch ? [] : [{ number: unit.number!, name: unit.name, place: unit.place }]),
+  ];
+}
+
+/** The companies that can be above `number`: the others, without those it is above itself. */
+export function possibleParents(number: number | null, companies: readonly Company[]): Company[] {
+  const below = new Set(number === null ? [] : [number]);
+  // Those under one already found, until no more come: the list holds no circle.
+  for (let found = 0; found !== below.size;) {
+    found = below.size;
+    for (const company of companies) if (company.place.parent != null && below.has(company.place.parent)) below.add(company.number);
+  }
+  return companies.filter((company) => !below.has(company.number));
+}
+
+/** Whether the register asks for the company's total assets: only a financial entity has to state them. */
+export const statesAssets = ({ isBranch, kind }: DoraGroupUnit) => !isBranch && !nonFinancialKinds.some((value) => value === kind);
+
+export function unitToSave(row: DoraGroupUnit): DoraGroupUnit {
+  const hasAssets = statesAssets(row);
+  return {
+    ...row,
+    name: row.name.trim(),
+    code: row.code?.trim() || null,
+    kind: row.isBranch ? null : row.kind,
+    place: row.isBranch ? { isUltimateParent: false, parent: row.place.parent } : row.place,
+    currency: hasAssets ? row.currency : null,
+    totalAssets: hasAssets ? row.totalAssets : null,
+  };
+}
 
 /** Whether somebody assessed if the function is critical: only then is there a date and a reason. */
 export const isAssessed = ({ criticality }: DoraFunction) => criticality === "yes" || criticality === "no";
@@ -109,11 +163,16 @@ export function isCriticalContract(contract: IctContract, functions: readonly Do
 export const isHardToSubstitute = ({ substitutability }: IctContract) =>
   substitutability === "not_substitutable" || substitutability === "highly_complex";
 
+/** Whether the provider processes data. A contract saved before the form asked has countries only. */
+export const processesData = (contract: IctContract): boolean | null =>
+  contract.processesData ?? (contract.processingCountries.length > 0 ? true : null);
+
 /**
  * The contract without the facts its answers leave no place for. Where it names its functions, it keeps those that only
- * a critical function needs: another function's assessment must not delete them unseen.
+ * a critical function needs: another function's assessment must not delete them unseen. A provider of the same group is
+ * asked for its subcontractors whatever it supports.
  */
-export function contractToSave(contract: IctContract): IctContract {
+export function contractToSave(contract: IctContract, isIntraGroup: boolean): IctContract {
   const isCritical = contract.functions.length > 0 || contract.supportsCritical === true;
   const stores = isCritical && contract.storesData === true;
   return {
@@ -127,10 +186,13 @@ export function contractToSave(contract: IctContract): IctContract {
     alternativeProvider: contract.alternatives === "yes" ? contract.alternativeProvider : null,
     ...(!isCritical && {
       noticeDays: null, providerNoticeDays: null, governingLaw: null, serviceCountries: [], storesData: null,
-      processingCountries: [], reliance: null, substitutability: null, substitutionBarrier: null, isAudited: null, lastAuditOn: null,
+      processesData: null, processingCountries: [], reliance: null, substitutability: null, substitutionBarrier: null, isAudited: null, lastAuditOn: null,
       hasExitPlan: null, reintegration: null, impact: null, alternatives: null, alternativeProvider: null,
     }),
+    ...(!isCritical && !isIntraGroup && { hasSubcontractors: null }),
     ...(!stores && { storageCountries: [], sensitivity: null }),
+    ...(isCritical && { processesData: processesData(contract) }),
+    ...(!processesData(contract) && { processingCountries: [] }),
   };
 }
 
@@ -142,5 +204,27 @@ export function providerToSave(provider: IctProvider): IctProvider {
     codeType: provider.code?.trim() || isPersonalNumber(provider.codeType) ? provider.codeType : null,
     parentCode: hasParent ? provider.parentCode : null,
     parentCodeType: hasParent && provider.parentCode?.trim() ? provider.parentCodeType : null,
+    parentName: hasParent ? provider.parentName : null,
+    parentLatinName: hasParent ? provider.parentLatinName : null,
+    parentCountry: hasParent ? provider.parentCountry : null,
   };
 }
+
+export const subcontractorToSave = (row: IctSubcontractor): IctSubcontractor =>
+  ({ ...row, name: row.name.trim(), provider: providerToSave(row.provider) });
+
+/** The subcontractors that `name` can serve: the others, without those that serve it, directly or through one another. */
+export function possibleRecipients(name: string | undefined, all: readonly IctSubcontractor[]): string[] {
+  const servedBy = new Map(all.map((row) => [row.name, row.recipients]));
+  const ofName = new Set(name === undefined ? [] : [name]);
+  // Those that serve one already found, until no more come: the list holds no circle.
+  for (let found = 0; found !== ofName.size;) {
+    found = ofName.size;
+    for (const [other, recipients] of servedBy) if (recipients.some((recipient) => ofName.has(recipient))) ofName.add(other);
+  }
+  return all.map((row) => row.name).filter((other) => !ofName.has(other));
+}
+
+/** The list with one row renamed, so that the subcontractors that serve it still name it. */
+export const withRecipientRenamed = (rows: readonly IctSubcontractor[], from: string, to: string): IctSubcontractor[] =>
+  rows.map((row) => ({ ...row, recipients: row.recipients.map((name) => name === from ? to : name) }));

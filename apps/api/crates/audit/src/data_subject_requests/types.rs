@@ -1119,7 +1119,8 @@ pub struct ErasureTarget {
     /// `gitlab_mr_author:<project_id>:<mr_iid>`,
     /// `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
     /// `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
-    /// `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or
+    /// `account_asset:<asset_id>`, `custom_list_record:<record_id>`, `okta_admin:<user_id>`,
+    /// `entra_admin:<object_id>`, or
     /// `person:<person_id>` (with deterministic `:sha256:<64-hex>` compact form when a
     /// code-host key exceeds 256 characters or starts with `sha256:`).
     #[schema(min_length = 1, max_length = 256)]
@@ -1170,23 +1171,33 @@ impl NamesPeople for DsrErasureRetainedItem {
     }
 }
 
-/// An account of a connected system or of the people source that an erasure kept.
+/// What an erasure kept of an account: one entry of the history of a connected system's account, or an
+/// account of the people source.
 #[derive(Clone, Debug, sqlx::FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DsrKeptAccount {
     pub id: String,
+    /// The same for all entries of one account, which follow one another, the latest first.
+    pub group_id: String,
     pub provider: String,
     pub account: String,
+    /// The email address, unless `account` is it.
+    pub email: Option<String>,
     /// What the last read of the system or the people source said.
     pub state: SystemAccountState,
     /// Whether the people source lists it, not a connected system.
     pub from_people_source: bool,
-    /// The day a read first listed it, or the day the people source says it was made.
+    /// The day a read first listed it like this, or the day the people source says it was made.
     pub since: Option<NaiveDate>,
+    /// The day a read last listed it like this. Null for an account of the people source.
+    pub last_seen: Option<NaiveDate>,
     /// Whether an administrator can remove it: it has closed, or only the history of accounts names it.
     /// Nobody knows whether one of those that is `unlisted` has closed, and no later read will tell.
     pub removable: bool,
 }
+
+/// How many kept entries one request removes at most.
+pub const KEPT_ENTRIES_MAX: usize = 500;
 
 /// Request body for `POST /api/data-subject-requests/{id}/erasure/kept-accounts/remove`.
 #[derive(Deserialize, ToSchema)]
@@ -1194,9 +1205,9 @@ pub struct DsrKeptAccount {
 pub struct RemoveDsrKeptAccountRequest {
     pub workspace_id: String,
     pub member_id: String,
-    /// The `id` of an account in `erasureKeptAccounts`.
-    #[schema(min_length = 1, max_length = 300)]
-    pub account_id: String,
+    /// The `id` of each entry of `erasureKeptAccounts` to remove; nothing else goes.
+    #[schema(min_items = 1, max_items = 500)]
+    pub account_ids: Vec<String>,
 }
 
 /// Blocked target missing a legal basis when executing DSR erasure.

@@ -54,7 +54,10 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 
 use open_compliance_connectors::hr_roster;
-use open_compliance_core::register_csv_export::{CsvSeparator, RegisterCsv};
+use open_compliance_core::{
+    file_turns,
+    register_csv_export::{CsvSeparator, RegisterCsv, refuse_more, write_file},
+};
 use open_compliance_hr::people_joins::{
     parser::{ScreeningRecord, ScreeningStatus},
     rules::{
@@ -71,7 +74,7 @@ use crate::{
     devices::{self, DeviceStanding},
     errors,
     evidence_documents::{NamesDocuments, names_as_seen_by},
-    limits::TITLE_MAX,
+    limits::{EXPORT_ROWS_MAX, TITLE_MAX},
     notification_events::{
         self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
     },
@@ -1933,14 +1936,24 @@ impl Evidence {
     }
 }
 
+/// One person's device as its manager's latest read shows it.
+struct SeenDevice {
+    standing: DeviceStanding,
+    /// The device's name and its manager.
+    detail: String,
+    read_on: NaiveDate,
+    /// Whether that read was whole. After one that was not, the device is as an earlier read left it.
+    complete: bool,
+}
+
 /// What the device managers say about each person's devices.
 struct DeviceEvidence {
     connected: bool,
     complete: bool,
     /// The oldest of the managers' latest reads.
     read_on: Option<NaiveDate>,
-    /// By directory person: the standing of each device, its description and when it was read.
-    by_person: HashMap<i64, Vec<(DeviceStanding, String, NaiveDate)>>,
+    /// By directory person.
+    by_person: HashMap<i64, Vec<SeenDevice>>,
 }
 
 async fn device_evidence(
@@ -1953,7 +1966,7 @@ async fn device_evidence(
         .iter()
         .map(|source| (source.provider.as_str(), source.as_of.date_naive()))
         .collect();
-    let mut by_person: HashMap<i64, Vec<(DeviceStanding, String, NaiveDate)>> = HashMap::new();
+    let mut by_person: HashMap<i64, Vec<SeenDevice>> = HashMap::new();
     for (device, _) in &devices {
         let Some(person) = device
             .owner
@@ -1977,10 +1990,12 @@ async fn device_evidence(
             Some(true) if device.source_complete => DeviceStanding::Meets,
             _ => DeviceStanding::NotReported,
         };
-        by_person
-            .entry(person)
-            .or_default()
-            .push((standing, detail, *read_on));
+        by_person.entry(person).or_default().push(SeenDevice {
+            standing,
+            detail,
+            read_on: *read_on,
+            complete: device.source_complete,
+        });
     }
     Ok(DeviceEvidence {
         connected: !sources.is_empty(),
@@ -2016,13 +2031,18 @@ fn device(evidence: &DeviceEvidence, person: i64, deadline: NaiveDate) -> Live {
     let standing = |wanted: DeviceStanding| {
         assigned
             .iter()
-            .find(|(standing, ..)| *standing == wanted)
-            .map(|(_, detail, read_on)| (detail.clone(), *read_on))
+            .find(|device| device.standing == wanted)
+            .map(|device| (device.detail.clone(), device.read_on))
     };
-    if let Some((detail, read_on)) = standing(DeviceStanding::Attention) {
+    if let Some((detail, _)) = standing(DeviceStanding::Attention) {
         return Live {
             detail: Some(detail),
-            missing_on: Some(read_on),
+            // A read that failed did not see the device, so its day proves nothing missing.
+            missing_on: assigned
+                .iter()
+                .filter(|device| device.complete && device.standing == DeviceStanding::Attention)
+                .map(|device| device.read_on)
+                .max(),
             ..Live::missing(NewHireEvidence::NeedsAttention, deadline, 1)
         };
     }
@@ -2043,7 +2063,7 @@ fn device(evidence: &DeviceEvidence, person: i64, deadline: NaiveDate) -> Live {
         NewHireEvidence::NotRecorded
     };
     Live {
-        detail: assigned.first().map(|(_, detail, _)| detail.clone()),
+        detail: assigned.first().map(|device| device.detail.clone()),
         // A device whose settings are not reported may have been set up all along.
         missing_on: evidence
             .read_on
@@ -2789,21 +2809,32 @@ async fn refresh(
     Ok((evidence, records))
 }
 
-/// The checklists of a period, newest start date first, with how each step is tracked.
+/// The checklists of a period, newest start date first, with how each step is tracked. Refuses a
+/// period whose file holds more than `rows_max` rows, before it reads on.
 async fn checklists(
     connection: &mut PgConnection,
     workspace: &str,
     from: Option<NaiveDate>,
     to: Option<NaiveDate>,
+    rows_max: Option<usize>,
 ) -> Result<(Evidence, Vec<NewHireRecord>), AppError> {
+    let rows_of = |records: &[NewHireRecord]| -> usize {
+        records.iter().map(|record| record.steps.len().max(1)).sum()
+    };
+    let too_many = |rows| rows_max.is_some_and(|most| rows > most);
     find_new_hires(&mut *connection, workspace).await?;
     let rows = hires(&mut *connection, workspace, from, to).await?;
     let (first, rest) = rows.split_at(rows.len().min(CHECKLIST_BATCH));
     let of_first = evidence(&mut *connection, workspace, first).await?;
     let mut records: Vec<NewHireRecord> = first.iter().map(|row| build(&of_first, row)).collect();
+    let mut file_rows = rows_of(&records);
+    refuse_more(too_many(file_rows))?;
     for batch in rest.chunks(CHECKLIST_BATCH) {
         let evidence = evidence(&mut *connection, workspace, batch).await?;
+        let read = records.len();
         records.extend(batch.iter().map(|row| build(&evidence, row)));
+        file_rows += rows_of(&records[read..]);
+        refuse_more(too_many(file_rows))?;
     }
     Ok((of_first, records))
 }
@@ -2892,7 +2923,8 @@ pub async fn list(
     if page > MAX_PAGE {
         return Err(errors::invalid());
     }
-    let (evidence, all) = checklists(&mut tx, &member.workspace_id, query.from, query.to).await?;
+    let (evidence, all) =
+        checklists(&mut tx, &member.workspace_id, query.from, query.to, None).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let mut summary = NewHireSummary {
@@ -4063,7 +4095,10 @@ fn render_csv(records: &[NewHireRecord], separator: CsvSeparator) -> Vec<u8> {
         (status = 400, description = "Invalid period (new_hire_period_invalid)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
-        (status = 500, description = "New hires could not be read", body = ApiError)
+        (status = 409, description = "Another download of the member is being prepared (`download_in_progress`)", body = ApiError),
+        (status = 422, description = "The file would hold more than 50,000 rows (`export_too_large`)", body = ApiError),
+        (status = 500, description = "New hires could not be read", body = ApiError),
+        (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export(
@@ -4071,11 +4106,21 @@ pub async fn export(
     headers: HeaderMap,
     query: Result<Query<NewHireExportQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::large_download(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
     period(query.from, query.to, ErrorCode::NewHirePeriodInvalid)?;
-    let (_, records) = checklists(&mut tx, &member.workspace_id, query.from, query.to).await?;
+    let (_, records) = checklists(
+        &mut tx,
+        &member.workspace_id,
+        query.from,
+        query.to,
+        Some(EXPORT_ROWS_MAX),
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let separator = query.separator;
+    let bytes = write_file(turn, move || render_csv(&records, separator)).await?;
     let name = match (query.from, query.to) {
         (Some(from), Some(to)) => format!("new-hires-{from}-to-{to}.csv"),
         (Some(from), None) => format!("new-hires-from-{from}.csv"),
@@ -4085,6 +4130,6 @@ pub async fn export(
     Ok(open_compliance_core::attachment::response(
         "text/csv; charset=utf-8",
         &name,
-        render_csv(&records, query.separator),
+        bytes,
     ))
 }

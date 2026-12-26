@@ -321,6 +321,10 @@ jobs:
     needs: image
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      # Seconds a server may take to answer after its first start: it runs every migration on an
+      # empty database first, which took 6 to over 20 seconds in December 2026.
+      START_RETRIES: "60"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -356,7 +360,7 @@ jobs:
               volumes:
                 - "$RUNNER_TEMP/slow-init.sql:/docker-entrypoint-initdb.d/slow-init.sql:ro"
           EOF
-          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
+          curl --fail --silent --show-error --retry "$START_RETRIES" --max-time 5 --retry-all-errors --retry-delay 1 http://127.0.0.1:3000/api/health
           curl --fail --silent --show-error http://127.0.0.1:3000/ | grep -F '<title>Open Compliance</title>'
           test "$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3000/api/check-summaries)" = 401
       - name: Show Compose logs
@@ -378,7 +382,7 @@ jobs:
         run: |
           OPEN_COMPLIANCE_POSTGRES_PASSWORD="$(openssl rand -hex 24)" \
             OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.demo.yaml up --no-build --detach
-          curl --fail --silent --show-error --retry 20 --retry-all-errors --retry-delay 1 http://127.0.0.1:3001/api/health
+          curl --fail --silent --show-error --retry "$START_RETRIES" --max-time 5 --retry-all-errors --retry-delay 1 http://127.0.0.1:3001/api/health
           pnpm --dir apps/web test:matrix tests/evidence.spec.ts --grep "reads demo evidence"
       - name: Show demo logs
         if: failure()

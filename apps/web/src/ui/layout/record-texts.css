@@ -67,7 +67,7 @@
   line-height: 1.375rem;
 }
 
-.oc-timeline-entry .oc-inline-row:has(.oc-record-texts) + .oc-inline-row {
+.oc-timeline-change:has(.oc-record-texts) + .oc-timeline-change {
   margin-block-start: var(--spacing-3);
 }
 

@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { assetKeys } from "../assets/queries";
 import { assetHref } from "../assets/route";
-import { assetKindText, isCloudSystem, listAssets, type Asset } from "../assets/transport";
+import { assetLine, listAssets } from "../assets/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
@@ -39,8 +39,8 @@ type LinkedRecord = {
   recordId: string;
   name: string;
   href: string;
-  /** What kind of asset it is; a risk has no kind. */
-  kind?: string;
+  /** What tells an asset from another of its name (`assetLine`); a risk has none. */
+  line?: string;
   /** A state worth saying: an asset that is not active, or a closed risk. */
   status?: ReactNode;
   /** A closed risk keeps its links. */
@@ -52,7 +52,7 @@ type LinkedRecord = {
 function assetRecord(link: RiskAsset): LinkedRecord {
   const { id, assetId, name, state, linkedAt, linkedBy } = link;
   return {
-    id, recordId: assetId, name, linkedAt, linkedBy, kind: assetKindText(link), href: assetHref(assetId, null), isFixed: false,
+    id, recordId: assetId, name, linkedAt, linkedBy, line: assetLine(link), href: assetHref(assetId, null), isFixed: false,
     status: state === "active" ? undefined : <RegisterLifecycle kind="asset" state={state} />,
   };
 }
@@ -68,18 +68,11 @@ function records<T>({ items, nextBefore }: ScopePage<T>, toRecord: (link: T) => 
   return { items: items.map(toRecord), nextBefore };
 }
 
-/** What tells two assets of like names apart: the kind, and for a cloud system also its region and account. */
-function assetLine(asset: Asset): string {
-  const { region, account, accountName }: Record<string, unknown> = isCloudSystem(asset) ? asset.details : {};
-  return [assetKindText(asset), region, accountName ?? account]
-    .filter((part) => typeof part === "string" && part.trim() !== "").join(" · ");
-}
-
 async function searchAssets(access: WorkspaceAccess, q: string, signal: AbortSignal): Promise<SearchAnswer<SearchableItem>> {
   const page = await listAssets(access, {
     q, source: null, kind: null, type: null, account: null, region: null, state: "active", attention: null, page: 1,
   }, signal);
-  return { items: page.assets.map((asset) => describedItem(asset.id, asset.name, assetLine(asset))), hasMore: page.matching > page.assets.length };
+  return { items: page.assets.map((asset) => describedItem(asset.id, asset.name, assetLine({ ...asset, ...asset.details }))), hasMore: page.matching > page.assets.length };
 }
 
 async function searchRisks(access: WorkspaceAccess, q: string, signal: AbortSignal): Promise<SearchAnswer<SearchableItem>> {
@@ -92,13 +85,13 @@ const sides = {
   risk: {
     title: "riskAssets.assets", empty: "riskAssets.noAssets", add: "riskAssets.linkAssets", loading: "riskAssets.loadingAssets",
     failed: "riskAssets.assetsFailed", moreFailed: "riskAssets.moreAssetsFailed", pages: "riskAssets.assetPages",
-    linked: "riskAssets.assetsLinked", choose: "riskAssets.chooseAsset", linkFailed: "riskAssets.linkAssetsFailed",
+    linked: "riskAssets.assetsLinked", choose: "riskAssets.chooseAsset", linkFailed: "riskAssets.linkAssetsFailed", already: "riskAssets.assetsAlready",
     search: searchAssets, link: linkRiskAssets,
   },
   asset: {
     title: "riskAssets.risks", empty: "riskAssets.noRisks", add: "riskAssets.linkRisks", loading: "riskAssets.loadingRisks",
     failed: "riskAssets.risksFailed", moreFailed: "riskAssets.moreRisksFailed", pages: "riskAssets.riskPages",
-    linked: "riskAssets.risksLinked", choose: "riskAssets.chooseRisk", linkFailed: "riskAssets.linkRisksFailed",
+    linked: "riskAssets.risksLinked", choose: "riskAssets.chooseRisk", linkFailed: "riskAssets.linkRisksFailed", already: "riskAssets.risksAlready",
     search: searchRisks, link: linkAssetRisks,
   },
 } as const;
@@ -178,7 +171,7 @@ export default function RiskAssetLinks({ access, of, recordId, canChange, isTitl
               status={link.status}
               meta={(
                 <InlineFacts>
-                  {link.kind && <InlineFact>{link.kind}</InlineFact>}
+                  {link.line && <InlineFact>{link.line}</InlineFact>}
                   <InlineFact>
                     {t("risks.linkedBy", { person: personInSentence(link.linkedBy) })}{" "}
                     <DateText value={link.linkedAt} />
@@ -233,6 +226,7 @@ export default function RiskAssetLinks({ access, of, recordId, canChange, isTitl
             isOpen
             onClose={() => { if (!unlink.isPending) setUnlinking(null); }}
             title={t("risks.unlinkQuestion", { title: link.name })}
+            items={link.line ? [link.line] : undefined}
             description={t("risks.unlinkEffect")}
             error={unlink.isError ? t(isClosedRisk(unlink.error) ? "riskAssets.closed" : "riskAssets.unlinkFailed") : undefined}
             actionLabel={t("risks.unlink")}
@@ -282,12 +276,13 @@ function LinkDrawer({ access, of, recordId, linked, onAccessError, onClose, onLi
       isSubmitting={save.isPending}
       onMissing={showMissing}
       isDirty={chosen.length > 0}
-      error={save.isError ? error : save.data === 0 ? t("riskAssets.already") : undefined}
+      error={save.isError ? error : save.data === 0 ? t(words.already) : undefined}
       onSubmit={() => { if (!problem) save.mutate(chosen.map(({ id }) => id)); }}
       onClose={onClose}
     >
       <SearchPicker<SearchableItem>
         isMultiple
+        hasLineInToken
         access={access}
         label={t(words.title)}
         isRequired

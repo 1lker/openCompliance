@@ -1039,6 +1039,10 @@ pub(crate) async fn for_controls_on(
              SELECT DISTINCT link.control_id, link.policy_id FROM program_policy_control_links link
              WHERE link.workspace_id = $1 AND link.control_id = ANY($2) AND link.linked_at < $4
                AND (link.unlinked_at IS NULL OR link.unlinked_at >= $4)
+               AND NOT EXISTS (
+                   SELECT 1 FROM program_policy_control_link_gaps gap
+                   WHERE (gap.workspace_id, gap.link_id) = (link.workspace_id, link.id)
+                     AND gap.unlinked_at < $4 AND gap.linked_at >= $4)
          ) linked
          JOIN program_policies policy
            ON (policy.workspace_id, policy.id) = ($1, linked.policy_id)

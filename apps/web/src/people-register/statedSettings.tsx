@@ -68,9 +68,9 @@ export function EarlierAnswers({ statements }: { statements: readonly ComputerSt
   return (
     <FoldedRows label={t("ownComputer.earlier")}>
       <Rows aria-label={t("ownComputer.earlier")}>
-        {statements.map((statement) => (
+        {statements.map((statement, index) => (
           <ListRow
-            key={statement.statedAt}
+            key={`${statement.statedAt}-${index}`}
             wrapMeta
             title={<Trans ns="people" i18nKey="ownComputer.statedOn" components={{ date: <DateText value={statement.statedAt} /> }} />}
             meta={<InlineFacts items={[platformLabels[statement.platform], ...everyAnswer(statement)]} />}

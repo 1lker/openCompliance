@@ -369,6 +369,7 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     assert_eq!(aws["assets"][0]["state"], "not_seen");
     assert!(aws["assets"][0]["details"].get("tags").is_none());
     let id = aws["assets"][0]["id"].as_str().unwrap();
+    let cloud_system = id.to_owned();
     let (_, detail) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
     assert_eq!(
         detail["asset"]["details"]["tags"],
@@ -615,21 +616,36 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     let (_, none) = call(&app, &of_risk, Some(&operator), None).await;
     assert_eq!(none["links"], json!([]), "a refused request links nothing");
 
-    let (status, linked) = call(&app, &of_risk, Some(&operator), assets(&[&system, &api])).await;
-    assert_eq!((status, &linked["changed"]), (StatusCode::OK, &json!(2)));
+    let (status, linked) = call(
+        &app,
+        &of_risk,
+        Some(&operator),
+        assets(&[&system, &api, &cloud_system]),
+    )
+    .await;
+    assert_eq!((status, &linked["changed"]), (StatusCode::OK, &json!(3)));
     let (status, again) = call(&app, &of_asset, Some(&operator), risks(&[&lost])).await;
     assert_eq!((status, &again["changed"]), (StatusCode::OK, &json!(0)));
     let (_, listed) = call(&app, &of_risk, Some(&operator), None).await;
-    let link = listed["links"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|link| link["assetId"] == system)
-        .unwrap();
-    assert_eq!(link["name"], "Payroll spreadsheet");
-    assert_eq!(link["linkedBy"]["id"], "priya");
-    for private in ["description", "details", "classification", "owner"] {
-        assert!(link.get(private).is_none(), "{link}");
+    let link = |asset: &str| {
+        let links = listed["links"].as_array().unwrap();
+        links.iter().find(|link| link["assetId"] == asset).unwrap()
+    };
+    assert_eq!(link(&system)["name"], "Payroll spreadsheet");
+    assert_eq!(link(&system)["linkedBy"]["id"], "priya");
+    assert_eq!(link(&cloud_system)["region"], "eu-central-1");
+    assert_eq!(link(&cloud_system)["account"], "210987654321");
+    for private in [
+        "description",
+        "details",
+        "classification",
+        "owner",
+        "ownerTag",
+        "tags",
+    ] {
+        for asset in [&system, &cloud_system] {
+            assert!(link(asset).get(private).is_none(), "{private}");
+        }
     }
     let (_, listed) = call(&app, &of_asset, Some(&operator), None).await;
     assert_eq!(listed["links"][0]["title"], "Payroll data is lost");
@@ -679,11 +695,11 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     )
     .await;
     let told = told["assetLinks"].as_array().unwrap();
-    assert_eq!(told.len(), 3, "both links and the one that ended");
+    assert_eq!(told.len(), 4, "every link and the one that ended");
     assert_eq!(told[0]["linked"], false);
     assert_eq!(told[0]["name"], "Payroll spreadsheet");
     let (_, left) = call(&app, &of_risk, Some(&operator), None).await;
-    assert_eq!(left["links"].as_array().unwrap().len(), 1);
+    assert_eq!(left["links"].as_array().unwrap().len(), 2);
 
     // A closed risk keeps the links it was closed with.
     let (status, closed) = call(

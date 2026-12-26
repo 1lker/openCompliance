@@ -132,32 +132,39 @@ The vendor's trust or security page, from Details, is the fourth signal. The reg
 
 DORA (Regulation (EU) 2022/2554, Article 28(3)) asks financial entities to keep a register of their contracts with ICT service providers, in the tables of Implementing Regulation (EU) 2024/2956. When DORA is one of the workspace's active frameworks, members who manage vendors see:
 
-- **Vendors > DORA register**: the financial entity and every vendor with an ICT contract, with the number of facts each still lacks, most first. Open a vendor to read which facts are missing, for the provider and for each contract. Approved vendors and vendors in use without such a contract are listed at the end, because some of them may provide ICT services too.
+- **Vendors > DORA register**: the financial entity and every vendor with an ICT contract, with the number of facts each still lacks, most first. Open a vendor to read which facts are missing, for the provider, each contract and each subcontractor. Approved vendors and vendors in use without such a contract are listed at the end, because some of them may provide ICT services too.
+- **Companies and branches**, on the same tab, for a group. Add the other companies of the group and the branches in other countries; one workspace keeps them all. A company names its direct parent, which gives its place in the group. From then on each function names its company, and each contract who signed it and who uses it. A company or branch that another record names cannot be removed. A single company is asked for none of this.
 - **Functions**, on the same tab: what the financial entity does and how critical each function is. A contract names the functions its services support, and they decide whether it supports a critical or important one. A function that a contract names cannot be removed, and its identifier (F1, F2) is never used again.
 - **ICT contracts** and **ICT provider** on a vendor's Details tab. The provider's registered name is the vendor's legal entity.
+- **ICT subcontractors**, there too once the vendor has an ICT contract: the companies behind a service that a critical or important function depends on. Each names the contracts and services it works under and whom it serves, the vendor, other subcontractors or several of them, which gives its rank in the supply chain. A subcontractor that another one serves cannot be removed. When a contract gets a new reference, its subcontractors follow.
 
 Other workspaces see none of this. Turning DORA off hides the facts and keeps them.
 
-A fact counts as missing when the official instructions make it mandatory for what is recorded. Notice periods, governing law, countries, data storage, reliance and the assessment of the service are asked for only when the contract supports a critical or important function. The register says what is missing, not whether an authority would accept it.
+A fact counts as missing when the official instructions make it mandatory for what is recorded. Notice periods, governing law, countries, data storage and processing, reliance, the assessment of the service and its subcontractors are asked for only when the contract supports a critical or important function. The register says what is missing, not whether an authority would accept it.
 
 - An overarching contract and the contracts that belong to it state their cost once: on either level, or on both with the parts that differ.
 - A company outside the EU needs an LEI. A EUID or another code is named as missing.
+- A company has one row, found by its code, also when it is recorded for several vendors, as a subcontractor or as the ultimate parent of others. An ultimate parent needs its own name and country. Where the records of one company differ, or its contracts are in several currencies, the cell stays empty and the fact is named as missing.
+- A vendor is a company of the group when its LEI is that of one. Its contracts can name the contracts with others that they rely on, and its first subcontractor outside the group is asked for whatever function the contract supports.
 - The app keeps no passport or national identity number, because every saved version of a vendor's facts stays. Choose the type of number, and add the number to the downloaded files yourself.
 
-**Download register** gives a ZIP with one CSV file for each official table, `missing-facts.csv` and a `README.txt`. The columns carry their official codes, as corrected on 19 September 2025. The files together hold at most 50,000 rows: a contract takes one for each combination of its functions, types of service and countries. A larger register is refused, never cut.
+**Download register** gives a ZIP with one CSV file for each official table, `missing-facts.csv` and a `README.txt`. The columns carry their official codes, as corrected on 19 September 2025. The files together hold at most 200,000 rows: a contract takes one for each combination of its functions, types of service and countries. A larger register is refused, never cut. Check then whether some contracts list more of them than they need.
 
 | Tables | In the download |
 |---|---|
-| 01.01, 02.01, 02.02, 03.01, 03.02, 04.01, 05.01, 06.01 | Filled from the register |
+| 01.01, 01.03, 02.01, 02.02, 03.01, 03.02, 04.01, 05.01, 06.01 | Filled from the register |
+| 01.02 companies | The financial entity and the companies of its group. Total assets are asked for only in a group: a single company adds its own to the file |
+| 02.03, 03.03 | Contracts with a vendor that is a company of the group: those recorded as linked, and those where it is a financial entity |
 | 07.01 assessments | Contracts that support a critical or important function. A contract is assessed as a whole, so each of its services repeats the assessment |
-| 05.02 supply chains | Direct providers only (rank 1) |
-| 01.02, 01.03, 02.03, 03.03, 99.01 | Header only: the app does not hold these facts |
+| 05.02 supply chains | Direct providers (rank 1) and the subcontractors recorded for their contracts, one row for each company they serve. Rank 1 repeats the provider's own code as the recipient, because an authority refuses an empty key |
+| 99.01 | Header only: the app does not hold these facts |
 
 What it does not do:
 
 - It does not build the file an authority takes, use its codes for the options or run its validation rules.
-- It holds one financial entity that signs and uses every contract itself: no group, no branches.
-- It holds no subcontractors, and it does not check a licensed activity against the official list.
+- It does not check that every company of the group is recorded. A removed company leaves the files without a deletion date, and nothing marks a provider that all operational activities are outsourced to.
+- It does not check that every subcontractor is recorded, or a licensed activity against the official list.
+- Whom a subcontractor serves holds for all of its contracts.
 - A contract with several services has one set of facts for all of them, and each contract belongs to one vendor.
 
 ## Access
