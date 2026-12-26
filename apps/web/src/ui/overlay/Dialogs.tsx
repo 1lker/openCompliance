@@ -44,6 +44,7 @@ import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useHoldBack } from "./useHoldBack";
 import { useRefusedSave } from "./useRefusedSave";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
+import { useShowFailedSave } from "./useShowFailedSave";
 import { useScrollEdges } from "./useScrollEdges";
 
 /** Every dialog is as wide as claude.ai's: the theme's `--oc-dialog-width` (520 px). */
@@ -219,6 +220,7 @@ export function FormDialog({
   const bodyRef = useRef<HTMLElement | null>(null);
   bodyRef.current = bodyEl;
   const refused = useRefusedSave({ isOpen: effectiveOpen, isDirty: checkDirtyNow, isSubmitting, isSubmitDisabled, rootRef: bodyRef });
+  useShowFailedSave({ isOpen: effectiveOpen, error, isSubmitting, rootRef: bodyRef });
 
   const { confirming, requestClose, guardLink, keepEditing, discard } = useDiscardOnClose({
     isOpen: effectiveOpen,
