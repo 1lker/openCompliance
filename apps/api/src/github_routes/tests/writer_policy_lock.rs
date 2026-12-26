@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 319] {
+fn writers() -> [Writer; 320] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -624,6 +624,13 @@ fn writers() -> [Writer; 319] {
             path: "/api/test-catalog/slack.owner-admin-count/applicability",
             body: |_, _| json!({"applies": false, "reason": "Slack is not in use."}),
             event: Some("test_not_applicable"),
+        },
+        Writer {
+            name: "decide whether a requirement applies",
+            method: Method::PUT,
+            path: "/api/framework-packs/shipped/aicpa-soc2-privacy/2017/requirements/P1.1/applicability",
+            body: |_, _| json!({"applies": false, "reason": "No personal data is collected."}),
+            event: Some("framework_requirement_not_applicable"),
         },
         Writer {
             name: "record a remediation fix",

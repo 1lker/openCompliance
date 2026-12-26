@@ -1873,6 +1873,7 @@
   "mappedRequirement": "{{value}} mapped to {{second}}.",
   "importSummary": "{{value}} requirements ready to import as {{second}} ({{third}}).",
   "percentageOfTotal": "{{value}}% · {{second}} of {{third}}",
+  "notApplicableCount": "{{value}} not applicable",
   "dueSoonSuffix": " · {{value}} due soon",
   "readinessSummary": "{{value}}% ready · {{second}} of {{third}} requirements met{{fourth}}",
   "namedRatio": "{{value}}: {{second}} of {{third}}",
@@ -2113,5 +2114,26 @@
   "suggestionsAccepted_one": "{{value}} suggestion accepted",
   "suggestionsAccepted_other": "{{value}} suggestions accepted",
   "suggestionsDismissed_one": "{{value}} suggestion dismissed",
-  "suggestionsDismissed_other": "{{value}} suggestions dismissed"
+  "suggestionsDismissed_other": "{{value}} suggestions dismissed",
+  "requirementApplicability": {
+    "mark": "Mark as not applicable",
+    "markTitle": "Mark {{value}} as not applicable",
+    "marked": "Marked as not applicable",
+    "takenBack": "Decision taken back",
+    "takeBack": "Take back",
+    "leftOutInStatement": "Left out in the Statement of Applicability",
+    "openStatement": "Open statement",
+    "noReason": "No reason was recorded.",
+    "reason": "Reason",
+    "placeholder": "For example, we do not process card payments.",
+    "consequence": "It leaves the count and never counts as met. Auditors see the reason.",
+    "auditorQuestions": "An auditor will question leaving this one out.",
+    "reasonMissing": "Write why it does not apply.",
+    "takeBackTitle": "Take this decision back?",
+    "takeBackBody": "{{value}} counts again. The decision stays in the history.",
+    "saved": "{{value}} marked as not applicable.",
+    "savedBack": "{{value}} applies again.",
+    "couldNotSave": "The decision could not be saved. Try again.",
+    "packChanged": "This framework changed. Reload the page."
+  }
 }

@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "Groupe : {{sourceGroupName}}",
   "group": "Groupe",
   "direct": "Direct",
+  "excludedInStatement": "Exclues dans la déclaration d’applicabilité : {{value}}",
   "noReasonRecorded": "Aucune raison enregistrée",
   "noDueDate": "Aucune date d’échéance",
   "couldNotLoadThisAcknowledgementRoster": "Impossible de charger cette liste d’accusés de lecture.",
@@ -1808,5 +1809,6 @@
     "count_one": "{{value}} dérogation",
     "count_other": "{{value}} dérogations",
     "count_many": "{{value}} dérogations"
-  }
+  },
+  "requirementsNotApplicable": "Exigences non applicables"
 }

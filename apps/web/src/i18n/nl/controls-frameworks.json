@@ -1873,6 +1873,7 @@
   "mappedRequirement": "{{value}} gekoppeld aan {{second}}.",
   "importSummary": "{{value}} eisen gereed voor import als {{second}} ({{third}}).",
   "percentageOfTotal": "{{value}}% · {{second}} van {{third}}",
+  "notApplicableCount": "{{value}} niet van toepassing",
   "dueSoonSuffix": " · {{value}} binnenkort vereist",
   "readinessSummary": "{{value}}% voorbereid · aan {{second}} van {{third}} eisen voldaan{{fourth}}",
   "namedRatio": "{{value}}: {{second}} van {{third}}",
@@ -2113,5 +2114,26 @@
   "suggestionsAccepted_one": "{{value}} voorstel geaccepteerd",
   "suggestionsAccepted_other": "{{value}} voorstellen geaccepteerd",
   "suggestionsDismissed_one": "{{value}} voorstel genegeerd",
-  "suggestionsDismissed_other": "{{value}} voorstellen genegeerd"
+  "suggestionsDismissed_other": "{{value}} voorstellen genegeerd",
+  "requirementApplicability": {
+    "mark": "Markeren als niet van toepassing",
+    "markTitle": "{{value}} markeren als niet van toepassing",
+    "marked": "Gemarkeerd als niet van toepassing",
+    "takenBack": "Besluit ingetrokken",
+    "takeBack": "Intrekken",
+    "leftOutInStatement": "Uitgesloten in de verklaring van toepasselijkheid",
+    "openStatement": "Verklaring openen",
+    "noReason": "Er is geen reden vastgelegd.",
+    "reason": "Reden",
+    "placeholder": "Bijvoorbeeld: we verwerken geen kaartbetalingen.",
+    "consequence": "De eis telt niet meer mee en geldt nooit als vervuld. Auditors zien de reden.",
+    "auditorQuestions": "Een auditor zal deze uitsluiting ter discussie stellen.",
+    "reasonMissing": "Geef aan waarom de eis niet van toepassing is.",
+    "takeBackTitle": "Dit besluit intrekken?",
+    "takeBackBody": "{{value}} telt weer mee. Het besluit blijft in de geschiedenis staan.",
+    "saved": "{{value}} gemarkeerd als niet van toepassing.",
+    "savedBack": "{{value}} is weer van toepassing.",
+    "couldNotSave": "Het besluit kon niet worden opgeslagen. Probeer het opnieuw.",
+    "packChanged": "Dit normenkader is gewijzigd. Laad de pagina opnieuw."
+  }
 }

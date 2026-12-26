@@ -1642,6 +1642,8 @@
     "scope_entry_first_day_corrected": "corrected the first day of <target/>",
     "framework_activated": "turned on <target/>",
     "framework_deactivated": "turned off <target/>",
+    "framework_requirement_not_applicable": "marked <target/> as not applicable",
+    "framework_requirement_applicable_again": "marked <target/> as applicable again",
     "people_person_added": "added <target/> to People",
     "people_person_corrected": "corrected the details of <target/>",
     "people_person_left": "marked <target/> as left",

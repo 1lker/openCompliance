@@ -681,6 +681,8 @@ define_error_codes! {
     RequestIdReused => "request_id_reused",
     RequestNotClosed => "request_not_closed",
     RequesterRefAlreadyExists => "requester_ref_already_exists",
+    RequirementAlwaysApplies => "requirement_always_applies",
+    RequirementInStatement => "requirement_in_statement",
     RequirementIsSection => "requirement_is_section",
     RequirementUnavailable => "requirement_unavailable",
     ResolverUnavailable => "resolver_unavailable",

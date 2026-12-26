@@ -1260,7 +1260,7 @@ fn assert_packaged_records(zip: &[u8], handoff: &Value, carried_document: &str) 
 
 fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_audit_team: usize) {
     let sections = preview["sections"].as_object().unwrap();
-    assert_eq!(sections.len(), 28, "{preview}");
+    assert_eq!(sections.len(), 29, "{preview}");
     let records = |kind: &str| {
         let listed = handoff["records"].as_array().unwrap().iter();
         listed.filter(|record| record["kind"] == kind).count()
@@ -1378,6 +1378,10 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
         "incidents": records("incident"),
         "changes": records("change"),
         "vulnerabilities": records("vulnerability"),
+        "requirementsNotApplicable": handoff
+            .get("requirementsNotApplicable")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len),
     });
     assert_eq!(preview["sections"], expected_sections, "{preview}");
     assert_eq!(preview["sections"]["auditTeam"], expected_audit_team);

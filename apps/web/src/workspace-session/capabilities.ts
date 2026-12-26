@@ -251,6 +251,10 @@ export const sectionRequirements = {
   },
   decideApplicability: { route: "PUT /api/test-catalog/{ruleId}/applicability", requires: "approval:workspace" },
   decideAssetTests: { route: "PUT /api/assets/{id}/tests", requires: "program_management:workspace & approval:workspace" },
+  decideRequirementApplicability: {
+    route: "PUT /api/framework-packs/{origin}/{framework}/{edition}/requirements/{identifier}/applicability",
+    requires: "program_management:workspace & approval:workspace",
+  },
   testTicket: { route: "GET /api/test-catalog/{ruleId}/ticket", requires: "contribution:own_controls" },
   openTicket: { route: "POST /api/test-catalog/{ruleId}/ticket", requires: "program_management:workspace" },
   respondToFollowUp: {

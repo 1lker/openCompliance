@@ -1873,6 +1873,7 @@
   "mappedRequirement": "{{value}} ile {{second}} eşleştirildi.",
   "importSummary": "{{value}} gereksinim {{second}} ({{third}}) olarak içe aktarılmaya hazır.",
   "percentageOfTotal": "%{{value}} · {{second}}/{{third}}",
+  "notApplicableCount": "{{value}} uygulanamaz",
   "dueSoonSuffix": " · {{value}} tanesinin süresi yaklaşıyor",
   "readinessSummary": "%{{value}} hazır · {{third}} gereksinimden {{second}} tanesi karşılandı{{fourth}}",
   "namedRatio": "{{value}}: {{second}}/{{third}}",
@@ -2113,5 +2114,26 @@
   "suggestionsAccepted_one": "{{value}} öneri kabul edildi",
   "suggestionsAccepted_other": "{{value}} öneri kabul edildi",
   "suggestionsDismissed_one": "{{value}} öneri yok sayıldı",
-  "suggestionsDismissed_other": "{{value}} öneri yok sayıldı"
+  "suggestionsDismissed_other": "{{value}} öneri yok sayıldı",
+  "requirementApplicability": {
+    "mark": "Uygulanamaz olarak işaretle",
+    "markTitle": "{{value}} gereksinimini uygulanamaz olarak işaretle",
+    "marked": "Uygulanamaz olarak işaretlendi",
+    "takenBack": "Karar geri alındı",
+    "takeBack": "Geri al",
+    "leftOutInStatement": "Uygulanabilirlik Bildirgesi’nde kapsam dışı bırakıldı",
+    "openStatement": "Bildirgeyi aç",
+    "noReason": "Gerekçe kaydedilmedi.",
+    "reason": "Gerekçe",
+    "placeholder": "Örneğin, kartla ödeme almıyoruz.",
+    "consequence": "Sayımdan çıkar ve asla karşılandı sayılmaz. Denetçiler gerekçeyi görür.",
+    "auditorQuestions": "Denetçi bunun neden çıkarıldığını sorgular.",
+    "reasonMissing": "Neden uygulanamadığını yazın.",
+    "takeBackTitle": "Bu karar geri alınsın mı?",
+    "takeBackBody": "{{value}} yeniden sayılır. Karar geçmişte kalır.",
+    "saved": "{{value}} uygulanamaz olarak işaretlendi.",
+    "savedBack": "{{value}} yeniden uygulanır.",
+    "couldNotSave": "Karar kaydedilemedi. Yeniden deneyin.",
+    "packChanged": "Bu çerçeve değişti. Sayfayı yenileyin."
+  }
 }

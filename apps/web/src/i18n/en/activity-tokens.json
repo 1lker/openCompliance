@@ -666,6 +666,8 @@
     "people_person_corrected": "Person's details corrected",
     "framework_activated": "Framework turned on",
     "framework_deactivated": "Framework turned off",
+    "framework_requirement_not_applicable": "Requirement marked as not applicable",
+    "framework_requirement_applicable_again": "Requirement marked as applicable again",
     "people_person_added": "Person added",
     "people_person_left": "Person marked as left",
     "people_departure_undone": "Departure undone",

@@ -2318,5 +2318,6 @@
   },
   "notifications": "Bildirimler",
   "notRecorded": "Kaydedilmedi",
-  "closedOrOwnedStayUnchanged": "Kapalı olaylar ve üyenin zaten sorumlu olduğu olaylar değişmez."
+  "closedOrOwnedStayUnchanged": "Kapalı olaylar ve üyenin zaten sorumlu olduğu olaylar değişmez.",
+  "requirementsNotApplicable": "Uygulanamaz gereksinimler"
 }

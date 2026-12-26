@@ -185,6 +185,8 @@ const labels = new Map<string, () => string>([
   ["people_person_corrected", () => translate("events.people_person_corrected")],
   ["framework_activated", () => translate("events.framework_activated")],
   ["framework_deactivated", () => translate("events.framework_deactivated")],
+  ["framework_requirement_not_applicable", () => translate("events.framework_requirement_not_applicable")],
+  ["framework_requirement_applicable_again", () => translate("events.framework_requirement_applicable_again")],
   ["people_person_added", () => translate("events.people_person_added")],
   ["people_person_left", () => translate("events.people_person_left")],
   ["people_departure_undone", () => translate("events.people_departure_undone")],

@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "グループ：{{sourceGroupName}}",
   "group": "グループ",
   "direct": "直接",
+  "excludedInStatement": "適用宣言書で除外：{{value}}件",
   "noReasonRecorded": "理由の記録なし",
   "noDueDate": "期限なし",
   "couldNotLoadThisAcknowledgementRoster": "この確認対象者名簿を読み込めませんでした。",
@@ -1740,5 +1741,6 @@
     "approved": "承認",
     "count_one": "{{value}}件の例外",
     "count_other": "{{value}}件の例外"
-  }
+  },
+  "requirementsNotApplicable": "適用外の要求事項"
 }

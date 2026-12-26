@@ -2318,5 +2318,6 @@
   },
   "notifications": "Notifications",
   "notRecorded": "Not recorded",
-  "closedOrOwnedStayUnchanged": "Closed incidents and those this member already owns stay unchanged."
+  "closedOrOwnedStayUnchanged": "Closed incidents and those this member already owns stay unchanged.",
+  "requirementsNotApplicable": "Requirements that do not apply"
 }
