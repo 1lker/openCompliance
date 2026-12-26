@@ -299,6 +299,16 @@ pub(crate) fn may_change(member: &Member) -> bool {
 }
 
 impl Kind {
+    /// The fields of the objects it can hold, one list for each shape.
+    fn fields(self) -> Vec<&'static [Argument]> {
+        match self {
+            Self::Object(fields) => vec![fields],
+            Self::Array(item) => item.fields(),
+            Self::Alternatives(options) => options.iter().flat_map(|kind| kind.fields()).collect(),
+            _ => Vec::new(),
+        }
+    }
+
     fn schema(self) -> Value {
         match self {
             Self::Line(max) => json!({"type": "string", "minLength": 1, "maxLength": max}),
@@ -496,6 +506,23 @@ pub(crate) struct Sent {
     pub path: String,
     pub body: Value,
     pub receipt_key: Option<String>,
+}
+
+/// The path of a refused body field, such as `ownerMemberId` or `contacts[1].email`, in the names of
+/// the tool's own arguments. A part that no argument fills keeps the route's name.
+pub(crate) fn own_name(arguments: &[Argument], path: &str) -> String {
+    let mut within = vec![arguments];
+    let mut own = Vec::new();
+    for part in path.split('.') {
+        let (field, index) = part.split_at(part.find('[').unwrap_or(part.len()));
+        let argument = within
+            .iter()
+            .flat_map(|arguments| arguments.iter())
+            .find(|argument| matches!(argument.place, Place::Body(name) if name == field));
+        own.push(format!("{}{index}", argument.map_or(field, |a| a.name)));
+        within = argument.map_or_else(Vec::new, |argument| argument.kind.fields());
+    }
+    own.join(".")
 }
 
 /// The request the call sends, from its arguments and its caller. An unknown argument, a missing

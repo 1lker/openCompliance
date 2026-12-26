@@ -30,8 +30,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
-- The public API and the `oc` command line name the field that refused a control, risk, policy, vendor or task:
-  `400 invalid_request` now carries `field` and `problem` ([API](docs/api.md)).
+- The public API and the `oc` command line name the field that a write was refused for: `field` and `problem` stand next
+  to the error, for records, evidence, uploads, changes, webhooks, connector runs and custom test results. An AI
+  assistant whose change is refused is told the same, in its tool's own names. A body that
+  does not fit `POST /api/v1/evidence`, `/connector-runs` or `/audit-handoffs` is now refused with `400` and JSON; it
+  was `422` with plain text ([API](docs/api.md)).
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
   fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
