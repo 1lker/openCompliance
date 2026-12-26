@@ -789,6 +789,7 @@
     "requestedTaskFinished": "Angeforderte Aufgabe erledigt",
     "returnedForChanges": "Zur Überarbeitung zurückgegeben",
     "retestReady": "Bereit für den Wiederholungstest",
+    "findingReported": "Testbericht erfasst",
     "oneAttempt": "1 Versuch, keine Wiederholung"
   },
   "inbox": {

@@ -368,7 +368,8 @@ pub(crate) fn limit_fields(
                             | "policy_exception_ending"
                             | "requested_task_finished"
                             | "returned_for_changes"
-                            | "retest_ready",
+                            | "retest_ready"
+                            | "finding_reported",
                         ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("new_hire_overdue") => "A new hire step is overdue",

@@ -789,6 +789,7 @@
     "requestedTaskFinished": "İstenen görev tamamlandı",
     "returnedForChanges": "Değişiklik için geri gönderildi",
     "retestReady": "Yeniden teste hazır",
+    "findingReported": "Test raporu kaydedildi",
     "oneAttempt": "1 deneme, tekrar yok"
   },
   "inbox": {

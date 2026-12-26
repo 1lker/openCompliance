@@ -1726,7 +1726,13 @@ mod tests {
             };
             let told = NotificationEventKind::ALL
                 .into_iter()
-                .filter(|kind| *kind != NotificationEventKind::VendorSignalChanged)
+                .filter(|kind| {
+                    !matches!(
+                        kind,
+                        NotificationEventKind::VendorSignalChanged
+                            | NotificationEventKind::FindingReported
+                    )
+                })
                 .map(|kind| headline(kind.as_str()))
                 .chain(
                     [
@@ -1734,6 +1740,10 @@ mod tests {
                         "revoked",
                         "engagement_invited",
                         "returned_unassigned",
+                        "finding_confirmed",
+                        "finding_resolved",
+                        "finding_still_open",
+                        "finding_inconclusive",
                     ]
                     .map(headline),
                 )

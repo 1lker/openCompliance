@@ -296,6 +296,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - `docker compose up -d --wait` now waits up to 10 minutes for the bundled database, where it gave up after 30 seconds.
   On a slow disk, or after a power cut, the app then did not start at all. A database that cannot start is still
   reported at once.
+- When a tester reports on an external finding, the member who assigned it and its remediation owner, when they manage the
+  program, are told the outcome, for example that it is still open. When neither does, everyone who manages it is told.
+  Webhooks send this as `finding_reported`. Migration `0702_finding_report_notices`.
 
 ## 0.4.0 (2026-12-25)
 

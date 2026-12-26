@@ -789,6 +789,7 @@
     "requestedTaskFinished": "Requested task finished",
     "returnedForChanges": "Sent back for changes",
     "retestReady": "Ready for a retest",
+    "findingReported": "Tester’s report recorded",
     "oneAttempt": "1 attempt, no retry"
   },
   "inbox": {
