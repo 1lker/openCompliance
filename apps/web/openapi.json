@@ -205168,6 +205168,16 @@
             "description": "The question column, from 0.",
             "minimum": 0
           },
+          "questions": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The questions as the person joined and split them, in order. Together they hold the text of\nthe questions found, apart from spaces. Only for the text of a PDF."
+          },
           "sectionColumn": {
             "type": [
               "integer",

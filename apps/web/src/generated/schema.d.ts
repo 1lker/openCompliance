@@ -44226,6 +44226,11 @@ export interface components {
              */
             questionColumn: number;
             /**
+             * @description The questions as the person joined and split them, in order. Together they hold the text of
+             *     the questions found, apart from spaces. Only for the text of a PDF.
+             */
+            questions?: string[] | null;
+            /**
              * Format: int32
              * @description The section column, from 0.
              */

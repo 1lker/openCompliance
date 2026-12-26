@@ -1063,6 +1063,57 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   font-variant-numeric: tabular-nums;
 }
 
+.oc-row-with-action-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--spacing-2);
+}
+
+.oc-row-with-action-line-end {
+  display: flex;
+  align-items: center;
+  block-size: 1lh;
+}
+
+/* Two controls below each other keep their touch size apart. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-divider-rows[data-rows-kind="log"] > .oc-divider-row:has(> .oc-row-with-action-line) {
+    padding-block: var(--spacing-3);
+  }
+}
+
+/* A text to split in two: every word can be chosen, and the second part stands on the accent's wash. */
+.oc-split-point {
+  margin: 0;
+}
+
+/* Words are small targets for a finger: their lines stand further apart. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-split-point {
+    line-height: 2.25;
+  }
+
+  .oc-split-point > [role="radio"] {
+    padding-block: var(--spacing-1-5);
+  }
+}
+
+.oc-split-point > [role="radio"] {
+  cursor: pointer;
+}
+
+.oc-split-point > [data-second] {
+  background-color: var(--oc-selected-bg);
+}
+
+.oc-split-point > [aria-checked="true"] {
+  box-shadow: -2px 0 0 var(--color-accent);
+}
+
+.oc-split-point > [role="radio"]:hover {
+  color: var(--color-accent);
+}
+
 .oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {
   padding-block: var(--spacing-4);
 }

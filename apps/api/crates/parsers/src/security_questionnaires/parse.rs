@@ -220,6 +220,8 @@ impl Layout {
 pub struct SheetChoice {
     pub name: String,
     pub layout: Layout,
+    /// The questions as the person joined and split them, for the text of a PDF only.
+    pub questions: Option<Vec<String>>,
 }
 
 /// A column as the preview shows it: its header and the first value below it.
@@ -528,22 +530,63 @@ fn read_chosen(
     if choices.is_empty() {
         return Err(ParseFailure::UnknownChoice);
     }
+    let is_pdf_text = matches!(file, File::PdfText(_));
+    if !is_pdf_text && choices.iter().any(|choice| choice.questions.is_some()) {
+        return Err(ParseFailure::UnknownChoice);
+    }
     let mut read = Vec::new();
     each_sheet(file, purpose, |name, rows, about| {
         let Some(choice) = choices.iter().find(|choice| choice.name == name) else {
             return Ok(());
         };
         let rows = rows.ok_or(ParseFailure::UnknownChoice)?;
-        read.push((
-            name.to_owned(),
-            questions(name, rows, choice.layout, layout(rows, about), about)?,
-        ));
+        let found = questions(name, rows, choice.layout, layout(rows, about), about)?;
+        let found = match &choice.questions {
+            Some(changed) => rearranged(&found, changed)?,
+            None => found,
+        };
+        read.push((name.to_owned(), found));
         Ok(())
     })?;
     if read.len() != choices.len() {
         return Err(ParseFailure::UnknownChoice);
     }
     combine(read)
+}
+
+/// The questions as the person joined and split them. Together they must say what was found, apart
+/// from spaces, so that no question is lost or made up. Each stands in the section of the question
+/// it starts in.
+fn rearranged(
+    found: &[ParsedQuestion],
+    changed: &[String],
+) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+    let mut signs = found.iter().flat_map(|asked| {
+        let shown = asked.question.chars().filter(|sign| !sign.is_whitespace());
+        shown.map(move |sign| (sign, &asked.section))
+    });
+    let mut questions = Vec::with_capacity(changed.len());
+    for question in changed {
+        let question = text(question, TEXT_MAX)?.ok_or(ParseFailure::UnknownChoice)?;
+        let mut section = None;
+        for sign in question.chars().filter(|sign| !sign.is_whitespace()) {
+            let (_, place) = signs
+                .next()
+                .filter(|(known, _)| *known == sign)
+                .ok_or(ParseFailure::UnknownChoice)?;
+            section.get_or_insert(place);
+        }
+        questions.push(ParsedQuestion {
+            section: section.cloned().flatten(),
+            question,
+            spot: None,
+            written: None,
+        });
+    }
+    if signs.next().is_some() {
+        return Err(ParseFailure::UnknownChoice);
+    }
+    Ok(questions)
 }
 
 /// Every sheet of `bytes` with where its questions are, how many there are, and whether an upload
@@ -3139,6 +3182,7 @@ mod tests {
         let choose = |name: &str, layout| SheetChoice {
             name: name.into(),
             layout,
+            questions: None,
         };
         // Choosing the section by hand does not open the customer's text to an answer.
         let again =
@@ -3176,6 +3220,35 @@ mod tests {
                 "2. Describe the team",
             ]
         );
+        // The person splits the first question and joins its end with the next one: the text stays.
+        let listed = "| Area | Question |\n| --- | --- |\n| Access | MFA? Who |\n| Access | approves? |\n| Backups | Tested? |";
+        let changed = |questions: &[&str]| {
+            let sheet = preview_pdf_text(listed.into()).unwrap().remove(0);
+            let mut choice = choose(&sheet.name, sheet.layout);
+            choice.layout.section_column = Some(0);
+            choice.questions = Some(questions.iter().map(|&text| text.into()).collect());
+            parse_pdf_text(listed.into(), Some(&[choice]))
+        };
+        let kept: Vec<_> = changed(&["MFA?", "Who approves?", "Tested?"])
+            .unwrap()
+            .into_iter()
+            .map(|asked| (asked.section.unwrap_or_default(), asked.question))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                ("Access".into(), "MFA?".into()),
+                ("Access".into(), "Who approves?".into()),
+                ("Backups".into(), "Tested?".to_owned()),
+            ]
+        );
+        for wrong in [
+            &["MFA? Who approves?"][..],
+            &["MFA? Who approves?", "Tested? Mine?"],
+            &["MFA? Who approves?", "", "Tested?"],
+        ] {
+            assert_eq!(changed(wrong), Err(ParseFailure::UnknownChoice));
+        }
         for wrong in [
             vec![choose("Fehlt", layout(None, Some(0), None))],
             vec![choose("Zugriff", layout(Some(1), None, None))],

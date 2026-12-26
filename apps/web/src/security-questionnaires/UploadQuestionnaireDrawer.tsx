@@ -2,7 +2,7 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
@@ -20,7 +20,7 @@ import { TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Notice } from "../ui/states/Notice";
 import { PdfTextProblem, readQuestionnairePdf } from "./questionnairePdf";
-import { asFound, choiceOf, FILE_PROBLEMS, fileProblem, SheetSection, type Sheet } from "./QuestionnaireSheets";
+import { asFound, choiceOf, FILE_PROBLEMS, fileProblem, SheetSection, withOpenSplit, type Sheet } from "./QuestionnaireSheets";
 import { createQuestionnaire, previewQuestionnaire, type FileProblem, type FormPreview, type QuestionnaireDetail } from "./transport";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
 
@@ -121,10 +121,11 @@ export default function UploadQuestionnaireDrawer({
     }
   }
 
-  function changeSheet(index: number, change: Partial<Sheet>) {
+  // The same function on every render: a long list of questions is not drawn again while the person types a name.
+  const changeSheet = useCallback((index: number, change: Partial<Sheet>) => {
     setSheets((current) => current && current.map((sheet, at) => at === index ? { ...sheet, ...change } : sheet));
     setSheetProblems(({ [index]: _changed, ...rest }) => rest);
-  }
+  }, []);
 
   async function submit() {
     if (mutation.current) return;
@@ -146,6 +147,11 @@ export default function UploadQuestionnaireDrawer({
     if (isPdf(file) && !sheets && !form) {
       // The file was chosen but could not be read: read it again, so that the person sees what was found before it is sent.
       await readSheets(file);
+      return;
+    }
+    if (sheets?.some(withOpenSplit)) {
+      // Neither dropped nor done for the person: the row says what to do.
+      setSheets(sheets.map((sheet) => withOpenSplit(sheet) ?? sheet));
       return;
     }
     const choices = chosen?.map(choiceOf);
@@ -266,7 +272,8 @@ export default function UploadQuestionnaireDrawer({
           answers={unfillable ? "none" : "fill"}
           problem={sheetProblems[index]}
           isDisabled={busy}
-          onChange={(change) => changeSheet(index, change)}
+          index={index}
+          onChange={changeSheet}
         />
       ))}
     </FormDrawer>

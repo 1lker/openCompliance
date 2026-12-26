@@ -1,11 +1,11 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import type { TFunction } from "i18next";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
-import { DividerRows, FoldedRows } from "../ui/layout";
+import { FoundQuestions, type Splitting } from "./FoundQuestions";
 import type { SheetChoice, SheetPreview } from "./transport";
 
 /** What the server said about a file it could not read, in the words of the field. */
@@ -29,6 +29,10 @@ export function fileProblem(code: string) {
 export type Sheet = {
   preview: SheetPreview; read: boolean; questionColumn?: string;
   sectionColumn: string | null; answerColumn: string | null; commentColumn: string | null;
+  /** The list of questions after each change the person made to it, for the text of a PDF. */
+  changes: string[][];
+  /** The question being split, if any. */
+  splitting: Splitting | null;
 };
 
 /**
@@ -72,12 +76,32 @@ export function asFound(preview: SheetPreview): Sheet {
     sectionColumn: preview.sectionColumn?.toString() ?? null,
     answerColumn: preview.answerColumn?.toString() ?? null,
     commentColumn: preview.commentColumn?.toString() ?? null,
+    changes: [],
+    splitting: null,
   };
+}
+
+/** Whether the questions listed are the ones to read: another question column holds others. */
+function showsFound(sheet: Sheet) {
+  return sheet.read && sheet.preview.questions.length > 0 && sheet.questionColumn === sheet.preview.questionColumn?.toString();
+}
+
+/** The questions as the person joined and split them, if they changed any. */
+function changedQuestions(sheet: Sheet) {
+  return showsFound(sheet) ? sheet.changes.at(-1) : undefined;
+}
+
+/** The sheet with a question whose split the person has not finished pointed out, or null when there is none. */
+export function withOpenSplit(sheet: Sheet): Sheet | null {
+  const { splitting } = sheet;
+  return splitting && showsFound(sheet) ? { ...sheet, splitting: { ...splitting, asked: splitting.asked + 1 } } : null;
 }
 
 /** The sheet as the server is asked to read it. */
 export function choiceOf(sheet: Sheet): SheetChoice {
+  const questions = changedQuestions(sheet);
   return {
+    ...(questions ? { questions } : {}),
     name: sheet.preview.name,
     ...(sheet.preview.headerRow === null ? {} : { headerRow: sheet.preview.headerRow }),
     questionColumn: Number(sheet.questionColumn),
@@ -119,6 +143,8 @@ function sheetSummary(sheet: Sheet, answers: AnswerUse, t: Translate): string | 
   if (sheet.questionColumn === undefined) return t("questionnaires.sheetNoColumn");
   if (!isAsFound(sheet)) return undefined;
   if (sheet.preview.problem === "text_too_long") return t("questionnaires.fileTooLong");
+  const changed = changedQuestions(sheet)?.length;
+  if (changed !== undefined) return t("questionnaires.questionCount", { count: changed, value: formatInlineCount(changed) });
   const count = sheet.preview.questionCount;
   if (!count) return t("questionnaires.sheetEmpty");
   const { answerCount: answered, withoutCell: without } = sheet.preview;
@@ -134,7 +160,7 @@ function sheetSummary(sheet: Sheet, answers: AnswerUse, t: Translate): string | 
 }
 
 /** The card of one sheet or table of the chosen file: whether to read it, its columns and, of a PDF's text, the questions found. */
-export function SheetSection({ sheet, fileName, answers, problem, answerProblem, isDisabled, onChange }: {
+export function SheetSection({ sheet, fileName, answers, problem, answerProblem, isDisabled, index, onChange: onSheetChange }: {
   sheet: Sheet;
   fileName?: string;
   answers: AnswerUse;
@@ -143,8 +169,11 @@ export function SheetSection({ sheet, fileName, answers, problem, answerProblem,
   /** What is wrong with the answer column, as a translation key. */
   answerProblem?: string;
   isDisabled: boolean;
-  onChange: (change: Partial<Sheet>) => void;
+  /** The sheet's place in the file, which `onChange` gets back. */
+  index: number;
+  onChange: (index: number, change: Partial<Sheet>) => void;
 }) {
+  const onChange = useCallback((change: Partial<Sheet>) => onSheetChange(index, change), [index, onSheetChange]);
   const { t } = useTranslation("privacy");
   const isDocument = /\.(?:docx|pdf)$/i.test(fileName ?? "");
   const options = columnOptions(sheet.preview, t);
@@ -217,12 +246,8 @@ export function SheetSection({ sheet, fileName, answers, problem, answerProblem,
           </FieldPair>
         )}
       </>)}
-      {sheet.read && sheet.preview.questions.length > 0 && sheet.questionColumn === sheet.preview.questionColumn?.toString() && (
-        <FoldedRows label={t("questionnaires.foundQuestions")} isIndented>
-          <DividerRows kind="log" isNumbered aria-label={t("questionnaires.foundQuestions")}>
-            {sheet.preview.questions.map((question, at) => <Text key={at}><bdi>{question}</bdi></Text>)}
-          </DividerRows>
-        </FoldedRows>
+      {showsFound(sheet) && (
+        <FoundQuestions found={sheet.preview.questions} history={sheet.changes} splitting={sheet.splitting} isDisabled={isDisabled} onChange={onChange} />
       )}
     </FormSection>
   );

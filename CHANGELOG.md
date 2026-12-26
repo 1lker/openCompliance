@@ -8,7 +8,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
-  form names the pages to compare, and your answers are exported as CSV. A scan is still refused
+  form names the pages to compare, lists the questions so that you can join or split them, and your answers are exported
+  as CSV. A scan is still refused
   ([Trust Center](docs/trust-center.md#give-the-customers-own-excel-word-or-pdf-file-back)).
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and

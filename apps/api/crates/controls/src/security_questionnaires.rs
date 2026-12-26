@@ -314,6 +314,11 @@ pub struct QuestionnaireSheetChoice {
     #[serde(default)]
     #[schema(required = false)]
     pub comment_column: Option<u32>,
+    /// The questions as the person joined and split them, in order. Together they hold the text of
+    /// the questions found, apart from spaces. Only for the text of a PDF.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub questions: Option<Vec<String>>,
 }
 
 impl From<QuestionnaireSheetChoice> for parse::SheetChoice {
@@ -327,6 +332,7 @@ impl From<QuestionnaireSheetChoice> for parse::SheetChoice {
                 answer_column: choice.answer_column,
                 comment_column: choice.comment_column,
             },
+            questions: choice.questions,
         }
     }
 }
