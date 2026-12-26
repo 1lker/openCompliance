@@ -380,7 +380,7 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
     // Its last result stands meanwhile, while it is recent and was read under the same rules.
     let turn = |days, rules: &str| Turn {
         read_at: Utc::now() - Duration::days(days),
-        read_to: Utc::now() - Duration::days(days),
+        read_to: Some(Utc::now() - Duration::days(days)),
         counts: true,
         rules: Some(rules.to_owned()),
     };
@@ -400,7 +400,8 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
         let read = read(&source, &mut spent, Some(&turn)).await;
         assert_eq!(matches!(read, Reading::Kept), kept, "{turn:?}");
     }
-    // A reading reaches back to the last one, so a merge between the two is judged.
+    // A reading reaches back to the last finished one, so a merge between the two is judged, also
+    // when a run in between stopped early.
     let source = Synthetic::new(&PERMISSIONS);
     source.with(|github| {
         github.history = green();
@@ -408,13 +409,26 @@ pub(super) async fn a_merge_passes_only_with_the_evaluation_github_states_for_it
         history.pulls[2] = pull(1, "c1", 24 * 9);
         history.suites[2] = suite(11, "c0", "c1", 24 * 9, &[checks("active", "fail")]);
     });
-    for (days, merges) in [(2, 2), (10, 3)] {
-        let turn = turn(days, RULES);
+    let stopped = |days: Option<i64>| Turn {
+        read_to: days.map(|days| Utc::now() - Duration::days(days)),
+        ..turn(1, RULES)
+    };
+    for (turn, merges, follows) in [
+        (turn(2, RULES), 2, true),
+        (turn(10, RULES), 3, true),
+        (stopped(Some(10)), 3, true),
+        (stopped(None), 2, false),
+    ] {
         let read = read(&source, &mut Budget::for_run(), Some(&turn)).await;
         let Reading::Judged(Ok(read)) = read else {
             panic!("{read:?}");
         };
-        assert_eq!(read.merges.len(), merges, "{days}");
+        assert_eq!(
+            (read.merges.len(), read.follows),
+            (merges, follows),
+            "{turn:?}"
+        );
+        assert!(read.finished());
     }
     // One that gets only what others left over waits as well, but a failure it shows counts.
     for bypassed in [false, true] {

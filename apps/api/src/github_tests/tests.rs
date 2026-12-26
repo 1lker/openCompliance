@@ -2178,6 +2178,22 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
     .unwrap();
     let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
     assert!(!turns.await.unwrap()[&REPOSITORY.to_string()].counts);
+    // GitHub fails while the next run reads: it was the repository's turn, but the run after it goes
+    // back to the reading that was finished.
+    let suites = "/repos/northwind/payments-api/rulesets/rule-suites";
+    source.with(|github| {
+        github
+            .refused
+            .insert(suites.to_owned(), StatusCode::BAD_GATEWAY)
+    });
+    let (status, _) = test
+        .run_now(&test.operator, "operator", &test.workspace)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    let stopped = &turns.await.unwrap()[&REPOSITORY.to_string()];
+    assert!(stopped.read_at > last.read_at && last.read_to.is_some());
+    assert_eq!(stopped.read_to, last.read_to);
     drop(database);
     let outcomes = outcome_by_rule(&report["repositories"][0]);
     assert_eq!(
