@@ -357,7 +357,7 @@
     "testRetry": "Revise la configuración del proveedor de identidad e inténtelo de nuevo.",
     "testNotFinished": "La prueba no terminó",
     "testNotFinishedHint": "La conexión no ha cambiado. Compruebe la configuración del proveedor de identidad y vuelva a intentarlo.",
-    "testServerBusyHint": "La conexión no ha cambiado. El servidor estaba ocupado o falló durante la prueba. Vuelva a intentarlo en un momento.",
+    "testServerBusyHint": "Nada ha cambiado. Servidor ocupado o con error. Inténtelo pronto.",
     "delete": "Eliminar conexión",
     "deleteTitle": "¿Eliminar la conexión SAML?",
     "deleteWarning": "Se cerrarán todas las sesiones SAML, se cancelarán los inicios de sesión pendientes y se eliminará la obligación de usar SAML en esos dominios. Los miembros podrán usar el método de inicio de sesión existente del servidor.",

@@ -4877,7 +4877,7 @@
       "usUsApiKnowbe4Com": "US (us.api.knowbe4.com)",
       "user2": "ユーザー{{v0}}",
       "withinOnboardingGrace": "入社後の猶予期間内",
-      "activeNonExcludedHRRosterPeopleWhoDid": "勤務先メールアドレスが一致する有効なKnowBe4ユーザーや受講登録がないか、名簿に勤務先メールアドレスがありません",
+      "activeNonExcludedHRRosterPeopleWhoDid": "勤務先メールがないか、一致する有効なKnowBe4ユーザーや受講登録がありません",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "メールアドレスやエイリアスが一致する在籍者が人事名簿にいません"
     },
     "linear": {
@@ -5979,7 +5979,7 @@
       "chooseRunNowToTestEachWebsite": "登録済みの各Webサイトをテストするには「今すぐ実行」を選択してください。",
       "enterAPublicHostName": "www.example.comのような公開ホスト名を、ポートやパスを付けずに入力してください。",
       "enterAWebsite": "Webサイトを入力してください。",
-      "hostNameHint": "www.example.comのような、アドレスバーに表示される名前です。訪問者が使う名前をすべて追加してください。",
+      "hostNameHint": "アドレスバーのとおり（例：www.example.com）。訪問者が使う名前をすべて追加してください。",
       "noWebsiteIsListedYet": "Webサイトはまだ登録されていません。",
       "noWebsitesYet": "Webサイトはまだありません",
       "removeWebsite": "Webサイトを一覧から外す",
