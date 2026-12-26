@@ -40,6 +40,8 @@ export type AccessReviewDetail = {
   participantSigns: boolean;
   /** The members who may sign the open review off; empty for a reader of only a part of it. */
   nextSigners: components["schemas"]["PersonRef"][];
+  /** The people list is missing, incomplete or too old to name every leaver; only told to those who read it. */
+  leaversUnread: boolean;
   /** Program managers who could have signed instead of somebody who took part, but lost the role while it was open. */
   formerManagers: AccessReviewFormerManager[];
   /** Where program management added the signed-off review as evidence, and the control to offer first. */
@@ -52,6 +54,7 @@ const reviewsPath = "/api/access-reviews";
 const STATUSES = ["in_review", "completed"] as const satisfies readonly AccessReviewStatus[];
 const SOURCES = ["workspace_members", "pasted_list", "csv", "connected"] as const satisfies readonly AccessReviewSource[];
 const DECISIONS = ["keep", "change", "revoke"] as const satisfies readonly AccessDecision[];
+const DEPARTURES = ["left", "last_day_passed", "leaving"] as const satisfies readonly components["schemas"]["AccessReviewDepartureState"][];
 const ACCOUNT_STATES = ["to_decide", "kept", "changed", "removal_open", "removed"] as const satisfies readonly AccessReviewAccountState[];
 
 export const INTERVALS = ["monthly", "quarterly", "half_yearly", "yearly"] as const satisfies readonly EvidenceInterval[];
@@ -118,6 +121,11 @@ function isEarlierDecision(value: unknown): boolean {
     && isPerson(value.decidedBy) && isTimestamp(value.decidedAt);
 }
 
+function isDeparture(value: unknown): value is NonNullable<AccessReviewAccount["departure"]> {
+  return isRecord(value) && isOneOf(DEPARTURES, value.state) && isOptional(value.lastDay, isControlDate)
+    && typeof value.hrActive === "boolean";
+}
+
 function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.account)
     && isOptional(value.displayName, isNonBlankString) && isOptional(value.role, isNonBlankString)
@@ -135,6 +143,7 @@ function isAccessReviewAccount(value: unknown): value is AccessReviewAccount {
     && (value.changedOn == null || value.decision === "change")
     && isOptional(value.removalReference, isNonBlankString) && isOptionalPerson(value.removalRecordedBy)
     && isOptional(value.removalRecordedAt, isTimestamp) && typeof value.own === "boolean" && typeof value.decideAgain === "boolean"
+    && isOptional(value.departure, isDeparture)
     && (value.serviceAccount == null || (isServiceAccount(value.serviceAccount) && !value.isMember && value.provider == null))
     && (value.state === "to_decide") === (value.decision == null)
     && (value.state === "changed") === (value.decision === "change")
@@ -156,18 +165,19 @@ function isEvidence(value: unknown): value is AccessReviewEvidence {
 
 function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
   const { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, needsOtherDecision,
-    participantSigns, nextSigners, formerManagers, evidence, suggestedControl } = payload;
+    participantSigns, nextSigners, leaversUnread, formerManagers, evidence, suggestedControl } = payload;
   if (!isAccessReview(review) || !Array.isArray(accounts) || !accounts.every(isAccessReviewAccount)
     || !(latestDecisionAt === null || isTimestamp(latestDecisionAt))
     || typeof allAccounts !== "boolean" || typeof canDecide !== "boolean" || typeof canSignOff !== "boolean" || typeof signsAsParticipant !== "boolean"
     || typeof lacksSigner !== "boolean" || typeof needsOtherDecision !== "boolean" || typeof participantSigns !== "boolean"
     || !Array.isArray(nextSigners) || !nextSigners.every(isPerson)
+    || typeof leaversUnread !== "boolean"
     || !Array.isArray(formerManagers) || !formerManagers.every(isFormerManager)
     || (evidence !== null && !isEvidence(evidence)) || (suggestedControl !== null && !isControl(suggestedControl))) {
     throw new Error("Invalid access review");
   }
   return { review, accounts, latestDecisionAt, allAccounts, canDecide, canSignOff, signsAsParticipant, lacksSigner, needsOtherDecision,
-    participantSigns, nextSigners, formerManagers, evidence, suggestedControl };
+    participantSigns, nextSigners, leaversUnread, formerManagers, evidence, suggestedControl };
 }
 
 type System = components["schemas"]["AccountSource"];

@@ -749,7 +749,7 @@
             }
           },
           "409": {
-            "description": "The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is kept",
+            "description": "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is kept",
             "content": {
               "application/json": {
                 "schema": {
@@ -777,7 +777,7 @@
         "tags": [
           "access_reviews::keep"
         ],
-        "description": "Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server does not judge an account's risk and does not refuse one that has a warning.",
+        "description": "Records one decision and one reason on several undecided accounts, all or none; each account keeps them as its own. The web app offers this only for accounts without a warning. The server refuses to keep several accounts when one belongs to somebody who left; it judges no other risk.",
         "operationId": "decideAccessReviewAccounts",
         "parameters": [
           {
@@ -852,7 +852,7 @@
             }
           },
           "409": {
-            "description": "The review is signed off (access_review_completed), or an account is already decided (access_review_account_decided); nothing is decided",
+            "description": "The review is signed off (access_review_completed), an account is already decided (access_review_account_decided), or one of several to keep belongs to somebody who left (access_review_person_left); nothing is decided",
             "content": {
               "application/json": {
                 "schema": {
@@ -116755,6 +116755,7 @@
           "removalRecordedAt",
           "own",
           "decideAgain",
+          "departure",
           "serviceAccount"
         ],
         "properties": {
@@ -116817,6 +116818,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/AccessDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "departure": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AccessReviewDeparture",
+                "description": "The account's person has left or is leaving. Null once the review is signed off, on the\nviewer's own account, and when nobody or more than one person may own the account."
               },
               {
                 "type": "null"
@@ -116993,6 +117005,41 @@
           }
         }
       },
+      "AccessReviewDeparture": {
+        "type": "object",
+        "description": "What the people records say about the person an account belongs to.",
+        "required": [
+          "state",
+          "lastDay",
+          "hrActive"
+        ],
+        "properties": {
+          "hrActive": {
+            "type": "boolean",
+            "description": "The people records say that they left, but the HR system, read after their last day, still\ncalls them active. False for a viewer who may not read the people records."
+          },
+          "lastDay": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Their last day. Null for a viewer who may not read when people leave, or when the HR system\nnames none."
+          },
+          "state": {
+            "$ref": "#/components/schemas/AccessReviewDepartureState"
+          }
+        }
+      },
+      "AccessReviewDepartureState": {
+        "type": "string",
+        "description": "Whether the person has left, or what the HR system's last day says about somebody it still calls\nactive: that it has passed, or that it is today or ahead.",
+        "enum": [
+          "left",
+          "last_day_passed",
+          "leaving"
+        ]
+      },
       "AccessReviewDetail": {
         "type": "object",
         "description": "One access review with its frozen list and what the viewer may do with it.",
@@ -117009,6 +117056,7 @@
           "needsOtherDecision",
           "participantSigns",
           "nextSigners",
+          "leaversUnread",
           "formerManagers",
           "evidence",
           "suggestedControl"
@@ -117065,6 +117113,10 @@
             ],
             "format": "date-time",
             "description": "When the newest decision on one of these accounts was recorded."
+          },
+          "leaversUnread": {
+            "type": "boolean",
+            "description": "Whether the list of the HR system or identity provider that people come from is missing,\nincomplete or too old, so that some who left or are leaving may carry no mark. False for a\nviewer who may not read the people records."
           },
           "needsOtherDecision": {
             "type": "boolean",
@@ -155635,6 +155687,7 @@
           "access_review_completed",
           "access_review_not_ready",
           "access_review_own_account",
+          "access_review_person_left",
           "access_review_removal_recorded",
           "access_review_reviewer_not_eligible",
           "access_review_signer_decided",
