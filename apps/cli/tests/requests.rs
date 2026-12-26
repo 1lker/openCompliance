@@ -496,6 +496,42 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
             );
         }
     }
+    // An exception lets a fault through until its last day, and the fault stays broken. Settings
+    // that cannot be read are never taken for none.
+    let public = plan(&[database(
+        serde_json::json!({"publicly_accessible": true}),
+        none(),
+    )]);
+    let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).date_naive();
+    let settings = folder.path().join("open-compliance.toml");
+    for (owner, ends, status) in [
+        ("owner", today, 0),
+        ("owner", today - chrono::Days::new(1), 1),
+        ("owner", today + chrono::Days::new(400), 2),
+        ("ownr", today, 2),
+    ] {
+        let exception = format!(
+            "[[exception]]\ntest = \"aws-rds-not-public\"\nresource = \"aws_db_instance.main\"\n\
+             {owner} = \"Platform\"\nreason = \"Moves next week\"\nends = {ends}\n"
+        );
+        fs::write(&settings, exception).unwrap();
+        let (code, found) = check_plan(executable, &public, &["--source", source]);
+        assert_eq!(code, status, "{owner} until {ends}");
+        let broken = (status != 2).then_some(1);
+        assert_eq!(found["broken"].as_u64(), broken, "{owner} until {ends}");
+    }
+    // A new file nearer to the plan does not switch off the one above it unnoticed.
+    fs::write(&settings, "strict = true\n").unwrap();
+    let near = folder.path().join("near");
+    fs::create_dir_all(folder.path().join(".git")).unwrap();
+    fs::create_dir(&near).unwrap();
+    for (text, status) in [("", 2), ("root = true\n", 1)] {
+        fs::write(near.join("open-compliance.toml"), text).unwrap();
+        let options = ["--source", near.to_str().unwrap()];
+        assert_eq!(check_plan(executable, &public, &options).0, status);
+    }
+    fs::remove_dir_all(near).unwrap();
+    fs::remove_file(settings).unwrap();
     // A fault from before the change stays broken, and `--only-new` lets it through. It does not
     // let through what the change makes worse.
     let days = |days: u8| serde_json::json!({"backup_retention_period": days});

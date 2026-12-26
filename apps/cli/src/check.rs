@@ -8,6 +8,7 @@ mod plan;
 mod report;
 mod requirements;
 mod rules;
+mod settings;
 mod source;
 mod verdict;
 
@@ -20,7 +21,8 @@ use std::{
 use serde_json::Value;
 
 use plan::Plan;
-use report::{Line, Repaired, Report};
+use report::{Excepted, Idle, Line, Repaired, Report};
+use settings::{Exception, Settings};
 use source::Sources;
 use verdict::{Finding, Since, Verdict};
 
@@ -35,20 +37,51 @@ pub const EXIT_NOT_CHECKED: u8 = 2;
 const TITLES_EN: &str = include_str!("../../web/src/i18n/en/test-titles.json");
 const TITLES_TR: &str = include_str!("../../web/src/i18n/tr/test-titles.json");
 
+/// Why nothing was checked: the key of its message, and what it is about.
+pub struct Refused {
+    key: &'static str,
+    detail: String,
+}
+
+impl Refused {
+    fn with(key: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            key,
+            detail: detail.into(),
+        }
+    }
+
+    pub fn text(&self, messages: &Value) -> String {
+        let text = messages[self.key].as_str().unwrap_or(self.key);
+        if self.detail.is_empty() {
+            return text.to_owned();
+        }
+        format!("{text}\n{}", report::plain(&self.detail))
+    }
+}
+
+impl From<&'static str> for Refused {
+    fn from(key: &'static str) -> Self {
+        Self::with(key, "")
+    }
+}
+
 struct Options<'a> {
     file: &'a str,
     source: &'a Path,
+    settings: Option<&'a Path>,
     frameworks: Vec<&'a str>,
     strict: bool,
     /// Whether only what this change brings makes the command fail.
     only_new: bool,
 }
 
-fn options<'a>(args: &[&'a str]) -> super::Result<Options<'a>> {
+fn options<'a>(args: &[&'a str]) -> Result<Options<'a>, Refused> {
     let mut file = None;
     let mut options = Options {
         file: "",
         source: Path::new("."),
+        settings: None,
         frameworks: Vec::new(),
         strict: false,
         only_new: false,
@@ -63,21 +96,14 @@ fn options<'a>(args: &[&'a str]) -> super::Result<Options<'a>> {
             "--strict" => options.strict = true,
             "--only-new" => options.only_new = true,
             "--source" => options.source = Path::new(rest.next().ok_or("checkUsage")?),
+            "--settings" => options.settings = Some(Path::new(rest.next().ok_or("checkUsage")?)),
             "--framework" => {
                 let key = rest.next().ok_or("checkUsage")?;
-                if !requirements::FRAMEWORKS
-                    .iter()
-                    .any(|(known, _)| *known == key)
-                {
-                    return Err("checkFramework");
-                }
-                if !requirements::supported(&rules::RULES, key) {
-                    return Err("checkNoTest");
-                }
+                settings::framework(key)?;
                 options.frameworks.push(key);
             }
             name if file.is_none() && (name == "-" || !name.starts_with('-')) => file = Some(name),
-            _ => return Err("checkUsage"),
+            _ => return Err("checkUsage".into()),
         }
     }
     options.file = file.ok_or("checkUsage")?;
@@ -90,22 +116,56 @@ pub fn run(
     as_json: bool,
     turkish: bool,
     messages: &Value,
-) -> super::Result<(String, ExitCode)> {
+) -> Result<(String, ExitCode), Refused> {
     let options = options(args)?;
     let document = super::input(options.file, MAX_PLAN_BYTES).map_err(|_| "checkNotPlan")?;
     let sources = Sources::new(options.source);
     let plan = Plan::read(&document, &sources)?;
-    let requirements = requirements::of(&rules::RULES, &options.frameworks);
+    let mut found = sources.named(settings::FILE_NAME);
+    let file = match options.settings {
+        Some(named) => Some(named.to_owned()),
+        None => found.next(),
+    };
+    let settings = match &file {
+        Some(file) if options.settings.is_none() && !sources.hold(file) => {
+            return Err(Refused::with("checkSettings", sources.inside(file)));
+        }
+        Some(file) => Settings::read(file)?,
+        None => Settings::default(),
+    };
+    // A new file near the plan must not switch off the one of the whole repository unnoticed.
+    let unused = found.next().filter(|_| options.settings.is_none());
+    if let (Some(file), Some(unused), false) = (&file, &unused, settings.root) {
+        let files = format!("{}, {}", sources.inside(file), sources.inside(unused));
+        return Err(Refused::with("checkTwoSettings", files));
+    }
+    let frameworks = if options.frameworks.is_empty() {
+        settings.frameworks.iter().map(String::as_str).collect()
+    } else {
+        options.frameworks
+    };
+    let (strict, only_new) = (
+        options.strict || settings.strict,
+        options.only_new || settings.only_new,
+    );
+    let today = settings::today();
+    let requirements = requirements::of(&rules::RULES, &frameworks);
     let titles: Value = serde_json::from_str(if turkish { TITLES_TR } else { TITLES_EN })
         .expect("the test titles are JSON");
     let asked = |finding: &Finding| !requirements[finding.rule].is_empty();
     let title = |rule: &str| titles[rule].as_str().unwrap_or(rule).to_owned();
-    let findings: Vec<Finding> = rules::judge(&plan).into_iter().filter(asked).collect();
+    let findings: Vec<Finding> = rules::judge(&plan, &settings.limits)
+        .into_iter()
+        .filter(asked)
+        .collect();
     let read: HashSet<usize> = findings.iter().map(|finding| finding.resource).collect();
 
     // The same tests on what runs before the change.
     let running = plan.before();
-    let before: Vec<Finding> = rules::judge(&running).into_iter().filter(asked).collect();
+    let before: Vec<Finding> = rules::judge(&running, &settings.limits)
+        .into_iter()
+        .filter(asked)
+        .collect();
     let before: HashMap<(&str, &str), &Finding> = before
         .iter()
         .map(|finding| {
@@ -128,6 +188,14 @@ pub fn run(
             }
             let since = Since::of(&finding.seen, earlier.map(|one| &one.seen), &changed);
             let verdict = finding.seen.verdict();
+            // Of several, the one that runs longest.
+            let covers = |one: &&Exception| {
+                verdict != Verdict::InOrder
+                    && one.test == finding.rule
+                    && one.resource == resource.address
+            };
+            let exception = settings.exceptions.iter().filter(covers);
+            let exception = exception.max_by_key(|one| one.ends());
             Line {
                 rule: finding.rule,
                 title: title(finding.rule),
@@ -136,6 +204,7 @@ pub fn run(
                 changes: resource.changes,
                 verdict,
                 since,
+                exception: exception.map(|one| Excepted::new(one, today)),
                 // An open question beside a fault is as old as the fault, unless something changed.
                 besides: if verdict == Verdict::Broken
                     && (since == Since::New || !changed.own.is_empty())
@@ -181,8 +250,29 @@ pub fn run(
         .collect();
     repaired.sort_by(|a, b| (&a.address, &a.rule).cmp(&(&b.address, &b.rule)));
     lines.sort_by(|a, b| a.address.cmp(&b.address));
+    let idle = |one: &&Exception| {
+        !requirements[&*one.test].is_empty()
+            && !lines.iter().any(|line| {
+                line.exception.is_some() && line.rule == one.test && line.address == one.resource
+            })
+    };
     let report = Report {
-        only_new: options.only_new,
+        only_new,
+        strict,
+        backup_days: settings.limits.backup_days,
+        frameworks: frameworks.iter().map(|key| (*key).to_owned()).collect(),
+        idle_exceptions: settings
+            .exceptions
+            .iter()
+            .filter(idle)
+            .map(|one| Idle {
+                test: one.test.clone(),
+                address: one.resource.clone(),
+                in_plan: plan.resources.iter().any(|it| it.address == one.resource),
+            })
+            .collect(),
+        settings: file.map(|file| sources.inside(&file)),
+        unused_settings: unused.map(|file| sources.inside(&file)),
         left_out: requirements
             .values()
             .filter(|found| found.is_empty())
@@ -197,17 +287,17 @@ pub fn run(
         read: read.len(),
         states_complete: plan.states_complete,
         other_code: plan.other_code,
-        every_framework: options.frameworks.is_empty(),
         lines,
         repaired,
     };
     let failed = report.lines.iter().any(|line| {
-        let counts = line.since == Since::New || !options.only_new;
-        match line.verdict {
-            Verdict::Broken => counts || options.strict && !line.besides.is_empty(),
-            Verdict::Undecided => counts && options.strict,
-            Verdict::InOrder => false,
-        }
+        let counts = line.since == Since::New || !only_new;
+        !line.is_excepted()
+            && match line.verdict {
+                Verdict::Broken => counts || strict && !line.besides.is_empty(),
+                Verdict::Undecided => counts && strict,
+                Verdict::InOrder => false,
+            }
     });
     let text = if as_json {
         report.json(messages).to_string()

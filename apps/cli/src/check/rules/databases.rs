@@ -3,7 +3,7 @@
 //! too, so their resources are judged like those of RDS.
 
 use open_compliance_posture::database::{
-    Backups, DEFAULT_RETENTION_DAYS, backups, encrypted_at_rest, encrypted_by_cluster,
+    Backups, backups, encrypted_at_rest, encrypted_by_cluster,
 };
 use serde_json::Value;
 
@@ -51,7 +51,11 @@ pub fn judge(answers: &mut Answers) {
             answers.add(DATABASES_ENCRYPTED, resource, encryption(resource));
             // A read replica is left out, as in the test of the account.
             if resource.setting("replicate_source_db").is_empty() {
-                answers.add(DATABASES_BACKED_UP, resource, retention(resource));
+                answers.add(
+                    DATABASES_BACKED_UP,
+                    resource,
+                    retention(resource, answers.limits.backup_days),
+                );
             }
         }
     }
@@ -118,10 +122,10 @@ fn aurora(resource: &Resource) -> Option<bool> {
     }
 }
 
-fn retention(resource: &Resource) -> Seen {
+fn retention(resource: &Resource, least: u16) -> Seen {
     const SETTING: &str = "backup_retention_period";
     let mut seen = Seen::default();
-    let least = u32::from(DEFAULT_RETENTION_DAYS);
+    let least = u32::from(least);
     let setting = resource.setting(SETTING);
     let days = match setting {
         Setting::Known(value) => value.as_u64(),

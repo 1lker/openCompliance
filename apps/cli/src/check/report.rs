@@ -3,10 +3,12 @@
 
 use std::fmt::Write as _;
 
+use chrono::NaiveDate;
 use serde_json::{Value, json};
 
 use super::{
     requirements::Requirement,
+    settings::Exception,
     verdict::{Reason, Since, Verdict},
 };
 
@@ -26,6 +28,41 @@ pub struct Line {
     /// What cannot be told beside a fault, and was not so before.
     pub besides: Vec<Reason>,
     pub requirements: Vec<Requirement>,
+    pub exception: Option<Excepted>,
+}
+
+impl Line {
+    /// Whether an exception that has not ended covers it.
+    pub fn is_excepted(&self) -> bool {
+        self.exception.as_ref().is_some_and(|one| !one.ended)
+    }
+
+    /// Whether the change brings the result an exception covers, or makes it worse.
+    fn outgrew_exception(&self) -> bool {
+        self.is_excepted() && self.since == Since::New
+    }
+}
+
+/// The exception of a finding. The finding keeps its result.
+pub struct Excepted {
+    owner: String,
+    reason: String,
+    ends: String,
+    ended: bool,
+}
+
+impl Excepted {
+    pub fn new(exception: &Exception, today: NaiveDate) -> Self {
+        Self {
+            owner: exception.owner.clone(),
+            reason: exception.reason.clone(),
+            ends: exception
+                .ends()
+                .map(|ends| ends.to_string())
+                .unwrap_or_default(),
+            ended: exception.ended(today),
+        }
+    }
 }
 
 /// A fault that is gone after the change.
@@ -38,6 +75,11 @@ pub struct Repaired {
 pub struct Report {
     /// Whether a fault from before the change does not make the command fail.
     pub only_new: bool,
+    /// Whether what cannot be decided makes it fail.
+    pub strict: bool,
+    pub backup_days: u16,
+    /// The chosen frameworks, none for all of them.
+    pub frameworks: Vec<String>,
     pub lines: Vec<Line>,
     pub repaired: Vec<Repaired>,
     /// The tests left out because no chosen framework asks for them.
@@ -49,7 +91,19 @@ pub struct Report {
     pub states_complete: bool,
     /// Whether the code beside the plan was left unread, because it is other code.
     pub other_code: bool,
-    pub every_framework: bool,
+    /// The settings file that was used.
+    pub settings: Option<String>,
+    /// One further up, which that file replaces.
+    pub unused_settings: Option<String>,
+    pub idle_exceptions: Vec<Idle>,
+}
+
+/// An exception that covers no finding.
+pub struct Idle {
+    pub test: String,
+    pub address: String,
+    /// Whether the plan holds a resource with that address.
+    pub in_plan: bool,
 }
 
 /// Leaves out what a terminal does not show as it is: control characters, and the invisible ones
@@ -90,6 +144,11 @@ impl Report {
             .iter()
             .filter(|line| line.verdict == verdict)
             .count()
+    }
+
+    /// The results an exception covers.
+    fn excepted(&self) -> usize {
+        self.lines.iter().filter(|line| line.is_excepted()).count()
     }
 
     /// The broken results that this change brings.
@@ -134,6 +193,10 @@ impl Report {
         if self.only_new && old > 0 {
             let _ = writeln!(text, "{}", number("checkOnlyNew", old));
         }
+        let excepted = self.excepted();
+        if excepted > 0 {
+            let _ = writeln!(text, "{}", number("checkExcepted", excepted));
+        }
         for (verdict, since, heading) in [
             (Verdict::Broken, Some(Since::New), "checkBrokenNew"),
             (Verdict::Broken, Some(Since::Before), "checkBrokenBefore"),
@@ -160,12 +223,35 @@ impl Report {
                     "\n  {}{place}\n    {}\n    {}\n    {}\n",
                     plain(&line.address),
                     reasons(messages, &line.reasons),
-                    fill(messages, "checkTest", &[("title", line.title.clone())]),
+                    fill(
+                        messages,
+                        "checkTest",
+                        &[
+                            ("title", line.title.clone()),
+                            ("test", line.rule.to_owned())
+                        ]
+                    ),
                     self.requirements(messages, &line.requirements),
                 );
                 if !line.besides.is_empty() {
                     let values = [("reasons", reasons(messages, &line.besides))];
                     let _ = writeln!(text, "    {}", fill(messages, "checkBesides", &values));
+                }
+                if let Some(one) = &line.exception {
+                    let key = if one.ended {
+                        "checkExceptionEnded"
+                    } else {
+                        "checkExceptionUntil"
+                    };
+                    let values = [
+                        ("ends", one.ends.clone()),
+                        ("owner", one.owner.clone()),
+                        ("reason", one.reason.clone()),
+                    ];
+                    let _ = writeln!(text, "    {}", fill(messages, key, &values));
+                    if line.outgrew_exception() {
+                        let _ = writeln!(text, "    {}", number("checkExceptionOutgrown", 0));
+                    }
                 }
             }
         }
@@ -176,7 +262,11 @@ impl Report {
                     text,
                     "  {}\n    {}",
                     plain(&line.address),
-                    fill(messages, "checkTest", &[("title", line.title.clone())])
+                    fill(
+                        messages,
+                        "checkTest",
+                        &[("title", line.title.clone()), ("test", line.rule.clone())]
+                    )
                 );
             }
         }
@@ -195,6 +285,21 @@ impl Report {
         if self.left_out > 0 {
             let _ = write!(text, "\n{}", number("checkLeftOut", self.left_out));
         }
+        for one in &self.idle_exceptions {
+            let key = if one.in_plan {
+                "checkIdleException"
+            } else {
+                "checkNoSuchResource"
+            };
+            let values = [("test", one.test.clone()), ("address", one.address.clone())];
+            let _ = write!(text, "\n{}", fill(messages, key, &values));
+        }
+        let values = [("settings", self.in_force())];
+        let _ = write!(text, "\n{}", fill(messages, "checkSettingsUsed", &values));
+        if let Some(file) = &self.unused_settings {
+            let values = [("file", file.clone())];
+            let _ = write!(text, "\n{}", fill(messages, "checkSettingsUnused", &values));
+        }
         if self.other_code {
             let _ = write!(text, "\n{}", number("checkOtherCode", 0));
         }
@@ -205,8 +310,23 @@ impl Report {
         text
     }
 
+    /// The settings in force, as the settings file writes them, and the file they are from.
+    fn in_force(&self) -> String {
+        let mut settings = format!(
+            "strict = {}, only-new = {}, backup-days = {}",
+            self.strict, self.only_new, self.backup_days
+        );
+        if !self.frameworks.is_empty() {
+            let _ = write!(settings, ", frameworks = {}", self.frameworks.join(" "));
+        }
+        if let Some(file) = &self.settings {
+            let _ = write!(settings, " ({file})");
+        }
+        settings
+    }
+
     fn requirements(&self, messages: &Value, requirements: &[Requirement]) -> String {
-        let shown = if self.every_framework {
+        let shown = if self.frameworks.is_empty() {
             NAMED_FRAMEWORKS.min(requirements.len())
         } else {
             requirements.len()
@@ -233,11 +353,25 @@ impl Report {
             "inOrder": self.count(Verdict::InOrder),
             "brokenByThisChange": self.brought(),
             "repairedByThisChange": self.repaired.len(),
+            "excepted": self.excepted(),
             "testsLeftOut": self.left_out,
             "resourcesRead": self.read,
             "resourcesInPlan": self.resources,
             "planStatesComplete": self.states_complete,
             "codeFitsPlan": !self.other_code,
+            "settings": {
+                "file": self.settings.as_deref().map(plain),
+                "unusedFile": self.unused_settings.as_deref().map(plain),
+                "strict": self.strict,
+                "onlyNew": self.only_new,
+                "backupDays": self.backup_days,
+                "frameworks": self.frameworks,
+            },
+            "idleExceptions": self.idle_exceptions.iter().map(|one| json!({
+                "test": one.test,
+                "address": plain(&one.address),
+                "inPlan": one.in_plan,
+            })).collect::<Vec<_>>(),
             "findings": self.lines.iter().map(|line| json!({
                 "test": line.rule,
                 "title": line.title,
@@ -249,6 +383,13 @@ impl Report {
                 "reason": reasons(messages, &line.reasons),
                 "undecidedBesides": (!line.besides.is_empty())
                     .then(|| reasons(messages, &line.besides)),
+                "exception": line.exception.as_ref().map(|one| json!({
+                    "owner": plain(&one.owner),
+                    "reason": plain(&one.reason),
+                    "ends": one.ends,
+                    "ended": one.ended,
+                    "newOrWorse": line.outgrew_exception(),
+                })),
                 "requirements": line.requirements.iter().map(|requirement| json!({
                     "framework": requirement.framework,
                     "edition": requirement.edition,

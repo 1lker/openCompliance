@@ -44,7 +44,7 @@ It asks 15 of the [tests the AWS connector runs](connectors/aws-account-setup.md
 
 Each result is one of three. **Breaks a requirement**: the code sets something the requirement does not allow. **Cannot be decided**: the plan does not hold the value yet, the value is marked as sensitive, or the code leaves it to AWS. **In order**: the plan settles it. The number of undecided results is always printed.
 
-The plan also holds how each resource is before the change, so `oc` asks the same tests about that. A broken requirement is **new with this change**, or it was **already so before**; one that is gone after the change is listed as **repaired**. A fault counts as already there only when the test found it before too and the change touches nothing the test read for it, on the resource or on what protects it, such as a public access block. A fault that was already there is still broken. With `--only-new` it does not fail the command, so a team with old faults can start at once:
+The plan also holds how each resource is before the change, so `oc` asks the same tests about that. A broken requirement is **new with this change**, or it was **already so before**; one that is gone after the change is listed as **repaired**. A fault counts as already there only when the test found it before too and the change touches nothing the test read for it, on the resource or on what protects it, such as a public access block. It stays old when something new starts to use it: an old policy with full access attached to a new user, or an old open security group put on a running server. A fault that was already there is still broken. With `--only-new` it does not fail the command, so a team with old faults can start at once:
 
 ```sh
 oc check plan plan.json --only-new
@@ -72,6 +72,37 @@ So a change next to an old fault can make it count as new although nothing got w
 - Terraform before 1.8 and OpenTofu do not write whether a plan is complete. `oc` then compares the plan with the code, and says that it cannot be sure.
 - A public bucket counts as a broken requirement when neither the bucket nor the account settings in the same plan block it. Block Public Access that is set on the account outside this code is not seen, and the result says so.
 - A plan file can hold passwords. `oc` never reads a value the plan marks as sensitive, but treat `plan.json` as a secret: do not keep it as a job artifact.
+
+### Settings and exceptions
+
+`oc` reads `open-compliance.toml` from the folder of the plan, or from the nearest folder above it in the same repository. `--settings FILE` names another file. If a second one lies further up, nothing is checked until the nearer file says `root = true`, so a new file cannot switch off the settings of the whole repository unnoticed. The answer then names the file that is not used. It always ends with the settings in force. Everything in the file is optional:
+
+```toml
+# Ask only the tests these frameworks need. --framework on the command line replaces the list.
+frameworks = ["aicpa-soc2-security", "iso-iec-27001"]
+# This file replaces one in a folder further up.
+root = false
+# The same as --strict and --only-new.
+strict = false
+only-new = true
+
+[limits]
+# Your own limit, from 7 to 35 days.
+backup-days = 14
+
+[[exception]]
+test = "aws-s3-buckets-not-public"
+resource = "aws_s3_bucket.website"
+owner = "Platform team"
+reason = "Public website without personal data"
+ends = 2027-03-31
+```
+
+- An exception covers one test on one resource, by the address the plan writes, with its key: `aws_s3_bucket.site["eu"]`. A wildcard is refused. The answer shows the ID of the test beside its name. An exception needs an owner, a reason and a last day at most one year ahead, in UTC. After that day the result counts again.
+- An excepted result still says that a requirement is broken. It only stops failing the command, and the answer names the owner, the reason and the last day. It covers whatever that test finds on the resource, so the answer marks it when the change brings the fault or makes it worse.
+- An exception that covers nothing any more is listed, so you can delete it. One whose address is not in the plan is listed as well: it may be misspelt, or belong to another plan of the repository.
+- A file with an unknown word or a wrong date ends with status 2. A typing error never loosens the check.
+- Whoever changes the code can change this file in the same pull request. Ask for a second pair of eyes with this line in `CODEOWNERS`, which matches the file in every folder: `open-compliance.toml @your-org/security`. Or pass the file of your main branch with `--settings`.
 
 The answer is about the code. It is not evidence about the running account, which the connector checks.
 

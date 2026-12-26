@@ -347,8 +347,8 @@ async fn main() -> ExitCode {
                 ExitCode::SUCCESS => status,
                 failed => failed,
             },
-            Err(key) => {
-                eprintln!("{}", messages[key].as_str().unwrap_or(key));
+            Err(refused) => {
+                eprintln!("{}", refused.text(&messages));
                 ExitCode::from(check::EXIT_NOT_CHECKED)
             }
         };

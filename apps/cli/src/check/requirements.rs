@@ -34,6 +34,22 @@ pub const FRAMEWORKS: [(&str, &str); 22] = [
     ("iso-iec-27701", "ISO 27701"),
 ];
 
+/// The frameworks of Open Compliance no test of code supports yet.
+pub const UNTESTED_FRAMEWORKS: [&str; 12] = [
+    "21-cfr-part-11",
+    "aicpa-soc2-privacy",
+    "aicpa-soc2-processing-integrity",
+    "ca-pipeda",
+    "ccpa-cpra",
+    "eu-ai-act",
+    "eu-cra",
+    "ferpa",
+    "fr-hds",
+    "iso-22301",
+    "iso-iec-42001",
+    "nist-ai-rmf",
+];
+
 /// The requirements of one framework.
 #[derive(Clone, Debug)]
 pub struct Requirement {

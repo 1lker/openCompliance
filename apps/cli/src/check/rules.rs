@@ -16,6 +16,7 @@ mod services;
 
 use super::{
     plan::{Earlier, Plan, Resource, Setting},
+    settings::Limits,
     verdict::{Finding, Reason, Seen, Verdict},
 };
 
@@ -54,9 +55,10 @@ pub const RULES: [&str; 15] = [
 ];
 
 /// Every test's answer for every resource it applies to, in the order of the plan.
-pub fn judge(plan: &Plan) -> Vec<Finding> {
+pub fn judge(plan: &Plan, limits: &Limits) -> Vec<Finding> {
     let mut answers = Answers {
         plan,
+        limits,
         findings: Vec::new(),
     };
     buckets::judge(&mut answers);
@@ -84,6 +86,7 @@ pub fn judge(plan: &Plan) -> Vec<Finding> {
 
 struct Answers<'p, 'a> {
     plan: &'p Plan<'a>,
+    limits: &'p Limits,
     findings: Vec<Finding>,
 }
 
