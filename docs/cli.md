@@ -1,6 +1,6 @@
 # Use oc in scripts and CI
 
-From the repository root, install the standalone Rust client with `cargo install --locked --path apps/cli`. Set `OPEN_COMPLIANCE_URL` to your deployment origin, for example `https://compliance.example.org`. Supply a personal API token or service account token in `OPEN_COMPLIANCE_API_TOKEN` through your CI secret store. Never pass credentials on the command line. The client accepts HTTP only on loopback and never follows redirects. It does not store credentials.
+Releases after 0.4.0 hold the `oc` command for Linux and macOS as `open-compliance-cli-X.Y.Z-PLATFORM.tar.gz`, each with a signed [build provenance](maintainers.md#verify-a-release). To build it yourself, run `cargo install --locked --path apps/cli` from the repository root. Set `OPEN_COMPLIANCE_URL` to your deployment origin, for example `https://compliance.example.org`. Supply a personal API token or service account token in `OPEN_COMPLIANCE_API_TOKEN` through your CI secret store. Never pass credentials on the command line. The client accepts HTTP only on loopback and never follows redirects. It does not store credentials.
 
 Create a **new** token in **Settings → API tokens** and select only the scopes your job needs. Deselect **Read status** if unused. Old tokens keep their grants. To change grants, issue a replacement, update the secret and revoke the old token. Assistant tokens and OAuth grants are separate.
 
@@ -75,7 +75,43 @@ So a change next to an old fault can make it count as new although nothing got w
 
 ### Show the answer in a pull request
 
-Three options write the same answer for GitHub, or for a tool that reads SARIF. They need no token and post nothing.
+On GitHub, use the Action. It downloads the `oc` command of its own release, checks the signature, and shows the findings beside the code and in the summary of the job. It posts no comment and needs no permission beyond reading the code:
+
+```yaml
+name: Infrastructure
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Sign in to your cloud here, with a role that can only read.
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - run: |
+          terraform init -input=false
+          terraform plan -input=false -out=tf.plan
+          terraform show -json tf.plan > plan.json
+        working-directory: infra
+      - uses: 1lker/openCompliance/actions/check-plan@vX.Y.Z
+        with:
+          plan: infra/plan.json
+          source: infra
+          frameworks: aicpa-soc2-security iso-iec-27001
+          # Start with old faults: only what this change brings fails the job.
+          only-new: true
+```
+
+- Put the newest release in place of `vX.Y.Z`, the first one after 0.4.0. Better still, name the commit of that release, `check-plan@COMMIT # vX.Y.Z`: GitHub then runs the same Action even if somebody moves the tag. `git rev-parse 'vX.Y.Z^{commit}'` prints it. The first line of `git ls-remote` is the hash of the tag itself, which is another one.
+- Run it on `pull_request`, never on `pull_request_target`: a plan runs code of the pull request, and that event hands it your secrets.
+- `strict: true` fails also when something cannot be decided. `strict` and `only-new` take `true` or `false` and nothing else. `settings` names a settings file. `oc` names a command that is already on the runner, for one without internet access.
+- To keep the findings in code scanning, pass the output `sarif` to `github/codeql-action/upload-sarif`, with the permission `security-events: write`. Add `if: always()`, because the check ends with an error when it finds one.
+- The Action runs on Linux and macOS.
+
+Elsewhere, call `oc` yourself. Three options write the same answer for GitHub, or for a tool that reads SARIF. They need no token and post nothing.
 
 ```sh
 oc check plan plan.json --only-new --annotations --summary "$GITHUB_STEP_SUMMARY" --sarif oc.sarif

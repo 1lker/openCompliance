@@ -7,6 +7,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Check infrastructure code before it goes live.** `oc check plan` reads the JSON of a Terraform or OpenTofu plan and
+  says which framework requirements a change would break, with 15 of the tests the AWS connector runs. It tells new
+  faults from old ones, takes exceptions with an owner and a last day, and needs no server and no token. A GitHub
+  Action shows the findings beside the code of a pull request. Releases hold the signed `oc` command for Linux and
+  macOS ([Use oc in scripts and CI](docs/cli.md#check-a-terraform-plan)).
+
 ## 0.5.0 (2026-12-26)
 
 Open Compliance is still in **alpha**: keep backups, and read "In short" and "Before you update" first.

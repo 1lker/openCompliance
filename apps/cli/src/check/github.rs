@@ -232,7 +232,7 @@ impl Report {
             "runs": [{
                 "tool": {"driver": {
                     "name": "Open Compliance",
-                    "semanticVersion": env!("CARGO_PKG_VERSION"),
+                    "semanticVersion": crate::VERSION,
                     "informationUri": "https://github.com/1lker/openCompliance",
                     "rules": rules.iter().map(|line| json!({
                         "id": line.rule,
