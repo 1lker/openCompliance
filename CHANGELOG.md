@@ -322,6 +322,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   control **Authentication standard**, so a control that passes today can change after the update: to insufficient evidence
   in a tenant without P1 or P2, where the test can be marked as not applicable, and to failed where people use MFA at
   another identity provider, such as Okta ([guide](docs/connectors/microsoft-entra-id-setup.md#mfa-for-every-user)).
+- **Questions at the end of a training.** A training can ask up to ten questions, each with one right answer. The person
+  completes it once every answer is right and may try as often as they need. The right answers never reach their browser.
+  Changed questions become a new version, and each completion names the version that was passed, also in the checklist of
+  a new hire that an audit samples. A training without questions works as before ([People](docs/people.md#assign-trainings)).
+  Migration `0707_training_questions`.
 
 ## 0.4.0 (2026-12-25)
 
