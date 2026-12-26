@@ -1875,6 +1875,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/changes/not-carried-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ends several approved changes that nobody carried out with one reason, all or none. Each keeps the
+         *     reason and its own history entry, as `not_carried_out` records for one.
+         */
+        post: operations["recordChangesNotCarriedOut"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/changes/settings": {
         parameters: {
             query?: never;
@@ -22664,6 +22684,8 @@ export interface components {
             changes: components["schemas"]["ChangeRecord"][];
             /** @description Whether another page follows under the active period, filters and sort. */
             hasMore: boolean;
+            /** @description Names the approved changes the filters match, for members who may end them. Null unless the state filter is `approved`. */
+            matchingDigest: string | null;
             nextAfter: string | null;
             settings: components["schemas"]["ChangeSettings"];
             /** Format: int64 */
@@ -22736,8 +22758,34 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        /**
+         * @description Whose approved changes without a recorded implementation to list, as My work asks for them.
+         * @enum {string}
+         */
+        ChangeWork: "mine" | "everyone" | "no_owner";
+        /**
+         * @description When the implementation of an approved change is due, as My work groups it.
+         * @enum {string}
+         */
+        ChangeWorkState: "overdue" | "due_today" | "due_soon" | "upcoming" | "waiting";
         ChangedAsset: {
             id: string;
+        };
+        /** @description Ends several approved changes with one reason: the named ones, or every one a filter of the register matches. */
+        ChangesNotCarriedOutRequest: {
+            /** @description One to 30 distinct changes; leave empty with `matching`. */
+            changeIds?: string[];
+            matching?: components["schemas"]["MatchingChanges"] | null;
+            reason: string;
+            requestId: string;
+        };
+        ChangesNotCarriedOutResponse: {
+            access: components["schemas"]["Member"];
+            /**
+             * Format: int64
+             * @description How many changes the request ended.
+             */
+            count: number;
         };
         /**
          * @description How a server-level channel is doing, judged from the newest message attempted on it in the
@@ -37286,6 +37334,21 @@ export interface components {
          * @enum {string}
          */
         Market: "eu" | "uk" | "us" | "tr" | "other";
+        /** @description The register's filters, and the approved changes the member saw them match. */
+        MatchingChanges: {
+            category?: components["schemas"]["ChangeCategory"] | null;
+            changeType?: components["schemas"]["ChangeType"] | null;
+            /** @description The list's `matchingDigest`. Another set of changes is refused. */
+            digest: string;
+            /** Format: date */
+            from?: string | null;
+            q?: string | null;
+            source?: components["schemas"]["ChangeSource"] | null;
+            /** Format: date */
+            to?: string | null;
+            work?: components["schemas"]["ChangeWork"] | null;
+            workState?: components["schemas"]["ChangeWorkState"] | null;
+        };
         /**
          * @description The requests of the register that match its filters and wait for a submission, on any page: the
          *     filters as the list takes them, and how many the person confirmed. One call acts on at most a
@@ -66326,6 +66389,10 @@ export interface operations {
                 category?: "cloud-console-and-iam" | "idp-and-sso-policies" | "saas-security-configuration" | "dns-tls-and-email-auth" | "production-database-manual" | "endpoint-mdm-and-edr-policies";
                 systemId?: string;
                 source?: "manual" | "csv_import" | "automation_api";
+                /** @description Only approved changes whose implementation is not recorded, as My work lists them. */
+                work?: "mine" | "everyone" | "no_owner";
+                /** @description With work: only the changes in one of My work's groups. */
+                workState?: "overdue" | "due_today" | "due_soon" | "upcoming" | "waiting";
                 q?: string;
                 /**
                  * @description Copy nextAfter from the preceding page (default newest order only; cannot be combined with
@@ -66659,6 +66726,84 @@ export interface operations {
                 };
             };
             /** @description CSV preview failed */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordChangesNotCarriedOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangesNotCarriedOutRequest"];
+            };
+        };
+        responses: {
+            /** @description Every one of the approved changes ended without being carried out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangesNotCarriedOutResponse"];
+                };
+            };
+            /** @description Invalid requestId, reason, change list or filter */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A change record is unavailable in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description request_id_reused, or invalid_state_transition when a named change is no longer approved or the filters match other approved changes than the digest names; nothing is recorded */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The changes could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

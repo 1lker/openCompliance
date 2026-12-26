@@ -204,6 +204,14 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/changes/not-carried-out",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                change_records::routes::several_not_carried_out,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
+        )
+        .route(
             "/changes/imports/preview",
             route_guard::post(Members(MANAGE_PROGRAM), change_records::csv_import::preview)
                 .layer(DefaultBodyLimit::disable())

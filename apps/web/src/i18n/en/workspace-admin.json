@@ -1868,8 +1868,8 @@
       "management_review": "Scheduled management review",
       "internal_audit": "Scheduled internal audit"
     },
-    "carryOutChanges_one": "Carry out {{value}} approved change",
-    "carryOutChanges_other": "Carry out {{value}} approved changes",
+    "recordChanges_one": "Record {{value}} approved change",
+    "recordChanges_other": "Record {{value}} approved changes",
     "reviewControls_one": "Review {{value}} control",
     "reviewControls_other": "Review {{value}} controls",
     "checks": {

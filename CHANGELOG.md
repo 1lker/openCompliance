@@ -167,8 +167,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   before ([SAML single sign-on](docs/saml.md)).
 - An approved change that nobody recorded as carried out stands in **My work** of its requester, or of the program
   managers when the requester cannot record it. Changes approved before this update appear there at once, several of them
-  as one row. A change that will not be carried out ends with **Record as not carried out** and a reason, and reads **Not
-  carried out** from then on. Migration `0703_change_not_carried_out` ([Changes](docs/changes.md)).
+  as one row that opens exactly those. A change that will not be carried out ends with **Record as not carried out** and a
+  reason, and reads **Not carried out** from then on. The list of approved changes ends many at once with one reason.
+  Migration `0703_change_not_carried_out` ([Changes](docs/changes.md)).
 - A SAML sign-in that cannot finish, because too many came from one address, the server was busy or the answer was not
   complete, goes back to the sign-in screen, which says why. An administrator's connection test goes back to the
   settings. The page that asks to confirm a sign-in from your identity provider follows the language of your browser

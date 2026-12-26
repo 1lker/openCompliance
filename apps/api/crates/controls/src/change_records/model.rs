@@ -1,4 +1,5 @@
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
+use open_compliance_core::canonical_json::sha256_hex;
 use open_compliance_core::invalid_field::InField;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -321,6 +322,41 @@ impl NamesPeople for ChangeHistoryEvent {
 
 // --- Query & Response wrappers ---
 
+/// Whose approved changes without a recorded implementation to list, as My work asks for them.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeWork {
+    /// The signed-in member's own, and those whose requester may not record an implementation.
+    Mine,
+    Everyone,
+    /// Those whose requester may not record an implementation.
+    NoOwner,
+}
+
+/// When the implementation of an approved change is due, as My work groups it.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeWorkState {
+    Overdue,
+    DueToday,
+    DueSoon,
+    Upcoming,
+    /// No planned day is recorded.
+    Waiting,
+}
+
+impl ChangeWorkState {
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Overdue => "overdue",
+            Self::DueToday => "due_today",
+            Self::DueSoon => "due_soon",
+            Self::Upcoming => "upcoming",
+            Self::Waiting => "waiting",
+        }
+    }
+}
+
 /// Sort order of the change register page.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -376,6 +412,12 @@ pub struct ListChangesQuery {
     pub system_id: Option<String>,
     #[param(inline)]
     pub source: Option<ChangeSource>,
+    /// Only approved changes whose implementation is not recorded, as My work lists them.
+    #[param(inline)]
+    pub work: Option<ChangeWork>,
+    /// With work: only the changes in one of My work's groups.
+    #[param(inline)]
+    pub work_state: Option<ChangeWorkState>,
     pub q: Option<String>,
     /// Copy nextAfter from the preceding page (default newest order only; cannot be combined with
     /// page).
@@ -409,6 +451,9 @@ pub struct ChangeRecordPage {
     pub access: Member,
     pub changes: Vec<ChangeRecord>,
     pub total: i64,
+    /// Names the approved changes the filters match, for members who may end them. Null unless the state filter is `approved`.
+    #[schema(required = true)]
+    pub matching_digest: Option<String>,
     #[schema(required = true)]
     pub next_after: Option<String>,
     /// Whether another page follows under the active period, filters and sort.
@@ -592,6 +637,45 @@ pub struct ChangeNotCarriedOutRequest {
     pub reason: String,
 }
 
+/// Ends several approved changes with one reason: the named ones, or every one a filter of the register matches.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesNotCarriedOutRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub reason: String,
+    /// One to 30 distinct changes; leave empty with `matching`.
+    #[serde(default)]
+    #[schema(max_items = 30)]
+    pub change_ids: Vec<String>,
+    #[serde(default)]
+    pub matching: Option<MatchingChanges>,
+}
+
+/// The register's filters, and the approved changes the member saw them match.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MatchingChanges {
+    /// The list's `matchingDigest`. Another set of changes is refused.
+    pub digest: String,
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+    pub change_type: Option<ChangeType>,
+    pub category: Option<ChangeCategory>,
+    pub source: Option<ChangeSource>,
+    pub work: Option<ChangeWork>,
+    pub work_state: Option<ChangeWorkState>,
+    pub q: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangesNotCarriedOutResponse {
+    pub access: Member,
+    /// How many changes the request ended.
+    pub count: i64,
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateChangeSettings {
@@ -715,6 +799,12 @@ pub(crate) fn validate_evidence_document_ids(ids: &[String]) -> Result<Vec<i64>,
     parsed.sort_unstable();
     parsed.dedup();
     Ok(parsed)
+}
+
+/// Names the set of changes `ids`, which must be in ascending order.
+pub fn matching_digest(ids: &[i64]) -> Result<String, AppError> {
+    let encoded = serde_json::to_vec(ids).map_err(|_| invalid())?;
+    Ok(sha256_hex(&encoded))
 }
 
 pub fn sha256_digest<T: Serialize>(domain: &str, payload: &T) -> Result<Vec<u8>, AppError> {
