@@ -39,6 +39,10 @@
     "now": "Ahora",
     "changedTo": "cambiado a"
   },
+  "download": {
+    "serverBusy": "El servidor está ocupado. Vuelva a intentar la descarga en un minuto.",
+    "inProgress": "Ya se está preparando otra descarga. Inténtelo de nuevo cuando esté lista."
+  },
   "dialog": {
     "back": "Atrás",
     "otherActions": "Otras acciones",
@@ -556,6 +560,11 @@
       "docx": "Documento de Word",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "El análisis de malware encontró algo en este archivo, por lo que no se guardó.",
+    "notScannable": "El análisis de malware no puede leer todo este archivo, por ejemplo porque tiene contraseña. No se guardó.",
+    "unavailable": "El análisis de malware no responde, por lo que el archivo no se guardó. Inténtelo más tarde."
   },
   "pdfCharacters": {
     "title": "Faltan algunos caracteres en este PDF",

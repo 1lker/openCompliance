@@ -13,7 +13,8 @@
 //! - **L2(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-lifecycle:' || ws || ':' || class, 0))`
 //!   in class rank order: `0: connector_receipts (CR) < 1: uploaded_documents (UD) < 2: people_records (PR) < 3: activity_log (AL)`.
 //!   - `X`: retention runs, DSR erasure, `rules::update_rule(class)`,
-//!     `people_joins::store::{insert_screening_import,insert_training_import}(PR)`.
+//!     `people_joins::store::{insert_screening_import,insert_training_import}(PR)`,
+//!     `custom_lists::{push,remove}(PR)`.
 //!   - `S`: `vendors::store::revision_contacts(PR)`, `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
 //!     `github_remediation_store::{assign,verify}(CR)`, `check_review::exceptions::retest::link(CR)`,
 //!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
@@ -67,6 +68,8 @@
 //!   - `PR.16`: `entra_admin_accounts` — `(object_id COLLATE "C" ASC)`
 //!   - `PR.17`: `policy_directory_people` of people without a membership — `(id ASC)`. Erasing the
 //!     details of an entry first takes `hibob-erasure:` (below).
+//!   - `PR.18`: `custom_list_records` — `(id ASC)`; a send that replaces a list takes `L2(X, PR)`
+//!     and `L3(S, PR)`, then the `custom_lists` row, before them. Deleting one locks no list.
 //!   - `hibob-erasure:` || ws, an advisory lock: taken before HiBob's `hr_rosters` row (`PR.3`),
 //!     by a run after `L3(S, PR)` and by a deletion of that roster, so a run being recorded never
 //!     writes erased details back
@@ -811,6 +814,31 @@ async fn due_candidates(
                         recorded_at: row.recorded_at,
                         retention_due_at: row.retention_due_at,
                         lock_key: CanonicalLockKey::AccountAsset(row.pk_int),
+                    });
+                }
+
+                let own_records: Vec<IntPkCandidateRow> = sqlx::query_as(
+                    "SELECT id AS pk_int,
+                            COALESCE(name, email, record_key) AS label,
+                            read_at AS recorded_at,
+                            retention_due_at
+                     FROM custom_list_records
+                     WHERE workspace_id = $1
+                       AND retention_due_at IS NOT NULL
+                       AND retention_due_at <= statement_timestamp()
+                     ORDER BY retention_due_at ASC, id ASC",
+                )
+                .bind(workspace_id)
+                .fetch_all(&mut *connection)
+                .await?;
+                for row in own_records {
+                    out.push(DueCandidate {
+                        evidence_class: class,
+                        record_id: format!("custom_list_record:{}", row.pk_int),
+                        label: row.label,
+                        recorded_at: row.recorded_at,
+                        retention_due_at: row.retention_due_at,
+                        lock_key: CanonicalLockKey::CustomListRecord(row.pk_int),
                     });
                 }
             }
@@ -1685,6 +1713,26 @@ pub async fn compute_original_digest(
                 }));
                 Ok(Some((digest, row.last_seen_at, row.retention_due_at)))
             }
+            Some(PeopleRecordRef::CustomListRecord(id)) => {
+                let Some((record, recorded_at, due)) =
+                    sqlx::query_as::<_, (Value, DateTime<Utc>, Option<DateTime<Utc>>)>(
+                        "SELECT to_jsonb(record) - 'retention_due_at', record.read_at,
+                                record.retention_due_at
+                         FROM custom_list_records record
+                         WHERE record.workspace_id = $1 AND record.id = $2",
+                    )
+                    .bind(workspace_id)
+                    .bind(id)
+                    .fetch_optional(connection)
+                    .await?
+                else {
+                    return Ok(None);
+                };
+                let digest = canonical_sha256_prefixed(
+                    &json!({"table": "custom_list_records", "record": record}),
+                );
+                Ok(Some((digest, recorded_at, due)))
+            }
             None => Ok(None),
         },
         EvidenceRetentionClass::ActivityLog => {
@@ -1814,7 +1862,7 @@ fn person_account() -> String {
 /// The accounts that share the address of a person about to be erased with somebody else and are not
 /// known to be only one of theirs, by number in `system_accounts` and in its history, and by provider
 /// and ID in the people source. An account they once had under another name counts as well, unless that
-/// name is somebody else's in People. A system says when it first listed an account to us, not when the
+/// name is somebody else's in People or the account came back as somebody else's. A system says when it first listed an account to us, not when the
 /// account was made, so that rules nothing out. Those the erasure takes are still in it; what is left of
 /// them afterwards was kept.
 pub(crate) async fn shared_accounts(
@@ -1825,7 +1873,17 @@ pub(crate) async fn shared_accounts(
     let others = SYSTEM_ACCOUNT.replace("person.", "other.");
     // The accounts that are or once were the person's come first, so that only those are compared with
     // everybody else in People.
-    let shared = |table: &str| {
+    let left_on = "(SELECT left_on FROM person)";
+    let came_back = system_account_history::came_back("account", left_on);
+    let row_came_back = format!(
+        "EXISTS (
+             SELECT 1 FROM system_account_history said
+             WHERE (said.workspace_id, said.provider, said.account_key, said.last_read_at)
+                   = (account.workspace_id, account.provider, account.account_key, account.last_listed_at)
+               AND {})",
+        system_account_history::came_back("said", left_on)
+    );
+    let shared = |table: &str, came_back: &str| {
         format!(
             "WITH account AS MATERIALIZED (
                  SELECT account.*, person.id AS person_id, {SYSTEM_ACCOUNT} AS has_address
@@ -1840,10 +1898,12 @@ pub(crate) async fn shared_accounts(
                  WHERE other.workspace_id = $1 AND other.id <> account.person_id AND {others}) AS other
              WHERE account.has_address AND other.unlinked > 0
                 OR other.found = 0
-                   AND (account.provider, account.account_key) IN (SELECT provider, account_key FROM own)"
+                   AND (account.provider, account.account_key) IN (SELECT provider, account_key FROM own)
+                   AND (account.has_address OR NOT {came_back})"
         )
     };
-    let (listed, past) = (shared("system_accounts"), shared("system_account_history"));
+    let listed = shared("system_accounts", &row_came_back);
+    let past = shared("system_account_history", &came_back);
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH person AS (
              SELECT * FROM policy_directory_people
@@ -1852,6 +1912,7 @@ pub(crate) async fn shared_accounts(
              SELECT DISTINCT account.provider, account.account_key
              FROM person JOIN system_account_history account ON account.workspace_id = $1 AND {SYSTEM_ACCOUNT})
          SELECT jsonb_build_object(
+             'person', (SELECT id FROM person),
              'listed', COALESCE(({listed}), '[]'),
              'past', COALESCE(({past}), '[]'),
              'source', COALESCE((
@@ -1877,7 +1938,7 @@ pub(crate) async fn shared_accounts(
 
 /// Locks the people source and the systems whose accounts are listed before a person, as a read of
 /// them does, so that an erasure and a read wait for each other in one order.
-async fn lock_people_sources(
+pub(crate) async fn lock_people_sources(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<(), AppError> {
@@ -1920,6 +1981,7 @@ const ERASE_NAMES_IN_SUMMARIES: &str = "UPDATE notification_deliveries delivery
 /// somebody typed goes too. Activity keeps which details were once corrected without their values, and
 /// so do the technical copies of replies kept for repeated calls. Notices about their departures and
 /// first weeks stay without the name, and the stored summary emails without any leaver's or new hire's.
+/// What they stated about their own computer goes.
 async fn erase_person_details(
     connection: &mut PgConnection,
     workspace_id: &str,
@@ -2026,6 +2088,16 @@ async fn erase_person_details(
     let Some(name) = name else {
         return Ok(());
     };
+    sqlx::query(
+        "WITH askable AS (
+             DELETE FROM device_statement_askable WHERE workspace_id = $1 AND person_id = $2)
+         DELETE FROM device_statements WHERE workspace_id = $1 AND person_id = $2",
+    )
+    .bind(workspace_id)
+    .bind(person_id)
+    .execute(&mut *connection)
+    .await
+    .map_err(database_unavailable)?;
     sqlx::query(
         "UPDATE policy_directory_person_departures SET roster_ref = NULL
          WHERE workspace_id = $1 AND person_id = $2 AND roster_ref !~ $3",
@@ -3678,6 +3750,67 @@ pub async fn delete_record_to_tombstone(
                 sqlx::query("DELETE FROM assets WHERE workspace_id = $1 AND id = $2")
                     .bind(params.workspace_id)
                     .bind(asset_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(database_unavailable)?;
+                Ok(DeleteRecordOutcome::Deleted(Box::new(
+                    DeletedRecordOutcome {
+                        tombstone,
+                        candidate_digests,
+                    },
+                )))
+            }
+            Some(PeopleRecordRef::CustomListRecord(id)) => {
+                let Some(row) = sqlx::query_as::<_, DueOnlyLockRow>(
+                    "SELECT retention_due_at, statement_timestamp() AS now_ts
+                     FROM custom_list_records
+                     WHERE workspace_id = $1 AND id = $2
+                     FOR UPDATE",
+                )
+                .bind(params.workspace_id)
+                .bind(id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                if params.verify_due && row.retention_due_at.is_none_or(|due| due > row.now_ts) {
+                    return Ok(DeleteRecordOutcome::NoLongerDue);
+                }
+                if params.check_blockers {
+                    let blockers = evaluate_blockers(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?;
+                    if !blockers.is_empty() {
+                        return Ok(DeleteRecordOutcome::Held(blockers));
+                    }
+                }
+                let Some((original_digest, recorded_at, retention_due_at)) =
+                    compute_original_digest(
+                        tx,
+                        params.workspace_id,
+                        params.evidence_class,
+                        params.record_id,
+                    )
+                    .await
+                    .map_err(database_unavailable)?
+                else {
+                    return Err(not_found());
+                };
+                let tombstone =
+                    insert_tombstone(tx, &params, &original_digest, recorded_at, retention_due_at)
+                        .await
+                        .map_err(database_unavailable)?;
+                // The list then holds fewer records than were sent, so no test counts it as whole.
+                sqlx::query("DELETE FROM custom_list_records WHERE workspace_id = $1 AND id = $2")
+                    .bind(params.workspace_id)
+                    .bind(id)
                     .execute(&mut *tx)
                     .await
                     .map_err(database_unavailable)?;

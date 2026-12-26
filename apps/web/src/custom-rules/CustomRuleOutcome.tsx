@@ -8,7 +8,8 @@ import { OutcomePanel } from "../ui/layout/OutcomePanel";
 import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
-import { conditionText } from "./conditions";
+import { changedColumnText, type CustomTestConditions } from "./conditions";
+import { comparisonFault, openText } from "./EvaluationSummary";
 import { isConnectedTest, type CustomCatalogEntry, type CustomRuleResult, type CustomTestEvaluation } from "./transport";
 
 type Say = TFunction<"policies-risks-checks">;
@@ -24,7 +25,7 @@ function passStands({ state }: CustomCatalogEntry, latest: CustomRuleResult | un
 }
 
 /** What the latest run of a test on connected data found in its source: what failed first, then what it could not read. */
-function testResult(t: Say, result: CustomRuleResult, evaluation: CustomTestEvaluation, isPassShown: boolean): string {
+function verdictText(t: Say, result: CustomRuleResult, evaluation: CustomTestEvaluation, isPassShown: boolean): string {
   const { applies, failed, undecided, passed, complete, outdated } = evaluation;
   const of = (count: number) => ({ count: applies, value: formatCount(count), total: formatCount(applies) });
   const found = [
@@ -32,7 +33,7 @@ function testResult(t: Say, result: CustomRuleResult, evaluation: CustomTestEval
     undecided > 0 && (failed > 0
       ? t("customTests.say.alsoUndecided", { count: undecided, value: formatCount(undecided) })
       : t("customTests.say.undecided", of(undecided))),
-    !complete ? t("customTests.say.unread") : outdated && t("customTests.say.outdated"),
+    !complete ? t("customTests.say.unread") : outdated ? t("customTests.say.outdated") : comparisonFault(evaluation, result.conditions),
   ].filter(Boolean);
   if (found.length > 0) return found.join(" ");
   if (applies === 0) return t("customTests.noneApply");
@@ -59,7 +60,7 @@ function opening(t: Say, entry: CustomCatalogEntry, latest: CustomRuleResult | u
   const isPassShown = isShared || passStands(entry, latest);
   // On an older page of the results only the counts are known, and a test has one result for its whole source.
   const found = isTest
-    ? latest?.evaluation ? testResult(t, latest, latest.evaluation, isPassShown)
+    ? latest?.evaluation ? [verdictText(t, latest, latest.evaluation, isPassShown), ...(latest.evaluation.changedColumns ?? []).map(changedColumnText)].join(" ")
       : entry.results.subjects > 0 ? t("customTests.say.earlierPage") : undefined
     : countedResult(t, entry, isPassShown);
   if (rule.retirement) {
@@ -106,21 +107,20 @@ export function CustomRuleOutcome({ entry, latest, isReviewer }: {
 }
 
 /** The resources the latest result names, what failed first, each with the conditions it does not meet. */
-export function ResourcesToReview({ evaluation }: { evaluation: CustomTestEvaluation }) {
-  const { t, i18n } = useTranslation("policies-risks-checks");
-  const conditions = new Intl.ListFormat(i18n.language, { type: "conjunction" });
+export function ResourcesToReview({ evaluation, conditions }: { evaluation: CustomTestEvaluation; conditions: CustomTestConditions | null }) {
+  const { t } = useTranslation("policies-risks-checks");
   const more = evaluation.failed + evaluation.undecided - evaluation.resources.length;
   return (
     <TightStack>
       <ProofList label={t("customTests.resources")}>
-        {evaluation.resources.map(({ assetId, name, verdict, conditions: open }) => (
+        {evaluation.resources.map((resource) => (
           <ProofRow
-            key={assetId}
-            tone={verdict === "failed" ? "danger" : "gap"}
-            title={name}
-            detail={t(verdict === "failed" ? "customTests.notMet" : "customTests.notReported",
-              { conditions: conditions.format(open.map(conditionText)) })}
-            state={verdict === "failed" ? CHECK_RESULT_FORMS.failed.label : t("customTests.say.undecidedPart")}
+            key={resource.assetId}
+            tone={resource.verdict === "failed" ? "danger" : "gap"}
+            title={resource.name}
+            detail={t(resource.verdict === "failed" ? "customTests.notMet" : "customTests.notReported",
+              { conditions: openText(resource, conditions) })}
+            state={resource.verdict === "failed" ? CHECK_RESULT_FORMS.failed.label : t("customTests.say.undecidedPart")}
           />
         ))}
       </ProofList>

@@ -58,13 +58,15 @@ export async function controlOptions(access: WorkspaceAccess, signal: AbortSigna
   return Array.from(options, ([value, label]) => ({ value, label }));
 }
 
-export async function saveVersion(access: WorkspaceAccess, version: Version, publish: boolean, discard: boolean, requestId: string) {
+export async function saveVersion(access: WorkspaceAccess, version: Version, publish: boolean, discard: boolean, requestId: string): Promise<Schema["EditorSaved"]> {
   const { payload } = await requestControlResponse(path, access, {
     method: "POST", headers: { "Content-Type": "application/json" }, signal: withRequestTimeout(),
     body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, requestId, discard,
       document: version.document, revision: version.revision, baseEdition: version.baseEdition, publish } satisfies Schema["EditorWrite"]),
   });
-  if (typeof payload.revision !== "number" || !Number.isInteger(payload.revision) || payload.revision <= version.revision) throw new Error("Unexpected revision");
+  if (typeof payload.revision !== "number" || !Number.isInteger(payload.revision) || payload.revision <= version.revision
+    || typeof payload.levelEnded !== "boolean") throw new Error("Unexpected revision");
+  return payload as unknown as Schema["EditorSaved"];
 }
 
 export function newVersion(): Version {

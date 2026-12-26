@@ -145,6 +145,7 @@
     "roster": "Lista de ejemplo (vista previa)",
     "linkPassword": "Enlace de inicio de sesión o contraseña",
     "linkPasswordPasskey": "Enlace de inicio de sesión, contraseña o llave de acceso",
+    "linkPasskey": "Enlace de inicio de sesión o llave de acceso",
     "identity": "Identidad del espacio de trabajo",
     "signInAndAccess": "Inicio de sesión y acceso",
     "signInAdministratorsOnly": "Solo los miembros con los permisos de Administrador pueden cambiar los proveedores de inicio de sesión y SAML.",
@@ -1831,6 +1832,7 @@
       "policy_acknowledgements_overdue": "Acuses de recibo vencidos",
       "policy_acknowledgement_renewal": "Renovación del acuse de recibo",
       "training": "Formación",
+      "device_statement": "Dispositivo",
       "mention": "Mención",
       "ad_hoc_task": "Tarea",
       "offboarding_overdue": "Baja vencida",
@@ -1876,6 +1878,7 @@
     "step": {
       "acknowledge_policy": "Leer y confirmar",
       "complete_training": "Completar formación",
+      "state_own_computer": "Responder",
       "complete_task": "Completar tarea",
       "upload_evidence": "Subir evidencia",
       "record_report": "Registrar informe original",
@@ -1895,13 +1898,14 @@
       "send_reminders": "Enviar recordatorios",
       "review_access": "Revisar acceso"
     },
+    "stateComputer": "Declarar los ajustes de su ordenador",
     "scheduled": {
       "management_review": "Revisión por la dirección programada",
       "internal_audit": "Auditoría interna programada"
     },
-    "carryOutChanges_one": "Implementar {{value}} cambio aprobado",
-    "carryOutChanges_other": "Implementar {{value}} cambios aprobados",
-    "carryOutChanges_many": "Implementar {{value}} cambios aprobados",
+    "recordChanges_one": "Registrar {{value}} cambio aprobado",
+    "recordChanges_other": "Registrar {{value}} cambios aprobados",
+    "recordChanges_many": "Registrar {{value}} cambios aprobados",
     "reviewControls_one": "Revisar {{value}} control",
     "reviewControls_many": "Revisar {{value}} controles",
     "reviewControls_other": "Revisar {{value}} controles",
@@ -2758,7 +2762,7 @@
     "olderPageFailed": "No se pudo cargar el historial anterior de {{label}}.",
     "loading": "Cargando {{label}}",
     "loadOlder": "Cargar {{label}} anteriores",
-    "reasons": "Entrada: {{entry}} Retirada: {{retirement}}",
+    "reasons": "Entrada: {{entry}} · Retirada: {{retirement}}",
     "enteredBy": "Registrada por <person/> el <date/>",
     "retiredBy": "Retirada por <person/> el <date/>",
     "correctedBy": "Corregida por <person/> el <date/>",
@@ -2954,7 +2958,7 @@
       "cookie_consents": "Las opciones que eligieron los visitantes en el aviso de cookies de su sitio web.",
       "connector_receipts": "Resultados de comprobaciones automáticas, registros de conectores y comprobantes de revisión.",
       "uploaded_documents": "Documentos de evidencia subidos y versiones de archivos.",
-      "people_records": "Perfiles de miembros desactivados, cuentas de directorio, listas de RR. HH., identidades de repositorios de código y contactos de proveedores tras su eliminación o baja.",
+      "people_records": "Perfiles de miembros desactivados, cuentas de directorio, listas de RR. HH., sus propias listas, identidades de repositorios de código y contactos de proveedores tras su eliminación o baja.",
       "activity_log": "Eventos de actividad del espacio de trabajo."
     },
     "blockerKind": {
@@ -3042,7 +3046,7 @@
       "classes": "Reglas de conservación por clase de evidencia",
       "due": "Próximo vencimiento el <date/>",
       "updated": "Actualizado el <date/>",
-      "updatedBy": "Actualizado el <date/> por <person/>"
+      "updatedBy": "Actualizado el <date/> <by><word>por</word> <person/></by>"
     },
     "page": {
       "run": "Aplicar conservación ahora",
@@ -3240,7 +3244,15 @@
       "requestExample": "18",
       "gitlabApproval": "Aprobación retrospectiva de GitLab",
       "memberId": "ID del miembro",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Registro de una lista propia",
+      "listRecordId": "ID del registro",
+      "listRecordNoValue": "Vacío",
+      "listRecordSearch": "Buscar en los registros",
+      "listRecordEmpty": "Sus listas no contienen registros.",
+      "listRecordNone": "Ningún registro coincide",
+      "listRecordMore": "Escriba más para ver otros registros.",
+      "listRecordFailed": "No se pudieron cargar los registros."
     },
     "blockerReasons": {
       "pinned": "Fijado como evidencia actual de un control",

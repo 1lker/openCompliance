@@ -9,6 +9,8 @@ import type {
   ChangeState,
   ChangeSystemKind,
   ChangeType,
+  ChangeWork,
+  ChangeWorkState,
   EmergencyApprovalStatus,
 } from "./types";
 
@@ -221,4 +223,26 @@ export function effectiveChecklist(
     implemented,
     closed,
   ];
+}
+
+export const CHANGE_WORK: readonly ChangeWork[] = ["mine", "everyone", "no_owner"];
+
+/** Each group of My work an approved change can stand in, with the key of its name there. */
+const CHANGE_WORK_STATE_LABEL_KEYS: Readonly<Record<ChangeWorkState, string>> = {
+  overdue: "workspace-admin:myWork.group.overdue",
+  due_today: "workspace-admin:myWork.group.dueToday",
+  due_soon: "workspace-admin:myWork.group.dueSoon",
+  upcoming: "workspace-admin:myWork.group.upcoming",
+  waiting: "workspace-admin:myWork.group.waiting",
+};
+
+export const CHANGE_WORK_STATES = Object.keys(CHANGE_WORK_STATE_LABEL_KEYS) as ChangeWorkState[];
+
+export function isChangeWorkState(value: string): value is ChangeWorkState {
+  return value in CHANGE_WORK_STATE_LABEL_KEYS;
+}
+
+/** The names My work gives the scope and the group a register filter came from. */
+export function changeWorkLabelKeys(work: ChangeWork, state: ChangeWorkState | null): string[] {
+  return [`workspace-admin:myWork.scope.${work}`, ...(state ? [CHANGE_WORK_STATE_LABEL_KEYS[state]] : [])];
 }

@@ -52,6 +52,7 @@ import {
   type RecordComment,
   type RecordKind,
 } from "./transport";
+import { fileScanRefusal } from "../shared/fileScan";
 
 /** Why some files did not attach to a comment that was added; the comment stays either way. */
 function attachFailure(names: readonly string[], failure: unknown): string {
@@ -60,6 +61,8 @@ function attachFailure(names: readonly string[], failure: unknown): string {
   if (code === "document_type_not_allowed") return translate("recordComments.wrongType", { files: which });
   if (code === "document_too_large") return translate("recordComments.tooLarge", { files: which });
   if (code === "document_storage_unavailable") return translate("recordComments.noStorage", { files: which });
+  const refused = fileScanRefusal(failure);
+  if (refused) return translate("recordComments.scanRefused", { files: which, reason: refused });
   return translate("recordComments.attachFailed", { files: which });
 }
 

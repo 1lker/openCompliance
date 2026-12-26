@@ -12,8 +12,8 @@ import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { missingCharactersRefusal } from "../pdf-characters/missingCharacters";
 import { sessionScopeKey } from "../shared/access";
-import { readApiError } from "../shared/apiError";
-import { withRequestTimeout } from "../shared/timeouts";
+import { isServerBusyError, readApiError } from "../shared/apiError";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
 import { InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
@@ -27,8 +27,8 @@ type Task = components["schemas"]["SignatureTask"];
 const SIGNATURE_NAME_LIMIT = 160;
 const requests = "/api/document-signatures";
 
-async function request<T>(path: string, options: RequestInit): Promise<T> {
-  const response = await fetch(path, { ...options, cache: "no-store", signal: withRequestTimeout(options.signal ?? undefined) });
+async function request<T>(path: string, options: RequestInit, timeoutMs?: number): Promise<T> {
+  const response = await fetch(path, { ...options, cache: "no-store", signal: withRequestTimeout(options.signal ?? undefined, timeoutMs) });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   return response.json();
 }
@@ -49,7 +49,7 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ workspaceId: access.workspaceId, memberId: access.memberId, ...signature }),
-    });
+    }, signature && LARGE_DOWNLOAD_TIMEOUT_MS);
   }
   const view = useMutation({
     mutationFn: () => act(),
@@ -89,7 +89,7 @@ export function SignatureActions({ access, id, signed, onRefresh }: {
         <FormDrawer size="wide" title={doc.title} subtitle={t("policies.numberedRevision", { value: formatInlineCount(doc.revision) })}
           submitLabel={t("policies.signRevision")} isSubmitting={sign.isPending} onSubmit={() => sign.mutate()}
           isDirty={Boolean(name || consent)} onClose={() => view.reset()}
-          error={sign.isError ? missingCharactersRefusal(sign.error, name) ?? t("policies.signatureNotConfirmed") : undefined}
+          error={sign.isError ? missingCharactersRefusal(sign.error, name) ?? t(isServerBusyError(sign.error) ? "seals.serverBusy" : "policies.signatureNotConfirmed") : undefined}
           onMissing={showMissing}>
           <FormSection title={t("document")}>
             <MarkdownText text={doc.content} pictures={doc.pictures} />

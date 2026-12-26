@@ -13,8 +13,10 @@ use super::{
 use crate::{
     AppError,
     control_register::{
-        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, evidence_items::EvidenceItemState,
-        evidence_links::counted_link_join, evidence_schedule,
+        LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION,
+        evidence_items::{EvidenceItemState, item_asked_sql},
+        evidence_links::counted_link_join,
+        evidence_schedule,
     },
     errors::database_unavailable,
     people::{PersonRef, person_json},
@@ -99,6 +101,7 @@ pub(super) async fn build_traceability(
         );
         let own_tests_not_passing =
             evidence_schedule::own_tests_not_passing("c.workspace_id", "c.id");
+        let asked = item_asked_sql("i", None);
         let counted = counted_link_join("link", None);
         let not_reported = check_not_reported(
             "link.workspace_id",
@@ -119,12 +122,13 @@ pub(super) async fn build_traceability(
                          ORDER BY r.revision DESC LIMIT 1
                      ) item_latest
                      WHERE i.workspace_id = c.workspace_id AND i.control_id = c.id
-                       AND item_latest.status = 'active') AS active_item_count,
+                       AND item_latest.status = 'active' AND {asked}) AS active_item_count,
                     (SELECT count(*)::bigint
                      FROM control_evidence_links link
+                     {counted}
                      WHERE (link.workspace_id, link.control_id, link.control_revision)
                          = (c.workspace_id, c.id, snapshot.revision)
-                       AND link.removed_at IS NULL AND link.result <> 'not_applicable') AS non_na_check_count,
+                       AND link.removed_at IS NULL AND counted.result <> 'not_applicable') AS non_na_check_count,
                     (SELECT count(*)::bigint
                      FROM (
                          SELECT DISTINCT ON (counted.check_id)

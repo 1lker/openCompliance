@@ -141,6 +141,18 @@ const TABLES: &[Table] = &[
         ],
     },
     Table {
+        key: "requirementsNotApplicable",
+        heading: "Requirements that do not apply",
+        columns: &[
+            ("Framework", Text("/framework")),
+            ("Requirement", Text("/identifier")),
+            ("Title", Text("/title")),
+            ("Reason", Text("/reason")),
+            ("Decided by", Text("/decidedBy/displayName")),
+            ("Decided on", Day("/decidedAt")),
+        ],
+    },
+    Table {
         key: "governanceRecords",
         heading: "Governance records",
         columns: &[
@@ -486,6 +498,19 @@ fn single_records(handoff: &Value) -> Vec<Vec<String>> {
             cell(soa, Day("/approvedAt")),
         ]);
     }
+    let level = &handoff["frameworkLevel"];
+    if level.is_object() {
+        rows.push(vec![
+            cell(level, Text("/framework")),
+            "Framework level".to_owned(),
+            format!(
+                "{}: {} requirements outside it",
+                cell(level, Text("/name")),
+                cell(level, Text("/outsideLevel")),
+            ),
+            cell(level, Day("/chosenAt")),
+        ]);
+    }
     let sample = &handoff["githubWindowSample"];
     if sample.is_object() {
         rows.push(vec![
@@ -688,6 +713,13 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
             .collect();
         table(&mut content, shown.heading, &header, rows);
     }
+    let excluded = &handoff["requirementsExcludedInStatement"];
+    if excluded.is_u64() {
+        let _ = writeln!(
+            content,
+            "\nRequirements excluded in the Statement of Applicability: {excluded}."
+        );
+    }
     table(
         &mut content,
         "Finding reports",
@@ -749,9 +781,13 @@ fn report(handoff: &Value, facts: &Facts<'_>) -> Report {
 }
 
 /// The bytes of `summary.pdf`. A character the PDF cannot show never holds up the export:
-/// `handoff.json` has the text as it was typed.
-pub(super) async fn write(handoff: &[u8], facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
+/// `handoff.json` has the text as it was typed. The writing holds `turn` until it ends.
+pub(super) async fn write(
+    handoff: &[u8],
+    facts: &Facts<'_>,
+    turn: impl Send + 'static,
+) -> Result<Vec<u8>, AppError> {
     let handoff: Value =
         serde_json::from_slice(handoff).map_err(|_| super::handoff::unavailable())?;
-    pdf::report_bytes(report(&handoff, facts)).await
+    pdf::report_bytes(report(&handoff, facts), turn).await
 }

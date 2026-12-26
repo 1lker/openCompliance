@@ -145,6 +145,7 @@
     "roster": "Voorbeeldlijst (preview)",
     "linkPassword": "Aanmeldlink of wachtwoord",
     "linkPasswordPasskey": "Aanmeldlink, wachtwoord of passkey",
+    "linkPasskey": "Aanmeldlink of passkey",
     "identity": "Identiteit van de werkruimte",
     "signInAndAccess": "Aanmelden en toegang",
     "signInAdministratorsOnly": "Alleen leden met de rechten Beheerder kunnen aanmeldproviders en SAML wijzigen.",
@@ -1796,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Achterstallige bevestigingen",
       "policy_acknowledgement_renewal": "Hernieuwde bevestiging",
       "training": "Training",
+      "device_statement": "Apparaat",
       "mention": "Vermelding",
       "ad_hoc_task": "Taak",
       "offboarding_overdue": "Achterstallige uitdiensttreding",
@@ -1841,6 +1843,7 @@
     "step": {
       "acknowledge_policy": "Lezen en bevestigen",
       "complete_training": "Training afronden",
+      "state_own_computer": "Antwoorden",
       "complete_task": "Taak voltooien",
       "upload_evidence": "Bewijs uploaden",
       "record_report": "Oorspronkelijk rapport vastleggen",
@@ -1860,12 +1863,13 @@
       "send_reminders": "Herinneringen sturen",
       "review_access": "Toegang beoordelen"
     },
+    "stateComputer": "Instellingen van je computer opgeven",
     "scheduled": {
       "management_review": "Geplande directiebeoordeling",
       "internal_audit": "Geplande interne audit"
     },
-    "carryOutChanges_one": "{{value}} goedgekeurde wijziging uitvoeren",
-    "carryOutChanges_other": "{{value}} goedgekeurde wijzigingen uitvoeren",
+    "recordChanges_one": "{{value}} goedgekeurde wijziging vastleggen",
+    "recordChanges_other": "{{value}} goedgekeurde wijzigingen vastleggen",
     "reviewControls_one": "{{value}} maatregel beoordelen",
     "reviewControls_other": "{{value}} maatregelen beoordelen",
     "checks": {
@@ -2681,7 +2685,7 @@
     "olderPageFailed": "Kan oudere {{label}} niet laden.",
     "loading": "{{label}} laden",
     "loadOlder": "Oudere {{label}} laden",
-    "reasons": "Opname: {{entry}} Uitfasering: {{retirement}}",
+    "reasons": "Opname: {{entry}} · Uitfasering: {{retirement}}",
     "enteredBy": "Toegevoegd door <person/> op <date/>",
     "retiredBy": "Uitgefaseerd door <person/> op <date/>",
     "correctedBy": "Gecorrigeerd door <person/> op <date/>",
@@ -2875,7 +2879,7 @@
       "cookie_consents": "De keuzes die bezoekers maakten in de cookiebanner van uw website.",
       "connector_receipts": "Geautomatiseerde controleresultaten, connectorrecords en beoordelingsbewijzen.",
       "uploaded_documents": "Geüploade bewijsdocumenten en bestandsversies.",
-      "people_records": "Gedeactiveerde ledenprofielen, directoryaccounts, HR-personeelslijsten, identiteiten bij codehosts en contactpersonen van leveranciers na verwijdering of uitdiensttreding.",
+      "people_records": "Gedeactiveerde ledenprofielen, directoryaccounts, HR-personeelslijsten, eigen lijsten, identiteiten bij codehosts en contactpersonen van leveranciers na verwijdering of uitdiensttreding.",
       "activity_log": "Activiteiten in de werkruimte."
     },
     "blockerKind": {
@@ -2961,7 +2965,7 @@
       "classes": "Bewaarregels per bewijsklasse",
       "due": "Volgende keer op <date/>",
       "updated": "Bijgewerkt op <date/>",
-      "updatedBy": "Bijgewerkt op <date/> door <person/>"
+      "updatedBy": "Bijgewerkt op <date/> <by><word>door</word> <person/></by>"
     },
     "page": {
       "run": "Bewaarbeleid nu uitvoeren",
@@ -3153,7 +3157,15 @@
       "requestExample": "18",
       "gitlabApproval": "Goedkeuring achteraf in GitLab",
       "memberId": "Lid-ID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Record uit uw eigen lijst",
+      "listRecordId": "Record-ID",
+      "listRecordNoValue": "Leeg",
+      "listRecordSearch": "Zoeken in de records",
+      "listRecordEmpty": "Uw lijsten bevatten geen records.",
+      "listRecordNone": "Geen overeenkomende records",
+      "listRecordMore": "Typ meer om andere records te zien.",
+      "listRecordFailed": "Kan de records niet laden."
     },
     "blockerReasons": {
       "pinned": "Vastgezet bij het huidige bewijs van een maatregel",

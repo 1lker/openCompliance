@@ -55,6 +55,10 @@ use crate::{
         types::RestrictedExportClass,
     },
     external_findings::Report,
+    framework_packs::{
+        applicability::{AuditedApplicability, NotApplicableRequirement},
+        levels::AuditedLevel,
+    },
     handoff_package::{
         format::SUMMARY_FILE,
         manifest::{EngagementHeader, Exporter},
@@ -65,7 +69,7 @@ use crate::{
     people::profile_display_name_sql,
     validation::positive_id,
 };
-use open_compliance_core::csv_export::CsvSeparator;
+use open_compliance_core::{csv_export::CsvSeparator, file_turns};
 
 /// Bytes of attached check results, as the database writes them, one package or evidence archive
 /// may load.
@@ -75,7 +79,7 @@ pub(crate) const MAX_DOWNLOAD_BYTES: usize = 8 * 1024 * 1024;
 /// is never deleted, so a lower limit would leave a long review without a package for good.
 const MAX_FEEDBACK_EVENTS: i64 = MAX_ENGAGEMENT_RECORDS as i64 * 20;
 /// Bytes of the pictures of its policies one package or evidence archive may carry.
-pub(crate) const MAX_PICTURE_BYTES: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_PICTURE_BYTES: usize = pictures::FILE_PICTURES_BYTES_MAX;
 /// Bytes of population rows (canonical JSON and CSV together) one package may carry.
 const MAX_POPULATION_BYTES: usize = 32 * 1024 * 1024;
 /// Bytes of the selected vendors, incidents, change records and vulnerabilities one package may
@@ -118,6 +122,8 @@ pub struct HandoffPreviewSections {
     pub scope_entries: u32,
     pub feedback: u32,
     pub audit_team: u32,
+    /// Requirements of the framework that do not apply to the workspace.
+    pub requirements_not_applicable: u32,
     /// Populations released to the audit team.
     pub populations: u32,
     /// Rows the audit team sampled from those populations.
@@ -201,6 +207,9 @@ struct CollectedHandoff {
     management_reviews: Vec<governance_records::SelectedManagementReview>,
     nonconformities: Vec<governance_records::SelectedNonconformity>,
     iso27001_soa: Option<Iso27001SoaExport>,
+    requirements_not_applicable: Vec<NotApplicableRequirement>,
+    requirements_excluded_in_statement: u32,
+    framework_level: Option<AuditedLevel>,
     risk_snapshots: Vec<RiskAssessmentSnapshot>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
     checks: Vec<HandoffCheck>,
@@ -328,6 +337,21 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     iso27001_soa: Option<Iso27001SoaExport>,
+    /// Requirements of the engagement's framework that the workspace decided do not apply, with who
+    /// decided it, when and why. People are named without their membership status.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    requirements_not_applicable: Vec<NotApplicableRequirement>,
+    /// How many requirements of the framework the approved Statement of Applicability excludes. The
+    /// statement gives the reasons.
+    #[serde(skip_serializing_if = "super::types::is_zero")]
+    #[schema(required = false)]
+    requirements_excluded_in_statement: u32,
+    /// The level of the engagement's framework the workspace works towards, with who chose it and
+    /// when. The person is named without their membership status.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    framework_level: Option<AuditedLevel>,
     /// Selected frozen Risk Assessment Snapshots, newest first. People are named without their
     /// membership status.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -552,6 +576,16 @@ async fn collect_handoff(
     crate::people::as_seen_by(crate::access::Role::Reviewer, &mut nonconformities);
 
     let iso27001_soa = iso27001_soa::export_for_handoff(tx, &engagement).await?;
+    let AuditedApplicability {
+        requirements: mut requirements_not_applicable,
+        excluded_in_statement: requirements_excluded_in_statement,
+    } = super::types::requirements_not_applicable(tx, &engagement).await?;
+    crate::people::as_seen_by(
+        crate::access::Role::Reviewer,
+        &mut requirements_not_applicable,
+    );
+    let mut framework_level = super::types::framework_level(tx, &engagement).await?;
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut framework_level);
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let populations = populations::released(tx, &engagement).await?;
     let requests = requests::for_handoff(tx, &engagement, due_soon_days).await?;
@@ -1131,6 +1165,7 @@ async fn collect_handoff(
     sections.scope_entries = count_u32(scope_entry_count);
     sections.feedback = count_u32(feedback.len());
     sections.audit_team = count_u32(audit_team.len());
+    sections.requirements_not_applicable = count_u32(requirements_not_applicable.len());
     sections.populations = count_u32(populations.len());
     sections.population_samples = u32::try_from(
         populations
@@ -1169,6 +1204,9 @@ async fn collect_handoff(
         management_reviews,
         nonconformities,
         iso27001_soa,
+        requirements_not_applicable,
+        requirements_excluded_in_statement,
+        framework_level,
         risk_snapshots,
         feedback,
         checks,
@@ -1241,6 +1279,9 @@ async fn assemble(
         management_reviews,
         nonconformities,
         iso27001_soa,
+        requirements_not_applicable,
+        requirements_excluded_in_statement,
+        framework_level,
         risk_snapshots,
         feedback,
         checks,
@@ -1323,7 +1364,14 @@ async fn assemble(
     let mut picture_artifacts = Vec::new();
     let mut picture_bytes = MAX_PICTURE_BYTES;
     for policy in selected_policies {
-        let files = policy_files(tx, &engagement.workspace_id, &policy, &mut picture_bytes).await?;
+        let files = policy_files(
+            tx,
+            &engagement.workspace_id,
+            &policy,
+            "during the audit",
+            &mut picture_bytes,
+        )
+        .await?;
         if !files.pictures_left_out.is_empty() {
             return Err(errors::unprocessable(
                 ErrorCode::AuditHandoffPicturesTooLarge,
@@ -1459,6 +1507,9 @@ async fn assemble(
         management_reviews,
         nonconformities,
         iso27001_soa,
+        requirements_not_applicable,
+        requirements_excluded_in_statement,
+        framework_level,
         risk_snapshots,
         populations: handoff_populations,
         requests,
@@ -1506,7 +1557,8 @@ async fn assemble(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
         (status = 422, description = "The package would be refused as too large: more than 300 selections, 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents, or 6,000 feedback events", body = ApiError),
-        (status = 500, description = "Handoff preview or selected evidence unavailable", body = ApiError)
+        (status = 500, description = "Handoff preview or selected evidence unavailable", body = ApiError),
+        (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn preview(
@@ -1515,6 +1567,8 @@ pub async fn preview(
     window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
 ) -> Result<Json<HandoffPreview>, AppError> {
+    // The preview builds the package's contents too, but it is a page: it never waits behind files.
+    let _turn = file_turns::document(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let collected = collect_handoff(
@@ -1553,9 +1607,10 @@ pub async fn preview(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
-        (status = 409, description = "Signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)", body = ApiError),
+        (status = 409, description = "Another download of the member is being prepared (download_in_progress), signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)", body = ApiError),
         (status = 422, description = "Handoff exceeds 12 MiB of uncompressed PostgreSQL receipt text, 8 MiB of serialized JSON besides the selected document contents or 6,000 feedback events, or a selected document's file name is longer than a ZIP entry name can be", body = ApiError),
-        (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError)
+        (status = 500, description = "Handoff or selected evidence unavailable", body = ApiError),
+        (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export(
@@ -1566,6 +1621,8 @@ pub async fn export(
     headers: HeaderMap,
     payload: Result<Json<EngagementActor>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    // Shared with the task that writes the summary, which goes on when the client has left.
+    let turn = Arc::new(file_turns::large_download(&state, &headers).await?);
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(binding) = payload.map_err(|_| invalid())?;
     binding.validate(&member)?;
@@ -1672,6 +1729,7 @@ pub async fn export(
             exported_by: &handoff_summary::person(display_name.as_deref(), &member.member_id),
             not_included: selected_sections.not_included_note.as_deref(),
         },
+        Arc::clone(&turn),
     )
     .await?;
     // First after handoff.json, so it is among the first files a person sees.
@@ -1831,12 +1889,13 @@ pub(crate) struct PolicyFiles {
     pub(crate) pictures_left_out: Vec<String>,
 }
 
-/// The files of a policy whose text the caller may read. `picture_bytes` is what pictures may still
-/// take, and becomes less by each one that fits.
+/// The files of a policy whose text the caller may read. `exceptions_when` ends the line that counts the
+/// exceptions in force. `picture_bytes` is what pictures may still take, and becomes less by each one that fits.
 pub(crate) async fn policy_files(
     connection: &mut PgConnection,
     workspace: &str,
     policy: &policies::SelectedPolicy,
+    exceptions_when: &str,
     picture_bytes: &mut usize,
 ) -> Result<PolicyFiles, AppError> {
     let second = policy
@@ -1860,9 +1919,10 @@ pub(crate) async fn policy_files(
             bytes: picture.bytes().to_vec(),
         });
     }
-    let text = shown.readdressed(&render_policy_markdown(policy), |digest, picture| {
-        package::policy_picture_link(&name(digest, picture))
-    });
+    let text = shown.readdressed(
+        &render_policy_markdown(policy, exceptions_when),
+        |digest, picture| package::policy_picture_link(&name(digest, picture)),
+    );
     Ok(PolicyFiles {
         document: PackageArtifact {
             path: package::policy_path(&policy.policy_id, policy.revision),
@@ -1873,7 +1933,7 @@ pub(crate) async fn policy_files(
     })
 }
 
-fn render_policy_markdown(policy: &policies::SelectedPolicy) -> String {
+fn render_policy_markdown(policy: &policies::SelectedPolicy, exceptions_when: &str) -> String {
     let (title, content) = second_text::whole(
         &policy.title,
         policy.content.as_deref().unwrap_or(""),
@@ -1943,11 +2003,10 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> String {
             published_at.to_rfc3339()
         );
     }
-    // An evidence archive belongs to no audit and does not read the exceptions, so it says nothing of them.
     if let Some(exceptions) = &policy.exceptions {
         let _ = writeln!(
             out,
-            "- Exceptions in force during the audit: {}",
+            "- Exceptions in force {exceptions_when}: {}",
             exceptions.len()
         );
         for exception in exceptions {

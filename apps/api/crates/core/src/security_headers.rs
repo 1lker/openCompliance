@@ -103,6 +103,7 @@ impl FrameOrigins {
                     | "deel"
                     | "digitalocean"
                     | "email-domains"
+                    | "websites"
                     | "entra"
                     | "evidence"
                     | "fleet"

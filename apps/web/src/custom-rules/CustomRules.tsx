@@ -26,7 +26,8 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CONNECTOR_HEALTH_FORMS } from "../ui/status/ConnectorHealthText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { MANAGE_CONTROL_REQUIRES, meets } from "../workspace-session/capabilities";
-import { sourceLabel } from "./conditions";
+import CustomLists from "../custom-lists/CustomLists";
+import { sourcesLabel } from "./conditions";
 import type { useCustomCatalog } from "./queries";
 import {
   isConnectedTest, type CustomCatalogEntry, type CustomCatalogPage, type CustomResultCounts,
@@ -99,7 +100,7 @@ function subjectCount(affected: number, total: number) {
 
 /** Where the results come from: the connected source a test judges, or the workspace's own script. */
 function sourceFact({ rule }: CustomCatalogEntry): string {
-  return isConnectedTest(rule) ? sourceLabel(rule.conditions.source) : translate("rules.selfReported");
+  return isConnectedTest(rule) ? sourcesLabel(rule.conditions) : translate("rules.selfReported");
 }
 
 /** Why a test on connected data is disabled, or its last result stays old: its source is not connected. */
@@ -248,6 +249,9 @@ export default function CustomRules({
     ),
   }];
 
+  // The lists tests read stand below the tests: only people who manage the program add or see them.
+  const lists = defines && !archived && meets(access, "program_management:workspace")
+    ? <CustomLists access={access} onAccessChange={onAccessChange} /> : null;
   const meta = page ? ruleCount(page.total, catalog.searched) : undefined;
 
   const body = (
@@ -263,11 +267,11 @@ export default function CustomRules({
         catalog.searched
           ? <OcEmptyState variant="no-results">{t("rules.noMatches")}</OcEmptyState>
           : archived
-            ? <EmptyState isCompact headingLevel={3} title={t("rules.noRetired")} />
+            ? <EmptyState isCompact headingLevel={2} title={t("rules.noRetired")} />
             : (
             <EmptyState
               isCompact
-              headingLevel={3}
+              headingLevel={2}
               title={reviewer ? t("rules.noShared") : t("rules.empty")}
               description={reviewer
                 ? t("rules.reviewerHint")
@@ -303,17 +307,27 @@ export default function CustomRules({
     </>
   );
 
-  if (isTabbed) return <ContentStack as="section" aria-label={t("rules.title")}>{body}</ContentStack>;
+  if (isTabbed) {
+    return (
+      <>
+        <ContentStack as="section" aria-label={t("rules.title")}>{body}</ContentStack>
+        {lists}
+      </>
+    );
+  }
   return (
-    <Region
-      title={t("rules.title")}
-      headingId="custom-rules-heading"
-      meta={meta}
-      description={reviewer
-        ? t("rules.sharedChecks")
-        : t("rules.pushedChecks")}
-    >
-      {body}
-    </Region>
+    <>
+      <Region
+        title={t("rules.title")}
+        headingId="custom-rules-heading"
+        meta={meta}
+        description={reviewer
+          ? t("rules.sharedChecks")
+          : t("rules.pushedChecks")}
+      >
+        {body}
+      </Region>
+      {lists}
+    </>
   );
 }

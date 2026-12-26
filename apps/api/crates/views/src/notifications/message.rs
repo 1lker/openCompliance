@@ -1,7 +1,7 @@
 use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::Sha256;
 
 use open_compliance_core::{
@@ -29,6 +29,8 @@ const SIGNATURE_PREFIX: &str = "v1=";
 const EMAIL_SUBJECT_MAX: usize = 200;
 /// Maximum Slack Block Kit `header` `plain_text` length (`https://docs.slack.dev/reference/block-kit/blocks/header-block`).
 const SLACK_HEADER_MAX: usize = 150;
+/// Characters Slack allows in a section block.
+const SLACK_SECTION_MAX: usize = 3000;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -230,10 +232,10 @@ pub struct Failures {
 impl DigestLine {
     /// The title in `language`. A failed check is listed under its test's title.
     fn title(&self, language: &str) -> String {
+        let words = notice_mail::words(language);
         match self.approved_changes {
-            Some(count) => notice_mail::words(language).approved_changes.of(count),
-            None => test_title_search::translated(&self.title, language)
-                .unwrap_or_else(|| self.title.clone()),
+            Some(count) => words.approved_changes.of(count),
+            None => words.work_title(&self.title, language),
         }
     }
 
@@ -1467,6 +1469,84 @@ impl Message {
         payload.to_string().into_bytes()
     }
 
+    /// The body of a direct Slack message to one member: what [`Self::email`] says and no more, with
+    /// a link to the record and one to the member's own choices. The text is plain, so a record's
+    /// title draws no link, mention or picture.
+    pub(super) fn slack_direct(&self, origin: &str, language: &str) -> Value {
+        let words = notice_mail::words(language);
+        let (subject, text) = self.email(origin, language);
+        // The app's name already stands above every message.
+        let headline = subject
+            .strip_prefix(PRODUCT)
+            .and_then(|rest| rest.strip_prefix(": "))
+            .unwrap_or(&subject);
+        // The address at the end of the email is the button line below.
+        let link = self.link(origin);
+        let told = text
+            .strip_suffix(&format!("{link}\n"))
+            .and_then(|text| text.trim_end().rsplit_once('\n'))
+            .map_or(text.as_str(), |(told, _)| told)
+            .trim();
+        // The header already says the first line, unless it had to be cut short there.
+        let told = match told.split_once('\n').unwrap_or((told, "")) {
+            (first, rest)
+                if first.trim_end_matches('.') == headline.trim_end_matches('.')
+                    && headline.chars().count() <= SLACK_HEADER_MAX =>
+            {
+                rest.trim()
+            }
+            _ => told,
+        };
+        let label = if self.leads_to_guide() {
+            &words.backup_guide
+        } else {
+            &words.page.details
+        };
+        let mut blocks = vec![json!({
+            "type": "header",
+            "text": {
+                "type": "plain_text",
+                "text": clamp_chars(headline, SLACK_HEADER_MAX),
+                "emoji": false,
+            },
+        })];
+        if !told.is_empty() {
+            blocks.push(json!({
+                "type": "section",
+                "text": {
+                    "type": "plain_text",
+                    "text": clamp_chars(told, SLACK_SECTION_MAX),
+                    "emoji": false,
+                },
+            }));
+        }
+        let slack_link = |url: &str, label: &str| {
+            format!(
+                "<{}|{}>",
+                escape_slack_mrkdwn(url),
+                escape_slack_mrkdwn(label)
+            )
+        };
+        blocks.push(json!({
+            "type": "section",
+            "text": { "type": "mrkdwn", "text": slack_link(&link, label) },
+        }));
+        blocks.push(json!({
+            "type": "context",
+            "elements": [{
+                "type": "mrkdwn",
+                "text": slack_link(&format!("{origin}/settings/notifications"), &words.slack_choose),
+            }],
+        }));
+        json!({
+            // Shown in the push notification and read by screen readers.
+            "text": escape_slack_mrkdwn(headline),
+            "blocks": blocks,
+            "unfurl_links": false,
+            "unfurl_media": false,
+        })
+    }
+
     /// Slack Incoming Webhook Block Kit payload with mandatory top-level plain-text `text`
     /// fallback (required for mobile push and screen readers).
     pub fn slack(&self, origin: &str, workspace: &str) -> Vec<u8> {
@@ -1726,7 +1806,13 @@ mod tests {
             };
             let told = NotificationEventKind::ALL
                 .into_iter()
-                .filter(|kind| *kind != NotificationEventKind::VendorSignalChanged)
+                .filter(|kind| {
+                    !matches!(
+                        kind,
+                        NotificationEventKind::VendorSignalChanged
+                            | NotificationEventKind::FindingReported
+                    )
+                })
                 .map(|kind| headline(kind.as_str()))
                 .chain(
                     [
@@ -1734,6 +1820,10 @@ mod tests {
                         "revoked",
                         "engagement_invited",
                         "returned_unassigned",
+                        "finding_confirmed",
+                        "finding_resolved",
+                        "finding_still_open",
+                        "finding_inconclusive",
                     ]
                     .map(headline),
                 )

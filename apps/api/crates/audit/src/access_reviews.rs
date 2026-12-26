@@ -8,12 +8,15 @@
 //! member who created one and the member responsible for it count as its owners, so neither decides
 //! on it.
 
+mod departures;
 pub mod evidence;
 pub mod keep;
 pub mod list_file;
 pub mod live;
 pub mod schedule;
 pub mod work;
+pub use departures::{AccessReviewDeparture, AccessReviewDepartureState};
+
 use axum::response::{IntoResponse, Response};
 use open_compliance_connectors::connector_inventory::accounts;
 use std::collections::{BTreeMap, BTreeSet};
@@ -215,6 +218,11 @@ pub struct AccessReviewAccount {
     /// the open review off: they could be the signer, and nobody else looked at it.
     #[sqlx(default)]
     pub decide_again: bool,
+    /// The account's person has left or is leaving. Null once the review is signed off, on the
+    /// viewer's own account, and when nobody or more than one person may own the account.
+    #[sqlx(skip)]
+    #[schema(required = true)]
+    pub departure: Option<AccessReviewDeparture>,
     /// A service account of the workspace, as it stood when a workspace members review started.
     /// Null for a member or an account of another system.
     #[sqlx(json(nullable))]
@@ -344,6 +352,10 @@ pub struct AccessReviewDetail {
     pub participant_signs: bool,
     /// The members who may sign the open review off. Empty for a viewer who reads only a part of the review.
     pub next_signers: Vec<PersonRef>,
+    /// Whether the list of the HR system or identity provider that people come from is missing,
+    /// incomplete or too old, so that some who left or are leaving may carry no mark. False for a
+    /// viewer who may not read the people records.
+    pub leavers_unread: bool,
     /// When somebody who took part signs or signed: the program managers who could have signed
     /// instead, but lost that role or left the workspace after the review started. Empty for a viewer
     /// who reads only a part of the review.
@@ -858,6 +870,16 @@ async fn read_detail(
             .iter()
             .any(|again| again.to_string() == account.id);
     }
+    let departures = if open {
+        departures::read(&mut *connection, member, id)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        departures::Departures::default()
+    };
+    for account in &mut accounts {
+        account.departure = departures.of(&account.id);
+    }
     let mut next_signers = if open && all_accounts {
         work::read_signers(&mut *connection, &member.workspace_id, id)
             .await
@@ -898,6 +920,7 @@ async fn read_detail(
         needs_other_decision: !decide_again.is_empty(),
         participant_signs: signers.participants_only,
         next_signers,
+        leavers_unread: departures.unread,
         former_managers,
         evidence: added,
         suggested_control,
@@ -1568,6 +1591,12 @@ async fn freeze_service_accounts(
                               FROM api_token_custom_rules grant_row
                               JOIN custom_rules rule
                                 ON (rule.workspace_id, rule.id) = (grant_row.workspace_id, grant_row.rule_id)
+                              WHERE (grant_row.workspace_id, grant_row.token_id) = (service.workspace_id, service.id)
+                              UNION ALL
+                              SELECT jsonb_build_object('kind', 'list', 'id', list.id::text, 'title', list.name)
+                              FROM api_token_custom_lists grant_row
+                              JOIN custom_lists list
+                                ON (list.workspace_id, list.id) = (grant_row.workspace_id, grant_row.list_id)
                               WHERE (grant_row.workspace_id, grant_row.token_id) = (service.workspace_id, service.id)
                           ) granted), '[]'::jsonb)
          FROM (SELECT account.workspace_id, account.id, account.name, first.created_at,

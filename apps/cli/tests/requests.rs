@@ -85,7 +85,7 @@ fn the_cli_keeps_secrets_and_never_passes_what_a_plan_leaves_open() {
                 ("malformed", 2) => ("200 OK", serde_json::json!([])),
                 ("recover" | "exhaust", 2..=4) => (
                     "429 Too Many Requests\r\nRetry-After: 0",
-                    serde_json::json!({"error":"bad\u{9b}code","message":format!("wait\u{7f}\u{9b}{secret}")}),
+                    serde_json::json!({"error":"bad\u{9b}code","message":format!("wait\u{7f}\u{9b}{secret}"),"field":"treatment.strategy","problem":secret}),
                 ),
                 _ => panic!("unexpected request"),
             };
@@ -121,6 +121,8 @@ fn the_cli_keeps_secrets_and_never_passes_what_a_plan_leaves_open() {
                 let error: Value = serde_json::from_str(stderr.lines().next().unwrap()).unwrap();
                 assert_eq!(error["error"], "http_error");
                 assert_eq!(error["message"], "wait[REDACTED]");
+                assert_eq!(error["field"], "treatment.strategy");
+                assert_eq!(error["problem"], Value::Null);
             }
         }
     }

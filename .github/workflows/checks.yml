@@ -14,10 +14,15 @@ permissions:
   contents: read
 
 concurrency:
-  # cancel-closed-pr-runs.yml takes the same group when the pull request closes. The nightly run has
-  # its own group: a push to main would otherwise cancel it, and main would go days without a full run.
-  group: checks-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
-  cancel-in-progress: true
+  # cancel-closed-pr-runs.yml takes the group of the full runs when the pull request closes. The nightly
+  # run has its own group: a push to main would otherwise cancel it, and main would go days without a full run.
+  #
+  # The runs of a draft have their own group too. GitHub can start the run of a push to a draft after
+  # the run of marking it ready a moment later, and in one group that light run cancelled the full one.
+  # It can also start only the run of the push, so the `changes` job asks whether it is still a draft.
+  group: checks-${{ github.event.pull_request.draft && 'draft-' || '' }}${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  # Marking ready or reopening changes no code, so it waits for a full run instead of cancelling it.
+  cancel-in-progress: ${{ github.event.action != 'ready_for_review' && github.event.action != 'reopened' }}
 
 # The checks run as parallel jobs. `verify` is the required status check: it passes only
 # when every job that ran passed. Hosted runners are free for public repositories; while the
@@ -41,7 +46,11 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read # read whether the pull request is still a draft
     outputs:
+      draft: ${{ steps.diff.outputs.draft }}
       rust: ${{ steps.diff.outputs.rust }}
       web: ${{ steps.diff.outputs.web }}
       web-build: ${{ steps.diff.outputs.web-build }}
@@ -57,7 +66,9 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          DRAFT: ${{ github.event.pull_request.draft }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           if [ "$EVENT" != pull_request ]; then
             {
@@ -79,7 +90,10 @@ jobs:
           printf '%s\n' "$scope"
           # The web build is quick, so a draft builds it too.
           grep '^web=' <<< "$scope" | sed 's/^web=/web-build=/' >> "$GITHUB_OUTPUT"
-          if [ "$DRAFT" = true ]; then
+          # As it is now: the event may be older than "Ready for review".
+          draft=$(gh api "repos/$REPO/pulls/$PR" --jq .draft)
+          echo "draft=$draft" >> "$GITHUB_OUTPUT"
+          if [ "$draft" = true ]; then
             scope=$(sed -E 's/^(rust|web|image|api-clients|full)=.*/\1=false/' <<< "$scope")
           fi
           printf '%s\n' "$scope" >> "$GITHUB_OUTPUT"
@@ -375,11 +389,12 @@ jobs:
         run: docker compose -f compose.yaml -f compose.demo.yaml logs app
 
   # The required status check. A job a pull request's diff does not need is skipped, and a
-  # skipped job counts as passed; a failed or cancelled one fails this check. A draft reports under
-  # another name, so the required check stays open until the full run after it is marked ready.
+  # skipped job counts as passed; a failed one, or one that ran out of time, fails this check. When the
+  # whole run is cancelled, this check is cancelled with it: neither a failure nor a pass. A draft
+  # reports under another name, so the required check stays open until the full run after it is marked ready.
   verify:
-    name: ${{ github.event.pull_request.draft && 'verify draft (light checks)' || 'verify' }}
-    if: always() && (github.event_name == 'workflow_dispatch' || !github.event.repository.private)
+    name: ${{ needs.changes.outputs.draft == 'true' && 'verify draft (light checks)' || 'verify' }}
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || !github.event.repository.private) }}
     needs: [changes, lint, test-budget, rust-test, e2e, image, compose]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

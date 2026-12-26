@@ -292,7 +292,9 @@ pub async fn observe(config: &Config, deadline: tokio::time::Instant) -> Collect
     let failure = match error {
         Some(SourceError::SecretUnreadable) => Some(Failure::SecretUnreadable),
         Some(SourceError::Authentication) => Some(Failure::TokenRefused),
-        Some(SourceError::Unavailable) if sources.iter().all(|s| s.error.is_some()) => {
+        Some(SourceError::Unavailable | SourceError::AddressRefused)
+            if sources.iter().all(|s| s.error.is_some()) =>
+        {
             Some(Failure::Unavailable)
         }
         _ => None,

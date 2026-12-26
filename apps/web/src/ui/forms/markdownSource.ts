@@ -201,7 +201,7 @@ export function tokenPattern(tokens: readonly string[]): RegExp | undefined {
   return new RegExp(ordered.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|"), "g");
 }
 
-/** The record removes only a matching Markdown H1. The public reader also recognises a template's plain title. */
+/** `content` without the title it opens with, where the page already shows that title. A template opens with it as a plain line. */
 export function withoutTitleHeading(content: string, title: string, options?: { plainTemplateTitle: boolean }): string {
   const heading = /^\s*#\s+(\S[^\r\n]*)/.exec(content);
   const match = heading ?? (options?.plainTemplateTitle ? /^\s*(\S[^\r\n]*)\r?\n[ \t]*\r?\n/.exec(content) : null);
@@ -253,7 +253,7 @@ export function firstSentenceLine(text: string): string {
   }
   const line = lines.find((entry) => sentenceEnd.test(entry)) ?? lines[0] ?? "";
   return line
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/(\*\*|__|`)(.+?)\1/g, "$2")
-    .replace(/\\([\\`*[<])/g, "$1");
+    .replace(/(?<!\\)!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/(?<!\\)(\*\*|__|`)(.+?)(?<!\\)\1/g, "$2")
+    .replace(/\\([!-/:-@[-`{-~])/g, "$1");
 }

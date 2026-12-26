@@ -87,6 +87,7 @@ const PROVIDER_VIEWS: Partial<Record<string, WorkspaceView>> = {
   google_cloud: "google-cloud",
   slack: "slack",
   email_domain: "email-domains",
+  websites: "websites",
   azure: "azure",
   aws: "aws",
   entra: "entra",

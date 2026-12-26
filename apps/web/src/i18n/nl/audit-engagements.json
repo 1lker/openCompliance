@@ -696,7 +696,6 @@
   "withAuditor": "Bij auditor",
   "toReview": "Te beoordelen",
   "closedClosed": "Gesloten {{closed}}",
-  "allAll": "Alle {{all}}",
   "requestColumn": "Verzoek",
   "requests": "Verzoeken",
   "whatTheAuditTeamAskedForAssignEachRequest": "Bereid elk antwoord voor en laat iemand anders het versturen.",
@@ -1035,6 +1034,7 @@
   "groupSourceGroupName": "Groep: {{sourceGroupName}}",
   "group": "Groep",
   "direct": "Direct",
+  "excludedInStatement": "Uitgesloten in de verklaring van toepasselijkheid: {{value}}",
   "noReasonRecorded": "Geen reden vastgelegd",
   "noDueDate": "Geen uiterste datum",
   "couldNotLoadThisAcknowledgementRoster": "Kan deze bevestigingslijst niet laden.",
@@ -1741,5 +1741,6 @@
     "approved": "Goedgekeurd",
     "count_one": "{{value}} uitzondering",
     "count_other": "{{value}} uitzonderingen"
-  }
+  },
+  "requirementsNotApplicable": "Eisen die niet van toepassing zijn"
 }

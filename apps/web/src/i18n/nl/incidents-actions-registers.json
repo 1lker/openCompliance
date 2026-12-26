@@ -1502,7 +1502,7 @@
   "applicableExcluded": "Van toepassing / Uitgesloten",
   "approvedBy": "Goedgekeurd door",
   "lastUpdatedBy": "Laatst bijgewerkt door",
-  "annexAControls93": "Maatregelen uit bijlage A (93)",
+  "annexAControls": "Maatregelen uit bijlage A",
   "selectAnyRowToRecordApplicabilityJustification": "Selecteer een rij om toepasselijkheid, motivering, status en maatregelen vast te leggen.",
   "approvedVersionEntriesAreImmutableSelectAny": "Goedgekeurde onderdelen zijn niet te wijzigen. Selecteer een rij om die te lezen.",
   "filterAnnexAControls": "Maatregelen uit bijlage A filteren",
@@ -2318,5 +2318,8 @@
   },
   "notifications": "Meldingen",
   "notRecorded": "Niet vastgelegd",
-  "closedOrOwnedStayUnchanged": "Gesloten incidenten en incidenten van dit lid blijven ongewijzigd."
+  "closedOrOwnedStayUnchanged": "Gesloten incidenten en incidenten van dit lid blijven ongewijzigd.",
+  "riskLinked": "Gekoppeld aan een risico",
+  "riskUnlinked": "Ontkoppeld van een risico",
+  "requirementsNotApplicable": "Eisen die niet van toepassing zijn"
 }

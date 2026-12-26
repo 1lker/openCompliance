@@ -419,7 +419,7 @@ function WorkspaceApp({
     >
       <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
       {access && (
-        <ConfirmInstallationDialog access={access} mode={confirmingInstallation}
+        <ConfirmInstallationDialog key={sessionKey} access={access} mode={confirmingInstallation}
           onClose={onInstallationConfirmClosed} onAccessChange={onAccessChange} />
       )}
     </WorkspaceShell>

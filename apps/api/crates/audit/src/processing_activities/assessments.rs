@@ -194,6 +194,7 @@ pub async fn list(
     let id = q.id.as_deref().map(positive_id).transpose()?;
     let activity = q.activity.as_deref().map(positive_id).transpose()?;
     let vendor = q.vendor.as_deref().map(positive_id).transpose()?;
+    // An activity's own assessments come before those that only cover it too, so its DPIA is on the first page.
     let sql = format!(
         r#"WITH scoped AS (
  SELECT a.*, ARRAY_REMOVE(ARRAY[a.activity_id] || ARRAY(
@@ -219,7 +220,7 @@ pub async fn list(
  AND ($6::bigint IS NULL OR $6=ANY(links)) AND ($7::bigint IS NULL OR vendor_id=$7)
  AND ($8::text IS NULL OR $8=ANY(selections))
  AND (NOT $2 OR NOT superseded OR $9 OR $5 IS NOT NULL OR $8 IS NOT NULL)
- ORDER BY a.id::bigint DESC LIMIT 26 OFFSET $10"#,
+ ORDER BY (a.activity_id=$6) DESC, a.id::bigint DESC LIMIT 26 OFFSET $10"#,
         open = team_open!(e),
         owner = person_json("a.workspace_id", "(a.fields->>'ownerId')"),
         approver = person_json("a.workspace_id", "(a.fields->>'approverId')"),

@@ -48,6 +48,14 @@
       "empty": "Keine Angaben zum Dienstleister erfasst",
       "saved": "Angaben zum Dienstleister aktualisiert"
     },
+    "ictSubcontractors": {
+      "title": "IKT-Unterauftragnehmer",
+      "add": "IKT-Unterauftragnehmer hinzufügen",
+      "edit": "IKT-Unterauftragnehmer bearbeiten",
+      "empty": "Keine IKT-Unterauftragnehmer erfasst",
+      "hint": "Nur solche, von denen eine kritische oder wichtige Funktion abhängt.",
+      "saved": "IKT-Unterauftragnehmer aktualisiert"
+    },
     "role": "Rolle",
     "member": "Mitglied des Arbeitsbereichs",
     "responsibility": "Zuständigkeit",

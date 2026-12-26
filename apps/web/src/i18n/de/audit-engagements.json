@@ -696,7 +696,6 @@
   "withAuditor": "Beim Auditor",
   "toReview": "Zu überprüfen",
   "closedClosed": "Geschlossen {{closed}}",
-  "allAll": "Alle {{all}}",
   "requestColumn": "Anfrage",
   "requests": "Anfragen",
   "whatTheAuditTeamAskedForAssignEachRequest": "Bereiten Sie die Antworten vor und lassen Sie sie von jemand anderem senden.",
@@ -1035,6 +1034,7 @@
   "groupSourceGroupName": "Gruppe: {{sourceGroupName}}",
   "group": "Gruppe",
   "direct": "Direkt",
+  "excludedInStatement": "In der Erklärung zur Anwendbarkeit ausgeschlossen: {{value}}",
   "noReasonRecorded": "Kein Grund erfasst",
   "noDueDate": "Keine Fälligkeit",
   "couldNotLoadThisAcknowledgementRoster": "Diese Bestätigungsliste konnte nicht geladen werden.",
@@ -1741,5 +1741,6 @@
     "approved": "Genehmigt",
     "count_one": "{{value}} Ausnahme",
     "count_other": "{{value}} Ausnahmen"
-  }
+  },
+  "requirementsNotApplicable": "Nicht anwendbare Anforderungen"
 }

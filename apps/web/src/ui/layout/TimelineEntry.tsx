@@ -134,12 +134,19 @@ export function TimelineEntry({
         {children}
         {actions && <div className="oc-timeline-actions">{actions}</div>}
         {full && (
-          <Collapsible defaultIsOpen={false} trigger={<Text as="span">{fullLabel}</Text>}>
-            {full}
-          </Collapsible>
+          <FullRevision label={fullLabel}>{full}</FullRevision>
         )}
       </div>
     </li>
+  );
+}
+
+/** One revision's complete content behind the button that unfolds it, for a history that lists only what changed. */
+export function FullRevision({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <Collapsible defaultIsOpen={false} trigger={<Text as="span">{label}</Text>}>
+      <div className="oc-timeline-full">{children}</div>
+    </Collapsible>
   );
 }
 
@@ -148,14 +155,14 @@ function ChangeValue({ change }: { change: TimelineChange }) {
   if (change.isProse) {
     return (
       <TightStack>
-        <InlineRow wrap="nowrap" fill="end" vAlign="start">
+        <div className="oc-timeline-change">
           <Text type="supporting" color="secondary">{commonText("timeline.was")}</Text>
-          {change.before}
-        </InlineRow>
-        <InlineRow wrap="nowrap" fill="end" vAlign="start">
+          <div className="oc-timeline-value">{change.before}</div>
+        </div>
+        <div className="oc-timeline-change">
           <Text type="supporting" color="secondary">{commonText("timeline.now")}</Text>
-          {change.after}
-        </InlineRow>
+          <div className="oc-timeline-value">{change.after}</div>
+        </div>
       </TightStack>
     );
   }

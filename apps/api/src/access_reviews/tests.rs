@@ -2814,6 +2814,7 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert!(fixture.work(&fixture.dana).await.is_empty());
     assert_eq!(fixture.work(&fixture.omar).await.len(), 1);
+    marks_who_left(fixture, &path).await;
     let (status, body) = fixture
         .decide(&fixture.omar, "omar", review, &account, "keep", None)
         .await;
@@ -2868,6 +2869,117 @@ async fn system_reviewers_decide_only_their_system(fixture: &Fixture, detail: &V
         assert_eq!(body["participantSigns"], true);
         assert_eq!(body["formerManagers"].as_array().unwrap().len(), names);
     }
+}
+
+/// An account is marked while its one owner has left or has a last day in the HR system. Only those who
+/// may read the people records learn the day, and only they learn what the HR system alone says.
+async fn marks_who_left(fixture: &Fixture, path: &str) {
+    let marks = async |cookie: &str, account: &str| {
+        let (status, body) = call(&fixture.app, path, Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let accounts = body["accounts"].as_array().unwrap();
+        let found = accounts.iter().find(|a| a["account"] == account).unwrap();
+        found["departure"].clone()
+    };
+    let run = async |sql: &'static str| {
+        sqlx::query(sql)
+            .bind(&fixture.workspace)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+    };
+    let today = fixture.today().await;
+    run("INSERT INTO policy_directory_people (workspace_id, display_name, email, active, left_on, left_at)
+         VALUES ($1, 'Lena Fischer', 'Lena-Fischer', false, (statement_timestamp() AT TIME ZONE 'UTC')::date, statement_timestamp())")
+        .await;
+    let left = json!({ "state": "left", "lastDay": today, "hrActive": false });
+    let day_hidden = json!({ "state": "left", "lastDay": null, "hrActive": false });
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, left);
+    assert_eq!(marks(&fixture.omar, "lena-fischer").await, day_hidden);
+
+    // Somebody who works here has the address too, so the account is theirs.
+    fixture.add_person("Lena Again", "lena-fischer").await;
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, Value::Null);
+    // Of two people who left, nobody knows whose it is.
+    run("UPDATE policy_directory_people SET active = false, left_on = current_date, left_at = statement_timestamp()
+         WHERE workspace_id = $1 AND display_name = 'Lena Again'")
+        .await;
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, Value::Null);
+    run("DELETE FROM policy_directory_people WHERE workspace_id = $1 AND display_name = 'Lena Again'")
+        .await;
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, left);
+
+    let hr = async |status: &str, last_day: Option<chrono::NaiveDate>, days_old: i32| {
+        sqlx::query(
+            "INSERT INTO hr_rosters (workspace_id, provider, as_of, complete, roster)
+             SELECT $1, 'personio', read_at, true, jsonb_build_object(
+                 'complete', true, 'asOf', read_at, 'people', jsonb_build_array(jsonb_build_object(
+                     'id', '1', 'status', $2::text, 'sourceStatus', $2::text, 'startDate', '2020-01-01',
+                     'endDate', $3::date, 'workEmail', 'lena-fischer')))
+             FROM (SELECT statement_timestamp() - make_interval(days => $4) AS read_at) moment
+             ON CONFLICT (workspace_id, provider)
+             DO UPDATE SET as_of = EXCLUDED.as_of, roster = EXCLUDED.roster",
+        )
+        .bind(&fixture.workspace)
+        .bind(status)
+        .bind(last_day)
+        .bind(days_old)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    };
+    let today: chrono::NaiveDate = today.parse().unwrap();
+    let earlier = today - chrono::Days::new(2);
+    let later = today + chrono::Days::new(30);
+    hr("active", None, 0).await;
+    assert_eq!(marks(&fixture.priya, "lena-fischer").await, left);
+    // An HR system that lags behind takes no mark off, and only administrators read that it does.
+    run("UPDATE policy_directory_people SET left_on = left_on - 1, left_at = left_at - interval '1 day'
+         WHERE workspace_id = $1 AND display_name = 'Lena Fischer'")
+        .await;
+    assert_eq!(
+        marks(&fixture.priya, "lena-fischer").await,
+        json!({ "state": "left", "lastDay": today - chrono::Days::new(1), "hrActive": true })
+    );
+    assert_eq!(marks(&fixture.omar, "lena-fischer").await, day_hidden);
+    // Nobody keeps the access of a leaver together with other accounts.
+    let review = path.strip_prefix(REVIEWS).unwrap().trim_matches('/');
+    let (_, body) = call(&fixture.app, path, Some(&fixture.omar), None).await;
+    let both = ["lena-fischer", "tomas-berg"].map(|account| account_id(&body, account));
+    let both = both.each_ref().map(String::as_str);
+    let (status, body) = fixture.keep(&fixture.omar, "omar", review, &both).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["error"], "access_review_person_left");
+
+    // The people records say that they work here. What the HR system says is for administrators.
+    run(
+        "UPDATE policy_directory_people SET active = true, left_on = NULL, left_at = NULL
+         WHERE workspace_id = $1 AND display_name = 'Lena Fischer'",
+    )
+    .await;
+    for (status, last_day, state) in [
+        ("active", Some(later), "leaving"),
+        ("active", Some(earlier), "last_day_passed"),
+        ("leaver", Some(earlier), "left"),
+        ("leaver", None, "left"),
+    ] {
+        hr(status, last_day, 0).await;
+        assert_eq!(
+            marks(&fixture.priya, "lena-fischer").await,
+            json!({ "state": state, "lastDay": last_day, "hrActive": false })
+        );
+        assert_eq!(marks(&fixture.omar, "lena-fischer").await, Value::Null);
+    }
+    // A list this old says nothing, and only administrators are told.
+    hr("leaver", Some(earlier), 8).await;
+    for (cookie, told) in [(&fixture.priya, true), (&fixture.omar, false)] {
+        assert_eq!(marks(cookie, "lena-fischer").await, Value::Null);
+        let (_, body) = call(&fixture.app, path, Some(cookie), None).await;
+        assert_eq!(body["leaversUnread"], told);
+    }
+    run("DELETE FROM hr_rosters WHERE workspace_id = $1").await;
+    run("DELETE FROM policy_directory_people WHERE workspace_id = $1 AND display_name = 'Lena Fischer'")
+        .await;
 }
 
 /// The list of accounts under People reads the same systems. An account counts as closed only when a

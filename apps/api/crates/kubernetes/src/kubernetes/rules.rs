@@ -164,6 +164,8 @@ pub const JUDGES: [Judge; 5] = [
 #[schema(as = KubernetesSourceError)]
 pub enum SourceError {
     SecretUnreadable,
+    /// The API address leads to this server itself, a link-local or a cloud platform address.
+    AddressRefused,
     Authentication,
     PermissionDenied,
     NotFound,
@@ -181,6 +183,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::PaginationGap => CoverageReason::PaginationGap,
         SourceError::Authentication => CoverageReason::CredentialRefused,
         SourceError::SecretUnreadable
+        | SourceError::AddressRefused
         | SourceError::NotFound
         | SourceError::Unavailable
         | SourceError::InvalidResponse
@@ -249,6 +252,9 @@ pub(crate) fn source_error_reason(error: SourceError) -> String {
             "Kubernetes denied a list request. Check the permissions below."
         }
         SourceError::SecretUnreadable => "Check the ServiceAccount token and CA files.",
+        SourceError::AddressRefused => {
+            "The Kubernetes API address leads to this server itself, a link-local or a cloud platform address, which is not allowed."
+        }
         _ => "A Kubernetes resource list could not be read completely.",
     }
     .to_owned()

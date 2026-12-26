@@ -145,6 +145,7 @@
     "roster": "Example roster (preview)",
     "linkPassword": "Sign-in link or password",
     "linkPasswordPasskey": "Sign-in link, password or passkey",
+    "linkPasskey": "Sign-in link or passkey",
     "identity": "Workspace identity",
     "signInAndAccess": "Sign-in and access",
     "signInAdministratorsOnly": "Only members with the Administrator permissions can change sign-in providers and SAML.",
@@ -1796,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Overdue acknowledgements",
       "policy_acknowledgement_renewal": "Acknowledgement renewal",
       "training": "Training",
+      "device_statement": "Device",
       "mention": "Mention",
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
@@ -1841,6 +1843,7 @@
     "step": {
       "acknowledge_policy": "Read and acknowledge",
       "complete_training": "Complete training",
+      "state_own_computer": "Answer",
       "complete_task": "Complete task",
       "upload_evidence": "Upload evidence",
       "record_report": "Record original report",
@@ -1860,12 +1863,13 @@
       "send_reminders": "Send reminders",
       "review_access": "Review access"
     },
+    "stateComputer": "State your computer's settings",
     "scheduled": {
       "management_review": "Scheduled management review",
       "internal_audit": "Scheduled internal audit"
     },
-    "carryOutChanges_one": "Carry out {{value}} approved change",
-    "carryOutChanges_other": "Carry out {{value}} approved changes",
+    "recordChanges_one": "Record {{value}} approved change",
+    "recordChanges_other": "Record {{value}} approved changes",
     "reviewControls_one": "Review {{value}} control",
     "reviewControls_other": "Review {{value}} controls",
     "checks": {
@@ -2681,7 +2685,7 @@
     "olderPageFailed": "Could not load older {{label}}.",
     "loading": "Loading {{label}}",
     "loadOlder": "Load older {{label}}",
-    "reasons": "Entry: {{entry}} Retirement: {{retirement}}",
+    "reasons": "Entry: {{entry}} · Retirement: {{retirement}}",
     "enteredBy": "Entered by <person/> on <date/>",
     "retiredBy": "Retired by <person/> on <date/>",
     "correctedBy": "Corrected by <person/> on <date/>",
@@ -2875,7 +2879,7 @@
       "cookie_consents": "The choices visitors made on your website’s cookie banner.",
       "connector_receipts": "Automated check results, connector records, and review receipts.",
       "uploaded_documents": "Uploaded evidence documents and file versions.",
-      "people_records": "Deactivated member profiles, directory accounts, HR rosters, code-host identities, and vendor contacts after removal or offboarding.",
+      "people_records": "Deactivated member profiles, directory accounts, HR rosters, your own lists, code-host identities, and vendor contacts after removal or offboarding.",
       "activity_log": "Workspace activity events."
     },
     "blockerKind": {
@@ -2961,7 +2965,7 @@
       "classes": "Retention rules by evidence class",
       "due": "Next due <date/>",
       "updated": "Updated <date/>",
-      "updatedBy": "Updated <date/> by <person/>"
+      "updatedBy": "Updated <date/> <by><word>by</word> <person/></by>"
     },
     "page": {
       "run": "Run retention now",
@@ -3153,7 +3157,15 @@
       "requestExample": "18",
       "gitlabApproval": "GitLab retrospective approval",
       "memberId": "Member ID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Record of your own list",
+      "listRecordId": "Record ID",
+      "listRecordNoValue": "Empty",
+      "listRecordSearch": "Search the records",
+      "listRecordEmpty": "Your lists hold no records.",
+      "listRecordNone": "No matching records",
+      "listRecordMore": "Type more to see other records.",
+      "listRecordFailed": "Could not load the records."
     },
     "blockerReasons": {
       "pinned": "Pinned to a control's current evidence",

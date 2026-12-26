@@ -28,7 +28,10 @@ use crate::{
         revisions::{current_revision, require_control},
     },
     errors,
-    framework_packs::catalogue::{self, PolicyNeed},
+    framework_packs::{
+        applicability::LeftOutOfShipped,
+        catalogue::{self, PolicyNeed},
+    },
     people::{PersonRef, person_sql},
 };
 
@@ -236,7 +239,7 @@ pub(crate) struct RequiredPolicyNeed {
     need: PolicyNeed,
     /// Requirements the pack lists for the policy.
     #[serde(skip)]
-    requirements: &'static [String],
+    requirements: Vec<&'static str>,
 }
 
 /// The requirements each need's pack lists for the policy, in need order, so a row's codes
@@ -251,13 +254,13 @@ fn listed_requirements(control_id: i64, needs: &[RequiredPolicyNeed]) -> Vec<Lin
                     .file
                     .requirements
                     .iter()
-                    .find(|requirement| &requirement.identifier == identifier)?;
+                    .find(|requirement| requirement.identifier == *identifier)?;
                 Some(LinkedRequirement {
                     control_id,
                     framework: need.framework.clone(),
                     edition: need.edition.clone(),
                     pack_name: need.pack_name.clone(),
-                    identifier: identifier.clone(),
+                    identifier: identifier.to_string(),
                     title: requirement.title.clone(),
                 })
             })
@@ -390,10 +393,14 @@ pub async fn required(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let left_out = LeftOutOfShipped::read(&mut tx, &member.workspace_id).await?;
     let mut listed: BTreeMap<&'static str, (&'static str, Vec<RequiredPolicyNeed>)> =
         BTreeMap::new();
     for (framework, edition, pack_name) in packs {
         for item in catalogue::required_policies(&framework, &edition) {
+            let Some(requirements) = left_out.needing(&framework, &edition, item) else {
+                continue;
+            };
             listed
                 .entry(item.starter_control.as_str())
                 .or_insert((item.title.as_str(), Vec::new()))
@@ -403,7 +410,7 @@ pub async fn required(
                     edition: edition.clone(),
                     pack_name: pack_name.clone(),
                     need: item.need,
-                    requirements: &item.requirements,
+                    requirements,
                 });
         }
     }
@@ -1032,6 +1039,10 @@ pub(crate) async fn for_controls_on(
              SELECT DISTINCT link.control_id, link.policy_id FROM program_policy_control_links link
              WHERE link.workspace_id = $1 AND link.control_id = ANY($2) AND link.linked_at < $4
                AND (link.unlinked_at IS NULL OR link.unlinked_at >= $4)
+               AND NOT EXISTS (
+                   SELECT 1 FROM program_policy_control_link_gaps gap
+                   WHERE (gap.workspace_id, gap.link_id) = (link.workspace_id, link.id)
+                     AND gap.unlinked_at < $4 AND gap.linked_at >= $4)
          ) linked
          JOIN program_policies policy
            ON (policy.workspace_id, policy.id) = ($1, linked.policy_id)

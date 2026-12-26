@@ -791,7 +791,7 @@ export default function TestRecord({
           />
         </MetadataListItem>
       )}
-      <MetadataListItem label={t("tests.runs")}>{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
+      <MetadataListItem label={t("tests.schedule")}>{cadenceText(entry.cadence, reviewer)}</MetadataListItem>
     </Facts>
   );
 
