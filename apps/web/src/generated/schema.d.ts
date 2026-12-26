@@ -54901,6 +54901,11 @@ export interface components {
             sourceSeverity: components["schemas"]["VulnerabilitySeverity"] | null;
             /** Format: date-time */
             sourceSeverityAt: string | null;
+            /**
+             * Format: date-time
+             * @description Since when the connected scanner no longer lists the finding, without saying that it is fixed.
+             */
+            sourceUnlistedAt: string | null;
             status: components["schemas"]["VulnerabilityStatus"];
             timeliness: components["schemas"]["VulnerabilityTimeliness"];
             title: string;

@@ -242112,6 +242112,7 @@
           "severity",
           "sourceSeverity",
           "sourceSeverityAt",
+          "sourceUnlistedAt",
           "severityScale",
           "cvssScore",
           "cvssVector",
@@ -242369,6 +242370,14 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "sourceUnlistedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Since when the connected scanner no longer lists the finding, without saying that it is fixed."
           },
           "status": {
             "$ref": "#/components/schemas/VulnerabilityStatus"

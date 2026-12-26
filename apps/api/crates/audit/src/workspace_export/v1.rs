@@ -2871,7 +2871,7 @@ pub(super) const TABLES: &[Table] = &[
             closure_evidence_document_id, closure_scan_batch_id, accepted_expires_on, scanner_name,
             external_key, import_batch_id, created_at, created_by_member_id, updated_at,
             updated_by_member_id, request_id, upstream_ignored, upstream_ignore_id,
-            source_severity, source_severity_at],
+            source_severity, source_severity_at, source_unlisted_at],
         Export(Project) => [references_json],
         Never(Operational) => [request_digest, cve_ids],
     ),

@@ -13,7 +13,7 @@
 
 **Deadline policy** sets the days allowed for each severity. It starts at 30 days for critical and high, 90 for medium and 180 for low. A finding's due date is set when it is recorded, and a later policy change does not move it.
 
-The policy also decides what a complete scan does. When **Close missing findings on complete scan** is on, a finding of the same scanner that is absent from a complete scan closes as fixed, for a file and for a connected scanner. An incomplete scan never closes anything, and neither does a scanner that stopped scanning where the finding was, as far as it says so.
+The policy also decides what a complete scan does. When **Close missing findings on complete scan** is on, a finding of the same scanner that is absent from a complete scan closes as fixed, for a file and for a connected scanner. An incomplete scan never closes anything, and neither does a scanner that stopped scanning where the finding was, as far as it says so. A finding of Amazon Inspector that stays open although Inspector no longer lists it says so on its record and in its history, until Inspector lists it again.
 
 When the scanner later rates a finding differently, the record shows both ratings and keeps the recorded severity and due date.
 

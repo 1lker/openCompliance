@@ -2,7 +2,7 @@
 //! turned that on. The tests' own listings fill it, and [`read_again`] lists both once more.
 //!
 //! A finding the register holds is closed only when nothing of the account was left unread, neither
-//! reading lists it, and Inspector says that it scanned the resource, or that the resource is gone.
+//! reading lists it, and Inspector says that it scanned the resource, or Inspector or EC2 that the resource is gone.
 //! Inspector also drops findings of what it no longer scans, and lists none yet right after it was
 //! turned on: a finding that is absent is no proof of a fix.
 
@@ -24,7 +24,8 @@ use super::{
     collect::{all_pages, by},
     essential_eight_constants::normalize_token,
     source::{
-        CallError, InspectorAccountStatus, InspectorCoveredResource, InspectorFinding, Source,
+        CallError, Ec2Instance, InspectorAccountStatus, InspectorCoveredResource, InspectorFinding,
+        MetadataService, Source,
     },
 };
 
@@ -87,6 +88,8 @@ impl Scanned {
 struct RegionReading {
     region: String,
     status: Option<InspectorAccountStatus>,
+    /// The servers EC2 lists as terminated, which it does for a while.
+    terminated: Vec<String>,
     findings: Option<Vec<InspectorFinding>>,
     coverage: Option<Vec<InspectorCoveredResource>>,
     /// Both listings, read once more. Inspector states no total, and an item that moves to a page
@@ -149,6 +152,16 @@ impl InspectorFeed {
     pub(crate) fn status(&self, region: &str, status: &Result<InspectorAccountStatus, CallError>) {
         self.note(region, |reading| {
             reading.status = status.as_ref().ok().cloned()
+        });
+    }
+
+    pub(crate) fn servers(&self, region: &str, servers: &[Ec2Instance]) {
+        self.note(region, |reading| {
+            reading.terminated = servers
+                .iter()
+                .filter(|server| server.metadata == MetadataService::Terminated)
+                .map(|server| server.id.clone())
+                .collect();
         });
     }
 
@@ -226,6 +239,8 @@ pub(crate) struct AccountFeed {
     close: Vec<String>,
     /// Where one that is gone is not.
     keep_open: Vec<String>,
+    /// The kinds of resource Inspector scans, whose findings it therefore lists.
+    listed: Vec<String>,
     unrated: usize,
 }
 
@@ -277,10 +292,30 @@ impl AccountFeed {
             };
             is(state, "enabled")
         };
+        self.listed.extend(
+            [
+                Scanned::Servers,
+                Scanned::Images,
+                Scanned::Functions,
+                Scanned::FunctionCode,
+            ]
+            .into_iter()
+            .filter(|scanned| scans(*scanned))
+            .map(place),
+        );
+        let is_terminated = |id: &str| {
+            let name = resource_name(id);
+            reading.terminated.iter().any(|server| server == name)
+        };
+        let servers = reading.terminated.iter();
+        self.close.extend(
+            servers.map(|id| format!("{}{}:", place(Scanned::Servers), resource_digest(id))),
+        );
         for resource in coverage
             .iter()
             .chain(coverage_again)
             .filter(|resource| is_of(resource.account.as_deref(), account))
+            .filter(|resource| !is_terminated(&resource.resource_id))
         {
             let scan = resource.scan_type.as_deref().map(normalize_token);
             let kinds: &[bool] = match scan.as_deref() {
@@ -531,6 +566,7 @@ pub(crate) async fn store(
                 scan_complete: feed.complete,
                 close_missing_key_prefixes: &feed.close,
                 keep_open_key_prefixes: &feed.keep_open,
+                listed_key_prefixes: &feed.listed,
             },
             &feed.findings,
         )

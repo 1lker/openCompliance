@@ -307,6 +307,7 @@ export function decodeVulnerability(value: unknown): Vulnerability {
       ? null
       : asEnum(rec.sourceSeverity, SEVERITIES, "vulnerability.sourceSeverity"),
     sourceSeverityAt: typeof rec.sourceSeverityAt === "string" ? rec.sourceSeverityAt : null,
+    sourceUnlistedAt: typeof rec.sourceUnlistedAt === "string" ? rec.sourceUnlistedAt : null,
     severityScale: asEnum(rec.severityScale, SEVERITY_SCALES, "vulnerability.severityScale"),
     cvssScore,
     cvssVector: asNullableString(rec.cvssVector, "vulnerability.cvssVector"),
