@@ -1899,9 +1899,9 @@
       "management_review": "Revue de direction planifiée",
       "internal_audit": "Audit interne planifié"
     },
-    "carryOutChanges_one": "Mettre en œuvre {{value}} changement approuvé",
-    "carryOutChanges_other": "Mettre en œuvre {{value}} changements approuvés",
-    "carryOutChanges_many": "Mettre en œuvre {{value}} changements approuvés",
+    "recordChanges_one": "Enregistrer {{value}} changement approuvé",
+    "recordChanges_other": "Enregistrer {{value}} changements approuvés",
+    "recordChanges_many": "Enregistrer {{value}} changements approuvés",
     "reviewControls_one": "Examiner {{value}} mesure",
     "reviewControls_other": "Examiner {{value}} mesures",
     "reviewControls_many": "Examiner {{value}} mesures",

@@ -40,6 +40,8 @@ export function serializeChangeFilters(filters: ChangeListFilters): string {
     category: filters.category ?? null,
     systemId: filters.systemId ?? null,
     source: filters.source ?? null,
+    work: filters.work ?? null,
+    workState: filters.workState ?? null,
     sort: filters.sort ?? "newest",
     page: filters.page ?? 1,
   });

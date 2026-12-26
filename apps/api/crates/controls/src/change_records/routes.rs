@@ -1,5 +1,5 @@
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Path, Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -10,9 +10,10 @@ use chrono::Utc;
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
+    config::DueSoonWindow,
     control_register::PAGE_SIZE,
     errors::{conflict, database_input, database_unavailable, invalid, invalid_code, not_found},
-    limits::{TEXT_MAX, TITLE_MAX},
+    limits::TEXT_MAX,
     people,
     validation::{page_start, positive_id, text},
 };
@@ -21,25 +22,26 @@ const SOLO_EMERGENCY_CLOSE_HISTORY_NOTE: &str =
     "Follow-up approval waived: no other active approver existed in the workspace at close time.";
 
 use super::{
+    filter::{ChangeFilter, SYSTEM_JOIN},
     model::{
         ApproveChangeRequest, ChangeHistoryAction, ChangeImplementationResponse,
         ChangeNotCarriedOutRequest, ChangeRecord, ChangeRecordDetailResponse, ChangeRecordPage,
         ChangeRecordResponse, ChangeSettingsResponse, ChangeSort, ChangeState, ChangeSystemChoice,
-        ChangeSystemsPage, ChangeType, CloseChangeRequest, CreateChangeRecord, DetailQuery,
-        ImplementChangeRequest, ListChangesQuery, RejectChangeRequest, ReturnChangeToDraftRequest,
-        SubmitChangeRequest, SystemsQuery, UpdateChangeRecord, UpdateChangeSettings,
-        ValidChangeFields, emergency_due_at, has_happened, optional_bounded_text, sha256_digest,
-        valid_day, valid_timestamp, validate_change_fields, validate_evidence_document_ids,
-        validate_request_id,
+        ChangeSystemsPage, ChangeType, ChangesNotCarriedOutRequest, ChangesNotCarriedOutResponse,
+        CloseChangeRequest, CreateChangeRecord, DetailQuery, ImplementChangeRequest,
+        ListChangesQuery, RejectChangeRequest, ReturnChangeToDraftRequest, SubmitChangeRequest,
+        SystemsQuery, UpdateChangeRecord, UpdateChangeSettings, ValidChangeFields,
+        emergency_due_at, has_happened, optional_bounded_text, sha256_digest, valid_timestamp,
+        validate_change_fields, validate_evidence_document_ids, validate_request_id,
     },
     store::{
-        ChangeProjection, LockedChangeForEdit, ViewerScope, append_history, approver_visible_sql,
-        change_select_sql, check_transition_replay, fetch_change, fetch_change_for_member,
+        ChangeProjection, LockedChangeForEdit, append_history, change_select_sql,
+        check_transition_replay, end_not_carried_out, fetch_change, fetch_change_for_member,
         fetch_evidence_documents, fetch_history_page, has_other_active_approver,
         lock_change_for_edit, lock_change_for_member, lock_change_workspace, parse_cursor_id,
         parse_path_change_id, read_emergency_window_hours, read_workspace_settings,
         record_activity, require_system_in_workspace, resolve_evidence_documents,
-        reviewer_sampled_sql, self_approval_refused, self_rejection_refused, viewer_scope,
+        self_approval_refused, self_rejection_refused, viewer_scope,
     },
     tell,
 };
@@ -56,111 +58,49 @@ use super::{
 )]
 pub async fn list(
     State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
     headers: HeaderMap,
     query: Result<Query<ListChangesQuery>, QueryRejection>,
 ) -> Result<Json<ChangeRecordPage>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
-    let from = query.from.map(valid_day).transpose()?;
-    let to = query.to.map(valid_day).transpose()?;
-    if let (Some(from_day), Some(to_day)) = (from, to)
-        && from_day > to_day
-    {
-        return Err(invalid());
-    }
-    let system_id = query
-        .system_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(positive_id)
-        .transpose()?;
+    let filter = ChangeFilter::of_list(&query)?;
     let sort = query.sort.unwrap_or_default();
     let (after, offset) = page_start(query.after.as_deref(), query.page.as_deref())?;
     if after.is_some() && sort != ChangeSort::Newest {
         return Err(invalid());
     }
-    let search = match query.q.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        None => None,
-        Some(raw) if raw.contains('\0') || raw.chars().count() > TITLE_MAX => return Err(invalid()),
-        Some(raw) => Some(raw.to_owned()),
-    };
+    let filter_sql = filter.sql(&member, window.map(|Extension(window)| window));
 
-    let scope = viewer_scope(&member);
-    let (scope_predicate, scope_member): (String, Option<&str>) = match scope {
-        ViewerScope::Workspace => ("$10::text IS NOT NULL".to_owned(), Some(&member.member_id)),
-        ViewerScope::Participant(id) => ("c.requester_member_id = $10".to_owned(), Some(id)),
-        ViewerScope::Approver(id) => (approver_visible_sql("$10"), Some(id)),
-        ViewerScope::Reviewer(id) => (reviewer_sampled_sql("$10"), Some(id)),
-    };
+    let total = sqlx::query_scalar_with::<_, i64, _>(
+        sqlx::AssertSqlSafe(format!(
+            "SELECT count(*) FROM change_records c {SYSTEM_JOIN} {filter_sql}"
+        )),
+        filter.arguments(&member)?,
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
 
-    let filter_sql = format!(
-        "WHERE c.workspace_id = $1
-           AND ($2::date IS NULL OR (COALESCE(c.actual_at, c.planned_at, c.created_at) AT TIME ZONE 'UTC')::date >= $2)
-           AND ($3::date IS NULL OR (COALESCE(c.actual_at, c.planned_at, c.created_at) AT TIME ZONE 'UTC')::date <= $3)
-           AND ($4::change_record_state IS NULL OR c.state = $4)
-           AND ($5::change_record_type IS NULL OR c.change_type = $5)
-           AND ($6::change_record_category IS NULL OR c.category = $6)
-           AND ($7::bigint IS NULL OR c.system_scope_entry_id = $7)
-           AND ($8::change_record_source IS NULL OR c.source = $8)
-           AND ($9::text IS NULL
-                OR strpos(lower(c.title), lower($9)) > 0
-                OR strpos(lower(c.description), lower($9)) > 0
-                OR strpos(lower(COALESCE(c.linked_ticket_ref, '')), lower($9)) > 0
-                OR strpos(lower(COALESCE(c.external_ref, '')), lower($9)) > 0
-                OR strpos(lower(COALESCE(c.source_name, '')), lower($9)) > 0
-                OR strpos(lower(COALESCE(scope.name, '')), lower($9)) > 0)
-           AND {scope_predicate}"
-    );
-
-    let count_sql = format!(
-        "SELECT count(*)
-         FROM change_records c
-         LEFT JOIN program_scope_current_entries scope
-           ON (scope.workspace_id, scope.id) = (c.workspace_id, c.system_scope_entry_id)
-         {filter_sql}"
-    );
-    let total = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(&count_sql[..]))
-        .bind(&member.workspace_id)
-        .bind(from)
-        .bind(to)
-        .bind(query.state)
-        .bind(query.change_type)
-        .bind(query.category)
-        .bind(system_id)
-        .bind(query.source)
-        .bind(search.as_deref())
-        .bind(scope_member)
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(database_unavailable)?;
-
-    let select_sql = change_select_sql(scope, ChangeProjection::List);
     let list_sql = format!(
         "{select_sql}
          {filter_sql}
            AND ($11::bigint IS NULL OR c.id < $11)
          ORDER BY {order}
          LIMIT $12 OFFSET $13",
+        select_sql = change_select_sql(viewer_scope(&member), ChangeProjection::List),
         order = sort.order_sql(),
     );
-    let mut changes = sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(&list_sql[..]))
-        .bind(&member.workspace_id)
-        .bind(from)
-        .bind(to)
-        .bind(query.state)
-        .bind(query.change_type)
-        .bind(query.category)
-        .bind(system_id)
-        .bind(query.source)
-        .bind(search.as_deref())
-        .bind(scope_member)
-        .bind(after)
-        .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
-        .bind(offset)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(database_unavailable)?;
+    let mut changes = sqlx::query_as_with::<_, ChangeRecord, _>(
+        sqlx::AssertSqlSafe(list_sql),
+        filter.arguments(&member)?,
+    )
+    .bind(after)
+    .bind(i64::try_from(PAGE_SIZE + 1).unwrap_or(i64::MAX))
+    .bind(offset)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
 
     let has_more = changes.len() > PAGE_SIZE;
     if has_more {
@@ -1472,41 +1412,13 @@ pub async fn not_carried_out(
         if locked.state != ChangeState::Approved {
             return Err(conflict(ErrorCode::InvalidStateTransition));
         }
-        sqlx::query(
-            "UPDATE change_records
-             SET state = 'not_carried_out',
-                 closed_at = statement_timestamp(),
-                 closed_by_member_id = $3,
-                 closure_note = $4,
-                 updated_at = statement_timestamp()
-             WHERE workspace_id = $1 AND id = $2",
-        )
-        .bind(&member.workspace_id)
-        .bind(locked.id)
-        .bind(&member.member_id)
-        .bind(&reason)
-        .execute(&mut *tx)
-        .await
-        .map_err(database_input)?;
-        append_history(
+        end_not_carried_out(
             &mut tx,
-            &member.workspace_id,
-            locked.id,
-            ChangeHistoryAction::NotCarriedOut,
-            &member.member_id,
-            Some(locked.state),
-            ChangeState::NotCarriedOut,
-            Some(&reason),
-            Some(&request_id),
-            Some(&digest),
-        )
-        .await?;
-        record_activity(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            "change_record_not_carried_out",
-            Some(change_id),
+            &member,
+            &[locked.id],
+            &reason,
+            &request_id,
+            &digest,
         )
         .await?;
     }
@@ -1524,5 +1436,110 @@ pub async fn not_carried_out(
     Ok(Json(ChangeRecordResponse {
         access: member,
         change,
+    }))
+}
+
+#[utoipa::path(
+    post, path = "/api/changes/not-carried-out", operation_id = "recordChangesNotCarriedOut",
+    request_body = ChangesNotCarriedOutRequest,
+    responses(
+        (status = 200, description = "Every one of the approved changes ended without being carried out", body = ChangesNotCarriedOutResponse),
+        (status = 400, description = "Invalid requestId, reason, change list or filter", body = ApiError),
+        (status = 403, description = "Origin or role refused", body = ApiError),
+        (status = 404, description = "A change record is unavailable in this workspace", body = ApiError),
+        (status = 409, description = "request_id_reused, or invalid_state_transition when a named change is no longer approved or the filters match another number of approved changes; nothing is recorded", body = ApiError),
+        (status = 500, description = "The changes could not be saved", body = ApiError)
+    )
+)]
+/// Ends several approved changes that nobody carried out with one reason, all or none. Each keeps the
+/// reason and its own history entry, as `not_carried_out` records for one.
+pub async fn several_not_carried_out(
+    State(state): State<AppState>,
+    window: Option<Extension<DueSoonWindow>>,
+    headers: HeaderMap,
+    payload: Result<Json<ChangesNotCarriedOutRequest>, JsonRejection>,
+) -> Result<Json<ChangesNotCarriedOutResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    let request_id = validate_request_id(&input.request_id)?;
+    let reason = text(&input.reason, TEXT_MAX)?;
+    let mut named = input
+        .change_ids
+        .iter()
+        .map(|id| positive_id(id))
+        .collect::<Result<Vec<_>, _>>()?;
+    named.sort_unstable();
+    let sent = named.len();
+    named.dedup();
+    if named.len() != sent || sent > PAGE_SIZE || named.is_empty() == input.matching.is_none() {
+        return Err(invalid());
+    }
+    let digest = sha256_digest(
+        "several_not_carried_out",
+        &(&named, &input.matching, &reason),
+    )?;
+
+    let (locked, expected) = if let Some(matching) = &input.matching {
+        let filter = ChangeFilter::of_approved(matching)?;
+        let sql = format!(
+            "SELECT c.id FROM change_records c {SYSTEM_JOIN} {} ORDER BY c.id FOR UPDATE OF c",
+            filter.sql(&member, window.map(|Extension(window)| window)),
+        );
+        let ids = sqlx::query_scalar_with::<_, i64, _>(
+            sqlx::AssertSqlSafe(sql),
+            filter.arguments(&member)?,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
+        (ids, usize::try_from(matching.count).map_err(|_| invalid())?)
+    } else {
+        let found = sqlx::query_as::<_, (i64, ChangeState)>(
+            "SELECT id, state FROM change_records
+             WHERE workspace_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE",
+        )
+        .bind(&member.workspace_id)
+        .bind(&named)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
+        if found.len() != named.len() {
+            return Err(not_found());
+        }
+        let approved = found
+            .into_iter()
+            .filter(|(_, state)| *state == ChangeState::Approved)
+            .map(|(id, _)| id)
+            .collect();
+        (approved, named.len())
+    };
+
+    // Read after the rows are locked: a retry that waited for the first call finds what it recorded.
+    let recorded = sqlx::query_as::<_, (Option<Vec<u8>>, i64)>(
+        "SELECT request_digest, count(*) FROM change_record_history
+         WHERE workspace_id = $1 AND actor_member_id = $2 AND request_id = $3
+         GROUP BY request_digest",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .bind(&request_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?;
+    let count = match recorded.as_slice() {
+        [] => {
+            if locked.is_empty() || locked.len() != expected {
+                return Err(conflict(ErrorCode::InvalidStateTransition));
+            }
+            end_not_carried_out(&mut tx, &member, &locked, &reason, &request_id, &digest).await?;
+            i64::try_from(locked.len()).unwrap_or(i64::MAX)
+        }
+        [(Some(saved), count)] if *saved == digest => *count,
+        _ => return Err(conflict(ErrorCode::RequestIdReused)),
+    };
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(ChangesNotCarriedOutResponse {
+        access: member,
+        count,
     }))
 }

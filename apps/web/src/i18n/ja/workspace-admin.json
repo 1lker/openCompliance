@@ -1864,8 +1864,8 @@
       "management_review": "予定されたマネジメントレビュー",
       "internal_audit": "予定された内部監査"
     },
-    "carryOutChanges_one": "承認済みの変更{{value}}件を実施",
-    "carryOutChanges_other": "承認済みの変更{{value}}件を実施",
+    "recordChanges_one": "承認済みの変更{{value}}件を記録",
+    "recordChanges_other": "承認済みの変更{{value}}件を記録",
     "reviewControls_one": "管理策{{value}}件をレビュー",
     "reviewControls_other": "管理策{{value}}件をレビュー",
     "checks": {

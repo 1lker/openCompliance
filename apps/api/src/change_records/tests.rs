@@ -1945,6 +1945,85 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         .filter(|event| event["action"] == "not_carried_out")
         .collect();
     assert_eq!(actions.len(), 1, "{}", detail.text);
+
+    // One reason ends several, all or none, and never one of another workspace.
+    let elsewhere = access::random_token().unwrap();
+    let eve = sign_in_member(
+        &pool,
+        &app,
+        &elsewhere,
+        "eve",
+        "Eve",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let mut ids = Vec::new();
+    for (session, name) in [(&alice, "e"), (&alice, "f"), (&alice, "g"), (&eve, "h")] {
+        let created = send(
+            &app,
+            Method::POST,
+            CHANGES,
+            Auth::Session(session),
+            Some(json!({
+                "requestId": format!("edit-guard-{name}"),
+                "title": format!("Several {name}"),
+                "category": "saas-security-configuration",
+                "changeType": "standard",
+                "submit": true,
+            })),
+        )
+        .await;
+        ids.push(created.body["change"]["id"].as_str().unwrap().to_owned());
+    }
+    let several = async |body: Value| {
+        send(
+            &app,
+            Method::POST,
+            &format!("{CHANGES}/not-carried-out"),
+            Auth::Session(&bob),
+            Some(body),
+        )
+        .await
+    };
+    let named = |request: &str, ids: &[&String]| json!({ "requestId": request, "reason": "Old plans", "changeIds": ids });
+    let foreign = several(named("several-1", &[&ids[0], &ids[3]])).await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    let ended_before = path_d.rsplit('/').next().unwrap().to_owned();
+    let one_ended = several(named("several-2", &[&ids[0], &ended_before])).await;
+    assert_eq!(one_ended.error(), "invalid_state_transition");
+    for _ in 0..2 {
+        let ended = several(named("several-3", &[&ids[0]])).await;
+        assert_eq!(ended.body["count"], 1, "{}", ended.text);
+    }
+    let matching = |request: &str, count: i64| json!({ "requestId": request, "reason": "Old plans", "matching": { "q": "several", "count": count } });
+    let miscounted = several(matching("several-4", 3)).await;
+    assert_eq!(miscounted.error(), "invalid_state_transition");
+    for _ in 0..2 {
+        let ended = several(matching("several-5", 2)).await;
+        assert_eq!(ended.body["count"], 2, "{}", ended.text);
+    }
+    let states: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT c.state::text, count(h.id) FROM change_records c
+         LEFT JOIN change_record_history h
+           ON h.workspace_id = c.workspace_id AND h.change_id = c.id AND h.action = 'not_carried_out'
+         WHERE c.workspace_id = ANY($1) AND c.title LIKE 'Several %'
+         GROUP BY c.id, c.state, c.title ORDER BY c.title",
+    )
+    .bind([&workspace, &elsewhere])
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let ended = ("not_carried_out".to_owned(), 1);
+    assert_eq!(
+        states,
+        [
+            ended.clone(),
+            ended.clone(),
+            ended,
+            ("approved".to_owned(), 0)
+        ]
+    );
 }
 
 #[tokio::test]

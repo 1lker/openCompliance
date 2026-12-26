@@ -12,7 +12,7 @@ Choose **New change**. Describe it, pick the system and the category, and add th
 | Normal | Another member who may approve decides before it is carried out. |
 | Emergency | Carried out first and approved afterwards. It stays marked as an emergency for good. |
 
-An approved change stays in **My work** of the person who requested it until somebody records that it was carried out, by its planned day when it has one. When that person cannot record it, for example an API token or somebody who left, it goes to everyone who manages the program. Several such changes are one row there and one line in the email digest; the row opens the list of approved changes.
+An approved change stays in **My work** of the person who requested it until somebody records that it was carried out, by its planned day when it has one. When that person cannot record it, for example an API token or somebody who left, it goes to everyone who manages the program. Several such changes are one row there and one line in the email digest; the row opens the register with exactly the changes it counts.
 
 The person who requested a change can never approve it. Someone who edited it or submitted it for them can, so that a small team is not stuck: the approval says when its approver submitted the change too, and the history keeps every step with its person. A normal change carried out before its approval is recorded as **Implemented without approval**.
 
@@ -23,6 +23,8 @@ The person who requested a change can never approve it. Someone who edited it or
 Use **Record implementation** for when it ran, the outcome (successful, rolled back or failed) and the evidence documents that show it. Then choose **Close change**.
 
 An approved change that will not be carried out ends with **Record as not carried out**, in the menu of its page, and a reason. It then reads **Not carried out**, never as implemented, for you and for an auditor who sees it. This cannot be undone.
+
+To end many at once, filter the register by the state **Approved** on a wide screen, tick the changes and choose **Record as not carried out**. With every change of the page ticked you can take all that match the filters. One reason goes on each of them, and each has its own entry in its history. If the list changed in the meantime, nothing is recorded.
 
 The history keeps every step with its person and time.
 

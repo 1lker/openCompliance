@@ -27,6 +27,7 @@ import {
   type WorkGroupKey,
   type WorkItem,
   type WorkKind,
+  type WorkScope,
   opensOwnAction,
   taskRecordView,
 } from "./transport";
@@ -84,7 +85,7 @@ export function rowTitle(item: WorkItem): string {
     return translate("myWork.reviewControls", { count: item.count, value: formatInlineCount(item.count) });
   }
   if (isGroupedRow(item) && item.primaryAction === "implement_change") {
-    return translate("myWork.carryOutChanges", { count: item.count, value: formatInlineCount(item.count) });
+    return translate("myWork.recordChanges", { count: item.count, value: formatInlineCount(item.count) });
   }
   if (item.id === "cadence" && (item.kind === "management_review" || item.kind === "internal_audit")) {
     return translate(`myWork.scheduled.${item.kind}`);
@@ -374,6 +375,7 @@ export function WorkRows({
   showOwner = false,
   selection,
   isBusy,
+  scope,
   isHome = false,
   leadKey,
 }: {
@@ -387,6 +389,8 @@ export function WorkRows({
   showOwner?: boolean;
   selection?: WorkRowSelection;
   isBusy?: boolean;
+  /** The queue the rows come from, which the register of a grouped row opens with. */
+  scope?: WorkScope;
   /** Home's rows: the group heading says why, so the end shows only how late or near (`homeRowEnd`). */
   isHome?: boolean;
   /** Home's row to start with: it shows its action as a button and says how late it is beside its kind. */
@@ -450,7 +454,7 @@ export function WorkRows({
         const peekable = isPeekableWorkItem(item, access, view === "my-work");
         const source = sourceOf(item);
         const detailText = detailOf(item);
-        const href = workRowHref(item, item.group, access);
+        const href = workRowHref(item, item.group, access, scope);
         const onActivate = opensDirectTask || peekable ? () => onOpen(item, opensDirectTask ? "action" : "peek") : undefined;
         const isCurrent = item.rowKey === activePeekKey;
         const step = namedSteps.has(item.primaryAction)

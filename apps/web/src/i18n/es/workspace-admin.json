@@ -1899,9 +1899,9 @@
       "management_review": "Revisión por la dirección programada",
       "internal_audit": "Auditoría interna programada"
     },
-    "carryOutChanges_one": "Implementar {{value}} cambio aprobado",
-    "carryOutChanges_other": "Implementar {{value}} cambios aprobados",
-    "carryOutChanges_many": "Implementar {{value}} cambios aprobados",
+    "recordChanges_one": "Registrar {{value}} cambio aprobado",
+    "recordChanges_other": "Registrar {{value}} cambios aprobados",
+    "recordChanges_many": "Registrar {{value}} cambios aprobados",
     "reviewControls_one": "Revisar {{value}} control",
     "reviewControls_many": "Revisar {{value}} controles",
     "reviewControls_other": "Revisar {{value}} controles",

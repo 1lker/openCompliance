@@ -15,12 +15,14 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
-import { REGISTER_PAGE_SIZE } from "../shared/limits";
-import { useIsNarrow } from "../ui/breakpoints";
+import { sessionScopeKey } from "../shared/access";
+import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE } from "../shared/limits";
+import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { DateRangeFilter } from "../ui/layout/DateRangeFilter";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
+  Actions,
   ContentStack,
   FilterBar,
   InlineFacts,
@@ -29,6 +31,10 @@ import {
   PageFailure,
   PageHeaderMenu,
   RowSummary,
+  SelectionToolbarFrame,
+  SelectionToolbarSlot,
+  bulkCountLabel,
+  useBulkSelection,
   type RowColumn,
 } from "../ui/layout";
 import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
@@ -45,6 +51,7 @@ import {
   EmergencyWindowSettingDialog,
   RejectChangeDialog,
   ReturnToDraftDialog,
+  SeveralNotCarriedOutDialog,
   SubmitForApprovalDialog,
 } from "./ChangeApprovalDialogs";
 import { ChangeCsvImportDrawer } from "./ChangeCsvImportDrawer";
@@ -61,6 +68,7 @@ import {
   CHANGE_STATE_LABEL_KEYS,
   CHANGE_TYPES,
   CHANGE_TYPE_LABEL_KEYS,
+  changeWorkLabelKeys,
 } from "./constants";
 import { useChangeMutationsSync, useChangeRegisterQuery, otherChangeApproverStatus } from "./queries";
 import {
@@ -74,6 +82,7 @@ import {
   parseChangeRegisterRoute,
   type ChangeRegisterRoute,
 } from "./route";
+import type { ChangesToEnd } from "./transport";
 import type {
   ChangeCategory,
   ChangeRecord,
@@ -103,8 +112,9 @@ export default function ChangeRegisterView({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const { t } = useTranslation("security-operations");
+  const { t } = useTranslation(["security-operations", "workspace-admin"]);
   const narrow = useIsNarrow();
+  const isAutoHeight = useIsAutoHeightViewport();
   const toast = useActionToast();
   const route = useMemo(() => parseChangeRegisterRoute(search), [search]);
   const registerFilters = useMemo(() => {
@@ -117,25 +127,24 @@ export default function ChangeRegisterView({
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeAction, setActiveAction] = useState<{ kind: ChangeActionKind; record: ChangeRecord } | null>(null);
 
-  const filterSig = JSON.stringify([route.q, route.from, route.to, route.state, route.type, route.category, route.source, route.sort]);
+  const filterSig = JSON.stringify([route.q, route.from, route.to, route.state, route.type, route.category, route.source, route.work, route.workState, route.sort]);
   const savedRowScopeKey = JSON.stringify([filterSig, route.page]);
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(savedRowScopeKey);
 
-  const list = useChangeRegisterQuery(
-    access,
-    {
-      q: route.q,
-      from: route.from,
-      to: route.to,
-      state: route.state,
-      changeType: route.type,
-      category: route.category,
-      source: route.source,
-      sort: route.sort,
-      page: route.page,
-    },
-    onAccessChange,
-  );
+  const listFilters = {
+    q: route.q,
+    from: route.from,
+    to: route.to,
+    state: route.state,
+    changeType: route.type,
+    category: route.category,
+    source: route.source,
+    work: route.work,
+    workState: route.workState,
+    sort: route.sort,
+    page: route.page,
+  };
+  const list = useChangeRegisterQuery(access, listFilters, onAccessChange);
   const { invalidateListAndRecord, invalidateSettings } = useChangeMutationsSync(access);
 
   const canCreate = canCreateChange(access);
@@ -171,6 +180,8 @@ export default function ChangeRegisterView({
     onNavigateSearch(
       buildChangeRegisterSearch({
         ...route,
+        // My work asks about approved changes only, so another state leaves its filter behind.
+        ...(patch.state !== undefined && { work: null, workState: null }),
         ...patch,
         q,
         page: 1,
@@ -191,6 +202,8 @@ export default function ChangeRegisterView({
         type: null,
         category: null,
         source: null,
+        work: null,
+        workState: null,
         grouped: route.grouped,
         hidden: route.hidden,
         sort: route.sort,
@@ -247,6 +260,29 @@ export default function ChangeRegisterView({
   const groups = usePageGroups(access, "changes", {
     rows, keyOf: route.grouped ? (row) => row.changeType : undefined, peekId: route.peekId,
   });
+  // Only approved changes can end as not carried out, so the list offers a selection once it shows those alone.
+  const canEndSeveral = canManage && !narrow && route.state === "approved";
+  const selection = useBulkSelection({
+    rows: groups.visible,
+    idKey: "id",
+    getLabel: (row) => row.title,
+    limit: BULK_SELECTION_MAX,
+    // "Every matching change" belongs to the filters it was offered under, so another filter starts a new selection.
+    scopeKey: JSON.stringify([...sessionScopeKey(access), canEndSeveral, filterSig]),
+  });
+  const [allMatching, setAllMatching] = useState(false);
+  const [toEnd, setToEnd] = useState<ChangesToEnd | null>(null);
+  const picked = selection.items.length;
+  // Unticking a row narrows "every matching change" back to the rows ticked.
+  const endsAll = allMatching && canEndSeveral && picked > 0 && selection.selectAll.value === true;
+  if (allMatching && !endsAll) setAllMatching(false);
+  const offersAll = selection.selectAll.value === true && list.total > picked;
+
+  function clearSelection() {
+    setAllMatching(false);
+    selection.clear();
+  }
+
   const shown = visibleProperties(route, route.grouped ? "type" : undefined);
   const peekIndex = route.peekId ? groups.visible.findIndex((item) => item.id === route.peekId) : -1;
   const peekRecord = peekIndex >= 0 ? groups.visible[peekIndex] : undefined;
@@ -346,6 +382,7 @@ export default function ChangeRegisterView({
     route.type,
     route.category,
     route.source,
+    route.work,
   ].filter(Boolean).length;
 
   const searchInput = (
@@ -401,6 +438,16 @@ export default function ChangeRegisterView({
         options={sourceOptions}
         onChange={(value) => updateFilters({ source: (value as ChangeSource | null) ?? null })}
       />
+      {route.work && (
+        <Selector
+          label={t("changes.myWork")}
+          isLabelHidden
+          hasClear
+          value={route.work}
+          options={[{ value: route.work, label: changeWorkLabelKeys(route.work, route.workState).map((key) => t(key)).join(" · ") }]}
+          onChange={(value) => { if (value === null) updateFilters({ work: null, workState: null }); }}
+        />
+      )}
     </>
   );
 
@@ -517,6 +564,24 @@ export default function ChangeRegisterView({
         onSaved={handleRecordSaved}
         onAccessChange={onAccessChange}
       />
+      <SeveralNotCarriedOutDialog
+        access={access}
+        target={toEnd}
+        onClose={(isStale) => {
+          setToEnd(null);
+          if (!isStale) return;
+          clearSelection();
+          invalidateListAndRecord();
+        }}
+        onSaved={(message) => {
+          setToEnd(null);
+          clearSelection();
+          list.reinstate();
+          invalidateListAndRecord();
+          toast.done(message);
+        }}
+        onAccessChange={onAccessChange}
+      />
       <CloseChangeDialog
         isOpen={activeAction?.kind === "close"}
         access={access}
@@ -628,12 +693,38 @@ export default function ChangeRegisterView({
     )
   ) : undefined;
 
+  const selectionToolbar = canEndSeveral && picked > 0 ? (
+    <SelectionToolbarFrame
+      aria-label={t("changes.selection")}
+      selection={{ selectedCount: endsAll ? list.total : picked, clearSelection }}
+      label={t("changes.selection")}
+      clearLabel={t("vulnerabilities.unselectAll")}
+      renderSelectionLabel={(count) => (endsAll ? t("changes.allMatchingSelected", { value: formatInlineCount(count) }) : bulkCountLabel(count, offersAll ? list.total : BULK_SELECTION_MAX))}
+      startContent={(
+        <Actions>
+          <Button
+            label={t("changes.recordNotCarriedOut")}
+            variant="secondary"
+            onClick={() => setToEnd(endsAll ? { filters: listFilters, count: list.total } : { changeIds: selection.items.map(({ id }) => id) })}
+          />
+          {offersAll && (
+            <Button
+              label={endsAll ? t("changes.selectOnlyThisPage") : t("changes.selectAllMatching", { value: formatInlineCount(list.total) })}
+              variant="ghost"
+              onClick={() => setAllMatching(!endsAll)}
+            />
+          )}
+        </Actions>
+      )}
+    />
+  ) : undefined;
+
   return (
     <Page
       type="register"
       primaryAction={primaryHeaderAction}
       secondaryActions={secondaryHeaderActions}
-      toolbar={registerToolbar}
+      toolbar={canEndSeveral ? <SelectionToolbarSlot filterBar={registerToolbar} selectionToolbar={selectionToolbar} /> : registerToolbar}
       overlays={overlays}
     >
       <ContentStack>
@@ -657,6 +748,7 @@ export default function ChangeRegisterView({
             onRetry={list.retry}
           />
         ) : rows.length > 0 ? (
+          <>
           <GroupedRegister
             groups={groups}
             groupLabel={(row) => t(CHANGE_TYPE_LABEL_KEYS[row.changeType])}
@@ -669,6 +761,8 @@ export default function ChangeRegisterView({
             factHeaders={factHeaders}
             sortHeaders={sortHeaders}
             isOneColumnList
+            plugins={canEndSeveral ? { selection: selection.plugin } : undefined}
+            selectAll={canEndSeveral ? selection.selectAll : undefined}
             recentlySavedRowId={recentlySavedRowId}
             onRecentlySavedEnd={clearSaved}
             pagination={(route.page > 1 || hasMore) ? (
@@ -683,6 +777,8 @@ export default function ChangeRegisterView({
               />
             ) : undefined}
           />
+          {isAutoHeight && selectionToolbar}
+          </>
         ) : route.page > 1 && list.total > 0 ? (
           <EmptyState
             isCompact

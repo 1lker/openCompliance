@@ -1899,9 +1899,9 @@
       "management_review": "Riesame di direzione pianificato",
       "internal_audit": "Audit interno pianificato"
     },
-    "carryOutChanges_one": "Attua {{value}} modifica approvata",
-    "carryOutChanges_other": "Attua {{value}} modifiche approvate",
-    "carryOutChanges_many": "Attua {{value}} modifiche approvate",
+    "recordChanges_one": "Registra {{value}} modifica approvata",
+    "recordChanges_other": "Registra {{value}} modifiche approvate",
+    "recordChanges_many": "Registra {{value}} modifiche approvate",
     "reviewControls_one": "Riesamina {{value}} controllo",
     "reviewControls_many": "Riesamina {{value}} controlli",
     "reviewControls_other": "Riesamina {{value}} controlli",

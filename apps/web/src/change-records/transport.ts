@@ -1,4 +1,5 @@
 import type { WorkspaceAccess } from "../api";
+import type { components } from "../generated/schema";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
@@ -463,6 +464,8 @@ export async function listChanges(
   if (filters.category) params.set("category", filters.category);
   if (filters.systemId) params.set("systemId", filters.systemId);
   if (filters.source) params.set("source", filters.source);
+  if (filters.work) params.set("work", filters.work);
+  if (filters.workState) params.set("workState", filters.workState);
   if (filters.sort && filters.sort !== "newest") params.set("sort", filters.sort);
   if (filters.page && filters.page > 1) params.set("page", String(filters.page));
   const url = params.size > 0 ? `${CHANGES_PATH}?${params}` : CHANGES_PATH;
@@ -696,6 +699,44 @@ export async function recordChangeNotCarriedOut(
     signal,
   });
   return decodeChangeRecord(payload.change);
+}
+
+/** Which approved changes one reason ends: the picked ones, or all `count` that the register's filters match. */
+export type ChangesToEnd = { changeIds: readonly string[] } | { filters: ChangeListFilters; count: number };
+
+/** Ends several approved changes with one reason, all or none, and returns how many. */
+export async function recordChangesNotCarriedOut(
+  access: WorkspaceAccess,
+  target: ChangesToEnd,
+  requestId: string,
+  reason: string,
+  signal: AbortSignal,
+): Promise<number> {
+  const body: components["schemas"]["ChangesNotCarriedOutRequest"] = "changeIds" in target
+    ? { requestId, reason, changeIds: [...target.changeIds] }
+    : {
+      requestId,
+      reason,
+      matching: {
+        count: target.count,
+        q: target.filters.q?.trim() || null,
+        from: target.filters.from || null,
+        to: target.filters.to || null,
+        changeType: target.filters.changeType ?? null,
+        category: target.filters.category ?? null,
+        source: target.filters.source ?? null,
+        work: target.filters.work ?? null,
+        workState: target.filters.workState ?? null,
+      },
+    };
+  const payload = await requestChangeJson(`${CHANGES_PATH}/not-carried-out`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!isNonNegativeSafeInteger(payload.count)) throw new Error("Invalid count of ended changes");
+  return payload.count;
 }
 
 export async function previewChangeCsvImport(

@@ -211,7 +211,14 @@ pub(crate) async fn assigned_due_days(
         ("ad_hoc_task", (ad_hoc_tasks::SOURCE.items)()),
         ("risk_treatment_item", (treatment_items::SOURCE.items)()),
         ("incident_follow_up", (incidents::FOLLOW_UPS.items)()),
-        ("nonconformity", (governance::CORRECTIVE_ACTIONS.items)()),
+        (
+            "nonconformity",
+            // My work shows every corrective action to members who manage the program.
+            format!(
+                "SELECT * FROM ({}) corrective_action WHERE owner_member_id=$2",
+                (governance::CORRECTIVE_ACTIONS.items)()
+            ),
+        ),
         (
             "management_review_action",
             (dated_registers::MANAGEMENT_REVIEW_ACTIONS.items)(),

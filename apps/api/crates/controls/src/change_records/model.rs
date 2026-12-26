@@ -320,6 +320,41 @@ impl NamesPeople for ChangeHistoryEvent {
 
 // --- Query & Response wrappers ---
 
+/// Whose approved changes without a recorded implementation to list, as My work asks for them.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeWork {
+    /// The signed-in member's own, and those whose requester may not record an implementation.
+    Mine,
+    Everyone,
+    /// Those whose requester may not record an implementation.
+    NoOwner,
+}
+
+/// When the implementation of an approved change is due, as My work groups it.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeWorkState {
+    Overdue,
+    DueToday,
+    DueSoon,
+    Upcoming,
+    /// No planned day is recorded.
+    Waiting,
+}
+
+impl ChangeWorkState {
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Overdue => "overdue",
+            Self::DueToday => "due_today",
+            Self::DueSoon => "due_soon",
+            Self::Upcoming => "upcoming",
+            Self::Waiting => "waiting",
+        }
+    }
+}
+
 /// Sort order of the change register page.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -375,6 +410,12 @@ pub struct ListChangesQuery {
     pub system_id: Option<String>,
     #[param(inline)]
     pub source: Option<ChangeSource>,
+    /// Only approved changes whose implementation is not recorded, as My work lists them.
+    #[param(inline)]
+    pub work: Option<ChangeWork>,
+    /// With work: only the changes in one of My work's groups.
+    #[param(inline)]
+    pub work_state: Option<ChangeWorkState>,
     pub q: Option<String>,
     /// Copy nextAfter from the preceding page (default newest order only; cannot be combined with
     /// page).
@@ -589,6 +630,44 @@ pub struct ChangeNotCarriedOutRequest {
     #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
     pub request_id: String,
     pub reason: String,
+}
+
+/// Ends several approved changes with one reason: the named ones, or every one a filter of the register matches.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangesNotCarriedOutRequest {
+    #[schema(min_length = 1, max_length = 64, pattern = "^[a-z0-9_-]+$")]
+    pub request_id: String,
+    pub reason: String,
+    /// One to 30 distinct changes; leave empty with `matching`.
+    #[serde(default)]
+    #[schema(max_items = 30)]
+    pub change_ids: Vec<String>,
+    #[serde(default)]
+    pub matching: Option<MatchingChanges>,
+}
+
+/// The register's filters, and how many approved changes the member saw them match.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct MatchingChanges {
+    pub count: i64,
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+    pub change_type: Option<ChangeType>,
+    pub category: Option<ChangeCategory>,
+    pub source: Option<ChangeSource>,
+    pub work: Option<ChangeWork>,
+    pub work_state: Option<ChangeWorkState>,
+    pub q: Option<String>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChangesNotCarriedOutResponse {
+    pub access: Member,
+    /// How many changes the request ended.
+    pub count: i64,
 }
 
 #[derive(Deserialize, ToSchema)]

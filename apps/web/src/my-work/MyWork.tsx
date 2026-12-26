@@ -454,6 +454,7 @@ function WorkGroupSection({
           showOwner={showOwner}
           selection={selection}
           isBusy={isBusy || view.status === "loading"}
+          scope={scope}
         />
       )}
       {pagination}

@@ -11990,6 +11990,38 @@
             }
           },
           {
+            "name": "work",
+            "in": "query",
+            "description": "Only approved changes whose implementation is not recorded, as My work lists them.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Whose approved changes without a recorded implementation to list, as My work asks for them.",
+              "enum": [
+                "mine",
+                "everyone",
+                "no_owner"
+              ]
+            }
+          },
+          {
+            "name": "workState",
+            "in": "query",
+            "description": "With work: only the changes in one of My work's groups.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "When the implementation of an approved change is due, as My work groups it.",
+              "enum": [
+                "overdue",
+                "due_today",
+                "due_soon",
+                "upcoming",
+                "waiting"
+              ]
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "required": false,
@@ -12398,6 +12430,98 @@
           },
           "500": {
             "description": "CSV preview failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/changes/not-carried-out": {
+      "post": {
+        "tags": [
+          "change_records::routes"
+        ],
+        "summary": "Ends several approved changes that nobody carried out with one reason, all or none. Each keeps the\nreason and its own history entry, as `not_carried_out` records for one.",
+        "operationId": "recordChangesNotCarriedOut",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangesNotCarriedOutRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Every one of the approved changes ended without being carried out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangesNotCarriedOutResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid requestId, reason, change list or filter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A change record is unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "request_id_reused, or invalid_state_transition when a named change is no longer approved or the filters match another number of approved changes; nothing is recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The changes could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -131553,6 +131677,26 @@
         },
         "additionalProperties": false
       },
+      "ChangeWork": {
+        "type": "string",
+        "description": "Whose approved changes without a recorded implementation to list, as My work asks for them.",
+        "enum": [
+          "mine",
+          "everyone",
+          "no_owner"
+        ]
+      },
+      "ChangeWorkState": {
+        "type": "string",
+        "description": "When the implementation of an approved change is due, as My work groups it.",
+        "enum": [
+          "overdue",
+          "due_today",
+          "due_soon",
+          "upcoming",
+          "waiting"
+        ]
+      },
       "ChangedAsset": {
         "type": "object",
         "required": [
@@ -131561,6 +131705,61 @@
         "properties": {
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "ChangesNotCarriedOutRequest": {
+        "type": "object",
+        "description": "Ends several approved changes with one reason: the named ones, or every one a filter of the register matches.",
+        "required": [
+          "requestId",
+          "reason"
+        ],
+        "properties": {
+          "changeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One to 30 distinct changes; leave empty with `matching`.",
+            "maxItems": 30
+          },
+          "matching": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MatchingChanges"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChangesNotCarriedOutResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "count"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many changes the request ended."
           }
         }
       },
@@ -180608,6 +180807,90 @@
           "tr",
           "other"
         ]
+      },
+      "MatchingChanges": {
+        "type": "object",
+        "description": "The register's filters, and how many approved changes the member saw them match.",
+        "required": [
+          "count"
+        ],
+        "properties": {
+          "category": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangeCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changeType": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangeType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "q": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangeSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "work": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangeWork"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workState": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChangeWorkState"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "MatchingRequests": {
         "type": "object",
