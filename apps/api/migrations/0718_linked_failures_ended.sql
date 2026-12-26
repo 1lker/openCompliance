@@ -7,7 +7,9 @@
 -- With `p_before` it is the answer of that moment; NULL is now.
 -- In PL/pgSQL, so that the long queries that read many links do not plan it again each time.
 CREATE FUNCTION linked_failures_ended(p_workspace text, p_check text, p_result text, p_before timestamptz)
-RETURNS TABLE (check_id text, checked_at timestamptz, result check_status) LANGUAGE plpgsql STABLE AS $$
+RETURNS TABLE (check_id text, checked_at timestamptz, result check_status) LANGUAGE plpgsql STABLE
+ROWS 1 -- The default, 1,000, makes PostgreSQL compile every query that reads links, for seconds each.
+AS $$
 DECLARE
     linked record;
     -- The runs of the test on the target since the linked one, oldest first. Read once: a test can have
