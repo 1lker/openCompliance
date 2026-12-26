@@ -109,6 +109,7 @@ use open_compliance_tailscale::tailscale;
 use open_compliance_tenable_vm::tenable_vm;
 use open_compliance_terraform::terraform;
 use open_compliance_vercel::vercel;
+use open_compliance_websites::websites;
 use open_compliance_zendesk::zendesk;
 
 pub use routes::routes;

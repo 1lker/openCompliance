@@ -1706,6 +1706,7 @@
   "googleCloudProject": "Google Cloud-Projekt",
   "slackWorkspace": "Slack-Arbeitsbereich",
   "emailDomain": "E-Mail-Domain",
+  "website": "Website",
   "azureSubscription": "Azure-Abonnement",
   "microsoftEntraTenant": "Microsoft Entra-Mandant",
   "oktaOrg": "Okta-Organisation",

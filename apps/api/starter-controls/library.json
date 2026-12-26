@@ -5440,6 +5440,10 @@
         "vercel-tls-certificates-valid@1",
         "cloudflare-always-use-https@1",
         "cloudflare-min-tls-version@1",
+        "website-certificate-valid@1",
+        "website-certificate-renewed-in-time@1",
+        "website-outdated-tls-refused@1",
+        "website-http-redirects-to-https@1",
         "cloudflare-ssl-mode-full-strict@1",
         "netlify-site-https-enforced@1",
         "netlify-site-tls-certificate-valid@1",
@@ -6852,6 +6856,8 @@
         "vercel-tls-certificates-valid@1",
         "vercel-waf-enabled@2",
         "cloudflare-always-use-https@1",
+        "website-http-redirects-to-https@1",
+        "website-outdated-tls-refused@1",
         "cloudflare-ssl-mode-full-strict@1",
         "cloudflare-waf-managed-rules-enabled@2",
         "render-postgres-ip-allowlist-restricted@1",
@@ -12871,7 +12877,9 @@
         "hetzner.certificates-valid@1",
         "netlify-site-tls-certificate-valid@1",
         "vercel-tls-certificates-valid@1",
-        "aws-acm-certificates-not-expiring@1"
+        "aws-acm-certificates-not-expiring@1",
+        "website-certificate-valid@1",
+        "website-certificate-renewed-in-time@1"
       ],
       "mappings": [
         {

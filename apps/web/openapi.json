@@ -114445,6 +114445,439 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/websites": {
+      "get": {
+        "tags": [
+          "websites::routes"
+        ],
+        "operationId": "listWebsites",
+        "responses": {
+          "200": {
+            "description": "The listed websites with each rule's latest result, the schedule and the last run",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Websites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The websites could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "post": {
+        "tags": [
+          "websites::routes"
+        ],
+        "operationId": "addWebsite",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddWebsite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The website is listed; Run now reads it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Websites"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is not a public host name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The website is already listed, or the workspace lists the most it may; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The website could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/websites/run": {
+      "post": {
+        "tags": [
+          "websites::routes"
+        ],
+        "operationId": "runWebsites",
+        "responses": {
+          "202": {
+            "description": "A run of every listed website has started; the state shows it running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Websites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No website is listed, or a run is already in progress; or collection is paused until an administrator confirms this restored installation (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The run could not be started",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/websites/schedule": {
+      "put": {
+        "tags": [
+          "websites::routes"
+        ],
+        "operationId": "setWebsiteSchedule",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetWebsiteSchedule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The schedule is saved and its first run is due one interval after the last run, or after now when there was none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Websites"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The interval is outside 1 to 168 hours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "websites::routes"
+        ],
+        "operationId": "clearWebsiteSchedule",
+        "responses": {
+          "200": {
+            "description": "The schedule is off, or was never on; the listed websites and their results stay and Run now still reads them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Websites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The schedule could not be turned off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/websites/{name}": {
+      "delete": {
+        "tags": [
+          "websites::routes"
+        ],
+        "operationId": "removeWebsite",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The listed host name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The website is no longer listed; its recorded results stay in the checks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Websites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Operator access is required, or the request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The website is not listed, or unavailable in the public demo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The website could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/work-items/ad-hoc": {
       "post": {
         "tags": [
@@ -121793,6 +122226,19 @@
           },
           "workspaceId": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddWebsite": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The host name, such as www.example.com."
           }
         },
         "additionalProperties": false
@@ -139034,6 +139480,7 @@
           "google_cloud",
           "slack",
           "email_domain",
+          "websites",
           "azure",
           "aws",
           "entra",
@@ -158756,6 +159203,7 @@
           "invalid_gitlab_project_decision",
           "invalid_gitlab_schedule",
           "invalid_google_consent",
+          "invalid_host_name",
           "invalid_initial_backup_grace_hours",
           "invalid_jumpcloud_connection",
           "invalid_leaver_grace_days",
@@ -158911,6 +159359,7 @@
           "no_access_window",
           "no_domain_listed",
           "no_library_update",
+          "no_website_listed",
           "nonconformity_already_closed",
           "nonconformity_already_exists",
           "not_an_exercise",
@@ -159207,6 +159656,9 @@
           "vercel_run_in_progress",
           "vulnerability_already_open",
           "vulnerability_not_open",
+          "website_already_listed",
+          "website_limit_reached",
+          "website_reader_unavailable",
           "zendesk_run_in_progress"
         ]
       },
@@ -228601,6 +229053,19 @@
         },
         "additionalProperties": false
       },
+      "SetWebsiteSchedule": {
+        "type": "object",
+        "required": [
+          "intervalHours"
+        ],
+        "properties": {
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetWorkspaceWebsite": {
         "type": "object",
         "properties": {
@@ -249089,6 +249554,36 @@
           }
         }
       },
+      "Website": {
+        "type": "object",
+        "required": [
+          "name",
+          "addedAt",
+          "results"
+        ],
+        "properties": {
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lastCheckedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebsiteResult"
+            }
+          }
+        }
+      },
       "WebsiteFinding": {
         "type": "object",
         "required": [
@@ -249123,6 +249618,30 @@
           "soc2_type2",
           "pci_dss"
         ]
+      },
+      "WebsiteObservation": {
+        "type": "object",
+        "required": [
+          "label",
+          "detail",
+          "source",
+          "observedAt"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
       },
       "WebsiteProfile": {
         "type": "object",
@@ -249189,6 +249708,134 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "WebsiteResult": {
+        "type": "object",
+        "description": "One rule's latest result for one website.",
+        "required": [
+          "ruleId",
+          "title",
+          "statement",
+          "howToFix",
+          "outcome",
+          "coverage",
+          "description",
+          "checkedAt",
+          "observations"
+        ],
+        "properties": {
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "coverage": {
+            "type": "string",
+            "description": "complete, partial or unknown: whether every lookup the result needed was answered."
+          },
+          "description": {
+            "type": "string"
+          },
+          "howToFix": {
+            "type": "string"
+          },
+          "observations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WebsiteObservation"
+            }
+          },
+          "outcome": {
+            "type": "string",
+            "description": "passed, failed, insufficient_evidence or not_applicable."
+          },
+          "ruleId": {
+            "type": "string"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "WebsiteRun": {
+        "type": "object",
+        "required": [
+          "finishedAt",
+          "complete"
+        ],
+        "properties": {
+          "complete": {
+            "type": "boolean",
+            "description": "False when a lookup of the run failed or timed out."
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WebsiteSchedule": {
+        "type": "object",
+        "required": [
+          "intervalHours",
+          "nextRunAt"
+        ],
+        "properties": {
+          "intervalHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextRunAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Websites": {
+        "type": "object",
+        "required": [
+          "access",
+          "websites",
+          "running"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "lastRun": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebsiteRun"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean",
+            "description": "True while a run, scheduled or started with Run now, is reading the websites."
+          },
+          "schedule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebsiteSchedule",
+                "description": "Null until the operator saves a schedule and again once they turn it off; nothing runs on its own then."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "websites": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Website"
+            }
           }
         }
       },

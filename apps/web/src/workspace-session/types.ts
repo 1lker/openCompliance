@@ -61,6 +61,7 @@ export type WorkspaceView =
   | "google-cloud"
   | "slack"
   | "email-domains"
+  | "websites"
   | "azure"
   | "aws"
   | "entra"

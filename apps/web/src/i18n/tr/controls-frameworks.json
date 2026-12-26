@@ -1706,6 +1706,7 @@
   "googleCloudProject": "Google Cloud projesi",
   "slackWorkspace": "Slack çalışma alanı",
   "emailDomain": "E-posta alan adı",
+  "website": "Web sitesi",
   "azureSubscription": "Azure aboneliği",
   "microsoftEntraTenant": "Microsoft Entra kiracısı",
   "oktaOrg": "Okta kuruluşu",

@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { emailDomainsQuery } from "../email-domains/queries";
 import { emailDomainsHealth, emailDomainsSummary } from "../email-domains/text";
+import { websitesQuery } from "../websites/queries";
+import { websitesHealth, websitesSummary } from "../websites/text";
 import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import type { PeopleJoinsStatus } from "../people-joins/transport";
@@ -120,6 +122,7 @@ function useOwnConnections(access: WorkspaceAccess) {
   const enabled = access.workspaceId !== "demo";
   const slack = useQuery({ ...slackConnectionQuery(access), enabled });
   const emailDomains = useQuery({ ...emailDomainsQuery(access), enabled });
+  const websites = useQuery({ ...websitesQuery(access), enabled });
   const peopleJoins = useQuery({ ...peopleJoinsQuery(access), enabled });
 
   const reads: Record<OwnProvider, OwnRead> = enabled ? {
@@ -139,6 +142,15 @@ function useOwnConnections(access: WorkspaceAccess) {
       // Public DNS records need no credential.
       credential: { kind: "none" },
     })),
+    websites: readOf(websites, (data) => ({
+      enabled: true,
+      health: websitesHealth(data),
+      summary: websitesSummary(data),
+      summaryTone: summaryToneOf(data.websites.flatMap((website) => website.results.map((result) => result.outcome))),
+      lastRunAt: data.lastRun?.finishedAt ?? null,
+      // A website answers everyone, so there is no credential.
+      credential: { kind: "none" },
+    })),
     people_joins: readOf(peopleJoins, (data) => ({
       enabled: true,
       health: data.health,
@@ -150,10 +162,11 @@ function useOwnConnections(access: WorkspaceAccess) {
   } : {
     slack: notEnabledRead,
     email_domain: notEnabledRead,
+    websites: notEnabledRead,
     people_joins: notEnabledRead,
   };
   const names: [OwnProvider, { isError: boolean; refetch: () => Promise<unknown> }][] = [
-    ["slack", slack], ["email_domain", emailDomains], ["people_joins", peopleJoins],
+    ["slack", slack], ["email_domain", emailDomains], ["websites", websites], ["people_joins", peopleJoins],
   ];
   return {
     reads,
