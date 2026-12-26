@@ -171,25 +171,6 @@ pub(crate) fn link_is_evidence(link: &str, before: Option<&str>) -> String {
     )
 }
 
-/// SQL condition: [`link_is_evidence`] today while `before` is NULL. On the last day of a closed audit
-/// period, which `before` ends, the result the check was linked with decides.
-pub(crate) fn recorded_link_is_evidence(link: &str, before: &str) -> String {
-    format!(
-        "({link}.result <> 'not_applicable' AND ({before} IS NOT NULL OR {today}))",
-        today = link_is_evidence(link, None)
-    )
-}
-
-/// SQL: [`counted_link_join`] with the result each check was linked with, for the last day of a closed
-/// audit period: a result that came later never changes it.
-pub(crate) fn recorded_link_join(link: &str) -> String {
-    format!(
-        "CROSS JOIN LATERAL (
-             SELECT {link}.check_id, {link}.result, {link}.checked_at, NULL::text AS newest_check_id
-         ) counted"
-    )
-}
-
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AttachEvidence {

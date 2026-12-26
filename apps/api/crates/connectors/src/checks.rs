@@ -443,9 +443,11 @@ pub fn later_result(
 /// `before` as there: not while its repository is out of scope, its account is no longer read or the
 /// workspace does not count its test (`test_rule_needed`), and a pass not once it is too old.
 pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -> String {
+    let moment = before.unwrap_or("NULL");
     format!(
         "({later}.provider IS NULL
-          OR ({read} AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id)))",
+          OR ({read}
+              AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id, {moment}::timestamptz)))",
         read = later_result_still_read(workspace, later, before),
     )
 }
@@ -1066,6 +1068,86 @@ pub fn failure_may_be_deleted(
     checked_at: &str,
     before: &str,
 ) -> String {
+    let deleted = format!(
+        "(SELECT gone.provider, gone.rule_id, run.status, run.checked_at,
+                 COALESCE(gone.replaced_at, run.tombstoned_at) AS over_at
+          FROM deleted_connector_results gone
+          JOIN checks run ON (run.workspace_id, run.id) = (gone.workspace_id, gone.check_id)
+          WHERE gone.workspace_id = {workspace})"
+    );
+    later_run_deleted(
+        &deleted,
+        workspace,
+        check,
+        checked_at,
+        before,
+        "lost.status = 'failed'",
+        "run.status IN ('passed', 'failed')",
+    )
+}
+
+/// SQL query: the runs that the retention rules deleted since the moment `before`, of those before it,
+/// for [`linked_result_may_be_lost`]. There can be many, so a query reads them once, and they are
+/// gathered by test and result: a linked check then reads only those that can matter to it.
+pub fn erased_runs(workspace: &str, before: &str) -> String {
+    format!(
+        "SELECT gone.provider, gone.rule_id, run.status, array_agg(run.checked_at) AS checked_at,
+                array_agg(COALESCE(gone.replaced_at, run.tombstoned_at)) AS over_at
+         FROM deleted_connector_results gone
+         JOIN checks run ON (run.workspace_id, run.id) = (gone.workspace_id, gone.check_id)
+         WHERE gone.workspace_id = {workspace} AND run.tombstoned_at >= {before} AND run.checked_at < {before}
+         GROUP BY gone.provider, gone.rule_id, run.status"
+    )
+}
+
+/// SQL condition: a run deleted under the retention rules may have changed what the linked check
+/// `link` (`control_evidence_links`) counts as at the moment `before`, a `timestamptz` expression:
+/// `counted` is the result it counts as without that run, and `erased` the relation of [`erased_runs`].
+/// - A linked pass: a failure, or, while it counts as something else, a run that took that away.
+/// - Any other: every run since, unless a failure followed it.
+///
+/// A run deleted by that moment was gone then too. One before the run that decides changed nothing,
+/// except where that run found nothing left to test: it also depends on the failures before it.
+pub fn linked_result_may_be_lost(erased: &str, link: &str, counted: &str, before: &str) -> String {
+    let matters = format!(
+        // First what the gathered runs can be told apart by, before each of them is read.
+        "(lost.status = 'failed' OR {link}.result::text <> 'passed' OR {counted}.result::text <> 'passed')
+         AND CASE WHEN {link}.result::text = 'passed'
+              THEN lost.status = 'failed'
+                   OR ({counted}.result::text <> 'passed' AND lost.status IN ('passed', 'not_applicable'))
+              ELSE TRUE END
+         AND NOT ({counted}.checked_at > lost.checked_at AND {counted}.result::text <> 'not_applicable')"
+    );
+    let settles = format!(
+        "(run.status = 'failed' OR (run.status = 'passed' AND {link}.result::text = 'passed'))"
+    );
+    let deleted = format!(
+        "(SELECT test.provider, test.rule_id, test.status, run.checked_at, run.over_at
+          FROM {erased} test CROSS JOIN LATERAL unnest(test.checked_at, test.over_at) run(checked_at, over_at))"
+    );
+    later_run_deleted(
+        &deleted,
+        &format!("{link}.workspace_id"),
+        &format!("{link}.check_id"),
+        &format!("{link}.checked_at"),
+        before,
+        &matters,
+        &settles,
+    )
+}
+
+/// SQL condition: a run of the test of `check` on its target after `checked_at` was deleted since, by the
+/// moment `before`. `deleted` is the relation of the deleted runs. `matters` is asked of the deleted run
+/// `lost`, and a kept run `run` after it that `settles` holds for leaves it without effect.
+fn later_run_deleted(
+    deleted: &str,
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: &str,
+    matters: &str,
+    settles: &str,
+) -> String {
     format!(
         "EXISTS (
             SELECT 1 FROM (
@@ -1079,13 +1161,11 @@ pub fn failure_may_be_deleted(
                   AND NOT EXISTS (SELECT 1 FROM connector_check_records record
                                   WHERE (record.workspace_id, record.check_id) = ({workspace}, {check}))
             ) own
-            JOIN deleted_connector_results gone
-              ON gone.workspace_id = {workspace}
-             AND (gone.rule_id IS NULL
-                  OR (gone.rule_id = own.rule_id AND gone.provider IS NOT DISTINCT FROM own.provider))
-            JOIN checks failure ON (failure.workspace_id, failure.id) = ({workspace}, gone.check_id)
-            WHERE failure.status = 'failed' AND failure.checked_at > {checked_at}
-              AND ({before} IS NULL OR failure.checked_at < {before})
+            JOIN {deleted} lost
+              ON lost.rule_id IS NULL
+              OR (lost.rule_id = own.rule_id AND lost.provider IS NOT DISTINCT FROM own.provider)
+            WHERE {matters} AND lost.checked_at > {checked_at}
+              AND ({before} IS NULL OR lost.checked_at < {before})
               AND NOT EXISTS (
                   SELECT 1 FROM (
                       SELECT later.check_id FROM connector_check_records later
@@ -1098,12 +1178,12 @@ pub fn failure_may_be_deleted(
                           = ({workspace}, own.rule_id, own.target)
                   ) later
                   JOIN checks run ON (run.workspace_id, run.id) = ({workspace}, later.check_id)
-                  WHERE run.checked_at > failure.checked_at AND run.tombstoned_at IS NULL
-                    AND ((run.status <> 'insufficient_evidence'
+                  WHERE run.checked_at > lost.checked_at AND run.tombstoned_at IS NULL
+                    AND (({settles}
                           AND ({before} IS NULL OR run.checked_at < {before}))
                          -- This target ran before the deleted result was replaced: it was another's.
-                         OR (gone.rule_id IS NOT NULL
-                             AND run.checked_at < COALESCE(gone.replaced_at, failure.tombstoned_at)))
+                         OR (lost.rule_id IS NOT NULL
+                             AND run.checked_at < lost.over_at))
               ))"
     )
 }

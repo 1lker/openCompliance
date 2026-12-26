@@ -46,7 +46,7 @@
     "of": "Exigences satisfaites : {{name}}",
     "unit": "sur {{total}} satisfaites",
     "metOf": "{{met}} sur {{total}}",
-    "help": "Exigences satisfaites à la fin de chaque intervalle affiché, d’après les preuves et les revues enregistrées à cette date. La ligne supérieure représente toutes les exigences applicables. Limites du passé : un intervalle apparaît comme non enregistré lorsqu’un résultat qu’il comptait a été supprimé par vos règles de conservation. Les documents de preuve et les résultats joints supprimés ne comptent dans aucun intervalle ; les chiffres passés peuvent donc être plus bas qu’à l’époque. Si une ancienne déconnexion n’a pas été enregistrée, ses jours comptent comme si le connecteur était resté connecté. Seuls les tests que vous suivez aujourd’hui comptent.",
+    "help": "Exigences satisfaites à la fin de chaque intervalle affiché, d’après les preuves et les revues enregistrées à cette date. La ligne supérieure représente toutes les exigences applicables. Limites du passé : un intervalle apparaît comme non enregistré lorsqu’un résultat ou un document de preuve qu’il comptait a été supprimé par vos règles de conservation. Si une ancienne déconnexion n’a pas été enregistrée, ses jours comptent comme si le connecteur était resté connecté. Votre choix actuel des tests qui comptent s’applique aussi aux jours passés.",
     "none": "Aucun référentiel actif",
     "noneHint": "Activez un référentiel pour suivre les exigences satisfaites.",
     "openFrameworks": "Ouvrir les référentiels"

@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 
 use super::{
     ControlActivity, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
-    evidence_links::{self, counted_link_join, link_is_evidence, recorded_link_is_evidence},
+    evidence_links::{self, counted_link_join, link_is_evidence},
     evidence_schedule::{
         EvidenceInterval, OnDay, already_said, control_test_results, recorded_test_results,
     },
@@ -554,10 +554,7 @@ pub fn latest_covering_evidence_on_sql(
         definition_expr,
         control_revision_expr,
         before,
-        &before.map_or_else(
-            || link_is_evidence("l", None),
-            |cutoff| recorded_link_is_evidence("l", cutoff),
-        ),
+        &link_is_evidence("l", before),
         &tests_on_sql(
             definition_expr,
             &today,

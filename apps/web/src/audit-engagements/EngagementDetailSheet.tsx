@@ -69,7 +69,7 @@ import type { MemberRow, OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { opinionFact } from "./opinionNotice";
 import { loadHandoffExports } from "../handoff-package/transport";
-import { readinessWords } from "../framework-packs/Readiness";
+import { auditReadinessWords } from "../framework-packs/Readiness";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
 import AddEvidenceDrawer from "./AddEvidenceDrawer";
 import AssuranceChanges from "./AssuranceChanges";
@@ -1267,7 +1267,7 @@ export function EngagementDetailSheet({
             )}
             {detail.frameworkReadiness && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                {readinessWords(detail.frameworkReadiness.figure, "short")} {auditT("asOf2")}{" "}
+                {auditReadinessWords(detail.frameworkReadiness)} {auditT("asOf2")}{" "}
                 <DateText value={detail.frameworkReadiness.judgedOn} />
               </Text>
             )}

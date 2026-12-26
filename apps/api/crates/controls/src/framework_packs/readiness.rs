@@ -5,13 +5,14 @@
 //! show the same number.
 //!
 //! The rule, judged on the server's UTC date, or as of the last day of a closed audit period of
-//! the framework (an engagement judged against it whose period has ended). As of a day, only the
+//! the framework (an engagement judged against it whose period has ended), or of the moment an
+//! engagement was closed when that came first. As of a day, only the
 //! records made by the end of that day count: mappings, control revisions, evidence, check
 //! results, evidence documents, policy links and policy states recorded later do not change it.
 //! - A requirement is **met** when it has at least one applicable mapped control, every
 //!   applicable mapped control has current evidence, every check pinned to those controls'
 //!   current revisions passed (a passed check whose custom rule is not reported does not), each
-//!   of those controls' own tests passes today, and every policy it needs is in force.
+//!   of those controls' own tests passes, and every policy it needs is in force.
 //! - A control's own tests are the automated test of its definition, the connector tests of the
 //!   starter entry it was adopted from and the rule of each active evidence item. A test passes
 //!   when its latest run on every target it read passed, as the Tests page reads it (a pass more
@@ -19,9 +20,9 @@
 //!   counting until a later run replaces it); a test the
 //!   workspace does not count is left out. A control without recurring manual evidence has
 //!   current evidence while its own tests pass and none fails, without anyone attaching a
-//!   result. Own tests are read for today only: a past day's readiness reads the attached checks
-//!   alone, except on the Trends report, which hands [`figures_on`] each test's result of that
-//!   day so its past figures and today's follow one rule.
+//!   result. As of a past day they have the results of that day ([`super::past_tests`]), so an
+//!   audit's figure, the Trends report and today's figure follow one rule. Where such a result has
+//!   been deleted since, the report says so.
 //! - A control has current evidence when the evidence-freshness rule says current or due soon
 //!   and none of its active required evidence documents is missing or stale.
 //! - The policies it needs are the framework's required policies that list it, each judged by
@@ -32,7 +33,7 @@
 //!   soon. It counts as met and is also counted on its own.
 //! - It is **not met** otherwise: no control is mapped, a control has never had evidence or only
 //!   stale evidence, a required document is missing or stale, a pinned check failed or lacked
-//!   evidence, one of a control's own tests fails or lacks evidence today, a pinned
+//!   evidence, one of a control's own tests fails or lacks evidence, a pinned
 //!   check's custom rule is not reported (no result within its cadence), or a policy it needs is
 //!   not in force.
 //! - A requirement that a later release added to a shipped pack does not exist on the days before, so
@@ -59,7 +60,7 @@ use axum::{
     },
     http::HeaderMap,
 };
-use chrono::{DateTime, Days, NaiveDate, NaiveTime, Utc};
+use chrono::{DateTime, NaiveDate, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
@@ -68,12 +69,14 @@ use super::{
     Origin, PackPath, active_pack, applicability,
     catalogue::{self, PolicyNeed},
     levels::{self, FrameworkLevel},
-    packs, requirement_was_section,
+    packs, past_tests, requirement_was_section,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
-    checks::{CheckStatus, SelfReportedSource, self_reported_json},
+    checks::{
+        CheckStatus, SelfReportedSource, erased_runs, linked_result_may_be_lost, self_reported_json,
+    },
     config::DueSoonWindow,
     control_register::{
         ORIGINAL_DEFINITION, TODAY_UTC,
@@ -82,7 +85,7 @@ use crate::{
             covering_evidence_recorded_sql, current_control_revision_join_sql, item_asked_sql,
             item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
-        evidence_links::{counted_link_join, recorded_link_join},
+        evidence_links::counted_link_join,
         evidence_schedule::{
             Freshness, FreshnessState, OnDay, already_said, control_test_rules, current_tests_cte,
             freshness_join_on, period_answer_on, recorded_test_results,
@@ -437,6 +440,12 @@ pub struct FrameworkReadiness {
     /// The UTC day the rule is applied on: today, or the last day of the closed audit period
     /// asked for. As of a past day, only the records made by its end count.
     judged_on: NaiveDate,
+    /// Whether a test result or an evidence document that counted on that past day has been deleted
+    /// since: the figure can read too low without it, and too high where it was a failure.
+    results_deleted: bool,
+    /// Whether the framework was active on the day the figure is judged on: before it was added
+    /// there is no figure, as in Trends.
+    was_active: bool,
     figure: ReadinessFigure,
     controls: ControlPart,
     checks: CheckPart,
@@ -487,6 +496,16 @@ impl FrameworkReadiness {
     /// the figure: today, or the last day of a closed audit period.
     pub fn judged_on(&self) -> NaiveDate {
         self.judged_on
+    }
+
+    /// Whether the figure misses a test result deleted since.
+    pub fn results_deleted(&self) -> bool {
+        self.results_deleted
+    }
+
+    /// Whether the framework was active on the day the figure is judged on.
+    pub fn was_active(&self) -> bool {
+        self.was_active
     }
 
     /// The policies part as a count: policies in force out of those it counts.
@@ -623,11 +642,9 @@ fn item_state_str(state: EvidenceItemState) -> &'static str {
     }
 }
 
-/// The moment records must have been made before to count as of `day`: the start of the next UTC
-/// day. `None` when the day is the last one a date can hold.
-fn recorded_before(day: NaiveDate) -> Option<DateTime<Utc>> {
-    day.checked_add_days(Days::new(1))
-        .map(|next| next.and_time(NaiveTime::MIN).and_utc())
+/// The last UTC day that began before the moment `before`: the day a figure as of it is judged on.
+pub(super) fn last_day(before: DateTime<Utc>) -> NaiveDate {
+    (before - TimeDelta::microseconds(1)).date_naive()
 }
 
 /// SQL: the newest revision of control `c` recorded before `before` (a `timestamptz` expression;
@@ -663,43 +680,85 @@ fn recorded_tests_cte(parameter: &str) -> String {
 }
 
 /// Judges the readiness of pack `pack` (its row ID, at `path`) in the member's workspace, today,
-/// or as of the end of `on` from the records made by then. `window` is the deployment's due-soon
-/// window for evidence documents.
+/// or as of just before the past moment `before` from the records made and the test results in by
+/// then. `window` is the deployment's due-soon window for evidence documents.
 pub(crate) async fn compute(
     connection: &mut PgConnection,
     member: &Member,
     pack: i64,
     path: &PackPath,
     window: Option<DueSoonWindow>,
-    on: Option<NaiveDate>,
+    before: Option<DateTime<Utc>>,
 ) -> Result<Judged, AppError> {
     let target = [PackTarget { id: pack, path }];
-    compute_many(connection, member, &target, window, on)
+    compute_many(connection, member, &target, window, before)
         .await?
         .remove(&pack)
         .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))
 }
 
 /// Judges the readiness of every pack in `targets` in one batched database pass, today, or as of
-/// the end of `on` from the records made by then.
+/// just before `before` from the records made and the test results in by then.
 pub(crate) async fn compute_many(
     connection: &mut PgConnection,
     member: &Member,
     targets: &[PackTarget<'_>],
     window: Option<DueSoonWindow>,
-    on: Option<NaiveDate>,
+    before: Option<DateTime<Utc>>,
 ) -> Result<HashMap<i64, Judged>, AppError> {
-    judge_packs(
+    let past = match before {
+        Some(before) => {
+            let packs: Vec<i64> = targets.iter().map(|target| target.id).collect();
+            Some(past_tests::tests_before(connection, &member.workspace_id, &packs, before).await?)
+        }
+        None => None,
+    };
+    let mut judged = judge_packs(
         connection,
         member,
         targets,
         window,
-        on,
-        None,
-        None,
+        before,
+        past.as_ref().map_or(&[], |past| past.tests.as_slice()),
         ControlReads::Evidence,
     )
+    .await?;
+    for pack in past.iter().flat_map(|past| &past.missing) {
+        if let Some(reading) = judged.get_mut(pack) {
+            reading.report.results_deleted = true;
+        }
+    }
+    if let Some(before) = before {
+        let active = active_just_before(connection, &member.workspace_id, targets, before).await?;
+        for (pack, reading) in &mut judged {
+            reading.report.was_active = active.contains(pack);
+        }
+    }
+    Ok(judged)
+}
+
+/// The packs of `targets` that were active just before `before`.
+async fn active_just_before(
+    connection: &mut PgConnection,
+    workspace: &str,
+    targets: &[PackTarget<'_>],
+    before: DateTime<Utc>,
+) -> Result<HashSet<i64>, AppError> {
+    let packs: Vec<i64> = targets.iter().map(|target| target.id).collect();
+    let active: Vec<i64> = sqlx::query_scalar(
+        "SELECT latest.pack_id FROM (
+             SELECT DISTINCT ON (a.pack_id) a.pack_id, a.active FROM framework_pack_activations a
+             WHERE a.workspace_id = $1 AND a.pack_id = ANY($2) AND a.recorded_at < $3
+             ORDER BY a.pack_id, a.id DESC
+         ) latest WHERE latest.active",
+    )
+    .bind(workspace)
+    .bind(&packs)
+    .bind(before)
+    .fetch_all(connection)
     .await
+    .map_err(database_unavailable)?;
+    Ok(active.into_iter().collect())
 }
 
 /// What a judgement reads of each mapped control.
@@ -712,30 +771,23 @@ enum ControlReads {
     Definition,
 }
 
-/// `recorded_tests` are the results every test had at the end of `on`; `None` leaves the controls'
-/// own tests out of a past day. `level_before` is the moment the framework's level is read before,
-/// the end of `on` when it is `None`.
-#[allow(clippy::too_many_arguments)]
+/// `recorded_tests` are the results every test had just before `before`; today's are read from the
+/// tests themselves.
 async fn judge_packs(
     connection: &mut PgConnection,
     member: &Member,
     targets: &[PackTarget<'_>],
     window: Option<DueSoonWindow>,
-    on: Option<NaiveDate>,
-    level_before: Option<DateTime<Utc>>,
-    recorded_tests: Option<&[RecordedTest]>,
+    before: Option<DateTime<Utc>>,
+    recorded_tests: &[RecordedTest],
     control_reads: ControlReads,
 ) -> Result<HashMap<i64, Judged>, AppError> {
     if targets.is_empty() {
         return Ok(HashMap::new());
     }
     let workspace = &member.workspace_id;
-    // As of a day, records made from the start of the next one are left out. The cut-off is null
-    // for today, which keeps every record.
-    let before = match on {
-        Some(day) => Some(recorded_before(day).ok_or_else(invalid)?),
-        None => None,
-    };
+    // As of a past moment, the day it falls on decides what was due; null for today.
+    let on = before.map(last_day);
     let (as_of, today): (DateTime<Utc>, NaiveDate) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT statement_timestamp(), COALESCE($1::date, {TODAY_UTC})"
     )))
@@ -823,13 +875,12 @@ async fn judge_packs(
             today,
             on,
             before,
-            level_before: level_before.or(before),
             window,
             requirements_by_pack,
             mappings_by_pack,
             retired_by_pack,
             include_excluded_policies: false,
-            recorded_tests,
+            recorded_tests: before.map(|_| recorded_tests),
             control_reads,
         },
     )
@@ -867,7 +918,6 @@ pub(crate) async fn compute_with_preloaded(
             today,
             on: None,
             before: None,
-            level_before: None,
             window,
             requirements_by_pack,
             mappings_by_pack,
@@ -888,14 +938,12 @@ struct BatchInput<'a> {
     today: NaiveDate,
     on: Option<NaiveDate>,
     before: Option<DateTime<Utc>>,
-    level_before: Option<DateTime<Utc>>,
     window: Option<DueSoonWindow>,
     requirements_by_pack: HashMap<i64, Vec<(i64, String, String, bool)>>,
     mappings_by_pack: HashMap<i64, Vec<(i64, i64)>>,
     retired_by_pack: HashMap<i64, HashMap<i64, i64>>,
     include_excluded_policies: bool,
-    /// Each test's result at the end of `on`; `None` leaves the controls' own tests out of a past
-    /// day.
+    /// Each test's result just before `before`; `None` for today.
     recorded_tests: Option<&'a [RecordedTest]>,
     control_reads: ControlReads,
 }
@@ -911,7 +959,6 @@ async fn finish_batch(
         today,
         on,
         before,
-        level_before,
         window,
         mut requirements_by_pack,
         mut mappings_by_pack,
@@ -922,9 +969,9 @@ async fn finish_batch(
     } = input;
     let workspace = &member.workspace_id;
     let left_out = applicability::left_out(connection, workspace, before).await?;
-    let outside_level = levels::outside(connection, workspace, level_before).await?;
+    let outside_level = levels::outside(connection, workspace, before).await?;
     let pack_ids: Vec<i64> = targets.iter().map(|target| target.id).collect();
-    let mut chosen_levels = levels::chosen(connection, workspace, &pack_ids, level_before).await?;
+    let mut chosen_levels = levels::chosen(connection, workspace, &pack_ids, before).await?;
     let mapped_all: Vec<i64> = mappings_by_pack
         .values()
         .flat_map(|mappings| mappings.iter().map(|(_, control)| *control))
@@ -942,21 +989,10 @@ async fn finish_batch(
             current_tests: Some(CURRENT_TESTS),
         };
         let own_results = match on_day.recorded_tests {
-            None => format!(
-                "SELECT * FROM ({}) results WHERE $4::timestamptz IS NULL",
-                on_day.own_test_results("c.workspace_id", "c.id")
-            ),
+            None => on_day.own_test_results("c.workspace_id", "c.id"),
             Some(recorded) => recorded_test_results("c.workspace_id", "c.id", recorded, on_day),
         };
-        // A closed audit period's last day keeps the results its checks were linked with.
-        let is_closed_period = before.is_some() && recorded_tests.is_none();
-        let counted = |link: &str| {
-            if is_closed_period {
-                recorded_link_join(link)
-            } else {
-                counted_link_join(link, Some("$4::timestamptz"))
-            }
-        };
+        let counted = |link: &str| counted_link_join(link, Some("$4::timestamptz"));
         let (control_freshness, freshness_join, checks) = match control_reads {
             ControlReads::Evidence => (
                 "jsonb_build_object('state', freshness.freshness, 'date', freshness.freshness_on)",
@@ -1837,6 +1873,8 @@ fn judge(reads: Reads) -> Judged {
         report: FrameworkReadiness {
             as_of,
             judged_on: today,
+            results_deleted: false,
+            was_active: true,
             figure,
             controls: control_part,
             checks: check_part,
@@ -1865,7 +1903,7 @@ pub struct RecordedTest {
     pub latest_at: DateTime<Utc>,
 }
 
-/// A recorded pack whose figure [`figures_on`] judges.
+/// A recorded pack whose figure [`figures_before`] judges.
 #[derive(Clone, Debug)]
 pub struct RecordedPack {
     pub id: i64,
@@ -1874,15 +1912,15 @@ pub struct RecordedPack {
     pub edition: String,
 }
 
-/// Each pack's readiness figure at the end of the past day `on`, or now when it is `None`, by the
-/// same rule on every day: the records made by the end of that day, and for the controls' own
-/// tests the results `tests` says they had then.
-pub async fn figures_on(
+/// Each pack's readiness figure just before the past moment `before`, or now when it is `None`, by the
+/// same rule on every day: the records made by then, and for the controls' own tests the results
+/// `tests` says they had then.
+pub async fn figures_before(
     connection: &mut PgConnection,
     member: &Member,
     packs: &[RecordedPack],
     window: Option<DueSoonWindow>,
-    on: Option<NaiveDate>,
+    before: Option<DateTime<Utc>>,
     tests: &[RecordedTest],
 ) -> Result<HashMap<i64, ReadinessFigure>, AppError> {
     let paths: Vec<PackPath> = packs
@@ -1903,9 +1941,8 @@ pub async fn figures_on(
         member,
         &targets,
         window,
-        on,
-        None,
-        on.map(|_| tests),
+        before,
+        tests,
         ControlReads::Evidence,
     )
     .await?;
@@ -1915,16 +1952,15 @@ pub async fn figures_on(
         .collect())
 }
 
-/// The packs among `packs` with a control, mapped to it at the end of `on`, whose own tests then
+/// The packs among `packs` with a control, mapped to it just before `before`, whose own tests then
 /// included one of `rules`.
 pub async fn packs_reading(
     connection: &mut PgConnection,
     workspace: &str,
     packs: &[i64],
     rules: &[&str],
-    on: NaiveDate,
+    before: DateTime<Utc>,
 ) -> Result<HashSet<i64>, AppError> {
-    let before = recorded_before(on).ok_or_else(invalid)?;
     let own = control_test_rules(
         "m.workspace_id",
         "m.control_id",
@@ -1951,6 +1987,87 @@ pub async fn packs_reading(
     Ok(read.into_iter().collect())
 }
 
+/// How long after a control's definition changed its earlier evidence can still count: for the last
+/// finished period of the longest schedule, a year.
+const EARLIER_REVISION_COUNTS: &str = "interval '366 days'";
+
+/// The packs among `packs` with a control, mapped to it just before `before`, whose attached evidence
+/// of that moment has lost something since: an attached check result or document version was deleted,
+/// or a run that may have changed what the attached result counted as
+/// ([`linked_result_may_be_lost`]). What was deleted by then was gone for the reader of that day too.
+/// Evidence of an earlier definition of the control counts for the periods of a schedule only.
+pub async fn packs_with_lost_evidence(
+    connection: &mut PgConnection,
+    workspace: &str,
+    packs: &[i64],
+    before: DateTime<Utc>,
+) -> Result<HashSet<i64>, AppError> {
+    const BEFORE: &str = "$3::timestamptz";
+    let counted = counted_link_join("link", Some(BEFORE));
+    let lost = linked_result_may_be_lost("erased", "link", "counted", BEFORE);
+    let applies = |evidence: &str| {
+        format!(
+            "({evidence}.workspace_id, {evidence}.control_id) = (c.workspace_id, c.id) AND {standing}
+             AND ({evidence}.control_revision = COALESCE(latest.revision, 1)
+                  OR (COALESCE(latest.definition->>'evidenceCadence', c.evidence_cadence::text) = 'periodic_manual'
+                      AND EXISTS (
+                          SELECT 1 FROM program_control_revisions next
+                          WHERE (next.workspace_id, next.control_id) = (c.workspace_id, c.id)
+                            AND next.revision > {evidence}.control_revision
+                            AND next.revised_at < $3
+                          HAVING min(next.revised_at) > $3 - {EARLIER_REVISION_COUNTS})))",
+            standing = standing_link(evidence, Some(BEFORE)),
+        )
+    };
+    let found: Vec<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "WITH erased AS MATERIALIZED ({erased}), affected AS MATERIALIZED (
+             SELECT c.id
+             FROM program_controls c
+             {revision}
+             WHERE c.workspace_id = $1
+               AND (EXISTS (
+                        SELECT 1 FROM control_document_pins pin
+                        JOIN evidence_document_versions stored
+                          ON (stored.workspace_id, stored.document_id, stored.version)
+                           = (pin.workspace_id, pin.document_id, pin.document_version)
+                        WHERE {pin_applies} AND pin.pinned_at < $3 AND stored.tombstoned_at >= $3
+                          -- A document that says why nothing applies counts as no evidence.
+                          AND NOT EXISTS (
+                              SELECT 1 FROM evidence_forms form
+                              WHERE (form.workspace_id, form.document_id, form.document_version)
+                                  = (pin.workspace_id, pin.document_id, pin.document_version)
+                                AND form.not_applicable))
+                    OR EXISTS (
+                        SELECT 1 FROM control_evidence_links link
+                        JOIN checks attached ON (attached.workspace_id, attached.id) = (link.workspace_id, link.check_id)
+                        WHERE {link_applies} AND link.linked_at < $3 AND attached.tombstoned_at >= $3)
+                    -- Asked once: most workspaces have deleted no result.
+                    OR (EXISTS (SELECT 1 FROM erased)
+                        AND EXISTS (
+                            SELECT 1 FROM control_evidence_links link
+                            {counted}
+                            WHERE {link_applies} AND link.linked_at < $3 AND {lost})))
+         )
+         SELECT DISTINCT r.pack_id
+         FROM framework_requirement_mappings m
+         JOIN affected ON affected.id = m.control_id
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
+         WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND m.mapped_at < $3
+           AND (m.unmapped_at IS NULL OR m.unmapped_at >= $3)",
+        erased = erased_runs("$1", BEFORE),
+        revision = control_revision_then(BEFORE),
+        pin_applies = applies("pin"),
+        link_applies = applies("link"),
+    )))
+    .bind(workspace)
+    .bind(packs)
+    .bind(before)
+    .fetch_all(connection)
+    .await
+    .map_err(database_unavailable)?;
+    Ok(found.into_iter().collect())
+}
+
 /// Computes the canonical readiness report and gap summaries for an active pack in the member's
 /// workspace. Returns `None` when the pack is not recorded or not active.
 pub async fn compute_for_pack(
@@ -1960,7 +2077,7 @@ pub async fn compute_for_pack(
     framework: &str,
     edition: &str,
     window: Option<DueSoonWindow>,
-    on: Option<NaiveDate>,
+    before: Option<DateTime<Utc>>,
 ) -> Result<Option<ComputedReadiness>, AppError> {
     let path = PackPath {
         origin,
@@ -1973,7 +2090,7 @@ pub async fn compute_for_pack(
     if !pack.active {
         return Ok(None);
     }
-    let judged = compute(connection, member, pack.id, &path, window, on).await?;
+    let judged = compute(connection, member, pack.id, &path, window, before).await?;
     let evidence_not_defined_controls: HashSet<i64> = judged
         .controls
         .iter()
@@ -2073,13 +2190,12 @@ pub async fn compute_for_pack(
 }
 
 /// The readiness of an active framework in the member's workspace, the figure every surface
-/// shows, with the day it was judged on ([`FrameworkReadiness::judged_on`]): today, or as of the
-/// end of `on`, such as a closed audit period's last day, from the records made by then. `None`
+/// shows, with the day it was judged on ([`FrameworkReadiness::judged_on`]): today, or as of just
+/// before the past moment `before`, such as the end of an audit's period or its closing, from the
+/// records made and the test results in by then. `None`
 /// when the workspace has not recorded the pack or it is not active. `window` is the
 /// deployment's due-soon window, as the route handlers receive it. An audit engagement reads its
-/// framework's figure through this, with the level that held just before `level_before`, so a level
-/// chosen after the engagement was closed does not change it.
-#[allow(clippy::too_many_arguments)]
+/// framework's figure through this.
 pub async fn of_pack(
     connection: &mut PgConnection,
     member: &Member,
@@ -2087,38 +2203,21 @@ pub async fn of_pack(
     framework: &str,
     edition: &str,
     window: Option<DueSoonWindow>,
-    on: Option<NaiveDate>,
-    level_before: Option<DateTime<Utc>>,
+    before: Option<DateTime<Utc>>,
 ) -> Result<Option<FrameworkReadiness>, AppError> {
     let path = PackPath {
         origin,
         framework: framework.to_owned(),
         edition: edition.to_owned(),
     };
-    let Some(pack) = super::recorded_pack(connection, member, &path, false)
-        .await?
-        .filter(|pack| pack.active)
-    else {
-        return Ok(None);
-    };
-    let target = [PackTarget {
-        id: pack.id,
-        path: &path,
-    }];
-    let judged = judge_packs(
-        connection,
-        member,
-        &target,
-        window,
-        on,
-        level_before,
-        None,
-        ControlReads::Evidence,
-    )
-    .await?
-    .remove(&pack.id)
-    .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))?;
-    Ok(Some(judged.report))
+    match super::recorded_pack(connection, member, &path, false).await? {
+        Some(pack) if pack.active => Ok(Some(
+            compute(connection, member, pack.id, &path, window, before)
+                .await?
+                .report,
+        )),
+        _ => Ok(None),
+    }
 }
 
 /// The policies and evidence documents parts of today's readiness of an active framework, as
@@ -2154,8 +2253,7 @@ pub async fn policies_and_documents(
         &target,
         window,
         None,
-        None,
-        None,
+        &[],
         ControlReads::Definition,
     )
     .await?
@@ -2182,8 +2280,12 @@ pub(crate) struct AuditPeriod {
     /// engagement, judged at `lastDay` only.
     #[schema(required = true)]
     starts_on: Option<NaiveDate>,
-    /// The period's last day (UTC), or a point-in-time engagement's as-of date.
+    /// The period's last day (UTC), or a point-in-time engagement's as-of date; the day the
+    /// engagement was closed when that came first.
     last_day: NaiveDate,
+    /// The moment the figure is read just before: the end of the period, or the closing.
+    #[serde(skip)]
+    before: DateTime<Utc>,
 }
 
 /// The framework's closed audit periods, latest first ([`AuditPeriod`]).
@@ -2195,8 +2297,12 @@ async fn closed_periods(
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT e.id AS engagement_id, e.title,
                 CASE WHEN e.as_of_on IS NULL THEN e.period_from END AS starts_on,
-                e.period_until - 1 AS last_day
+                ((stop.at - interval '1 microsecond') AT TIME ZONE 'UTC')::date AS last_day,
+                stop.at AS before
          FROM audit_engagements e
+         CROSS JOIN LATERAL (
+             SELECT least(e.period_until::timestamp AT TIME ZONE 'UTC', e.completed_at) AS at
+         ) stop
          WHERE e.workspace_id = $1 AND e.framework_pack_id = $2 AND e.revoked_at IS NULL
            AND e.period_until <= {TODAY_UTC}
          ORDER BY e.period_until DESC, e.period_from DESC, e.id"
@@ -2252,9 +2358,9 @@ async fn evidence_periods(
     member: &Member,
     controls: &[ControlName],
     starts_on: NaiveDate,
-    last_day: NaiveDate,
+    before: DateTime<Utc>,
 ) -> Result<Vec<ControlPeriods>, AppError> {
-    let before = recorded_before(last_day).ok_or_else(invalid)?;
+    let last_day = last_day(before);
     let ids: Vec<i64> = controls
         .iter()
         .filter_map(|control| control.control_id.parse().ok())
@@ -2379,20 +2485,20 @@ pub async fn read(
         None => None,
     };
     let window = window.map(|Extension(window)| window);
-    let on = period.as_ref().map(|period| period.last_day);
-    let judged = compute(&mut tx, &member, pack.id, &path, window, on).await?;
+    let before = period.as_ref().map(|period| period.before);
+    let judged = compute(&mut tx, &member, pack.id, &path, window, before).await?;
     let evidence_periods = match &period {
         Some(AuditPeriod {
             starts_on: Some(starts_on),
-            last_day,
+            before,
             ..
-        }) => evidence_periods(&mut tx, &member, &judged.applicable, *starts_on, *last_day).await?,
+        }) => evidence_periods(&mut tx, &member, &judged.applicable, *starts_on, *before).await?,
         _ => Vec::new(),
     };
     let readiness = judged.report;
     let summary = packs::bare_summary(&mut tx, &member, &path).await?;
     // The list's figure is today's; as of a period, it is read on its own.
-    let today = match on {
+    let today = match before {
         None => readiness.figure().clone(),
         Some(_) => compute(&mut tx, &member, pack.id, &path, window, None)
             .await?

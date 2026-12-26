@@ -2117,6 +2117,10 @@
   "suggestionsAccepted_other": "{{value}} suggestions accepted",
   "suggestionsDismissed_one": "{{value}} suggestion dismissed",
   "suggestionsDismissed_other": "{{value}} suggestions dismissed",
+  "figureInactive": "No figure for this day: the framework was not active.",
+  "figureInactiveShort": "No figure: framework not active then",
+  "figureMissing": "No figure for this day: some of its evidence was deleted.",
+  "figureMissingShort": "No figure: some evidence deleted",
   "frameworkLevel": {
     "choose": "Choose level",
     "change": "Change level",

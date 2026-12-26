@@ -15,9 +15,7 @@ use utoipa::{
 };
 
 use super::{
-    TODAY_UTC,
-    evidence_items::records::control_records_sql,
-    evidence_links::{link_is_evidence, recorded_link_is_evidence},
+    TODAY_UTC, evidence_items::records::control_records_sql, evidence_links::link_is_evidence,
 };
 use crate::{
     AppError, ErrorCode, access,
@@ -395,10 +393,7 @@ impl CheckResults {
     /// SQL predicate on a linked check row `link` (`control_evidence_links`) at `on`'s cut-off.
     fn predicate(self, on: OnDay<'_>) -> String {
         match self {
-            Self::Reported => match (on.recorded_before, on.recorded_tests) {
-                (Some(before), None) => recorded_link_is_evidence("link", before),
-                (before, _) => link_is_evidence("link", before),
-            },
+            Self::Reported => link_is_evidence("link", on.recorded_before),
             Self::Passed => format!(
                 "link.result='passed' AND NOT {}",
                 failed_since(
@@ -671,7 +666,10 @@ pub(crate) fn recorded_test_results(
     on: OnDay<'_>,
 ) -> String {
     format!(
-        "SELECT recorded.check_id,''::text AS title,recorded.result,recorded.checked_at,
+        "SELECT recorded.check_id,
+                (SELECT run.title FROM checks run
+                 WHERE (run.workspace_id,run.id)=({workspace},recorded.check_id)) AS title,
+                recorded.result,recorded.checked_at,
                 recorded.rule_id,recorded.provider,recorded.latest_at
          FROM {recorded} recorded WHERE recorded.rule_id IN ({rules})",
         rules = control_test_rules(workspace, control, on),

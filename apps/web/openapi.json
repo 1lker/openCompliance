@@ -128223,7 +128223,7 @@
           "lastDay": {
             "type": "string",
             "format": "date",
-            "description": "The period's last day (UTC), or a point-in-time engagement's as-of date."
+            "description": "The period's last day (UTC), or a point-in-time engagement's as-of date; the day the\nengagement was closed when that came first."
           },
           "startsOn": {
             "type": [
@@ -158563,6 +158563,8 @@
         "description": "Framework readiness figure attached to an engagement detail for operators.",
         "required": [
           "judgedOn",
+          "resultsDeleted",
+          "wasActive",
           "figure"
         ],
         "properties": {
@@ -158572,7 +158574,15 @@
           "judgedOn": {
             "type": "string",
             "format": "date",
-            "description": "UTC day the readiness figure was judged on: the last day of a closed period or today."
+            "description": "UTC day the readiness figure was judged on: today, or the last day of a period that is over,\nor the day the engagement was closed when that came first."
+          },
+          "resultsDeleted": {
+            "type": "boolean",
+            "description": "Whether a test result or an evidence document that counted on that day has been deleted since:\nthe figure can read too low without it, and too high where it was a failure."
+          },
+          "wasActive": {
+            "type": "boolean",
+            "description": "Whether the framework was active on that day: before it was added there is no figure."
           }
         }
       },
@@ -166254,6 +166264,8 @@
         "required": [
           "asOf",
           "judgedOn",
+          "resultsDeleted",
+          "wasActive",
           "figure",
           "controls",
           "checks",
@@ -166293,6 +166305,14 @@
               "$ref": "#/components/schemas/RequirementGap"
             },
             "description": "Requirements that apply and are not met, in pack order."
+          },
+          "resultsDeleted": {
+            "type": "boolean",
+            "description": "Whether a test result or an evidence document that counted on that past day has been deleted\nsince: the figure can read too low without it, and too high where it was a failure."
+          },
+          "wasActive": {
+            "type": "boolean",
+            "description": "Whether the framework was active on the day the figure is judged on: before it was added\nthere is no figure, as in Trends."
           }
         }
       },

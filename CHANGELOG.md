@@ -431,6 +431,15 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   machine. Two hosts that share one are now both judged, so a test that passed may fail.
 - An archive import or a new nonconformity that is sent again after midnight UTC is recognised as the same request, also
   when it named no date. It was refused as a request ID used twice.
+- **The figure of a past audit can change with this update.** The framework figure of an audit whose period is over, or
+  that was closed, left out what the controls' own tests said then, so it could read too low, or miss a failure. It now
+  counts the test results of that day, as **Trends** does. An audit closed early is judged at the moment it was closed
+  and no longer follows today. The framework page read as of such an audit changes the same way. Where a result or
+  document that counted then has been deleted, or the framework was added later, no figure is shown and the page says
+  so, in Trends too. A retention period therefore takes away older figures. A test marked as not applicable, or a
+  framework switched on or off, counts from that day on, in Trends too. Your choice of which tests count holds for past
+  days as it is set today. No record changes. Migration `0722_tests_followed_then`
+  ([Framework packs](docs/framework-packs.md#readiness)).
 
 ## 0.4.0 (2026-12-25)
 

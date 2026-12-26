@@ -2117,6 +2117,10 @@
   "suggestionsAccepted_other": "{{value}} öneri kabul edildi",
   "suggestionsDismissed_one": "{{value}} öneri yok sayıldı",
   "suggestionsDismissed_other": "{{value}} öneri yok sayıldı",
+  "figureInactive": "Bu gün için sayı yok: çerçeve etkin değildi.",
+  "figureInactiveShort": "Sayı yok: çerçeve o gün etkin değildi",
+  "figureMissing": "Bu gün için sayı yok: kanıtlarının bir kısmı silindi.",
+  "figureMissingShort": "Sayı yok: bazı kanıtlar silindi",
   "frameworkLevel": {
     "choose": "Düzey seç",
     "change": "Düzeyi değiştir",
