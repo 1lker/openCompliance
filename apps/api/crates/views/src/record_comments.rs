@@ -1677,8 +1677,9 @@ async fn comment_file_scope(
         (status = 409, description = "The comment's thread is resolved (comment_thread_resolved), or the request ID already belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the document size limit", body = ApiError),
         (status = 415, description = "File type is not accepted, or the file name or contents do not match it", body = ApiError),
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
         (status = 500, description = "File could not be stored", body = ApiError),
-        (status = 503, description = "Private document storage is not configured", body = ApiError)
+        (status = 503, description = "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn attach_file(
@@ -1694,13 +1695,21 @@ pub async fn attach_file(
     let input = query.ok().map(|Query(input)| input);
     // The body streams with no pooled connection held: access is checked before it is read and
     // again, in the transaction that stores it, after it arrived.
-    let (tx, _) = comment_file_scope(&state, &headers, id, input.as_ref()).await?;
+    let (tx, member) = comment_file_scope(&state, &headers, id, input.as_ref()).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let input = input.ok_or_else(invalid)?;
     let store = evidence_documents::storage(&state)?;
     let limits = evidence_documents::configured(limits);
-    let received =
-        evidence_documents::receive(&limits, &headers, &input.file_name, None, body).await?;
+    let received = evidence_documents::receive(
+        &state,
+        &member,
+        &limits,
+        &headers,
+        &input.file_name,
+        None,
+        body,
+    )
+    .await?;
     let (mut tx, member) = comment_file_scope(&state, &headers, id, Some(&input)).await?;
     if let Some(stored) = comment_file_by_request(&mut tx, &member, &input.request_id).await? {
         return replay_comment_file(stored, id, &received);

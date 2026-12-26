@@ -28,7 +28,8 @@ function isCounts(value: unknown): value is TrendTestCounts {
 
 function isRequirements(value: unknown): value is Schemas["TrendRequirementCount"] | null {
   return value === null || (isRecord(value) && isNonNegativeSafeInteger(value.met)
-    && isNonNegativeSafeInteger(value.applicable) && value.met <= value.applicable);
+    && isNonNegativeSafeInteger(value.applicable) && isNonNegativeSafeInteger(value.notApplicable)
+    && isNonNegativeSafeInteger(value.outsideLevel) && value.met <= value.applicable);
 }
 
 /** A list with one entry for each of the period's `count` steps. */

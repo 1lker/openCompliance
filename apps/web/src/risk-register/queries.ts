@@ -36,6 +36,7 @@ export const riskRegisterKeys = {
     [...riskRegisterKeys.risksAll(access), riskId, "treatment-controls"] as const,
   vendorFindings: (access: WorkspaceAccess, riskId: string) =>
     [...riskRegisterKeys.risksAll(access), riskId, "vendor-findings"] as const,
+  assets: (access: WorkspaceAccess, riskId: string) => [...riskRegisterKeys.risksAll(access), riskId, "assets"] as const,
   treatmentItems: (access: WorkspaceAccess, riskId: string) =>
     [...riskRegisterKeys.all(access), "treatment-items", riskId] as const,
 };

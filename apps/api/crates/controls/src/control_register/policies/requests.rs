@@ -37,6 +37,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     errors::database_unavailable as db,
+    malware_scan,
     people::{PersonRef, person_sql},
 };
 
@@ -189,7 +190,7 @@ pub(super) async fn page(
     Ok(SigningPage { items, next_before })
 }
 
-#[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError),(status=422,description="The signed PDF could not show some characters of the text or the title",body=pdf::MissingCharacters)))]
+#[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError),(status=422,description="The signed PDF could not show some characters of the text or the title, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",body=pdf::MissingCharacters),(status=503,description="Signing is not set up, or the malware scanner did not answer (malware_scanner_unavailable)",body=ApiError)))]
 pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -238,6 +239,7 @@ pub async fn create(
             pdf::require_printable(&title)?;
             tx.rollback().await.map_err(db)?;
             let bytes = STANDARD.decode(data).map_err(|_| invalid())?;
+            malware_scan::check(&state.pool, &m, &title, &bytes).await?;
             (
                 None,
                 title.trim().to_owned(),

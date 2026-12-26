@@ -425,7 +425,7 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
     >
       <Region
         title={t("taskSync.people")}
-        meta={users.length > 0 ? t("taskSync.peopleCount", { count: users.length, amount: formatCount(users.length) }) : undefined}
+        meta={users.length > 0 ? formatCount(users.length) : undefined}
         actions={canChange && users.length > 0 ? (
           <Button label={t("taskSync.addPerson")} variant="secondary" isDisabled={busy} onClick={() => open({ kind: "person" })} />
         ) : undefined}
@@ -457,7 +457,7 @@ function ProviderPage({ access, search, onNavigateSearch, onAccessChange }: Task
       {tracker && (
         <Region
           title={t("taskSync.linkedRecords")}
-          meta={links.length > 0 ? t("taskSync.linkCount", { count: links.length, amount: formatCount(links.length) }) : undefined}
+          meta={links.length > 0 ? formatCount(links.length) : undefined}
           actions={canChange && links.length > 0 ? (
             <Button label={t("taskSync.linkRecord")} variant="secondary" isDisabled={busy} onClick={() => open({ kind: "link" })} />
           ) : undefined}

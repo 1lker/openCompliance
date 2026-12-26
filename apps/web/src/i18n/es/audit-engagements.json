@@ -34,6 +34,7 @@
   "closed": "Cerrados",
   "noMatchingEngagements": "No hay encargos coincidentes",
   "noAuditEngagementsMatchYourCurrentSearchOrStatus": "Ningún encargo de auditoría coincide con la búsqueda o el filtro de estado actual.",
+  "noOpenEngagements": "No hay encargos abiertos",
   "noClosedEngagements": "No hay encargos cerrados",
   "anEngagementMovesHereOnceItIsCompletedOr": "Los encargos aparecen aquí al completarse o cuando finaliza el acceso del equipo de auditoría.",
   "theEvidenceCouldNotBeAddedTryAgain": "No se pudo añadir la evidencia. Inténtelo de nuevo.",
@@ -695,7 +696,6 @@
   "withAuditor": "Con el auditor",
   "toReview": "Por revisar",
   "closedClosed": "Cerradas {{closed}}",
-  "allAll": "Todas {{all}}",
   "requestColumn": "Solicitud",
   "requests": "Solicitudes",
   "whatTheAuditTeamAskedForAssignEachRequest": "Prepare cada respuesta y pida a otra persona que la envíe.",
@@ -1034,6 +1034,7 @@
   "groupSourceGroupName": "Grupo: {{sourceGroupName}}",
   "group": "Grupo",
   "direct": "Directo",
+  "excludedInStatement": "Excluidos en la declaración de aplicabilidad: {{value}}",
   "noReasonRecorded": "Sin motivo registrado",
   "noDueDate": "Sin fecha de vencimiento",
   "couldNotLoadThisAcknowledgementRoster": "No se pudo cargar esta lista de acuses de recibo.",
@@ -1808,5 +1809,6 @@
     "count_one": "{{value}} excepción",
     "count_other": "{{value}} excepciones",
     "count_many": "{{value}} excepciones"
-  }
+  },
+  "requirementsNotApplicable": "Requisitos no aplicables"
 }

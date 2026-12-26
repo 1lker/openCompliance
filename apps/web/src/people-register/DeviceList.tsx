@@ -39,9 +39,10 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { deviceKey, type DeviceFilter, type DeviceSetting, type DeviceSource, type PostureDevice } from "./devicesTransport";
-import { hasFirewallAndAntivirus, DeviceSettingsMark } from "./deviceSettings";
+import { hasFirewallAndAntivirus, DeviceSettingsMark, platformLabels } from "./deviceSettings";
 import { DEVICE_FILTERS } from "./listFilters";
-import { devicesPageQuery } from "./queries";
+import { devicesPageQuery, statementsPageQuery } from "./queries";
+import { StatedComputers } from "./StatedComputers";
 import { peopleHref, type PeopleRoute } from "./route";
 import { TextLink } from "../ui/layout/TextLink";
 
@@ -57,20 +58,6 @@ const STANDING_OPTIONS: { value: DeviceFilter; label: string }[] = [
   { value: "not_reported", get label() { return translate("deviceList.nothingReported"); } },
   { value: "unassigned", get label() { return translate("deviceList.noPerson"); } },
 ];
-
-const platformLabels: Record<PostureDevice["platform"], string> = {
-  get macos() { return translate("deviceList.macOS"); },
-  get windows() { return translate("deviceList.windows"); },
-  get linux() { return translate("deviceList.linux"); },
-  get ios() { return translate("deviceList.iOS"); },
-  get ipados() { return translate("deviceList.iPadOS"); },
-  get android() { return translate("deviceList.android"); },
-  get chromeos() { return translate("deviceList.chromeOS"); },
-  get other() { return translate("deviceList.otherOS"); },
-};
-
-/** The device managers that keep their devices as of the last full read when a sync is incomplete; the others list none. */
-const KEEPS_LAST_FULL_READ: readonly PostureDevice["provider"][] = ["fleet", "kandji"];
 
 /** `macOS 15.2`, or the platform alone when the device manager reports no version. */
 export function osText(device: PostureDevice): string {
@@ -99,16 +86,6 @@ function labels(sources: DeviceSource[]): string {
   return sources.map((source) => source.label).join(", ");
 }
 
-/** What an incomplete sync means for each source's devices: kept as of the last full read, or not listed until one. */
-function incompleteText(sources: DeviceSource[]): string {
-  const kept = sources.filter((source) => KEEPS_LAST_FULL_READ.includes(source.provider));
-  const dropped = sources.filter((source) => !KEEPS_LAST_FULL_READ.includes(source.provider));
-  return [
-    kept.length > 0 && translate("deviceList.lastFullRead", { sources: labels(kept) }),
-    dropped.length > 0 && translate("deviceList.hiddenDevices", { sources: labels(dropped) }),
-  ].filter(Boolean).join(" ");
-}
-
 /**
  * The Devices tab (DESIGN.md pattern 1, register, as one-column list rows): every managed device the connected device
  * managers list, by person, with the settings they report, the summary counts and filters in the URL, and a device's
@@ -128,6 +105,11 @@ export default function DeviceList({
   const query = useQuery(devicesPageQuery(access, { q: route.q, standing: route.standing, person: null, page: route.page }));
   const data = query.data;
   const devices = data?.devices ?? [];
+  const showsStatements = !route.q.trim() && route.standing === "all" && route.page === 1;
+  const statements = useQuery({ ...statementsPageQuery(access, { person: null, page: 1 }), enabled: showsStatements }).data;
+  // What people state comes before an empty list of devices, and after a list that holds any.
+  const statementsFirst = data?.summary.total === 0 && Boolean(statements?.asking || statements?.people.length);
+  const stated = showsStatements && <StatedComputers key="stated" access={access} />;
   const searchBox = useDebouncedSearch(route.q, (committed) => onNavigate({ q: committed, ...FIRST_PAGE }), {
     discardOn: String(route.page),
   });
@@ -186,8 +168,8 @@ export default function DeviceList({
     ),
   }];
 
-  return (
-    <ContentStack>
+  const list = (
+    <ContentStack key="devices">
       {data && data.summary.total > 0 && (
         <CountLinks
           aria-label={t("deviceList.devicesSummary")}
@@ -230,7 +212,7 @@ export default function DeviceList({
       {incomplete.length > 0 && (
         <Banner status="warning"
           title={t("deviceList.syncIncomplete", { sources: labels(incomplete) })}
-          description={incompleteText(incomplete)} />
+          description={t("deviceList.lastFullRead", { sources: labels(incomplete) })} />
       )}
       {query.isError && data && (
         <PageFailure kind="refresh" title={t("deviceList.couldNotRefreshDevices")} loadedAt={query.dataUpdatedAt || undefined}
@@ -292,6 +274,7 @@ export default function DeviceList({
       </OverlayPresence>
     </ContentStack>
   );
+  return <>{statementsFirst ? [stated, list] : [list, stated]}</>;
 }
 
 function deviceKeyAt(devices: PostureDevice[], index: number): string | null {

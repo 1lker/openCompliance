@@ -280,7 +280,7 @@ export default function AnswerImportDrawer({ access, onClose, onChanged, onAuthF
     reading.current = controller;
     setPreviewing(true);
     try {
-      const found = await previewQuestionnaire(access, await base64Of(chosen), withRequestTimeout(controller.signal, IMPORT_TIMEOUT_MS), true);
+      const found = await previewQuestionnaire(access, await base64Of(chosen), withRequestTimeout(controller.signal, IMPORT_TIMEOUT_MS), { answered: true });
       if (!controller.signal.aborted) setSheets(found.sheets.map(asFound));
     } catch (failure) {
       if (!controller.signal.aborted) failed(failure, "questionnaires.import.checkFailed");
