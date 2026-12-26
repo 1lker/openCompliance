@@ -2494,13 +2494,17 @@
       "incomplete": "The test cannot decide: {{source}} not read in full.",
       "outdated": "The test cannot decide: {{source}} read too long ago.",
       "empty": "The test cannot decide: nothing listed in {{source}}.",
+      "sameSystem": "The test cannot decide: People comes from the system it is compared with.",
       "keys": {
         "email": "Work email",
         "name": "Name",
         "serial_number": "Serial number"
       },
       "unmatchable_one": "{{value}} without {{key}}",
-      "unmatchable_other": "{{value}} without {{key}}"
-    }
+      "unmatchable_other": "{{value}} without {{key}}",
+      "shared_one": "{{value}} with a repeated {{key}}",
+      "shared_other": "{{value}} with a repeated {{key}}"
+    },
+    "namesHidden": "Only people who may open the result see the names."
   }
 }

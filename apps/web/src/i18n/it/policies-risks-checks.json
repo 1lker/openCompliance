@@ -2597,13 +2597,17 @@
       "incomplete": "Il test non può decidere: lettura incompleta di {{source}}.",
       "outdated": "Il test non può decidere: lettura troppo vecchia di {{source}}.",
       "empty": "Il test non può decidere: nessun elemento in {{source}}.",
+      "sameSystem": "Il test non può decidere: Persone proviene dal sistema con cui è confrontato.",
       "keys": {
         "email": "E-mail di lavoro",
         "name": "Nome",
         "serial_number": "Numero di serie"
       },
       "unmatchable_one": "{{value}} senza {{key}}",
-      "unmatchable_other": "{{value}} senza {{key}}"
-    }
+      "unmatchable_other": "{{value}} senza {{key}}",
+      "shared_one": "{{value}} con valore ripetuto: {{key}}",
+      "shared_other": "{{value}} con valore ripetuto: {{key}}"
+    },
+    "namesHidden": "Vede i nomi solo chi può aprire il risultato."
   }
 }

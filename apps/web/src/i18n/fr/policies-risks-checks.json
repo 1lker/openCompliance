@@ -2597,13 +2597,17 @@
       "incomplete": "Le test ne peut pas conclure : lecture incomplète de {{source}}.",
       "outdated": "Le test ne peut pas conclure : lecture trop ancienne de {{source}}.",
       "empty": "Le test ne peut pas conclure : aucun élément dans {{source}}.",
+      "sameSystem": "Le test ne peut pas conclure : Personnes provient du système comparé.",
       "keys": {
         "email": "E-mail professionnel",
         "name": "Nom",
         "serial_number": "Numéro de série"
       },
       "unmatchable_one": "{{value}} sans {{key}}",
-      "unmatchable_other": "{{value}} sans {{key}}"
-    }
+      "unmatchable_other": "{{value}} sans {{key}}",
+      "shared_one": "{{value}} avec une valeur répétée : {{key}}",
+      "shared_other": "{{value}} avec une valeur répétée : {{key}}"
+    },
+    "namesHidden": "Seules les personnes pouvant ouvrir le résultat voient les noms."
   }
 }

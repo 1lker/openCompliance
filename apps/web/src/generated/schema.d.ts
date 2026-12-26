@@ -25876,6 +25876,16 @@ export interface components {
             /** @description Whether that collection was too long ago to count. */
             outdated: boolean;
             /**
+             * @description Whether the people come from the very system they are compared with. Each of its accounts
+             *     is then also a person, so a match proves nothing.
+             */
+            sameSystem?: boolean;
+            /**
+             * @description The records of either source that share what they are matched by with another record of
+             *     their source. It tells none of them apart, so whatever it matches stays undecided.
+             */
+            shared?: number;
+            /**
              * @description Those that do not state what they are matched by. While one of them may count, no resource
              *     is said to have no match.
              */
@@ -25940,6 +25950,11 @@ export interface components {
             /** @description Resources the source lists. */
             listed: number;
             /**
+             * @description A digest of every resource that failed or stays undecided, also of those beyond the ones
+             *     listed, so that one taking another's place is a new result.
+             */
+            openDigest?: string | null;
+            /**
              * @description Whether that collection was too long ago to count. If so, the result is insufficient
              *     evidence.
              */
@@ -25977,7 +25992,8 @@ export interface components {
         CustomTestMatch: "all" | "any";
         /**
          * @description What tells that a record of one source and a record of another are about the same thing. Case
-         *     and spaces around it do not count.
+         *     and spaces around it do not count, nor do doubled spaces, a final dot and how an accent is
+         *     encoded. An alias of an email address is another address.
          * @enum {string}
          */
         CustomTestMatchKey: "email" | "name" | "serial_number";

@@ -707,6 +707,31 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         record.text
     );
 
+    // Resources may name people, so somebody who only sets up tests reads how many, not which.
+    let presets = async |presets: &[Preset]| {
+        sqlx::query("UPDATE workspace_members SET presets = $2 WHERE workspace_id = $1")
+            .bind(&workspace)
+            .bind(presets)
+            .execute(&pool)
+            .await
+            .unwrap();
+    };
+    assert_ne!(
+        record.body["results"][0]["evaluation"]["resources"],
+        json!([])
+    );
+    presets(&[Preset::Administrator]).await;
+    let counted = get(&app, &cookie, &record_path).await;
+    presets(&[Preset::Administrator, Preset::ComplianceManager]).await;
+    let counted = &counted.body["results"][0]["evaluation"];
+    assert_eq!(
+        (&counted["resources"], &counted["failed"]),
+        (
+            &json!([]),
+            &record.body["results"][0]["evaluation"]["failed"]
+        )
+    );
+
     // A device without a name does not pass or leave a condition on its name, and a number that
     // is no version does not pass one.
     let device = |id: &str, hostname: Option<&str>| Device {
@@ -865,7 +890,23 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
             "insufficient_evidence",
             "insufficient_evidence",
         ),
+        (
+            "one name on two",
+            0,
+            true,
+            &[Some("api"), Some("web"), Some("web")],
+            "insufficient_evidence",
+            "failed",
+        ),
         ("no match", 0, true, &[Some("laptop")], "failed", "passed"),
+        (
+            "written another way",
+            0,
+            true,
+            &[Some("API."), Some(" web ")],
+            "passed",
+            "failed",
+        ),
         ("whole", 0, true, both, "passed", "failed"),
     ] {
         kandji(days_ago, complete, names).await;
@@ -878,6 +919,54 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
             );
         }
     }
+    // People read from the accounts they are compared with match every one of them, which proves
+    // nothing.
+    asset_inventory::reconcile(
+        &mut pool.acquire().await.unwrap(),
+        &workspace,
+        Source {
+            provider: Provider::GoogleWorkspace,
+            source: "directory",
+            kind: Kind::Account,
+        },
+        Utc::now(),
+        Some(&[Observed {
+            provider_id: "g1".to_owned(),
+            name: "former@example.com".to_owned(),
+            details: serde_json::Map::new(),
+        }]),
+    )
+    .await
+    .unwrap();
+    sqlx::query(
+        "WITH source AS (
+             INSERT INTO people_sources (workspace_id, provider, chosen_by_member_id)
+             VALUES ($1, 'google_workspace', 'operator') RETURNING workspace_id, provider)
+         INSERT INTO people_source_accounts
+             (workspace_id, provider, account_id, email, state, source_status, created_on)
+         SELECT workspace_id, provider, 'g1', 'former@example.com', 'active', 'active', current_date
+         FROM source",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let same_system = preview_across(json!({
+        "source": "google_workspace_accounts", "appliesTo": [], "match": "all", "passesWhen": [],
+        "comparedWith": {
+            "source": "people", "matchBy": "email", "expected": "present", "having": [],
+        },
+    }))
+    .await;
+    assert_eq!(
+        (
+            &same_system.body["result"],
+            &same_system.body["evaluation"]["compared"]["sameSystem"]
+        ),
+        (&json!("insufficient_evidence"), &json!(true)),
+        "{}",
+        same_system.text
+    );
     // A pass gives way once the second source is gone.
     let created = post(
         &app,

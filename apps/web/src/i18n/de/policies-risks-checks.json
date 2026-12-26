@@ -2494,13 +2494,17 @@
       "incomplete": "Der Test kann nicht entscheiden: {{source}} nicht vollständig gelesen.",
       "outdated": "Der Test kann nicht entscheiden: {{source}} vor zu langer Zeit gelesen.",
       "empty": "Der Test kann nicht entscheiden: {{source}} ohne Einträge.",
+      "sameSystem": "Der Test kann nicht entscheiden: Personen stammen aus dem System, mit dem verglichen wird.",
       "keys": {
         "email": "Geschäftliche E-Mail",
         "name": "Name",
         "serial_number": "Seriennummer"
       },
       "unmatchable_one": "{{value}} ohne Angabe: {{key}}",
-      "unmatchable_other": "{{value}} ohne Angabe: {{key}}"
-    }
+      "unmatchable_other": "{{value}} ohne Angabe: {{key}}",
+      "shared_one": "{{value}} mit mehrfach vergebener Angabe: {{key}}",
+      "shared_other": "{{value}} mit mehrfach vergebener Angabe: {{key}}"
+    },
+    "namesHidden": "Die Namen sieht nur, wer das Ergebnis öffnen darf."
   }
 }

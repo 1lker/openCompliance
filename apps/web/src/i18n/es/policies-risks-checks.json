@@ -2597,13 +2597,17 @@
       "incomplete": "La prueba no puede decidir: {{source}} sin leer por completo.",
       "outdated": "La prueba no puede decidir: última lectura de {{source}} demasiado antigua.",
       "empty": "La prueba no puede decidir: nada registrado en {{source}}.",
+      "sameSystem": "La prueba no puede decidir: Personas procede del sistema con el que se compara.",
       "keys": {
         "email": "Correo de trabajo",
         "name": "Nombre",
         "serial_number": "Número de serie"
       },
       "unmatchable_one": "{{value}} sin {{key}}",
-      "unmatchable_other": "{{value}} sin {{key}}"
-    }
+      "unmatchable_other": "{{value}} sin {{key}}",
+      "shared_one": "{{value}} con valor repetido: {{key}}",
+      "shared_other": "{{value}} con valor repetido: {{key}}"
+    },
+    "namesHidden": "Solo ven los nombres quienes pueden abrir el resultado."
   }
 }

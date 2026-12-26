@@ -2494,13 +2494,17 @@
       "incomplete": "Test karar veremiyor: {{source}} tam okunmadı.",
       "outdated": "Test karar veremiyor: {{source}} çok uzun süre önce okundu.",
       "empty": "Test karar veremiyor: {{source}} listesi boş.",
+      "sameSystem": "Test karar veremiyor: Kişiler, karşılaştırıldığı sistemden geliyor.",
       "keys": {
         "email": "İş e-postası",
         "name": "Ad",
         "serial_number": "Seri numarası"
       },
       "unmatchable_one": "{{value}} kayıtta eksik: {{key}}",
-      "unmatchable_other": "{{value}} kayıtta eksik: {{key}}"
-    }
+      "unmatchable_other": "{{value}} kayıtta eksik: {{key}}",
+      "shared_one": "{{value}} kayıtta yinelenen: {{key}}",
+      "shared_other": "{{value}} kayıtta yinelenen: {{key}}"
+    },
+    "namesHidden": "Adları yalnızca sonucu açabilen kişiler görür."
   }
 }

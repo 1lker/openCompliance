@@ -92,16 +92,26 @@ impl Others {
         }
     }
 
-    /// Whether a record that counts has this key; `None` when that is open.
-    fn holds(&self, key: Option<&str>) -> Option<bool> {
-        let matching = self.by_key.get(key?).map_or(&[][..], Vec::as_slice);
-        if matching.contains(&Some(true)) {
-            Some(true)
-        } else if self.unmatchable || matching.contains(&None) {
-            None
-        } else {
-            Some(false)
+    /// Whether a record that counts has this key; `None` when that is open. A key that several
+    /// records have tells none of them apart, so it leaves the answer open.
+    fn holds(&self, key: Option<&str>, expected: Expected) -> Option<bool> {
+        match self.by_key.get(key?).map_or(&[][..], Vec::as_slice) {
+            [Some(true)] => Some(true),
+            // The record it matches does not count. One that does not say what it is matched by
+            // may still belong to the resource, so nothing is said to be absent beside one.
+            [Some(false)] if !(self.unmatchable && expected == Expected::Absent) => Some(false),
+            [] if !self.unmatchable => Some(false),
+            _ => None,
         }
+    }
+
+    /// How many records share their key with another one.
+    pub fn shared(&self) -> usize {
+        self.by_key
+            .values()
+            .map(Vec::len)
+            .filter(|records| *records > 1)
+            .sum()
     }
 }
 
@@ -124,7 +134,7 @@ impl Comparison {
 
     /// Whether the resource with this key meets the comparison; `None` when that is open.
     pub(super) fn judge(&self, key: Option<&str>, others: &Others) -> Option<bool> {
-        let held = others.holds(key)?;
+        let held = others.holds(key, self.expected)?;
         Some(held == (self.expected == Expected::Present))
     }
 
