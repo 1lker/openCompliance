@@ -468,6 +468,7 @@
       "github-accounts-linked-to-current-people@1": "Gli account rimasti attivi dopo una partenza possono dare a estranei accesso al codice privato.",
       "github-default-code-security-configuration@1": "Senza le impostazioni del team il repository può perdere importanti controlli di sicurezza.",
       "github-security-issues-resolved-within-time@1": "Un problema di sicurezza segnalato può esporre gli utenti se non viene risolto in tempo.",
+      "github-merged-with-passing-checks@1": "Chi può aggirare le regole può unire una modifica che non ha mai superato i controlli.",
       "github-change-approval@1": "Una revisione finale può individuare modifiche rischiose aggiunte dopo una precedente approvazione.",
       "github-change-approval@2": "Una revisione finale può individuare modifiche rischiose aggiunte dopo una precedente approvazione."
     },

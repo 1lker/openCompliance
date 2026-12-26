@@ -20032,6 +20032,66 @@
       ]
     },
     {
+      "rule": "github.merged-with-passing-checks",
+      "source": {
+        "file": "tests-github.json",
+        "test": "github-merged-with-passing-checks"
+      },
+      "review": "Evidences that each pull request merged into the production branch had passed its required checks at that moment, as GitHub judged it, so changes were tested before release. For the EU and UK packs, changes that were in fact tested before they reached the production branch directly evidence NIS2 change management (CIR-6.4.1) and DORA ICT change management (RTS-1774-ART-17, RTS-1774-ART-38). For NIST, checks that had passed at each merge show that changes are tested (NIST CSF 2.0 PR.PS-06; NIST SP 800-53 CM-3(2)). For FedRAMP, checks that had passed at each merge show that changes are tested automatically (KSI-CMT-VTD).",
+      "mappings": [
+        {
+          "framework": "aicpa-soc2-security",
+          "edition": "2017",
+          "requirements": [
+            "CC8.1"
+          ]
+        },
+        {
+          "framework": "iso-iec-27001",
+          "edition": "2022",
+          "requirements": [
+            "A.8.32"
+          ]
+        },
+        {
+          "framework": "eu-nis2",
+          "edition": "2022-2555-2024-2690",
+          "requirements": [
+            "CIR-6.4.1"
+          ]
+        },
+        {
+          "framework": "eu-dora",
+          "edition": "2022-2554-l2-2024-2025",
+          "requirements": [
+            "RTS-1774-ART-17",
+            "RTS-1774-ART-38"
+          ]
+        },
+        {
+          "framework": "nist-csf",
+          "edition": "2.0",
+          "requirements": [
+            "PR.PS-06"
+          ]
+        },
+        {
+          "framework": "nist-sp-800-53",
+          "edition": "r5-5.2.0",
+          "requirements": [
+            "CM-3(2)"
+          ]
+        },
+        {
+          "framework": "fedramp",
+          "edition": "cr26-v33",
+          "requirements": [
+            "KSI-CMT-VTD"
+          ]
+        }
+      ]
+    },
+    {
       "rule": "github.secret-alerts-resolved",
       "source": {
         "file": "tests-github.json",

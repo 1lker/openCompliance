@@ -468,6 +468,7 @@
       "github-accounts-linked-to-current-people@1": "Accounts left behind when people leave can still give outsiders access to private code.",
       "github-default-code-security-configuration@1": "A repository can miss important security checks when the team’s settings do not apply to it.",
       "github-security-issues-resolved-within-time@1": "A reported security problem can leave users exposed if nobody resolves it in time.",
+      "github-merged-with-passing-checks@1": "Someone who may bypass the rules can merge a change that never passed its checks.",
       "github-change-approval@1": "A final review can catch risky changes added after an earlier approval.",
       "github-change-approval@2": "A final review can catch risky changes added after an earlier approval."
     },
