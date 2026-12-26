@@ -127,11 +127,25 @@ impl Pending {
 /// example's compliance program and, when private document storage is available, its
 /// document. Safe to repeat: every write carries a fixed request ID, a part that is complete is
 /// not run again, and the program takes what the workspace already holds as done.
+///
+/// People change an example they use, and a request of the seed can then be refused. That is
+/// logged and leaves the rest out until the next start; only a new example fails with it.
 pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
     let pack = demo_pack::configured()?;
-    run_with_pack(state, Pending::read(state).await?, pack).await?;
-    super::organisation::seed(&state.pool).await?;
-    Ok(())
+    let pending = Pending::read(state).await?;
+    let result = async {
+        run_with_pack(state, pending, pack).await?;
+        super::organisation::seed(&state.pool).await?;
+        Ok(())
+    }
+    .await;
+    match result {
+        Err(error) if !pending.roles => {
+            tracing::error!(%error, "Could not add the example's missing content");
+            Ok(())
+        }
+        result => result,
+    }
 }
 
 /// Whether [`seed`] still has content to add, and so may upload files.
