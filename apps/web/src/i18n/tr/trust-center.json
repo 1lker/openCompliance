@@ -46,8 +46,6 @@
     "record": "Kabul kaydı",
     "last": ", son indirme tarihi",
     "title": "Erişim talepleri",
-    "waiting_one": "{{number}} talep bekliyor",
-    "waiting_other": "{{number}} talep bekliyor",
     "loading": "Erişim talepleri yükleniyor",
     "failed": "Erişim talepleri yüklenemedi",
     "empty": "Henüz talep yok",
@@ -77,6 +75,7 @@
     "columnAccess": "Erişim",
     "kept_one": "Siz diğerlerine karar verene kadar {{number}} onaysız talep daha bekliyor.",
     "kept_other": "Siz diğerlerine karar verene kadar {{number}} onaysız talep daha bekliyor.",
+    "keptFull": "{{number}} onaysız talep daha bekliyor, daha eskileri siliniyor.",
     "unconfirmed": "Adres onaylanmadı",
     "declineNote": "Ekip notu: {{note}}"
   },

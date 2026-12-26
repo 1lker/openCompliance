@@ -2056,6 +2056,7 @@
   "exportDownloadZip": "ZIP indir",
   "exportTooLarge": "Bu kadar kanıt tek bir ZIP'e sığmıyor. Daha kısa bir dönem seçin veya kontrolleri tek tek dışa aktarın.",
   "exportNotCreated": "ZIP oluşturulamadı.",
+  "exportTookTooLong": "Bu işlem çok uzun sürdü. Başka dışa aktarmalar sürüyor olabilir.",
   "exportContentsUnread": "Kanıtlar sayılamadı.",
   "evidenceExported": "Kanıtlar dışa aktarıldı",
   "exportDownloadedFile": "İndirilen dosya",

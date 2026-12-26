@@ -46,9 +46,6 @@
     "record": "Registro do aceite",
     "last": ", último",
     "title": "Solicitações de acesso",
-    "waiting_one": "{{number}} pendentes",
-    "waiting_other": "{{number}} pendentes",
-    "waiting_many": "{{number}} pendentes",
     "loading": "Carregando solicitações de acesso",
     "failed": "Não foi possível carregar as solicitações de acesso",
     "empty": "Ainda não há solicitações",
@@ -80,6 +77,7 @@
     "kept_one": "Mais {{number}} solicitação não confirmada aguarda até você decidir sobre outras.",
     "kept_many": "Mais {{number}} solicitações não confirmadas aguardam até você decidir sobre outras.",
     "kept_other": "Mais {{number}} solicitações não confirmadas aguardam até você decidir sobre outras.",
+    "keptFull": "Mais {{number}} solicitações não confirmadas aguardam e as mais antigas são descartadas.",
     "unconfirmed": "Endereço não confirmado",
     "declineNote": "Nota da equipe: {{note}}"
   },

@@ -46,8 +46,6 @@
     "record": "Nachweis der Zustimmung",
     "last": ", zuletzt",
     "title": "Zugriffsanfragen",
-    "waiting_one": "{{number}} ausstehend",
-    "waiting_other": "{{number}} ausstehend",
     "loading": "Zugriffsanfragen werden geladen",
     "failed": "Zugriffsanfragen konnten nicht geladen werden",
     "empty": "Noch keine Anfragen",
@@ -77,6 +75,7 @@
     "columnAccess": "Zugriff",
     "kept_one": "{{number}} weitere unbestätigte Anfrage wartet, bis Sie über andere entschieden haben.",
     "kept_other": "{{number}} weitere unbestätigte Anfragen warten, bis Sie über andere entschieden haben.",
+    "keptFull": "{{number}} weitere unbestätigte Anfragen warten, ältere werden verworfen.",
     "unconfirmed": "Adresse nicht bestätigt",
     "declineNote": "Teamnotiz: {{note}}"
   },
