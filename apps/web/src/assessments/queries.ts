@@ -16,6 +16,10 @@ export type Harm = Schema["SubjectRisk"];
 export type Options = Schema["AssessmentOptions"];
 export type Approval = Pick<Schema["ApprovePrivacyAssessment"], "kind" | "id">;
 export const viewOf = (kind: Kind) => (kind === "dpia" ? "dpias" : "transfer-assessments");
+/** The unfinished version an activity's DPIA stands at, among `records`. Its first activity is the one it belongs to. */
+export const openDpiaDraft = (activityId: string, records: readonly Version[] = []) =>
+  records.find((record) => record.activityIds[0] === activityId && !record.superseded && !record.legacy
+    && !record.awaitingApproval && record.fields.status !== "approved");
 export const canManage = (access: WorkspaceAccess) => !isRoleRestricted(access, "processing-activities");
 
 const base = "/api/privacy-assessments";

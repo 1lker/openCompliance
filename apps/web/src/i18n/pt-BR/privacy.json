@@ -611,6 +611,9 @@
       "completed": "DPIA concluída"
     },
     "noDpiaYet": "Nenhuma DPIA registrada ainda",
+    "dpiaDraft": "Rascunho da DPIA",
+    "continueDraft": "Continuar rascunho",
+    "continueDpiaDraft": "Continuar o rascunho da DPIA",
     "loadingEvents": "Carregando atividade",
     "eventsFailed": "Alguns eventos de atividade não puderam ser carregados.",
     "loadingOlderEvents": "Carregando atividades anteriores",
@@ -721,7 +724,8 @@
       "independent_approver_required": "Escolha outro operador ativo. Você não pode aprovar o próprio envio.",
       "engagement_closed": "Este trabalho de auditoria está encerrado e já não pode ser alterado.",
       "role_not_allowed": "Sua função não permite esta ação.",
-      "not_found": "O registro ou item vinculado não pôde ser encontrado neste espaço de trabalho."
+      "not_found": "O registro ou item vinculado não pôde ser encontrado neste espaço de trabalho.",
+      "dpia_already_exists": "Esta atividade tem um rascunho de DPIA. Feche este formulário e continue o rascunho."
     },
     "days": "dias",
     "download": "baixar",
