@@ -51,8 +51,7 @@ impl AwsAccount {
 }
 
 /// A repository a member took out of scope and back. A test that passes on the others does not speak
-/// for it until a run reads it again (`checks::repository_unread`). Only the latest time it was out
-/// of scope is known.
+/// for it until a run reads it again (`checks::repository_unread`). One for each time it was out of scope.
 #[derive(FromRow)]
 pub struct ReturnedRepository {
     provider: String,
@@ -118,7 +117,10 @@ impl PastTargets {
         .await?;
         let repositories = sqlx::query_as(
             "SELECT provider, repository_id, returned_at, dropped_at FROM connector_repositories_left
-             WHERE workspace_id = $1 AND returned_at IS NOT NULL",
+             WHERE workspace_id = $1 AND returned_at IS NOT NULL
+             UNION ALL
+             SELECT provider, repository_id, returned_at, dropped_at
+             FROM connector_repositories_left_before WHERE workspace_id = $1",
         )
         .bind(workspace)
         .fetch_all(&mut *connection)
@@ -129,7 +131,11 @@ impl PastTargets {
              CROSS JOIN LATERAL connector_known_targets($1, asked.provider) known
              LEFT JOIN LATERAL connector_chosen_targets($1, asked.provider) chosen USING (target_id)
              UNION ALL
-             -- A past day keeps what it said of a never read subscription or project taken off since.
+             -- A past day keeps what it said of a never read repository, subscription or project taken
+             -- off since.
+             SELECT provider, repository_id, since, until
+             FROM connector_repositories_chosen_before WHERE workspace_id = $1
+             UNION ALL
              SELECT provider, target_id, since, removed_at FROM connector_read_targets
              WHERE workspace_id = $1 AND removed_at IS NOT NULL",
         )

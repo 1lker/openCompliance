@@ -343,8 +343,7 @@ An audit against the framework is judged on one moment, and its figure, its leve
 Trends and the framework page read a past day the same way: the records made and the test results in by then. What came later changes nothing, such as a new result, a resource left out of the tests or a disconnected source. A test marked as not applicable counts until that decision, and the frameworks active that day decide which tests are needed. Some choices keep no earlier value, so a past figure can still change with them:
 
 - The choice between every test and the needed ones (Settings › Workspace, Which tests count): today's holds.
-- A control mapped again after it was unmapped, or a policy linked again: the days in between read as mapped or linked.
-- A selected repository that was never read holds passes back. Once it is out of scope, earlier days no longer show that. Of a repository's times out of scope, only the latest is known.
+- Changes made before the workspace was updated to the version with migration `0723_past_links_and_scope`: a control mapped or a policy linked again reads as if it had never been off, a repository taken out of scope unread as if it had never held passes back, and only the latest time a repository was out of scope is known. Since then every change counts from its day.
 
 A past day has no figure, and the page says why, when:
 
