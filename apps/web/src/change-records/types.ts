@@ -14,6 +14,7 @@ export type ChangeState =
   | "implemented"
   | "implemented_without_approval"
   | "closed"
+  | "not_carried_out"
   | "rejected";
 
 export type ChangeOutcome = "successful" | "rolled_back" | "failed";
@@ -43,6 +44,7 @@ export type ChangeHistoryAction =
   | "implemented_without_approval"
   | "closed"
   | "closed_without_approval"
+  | "not_carried_out"
   | "imported"
   | "api_recorded";
 

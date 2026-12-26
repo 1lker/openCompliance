@@ -295,7 +295,7 @@ export function DecideAccounts({ access, detail, emptyState, tabHref, decidedHer
         : shown.length === 0 ? (
           <EmptyState isCompact headingLevel={2} title={tab === "to_carry_out" ? t("nothingToCarryOut") : t("nothingDone")} />
         ) : tab !== "to_decide" ? (
-          <DecisionGroup key={tab} title={tabLabel[tab]} count={shown.length}>
+          <DecisionGroup key={tab} title={tabLabel[tab]} count={shown.length} isTitleHidden={shown.length === inTab.length}>
             {shown.map((account) => row(account, "listed"))}
           </DecisionGroup>
         ) : groups.map(({ attention, rows }) => {

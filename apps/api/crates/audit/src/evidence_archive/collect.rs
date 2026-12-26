@@ -435,8 +435,14 @@ pub(super) async fn collect(
     let mut pictures_left_out = BTreeMap::new();
     let mut picture_bytes = MAX_PICTURE_BYTES;
     for policy in &policies {
-        let files =
-            policy_files(connection, &member.workspace_id, policy, &mut picture_bytes).await?;
+        let files = policy_files(
+            connection,
+            &member.workspace_id,
+            policy,
+            exceptions_when(window),
+            &mut picture_bytes,
+        )
+        .await?;
         if !files.pictures_left_out.is_empty() {
             pictures_left_out.insert(files.document.path.clone(), files.pictures_left_out);
         }
@@ -1048,20 +1054,36 @@ async fn statement_in_force(
     .map_err(database_unavailable)
 }
 
+/// Which days the exceptions named beside a policy were in force on.
+pub(super) const fn exceptions_when(window: Option<EvidenceWindow>) -> &'static str {
+    if window.is_some() {
+        "during the period"
+    } else {
+        "when the archive was made"
+    }
+}
+
 async fn policies_in_force(
     connection: &mut PgConnection,
     member: &Member,
     links: &[PolicyLink],
     window: Option<EvidenceWindow>,
 ) -> Result<Vec<SelectedPolicy>, AppError> {
-    let window = match window {
-        Some(window) => window,
-        None => {
-            let today = Utc::now().date_naive();
-            EvidenceWindow::period(today, today.succ_opt().ok_or_else(invalid)?)
-        }
-    };
     let ids: BTreeSet<i64> = links.iter().map(|link| link.policy_id).collect();
     let ids: Vec<i64> = ids.into_iter().collect();
-    policies::in_force_texts(connection, &member.workspace_id, &ids, window).await
+    if let Some(window) = window {
+        return policies::in_force_texts(connection, &member.workspace_id, &ids, window).await;
+    }
+    let today = Utc::now().date_naive();
+    let today = EvidenceWindow::period(today, today.succ_opt().ok_or_else(invalid)?);
+    let mut held = policies::in_force_texts(connection, &member.workspace_id, &ids, today).await?;
+    // An exception ended earlier today was in force on this day, but is not any more.
+    for policy in &mut held {
+        if let Some(exceptions) = &mut policy.exceptions {
+            exceptions
+                .retain(|exception| exception.end.is_none() && !exception.ended_by_retirement());
+            policy.exception_count = exceptions.len();
+        }
+    }
+    Ok(held)
 }

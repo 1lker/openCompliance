@@ -57,6 +57,7 @@ The API is a Cargo workspace (`Cargo.toml` at the root lists `apps/cli`, `apps/a
 | `open-compliance-api` | `apps/api` | The library `open_compliance_api`: `src/lib.rs` (thin crate root and re-exports), `src/router.rs` + `src/router/{system,connectors}.rs` (`api_routes`), `src/openapi.rs` + `src/openapi/*.rs` (`Api` and `contract()`), `src/cli.rs` + `src/cli/{server,schedulers}.rs`, `src/runtime_config.rs`, `src/route_guard_app` (`app()`, `serving`, the route tests and `PUBLIC_ROUTES`), the operator commands' `src/deployment_check` and `src/setup_check`, `src/approval_example` (it drives the real router), and feature test facades `src/<name>.rs` for tests of lower crates that must drive the router from here. `src/program_tests.rs` is the root of a second test program with the facades of the program, people, audit and Trust Center features. The binary `open-compliance-api` (`src/main.rs`) only calls `open_compliance_api::run()` and builds no test harness. `apps/api/tests/cli` (the operator command tests, which run the built binary) stays here. |
 | `open-compliance-core` | `apps/api/crates/core` | `AppState`, `ApiError`, `ApiFailure`, `api_error`, `valid_id`, `access`, the `route_guard` mechanism, `people`, `page_cursor`, `oidc_provider`, `oidc_store`, `evidence_store`, `server_secret`, `config`, `limits`, `outcome`. It uses no other crate of ours. |
 | `open-compliance-parsers` | `apps/api/crates/parsers` | Change-record CSV, CSV redaction, migration archives and policy HTML, Prowler JSON, uploaded evidence, framework packs, publishers' framework files, customer questionnaires, Word policies and the starter control library. The fuzz harness links this crate and, for SAML, `identity`, so both use only `core` from the workspace and never a connector or cloud SDK crate. |
+| `open-compliance-posture` | `apps/api/crates/posture` | The judgements of cloud settings shared by a connector, which asks about a running account, and by `oc`, which asks about infrastructure code: ports open to the internet, public S3 buckets, resource policies, database encryption and backups. Plain values in, a judgement out; it uses no other crate of ours and no cloud SDK. |
 | `open-compliance-migrations` | `apps/api/crates/migrations` | `MIGRATOR`, the one `sqlx::migrate!` of the migrations in `apps/api/migrations`, which stay there. |
 | `open-compliance-connectors` | `apps/api/crates/connectors` | `connector_contract`, `checks`, `collection_catch_up`, `connector_inventory`, `token_account`: the platform every connector uses. `token_account` is the account, schedule and runs of a connector that reads one account with a token (Anthropic, Clerk, Cloudflare, Doppler, Netlify, OpenAI, Supabase, Vercel). Uses `core` and the two client crates. |
 | `open-compliance-identity` | `apps/api/crates/identity` | `members` (with the example roster), `assignment_members`, `oidc_routes`. Uses `core` only. |
@@ -75,6 +76,28 @@ The table names the layers, not every crate: `ls apps/api/crates` lists them, an
 - A test that drives the router lives in `open-compliance-api`, under its old module path, and no other crate takes `open-compliance-api` as a dev-dependency: every test binary that links the router is rebuilt and relinked after any edit at or below it, so the router package keeps them few (its library's tests, `src/program_tests.rs` and `tests/cli`). The first two are one suite in two halves of similar size that compile side by side: declare a new facade in one of them only, connectors and the platform in `src/lib.rs`, the program, people, audit and Trust Center in `src/program_tests.rs`. A helper both halves use goes in `src/test_support`. Its module there is a facade, `mod x { pub(crate) use open_compliance_<crate>::x::*; #[cfg(test)] mod tests; }`, which also restates, under `#[cfg(test)]`, the imports the tests used to reach through `use super::*`; a nested test module gets a nested facade (`control_register::starter_controls`, `external_findings::report_files`). A test that does not drive the router stays in its crate as a unit test, also when it uses another module's test helper: the helper is `pub` in a `test_support` module of the crate that owns it, behind that crate's `test-support` feature (`handoff_package::test_support` in `audit`). A new test of the router package's operator commands is a module of `apps/api/tests/cli`, not a new file in `apps/api/tests/`, which would be one more binary that links the router.
 - A new connector gets its own crate, copied from `crates/slack`, that depends on `core`, `connectors` and the client crates below them; it never depends on a sibling connector crate.
 - Run `cargo test --workspace`, never one `-p` crate alone, so dependency features stay the same as in the gate's build.
+
+## Migrations
+
+- **Widen a CHECK constraint with `NOT VALID`.** A migration that only lets a table accept one more value, such as a new `kind` of `access_events`, ends the new constraint with `NOT VALID`. Without it PostgreSQL reads every row again, about 3 seconds for 2 million entries, once for each migration in the update, while the server is down. `NOT VALID` skips only the rows already there, which the old, narrower rule has let in. Every later insert and update is checked as before. Don't add a `VALIDATE CONSTRAINT`: it reads the whole table again and finds nothing. Read the installed rule with `pg_get_expr`, as below, not with `pg_get_constraintdef` as some older migrations do: that returns the words `NOT VALID` as part of the text.
+
+  ```sql
+  DO $$
+  DECLARE
+      installed text;
+  BEGIN
+      SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
+      WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
+      ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
+      EXECUTE format(
+          'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind = %L) NOT VALID',
+          installed, 'example_recorded');
+  END $$;
+  ```
+
+  - The same holds for a rule about the new kind alone, `CASE WHEN kind = 'example_recorded' THEN <its rule> ELSE <installed rule> END`, as no stored row has that kind yet.
+  - Leave `NOT VALID` out when the new rule could refuse a stored row, and for foreign keys. Put all such changes to one table in one `ALTER TABLE`, which reads the table once.
+  - Never add `NOT VALID` to a migration that is already on main: its checksum would change, and servers that ran it would refuse to start.
 
 ## Web routes and data
 

@@ -59,6 +59,7 @@
   "ticket": "Chamado ou alteração",
   "nameRequired": "Digite o nome da análise em uma linha.",
   "systemRequired": "Escolha pelo menos um sistema.",
+  "systemsOrImport": "Conecte um sistema ou importe contas.",
   "connectionChanged": "Uma conexão mudou. Confirme quais sistemas incluir.",
   "csvRequired": "Escolha um arquivo CSV com pelo menos uma conta.",
   "csvLimit": "Escolha um arquivo CSV menor que 240 KB.",

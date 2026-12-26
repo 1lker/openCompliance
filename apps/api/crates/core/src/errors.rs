@@ -179,6 +179,13 @@ impl AppError {
         self.code
     }
 
+    /// `400 invalid_request` that says nothing more.
+    pub(crate) fn is_plain_invalid(&self) -> bool {
+        self.code == ErrorCode::InvalidRequest
+            && self.status == StatusCode::BAD_REQUEST
+            && self.payload.is_none()
+    }
+
     pub fn is_not_found(&self) -> bool {
         self.status == StatusCode::NOT_FOUND
     }
