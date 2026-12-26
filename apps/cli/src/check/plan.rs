@@ -6,7 +6,10 @@ use std::collections::HashSet;
 
 use serde_json::Value;
 
-use super::source::{Sources, Written};
+use super::{
+    links::passes_nothing,
+    source::{Sources, Written},
+};
 
 /// The major version of the plan format this reader knows. A minor version only adds fields.
 const FORMAT_MAJOR: &str = "1.";
@@ -22,7 +25,19 @@ const NOT_DESTROYED: [&str; 2] = ["aws_default_security_group", "aws_s3_bucket_a
 /// The blocks inside a resource that the tests read. The plan's configuration leaves out one that
 /// is written as `dynamic`, so an unknown one that it does not mention may still be in the code.
 /// The rules of a security group are not among them: the plan writes those out one by one.
-const BLOCKS: [&str; 3] = ["access_control_policy", "grant", "statement"];
+const BLOCKS: [&str; 11] = [
+    "block_device_mappings",
+    "launch_template",
+    "access_control_policy",
+    "default_cache_behavior",
+    "ebs_block_device",
+    "grant",
+    "inline_policy",
+    "metadata_options",
+    "ordered_cache_behavior",
+    "root_block_device",
+    "statement",
+];
 
 /// A step into a module, or a part of a reference: a name and the key in brackets behind it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -70,6 +85,7 @@ enum State {
 }
 
 /// A resource, or a data source, as it is after the plan.
+#[derive(Clone)]
 pub struct Resource<'a> {
     pub address: &'a str,
     pub module: Vec<Step>,
@@ -85,6 +101,8 @@ pub struct Resource<'a> {
     /// Whether the code lets go of it and it goes on running as it was. When it is replaced, the
     /// new one has the same address.
     pub left_running: bool,
+    before: &'a Value,
+    before_sensitive: &'a Value,
     values: &'a Value,
     unknown: &'a Value,
     sensitive: &'a Value,
@@ -104,10 +122,14 @@ pub struct Earlier<'a> {
     /// Whether the other one is made after it is gone. A destroy that comes later may take away
     /// what the new one set.
     pub made_again: bool,
+    /// The provider block it is written for, when it is still in the code.
+    pub provider: Option<&'a str>,
 }
 
 pub struct Plan<'a> {
     pub root: &'a Value,
+    /// The provider blocks of the code, by their key.
+    providers: &'a Value,
     pub resources: Vec<Resource<'a>>,
     pub earlier: Vec<Earlier<'a>>,
     pub sources: &'a Sources,
@@ -220,6 +242,9 @@ impl<'a> Plan<'a> {
                 earlier.push(Earlier {
                     address: change["address"].as_str().ok_or("checkNotPlan")?,
                     destroyed: has_action(change, "delete"),
+                    provider: Self::resource(root, change, sources, State::After)
+                        .flatten()
+                        .and_then(|resource| resource.provider()),
                     made_again: first == "delete" && has_action(change, "create"),
                     kind: change["type"].as_str().ok_or("checkNotPlan")?,
                     before,
@@ -238,6 +263,7 @@ impl<'a> Plan<'a> {
         }
         let plan = Self {
             root,
+            providers: &document["configuration"]["provider_config"],
             resources,
             earlier,
             sources,
@@ -362,12 +388,33 @@ impl<'a> Plan<'a> {
             changes: actions != ["no-op"],
             created: state == State::After && actions.contains(&"create"),
             left_running: state == State::LeftRunning,
+            before: &change["before"],
+            before_sensitive: &change["before_sensitive"],
             values,
             unknown,
             sensitive,
             code,
             sources,
         }))
+    }
+
+    /// Whether the code has one provider block of the kind its resources are written for, and
+    /// that one stands for a single account and Region. A resource that left the code was then
+    /// written for it too.
+    pub fn has_one_provider(&self) -> bool {
+        let mut providers = self
+            .resources
+            .iter()
+            .filter(|resource| !resource.data)
+            .filter_map(Resource::provider);
+        let Some(first) = providers.next() else {
+            return false;
+        };
+        let kind = &self.providers[first]["name"];
+        let mut written = self.providers.as_object().into_iter().flatten();
+        providers.all(|other| other == first)
+            && written.all(|(key, block)| key == first || block["name"] != *kind)
+            && self.sources.is_one_account(first)
     }
 
     /// The managed resources of the given kinds.
@@ -414,8 +461,9 @@ impl<'a> Resource<'a> {
             return Setting::Sensitive;
         }
         if *unknown == true {
-            // A setting the provider fills in is unknown too when the code does not mention it.
-            return if self.mentions(name) {
+            // A setting the provider fills in is unknown too when the code does not mention it, or
+            // gives it nothing.
+            return if self.mentions(name) && !passes_nothing(self.sources, self, name) {
                 Setting::AtApply
             } else {
                 Setting::Unset
@@ -440,8 +488,8 @@ impl<'a> Resource<'a> {
     }
 
     /// The provider block it is written for.
-    pub fn provider(&self) -> Option<&'a Value> {
-        self.code.map(|code| &code["provider_config_key"])
+    pub fn provider(&self) -> Option<&'a str> {
+        self.code?["provider_config_key"].as_str()
     }
 
     /// The words its block starts with.
@@ -459,6 +507,22 @@ impl<'a> Resource<'a> {
             .is_none_or(|code| !code["expressions"][name].is_null())
             || self.sources.holds(&self.module, &self.words(), name) == Some(true);
         !self.created && !written
+    }
+
+    /// The same resource as it is before the plan. None for a new one.
+    pub fn earlier_self(&self) -> Option<Self> {
+        self.before.is_object().then(|| Self {
+            created: false,
+            values: self.before,
+            unknown: &Value::Null,
+            sensitive: self.before_sensitive,
+            ..self.clone()
+        })
+    }
+
+    /// The value of a setting before the plan, null for a new resource.
+    pub fn earlier(&self, name: &str) -> &'a Value {
+        &self.before[name]
     }
 
     /// The marks of what is unknown inside a setting.

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use futures_util::future::join_all;
 use open_compliance_posture::{
-    network::{ADMIN_PORTS, EVERY_PROTOCOL},
+    network::{ADMIN_PORTS, EVERY_PROTOCOL, HIGH_RISK_PORTS},
     rule_set::{self, SetRule},
 };
 use tokio::time::Instant;
@@ -17,13 +17,6 @@ use crate::aws_connector::{
     source::{BlockPublicAccess, CallError, NetworkInterface, SecurityGroupRule, Source, Volume},
 };
 
-/// The high-risk ports of Security Hub CSPM EC2.19 (`blockedPorts`), a default Security Hub
-/// does not let the user change.
-/// https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-19
-const HIGH_RISK_PORTS: &[i32] = &[
-    20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500,
-    5601, 8080, 8088, 8888, 9200, 9300,
-];
 pub(super) const RULES_CALL: &str = "EC2 DescribeSecurityGroupRules";
 const ENTRIES_CALL: &str = "EC2 GetManagedPrefixListEntries";
 /// Gives the version of a prefix list too long for one page.

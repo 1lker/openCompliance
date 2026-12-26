@@ -1,12 +1,13 @@
-//! Whether the code opens a remote administration port to the whole internet.
+//! Whether the code opens a remote administration port, or another high-risk port, to the whole
+//! internet.
 
 use open_compliance_posture::network::{
-    ADMIN_PORTS, ANYWHERE_IPV4, DescribedRule, EVERY_PROTOCOL, Opens, Part, cover_internet,
-    described_opens, whole_internet,
+    ADMIN_PORTS, ANYWHERE_IPV4, DescribedRule, EVERY_PROTOCOL, HIGH_RISK_PORTS, Opens, Part,
+    cover_internet, described_opens, whole_internet,
 };
 use serde_json::Value;
 
-use super::{Answers, NO_ADMIN_PORTS, unknown};
+use super::{Answers, NO_ADMIN_PORTS, NO_HIGH_RISK_PORTS, set_outside, unknown};
 use crate::check::{
     plan::{Plan, Resource, Setting},
     verdict::{Reason, Seen},
@@ -40,6 +41,11 @@ struct Inbound<'a> {
 }
 
 pub fn judge(answers: &mut Answers) {
+    watch(answers, NO_ADMIN_PORTS, ADMIN_PORTS);
+    watch(answers, NO_HIGH_RISK_PORTS, HIGH_RISK_PORTS);
+}
+
+fn watch(answers: &mut Answers, test: &'static str, watched: &[i32]) {
     let plan = answers.plan;
     for resource in &plan.resources {
         if resource.data {
@@ -66,25 +72,27 @@ pub fn judge(answers: &mut Answers) {
                     let marks = [resource.unknown(INGRESS), resource.sensitive(INGRESS)];
                     let mut rule = inline(block, marks.map(|marks| &marks[at]));
                     if repeats {
-                        left_outside(plan, resource, &mut rule);
+                        left_outside(plan, resource, watched, &mut rule);
                     }
                     rules.push(rule);
                 }
-                weigh(&rules, &mut seen);
+                weigh(&rules, watched, &mut seen);
                 if repeats && !seen.broken.is_empty() {
                     seen.unclear.append(&mut seen.broken);
-                    seen.unclear(Reason::from("whySetOutside").with("setting", INGRESS));
+                    seen.unclear(set_outside(INGRESS));
                 }
             }
             RULE => match resource.setting("type") {
-                Setting::Known(kind) if kind == "ingress" => weigh(&[rule(resource)], &mut seen),
+                Setting::Known(kind) if kind == "ingress" => {
+                    weigh(&[rule(resource)], watched, &mut seen)
+                }
                 Setting::Known(_) => continue,
                 setting => seen.unclear.extend(unknown(setting, "type")),
             },
-            INGRESS_RULE => weigh(&[rule(resource)], &mut seen),
+            INGRESS_RULE => weigh(&[rule(resource)], watched, &mut seen),
             _ => continue,
         }
-        answers.add(NO_ADMIN_PORTS, resource, seen);
+        answers.add(test, resource, seen);
     }
 }
 
@@ -113,7 +121,7 @@ fn inline<'a>(block: &'a Value, marks: [&Value; 2]) -> Inbound<'a> {
 
 /// Takes out of a rule the running group has what a rule of its own in the code gave it, also
 /// when this plan changes or removes that one.
-fn left_outside(plan: &Plan, group: &Resource, rule: &mut Inbound) {
+fn left_outside(plan: &Plan, group: &Resource, watched: &[i32], rule: &mut Inbound) {
     let Setting::Known(id) = group.setting("id") else {
         return;
     };
@@ -144,7 +152,7 @@ fn left_outside(plan: &Plan, group: &Resource, rule: &mut Inbound) {
     let everywhere = Some(ANYWHERE_IPV4.to_owned());
     let covers = |given: &Inbound| {
         let [Opens::Ports(open), Opens::Ports(gave)] =
-            [&one, given].map(|rule| opens(rule, &everywhere))
+            [&one, given].map(|rule| opens(rule, &everywhere, watched))
         else {
             return false;
         };
@@ -223,7 +231,7 @@ fn ranges(list: Part<&Value>, marks: [&Value; 2]) -> Vec<Range> {
 }
 
 /// Which watched ports a rule opens to one of its ranges.
-fn opens(rule: &Inbound, range: &Range) -> Opens {
+fn opens(rule: &Inbound, range: &Range, watched: &[i32]) -> Opens {
     let protocol = match rule.protocol {
         Part::Known(value) => value.as_str().map_or(Part::Unknown, Part::Known),
         Part::Unset => Part::Unset,
@@ -243,16 +251,16 @@ fn opens(rule: &Inbound, range: &Range) -> Opens {
         to_port: port(rule.to),
         source: range.as_deref().map_or(Part::Unknown, Part::Known),
     };
-    described_opens(described, ADMIN_PORTS)
+    described_opens(described, watched)
 }
 
 /// Weighs the rules a resource holds, each by itself and then together: two halves of the
 /// internet are all of it.
-fn weigh(rules: &[Inbound], seen: &mut Seen) {
+fn weigh(rules: &[Inbound], watched: &[i32], seen: &mut Seen) {
     let everywhere = Some(ANYWHERE_IPV4.to_owned());
     for rule in rules {
         for range in &rule.ranges {
-            match opens(rule, range) {
+            match opens(rule, range, watched) {
                 Opens::Nothing => {}
                 Opens::UnknownSource => seen.unclear("whySourceUnknown"),
                 Opens::UnknownPorts => seen.unclear("whyPortsUnknown"),
@@ -266,14 +274,14 @@ fn weigh(rules: &[Inbound], seen: &mut Seen) {
                 }
             }
         }
-        if !rule.lists.is_empty() && opens(rule, &None) != Opens::Nothing {
+        if !rule.lists.is_empty() && opens(rule, &None, watched) != Opens::Nothing {
             seen.unclear("whyPrefixList");
         }
     }
-    for port in ADMIN_PORTS {
+    for port in watched {
         let parts: Vec<&str> = rules
             .iter()
-            .filter(|rule| matches!(opens(rule, &everywhere), Opens::Ports(open) if open.contains(port)))
+            .filter(|rule| matches!(opens(rule, &everywhere, watched), Opens::Ports(open) if open.contains(port)))
             .flat_map(|rule| rule.ranges.iter().flatten())
             .map(String::as_str)
             .filter(|range| whole_internet(range).is_none())

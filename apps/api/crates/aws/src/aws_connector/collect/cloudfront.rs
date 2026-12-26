@@ -1,6 +1,7 @@
 //! `aws-cloudfront-https-only` and `aws-cloudfront-waf-enabled`: the enabled CloudFront
 //! distributions of the account. CloudFront is global, so the selected Regions do not matter.
 
+use open_compliance_posture::web::answers_plain_http;
 use tokio::time::Instant;
 
 use super::{Evaluation, Failure, Gap, account_findings, by, fact, rds::counted};
@@ -130,10 +131,10 @@ pub(crate) fn https_only(read: &Read) -> Evaluation {
             let mut open = Vec::new();
             let mut unread = Vec::new();
             for (path, policy) in &distribution.viewer_policies {
-                match policy.as_deref() {
-                    Some("https-only" | "redirect-to-https") => {}
-                    Some("allow-all") => open.push(path.as_str()),
-                    _ => unread.push(path.as_str()),
+                match policy.as_deref().and_then(answers_plain_http) {
+                    Some(false) => {}
+                    Some(true) => open.push(path.as_str()),
+                    None => unread.push(path.as_str()),
                 }
             }
             if !open.is_empty() {

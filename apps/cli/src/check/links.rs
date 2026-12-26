@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::{
     hcl::{answers, arguments, template},
     plan::{Plan, Resource, Setting, Step, module_code, references, steps},
-    source::Written,
+    source::{Sources, Written},
 };
 
 /// The most expressions looked at for one link.
@@ -121,6 +121,35 @@ pub fn document<'p, 'a>(
         left: &Cell::new(MAX_EXPRESSIONS),
     };
     written(plan, from, setting, &wanted)
+}
+
+/// Whether the code gives an unknown setting nothing that could be unknown: it only passes on a
+/// variable of the root module, which has its value when the plan is made, or `null`. The value
+/// is then the provider's.
+pub fn passes_nothing(sources: &Sources, resource: &Resource, name: &str) -> bool {
+    let mut module = &resource.module[..];
+    let mut words: Vec<&str> = resource.words().to_vec();
+    let mut name = name.to_owned();
+    loop {
+        let text = match sources.setting(module, &words, &name) {
+            Written::Text(text) => text,
+            // An argument a module is not given has its default, which is a value too.
+            Written::Not => return words[0] == "module",
+            Written::Unread => return false,
+        };
+        let Some(variable) = text.strip_prefix("var.") else {
+            return text == "null";
+        };
+        if steps(variable).is_none_or(|steps| steps.len() != 1 || steps[0].key.is_some()) {
+            return false;
+        }
+        let Some((call, outside)) = module.split_last() else {
+            return true;
+        };
+        name = variable.to_owned();
+        words = vec!["module", &call.name];
+        module = outside;
+    }
 }
 
 fn written<'p, 'a>(

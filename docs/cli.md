@@ -27,13 +27,20 @@ oc check plan plan.json --framework iso-iec-27001 --framework tr-kvkk
 oc --json check plan plan.json | jq '.findings[] | select(.result == "broken")'
 ```
 
-It asks five of the [tests the AWS connector runs](connectors/aws-account-setup.md) on an account, and judges the settings the same way:
+It asks 15 of the [tests the AWS connector runs](connectors/aws-account-setup.md) on an account, and judges the settings the same way:
 
 - no S3 bucket allows public read or write access
-- no security group opens SSH or RDP to the internet
+- no security group opens SSH or RDP, or another high-risk port, to the internet
 - no database instance is publicly accessible
 - databases are encrypted at rest
 - databases keep automated backups for at least 7 days
+- no custom IAM policy allows every action on every resource
+- no SQS queue or SNS topic policy lets everyone in
+- EC2 instances and launch templates require IMDSv2
+- EBS volumes and EFS file systems are encrypted
+- KMS keys that AWS can rotate have automatic rotation on
+- CloudFront distributions do not answer over plain HTTP
+- Lambda function URLs require a sign-in
 
 Each result is one of three. **Breaks a requirement**: the code sets something the requirement does not allow. **Cannot be decided**: the plan does not hold the value yet, the value is marked as sensitive, or the code leaves it to AWS. **In order**: the plan settles it. The number of undecided results is always printed.
 
@@ -46,6 +53,10 @@ Each result is one of three. **Breaks a requirement**: the code sets something t
 - `--framework KEY` limits the answer to a framework, and can be repeated. A test that no chosen framework asks for is left out, and the number left out is printed.
 - `--source DIR` is the folder the plan was made in, the current one by default. It must hold the same commit the plan was made from: `oc` leaves the code unread and says so when its resources or their references differ from the plan, but it cannot notice a changed `locals` value. Where a `.tofu` file stands beside a `.tf` file, it reads the ones the plan fits. The plan names what an expression refers to but not how it is written, so `oc` reads the `.tf` and `.tofu` files there, and those of the modules, to see which bucket a policy or an access block belongs to. It follows plain references through variables, locals, outputs and `for_each`. A link it cannot follow, such as a name built from another bucket's name, leaves the result undecided. Without the code, buckets that do not exist yet are often undecided. Files outside the Git repository are never read. File names in the answer start at the top of the repository.
 - With `--strict`, tell the two causes of status 1 apart with `broken` and `undecided` in the JSON.
+- Where the code sets nothing, `oc` uses what AWS does with a new resource: a new Aurora cluster is encrypted, a new database without `backup_retention_period` has no backups or only one day. What depends on the account, such as the encryption of a disk the code does not mention, is undecided unless the same code holds `aws_ebs_encryption_by_default` and it was on before the change. That default never encrypts a disk that already exists.
+- The test of IAM policies looks for `*` or `*:*` as the action together with `*` as the resource, as the connector does. A policy that reaches the same with `NotAction`, `NotResource` or `**` reads as in order.
+- Only the newest version of a launch template is judged. A change that repairs a template is undecided, because whatever names an older version, or the default one, goes on with that.
+- An instance with a launch template is undecided for disk encryption, unless the account's default covers it: the disks its template adds are judged at the template. A machine image can add disks too, which the plan does not show.
 - What the running resource has but the code does not set, such as a rule added by hand to a security group, is undecided. A change that removes a public policy or an open rule reads as repaired. Taking an `aws_s3_bucket_acl` out of the code does not: the provider leaves the ACL on the bucket, so set it to `private` first. Neither does a `removed` block with `destroy = false`, or taking an `aws_default_security_group` out of the code: what was open before is then undecided, because it goes on running.
 - Moving a public access block to another name without a `moved` block is undecided: Terraform may destroy the old one after it makes the new one, and that opens the bucket.
 - A new backup period of a database that is running already takes effect in its next maintenance window, unless the code sets `apply_immediately`.

@@ -6,6 +6,13 @@ use std::net::IpAddr;
 /// default Security Hub does not let the user change.
 /// https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-53
 pub const ADMIN_PORTS: &[i32] = &[22, 3389];
+/// The high-risk ports of Security Hub CSPM EC2.19 (`blockedPorts`), a default Security Hub
+/// does not let the user change.
+/// https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-19
+pub const HIGH_RISK_PORTS: &[i32] = &[
+    20, 21, 22, 23, 25, 110, 135, 143, 445, 1433, 1434, 3000, 3306, 3389, 4333, 5000, 5432, 5500,
+    5601, 8080, 8088, 8888, 9200, 9300,
+];
 /// The source ranges that mean the whole internet.
 pub const ANYWHERE_IPV4: &str = "0.0.0.0/0";
 const ANYWHERE_IPV6: &str = "::/0";

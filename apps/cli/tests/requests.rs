@@ -422,6 +422,45 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
             [0, 1, 0],
             0,
         ),
+        (
+            "other services",
+            plain,
+            vec![
+                resource(
+                    "",
+                    "aws_iam_policy",
+                    "admin",
+                    serde_json::json!({
+                        "policy": r#"{"Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}"#,
+                    }),
+                    none(),
+                ),
+                resource(
+                    "",
+                    "aws_lambda_function_url",
+                    "open",
+                    serde_json::json!({"authorization_type": "NONE"}),
+                    none(),
+                ),
+                resource(
+                    "",
+                    "aws_kms_key",
+                    "late",
+                    none(),
+                    hidden("enable_key_rotation"),
+                ),
+                resource("", "aws_sqs_queue_policy", "late", none(), hidden("policy")),
+                resource(
+                    "",
+                    "aws_efs_file_system",
+                    "safe",
+                    serde_json::json!({"encrypted": true}),
+                    none(),
+                ),
+            ],
+            [2, 2, 1],
+            1,
+        ),
         ("repaired bucket", plain, repaired.to_vec(), [0, 0, 1], 0),
         ("policy let go", plain, let_go.to_vec(), [0, 1, 0], 0),
     ] {

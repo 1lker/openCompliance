@@ -1,15 +1,18 @@
 //! Whether the code lets the public into an S3 bucket: its ACL and its policy, against Block
 //! Public Access of the bucket and of the account.
 
-use open_compliance_posture::{
-    object_storage::{canned_acl_group, effective_block, lets_public_in, public_acl_group},
-    resource_policy::{Exposure, global_exposure, statements},
+use open_compliance_posture::object_storage::{
+    canned_acl_group, effective_block, lets_public_in, public_acl_group,
 };
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
-use super::{Answers, BUCKETS_NOT_PUBLIC, unknown};
+use super::{
+    Answers, BUCKETS_NOT_PUBLIC, given,
+    policies::{Openness, everyone},
+    same_account, set_outside, unknown,
+};
 use crate::check::{
-    links::{Link, document, parent},
+    links::{Link, parent},
     plan::{Plan, Resource, Setting, marked},
     verdict::{Reason, Seen},
 };
@@ -19,9 +22,6 @@ const BUCKET_ACL: &str = "aws_s3_bucket_acl";
 const BUCKET_POLICY: &str = "aws_s3_bucket_policy";
 const BUCKET_BLOCK: &str = "aws_s3_bucket_public_access_block";
 const ACCOUNT_BLOCK: &str = "aws_s3_account_public_access_block";
-const POLICY_DOCUMENT: &str = "aws_iam_policy_document";
-/// The settings of a policy document that hold its text.
-const POLICY_TEXTS: [&str; 2] = ["json", "minified_json"];
 
 /// The Block Public Access settings that override an ACL and a policy that are already there.
 const IGNORES_ACLS: &str = "ignore_public_acls";
@@ -56,7 +56,7 @@ pub fn judge(answers: &mut Answers) {
             bucket,
             Link::To(bucket),
             RESTRICTS_POLICIES,
-            own_policy(plan, bucket, policy_grant(plan, bucket)),
+            policy_grant(plan, bucket),
         ));
     }
 
@@ -210,8 +210,7 @@ fn account_block(plan: &Plan, bucket: &Resource, setting: &str) -> Option<Option
         // Another provider block may be another account.
         .filter(|block| block.provider() == bucket.provider())
         .map(|block| {
-            let key = block.provider().and_then(Value::as_str);
-            if !key.is_some_and(|key| plan.sources.is_one_account(key)) {
+            if !same_account(plan, block, bucket) {
                 return None;
             }
             // One that names its account may be about another one.
@@ -226,46 +225,9 @@ fn account_block(plan: &Plan, bucket: &Resource, setting: &str) -> Option<Option
     (!written.is_empty()).then(|| agreed(written, gone))
 }
 
-/// Whether another resource of the code gave the running bucket what it has: one whose settings
-/// before the plan name the bucket and pass `gave`.
-fn given(plan: &Plan, bucket: &Resource, kind: &str, gave: impl Fn(&Value) -> bool) -> bool {
-    let Setting::Known(name) = bucket.setting("bucket") else {
-        return false;
-    };
-    plan.earlier
-        .iter()
-        .any(|other| other.kind == kind && other.before["bucket"] == *name && gave(other.before))
-}
-
-/// A policy that the bucket's own code does not set is the one the running bucket has. Its
-/// `aws_s3_bucket_policy` answers for it, also when this plan changes or removes that one. What
-/// is left was set outside the code, and the plan does not take it away.
-fn own_policy(plan: &Plan, bucket: &Resource, grant: Grant) -> Grant {
-    const SETTING: &str = "policy";
-    if !bucket.repeats(SETTING) || matches!(grant, Grant::Private) {
-        return grant;
-    }
-    let read = |value: &Value| {
-        value
-            .as_str()
-            .and_then(|text| serde_json::from_str::<Value>(text).ok())
-    };
-    let running = match bucket.setting(SETTING) {
-        Setting::Known(policy) => read(policy),
-        _ => None,
-    };
-    if running.is_some()
-        && given(plan, bucket, BUCKET_POLICY, |before| {
-            read(&before[SETTING]) == running
-        })
-    {
-        return Grant::Private;
-    }
-    outside(grant, SETTING)
-}
-
-/// The same for the grants of the running bucket and its `aws_s3_bucket_acl`, but only while the
-/// plan keeps one: the provider does nothing when it is destroyed, and the bucket keeps the ACL.
+/// Grants that the bucket's own code does not set are those of the running bucket. Its
+/// `aws_s3_bucket_acl` answers for them, also when this plan changes it, but only while the plan
+/// keeps one: the provider does nothing when it is destroyed, and the bucket keeps the ACL.
 /// https://github.com/hashicorp/terraform-provider-aws/blob/main/internal/service/s3/bucket_acl.go
 fn own_grant(plan: &Plan, bucket: &Resource, grant: Grant) -> Grant {
     const SETTING: &str = "grant";
@@ -278,7 +240,8 @@ fn own_grant(plan: &Plan, bucket: &Resource, grant: Grant) -> Grant {
     };
     if keeps(plan, bucket, BUCKET_ACL)
         && !running.is_empty()
-        && given(plan, bucket, BUCKET_ACL, |before| {
+        && given(plan, bucket, (BUCKET_ACL, "bucket", "bucket"), |other| {
+            let before = other.before;
             let mut gave = public_groups(&before["access_control_policy"][0]["grant"]);
             gave.extend(before["acl"].as_str().and_then(canned_acl_group).flatten());
             running.iter().all(|group| gave.contains(group))
@@ -286,12 +249,8 @@ fn own_grant(plan: &Plan, bucket: &Resource, grant: Grant) -> Grant {
     {
         return Grant::Private;
     }
-    outside(grant, SETTING)
-}
-
-fn outside(grant: Grant, setting: &'static str) -> Grant {
     match grant {
-        Grant::Public(_) => Grant::Unclear(Reason::from("whySetOutside").with("setting", setting)),
+        Grant::Public(_) => Grant::Unclear(set_outside(SETTING)),
         grant => grant,
     }
 }
@@ -362,118 +321,17 @@ fn listed_grant(resource: &Resource, name: &'static str, grants: fn(&Value) -> &
     }
 }
 
-fn policy_grant(plan: &Plan, resource: &Resource) -> Grant {
-    let document = match resource.setting("policy") {
-        // A running bucket without a policy has an empty one.
-        Setting::Known(Value::String(text)) if text.is_empty() => return Grant::Private,
-        Setting::Known(value) => value.as_str().map(str::to_owned),
-        Setting::Unset => return Grant::Private,
-        setting => {
-            let Link::To(document) =
-                document(plan, resource, "policy", POLICY_DOCUMENT, &POLICY_TEXTS)
-            else {
-                return unclear(setting, "policy");
-            };
-            match written(document) {
-                Some(document) => Some(document),
-                None => return unclear(setting, "policy"),
-            }
-        }
-    };
-    let Some(read) = document.as_deref().and_then(statements) else {
-        return Grant::Unclear(Reason::from("whyUnreadable").with("setting", "policy"));
-    };
-    let Exposure { public, unjudged } = global_exposure(&read);
-    if !public.is_empty() {
-        Grant::Public("whyPublicPolicy".into())
-    } else if !unjudged.is_empty() {
-        Grant::Unclear("whyPolicyCondition".into())
-    } else {
-        Grant::Private
+fn policy_grant(plan: &Plan, bucket: &Resource) -> Grant {
+    match everyone(
+        plan,
+        bucket,
+        "policy",
+        Some((BUCKET_POLICY, "bucket", "bucket")),
+    ) {
+        Openness::Closed => Grant::Private,
+        Openness::Open => Grant::Public("whyPublicPolicy".into()),
+        Openness::Unclear(reason) => Grant::Unclear(reason),
     }
-}
-
-/// The policy an `aws_iam_policy_document` writes, as far as it says who is let in. The document
-/// itself exists only at apply when it names a resource that does not exist yet, but its
-/// statements are in the plan. None when a part that matters is not known, or when it takes in
-/// other documents.
-fn written(document: &Resource) -> Option<String> {
-    const OTHER_DOCUMENTS: [&str; 4] = [
-        "source_policy_documents",
-        "override_policy_documents",
-        "source_json",
-        "override_json",
-    ];
-    if OTHER_DOCUMENTS
-        .iter()
-        .any(|name| match document.setting(name) {
-            Setting::Unset => false,
-            Setting::Known(value) => value.as_array().is_none_or(|list| !list.is_empty()),
-            Setting::AtApply | Setting::Sensitive => true,
-        })
-    {
-        return None;
-    }
-    let Setting::Known(Value::Array(blocks)) = document.setting("statement") else {
-        return None;
-    };
-    if marked(document.sensitive("statement")) {
-        return None;
-    }
-    let unknown = document.unknown("statement");
-    let written = blocks
-        .iter()
-        .enumerate()
-        .map(|(at, block)| {
-            const WHO: [&str; 4] = ["effect", "principals", "not_principals", "condition"];
-            if *unknown == true || WHO.iter().any(|part| marked(&unknown[at][part])) {
-                return None;
-            }
-            statement(block)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(json!({ "Statement": written }).to_string())
-}
-
-fn statement(block: &Value) -> Option<Value> {
-    let mut statement = Map::new();
-    // The document's default.
-    let effect = block["effect"].as_str().unwrap_or("Allow");
-    statement.insert("Effect".into(), effect.into());
-    for (from, to) in [
-        ("principals", "Principal"),
-        ("not_principals", "NotPrincipal"),
-    ] {
-        let mut kinds: Map<String, Value> = Map::new();
-        for principal in block[from].as_array().into_iter().flatten() {
-            let named = kinds
-                .entry(principal["type"].as_str()?)
-                .or_insert_with(|| json!([]));
-            named
-                .as_array_mut()?
-                .extend(principal["identifiers"].as_array()?.iter().cloned());
-        }
-        if !kinds.is_empty() {
-            statement.insert(to.into(), kinds.into());
-        }
-    }
-    let mut operators: Map<String, Value> = Map::new();
-    for condition in block["condition"].as_array().into_iter().flatten() {
-        let keys = operators
-            .entry(condition["test"].as_str()?)
-            .or_insert_with(|| json!({}));
-        let values = keys
-            .as_object_mut()?
-            .entry(condition["variable"].as_str()?)
-            .or_insert_with(|| json!([]));
-        values
-            .as_array_mut()?
-            .extend(condition["values"].as_array()?.iter().cloned());
-    }
-    if !operators.is_empty() {
-        statement.insert("Condition".into(), operators.into());
-    }
-    Some(statement.into())
 }
 
 fn unclear(setting: Setting, name: &'static str) -> Grant {

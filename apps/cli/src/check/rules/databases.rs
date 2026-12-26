@@ -92,8 +92,14 @@ fn encryption(resource: &Resource) -> Seen {
         Ok(false) if copied(resource, &COPIED_FROM) => {
             seen.unclear("whyCopied");
         }
+        // AWS encrypts every new Aurora cluster, also when the code says not to.
+        // https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Overview.Encryption.html
+        Ok(false) if resource.created && aurora(resource) == Some(true) => {}
         // AWS encrypts a new Aurora cluster by itself, and says so only on the running cluster.
-        Ok(false) if resource.kind == RDS_CLUSTER && (setting.is_unset() || aurora(resource)) => {
+        Ok(false)
+            if resource.kind == RDS_CLUSTER
+                && (setting.is_unset() || aurora(resource) != Some(false)) =>
+        {
             seen.unclear("whyClusterDefault");
         }
         Ok(false) if setting.is_unset() => seen.breaks("whyEncryptionUnset"),
@@ -103,11 +109,12 @@ fn encryption(resource: &Resource) -> Seen {
     seen
 }
 
-/// Whether the cluster is, or may be, an Aurora cluster.
-fn aurora(resource: &Resource) -> bool {
-    match resource.setting("engine") {
-        Setting::Known(engine) => encrypted_by_cluster(engine.as_str()),
-        _ => true,
+/// Whether the cluster is an Aurora cluster, None when its engine is not known.
+fn aurora(resource: &Resource) -> Option<bool> {
+    match (resource.kind, resource.setting("engine")) {
+        (RDS_CLUSTER, Setting::Known(engine)) => Some(encrypted_by_cluster(engine.as_str())),
+        (RDS_CLUSTER, _) => None,
+        _ => Some(false),
     }
 }
 
