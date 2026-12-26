@@ -297,6 +297,28 @@ impl Sources {
         Some(items.iter().any(|item| item.words.last() == Some(&name)))
     }
 
+    /// The path of a file from the top of the repository, or as it is for one outside.
+    pub fn inside(&self, file: &Path) -> String {
+        let inside = file.strip_prefix(&self.bounds).unwrap_or(file);
+        inside.display().to_string()
+    }
+
+    /// The files `name` in the folder of the plan and in the folders above it that are still in
+    /// the repository, the nearest first.
+    pub fn named(&self, name: &str) -> impl Iterator<Item = PathBuf> {
+        self.root
+            .iter()
+            .flat_map(|root| root.ancestors())
+            .take_while(|folder| folder.starts_with(&self.bounds))
+            .map(move |folder| folder.join(name))
+            .filter(|file| fs::symlink_metadata(file).is_ok())
+    }
+
+    /// Whether a file really lies in the repository, and is no link to somewhere else.
+    pub fn hold(&self, file: &Path) -> bool {
+        fs::canonicalize(file).is_ok_and(|file| file.starts_with(&self.bounds))
+    }
+
     fn folder(&self, module: &[Step]) -> Option<Rc<Folder>> {
         if self.distrusted.get() {
             return None;

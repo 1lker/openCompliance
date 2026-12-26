@@ -11,7 +11,7 @@ use serde_json::Value;
 use super::{
     hcl::{answers, arguments, template},
     plan::{Plan, Resource, Setting, Step, module_code, references, steps},
-    source::Written,
+    source::{Sources, Written},
 };
 
 /// The most expressions looked at for one link.
@@ -90,9 +90,10 @@ fn follow_parent<'p, 'a>(
         .resources
         .iter()
         .filter(|parent| !parent.data && parent.kind == kind)
-        .filter(|parent| match parent.setting(by) {
-            Setting::Known(own) => own == name,
+        .filter(|parent| match parent.peek(by) {
+            Setting::Known(own) if own == name => matches!(parent.setting(by), Setting::Known(_)),
             Setting::Sensitive => {
+                parent.setting(by);
                 unread = true;
                 false
             }
@@ -123,23 +124,45 @@ pub fn document<'p, 'a>(
     written(plan, from, setting, &wanted)
 }
 
+/// Whether the code gives an unknown setting nothing that could be unknown: it only passes on a
+/// variable of the root module, which has its value when the plan is made, or `null`. The value
+/// is then the provider's.
+pub fn passes_nothing(sources: &Sources, resource: &Resource, name: &str) -> bool {
+    let mut module = &resource.module[..];
+    let mut words: Vec<&str> = resource.words().to_vec();
+    let mut name = name.to_owned();
+    loop {
+        let text = match sources.setting(module, &words, &name) {
+            Written::Text(text) => text,
+            // An argument a module is not given has its default, which is a value too.
+            Written::Not => return words[0] == "module",
+            Written::Unread => return false,
+        };
+        let Some(variable) = text.strip_prefix("var.") else {
+            return text == "null";
+        };
+        if steps(variable).is_none_or(|steps| steps.len() != 1 || steps[0].key.is_some()) {
+            return false;
+        }
+        let Some((call, outside)) = module.split_last() else {
+            return true;
+        };
+        name = variable.to_owned();
+        words = vec!["module", &call.name];
+        module = outside;
+    }
+}
+
 fn written<'p, 'a>(
     plan: &'p Plan<'a>,
     from: &Resource<'a>,
     setting: &str,
     wanted: &Wanted,
 ) -> Link<'p, 'a> {
-    let words = from.words();
-    let Written::Text(text) = plan.sources.setting(&from.module, &words, setting) else {
+    let Some(text) = text(plan, from, setting) else {
         return Link::Unclear;
     };
-    // The folder may hold other code than the plan was made from.
-    if from
-        .code
-        .is_none_or(|code| !fits(&text, &code["expressions"][setting]))
-    {
-        return Link::Unclear;
-    }
+    let words = from.words();
     let place = Place {
         module: &from.module,
         key: from.key.as_ref(),
@@ -149,6 +172,17 @@ fn written<'p, 'a>(
         Found::Resource(found) => Link::To(found),
         Found::Nothing | Found::Unclear => Link::Unclear,
     }
+}
+
+/// The text of the expression a setting has in the code the plan was made from.
+pub fn text(plan: &Plan, from: &Resource, setting: &str) -> Option<String> {
+    let Written::Text(text) = plan.sources.setting(&from.module, &from.words(), setting) else {
+        return None;
+    };
+    // The folder may hold other code than the plan was made from.
+    from.code
+        .is_some_and(|code| fits(&text, &code["expressions"][setting]))
+        .then_some(text)
 }
 
 /// Whether the text of an expression names all that the plan says it refers to.

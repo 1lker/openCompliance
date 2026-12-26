@@ -2160,7 +2160,8 @@ pub(crate) async fn run_all<S: Source>(
         deadline,
     )
     .await;
-    let identity_center_reads = identity_center::read(source, regions, deadline).await;
+    let identity_center_reads =
+        identity_center::read(source, regions, authorization.as_ref().ok(), deadline).await;
     let s3_buckets_public =
         critical::s3_buckets_not_public(source, &account_bpa, &mut s3_buckets_cache, deadline)
             .await;

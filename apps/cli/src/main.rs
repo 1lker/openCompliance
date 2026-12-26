@@ -18,6 +18,12 @@ mod check;
 mod records;
 mod table;
 
+/// The release this command belongs to. A build from the source names none.
+const VERSION: &str = match option_env!("OPEN_COMPLIANCE_VERSION") {
+    Some(version) => version,
+    None => "0.0.0",
+};
+
 type Result<T> = std::result::Result<T, &'static str>;
 
 fn origin(raw: &str) -> Result<String> {
@@ -332,6 +338,9 @@ async fn main() -> ExitCode {
         [.., "--json" | "--table"] => args.pop().unwrap(),
         _ => "",
     };
+    if args == ["--version"] {
+        return print_out(&format!("oc {VERSION}"));
+    }
     if matches!(args.as_slice(), [] | ["--help" | "-h" | "help"]) {
         return print_out(messages["usage"].as_str().unwrap_or_default());
     }
@@ -347,8 +356,8 @@ async fn main() -> ExitCode {
                 ExitCode::SUCCESS => status,
                 failed => failed,
             },
-            Err(key) => {
-                eprintln!("{}", messages[key].as_str().unwrap_or(key));
+            Err(refused) => {
+                eprintln!("{}", refused.text(&messages));
                 ExitCode::from(check::EXIT_NOT_CHECKED)
             }
         };

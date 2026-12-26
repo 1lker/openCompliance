@@ -175,10 +175,9 @@ fn metadata_service(
     state: &aws_sdk_ec2::types::InstanceStateName,
     options: Option<&aws_sdk_ec2::types::InstanceMetadataOptionsResponse>,
 ) -> MetadataService {
-    use aws_sdk_ec2::types::{
-        HttpTokensState, InstanceMetadataEndpointState, InstanceMetadataOptionsState,
-        InstanceStateName,
-    };
+    use aws_sdk_ec2::types::{InstanceMetadataOptionsState, InstanceStateName};
+    use open_compliance_posture::servers::{MetadataAccess, metadata_access};
+
     if matches!(
         state,
         InstanceStateName::ShuttingDown | InstanceStateName::Terminated
@@ -191,15 +190,14 @@ fn metadata_service(
     if options.state() != Some(&InstanceMetadataOptionsState::Applied) {
         return MetadataService::Unread;
     }
-    match (options.http_endpoint(), options.http_tokens()) {
-        (Some(InstanceMetadataEndpointState::Disabled), _) => MetadataService::Off,
-        (Some(InstanceMetadataEndpointState::Enabled), Some(HttpTokensState::Required)) => {
-            MetadataService::TokensRequired
-        }
-        (Some(InstanceMetadataEndpointState::Enabled), Some(HttpTokensState::Optional)) => {
-            MetadataService::TokensOptional
-        }
-        _ => MetadataService::Unread,
+    match metadata_access(
+        options.http_endpoint().map(|state| state.as_str()),
+        options.http_tokens().map(|state| state.as_str()),
+    ) {
+        Some(MetadataAccess::Off) => MetadataService::Off,
+        Some(MetadataAccess::TokensRequired) => MetadataService::TokensRequired,
+        Some(MetadataAccess::TokensOptional) => MetadataService::TokensOptional,
+        None => MetadataService::Unread,
     }
 }
 

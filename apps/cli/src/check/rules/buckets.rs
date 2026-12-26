@@ -1,16 +1,19 @@
 //! Whether the code lets the public into an S3 bucket: its ACL and its policy, against Block
 //! Public Access of the bucket and of the account.
 
-use open_compliance_posture::{
-    object_storage::{canned_acl_group, effective_block, lets_public_in, public_acl_group},
-    resource_policy::{Exposure, global_exposure, statements},
+use open_compliance_posture::object_storage::{
+    canned_acl_group, effective_block, lets_public_in, public_acl_group,
 };
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
-use super::{Answers, BUCKETS_NOT_PUBLIC, unknown};
+use super::{
+    Answers, BUCKETS_NOT_PUBLIC, given,
+    policies::{Openness, everyone},
+    same_account, set_outside, unknown,
+};
 use crate::check::{
-    links::{Link, document, parent},
-    plan::{Plan, Resource, Setting, marked},
+    links::{Link, parent},
+    plan::{Earlier, Plan, Read, Resource, Setting, marked},
     verdict::{Reason, Seen},
 };
 
@@ -18,10 +21,8 @@ const BUCKET: &str = "aws_s3_bucket";
 const BUCKET_ACL: &str = "aws_s3_bucket_acl";
 const BUCKET_POLICY: &str = "aws_s3_bucket_policy";
 const BUCKET_BLOCK: &str = "aws_s3_bucket_public_access_block";
+const BUCKET_OWNER: &str = "aws_s3_bucket_ownership_controls";
 const ACCOUNT_BLOCK: &str = "aws_s3_account_public_access_block";
-const POLICY_DOCUMENT: &str = "aws_iam_policy_document";
-/// The settings of a policy document that hold its text.
-const POLICY_TEXTS: [&str; 2] = ["json", "minified_json"];
 
 /// The Block Public Access settings that override an ACL and a policy that are already there.
 const IGNORES_ACLS: &str = "ignore_public_acls";
@@ -37,32 +38,40 @@ enum Grant {
 pub fn judge(answers: &mut Answers) {
     let plan = answers.plan;
     let blocks: Vec<_> = attached(plan, BUCKET_BLOCK).collect();
+    let owners: Vec<_> = attached(plan, BUCKET_OWNER).collect();
     let mut grants: Vec<_> = Vec::new();
-    for (acl, link) in attached(plan, BUCKET_ACL) {
-        grants.push((acl, link, IGNORES_ACLS, acl_grant(acl, "acl", None)));
-        grants.push((acl, link, IGNORES_ACLS, control_policy_grant(acl)));
+    for of in attached(plan, BUCKET_ACL) {
+        let acl = of.resource;
+        grants.push(granted(plan, &of, IGNORES_ACLS, || {
+            acl_grant(acl, "acl", None)
+        }));
+        grants.push(granted(plan, &of, IGNORES_ACLS, || {
+            control_policy_grant(acl)
+        }));
     }
-    for (policy, link) in attached(plan, BUCKET_POLICY) {
-        grants.push((policy, link, RESTRICTS_POLICIES, policy_grant(plan, policy)));
+    for of in attached(plan, BUCKET_POLICY) {
+        grants.push(granted(plan, &of, RESTRICTS_POLICIES, || {
+            policy_grant(plan, of.resource)
+        }));
     }
     for bucket in plan.of(&[BUCKET]) {
-        grants.push((
-            bucket,
-            Link::To(bucket),
-            IGNORES_ACLS,
-            own_grant(plan, bucket, acl_grant(bucket, "acl", Some("grant"))),
-        ));
-        grants.push((
-            bucket,
-            Link::To(bucket),
-            RESTRICTS_POLICIES,
-            own_policy(plan, bucket, policy_grant(plan, bucket)),
-        ));
+        let of = Attached {
+            resource: bucket,
+            link: Link::To(bucket),
+            reads: Vec::new(),
+        };
+        grants.push(granted(plan, &of, IGNORES_ACLS, || {
+            own_grant(plan, bucket, acl_grant(bucket, "acl", Some("grant")))
+        }));
+        grants.push(granted(plan, &of, RESTRICTS_POLICIES, || {
+            policy_grant(plan, bucket)
+        }));
     }
 
-    for bucket in plan.of(&[BUCKET]) {
+    for bucket in plan.each().filter(|resource| resource.kind == BUCKET) {
         let mut seen = Seen::default();
-        for (resource, link, block, grant) in &grants {
+        for (of, block, grant) in &grants {
+            let (resource, link) = (of.resource, &of.link);
             let own = match link {
                 Link::To(target) if std::ptr::eq(*target, bucket) => {
                     // A bucket has one ACL and one policy: the one the code keeps replaces it.
@@ -75,11 +84,19 @@ pub fn judge(answers: &mut Answers) {
                 Link::Unclear => false,
                 _ => continue,
             };
+            plan.reads.add(&of.reads);
             let (public, reason) = match grant {
                 Grant::Private => continue,
                 Grant::Public(reason) => (Some(true), reason),
                 Grant::Unclear(reason) => (None, reason),
             };
+            if *block == IGNORES_ACLS {
+                // Object ownership can switch every ACL of a bucket off, which no answer rests on.
+                for owner in owners.iter().filter(|owner| owner.may_be_of(bucket)) {
+                    plan.reads.add(&owner.reads);
+                    owner.resource.setting("rule");
+                }
+            }
             let by_bucket = bucket_block(plan, bucket, &blocks, block);
             let by_account = account_block(plan, bucket, block);
             let blocked = effective_block(by_account.unwrap_or(None), by_bucket);
@@ -111,10 +128,14 @@ pub fn judge(answers: &mut Answers) {
 
     // An ACL or a policy of a bucket this plan does not hold is judged by itself: whether the
     // bucket blocks it is not in the plan.
-    for (resource, link, _, grant) in &grants {
-        if !matches!(link, Link::Elsewhere) {
+    for (of, block, grant) in &grants {
+        if !matches!(of.link, Link::Elsewhere) {
             continue;
         }
+        let resource = of.resource;
+        plan.reads.take();
+        plan.reads.add(&of.reads);
+        read_blocks(plan, resource, &blocks, block);
         let mut seen = Seen::default();
         match grant {
             Grant::Private => {}
@@ -132,22 +153,81 @@ pub fn judge(answers: &mut Answers) {
 
 /// Whether this plan writes a resource of `kind` for the bucket, over what the bucket had.
 fn keeps(plan: &Plan, bucket: &Resource, kind: &str) -> bool {
-    attached(plan, kind).any(|(resource, link)| {
-        !resource.left_running
-            && resource.changes
-            && matches!(link, Link::To(target) if std::ptr::eq(target, bucket))
+    attached(plan, kind).any(|of| {
+        let keeps = !of.resource.left_running && of.resource.changes && of.is_of(bucket);
+        if keeps {
+            plan.reads.add(&of.reads);
+        }
+        keeps
     })
 }
 
-/// The resources of `kind` with the bucket each belongs to.
-fn attached<'p, 'a>(
-    plan: &'p Plan<'a>,
-    kind: &'p str,
-) -> impl Iterator<Item = (&'p Resource<'a>, Link<'p, 'a>)> {
+/// A resource with the bucket it belongs to.
+struct Attached<'p, 'a> {
+    resource: &'p Resource<'a>,
+    link: Link<'p, 'a>,
+    /// What was read to find that out.
+    reads: Vec<Read>,
+}
+
+impl Attached<'_, '_> {
+    fn is_of(&self, bucket: &Resource) -> bool {
+        matches!(self.link, Link::To(target) if std::ptr::eq(target, bucket))
+    }
+
+    fn may_be_of(&self, bucket: &Resource) -> bool {
+        self.is_of(bucket) || matches!(self.link, Link::Unclear)
+    }
+}
+
+/// The resources of `kind`, each with its bucket.
+fn attached<'p, 'a>(plan: &'p Plan<'a>, kind: &'p str) -> impl Iterator<Item = Attached<'p, 'a>> {
     plan.resources
         .iter()
         .filter(move |resource| !resource.data && resource.kind == kind)
-        .map(move |resource| (resource, parent(plan, resource, "bucket", BUCKET)))
+        .map(move |resource| {
+            let link = || parent(plan, resource, "bucket", BUCKET);
+            let (link, reads) = plan.reads.during(link);
+            Attached {
+                resource,
+                link,
+                reads,
+            }
+        })
+}
+
+/// A grant of a resource, with all that was read to find it.
+fn granted<'p, 'a>(
+    plan: &'p Plan<'a>,
+    of: &Attached<'p, 'a>,
+    block: &'static str,
+    read: impl FnOnce() -> Grant,
+) -> (Attached<'p, 'a>, &'static str, Grant) {
+    let (grant, reads) = plan.reads.during(read);
+    let of = Attached {
+        reads: [&*of.reads, &*reads].concat(),
+        ..*of
+    };
+    (of, block, grant)
+}
+
+/// Reads the blocks that may stop the grant of a bucket this plan does not hold. The answer does
+/// not rest on them, but the grant is not as it was when one of them changes.
+fn read_blocks(plan: &Plan, resource: &Resource, blocks: &[Attached], setting: &str) {
+    let bucket = resource.setting("bucket");
+    let same = |name: &Value| matches!(bucket, Setting::Known(own) if own == name);
+    for block in blocks {
+        let elsewhere =
+            matches!(block.resource.peek("bucket"), Setting::Known(name) if !same(name));
+        if !elsewhere {
+            block.resource.setting(setting);
+        }
+    }
+    let gone = |gone: &&Earlier| gone.kind == BUCKET_BLOCK && same(gone.peek("bucket"));
+    for gone in plan.earlier.iter().filter(gone) {
+        gone.read(setting);
+    }
+    account_block(plan, resource, setting);
 }
 
 fn block_setting(block: &Resource, setting: &str) -> Option<bool> {
@@ -166,27 +246,34 @@ fn block_setting(block: &Resource, setting: &str) -> Option<bool> {
 fn bucket_block(
     plan: &Plan,
     bucket: &Resource,
-    blocks: &[(&Resource, Link)],
+    blocks: &[Attached],
     setting: &str,
 ) -> Option<bool> {
-    let of_bucket = |link: &Link| matches!(link, Link::To(target) if std::ptr::eq(*target, bucket));
+    for block in blocks.iter().filter(|block| block.may_be_of(bucket)) {
+        plan.reads.add(&block.reads);
+    }
     let own = blocks
         .iter()
-        .filter(|(_, link)| of_bucket(link))
-        .map(|(block, _)| block_setting(block, setting))
+        .filter(|block| block.is_of(bucket))
+        .map(|block| block_setting(block.resource, setting))
         .collect();
     let gone = plan.earlier.iter().any(|gone| {
         let made_again = gone.made_again
-            && blocks.iter().any(|(block, link)| {
-                !block.left_running && block.address == gone.address && of_bucket(link)
+            && blocks.iter().any(|block| {
+                let own = block.resource;
+                !own.left_running && own.address == gone.address && block.is_of(bucket)
             });
         gone.kind == BUCKET_BLOCK
             && gone.destroyed
             && !made_again
-            && matches!(bucket.setting("bucket"), Setting::Known(name) if gone.before["bucket"] == *name)
+            && matches!(bucket.peek("bucket"), Setting::Known(name) if gone.peek("bucket") == name)
+            && {
+                gone.read(setting);
+                true
+            }
     });
-    let maybe = blocks.iter().any(|(block, link)| {
-        matches!(link, Link::Unclear) && block_setting(block, setting) != Some(false)
+    let maybe = blocks.iter().any(|block| {
+        matches!(block.link, Link::Unclear) && block_setting(block.resource, setting) != Some(false)
     });
     match agreed(own, gone) {
         Some(false) if maybe => None,
@@ -205,13 +292,16 @@ fn agreed(written: Vec<Option<bool>>, gone: bool) -> Option<bool> {
 /// The same setting of the account. None when the code does not hold the account's settings,
 /// `Some(None)` when it does and the value is not known.
 fn account_block(plan: &Plan, bucket: &Resource, setting: &str) -> Option<Option<bool>> {
+    // One of another provider block does not count, and may still be of this account.
+    for block in plan.of(&[ACCOUNT_BLOCK]) {
+        block.setting(setting);
+    }
     let written: Vec<_> = plan
         .of(&[ACCOUNT_BLOCK])
         // Another provider block may be another account.
         .filter(|block| block.provider() == bucket.provider())
         .map(|block| {
-            let key = block.provider().and_then(Value::as_str);
-            if !key.is_some_and(|key| plan.sources.is_one_account(key)) {
+            if !same_account(plan, block, bucket) {
                 return None;
             }
             // One that names its account may be about another one.
@@ -222,50 +312,17 @@ fn account_block(plan: &Plan, bucket: &Resource, setting: &str) -> Option<Option
     let gone = plan
         .earlier
         .iter()
-        .any(|gone| gone.kind == ACCOUNT_BLOCK && gone.destroyed && !gone.made_again);
+        .filter(|gone| gone.kind == ACCOUNT_BLOCK && gone.destroyed)
+        .fold(false, |found, gone| {
+            gone.read(setting);
+            found || !gone.made_again
+        });
     (!written.is_empty()).then(|| agreed(written, gone))
 }
 
-/// Whether another resource of the code gave the running bucket what it has: one whose settings
-/// before the plan name the bucket and pass `gave`.
-fn given(plan: &Plan, bucket: &Resource, kind: &str, gave: impl Fn(&Value) -> bool) -> bool {
-    let Setting::Known(name) = bucket.setting("bucket") else {
-        return false;
-    };
-    plan.earlier
-        .iter()
-        .any(|other| other.kind == kind && other.before["bucket"] == *name && gave(other.before))
-}
-
-/// A policy that the bucket's own code does not set is the one the running bucket has. Its
-/// `aws_s3_bucket_policy` answers for it, also when this plan changes or removes that one. What
-/// is left was set outside the code, and the plan does not take it away.
-fn own_policy(plan: &Plan, bucket: &Resource, grant: Grant) -> Grant {
-    const SETTING: &str = "policy";
-    if !bucket.repeats(SETTING) || matches!(grant, Grant::Private) {
-        return grant;
-    }
-    let read = |value: &Value| {
-        value
-            .as_str()
-            .and_then(|text| serde_json::from_str::<Value>(text).ok())
-    };
-    let running = match bucket.setting(SETTING) {
-        Setting::Known(policy) => read(policy),
-        _ => None,
-    };
-    if running.is_some()
-        && given(plan, bucket, BUCKET_POLICY, |before| {
-            read(&before[SETTING]) == running
-        })
-    {
-        return Grant::Private;
-    }
-    outside(grant, SETTING)
-}
-
-/// The same for the grants of the running bucket and its `aws_s3_bucket_acl`, but only while the
-/// plan keeps one: the provider does nothing when it is destroyed, and the bucket keeps the ACL.
+/// Grants that the bucket's own code does not set are those of the running bucket. Its
+/// `aws_s3_bucket_acl` answers for them, also when this plan changes it, but only while the plan
+/// keeps one: the provider does nothing when it is destroyed, and the bucket keeps the ACL.
 /// https://github.com/hashicorp/terraform-provider-aws/blob/main/internal/service/s3/bucket_acl.go
 fn own_grant(plan: &Plan, bucket: &Resource, grant: Grant) -> Grant {
     const SETTING: &str = "grant";
@@ -278,20 +335,22 @@ fn own_grant(plan: &Plan, bucket: &Resource, grant: Grant) -> Grant {
     };
     if keeps(plan, bucket, BUCKET_ACL)
         && !running.is_empty()
-        && given(plan, bucket, BUCKET_ACL, |before| {
-            let mut gave = public_groups(&before["access_control_policy"][0]["grant"]);
-            gave.extend(before["acl"].as_str().and_then(canned_acl_group).flatten());
+        && given(plan, bucket, (BUCKET_ACL, "bucket", "bucket"), |other| {
+            let mut gave = public_groups(&other.read("access_control_policy")[0]["grant"]);
+            gave.extend(
+                other
+                    .read("acl")
+                    .as_str()
+                    .and_then(canned_acl_group)
+                    .flatten(),
+            );
             running.iter().all(|group| gave.contains(group))
         })
     {
         return Grant::Private;
     }
-    outside(grant, SETTING)
-}
-
-fn outside(grant: Grant, setting: &'static str) -> Grant {
     match grant {
-        Grant::Public(_) => Grant::Unclear(Reason::from("whySetOutside").with("setting", setting)),
+        Grant::Public(_) => Grant::Unclear(set_outside(SETTING)),
         grant => grant,
     }
 }
@@ -362,118 +421,17 @@ fn listed_grant(resource: &Resource, name: &'static str, grants: fn(&Value) -> &
     }
 }
 
-fn policy_grant(plan: &Plan, resource: &Resource) -> Grant {
-    let document = match resource.setting("policy") {
-        // A running bucket without a policy has an empty one.
-        Setting::Known(Value::String(text)) if text.is_empty() => return Grant::Private,
-        Setting::Known(value) => value.as_str().map(str::to_owned),
-        Setting::Unset => return Grant::Private,
-        setting => {
-            let Link::To(document) =
-                document(plan, resource, "policy", POLICY_DOCUMENT, &POLICY_TEXTS)
-            else {
-                return unclear(setting, "policy");
-            };
-            match written(document) {
-                Some(document) => Some(document),
-                None => return unclear(setting, "policy"),
-            }
-        }
-    };
-    let Some(read) = document.as_deref().and_then(statements) else {
-        return Grant::Unclear(Reason::from("whyUnreadable").with("setting", "policy"));
-    };
-    let Exposure { public, unjudged } = global_exposure(&read);
-    if !public.is_empty() {
-        Grant::Public("whyPublicPolicy".into())
-    } else if !unjudged.is_empty() {
-        Grant::Unclear("whyPolicyCondition".into())
-    } else {
-        Grant::Private
+fn policy_grant(plan: &Plan, bucket: &Resource) -> Grant {
+    match everyone(
+        plan,
+        bucket,
+        "policy",
+        Some((BUCKET_POLICY, "bucket", "bucket")),
+    ) {
+        Openness::Closed => Grant::Private,
+        Openness::Open => Grant::Public("whyPublicPolicy".into()),
+        Openness::Unclear(reason) => Grant::Unclear(reason),
     }
-}
-
-/// The policy an `aws_iam_policy_document` writes, as far as it says who is let in. The document
-/// itself exists only at apply when it names a resource that does not exist yet, but its
-/// statements are in the plan. None when a part that matters is not known, or when it takes in
-/// other documents.
-fn written(document: &Resource) -> Option<String> {
-    const OTHER_DOCUMENTS: [&str; 4] = [
-        "source_policy_documents",
-        "override_policy_documents",
-        "source_json",
-        "override_json",
-    ];
-    if OTHER_DOCUMENTS
-        .iter()
-        .any(|name| match document.setting(name) {
-            Setting::Unset => false,
-            Setting::Known(value) => value.as_array().is_none_or(|list| !list.is_empty()),
-            Setting::AtApply | Setting::Sensitive => true,
-        })
-    {
-        return None;
-    }
-    let Setting::Known(Value::Array(blocks)) = document.setting("statement") else {
-        return None;
-    };
-    if marked(document.sensitive("statement")) {
-        return None;
-    }
-    let unknown = document.unknown("statement");
-    let written = blocks
-        .iter()
-        .enumerate()
-        .map(|(at, block)| {
-            const WHO: [&str; 4] = ["effect", "principals", "not_principals", "condition"];
-            if *unknown == true || WHO.iter().any(|part| marked(&unknown[at][part])) {
-                return None;
-            }
-            statement(block)
-        })
-        .collect::<Option<Vec<_>>>()?;
-    Some(json!({ "Statement": written }).to_string())
-}
-
-fn statement(block: &Value) -> Option<Value> {
-    let mut statement = Map::new();
-    // The document's default.
-    let effect = block["effect"].as_str().unwrap_or("Allow");
-    statement.insert("Effect".into(), effect.into());
-    for (from, to) in [
-        ("principals", "Principal"),
-        ("not_principals", "NotPrincipal"),
-    ] {
-        let mut kinds: Map<String, Value> = Map::new();
-        for principal in block[from].as_array().into_iter().flatten() {
-            let named = kinds
-                .entry(principal["type"].as_str()?)
-                .or_insert_with(|| json!([]));
-            named
-                .as_array_mut()?
-                .extend(principal["identifiers"].as_array()?.iter().cloned());
-        }
-        if !kinds.is_empty() {
-            statement.insert(to.into(), kinds.into());
-        }
-    }
-    let mut operators: Map<String, Value> = Map::new();
-    for condition in block["condition"].as_array().into_iter().flatten() {
-        let keys = operators
-            .entry(condition["test"].as_str()?)
-            .or_insert_with(|| json!({}));
-        let values = keys
-            .as_object_mut()?
-            .entry(condition["variable"].as_str()?)
-            .or_insert_with(|| json!([]));
-        values
-            .as_array_mut()?
-            .extend(condition["values"].as_array()?.iter().cloned());
-    }
-    if !operators.is_empty() {
-        statement.insert("Condition".into(), operators.into());
-    }
-    Some(statement.into())
 }
 
 fn unclear(setting: Setting, name: &'static str) -> Grant {

@@ -1,6 +1,6 @@
 //! Shared AWS IAM Identity Center (`sso-admin` and `identitystore`) collection and pure
 //! evaluation for the three Identity Center access-governance rules:
-//! - `aws-identity-center-privileged-access-approved@2`
+//! - `aws-identity-center-privileged-access-approved@3`
 //! - `aws-identity-center-leavers-deactivated@1`
 //! - `aws-identity-center-session-duration@1`
 
@@ -11,8 +11,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use tokio::time::Instant;
 
 use super::{
-    Evaluation, Fact, Gap, RegionVerdict, Sentence, Weight, all_pages, by, fact, iam, none_listed,
-    regional,
+    Evaluation, Fact, Gap, RegionVerdict, Sentence, Weight, all_pages, by, fact,
+    iam::{self, AdminRights, Authorizations, HeldPolicy},
+    none_listed, regional,
 };
 use crate::{
     aws_connector::{
@@ -62,6 +63,35 @@ const UNPROVEN_ACCESS: &str = "No IAM Identity Center instance is visible in the
 const PRIVILEGED_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const LEAVERS_SOURCE: &str = "AWS IAM Identity Center (sso-admin and identitystore)";
 const SESSION_SOURCE: &str = "AWS IAM Identity Center (sso-admin)";
+
+/// What the AWS managed policies say that allow everything, all but a few things or all of IAM. The
+/// account's own list leaves out a managed policy that nobody in the account has.
+/// https://docs.aws.amazon.com/aws-managed-policy/latest/reference/policy-list.html
+const KNOWN_POLICIES: [(&str, &str); 5] = [
+    (
+        ":iam::aws:policy/PowerUserAccess",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","NotAction":["iam:*","organizations:*","account:*"],"Resource":"*"}}"#,
+    ),
+    (
+        ":iam::aws:policy/AIDevOpsAgentActionsPolicy",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","NotAction":["account:*","cognito-identity:*","iam:*","identitystore:*","organizations:*","ram:*","rolesanywhere:*","sso:*","sts:*"],"Resource":"*"}}"#,
+    ),
+    (
+        ":iam::aws:policy/IAMFullAccess",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","Action":"iam:*","Resource":"*"}}"#,
+    ),
+    (
+        ":iam::aws:policy/AWSMcpServiceActionsFullAccess",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","Action":"*","Resource":"*","Condition":{"Bool":{"aws:IsMcpServiceAction":"true"}}}}"#,
+    ),
+    (
+        ":iam::aws:policy/AWSCODAPermissionsBoundary",
+        r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","NotAction":["iam:CreateRole","iam:CreateUser","iam:DeleteRolePermissionsBoundary","iam:PutRolePermissionsBoundary","sts:AssumeRoot"],"Resource":"*"}}"#,
+    ),
+];
+/// Stands for any other managed policy that the account's list leaves out: it may open IAM, which
+/// matters only beside a policy that allows all but a few things.
+const MAY_OPEN_IAM: &str = r#"{"Version":"2012-10-17","Statement":{"Effect":"Allow","Action":"iam:*","Resource":"*","Condition":{"Null":{"unread":"true"}}}}"#;
 
 /// Snapshot of AWS IAM Identity Center reads across every selected Region, collected once per run
 /// and evaluated purely by all three Identity Center rules.
@@ -128,6 +158,8 @@ pub(crate) struct PermissionSetRead {
     pub(crate) inline_policy: Result<Option<String>, CallError>,
     pub(crate) customer_managed_refs:
         Result<Vec<IdentityCenterCustomerManagedPolicyRef>, CallError>,
+    /// What the managed policies and the inline policy give together.
+    pub(crate) rights: AdminRights,
     /// Populated for full-admin permission sets and permission sets referencing customer-managed
     /// policies.
     pub(crate) provisioned_accounts: Option<Result<Vec<String>, CallError>>,
@@ -276,6 +308,7 @@ fn instance_primary_region<'a>(
 pub(crate) async fn read<S: Source>(
     source: &S,
     regions: &[String],
+    authorizations: Option<&Authorizations>,
     deadline: Instant,
 ) -> IdentityCenterReads {
     let mut sorted_regions: Vec<String> = regions.to_vec();
@@ -480,17 +513,14 @@ pub(crate) async fn read<S: Source>(
                                     )
                                     .await;
 
-                                    // Also one whose inline policy cannot be judged.
+                                    let rights = admin_rights(
+                                        managed_policies.as_deref().unwrap_or_default(),
+                                        inline_policy.as_ref().ok().and_then(Option::as_deref),
+                                        authorizations,
+                                    );
+                                    // Also one that cannot be judged.
                                     let may_be_admin =
-                                        managed_policies.as_ref().is_ok_and(|policies| {
-                                            policies.iter().any(|policy| {
-                                                policy.arn.ends_with(iam::ADMINISTRATOR_ACCESS)
-                                            })
-                                        }) || matches!(
-                                            inline_admin_state(&inline_policy),
-                                            InlineAdminState::FullAdmin
-                                                | InlineAdminState::Malformed
-                                        );
+                                        !rights.through.is_empty() || !rights.unread.is_empty();
                                     let has_cm_refs = customer_managed_refs
                                         .as_ref()
                                         .is_ok_and(|refs| !refs.is_empty());
@@ -555,6 +585,7 @@ pub(crate) async fn read<S: Source>(
                                         managed_policies,
                                         inline_policy,
                                         customer_managed_refs,
+                                        rights,
                                         provisioned_accounts,
                                         assignments,
                                     });
@@ -749,27 +780,36 @@ pub(crate) fn settle_members<'a>(
 }
 
 // ---------------------------------------------------------------------------
-// Rule 1: aws-identity-center-privileged-access-approved@2
+// Rule 1: aws-identity-center-privileged-access-approved@3
 // ---------------------------------------------------------------------------
 
-enum InlineAdminState {
-    None,
-    NonAdmin,
-    FullAdmin,
-    Malformed,
-    Error,
-}
-
-fn inline_admin_state(inline_policy: &Result<Option<String>, CallError>) -> InlineAdminState {
-    match inline_policy {
-        Err(_) => InlineAdminState::Error,
-        Ok(None) => InlineAdminState::None,
-        Ok(Some(document)) => match iam::full_admin_statements(document) {
-            None => InlineAdminState::Malformed,
-            Some(statements) if statements.is_empty() => InlineAdminState::NonAdmin,
-            Some(_) => InlineAdminState::FullAdmin,
-        },
-    }
+/// Weighs the policies of one permission set together. What an AWS managed policy says is read from
+/// the account's own list of policies, as far as it holds the policy.
+fn admin_rights(
+    managed: &[IdentityCenterManagedPolicy],
+    inline: Option<&str>,
+    authorizations: Option<&Authorizations>,
+) -> AdminRights {
+    let managed = managed.iter().map(|policy| {
+        let listed = authorizations.and_then(|read| read.policy_document(&policy.arn));
+        let known = || {
+            let mut known = KNOWN_POLICIES.iter();
+            known.find(|(arn, _)| policy.arn.ends_with(arn))
+        };
+        HeldPolicy {
+            name: iam::policy_name(&policy.arn, None),
+            administrator: policy.arn.ends_with(iam::ADMINISTRATOR_ACCESS),
+            document: listed
+                .or_else(|| known().map(|(_, document)| *document))
+                .or(Some(MAY_OPEN_IAM)),
+        }
+    });
+    let inline = inline.map(|document| HeldPolicy {
+        name: "inline policy".to_owned(),
+        administrator: false,
+        document: Some(document),
+    });
+    AdminRights::of(&managed.chain(inline).collect::<Vec<_>>())
 }
 
 type GroupMembershipLookup<'a> =
@@ -822,7 +862,7 @@ fn absence_evaluation(settings: &Settings, absence: IdentityCenterAbsence) -> Ev
     .with_judging(settings.clone(), absence.receipt())
 }
 
-/// Evaluates `aws-identity-center-privileged-access-approved@2` purely from collected reads and
+/// Evaluates `aws-identity-center-privileged-access-approved@3` purely from collected reads and
 /// workspace settings.
 pub(crate) fn privileged_access_approved(
     reads: &IdentityCenterReads,
@@ -1023,27 +1063,25 @@ pub(crate) fn privileged_access_approved(
                     region_gaps.push(Gap::call_for(LIST_CM_REFS_CALL, &ps_label, *error));
                 }
 
-                let is_managed_admin = ps.managed_policies.as_ref().is_ok_and(|policies| {
-                    policies
-                        .iter()
-                        .any(|policy| policy.arn.ends_with(iam::ADMINISTRATOR_ACCESS))
-                });
-                let inline_state = inline_admin_state(&ps.inline_policy);
-                let is_full_admin =
-                    is_managed_admin || matches!(inline_state, InlineAdminState::FullAdmin);
+                let is_full_admin = !ps.rights.through.is_empty();
                 let has_cm_refs = ps
                     .customer_managed_refs
                     .as_ref()
                     .is_ok_and(|refs| !refs.is_empty());
 
-                let unjudged =
-                    !is_full_admin && matches!(inline_state, InlineAdminState::Malformed);
+                let unjudged = !is_full_admin && !ps.rights.unread.is_empty();
                 // Who holds a permission set that cannot be judged, and whether that is known.
                 let mut unjudged_holders = BTreeMap::new();
                 let mut unjudged_unproven = false;
 
                 if is_full_admin || unjudged {
-                    admin_ps_count += usize::from(is_full_admin);
+                    if is_full_admin {
+                        admin_ps_count += 1;
+                        region_info.push(format!(
+                            "Permission set {ps_label} gives administrator access through {}.",
+                            ps.rights.through.join(", ")
+                        ));
+                    }
                     match &ps.provisioned_accounts {
                         None => {
                             unproven = true;
@@ -1122,7 +1160,8 @@ pub(crate) fn privileged_access_approved(
                         .filter(|holder| !approved(holder))
                         .count();
                     let policy = format!(
-                        "Permission set {ps_label} has an inline IAM policy document that cannot be judged"
+                        "Whether permission set {ps_label} gives administrator access cannot be judged from {}",
+                        ps.rights.unread.join(" and ")
                     );
                     if unapproved > 0 {
                         unproven = true;

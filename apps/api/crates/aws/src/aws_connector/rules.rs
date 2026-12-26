@@ -173,7 +173,7 @@ pub(crate) const CONSOLE_USERS_MFA: RuleIdentity = identity(
 
 pub(crate) const ADMIN_USERS_MFA: RuleIdentity = identity(
     "aws-iam-admin-users-mfa",
-    "aws-iam-admin-users-mfa@2",
+    "aws-iam-admin-users-mfa@3",
     "aws-iam-admin-users-mfa",
     &[
         "iam:GetAccountAuthorizationDetails",
@@ -188,10 +188,15 @@ const ADMIN_USERS_MFA_V1: RuleIdentity = RuleIdentity {
     version: "aws-iam-admin-users-mfa@1",
     ..ADMIN_USERS_MFA
 };
+/// Historical receipts weighed every policy of a user by itself.
+const ADMIN_USERS_MFA_V2: RuleIdentity = RuleIdentity {
+    version: "aws-iam-admin-users-mfa@2",
+    ..ADMIN_USERS_MFA
+};
 
 pub(crate) const FULL_ADMIN_POLICIES: RuleIdentity = identity(
     "aws-iam-no-full-admin-custom-policies",
-    "aws-iam-no-full-admin-custom-policies@2",
+    "aws-iam-no-full-admin-custom-policies@3",
     "aws-iam-no-full-admin-custom-policies",
     &["iam:GetAccountAuthorizationDetails"],
     "No custom policy grants full administrator access",
@@ -200,6 +205,11 @@ pub(crate) const FULL_ADMIN_POLICIES: RuleIdentity = identity(
 /// Historical receipts passed a policy that allows all but a few actions or resources.
 const FULL_ADMIN_POLICIES_V1: RuleIdentity = RuleIdentity {
     version: "aws-iam-no-full-admin-custom-policies@1",
+    ..FULL_ADMIN_POLICIES
+};
+/// Historical receipts took a policy that changes service-linked roles for one that may open IAM.
+const FULL_ADMIN_POLICIES_V2: RuleIdentity = RuleIdentity {
+    version: "aws-iam-no-full-admin-custom-policies@2",
     ..FULL_ADMIN_POLICIES
 };
 
@@ -1151,7 +1161,7 @@ identity_center_rule!(
     IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED,
     PRIVILEGED_HISTORY,
     "aws-identity-center-privileged-access-approved",
-    "2",
+    "3",
     [
         "sso:ListInstances",
         "sso:DescribeInstance",
@@ -1173,6 +1183,11 @@ identity_center_rule!(
 /// Historical receipts passed a permission set that allows all but a few actions or resources.
 pub(crate) const PRIVILEGED_ACCESS_V1: RuleIdentity = RuleIdentity {
     version: "aws-identity-center-privileged-access-approved@1",
+    ..IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED
+};
+/// Historical receipts judged only the inline policy and AdministratorAccess of a permission set.
+pub(crate) const PRIVILEGED_ACCESS_V2: RuleIdentity = RuleIdentity {
+    version: "aws-identity-center-privileged-access-approved@2",
     ..IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED
 };
 
@@ -1209,8 +1224,11 @@ pub fn permission_history() -> impl Iterator<Item = RuleIdentity> {
         HIGH_RISK_PORTS_V1,
         REDSHIFT_PORT_NOT_OPEN_V1,
         ADMIN_USERS_MFA_V1,
+        ADMIN_USERS_MFA_V2,
         FULL_ADMIN_POLICIES_V1,
+        FULL_ADMIN_POLICIES_V2,
         PRIVILEGED_ACCESS_V1,
+        PRIVILEGED_ACCESS_V2,
     ])
 }
 
@@ -1692,6 +1710,16 @@ pub const CATALOG_ADMIN_USERS_MFA: CatalogRule = catalog(
     "Require MFA for every administrator, or replace administrator IAM users with IAM Identity Center permission sets.",
     &[
         RuleVersion {
+            version: "aws-iam-admin-users-mfa@3",
+            why_it_matters: Some(
+                "A stolen password alone should not let someone sign in as an administrator.",
+            ),
+            checks: "Which IAM users hold AdministratorAccess or a policy allowing every action on every resource, attached or inline, directly or through a group, and whether the credential report shows MFA active for each. A statement that allows all but the actions or resources it names (NotAction, NotResource) counts too when all policies of the user together leave IAM open, because the user can use IAM to get the rest: AWS managed PowerUserAccess leaves IAM out, and IAMFullAccess beside it gives it back. Such a statement does not count when a Deny in any of these policies closes IAM; a policy that allows every action on every resource counts whatever is denied. Permissions boundaries are not read. Not counted: iam:* without such a statement, and iam:PassRole, although their holder may reach full access.",
+            passes_when: "Every administrator user has MFA active, or no IAM user holds administrator rights.",
+            fails_when: "An administrator user has no active MFA device; the result names the user and the policy, or the policies together, that make them an administrator.",
+            insufficient_when: "The authorization details or the credential report could not be read or parsed, a policy that may make a user an administrator could not be read or judged, for example because it allows all but some actions or resources and another one opens IAM only under a condition or in part, or an administrator user is not in the credential report yet. IAM regenerates the report at most once every four hours.",
+        },
+        RuleVersion {
             version: "aws-iam-admin-users-mfa@2",
             why_it_matters: Some(
                 "A stolen password alone should not let someone sign in as an administrator.",
@@ -1719,6 +1747,16 @@ pub const CATALOG_FULL_ADMIN_POLICIES: CatalogRule = catalog(
     "The customer managed policies attached to an IAM user, group or role of the connected AWS account, and every inline policy.",
     "Replace full-administrator custom policies with policies scoped to what each principal needs, and keep administrator access in a few named roles.",
     &[
+        RuleVersion {
+            version: "aws-iam-no-full-admin-custom-policies@3",
+            why_it_matters: Some(
+                "One overly broad policy can let an attacker take over the entire account.",
+            ),
+            checks: "The default version of every attached customer managed policy and every inline policy of an IAM user, group or role, for a statement that allows every action on every resource. A statement that allows all but the actions or resources it names (NotAction, NotResource) counts too when the policy as a whole leaves IAM open, because its holder can use IAM to get the rest. Each policy is judged by itself, and permissions on service-linked roles, which only AWS can change, do not open IAM. Not counted: iam:* without such a statement, and iam:PassRole, although their holder may reach full access. AWS managed AdministratorAccess is not counted here.",
+            passes_when: "No such policy has a statement with Effect Allow, Action * and Resource *, or one that allows all but some actions or resources and leaves IAM open.",
+            fails_when: "A policy has such a statement; the result names the policy, the statement and who uses it.",
+            insufficient_when: FULL_ADMIN_FAILURE,
+        },
         RuleVersion {
             version: "aws-iam-no-full-admin-custom-policies@2",
             why_it_matters: Some(
@@ -2889,6 +2927,16 @@ pub const CATALOG_IDENTITY_CENTER_PRIVILEGED_ACCESS_APPROVED: CatalogRule = cata
     REGION_SCOPE,
     "Set Approved administrator principals (or confirm none) in Settings, remove unapproved user or group assignments from administrator permission sets in AWS IAM Identity Center, and avoid cross-account customer-managed policies on assigned permission sets.",
     &[
+        RuleVersion {
+            version: "aws-identity-center-privileged-access-approved@3",
+            why_it_matters: Some(
+                "An unapproved administrator could change access for everyone in the account.",
+            ),
+            checks: "Checks that every user assigned an administrator permission set in AWS IAM Identity Center is on the approved administrator list. Inspects direct user assignments and group memberships on permission sets with full administrator access: AWS managed AdministratorAccess, or policies that allow every action on every resource. A statement that allows all but the actions or resources it names (NotAction, NotResource) counts too when the AWS managed policies and the inline policy of the permission set together leave IAM open, because its holder can use IAM to get the rest: PowerUserAccess leaves IAM out, and IAMFullAccess beside it gives it back. Permissions boundaries are not read. Not counted: iam:* without such a statement, and iam:PassRole, although their holder may reach full access.",
+            passes_when: "At least one active IAM Identity Center instance with permission sets enabled is read without gaps, Approved administrator principals is set (or confirmed none), no permission set has an inline policy that cannot be read, nobody but approved administrators holds one whose policies cannot be judged, no assigned permission set references cross-account customer-managed policies, and every resolved user holding an administrator permission set is on Approved administrator principals.",
+            fails_when: "Approved administrator principals is set (or confirmed none) and any resolved user assigned an administrator permission set directly or through a group is not on Approved administrator principals.",
+            insufficient_when: "Approved administrator principals is unset, no active IAM Identity Center instance with permission sets enabled exists in the selected Regions (or an instance's primary Region is outside the selected Regions), a non-active instance exists, a permission set has an inline policy that cannot be read, or somebody who is not approved holds one whose policies cannot be judged, for example because they allow all but some actions or resources (NotAction, NotResource) and leave IAM open only under a condition or in part, or because the account does not list what an AWS managed policy beside such a one says, an assigned permission set references cross-account customer-managed policies, a principal or group member cannot be resolved, or Identity Center or Identity Store could not be read in full. Returns not applicable for a standalone account without an instance, and for a member account without one when no permission set is provisioned in it or another connected account of the same AWS Organization read the organization's instance in full in the same run and AWS lists none for it in any Region.",
+        },
         RuleVersion {
             version: "aws-identity-center-privileged-access-approved@2",
             why_it_matters: Some(
