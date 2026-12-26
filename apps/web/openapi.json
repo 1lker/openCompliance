@@ -44389,6 +44389,109 @@
         "x-required-capability": "privacy:workspace"
       }
     },
+    "/api/data-subject-requests/{id}/erasure/kept-accounts/remove": {
+      "post": {
+        "tags": [
+          "data_subject_requests"
+        ],
+        "description": "Removes an account that an erasure of this request kept, once it has closed or only the history of accounts names it.",
+        "operationId": "removeDataSubjectRequestKeptAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Data subject request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveDsrKeptAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The request without the account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataSubjectRequestDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "role_not_allowed: the privacy capability and workspace administration are required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such request or kept account in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "kept_account_open: the account has not closed; legal_hold_active: a legal hold covers it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "privacy:workspace"
+      }
+    },
     "/api/data-subject-requests/{id}/events": {
       "get": {
         "tags": [
@@ -152750,17 +152853,35 @@
           "id",
           "provider",
           "account",
-          "state"
+          "state",
+          "fromPeopleSource",
+          "removable"
         ],
         "properties": {
           "account": {
             "type": "string"
+          },
+          "fromPeopleSource": {
+            "type": "boolean",
+            "description": "Whether the people source lists it, not a connected system."
           },
           "id": {
             "type": "string"
           },
           "provider": {
             "type": "string"
+          },
+          "removable": {
+            "type": "boolean",
+            "description": "Whether an administrator can remove it: it has closed, or only the history of accounts names it.\nNobody knows whether one of those that is `unlisted` has closed, and no later read will tell."
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day a read first listed it, or the day the people source says it was made."
           },
           "state": {
             "$ref": "#/components/schemas/SystemAccountState",
@@ -156136,6 +156257,7 @@
           "jumpcloud_seal_unavailable",
           "jumpcloud_unavailable",
           "kandji_run_in_progress",
+          "kept_account_open",
           "knowbe4_run_in_progress",
           "last_operator",
           "lead_reviewer_required",
@@ -212736,6 +212858,30 @@
             "format": "int64"
           }
         }
+      },
+      "RemoveDsrKeptAccountRequest": {
+        "type": "object",
+        "description": "Request body for `POST /api/data-subject-requests/{id}/erasure/kept-accounts/remove`.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountId"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "description": "The `id` of an account in `erasureKeptAccounts`.",
+            "maxLength": 300,
+            "minLength": 1
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "RemovedNotificationDestination": {
         "type": "object",

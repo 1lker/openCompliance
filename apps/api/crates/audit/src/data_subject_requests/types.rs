@@ -1179,6 +1179,24 @@ pub struct DsrKeptAccount {
     pub account: String,
     /// What the last read of the system or the people source said.
     pub state: SystemAccountState,
+    /// Whether the people source lists it, not a connected system.
+    pub from_people_source: bool,
+    /// The day a read first listed it, or the day the people source says it was made.
+    pub since: Option<NaiveDate>,
+    /// Whether an administrator can remove it: it has closed, or only the history of accounts names it.
+    /// Nobody knows whether one of those that is `unlisted` has closed, and no later read will tell.
+    pub removable: bool,
+}
+
+/// Request body for `POST /api/data-subject-requests/{id}/erasure/kept-accounts/remove`.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RemoveDsrKeptAccountRequest {
+    pub workspace_id: String,
+    pub member_id: String,
+    /// The `id` of an account in `erasureKeptAccounts`.
+    #[schema(min_length = 1, max_length = 300)]
+    pub account_id: String,
 }
 
 /// Blocked target missing a legal basis when executing DSR erasure.

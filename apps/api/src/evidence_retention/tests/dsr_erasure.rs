@@ -1003,6 +1003,100 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "{request}"
     );
     assert_eq!(request["request"]["erasureKeptCount"], 4, "{request}");
+    // An administrator removes one that has closed, unless a legal hold covers it; an open one stays.
+    let kept_id = |state: &str| {
+        request["request"]["erasureKeptAccounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|account| account["provider"] == "slack" && account["state"] == state)
+            .unwrap()["id"]
+            .clone()
+    };
+    // The closed account was renamed twice since. Under the last login, two others had it before: a
+    // person People knows, and somebody the system stopped listing in between.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "UPDATE system_accounts SET account = 'hire.last', email = 'last@example.test'
+             WHERE workspace_id = '{workspace}' AND account_key = 'early';
+         INSERT INTO system_account_reads (workspace_id, provider, scope, read_at)
+             VALUES ('{workspace}', 'slack', repeat('0', 64), now() - interval '8 days');
+         INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
+                 blocked, first_read_at, last_read_at)
+             SELECT '{workspace}', 'slack', repeat('0', 64), 'early', account, email, '{{admin}}', 'high', false,
+                    now() + since, now() + since
+             FROM (VALUES ('hire.last', 'gone.before@example.test', interval '-9 days'),
+                          ('hire.last', 'namesake@example.test', interval '-7 days'),
+                          ('hire.middle', 'secret.hire@example.test', interval '26 hours'),
+                          ('hire.last', 'middle@example.test', interval '27 hours'),
+                          ('hire.last', 'last@example.test', interval '28 hours')) AS renamed(account, email, since);"
+    )))
+    .execute(&pool)
+    .await
+    .unwrap();
+    // A hold that is just being placed counts: the removal waits for it.
+    let mut placing = pool.begin().await.unwrap();
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(
+             hashtextextended('evidence-retention-lifecycle:' || $1 || ':people_records', 0))",
+    )
+    .bind(&workspace)
+    .execute(&mut *placing)
+    .await
+    .unwrap();
+    let hold: i64 = sqlx::query_scalar(
+        "INSERT INTO evidence_legal_holds (workspace_id, evidence_class, title, reason, placed_by_member_id, request_id)
+         VALUES ($1, 'people_records', 'Synthetic hold', 'Synthetic hold', 'operator', 'kept-hold') RETURNING id",
+    )
+    .bind(&workspace)
+    .fetch_one(&mut *placing)
+    .await
+    .unwrap();
+    let placed = tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        placing.commit().await.unwrap();
+    });
+    for (account, expected, answer) in [
+        (kept_id("closed"), StatusCode::CONFLICT, "legal_hold_active"),
+        (kept_id("open"), StatusCode::CONFLICT, "kept_account_open"),
+        (kept_id("closed"), StatusCode::OK, ""),
+        (kept_id("closed"), StatusCode::NOT_FOUND, "not_found"),
+    ] {
+        if expected == StatusCode::OK {
+            sqlx::query(
+                "UPDATE evidence_legal_holds
+                 SET released_at = now(), released_by_member_id = 'operator', release_reason = 'Synthetic release'
+                 WHERE workspace_id = $1 AND id = $2",
+            )
+            .bind(&workspace)
+            .bind(hold)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let body =
+            json!({ "workspaceId": workspace, "memberId": "operator", "accountId": account });
+        let path = format!("{request_path}/erasure/kept-accounts/remove");
+        let (status, removed) = send_json(&app, Method::POST, &path, &operator, Some(body)).await;
+        assert_eq!(status, expected, "{removed}");
+        if status == StatusCode::OK {
+            assert_eq!(removed["request"]["erasureKeptCount"], 3, "{removed}");
+        } else {
+            assert_eq!(removed["error"], answer, "{removed}");
+        }
+    }
+    placed.await.unwrap();
+    let others: Vec<String> = sqlx::query_scalar(
+        "SELECT email FROM system_account_history
+         WHERE workspace_id = $1 AND account_key = 'early' ORDER BY first_read_at",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        others,
+        ["gone.before@example.test", "namesake@example.test"]
+    );
     // The notices stay under the entry's number, and the namesake's are untouched.
     let named: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT count(*) FILTER (WHERE stored LIKE '%Secret Hire%'),

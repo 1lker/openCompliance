@@ -1852,6 +1852,7 @@ pub(crate) async fn shared_accounts(
              SELECT DISTINCT account.provider, account.account_key
              FROM person JOIN system_account_history account ON account.workspace_id = $1 AND {SYSTEM_ACCOUNT})
          SELECT jsonb_build_object(
+             'person', (SELECT id FROM person),
              'listed', COALESCE(({listed}), '[]'),
              'past', COALESCE(({past}), '[]'),
              'source', COALESCE((
@@ -1877,7 +1878,7 @@ pub(crate) async fn shared_accounts(
 
 /// Locks the people source and the systems whose accounts are listed before a person, as a read of
 /// them does, so that an erasure and a read wait for each other in one order.
-async fn lock_people_sources(
+pub(crate) async fn lock_people_sources(
     connection: &mut PgConnection,
     workspace_id: &str,
 ) -> Result<(), AppError> {
