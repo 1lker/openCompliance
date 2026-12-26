@@ -60,8 +60,11 @@ export function mergeSavedChanges<T extends object>(
   return { draft: merged, changes };
 }
 
-/** Heading and list marks at the start of a line, escapes and spacing: an editor may write these in another way. */
-const LINE_FORMATTING = /^\s*(?:#{1,6}|[-*+]|\d+[.)])\s+|\\|\s+/g;
+/**
+ * Heading and list marks at the start of a line, escapes and spacing: an editor may write these in another way. Several
+ * marks can stand together: a numbered section title "1. Purpose" is written back as the heading "# 1. Purpose".
+ */
+const LINE_FORMATTING = /^\s*(?:(?:#{1,6}|[-*+]|\d+[.)])\s+)+|\\|\s+/g;
 
 function lineWords(line: string): string {
   return line.replace(LINE_FORMATTING, " ").trim();
