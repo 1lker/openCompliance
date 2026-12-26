@@ -208,6 +208,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   although the connector no longer reads the Region. Such a task now stays open until a run tests the resource again and
   passes, or a member closes it without proof, and says why. Results from before the update are judged as they were. Migration
   `0700_failures_not_tested_again` ([When a pass proves a fix](docs/tests.md#when-a-pass-proves-a-fix)).
+- **Fixed: the same for Google Cloud, Azure, DigitalOcean, MongoDB Atlas, Render, Cloudflare, Netlify, PagerDuty and
+  Snyk.** A task on a virtual machine, Droplet, cluster, service, database, zone, site or project no longer closes as
+  fixed because the resource was stopped, paused, suspended or disabled when the test ran next. It stays open until a
+  run tests the resource again and passes, or a member closes it without proof. Results from before the update are
+  judged as they were.
 - Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
   page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.

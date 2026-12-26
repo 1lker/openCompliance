@@ -30,7 +30,10 @@ use super::{
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CheckResult, CoverageReason, LiveProbeOutcome, Outcome, portable},
+    connector_contract::{
+        CheckResult, CoverageReason, LiveProbeOutcome, Outcome, portable,
+        untested::passes_once_stopped,
+    },
     hr_roster::Recorded,
     server_secret::EncryptionSecret,
 };
@@ -748,6 +751,49 @@ async fn redirect_refusal_retry_after_zero_floor_tamper_unknown_tier_and_probe_l
             "unknown tier on {rule_id} must report SourceUnavailable"
         );
     }
+
+    // A pass says it passed over what is paused, for every test that skips it.
+    let mut in_use = unknown.clone();
+    in_use.groups = baseline_inputs().await.groups;
+    let read = &mut in_use.groups[0].clusters[0];
+    read.restore_jobs_error = None;
+    read.restore_jobs = vec![rules::RestoreJob {
+        id: "restore-1".to_owned(),
+        delivery_type: "automated".to_owned(),
+        finished_at: Some(in_use.observed_at),
+        ..rules::RestoreJob::default()
+    }];
+    let mut old = in_use.groups[0].clusters[0].clone();
+    old.id = "old-cluster".to_owned();
+    old.name = "old".to_owned();
+    old.backup_enabled = Some(false);
+    old.pit_enabled = Some(false);
+    old.encryption_at_rest_provider = Some("NONE".to_owned());
+    old.mongo_db_major_version = Some("4.0".to_owned());
+    old.mongo_db_version = Some("4.0.28".to_owned());
+    old.version_release_system = Some("LTS".to_owned());
+    old.termination_protection_enabled = Some(false);
+    old.restore_jobs.clear();
+    let args = old.process_args.as_mut().unwrap();
+    args.minimum_enabled_tls_protocol = Some("TLS1_0".to_owned());
+    args.javascript_enabled = Some(true);
+    in_use.groups[0].clusters.push(old);
+    let mut paused = in_use.clone();
+    paused.groups[0].clusters.last_mut().unwrap().paused = true;
+    let results =
+        |inputs: &Inputs| rules::evaluate_all(inputs, inputs.observed_at, inputs.observed_at);
+    let stopped = passes_once_stopped(&results(&in_use), &results(&paused));
+    assert_eq!(stopped.len(), 8, "{stopped:?}");
+    // So does the test of restores by project, when every cluster of a project is paused.
+    let mut idle = paused.groups[0].clone();
+    idle.id = "idle-project".to_owned();
+    idle.flex_clusters.clear();
+    idle.clusters.retain(|cluster| cluster.paused);
+    paused.groups.push(idle);
+    let restores = eval_single(&paused, rules::BACKUP_RESTORE_TESTED.id);
+    let passed_over = restores.passed_over().unwrap();
+    assert!(passed_over.contains(&"project/idle-project".to_owned()));
+    assert!(!passed_over.contains(&format!("project/{GROUP_ID}")));
 
     // 319-19/21: Config::probe_live outcomes.
     let probe_fake = FakeMongodbAtlas::start().await;
