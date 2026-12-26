@@ -97,7 +97,7 @@ import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNav
 
 const PEEK_CONTROL_PREFIX = "control:";
 /** How many letters the two names of the level switch may have together before a 360 px phone cuts them. */
-const PHONE_SWITCH_CHARACTERS = 36;
+const PHONE_SWITCH_CHARACTERS = 35;
 
 /** The tree's Status menu; with no status chosen every requirement shows. */
 const STATUS_OPTIONS: { value: Exclude<GapFilter, "all">; label: string }[] = [
@@ -474,8 +474,8 @@ export default function GapView({ access, pack, requirement, missing, period, se
   // The list opens on the chosen level. A link to what is outside it, and that status, list everything.
   const showsAll = useMemo(
     () => searchParams.get("show") === "all" || filter === "outside_level" || (
-      requirements.some((item) => item.identifier === requirement && item.state === "outside_level")
-      && !requirementMatches(requirements, requirement, {})
+      requirement !== null && !requirementMatches(requirements, requirement, {})
+      && requirementMatches(requirements, requirement, { show: "all" })
     ),
     [searchParams, filter, requirements, requirement],
   );
