@@ -36294,6 +36294,8 @@ export interface components {
             disconnected: boolean;
             health: components["schemas"]["ConnectorHealth"];
             latestRun: components["schemas"]["JumpcloudRun"] | null;
+            /** @description Whether a list of the computers JumpCloud manages is stored, whole or not. */
+            listsComputers: boolean;
             region: components["schemas"]["JumpcloudRegion"] | null;
             scopes: components["schemas"]["JumpcloudScope"][];
         };

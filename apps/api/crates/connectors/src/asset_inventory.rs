@@ -587,6 +587,27 @@ pub fn devices(roster: &device_roster::Roster) -> Option<Vec<Observed>> {
     )
 }
 
+/// Marks the latest listing of `provider`'s devices as not whole, because the manager lists them no
+/// longer or could not be read: nothing passes on them until a whole read. Changes nothing for a
+/// manager that never listed any.
+pub async fn stop_counting_devices(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    lock_assets(&mut *connection, workspace).await?;
+    sqlx::query(
+        "UPDATE asset_syncs SET complete = false
+         WHERE workspace_id = $1 AND provider = $2 AND source = '' AND kind = $3",
+    )
+    .bind(workspace)
+    .bind(provider.as_str())
+    .bind(Kind::Device.as_str())
+    .execute(connection)
+    .await?;
+    Ok(())
+}
+
 /// Reconciles the devices of `provider`'s latest roster.
 pub async fn reconcile_devices(
     connection: &mut PgConnection,

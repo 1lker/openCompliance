@@ -207,7 +207,7 @@ function PageNotice({
         title={t("providers.jumpcloud.jumpcloudDenied", { v0: missing.join(", ") })}
         description={[
           t("providers.jumpcloud.theseAreJumpCloudOpenAPIScopesCheckedByThe"),
-          missing.includes(SYSTEMS_SCOPE) && t("providers.jumpcloud.ifJumpCloudNoLongerManagesComputers"),
+          missing.includes(SYSTEMS_SCOPE) && connection.listsComputers && t("providers.jumpcloud.ifJumpCloudNoLongerManagesComputers"),
         ].filter(Boolean).join(" ")}
       />
     );

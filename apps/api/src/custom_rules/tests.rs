@@ -976,7 +976,7 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         "{}",
         same_system.text
     );
-    // A pass gives way once the second source is gone.
+    // A pass gives way once the second source is gone, or its devices are another account's.
     let created = post(
         &app,
         &cookie,
@@ -988,6 +988,16 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
     )
     .await;
     assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    device_roster::remove(
+        &mut pool.acquire().await.unwrap(),
+        &workspace,
+        Provider::Kandji,
+    )
+    .await
+    .unwrap();
+    evaluate::run_due(&pool).await.unwrap();
+    kandji(0, true, both).await;
+    evaluate::run_due(&pool).await.unwrap();
     sqlx::query(
         "INSERT INTO connector_inventory
              (workspace_id, provider, resources, updated_by_member_id, disconnected_by_member_id,
@@ -1013,7 +1023,12 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         .collect();
     assert_eq!(
         across_results,
-        ["insufficient_evidence", "passed"],
+        [
+            "insufficient_evidence",
+            "passed",
+            "insufficient_evidence",
+            "passed"
+        ],
         "{}",
         across_record.text
     );
