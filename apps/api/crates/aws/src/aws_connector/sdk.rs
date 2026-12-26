@@ -13,6 +13,7 @@ use aws_sdk_ec2::operation::{
     describe_security_group_rules::builders::DescribeSecurityGroupRulesFluentBuilder,
     describe_snapshots::{DescribeSnapshotsOutput, builders::DescribeSnapshotsFluentBuilder},
     describe_volumes::{DescribeVolumesOutput, builders::DescribeVolumesFluentBuilder},
+    get_managed_prefix_list_entries::builders::GetManagedPrefixListEntriesFluentBuilder,
 };
 use aws_sdk_rds::operation::{
     describe_db_cluster_snapshot_attributes::{
@@ -137,6 +138,13 @@ const THROTTLED: &[&str] = &[
 /// 1000"). Without MaxResults EC2 returns every rule at once.
 /// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSecurityGroupRules.html
 const SECURITY_GROUP_RULES_PAGE: i32 = 1000;
+/// The largest page GetManagedPrefixListEntries documents for MaxResults ("Minimum value of 1.
+/// Maximum value of 100").
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetManagedPrefixListEntries.html
+const PREFIX_LIST_ENTRIES_PAGE: i32 = 100;
+/// The prefix list the permission probe asks for, in the form EC2 documents. No list is expected
+/// to carry it.
+const PROBE_PREFIX_LIST: &str = "pl-00000000000000000";
 /// The largest page DescribeNetworkInterfaces documents for MaxResults ("Minimum value of 5.
 /// Maximum value of 1000").
 /// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeNetworkInterfaces.html
@@ -615,6 +623,16 @@ impl Session {
                     .send()
                     .await,
             ),
+            // EC2 needs the ID of a list here, so an answer that it does not exist also shows the
+            // permission.
+            Probe::PrefixListEntries => aws_sdk_ec2::Client::new(&config)
+                .get_managed_prefix_list_entries()
+                .prefix_list_id(PROBE_PREFIX_LIST)
+                .dry_run(true)
+                .send()
+                .await
+                .map(drop)
+                .or_else(|error| allowed_unless_denied(&error)),
             Probe::NetworkInterfaces => granted_by_dry_run(
                 network_interfaces_dry_run(&aws_sdk_ec2::Client::new(&config))
                     .send()
@@ -767,6 +785,7 @@ enum Probe {
     Hub,
     EnabledStandards,
     SecurityGroupRules,
+    PrefixListEntries,
     NetworkInterfaces,
     Volumes,
     Snapshots,
@@ -835,6 +854,7 @@ impl Probe {
             "securityhub:DescribeHub" => Self::Hub,
             "securityhub:GetEnabledStandards" => Self::EnabledStandards,
             "ec2:DescribeSecurityGroupRules" => Self::SecurityGroupRules,
+            "ec2:GetManagedPrefixListEntries" => Self::PrefixListEntries,
             "ec2:DescribeNetworkInterfaces" => Self::NetworkInterfaces,
             "ec2:DescribeVolumes" => Self::Volumes,
             "ec2:DescribeSnapshots" => Self::Snapshots,
@@ -1296,6 +1316,19 @@ fn security_group_rules_page(
         .set_next_token(token)
 }
 
+/// One page of the entries of a prefix list, at the largest page EC2 documents.
+fn prefix_list_entries_page(
+    client: &aws_sdk_ec2::Client,
+    list: &str,
+    token: Option<String>,
+) -> GetManagedPrefixListEntriesFluentBuilder {
+    client
+        .get_managed_prefix_list_entries()
+        .prefix_list_id(list)
+        .max_results(PREFIX_LIST_ENTRIES_PAGE)
+        .set_next_token(token)
+}
+
 /// One page of the network interfaces that use a security group, at the largest page EC2
 /// documents.
 fn group_interfaces_page(
@@ -1379,6 +1412,7 @@ fn group_rule(
         to_port: rule.to_port(),
         cidr_ipv4: rule.cidr_ipv4().map(str::to_owned),
         cidr_ipv6: rule.cidr_ipv6().map(str::to_owned),
+        prefix_list: rule.prefix_list_id().map(str::to_owned),
     })
 }
 
@@ -1966,6 +2000,36 @@ impl Source for Session {
                 .security_group_rules()
                 .iter()
                 .map(group_rule)
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
+    async fn prefix_list_entries(
+        &self,
+        region: &str,
+        list: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        let output = prefix_list_entries_page(
+            &aws_sdk_ec2::Client::new(&self.regional(region)),
+            list,
+            token,
+        )
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .entries()
+                .iter()
+                // An entry without its range is unreadable, never an empty one.
+                .map(|entry| {
+                    entry
+                        .cidr()
+                        .map(str::to_owned)
+                        .ok_or(CallError::Unavailable)
+                })
                 .collect::<Result<_, _>>()?,
             next: next_page(output.next_token()),
         })

@@ -2,10 +2,12 @@
 //! encryption of attached EBS volumes, and public snapshots and AMIs.
 
 use super::Failure;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use open_compliance_posture::network::{
-    self, ADMIN_PORTS, ANYWHERE_IPV4, EVERY_PROTOCOL, InboundRule,
+use futures_util::future::join_all;
+use open_compliance_posture::{
+    network::{ADMIN_PORTS, EVERY_PROTOCOL},
+    rule_set::{self, SetRule},
 };
 use tokio::time::Instant;
 
@@ -23,11 +25,24 @@ const HIGH_RISK_PORTS: &[i32] = &[
     5601, 8080, 8088, 8888, 9200, 9300,
 ];
 pub(super) const RULES_CALL: &str = "EC2 DescribeSecurityGroupRules";
+const ENTRIES_CALL: &str = "EC2 GetManagedPrefixListEntries";
 const INTERFACES_CALL: &str = "EC2 DescribeNetworkInterfaces";
 const VOLUMES_CALL: &str = "EC2 DescribeVolumes";
 
-/// Every selected Region's security group rules, read once for the two tests that use them.
-pub(crate) type GroupRules = Vec<(String, Result<Vec<SecurityGroupRule>, CallError>)>;
+/// How many prefix lists of a Region are read at once.
+const PREFIX_LISTS_AT_ONCE: usize = 8;
+
+/// The entries of the prefix lists a Region's inbound rules name as their source, by list.
+type PrefixLists = BTreeMap<String, Result<Vec<String>, CallError>>;
+
+/// A Region's security group rules, and the prefix lists they name.
+pub(crate) struct RegionRules {
+    pub(super) rules: Vec<SecurityGroupRule>,
+    lists: PrefixLists,
+}
+
+/// Every selected Region's security group rules, read once for the three tests that use them.
+pub(crate) type GroupRules = Vec<(String, Result<RegionRules, CallError>)>;
 
 pub(crate) async fn group_rules<S: Source>(
     source: &S,
@@ -41,68 +56,183 @@ pub(crate) async fn group_rules<S: Source>(
             all_pages(|token| source.security_group_rules(region, token)),
         )
         .await;
+        let rules = match rules {
+            Ok(rules) => Ok(RegionRules {
+                lists: prefix_lists(source, region, &rules, deadline).await,
+                rules,
+            }),
+            Err(error) => Err(error),
+        };
         read.push((region.clone(), rules));
     }
     read
 }
 
-/// The ports of `watched` a rule opens to the whole internet; an outbound rule opens none.
-fn open_ports(rule: &SecurityGroupRule, watched: &[i32]) -> Vec<i32> {
-    if rule.egress {
-        return Vec::new();
+/// Reads every prefix list an inbound rule names. AWS's own lists are read like the account's: EC2
+/// answers with the entries of both, so none is trusted for its owner or its name.
+/// https://docs.aws.amazon.com/vpc/latest/userguide/work-with-cust-managed-prefix-lists.html
+async fn prefix_lists<S: Source>(
+    source: &S,
+    region: &str,
+    rules: &[SecurityGroupRule],
+    deadline: Instant,
+) -> PrefixLists {
+    let named: BTreeSet<&String> = rules
+        .iter()
+        .filter(|rule| !rule.egress)
+        .filter_map(|rule| rule.prefix_list.as_ref())
+        .collect();
+    let named: Vec<&String> = named.into_iter().collect();
+    let mut lists = PrefixLists::new();
+    for some in named.chunks(PREFIX_LISTS_AT_ONCE) {
+        lists.extend(
+            join_all(some.iter().map(|&list| async move {
+                let entries = by(
+                    deadline,
+                    all_pages(|token| source.prefix_list_entries(region, list, token)),
+                )
+                .await;
+                (list.clone(), entries)
+            }))
+            .await,
+        );
     }
-    network::open_ports(
-        InboundRule {
-            protocol: &rule.protocol,
-            from_port: rule.from_port,
-            to_port: rule.to_port,
-            cidr_ipv4: rule.cidr_ipv4.as_deref(),
-            cidr_ipv6: rule.cidr_ipv6.as_deref(),
-        },
-        watched,
-    )
+    lists
 }
 
-fn ports_text(ports: &[i32]) -> String {
-    ports
+/// The address ranges a rule admits, or the gap that names what could not be read of them.
+fn sources<'a>(rule: &'a SecurityGroupRule, lists: &'a PrefixLists) -> Result<Vec<&'a str>, Gap> {
+    let rule_name = format!("rule {} of security group {}", rule.rule_id, rule.group_id);
+    let mut ranges: Vec<&str> = rule
+        .cidr_ipv4
         .iter()
+        .chain(&rule.cidr_ipv6)
+        .map(String::as_str)
+        .collect();
+    if !ranges.iter().all(|range| rule_set::is_range(range)) {
+        return Err(Gap::unreadable_for(
+            RULES_CALL,
+            format!("{RULES_CALL} gave {rule_name} a source this test cannot read."),
+        ));
+    }
+    if let Some(list) = &rule.prefix_list {
+        let entries = match lists.get(list) {
+            Some(Ok(entries)) => entries,
+            unread => {
+                let error = match unread {
+                    Some(Err(error)) => *error,
+                    _ => CallError::Unavailable,
+                };
+                return Err(Gap::call_for(
+                    ENTRIES_CALL,
+                    &format!("the prefix list {list}, the source of {rule_name},"),
+                    error,
+                ));
+            }
+        };
+        if !entries.iter().all(|entry| rule_set::is_range(entry)) {
+            return Err(Gap::unreadable_for(
+                ENTRIES_CALL,
+                format!(
+                    "{ENTRIES_CALL} listed an entry this test cannot read in the prefix list {list}, the source of {rule_name}."
+                ),
+            ));
+        }
+        ranges.extend(entries.iter().map(String::as_str));
+    }
+    Ok(ranges)
+}
+
+fn ports_text<'a>(ports: impl IntoIterator<Item = &'a i32>) -> String {
+    ports
+        .into_iter()
         .map(i32::to_string)
         .collect::<Vec<_>>()
         .join(", ")
 }
 
-/// The open rules of one Region, by security group: each rule with the ports it opens.
-pub(super) fn open_rules(
-    rules: &[SecurityGroupRule],
+/// What rules that apply together open to the whole internet, one text for each opening, and a
+/// gap for each rule on a watched port whose source could not be read. An outbound rule opens
+/// nothing.
+pub(super) fn openings(
+    region: &RegionRules,
+    applies: impl Fn(&SecurityGroupRule) -> bool,
     watched: &[i32],
-) -> BTreeMap<String, Vec<String>> {
-    let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for rule in rules {
-        let ports = open_ports(rule, watched);
-        if ports.is_empty() {
-            continue;
+) -> (Vec<String>, Vec<Gap>) {
+    let (rules, sources): (Vec<_>, Vec<_>) = region
+        .rules
+        .iter()
+        .filter(|rule| !rule.egress && applies(rule))
+        .map(|rule| (rule, sources(rule, &region.lists)))
+        .unzip();
+    let inbound: Vec<_> = rules
+        .iter()
+        .zip(&sources)
+        .map(|(rule, sources)| SetRule {
+            protocol: &rule.protocol,
+            from_port: rule.from_port,
+            to_port: rule.to_port,
+            sources: sources.as_deref().ok(),
+        })
+        .collect();
+    let reach = rule_set::reach(&inbound, watched);
+    let open = reach
+        .open
+        .iter()
+        .map(|(places, ports)| {
+            let ports = ports_text(ports);
+            if let [place] = places[..] {
+                return opened_alone(rules[place], &ports);
+            }
+            let named: Vec<&str> = places
+                .iter()
+                .map(|place| rules[*place].rule_id.as_str())
+                .collect();
+            format!(
+                "rules {} together allow port {ports} from the whole internet",
+                named.join(", ")
+            )
+        })
+        .collect();
+    let gaps = reach
+        .undecided
+        .iter()
+        .filter_map(|place| sources[*place].as_ref().err().cloned())
+        .collect();
+    (open, gaps)
+}
+
+/// The text of a rule that opens ports without the help of another.
+fn opened_alone(rule: &SecurityGroupRule, ports: &str) -> String {
+    let protocol = if rule.protocol == EVERY_PROTOCOL {
+        "every protocol"
+    } else {
+        &rule.protocol
+    };
+    let source = match (&rule.prefix_list, &rule.cidr_ipv4, &rule.cidr_ipv6) {
+        (Some(list), ..) => format!("the prefix list {list}, which holds the whole internet"),
+        (None, Some(range), _) | (None, None, Some(range)) => range.clone(),
+        (None, None, None) => "the whole internet".to_owned(),
+    };
+    format!(
+        "rule {} allows {protocol} port {ports} from {source}",
+        rule.rule_id
+    )
+}
+
+/// What each security group of a Region opens, by group, and the gaps of all of them.
+fn open_groups(region: &RegionRules, watched: &[i32]) -> (BTreeMap<String, Vec<String>>, Vec<Gap>) {
+    let groups: BTreeSet<&String> = region.rules.iter().map(|rule| &rule.group_id).collect();
+    let mut open = BTreeMap::new();
+    let mut gaps = Vec::new();
+    for group in groups {
+        let (found, unread) = openings(region, |rule| rule.group_id == *group, watched);
+        if !found.is_empty() {
+            open.insert(group.clone(), found);
         }
-        let protocol = if rule.protocol == EVERY_PROTOCOL {
-            "every protocol".to_owned()
-        } else {
-            rule.protocol.clone()
-        };
-        let source = rule
-            .cidr_ipv4
-            .as_deref()
-            .filter(|range| *range == ANYWHERE_IPV4)
-            .or(rule.cidr_ipv6.as_deref())
-            .unwrap_or(ANYWHERE_IPV4);
-        groups
-            .entry(rule.group_id.clone())
-            .or_default()
-            .push(format!(
-                "rule {} allows {protocol} port {} from {source}",
-                rule.rule_id,
-                ports_text(&ports)
-            ));
+        gaps.extend(unread);
     }
-    groups
+    (open, gaps)
 }
 
 fn interfaces_text(interfaces: &[NetworkInterface]) -> String {
@@ -125,49 +255,43 @@ pub(crate) async fn admin_ports<S: Source>(source: &S, rules: &GroupRules) -> Ev
         let verdict = match read {
             Err(error) => RegionVerdict::Unread(*error, RULES_CALL.to_owned()),
             Ok(rules) => {
-                let open = open_rules(rules, ADMIN_PORTS);
-                if open.is_empty() {
-                    RegionVerdict::Pass(format!(
-                        "No security group rule allows port {} from the whole internet.",
-                        ports_text(ADMIN_PORTS)
-                    ))
-                } else {
-                    let mut groups = Vec::new();
-                    let mut gaps = Vec::new();
-                    for (group, found) in open {
-                        let used =
-                            match all_pages(|token| source.group_interfaces(region, &group, token))
-                                .await
-                            {
-                                Ok(interfaces) => interfaces_text(&interfaces),
-                                Err(error) => {
-                                    let gap = Gap::call(INTERFACES_CALL, error);
-                                    if !gaps.contains(&gap) {
-                                        gaps.push(gap);
-                                    }
-                                    "its network interfaces could not be read".to_owned()
+                let (open, mut gaps) = open_groups(rules, ADMIN_PORTS);
+                let mut failures = Vec::new();
+                for (group, found) in open {
+                    let used =
+                        match all_pages(|token| source.group_interfaces(region, &group, token))
+                            .await
+                        {
+                            Ok(interfaces) => interfaces_text(&interfaces),
+                            Err(error) => {
+                                let gap = Gap::call(INTERFACES_CALL, error);
+                                if !gaps.contains(&gap) {
+                                    gaps.push(gap);
                                 }
-                            };
-                        groups.push(Failure::of(
-                            format!("ec2-security-group/{region}/{group}"),
-                            format!("Security group {group} ({region})"),
-                            format!("Security group {group}: {}; {used}.", found.join("; ")),
-                        ));
-                    }
-                    RegionVerdict::Findings {
-                        failures: groups,
-                        unproven: Vec::new(),
-                        read: true,
-                        gaps,
-                    }
+                                "its network interfaces could not be read".to_owned()
+                            }
+                        };
+                    failures.push(Failure::of(
+                        format!("ec2-security-group/{region}/{group}"),
+                        format!("Security group {group} ({region})"),
+                        format!("Security group {group}: {}; {used}.", found.join("; ")),
+                    ));
                 }
+                RegionVerdict::found(
+                    failures,
+                    gaps,
+                    format!(
+                        "No security group allows port {} from the whole internet.",
+                        ports_text(ADMIN_PORTS)
+                    ),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));
     }
     regional(
         "Remote administration ports",
-        "Amazon EC2 DescribeSecurityGroupRules and DescribeNetworkInterfaces",
+        "Amazon EC2 DescribeSecurityGroupRules, GetManagedPrefixListEntries and DescribeNetworkInterfaces",
         verdicts,
     )
 }
@@ -179,21 +303,24 @@ pub(crate) fn high_risk_ports(rules: &GroupRules) -> Evaluation {
             let verdict = match read {
                 Err(error) => RegionVerdict::Unread(*error, RULES_CALL.to_owned()),
                 Ok(rules) => {
-                    let open = open_rules(rules, HIGH_RISK_PORTS);
-                    if open.is_empty() {
-                        RegionVerdict::Pass(
-                            "No security group rule allows a high-risk port from the whole internet."
-                                .to_owned(),
-                        )
-                    } else {
-                        RegionVerdict::Findings {
-                            failures: open.into_iter().map(|(group, found)| {
-                                Failure::regional("ec2-security-group", region, &group,
-                                    format!("Security group {group}: {}.", found.join("; ")))
-                            }).collect(),
-                            unproven: Vec::new(), read: true, gaps: Vec::new(),
-                        }
-                    }
+                    let (open, gaps) = open_groups(rules, HIGH_RISK_PORTS);
+                    let failures = open
+                        .into_iter()
+                        .map(|(group, found)| {
+                            Failure::regional(
+                                "ec2-security-group",
+                                region,
+                                &group,
+                                format!("Security group {group}: {}.", found.join("; ")),
+                            )
+                        })
+                        .collect();
+                    RegionVerdict::found(
+                        failures,
+                        gaps,
+                        "No security group allows a high-risk port from the whole internet."
+                            .to_owned(),
+                    )
                 }
             };
             (region.clone(), verdict)
@@ -201,7 +328,7 @@ pub(crate) fn high_risk_ports(rules: &GroupRules) -> Evaluation {
         .collect();
     regional(
         "High-risk ports",
-        "Amazon EC2 DescribeSecurityGroupRules",
+        "Amazon EC2 DescribeSecurityGroupRules and GetManagedPrefixListEntries",
         verdicts,
     )
 }

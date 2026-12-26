@@ -251,7 +251,7 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         ProwlerCheckScope::Regional,
         "5.51.0",
         "aws-ec2-no-admin-ports-open",
-        "aws-ec2-no-admin-ports-open@1",
+        "aws-ec2-no-admin-ports-open@2",
     ),
     entry(
         "ec2_securitygroup_allow_ingress_from_internet_to_tcp_port_3389",
@@ -259,7 +259,7 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         ProwlerCheckScope::Regional,
         "5.51.0",
         "aws-ec2-no-admin-ports-open",
-        "aws-ec2-no-admin-ports-open@1",
+        "aws-ec2-no-admin-ports-open@2",
     ),
     entry(
         "ec2_securitygroup_allow_ingress_from_internet_to_high_risk_tcp_ports",
@@ -267,7 +267,7 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         ProwlerCheckScope::Regional,
         "5.51.0",
         "aws-ec2-no-high-risk-ports-open",
-        "aws-ec2-no-high-risk-ports-open@1",
+        "aws-ec2-no-high-risk-ports-open@2",
     ),
     entry(
         "ec2_securitygroup_allow_ingress_from_internet_to_all_ports",
@@ -275,7 +275,7 @@ pub const PROWLER_AWS_CATALOG: &[ProwlerCatalogEntry] = &[
         ProwlerCheckScope::Regional,
         "5.51.0",
         "aws-ec2-no-high-risk-ports-open",
-        "aws-ec2-no-high-risk-ports-open@1",
+        "aws-ec2-no-high-risk-ports-open@2",
     ),
     entry(
         "accessanalyzer_enabled",

@@ -127,6 +127,8 @@ struct Fake {
     standards: HashMap<(String, Option<String>), Answer<Page<StandardStatus>>>,
     authorization: HashMap<Option<String>, Answer<Page<Authorization>>>,
     group_rules: HashMap<(String, Option<String>), Answer<Page<SecurityGroupRule>>>,
+    /// The entries of a prefix list, by list and page token.
+    prefix_lists: HashMap<(String, Option<String>), Answer<Page<String>>>,
     /// The network interfaces of a security group, by Region and group.
     interfaces: HashMap<(String, String), Answer<Page<NetworkInterface>>>,
     volumes: HashMap<(String, Option<String>), Answer<Page<Volume>>>,
@@ -399,6 +401,7 @@ fn ingress(rule_id: &str, from: i32, to: i32, source: &str) -> SecurityGroupRule
         to_port: Some(to),
         cidr_ipv4: Some(source.to_owned()),
         cidr_ipv6: None,
+        prefix_list: None,
     }
 }
 
@@ -607,6 +610,7 @@ fn healthy() -> Fake {
         standards: HashMap::new(),
         authorization: HashMap::from([(None, page(authorization()))]),
         group_rules: HashMap::new(),
+        prefix_lists: HashMap::new(),
         interfaces: HashMap::new(),
         volumes: HashMap::new(),
         snapshots: HashMap::new(),
@@ -1001,6 +1005,14 @@ impl Source for Fake {
         token: Option<String>,
     ) -> Answer<Page<SecurityGroupRule>> {
         get(&self.group_rules, &(region.to_owned(), token))
+    }
+    async fn prefix_list_entries(
+        &self,
+        _region: &str,
+        list: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(&self.prefix_lists, &(list.to_owned(), token))
     }
     async fn group_interfaces(
         &self,
@@ -2967,6 +2979,14 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<SecurityGroupRule>> {
         self.0.security_group_rules(region, token).await
+    }
+    async fn prefix_list_entries(
+        &self,
+        region: &str,
+        list: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.prefix_list_entries(region, list, token).await
     }
     async fn group_interfaces(
         &self,

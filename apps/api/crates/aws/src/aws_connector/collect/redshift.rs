@@ -4,11 +4,13 @@
 //! Serverless workgroup that is publicly accessible.
 
 use super::Failure;
+use std::collections::BTreeSet;
+
 use tokio::time::Instant;
 
 use super::{
     Evaluation, Gap, RegionVerdict, all_pages, by,
-    ec2::{GroupRules, RULES_CALL, open_rules},
+    ec2::{GroupRules, RULES_CALL, RegionRules, openings},
     empty_or,
     rds::counted,
     regional,
@@ -61,21 +63,6 @@ pub(crate) async fn clusters<S: Source>(
     read
 }
 
-/// A Region's verdict from what it found: each failure stands next to any gap, and a gap is
-/// never a pass.
-fn verdict(failures: Vec<Failure>, gaps: Vec<Gap>, passes: String) -> RegionVerdict {
-    if failures.is_empty() && gaps.is_empty() {
-        RegionVerdict::Pass(passes)
-    } else {
-        RegionVerdict::Findings {
-            failures,
-            unproven: Vec::new(),
-            read: true,
-            gaps,
-        }
-    }
-}
-
 /// `aws-redshift-not-public`: the `PubliclyAccessible` setting of every provisioned cluster,
 /// in every selected Region (Security Hub CSPM Redshift.1).
 pub(crate) fn not_public(clusters: &Clusters) -> Evaluation {
@@ -111,7 +98,7 @@ pub(crate) fn not_public(clusters: &Clusters) -> Evaluation {
                             counted(clusters.len(), "cluster")
                         )
                     };
-                    empty_or(verdict(failures, gaps, passes), clusters.is_empty())
+                    empty_or(RegionVerdict::found(failures, gaps, passes), clusters.is_empty())
                 }
             };
             (region.clone(), verdict)
@@ -131,7 +118,7 @@ pub(crate) fn not_public(clusters: &Clusters) -> Evaluation {
 fn cluster_port(
     region: &str,
     cluster: &RedshiftCluster,
-    rules: Option<&Result<Vec<SecurityGroupRule>, CallError>>,
+    rules: Option<&Result<RegionRules, CallError>>,
     failures: &mut Vec<Failure>,
     gaps: &mut Vec<Gap>,
 ) {
@@ -159,20 +146,40 @@ fn cluster_port(
     }
     match rules {
         Some(Ok(rules)) => {
-            let attached: Vec<SecurityGroupRule> = rules
-                .iter()
-                .filter(|rule| {
-                    groups.contains(&rule.group_id)
-                        && CLUSTER_PROTOCOLS.contains(&rule.protocol.as_str())
-                })
-                .cloned()
-                .collect();
-            for (group, found) in open_rules(&attached, &[port]) {
-                failures.push(Failure::of(format!("redshift-cluster/{region}/{}", cluster.id), format!("Redshift cluster {} ({region})", cluster.id), format!(
-                    "The {name} accepts its port {port} from the whole internet through security group {group}: {}.",
-                    found.join("; ")
-                )));
+            let admits = |rule: &SecurityGroupRule| {
+                groups.contains(&rule.group_id)
+                    && CLUSTER_PROTOCOLS.contains(&rule.protocol.as_str())
+            };
+            let mut fail = |through: String, found: Vec<String>| {
+                failures.push(Failure::of(
+                    format!("redshift-cluster/{region}/{}", cluster.id),
+                    format!("Redshift cluster {} ({region})", cluster.id),
+                    format!(
+                        "The {name} accepts its port {port} from the whole internet through {through}: {}.",
+                        found.join("; ")
+                    ),
+                ));
+            };
+            let named: BTreeSet<&str> = groups.iter().map(String::as_str).collect();
+            let mut alone = false;
+            for group in &named {
+                let of_group = |rule: &SecurityGroupRule| rule.group_id == *group && admits(rule);
+                let (found, _) = openings(rules, of_group, &[port]);
+                if !found.is_empty() {
+                    alone = true;
+                    fail(format!("security group {group}"), found);
+                }
             }
+            // The rules of every group of the cluster apply together.
+            let (found, unread) = openings(rules, admits, &[port]);
+            if !alone && !found.is_empty() {
+                let named: Vec<&str> = named.into_iter().collect();
+                fail(
+                    format!("its security groups {} together", named.join(", ")),
+                    found,
+                );
+            }
+            gaps.extend(unread);
         }
         Some(Err(error)) => gaps.push(Gap::call_for(RULES_CALL, &name, *error)),
         None => gaps.push(Gap::call_for(RULES_CALL, &name, CallError::Unavailable)),
@@ -208,7 +215,7 @@ pub(crate) fn port_not_open(clusters: &Clusters, rules: &GroupRules) -> Evaluati
                             counted(clusters.len(), "cluster")
                         )
                     };
-                    empty_or(verdict(failures, gaps, passes), clusters.is_empty())
+                    empty_or(RegionVerdict::found(failures, gaps, passes), clusters.is_empty())
                 }
             };
             (region.clone(), verdict)
@@ -216,7 +223,7 @@ pub(crate) fn port_not_open(clusters: &Clusters, rules: &GroupRules) -> Evaluati
         .collect();
     regional(
         "Redshift cluster ports",
-        "Amazon Redshift DescribeClusters and Amazon EC2 DescribeSecurityGroupRules",
+        "Amazon Redshift DescribeClusters, and Amazon EC2 DescribeSecurityGroupRules and GetManagedPrefixListEntries",
         verdicts,
     )
 }
@@ -265,7 +272,10 @@ pub(crate) async fn workgroups_not_public<S: Source>(
                         counted(workgroups.len(), "workgroup")
                     )
                 };
-                empty_or(verdict(failures, gaps, passes), workgroups.is_empty())
+                empty_or(
+                    RegionVerdict::found(failures, gaps, passes),
+                    workgroups.is_empty(),
+                )
             }
         };
         verdicts.push((region.clone(), verdict));

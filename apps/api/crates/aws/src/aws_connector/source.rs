@@ -180,6 +180,8 @@ pub(crate) struct SecurityGroupRule {
     pub(crate) to_port: Option<i32>,
     pub(crate) cidr_ipv4: Option<String>,
     pub(crate) cidr_ipv6: Option<String>,
+    /// The ID of the prefix list that is the rule's source or destination.
+    pub(crate) prefix_list: Option<String>,
 }
 
 /// A network interface that uses a security group, and the instance it is attached to.
@@ -1514,6 +1516,13 @@ pub(crate) trait Source: Sync {
         region: &str,
         token: Option<String>,
     ) -> impl Future<Output = Result<Page<SecurityGroupRule>, CallError>> + Send;
+    /// The CIDR blocks of a prefix list, the account's own, one shared with it or one of AWS's.
+    fn prefix_list_entries(
+        &self,
+        region: &str,
+        list: &str,
+        token: Option<String>,
+    ) -> impl Future<Output = Result<Page<String>, CallError>> + Send;
     /// The network interfaces that use one security group.
     fn group_interfaces(
         &self,
