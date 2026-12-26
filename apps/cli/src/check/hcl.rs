@@ -23,7 +23,7 @@ fn word(byte: u8) -> bool {
 }
 
 /// The end of the comment, text or heredoc that starts at `at`, or of the one byte there.
-fn jump(text: &str, at: usize, depth: usize) -> Option<usize> {
+pub fn jump(text: &str, at: usize, depth: usize) -> Option<usize> {
     let bytes = text.as_bytes();
     let rest = &bytes[at..];
     let line_end = |from: usize| {
@@ -78,7 +78,7 @@ fn quoted(text: &str, at: usize, depth: usize) -> Option<usize> {
 }
 
 /// The end of the brackets whose inside starts at `at`.
-fn closed(text: &str, mut at: usize, depth: usize) -> Option<usize> {
+pub fn closed(text: &str, mut at: usize, depth: usize) -> Option<usize> {
     if depth > MAX_DEPTH {
         return None;
     }
@@ -175,7 +175,7 @@ fn expression(text: &str, mut at: usize) -> Option<usize> {
 }
 
 /// Splits an expression at the bytes `split` picks outside of brackets and texts.
-fn parts(text: &str, split: impl Fn(&[u8], usize) -> bool) -> Option<Vec<&str>> {
+pub fn parts(text: &str, split: impl Fn(&[u8], usize) -> bool) -> Option<Vec<&str>> {
     let bytes = text.as_bytes();
     let (mut found, mut from, mut at) = (Vec::new(), 0, 0);
     while let Some(byte) = bytes.get(at) {

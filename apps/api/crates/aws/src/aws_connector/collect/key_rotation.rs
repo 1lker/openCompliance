@@ -2,6 +2,7 @@
 //! rotate by themselves, per selected Region.
 
 use futures_util::future::join_all;
+use open_compliance_posture::encryption_keys::can_rotate;
 use tokio::time::Instant;
 
 use super::{
@@ -52,17 +53,10 @@ fn scope(key: &KmsKey) -> Scope {
         Some("EXTERNAL" | "AWS_CLOUDHSM" | "EXTERNAL_KEY_STORE") => return Scope::Manual,
         _ => return unread("key origin", &key.origin),
     }
-    match key.spec.as_deref() {
-        Some("SYMMETRIC_DEFAULT") => Scope::Judged,
-        Some(spec)
-            if ["RSA_", "ECC_", "HMAC_", "ML_"]
-                .iter()
-                .any(|family| spec.starts_with(family))
-                || spec == "SM2" =>
-        {
-            Scope::Manual
-        }
-        _ => unread("key spec", &key.spec),
+    match key.spec.as_deref().and_then(can_rotate) {
+        Some(true) => Scope::Judged,
+        Some(false) => Scope::Manual,
+        None => unread("key spec", &key.spec),
     }
 }
 

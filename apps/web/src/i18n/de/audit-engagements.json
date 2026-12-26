@@ -254,7 +254,7 @@
   "theAuditTeamKeepsAccessToTitleUntilThe": "Das Auditteam behält bis zum neuen Datum Zugriff auf {{title}}.",
   "reopenTitle": "{{title}} erneut öffnen?",
   "reopen": "Wieder öffnen",
-  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Auswahl und Bewertungen können wieder geändert werden. Verlängern Sie bei Bedarf den Zugriff. Neue Anmeldelinks erstellt ein Workspace-Administrator in der Liste des Auditteams.",
+  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Auswahl und Bewertungen werden wieder änderbar. Administratoren erstellen neue Anmeldelinks.",
   "completeTitle": "{{title}} abschließen?",
   "completeEngagement": "Auditauftrag abschließen",
   "revokeTitle": "{{title}} widerrufen?",

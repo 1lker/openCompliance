@@ -104,7 +104,7 @@ jobs:
           TRIVY_DISABLE_TELEMETRY: "true"
         run: |
           trivy config --skip-version-check --severity MEDIUM,HIGH,CRITICAL \
-            --skip-dirs apps/web/node_modules,target --format sarif --output trivy-config.sarif .
+            --skip-dirs apps/web/node_modules,target,actions/check-plan/example --format sarif --output trivy-config.sarif .
       - name: hadolint (Dockerfile)
         run: |
           set -uo pipefail
@@ -226,7 +226,7 @@ jobs:
         run: |
           set -uo pipefail
           status=0
-          pipx run "zizmor==${ZIZMOR_VERSION}" --format=sarif .github > zizmor.sarif || status=$?
+          pipx run "zizmor==${ZIZMOR_VERSION}" --format=sarif .github actions > zizmor.sarif || status=$?
           # 10-14 = findings by severity (reported in the Security tab); anything else is an error.
           if [ "$status" -ne 0 ] && { [ "$status" -lt 10 ] || [ "$status" -gt 14 ]; }; then exit "$status"; fi
       - name: Upload zizmor results

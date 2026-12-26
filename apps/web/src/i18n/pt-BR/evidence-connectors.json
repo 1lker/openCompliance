@@ -4969,7 +4969,7 @@
       "usUsApiKnowbe4Com": "US (us.api.knowbe4.com)",
       "user2": "Usuário {{v0}}",
       "withinOnboardingGrace": "Na tolerância de integração",
-      "activeNonExcludedHRRosterPeopleWhoDid": "Nenhum usuário ativo ou inscrição do KnowBe4 tem o e-mail de trabalho delas, ou ele não consta na lista",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Sem e-mail de trabalho, ou sem usuário ativo ou inscrição no KnowBe4",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "Nenhuma pessoa ativa na lista de RH tem o e-mail ou os aliases deles"
     },
     "linear": {
@@ -6095,7 +6095,7 @@
       "chooseRunNowToTestEachWebsite": "Selecione Executar agora para testar cada site listado.",
       "enterAPublicHostName": "Informe um nome de host público, como www.example.com, sem porta nem caminho.",
       "enterAWebsite": "Informe um site.",
-      "hostNameHint": "O nome na barra de endereços, como www.example.com. Adicione cada nome usado pelos visitantes.",
+      "hostNameHint": "Como na barra de endereços, p. ex. www.example.com. Adicione cada nome usado pelos visitantes.",
       "noWebsiteIsListedYet": "Ainda não há sites na lista.",
       "noWebsitesYet": "Ainda não há sites",
       "removeWebsite": "Remover site",

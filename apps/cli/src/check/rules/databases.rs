@@ -3,7 +3,7 @@
 //! too, so their resources are judged like those of RDS.
 
 use open_compliance_posture::database::{
-    Backups, DEFAULT_RETENTION_DAYS, backups, encrypted_at_rest, encrypted_by_cluster,
+    Backups, backups, encrypted_at_rest, encrypted_by_cluster,
 };
 use serde_json::Value;
 
@@ -42,7 +42,7 @@ const UNSET_CLUSTER_DAYS: u64 = 1;
 
 pub fn judge(answers: &mut Answers) {
     let plan = answers.plan;
-    for resource in plan.resources.iter().filter(|resource| !resource.data) {
+    for resource in plan.each() {
         let instance = resource.kind == INSTANCE;
         if instance || MEMBERS.contains(&resource.kind) {
             answers.add(DATABASES_NOT_PUBLIC, resource, public(resource));
@@ -51,7 +51,11 @@ pub fn judge(answers: &mut Answers) {
             answers.add(DATABASES_ENCRYPTED, resource, encryption(resource));
             // A read replica is left out, as in the test of the account.
             if resource.setting("replicate_source_db").is_empty() {
-                answers.add(DATABASES_BACKED_UP, resource, retention(resource));
+                answers.add(
+                    DATABASES_BACKED_UP,
+                    resource,
+                    retention(resource, answers.limits.backup_days),
+                );
             }
         }
     }
@@ -92,8 +96,14 @@ fn encryption(resource: &Resource) -> Seen {
         Ok(false) if copied(resource, &COPIED_FROM) => {
             seen.unclear("whyCopied");
         }
+        // AWS encrypts every new Aurora cluster, also when the code says not to.
+        // https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Overview.Encryption.html
+        Ok(false) if resource.created && aurora(resource) == Some(true) => {}
         // AWS encrypts a new Aurora cluster by itself, and says so only on the running cluster.
-        Ok(false) if resource.kind == RDS_CLUSTER && (setting.is_unset() || aurora(resource)) => {
+        Ok(false)
+            if resource.kind == RDS_CLUSTER
+                && (setting.is_unset() || aurora(resource) != Some(false)) =>
+        {
             seen.unclear("whyClusterDefault");
         }
         Ok(false) if setting.is_unset() => seen.breaks("whyEncryptionUnset"),
@@ -103,18 +113,19 @@ fn encryption(resource: &Resource) -> Seen {
     seen
 }
 
-/// Whether the cluster is, or may be, an Aurora cluster.
-fn aurora(resource: &Resource) -> bool {
-    match resource.setting("engine") {
-        Setting::Known(engine) => encrypted_by_cluster(engine.as_str()),
-        _ => true,
+/// Whether the cluster is an Aurora cluster, None when its engine is not known.
+fn aurora(resource: &Resource) -> Option<bool> {
+    match (resource.kind, resource.setting("engine")) {
+        (RDS_CLUSTER, Setting::Known(engine)) => Some(encrypted_by_cluster(engine.as_str())),
+        (RDS_CLUSTER, _) => None,
+        _ => Some(false),
     }
 }
 
-fn retention(resource: &Resource) -> Seen {
+fn retention(resource: &Resource, least: u16) -> Seen {
     const SETTING: &str = "backup_retention_period";
     let mut seen = Seen::default();
-    let least = u32::from(DEFAULT_RETENTION_DAYS);
+    let least = u32::from(least);
     let setting = resource.setting(SETTING);
     let days = match setting {
         Setting::Known(value) => value.as_u64(),

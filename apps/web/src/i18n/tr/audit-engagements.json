@@ -254,7 +254,7 @@
   "theAuditTeamKeepsAccessToTitleUntilThe": "Denetim ekibi yeni tarihe kadar {{title}} çalışmasına erişebilir.",
   "reopenTitle": "{{title}} yeniden açılsın mı?",
   "reopen": "Yeniden aç",
-  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Seçimler ve kararlar yeniden değiştirilebilir. Gerekirse erişimi uzatın. Yeni giriş bağlantılarını çalışma alanı yöneticisi denetim ekibi listesinden oluşturur.",
+  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Seçimler ve kararlar yeniden değiştirilebilir. Yeni giriş bağlantılarını yöneticiler oluşturur.",
   "completeTitle": "{{title}} tamamlansın mı?",
   "completeEngagement": "Çalışmayı tamamla",
   "revokeTitle": "{{title}} iptal edilsin mi?",

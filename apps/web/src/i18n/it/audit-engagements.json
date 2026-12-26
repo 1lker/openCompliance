@@ -254,7 +254,7 @@
   "theAuditTeamKeepsAccessToTitleUntilThe": "Il gruppo di audit mantiene l’accesso a {{title}} fino alla nuova data.",
   "reopenTitle": "Riaprire {{title}}?",
   "reopen": "Riapri",
-  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Selezioni e decisioni tornano modificabili. Prorogare l’accesso se necessario. Un amministratore dell’area di lavoro crea i nuovi link dall’elenco del gruppo di audit.",
+  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Selezioni e decisioni tornano modificabili. Gli amministratori creano nuovi link di accesso.",
   "completeTitle": "Completare {{title}}?",
   "completeEngagement": "Completa incarico",
   "revokeTitle": "Revocare {{title}}?",

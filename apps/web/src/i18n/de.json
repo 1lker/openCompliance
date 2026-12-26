@@ -351,7 +351,7 @@
     "testRetry": "Prüfen Sie die Einstellungen des Identitätsanbieters und versuchen Sie es erneut.",
     "testNotFinished": "Der Test wurde nicht abgeschlossen",
     "testNotFinishedHint": "Die Verbindung ist unverändert. Prüfen Sie die Einstellungen des Identitätsanbieters und versuchen Sie es erneut.",
-    "testServerBusyHint": "Die Verbindung ist unverändert. Der Server war ausgelastet oder ist unterwegs auf einen Fehler gestoßen. Versuchen Sie es gleich noch einmal.",
+    "testServerBusyHint": "Nichts wurde geändert. Server ausgelastet oder fehlerhaft. Bald erneut versuchen.",
     "delete": "Verbindung löschen",
     "deleteTitle": "SAML-Verbindung löschen?",
     "deleteWarning": "Damit enden alle SAML-Sitzungen. Ausstehende Anmeldungen werden abgebrochen und die SAML-Pflicht für Domains entfällt. Mitglieder können das bestehende Anmeldeverfahren des Servers nutzen.",

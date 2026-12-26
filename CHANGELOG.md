@@ -21,6 +21,19 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Features taken off the menu** are named in **Activity**, with who did it. Their pages say that they are not in the
   menu, search no longer offers to create records there, and external reviewers keep them in their menu. Upgrade applies
   migration 0726.
+- **AWS administrators are found when two policies add up.** The tests on MFA for IAM administrators and on approved
+  administrators in IAM Identity Center now weigh all policies of a user, those of their groups included, or of a
+  permission set together. `PowerUserAccess` with `IAMFullAccess` counts as administrator access and the result names
+  both, so a test that passed can fail. A `Deny` in one policy can close the IAM that another one leaves open; a
+  policy that allows every action on every resource counts whatever is denied. Where a condition or an unread policy
+  decides, the result is insufficient evidence. In these two tests and in the test of custom policies, permissions on
+  service-linked roles no longer leave a policy unjudged. All three tests have a new version: approve exceptions to
+  them again, earlier ones do not carry over.
+- **Check infrastructure code before it goes live.** `oc check plan` reads the JSON of a Terraform or OpenTofu plan and
+  says which framework requirements a change would break, with 15 of the tests the AWS connector runs. It tells new
+  faults from old ones, takes exceptions with an owner and a last day, and needs no server and no token. A GitHub
+  Action shows the findings beside the code of a pull request. Releases hold the signed `oc` command for Linux and
+  macOS ([Use oc in scripts and CI](docs/cli.md#check-a-terraform-plan)).
 
 ## 0.5.0 (2026-12-26)
 

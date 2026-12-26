@@ -254,7 +254,7 @@
   "theAuditTeamKeepsAccessToTitleUntilThe": "The audit team keeps access to {{title}} until the new date.",
   "reopenTitle": "Reopen {{title}}?",
   "reopen": "Reopen",
-  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Selections and dispositions can change again. Extend access if needed. New sign-in links come from a workspace administrator, in the audit team list.",
+  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "Selections and dispositions can change again. Administrators create new sign-in links.",
   "completeTitle": "Complete {{title}}?",
   "completeEngagement": "Complete engagement",
   "revokeTitle": "Revoke {{title}}?",
