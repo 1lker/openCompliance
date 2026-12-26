@@ -2,7 +2,9 @@
 -- every run: a test that failed on other resources every day, while something was left out or passed over
 -- in every run, took a second for each linked result. The answers are the same.
 CREATE OR REPLACE FUNCTION linked_failures_ended(p_workspace text, p_check text, p_result text, p_before timestamptz)
-RETURNS TABLE (check_id text, checked_at timestamptz, result check_status) LANGUAGE plpgsql STABLE AS $$
+RETURNS TABLE (check_id text, checked_at timestamptz, result check_status) LANGUAGE plpgsql STABLE
+ROWS 1 -- The default, 1,000, makes PostgreSQL compile every query that reads links, for seconds each.
+AS $$
 DECLARE
     linked record;
     -- The runs of the test on the target since the linked one, oldest first. Read once: a test can have
