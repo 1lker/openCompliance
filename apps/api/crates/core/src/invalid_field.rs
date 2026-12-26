@@ -2,7 +2,7 @@
 //!
 //! The answer stays `400` with its code and gains `field` and `problem`. It names a field and never
 //! repeats a value, because a value may be private. A refusal that concerns no single field, such as
-//! text that is not JSON, is answered without them.
+//! text that is not JSON, is answered without them; JSON that breaks at a field's value may name it.
 
 use axum::{
     extract::rejection::{BytesRejection, JsonRejection, QueryRejection},
