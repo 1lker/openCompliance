@@ -237,6 +237,9 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
             "framework_draft_saved",
             "framework_edition_published",
             "framework_edition_published",
+            "framework_edition_published",
+            "framework_edition_published",
+            "framework_edition_published",
             "framework_draft_saved",
             "framework_draft_discarded"
         ]

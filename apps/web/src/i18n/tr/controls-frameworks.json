@@ -2133,7 +2133,7 @@
     "saved": "Düzey kaydedildi.",
     "couldNotSave": "Düzey kaydedilemedi. Yeniden deneyin.",
     "outsideCount": "{{value}} düzeyin dışında",
-    "ended": "Artık bir düzey geçerli değil, bu yüzden her gereksinim sayılır.",
+    "ended": "Seçilen düzey artık geçerli değil.",
     "since": "{{date}} tarihinden beri",
     "outside": "Düzeyin dışında",
     "outsideSentence_one": "{{total}} gereksinim seçilen düzeyin ({{level}}) dışında.",

@@ -112,6 +112,15 @@ impl LeftOutOfShipped {
         Ok(Self(rows.into_iter().collect()))
     }
 
+    pub(crate) fn contains(&self, framework: &str, edition: &str, identifier: &str) -> bool {
+        !self.0.is_empty()
+            && self.0.contains(&(
+                framework.to_owned(),
+                edition.to_owned(),
+                identifier.to_owned(),
+            ))
+    }
+
     /// The requirements that need the policy `item` and apply; `None` when none of them does, so
     /// the framework does not ask this workspace for the policy.
     pub fn needing(
@@ -124,14 +133,7 @@ impl LeftOutOfShipped {
             .requirements
             .iter()
             .map(String::as_str)
-            .filter(|identifier| {
-                self.0.is_empty()
-                    || !self.0.contains(&(
-                        framework.to_owned(),
-                        edition.to_owned(),
-                        (*identifier).to_owned(),
-                    ))
-            })
+            .filter(|identifier| !self.contains(framework, edition, identifier))
             .collect();
         (item.requirements.is_empty() || !applying.is_empty()).then_some(applying)
     }

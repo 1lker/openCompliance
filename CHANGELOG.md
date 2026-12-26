@@ -16,7 +16,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
   implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
   others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
-  counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
+  that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
   `0705_framework_levels`.
 - **One requirement of a framework can be marked as not applicable**, with a reason. It leaves the framework's figure and
   everything that asks for work on it, never counts as met, and stays listed with the reason, who decided and when, also

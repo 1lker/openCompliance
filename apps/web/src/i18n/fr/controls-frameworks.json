@@ -2192,7 +2192,7 @@
     "saved": "Niveau enregistré.",
     "couldNotSave": "Le niveau n’a pas pu être enregistré. Réessayez.",
     "outsideCount": "{{value}} hors du niveau",
-    "ended": "Aucun niveau ne s'applique plus : toutes les exigences comptent.",
+    "ended": "Le niveau choisi ne s'applique plus.",
     "since": "depuis le {{date}}",
     "outside": "Hors du niveau",
     "outsideSentence_one": "{{total}} est hors du niveau choisi ({{level}}).",
