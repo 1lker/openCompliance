@@ -2678,7 +2678,7 @@
     "olderPageFailed": "Önceki {{label}} yüklenemedi.",
     "loading": "{{label}} yükleniyor",
     "loadOlder": "Önceki kayıtları yükle ({{label}})",
-    "reasons": "Kapsama giriş: {{entry}} Kapsamdan çıkış: {{retirement}}",
+    "reasons": "Kapsama giriş: {{entry}} · Kapsamdan çıkış: {{retirement}}",
     "enteredBy": "Kapsama alan: <person/> · <date/>",
     "retiredBy": "Kapsamdan çıkaran: <person/> · <date/>",
     "correctedBy": "Düzelten: <person/> · <date/>",

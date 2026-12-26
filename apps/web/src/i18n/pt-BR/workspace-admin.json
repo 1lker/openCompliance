@@ -2754,7 +2754,7 @@
     "olderPageFailed": "Não foi possível carregar dados anteriores de {{label}}.",
     "loading": "Carregando {{label}}",
     "loadOlder": "Carregar dados anteriores de {{label}}",
-    "reasons": "Entrada: {{entry}} Desativação: {{retirement}}",
+    "reasons": "Entrada: {{entry}} · Desativação: {{retirement}}",
     "enteredBy": "Incluído por <person/> em <date/>",
     "retiredBy": "Desativado por <person/> em <date/>",
     "correctedBy": "Corrigido por <person/> em <date/>",

@@ -2678,7 +2678,7 @@
     "olderPageFailed": "以前の{{label}}を読み込めませんでした。",
     "loading": "{{label}}を読み込み中",
     "loadOlder": "以前の{{label}}を読み込む",
-    "reasons": "登録：{{entry}} 廃止：{{retirement}}",
+    "reasons": "登録：{{entry}} · 廃止：{{retirement}}",
     "enteredBy": "登録者 <person/>、登録日 <date/>",
     "retiredBy": "廃止者 <person/>、廃止日 <date/>",
     "correctedBy": "訂正者 <person/>、訂正日 <date/>",

@@ -4975,7 +4975,7 @@
       "everyManagedComputerIsOnboardedToDefenderFor": "Every managed computer is onboarded to Defender for Endpoint and reporting",
       "exceededTheRetryBudgetAfterRequestsWereThrottled": "exceeded the retry budget after requests were throttled. Wait briefly and run again.",
       "excludedDeviceNames": "Excluded device names",
-      "failingComputersCanBeExemptedOnlyAfterAn": "Failing computers can be exempted only after excluded devices are confirmed or none is selected in",
+      "failingComputersCanBeExemptedOnlyAfterAn": "Failing computers can be exempted only after excluded devices are confirmed or “None” is chosen in",
       "grantAdminConsentOnTheAppRegistrationAnd": ". Grant admin consent on the app registration and run again.",
       "grantTenantAdminConsentOnTheAppRegistration": ". Grant tenant admin consent on the app registration for Microsoft Graph application permissions",
       "grantTenantAdminConsentOnTheEntraApp": "Grant tenant admin consent on the Entra app registration for WindowsDefenderATP",

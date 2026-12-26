@@ -2678,7 +2678,7 @@
     "olderPageFailed": "Could not load older {{label}}.",
     "loading": "Loading {{label}}",
     "loadOlder": "Load older {{label}}",
-    "reasons": "Entry: {{entry}} Retirement: {{retirement}}",
+    "reasons": "Entry: {{entry}} · Retirement: {{retirement}}",
     "enteredBy": "Entered by <person/> on <date/>",
     "retiredBy": "Retired by <person/> on <date/>",
     "correctedBy": "Corrected by <person/> on <date/>",

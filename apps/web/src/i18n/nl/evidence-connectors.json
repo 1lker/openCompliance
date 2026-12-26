@@ -4975,7 +4975,7 @@
       "everyManagedComputerIsOnboardedToDefenderFor": "Elke beheerde computer is aangemeld bij Defender for Endpoint en rapporteert gegevens",
       "exceededTheRetryBudgetAfterRequestsWereThrottled": "is mislukt doordat het aantal verzoeken beperkt bleef tot alle pogingen waren verbruikt. Wacht even en voer de controles opnieuw uit.",
       "excludedDeviceNames": "Uitgesloten apparaatnamen",
-      "failingComputersCanBeExemptedOnlyAfterAn": "Computers waarvoor de controle mislukt, kunnen pas worden vrijgesteld als de uitgesloten apparaten zijn bevestigd of er geen apparaten zijn geselecteerd onder",
+      "failingComputersCanBeExemptedOnlyAfterAn": "Computers waarvoor de controle mislukt, kunnen pas worden vrijgesteld als de uitgesloten apparaten zijn bevestigd of ‘Geen’ is gekozen onder",
       "grantAdminConsentOnTheAppRegistrationAnd": ". Geef beheerderstoestemming voor de app-registratie en voer de controles opnieuw uit.",
       "grantTenantAdminConsentOnTheAppRegistration": ". Geef als tenantbeheerder bij de app-registratie toestemming voor de Microsoft Graph-toepassingsmachtigingen",
       "grantTenantAdminConsentOnTheEntraApp": "Geef als tenantbeheerder bij de Entra-app-registratie toestemming voor WindowsDefenderATP",

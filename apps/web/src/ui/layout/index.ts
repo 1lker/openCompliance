@@ -22,7 +22,7 @@ export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { NestedWorkItemRow, type NestedWorkItemRowProps } from "./NestedWorkItemRow";
 export { RecordText, RecordTexts } from "./RecordTexts";
 export { MessageEntry } from "./MessageEntry";
-export { Timeline, TimelineEntry, type TimelineChange, type TimelineEntryProps, type TimelineTone } from "./TimelineEntry";
+export { FullRevision, Timeline, TimelineEntry, type TimelineChange, type TimelineEntryProps, type TimelineTone } from "./TimelineEntry";
 export { Page, type PageProps, type PageType } from "./Page";
 export { PageSlot } from "./PageSlot";
 export {

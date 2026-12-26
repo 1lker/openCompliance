@@ -4975,7 +4975,7 @@
       "everyManagedComputerIsOnboardedToDefenderFor": "Yönetilen tüm bilgisayarlar Defender for Endpoint sistemine kayıtlı ve rapor gönderiyor",
       "exceededTheRetryBudgetAfterRequestsWereThrottled": "İstekler sınırlandıktan sonra yeniden deneme hakkı tükendi. Biraz bekleyip tekrar çalıştırın.",
       "excludedDeviceNames": "Kapsam dışı cihaz adları",
-      "failingComputersCanBeExemptedOnlyAfterAn": "Başarısız bilgisayarların muaf tutulabilmesi için kapsam dışı cihazlar doğrulanmalı veya hiçbiri seçilmemelidir. Ayarlar:",
+      "failingComputersCanBeExemptedOnlyAfterAn": "Başarısız bilgisayarların muaf tutulabilmesi için kapsam dışı cihazlar doğrulanmalı veya “Yok” seçilmelidir. Ayarlar:",
       "grantAdminConsentOnTheAppRegistrationAnd": ". Uygulama kaydında yönetici onayı verip tekrar çalıştırın.",
       "grantTenantAdminConsentOnTheAppRegistration": ". Uygulama kaydında şu Microsoft Graph izinleri için kiracı yöneticisi onayı verin:",
       "grantTenantAdminConsentOnTheEntraApp": "Entra uygulama kaydında şu izinler için kiracı yöneticisi onayı verin: WindowsDefenderATP",

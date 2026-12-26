@@ -2754,7 +2754,7 @@
     "olderPageFailed": "Impossibile caricare altri elementi di {{label}}.",
     "loading": "Caricamento di {{label}}",
     "loadOlder": "Carica precedenti: {{label}}",
-    "reasons": "Ingresso: {{entry}} Ritiro: {{retirement}}",
+    "reasons": "Ingresso: {{entry}} · Ritiro: {{retirement}}",
     "enteredBy": "Inserita da <person/> il <date/>",
     "retiredBy": "Ritirata da <person/> il <date/>",
     "correctedBy": "Corretta da <person/> il <date/>",

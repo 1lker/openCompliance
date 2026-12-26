@@ -5071,7 +5071,7 @@
       "everyManagedComputerIsOnboardedToDefenderFor": "Todos os computadores gerenciados estão integrados ao Defender for Endpoint e enviam dados",
       "exceededTheRetryBudgetAfterRequestsWereThrottled": "excedeu o limite de tentativas após a restrição da taxa de solicitações. Aguarde um pouco e execute novamente.",
       "excludedDeviceNames": "Nomes de dispositivos excluídos",
-      "failingComputersCanBeExemptedOnlyAfterAn": "Só é possível isentar computadores com falha depois de confirmar os dispositivos excluídos ou selecionar nenhum em",
+      "failingComputersCanBeExemptedOnlyAfterAn": "Só é possível isentar computadores com falha depois de confirmar os dispositivos excluídos ou escolher “Nenhum” em",
       "grantAdminConsentOnTheAppRegistrationAnd": ". Conceda o consentimento do administrador no registro do aplicativo e execute novamente.",
       "grantTenantAdminConsentOnTheAppRegistration": ". No registro do aplicativo, conceda o consentimento do administrador do locatário para as permissões de aplicativo do Microsoft Graph",
       "grantTenantAdminConsentOnTheEntraApp": "No registro do aplicativo no Entra, conceda o consentimento do administrador do locatário para WindowsDefenderATP",
