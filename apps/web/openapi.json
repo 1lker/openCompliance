@@ -69554,7 +69554,7 @@
             }
           },
           "409": {
-            "description": "Latest screening did not require a DPIA (dpia_not_required), the newest version is an unfinished draft (dpia_already_exists), another version was saved since the one read (revision_changed), or request ID reused",
+            "description": "Latest screening did not require a DPIA (dpia_not_required), the newest version came from the full form and holds more than this record (dpia_already_exists; save the new version through POST /api/privacy-assessments with its previousId), another version was saved since the one read (revision_changed), or request ID reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -209133,7 +209133,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/DpiaRecord",
-                "description": "The newest DPIA version while it waits for its approver."
+                "description": "The newest DPIA version when it was sent for approval and nobody decided it. Its approver can approve it while its screening is the latest one."
               },
               {
                 "type": "null"
