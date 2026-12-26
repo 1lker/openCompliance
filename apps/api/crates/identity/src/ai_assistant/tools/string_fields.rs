@@ -97,7 +97,7 @@ const NON_PERSONAL: &[&str] = &[
     "lastRotatedAt", "lastRunAt", "lastSeenAt", "latestCheckAt", "latestCheckResult", "latestDecisionAt",
     "latestExpiresAt", "latestFailedCheckAt", "latestOpenRoundId", "latestOutcome", "latestPeriodId",
     "latestReportedAt", "latestUpdateAt", "law", "leftAt", "leftOn", "leftOut", "legalBasis", "legalBasisNotes", "legalEntity",
-    "lessonsLearned", "libraryItemId", "licence", "licenceNote", "lifecycle", "likelihood",
+    "lessonsLearned", "level", "libraryItemId", "licence", "licenceNote", "lifecycle", "likelihood",
     "likelyConsequences", "linkId", "linkIssuedAt", "linkPath", "linkedAt", "linkedByMemberId",
     "linkedCheckIds", "linkedControlIds", "linkedTicketRef", "low", "managementReviewId",
     "managementReviewTitle", "manualEvidenceId", "match", "matchedTopics", "materialKind", "materialUrl", "measurementMethod",

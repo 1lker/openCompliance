@@ -2192,6 +2192,7 @@
     "saved": "Livello salvato.",
     "couldNotSave": "Impossibile salvare il livello. Riprova.",
     "outsideCount": "{{value}} fuori dal livello",
+    "ended": "Non si applica più alcun livello: contano tutti i requisiti.",
     "since": "dal {{date}}",
     "outside": "Fuori dal livello",
     "outsideSentence_one": "{{total}} è fuori dal livello scelto ({{level}}).",

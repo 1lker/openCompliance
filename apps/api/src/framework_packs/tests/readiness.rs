@@ -376,16 +376,7 @@ impl Fixture {
     }
 
     async fn put(&self, path: String, body: Value) -> (StatusCode, Value) {
-        let request = Request::put(path)
-            .header(header::ORIGIN, ORIGIN)
-            .header(header::COOKIE, &self.operator)
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap();
-        let response = self.app.clone().oneshot(request).await.unwrap();
-        let status = response.status();
-        let answer = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-        (status, serde_json::from_slice(&answer).unwrap())
+        put_call(&self.app, &path, &self.operator, body).await
     }
 
     async fn get(&self, path: &str) -> Value {
@@ -409,6 +400,24 @@ impl Fixture {
             figure["notApplicable"].clone(),
         )
     }
+}
+
+pub(super) async fn put_call(
+    app: &Router,
+    path: &str,
+    cookie: &str,
+    body: Value,
+) -> (StatusCode, Value) {
+    let request = Request::put(path)
+        .header(header::ORIGIN, ORIGIN)
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = app.clone().oneshot(request).await.unwrap();
+    let status = response.status();
+    let answer = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+    (status, serde_json::from_slice(&answer).unwrap())
 }
 
 async fn a_chosen_level_counts_only_its_requirements_everywhere() {
