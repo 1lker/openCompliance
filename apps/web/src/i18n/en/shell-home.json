@@ -890,7 +890,7 @@
     "demoSetup": "Your server administrator sets this up in a private workspace.",
     "guide": "Open setup guide",
     "guideOnGitHub": "View on GitHub",
-    "workspaceSettings": "Open Workspace settings",
+    "workspaceSettings": "Open Server health",
     "serverSetup": "Your server administrator turns it on in the server's settings, not on this page.",
     "exampleSetup": "The example workspace cannot turn it on. Turn it on on your own server, as the guide describes.",
     "steps": "Steps to turn on {{label}}",

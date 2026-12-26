@@ -3043,7 +3043,7 @@
       "classes": "Regras de retenção por classe de evidência",
       "due": "Próximo prazo em <date/>",
       "updated": "Atualização em <date/>",
-      "updatedBy": "Atualização em <date/> por <person/>"
+      "updatedBy": "Atualização em <date/> <by><word>por</word> <person/></by>"
     },
     "page": {
       "run": "Executar retenção agora",

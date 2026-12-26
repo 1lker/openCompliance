@@ -3043,7 +3043,7 @@
       "classes": "Règles de conservation par catégorie de preuves",
       "due": "Prochaine échéance le <date/>",
       "updated": "Mise à jour le <date/>",
-      "updatedBy": "Mise à jour le <date/> par <person/>"
+      "updatedBy": "Mise à jour le <date/> <by><word>par</word> <person/></by>"
     },
     "page": {
       "run": "Appliquer les règles maintenant",

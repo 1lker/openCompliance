@@ -1072,3 +1072,23 @@
     min-block-size: var(--spacing-9);
   }
 }
+
+/* Room above and below the tabs for their 44 px touch area, which the scrolling row would otherwise clip (the page tabs' rule). */
+@media (width < 40rem), (pointer: coarse) {
+  .oc-home-tab-row {
+    row-gap: var(--spacing-2);
+    padding-block: var(--spacing-1);
+    margin-block: calc(-1 * var(--spacing-1));
+  }
+
+  .oc-home-tab {
+    position: relative;
+    min-block-size: var(--spacing-9);
+  }
+
+  .oc-home-tab::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--spacing-1)) 0;
+  }
+}

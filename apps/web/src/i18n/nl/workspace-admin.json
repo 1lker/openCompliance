@@ -2962,7 +2962,7 @@
       "classes": "Bewaarregels per bewijsklasse",
       "due": "Volgende keer op <date/>",
       "updated": "Bijgewerkt op <date/>",
-      "updatedBy": "Bijgewerkt op <date/> door <person/>"
+      "updatedBy": "Bijgewerkt op <date/> <by><word>door</word> <person/></by>"
     },
     "page": {
       "run": "Bewaarbeleid nu uitvoeren",
