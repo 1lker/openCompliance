@@ -29,7 +29,7 @@ use crate::{
         schedule::POLL_INTERVAL,
     },
     control_register::PAGE_SIZE,
-    custom_lists::{self, ListRecord, Sent},
+    custom_lists::{self, Column, ListRecord, Sent},
     device_roster,
     hr_roster::{self, Latest, Status},
     roster_age,
@@ -137,6 +137,10 @@ pub struct Evaluation {
     #[serde(default)]
     #[schema(required = false)]
     pub open_digest: Option<String>,
+    /// The columns that a condition reads and that hold another type now than when the condition was
+    /// written, with that type. Their records stay undecided until the test is edited.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changed_columns: Vec<Column>,
     /// The first resources, failed ones first, then undecided ones. A preview adds passed ones.
     pub resources: Vec<Resource>,
 }
@@ -807,6 +811,29 @@ fn unread_names(names: &HashMap<String, String>, collected: &Collected) -> Vec<S
         .collect()
 }
 
+/// Adds the columns that `conditions` read and that changed their type since, as the send of `read`
+/// holds them, when one of its `records` stays undecided for it.
+fn note_changed_columns(
+    changed: &mut Vec<Column>,
+    conditions: &[Condition],
+    records: &[Record],
+    read: &Collected,
+) {
+    let columns = read.sent.iter().flat_map(|sent| &sent.columns);
+    for column in columns {
+        let is_changed = conditions.iter().any(|condition| {
+            condition.key.as_ref() == Some(&column.name)
+                && condition.column_type != Some(column.kind)
+                && records
+                    .iter()
+                    .any(|record| condition.is_other_type(&record.fact(condition)))
+        });
+        if is_changed && !changed.contains(column) {
+            changed.push(column.clone());
+        }
+    }
+}
+
 /// Judges every resource of what was read.
 pub(super) async fn judge(
     connection: &mut PgConnection,
@@ -822,12 +849,17 @@ pub(super) async fn judge(
     } = read;
     let names = account_names(connection, workspace, source).await?;
     let listed = records(connection, workspace, conditions.place(), &mut collected).await?;
+    let mut changed_columns = Vec::new();
+    for group in [&conditions.applies_to, &conditions.passes_when] {
+        note_changed_columns(&mut changed_columns, group, &listed, &collected);
+    }
     let mut sends: Vec<Sent> = collected.sent.take().into_iter().collect();
     let mut others = Others::default();
     let compared = match (&conditions.compared_with, compared) {
         (Some(comparison), Some((other, Some(mut read)))) => {
             let names = account_names(connection, workspace, other.source).await?;
             let listed = records(connection, workspace, other, &mut read).await?;
+            note_changed_columns(&mut changed_columns, &comparison.having, &listed, &read);
             sends.extend(read.sent.take());
             let keys: Vec<Option<String>> = listed
                 .iter()
@@ -868,6 +900,7 @@ pub(super) async fn judge(
         failed: 0,
         undecided: 0,
         open_digest: None,
+        changed_columns,
         resources: Vec::new(),
     };
     // Nothing is said about a match in a source that decides nothing.
@@ -1018,7 +1051,7 @@ fn shortfall(evaluation: &Evaluation, conditions: &Conditions) -> Option<String>
 
 fn summary(evaluation: &Evaluation, conditions: &Conditions) -> String {
     let (_, plural) = conditions.names();
-    let judged = format!(
+    let mut judged = format!(
         "{} {plural} listed; the test applies to {}: {} passed, {} failed, {} undecided.",
         evaluation.listed,
         evaluation.applies,
@@ -1026,6 +1059,12 @@ fn summary(evaluation: &Evaluation, conditions: &Conditions) -> String {
         evaluation.failed,
         evaluation.undecided
     );
+    for Column { name, kind } in &evaluation.changed_columns {
+        judged += &format!(
+            " The column \"{name}\" holds {} now, so the test has to be edited to read it.",
+            kind.text()
+        );
+    }
     match shortfall(evaluation, conditions) {
         Some(faults) => format!("{faults} Of the resources: {judged}"),
         None => judged,

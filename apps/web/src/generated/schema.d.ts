@@ -26093,6 +26093,11 @@ export interface components {
             /** @description Those the test applies to: passed, failed and undecided together. */
             applies: number;
             /**
+             * @description The columns that a condition reads and that hold another type now than when the condition was
+             *     written, with that type. Their records stay undecided until the test is edited.
+             */
+            changedColumns?: components["schemas"]["CustomListColumn"][];
+            /**
              * Format: date-time
              * @description When the source was last collected.
              */

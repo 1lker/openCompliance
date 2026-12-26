@@ -8,6 +8,7 @@ export type CustomTestCondition = components["schemas"]["CustomTestCondition"];
 export type CustomTestField = components["schemas"]["CustomTestField"];
 export type CustomTestFieldChoice = components["schemas"]["CustomTestFieldChoice"];
 export type CustomTestSource = components["schemas"]["CustomTestSource"];
+export type CustomListColumnType = components["schemas"]["CustomListColumnType"];
 export type CustomTestComparison = components["schemas"]["CustomTestComparison"];
 export type CustomTestMatchKey = components["schemas"]["CustomTestMatchKey"];
 /** What a test reads: a connected source, or one of the workspace's own lists, which `sourceList` names. */
@@ -92,6 +93,11 @@ export function conditionText({ field, key, columnType, operator, value }: Custo
 export function joinConditions(conditions: readonly CustomTestCondition[], match: CustomTestConditions["match"]): string {
   return new Intl.ListFormat(i18n.language, { type: match === "all" ? "conjunction" : "disjunction" })
     .format(conditions.map(conditionText));
+}
+
+/** A list's column that holds another type than a condition was written for: `mfa is now text. Choose it again.` */
+export function changedColumnText(column: string, type: CustomListColumnType): string {
+  return translate(`customTests.columnNow.${type}`, { column });
 }
 
 /** What the other source has to hold, or not, such as `Found in People (Work email), where Employment status is Active`. */

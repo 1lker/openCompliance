@@ -1195,6 +1195,16 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         mixed_sent.text
     );
     assert_eq!(latest().await, "insufficient_evidence");
+    let record = get(
+        &app,
+        &cookie,
+        &format!("{RULES}/custom.badge-holders-are-paid"),
+    )
+    .await;
+    assert_eq!(
+        record.body["results"][0]["evaluation"]["changedColumns"],
+        json!([{ "name": "active", "type": "text" }])
+    );
     let active = |kind: &str, operator: &str, value: &str| {
         json!({
             "field": "column", "key": "active", "columnType": kind, "operator": operator, "value": value,

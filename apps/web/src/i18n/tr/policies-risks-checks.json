@@ -2344,6 +2344,11 @@
     "days": "gün",
     "removeCondition": "{{number}}. koşulu kaldır",
     "incompleteCondition": "Geçerli bir değer girin.",
+    "columnNow": {
+      "text": "{{column}} artık metin. Yeniden seçin.",
+      "number": "{{column}} artık sayı. Yeniden seçin.",
+      "yes_no": "{{column}} artık evet veya hayır. Yeniden seçin."
+    },
     "preview": "Önizleme",
     "runPreview": "Sonucu önizle",
     "previewHint": "En son toplanan verileri kullanır. Hiçbir şey kaydedilmez.",

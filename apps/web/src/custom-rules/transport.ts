@@ -87,10 +87,15 @@ function isComparedSource(value: unknown): value is NonNullable<CustomTestEvalua
     && [value.listed, value.unmatchable, value.shared].every(isNonNegativeSafeInteger) && typeof value.sameSystem === "boolean";
 }
 
+function isColumn(value: unknown) {
+  return isRecord(value) && isNonEmptyString(value.name) && isNonEmptyString(value.type);
+}
+
 function isEvaluation(value: unknown): value is CustomTestEvaluation {
   return isRecord(value) && isTimestamp(value.collectedAt) && isNullableTimestamp(value.decidedAt)
     && typeof value.complete === "boolean" && typeof value.outdated === "boolean"
     && [value.listed, value.applies, value.passed, value.failed, value.undecided].every(isNonNegativeSafeInteger)
+    && (value.changedColumns === undefined || (Array.isArray(value.changedColumns) && value.changedColumns.every(isColumn)))
     && Array.isArray(value.resources) && value.resources.every(isResource)
     && (value.compared === undefined || value.compared === null || isComparedSource(value.compared));
 }

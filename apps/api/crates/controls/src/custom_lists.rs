@@ -68,6 +68,15 @@ pub enum ColumnType {
 }
 
 impl ColumnType {
+    /// What a receipt calls its values.
+    pub(crate) fn text(self) -> &'static str {
+        match self {
+            Self::YesNo => "yes or no",
+            Self::Number => "numbers",
+            Self::Text => "text",
+        }
+    }
+
     /// How a condition of a test may compare the column, and with what.
     pub(crate) fn choices(self) -> (&'static [Operator], ValueType) {
         use Operator::*;
@@ -120,6 +129,8 @@ pub(crate) struct Sent {
     pub record_count: i32,
     previous_count: Option<i32>,
     token_name: String,
+    #[sqlx(json)]
+    pub columns: Vec<Column>,
 }
 
 fn outdated(read_at: DateTime<Utc>) -> bool {
@@ -191,7 +202,8 @@ pub(crate) async fn latest_send(
     }
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT list.id AS list_id, list.name, list.read_at, list.complete, {ERASED} AS erased,
-                list.record_count, list.previous_count, token.name AS token_name
+                list.record_count, list.previous_count, token.name AS token_name,
+                list.columns
          FROM custom_lists list
          JOIN api_tokens token
            ON (token.workspace_id, token.id) = (list.workspace_id, list.api_token_id)

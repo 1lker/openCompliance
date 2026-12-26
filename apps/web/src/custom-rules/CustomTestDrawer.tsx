@@ -26,7 +26,7 @@ import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
-  fieldLabel, matchKeyLabel, placeKey, sourceLabel, valueLabel, type CustomTestComparison, type CustomTestCondition, type CustomTestConditions,
+  changedColumnText, fieldLabel, matchKeyLabel, placeKey, sourceLabel, valueLabel, type CustomTestComparison, type CustomTestCondition, type CustomTestConditions,
   type CustomTestField, type CustomTestFieldChoice, type CustomTestMatchKey, type CustomTestPlace,
 } from "./conditions";
 import { EvaluationSummary } from "./EvaluationSummary";
@@ -132,6 +132,9 @@ function ConditionFields({ draft, number, choices, isDisabled, showProblems, onC
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const choice = choices.find((item) => isChoiceOf(item, draft));
+  // The column is still sent, but its values have another type than the condition was written for.
+  const retyped = choice ? undefined : choices.find((item) => draft.field === "column" && item.key === draft.key);
+  const nowType = retyped && columnTypeOf(retyped);
   const at = { number: formatInlineCount(number) };
   const problem = (fits: boolean) => (showProblems && !fits
     ? { type: "error" as const, message: t("customTests.incompleteCondition") }
@@ -141,7 +144,8 @@ function ConditionFields({ draft, number, choices, isDisabled, showProblems, onC
   return (
     <ConditionRow removeLabel={t("customTests.removeCondition", at)} isDisabled={isDisabled} onRemove={onRemove}>
       <Selector label={t("customTests.fact", at)} isLabelHidden isDisabled={isDisabled} value={choice ? choiceKey(choice) : ""}
-        placeholder={fieldLabel(draft.field, draft.key)} status={problem(choice !== undefined)}
+        placeholder={fieldLabel(draft.field, draft.key)} 
+        status={nowType ? { type: "error", message: changedColumnText(draft.key, nowType) } : problem(choice !== undefined)}
         options={choices.map((item) => ({ value: choiceKey(item), label: fieldLabel(item.field, item.key) }))}
         onChange={(key) => {
           const next = choices.find((item) => choiceKey(item) === key);
@@ -152,7 +156,7 @@ function ConditionFields({ draft, number, choices, isDisabled, showProblems, onC
           placeholder={t("customTests.tagKeyHint")} onChange={(key) => onChange({ ...draft, key })}
           status={problem(textFits(draft.key))} />
       )}
-      {choice?.valueType !== "yes_no" && (
+      {!nowType && choice?.valueType !== "yes_no" && (
         <Selector label={t("customTests.comparison", at)} isLabelHidden isDisabled={isDisabled} value={draft.operator}
           options={(choice?.operators ?? []).map((operator) => ({ value: operator, label: t(`customTests.operators.${operator}`) }))}
           onChange={(next) => {
@@ -160,7 +164,7 @@ function ConditionFields({ draft, number, choices, isDisabled, showProblems, onC
             if (operator) onChange({ ...draft, operator });
           }} />
       )}
-      {UNSET_OPERATORS.has(draft.operator) ? null
+      {nowType || UNSET_OPERATORS.has(draft.operator) ? null
         : choice?.valueType === "yes_no" || choice?.valueType === "choice" ? (
           <Selector {...value} value={draft.value} onChange={setValue}
             options={(choice.valueType === "yes_no" ? ["true", "false"] : choice.options)

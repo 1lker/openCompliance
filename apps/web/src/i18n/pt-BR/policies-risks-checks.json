@@ -2443,6 +2443,11 @@
     "days": "dias",
     "removeCondition": "Remover condição {{number}}",
     "incompleteCondition": "Insira um valor válido.",
+    "columnNow": {
+      "text": "{{column}} agora é texto. Escolha-a novamente.",
+      "number": "{{column}} agora é um número. Escolha-a novamente.",
+      "yes_no": "{{column}} agora é sim ou não. Escolha-a novamente."
+    },
     "preview": "Prévia",
     "runPreview": "Pré-visualizar resultado",
     "previewHint": "Usa os últimos dados coletados. Nada é salvo.",

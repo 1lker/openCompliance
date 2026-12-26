@@ -2344,6 +2344,11 @@
     "days": "日",
     "removeCondition": "条件 {{number}} を削除",
     "incompleteCondition": "有効な値を入力してください。",
+    "columnNow": {
+      "text": "{{column}} は現在テキストです。もう一度選択してください。",
+      "number": "{{column}} は現在数値です。もう一度選択してください。",
+      "yes_no": "{{column}} は現在「はい」か「いいえ」です。もう一度選択してください。"
+    },
     "preview": "プレビュー",
     "runPreview": "結果をプレビュー",
     "previewHint": "最後に収集したデータを使います。何も保存されません。",

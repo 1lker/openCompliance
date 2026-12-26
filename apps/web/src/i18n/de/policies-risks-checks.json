@@ -2344,6 +2344,11 @@
     "days": "Tage",
     "removeCondition": "Bedingung {{number}} entfernen",
     "incompleteCondition": "Geben Sie einen gültigen Wert ein.",
+    "columnNow": {
+      "text": "{{column}} ist jetzt Text. Wählen Sie die Spalte neu.",
+      "number": "{{column}} ist jetzt eine Zahl. Wählen Sie die Spalte neu.",
+      "yes_no": "{{column}} ist jetzt Ja oder Nein. Wählen Sie die Spalte neu."
+    },
     "preview": "Vorschau",
     "runPreview": "Ergebnis anzeigen",
     "previewHint": "Nutzt die zuletzt erfassten Daten. Es wird nichts gespeichert.",

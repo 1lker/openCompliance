@@ -8,7 +8,7 @@ import { OutcomePanel } from "../ui/layout/OutcomePanel";
 import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
-import type { CustomTestConditions } from "./conditions";
+import { changedColumnText, type CustomTestConditions } from "./conditions";
 import { comparisonFault, openText } from "./EvaluationSummary";
 import { isConnectedTest, type CustomCatalogEntry, type CustomRuleResult, type CustomTestEvaluation } from "./transport";
 
@@ -33,6 +33,7 @@ function testResult(t: Say, result: CustomRuleResult, evaluation: CustomTestEval
     undecided > 0 && (failed > 0
       ? t("customTests.say.alsoUndecided", { count: undecided, value: formatCount(undecided) })
       : t("customTests.say.undecided", of(undecided))),
+    ...(evaluation.changedColumns ?? []).map(({ name, type }) => changedColumnText(name, type)),
     !complete ? t("customTests.say.unread") : outdated ? t("customTests.say.outdated") : comparisonFault(evaluation, result.conditions),
   ].filter(Boolean);
   if (found.length > 0) return found.join(" ");
