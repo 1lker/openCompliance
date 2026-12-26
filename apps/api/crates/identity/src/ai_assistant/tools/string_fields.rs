@@ -22,7 +22,7 @@ const NON_PERSONAL: &[&str] = &[
     "annexACodes", "annexATitle", "anonymisedAt", "answer", "answerLanguage", "answeredAt", "answeredOn", "apiTokenName",
     "apiTokenRefusal", "appMembership", "applicability", "applicabilityRationale", "applicabilityStatementId",
     "appliesFrom", "approvalConditions", "approvalNote", "approvalReason", "approvedAt", "approvedByMemberId", "approvedOn",
-    "approverMemberId", "archivedAt", "areasCovered", "art19NoticeStatus", "art19NotifiedOn",
+    "approverMemberId", "archivedAt", "area", "areasCovered", "art19NoticeStatus", "art19NotifiedOn",
     "art19RecipientsNote", "art33Checklist", "art34Checklist", "asOf", "asOfOn", "asked",
     "assessedOn", "assessmentState", "asset", "assetId", "assigned", "assignedAt", "assignedOn",
     "assigneeMemberId", "assignmentId", "assuranceType", "at", "attemptedAt", "auditDate",
