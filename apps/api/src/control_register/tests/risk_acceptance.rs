@@ -24,10 +24,7 @@ fn signed_app(pool: &PgPool) -> Router {
 
 /// Today's calendar date in UTC on the database clock, read once per test.
 async fn db_today_utc(pool: &PgPool) -> NaiveDate {
-    sqlx::query_scalar::<_, NaiveDate>("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-        .fetch_one(pool)
-        .await
-        .unwrap()
+    open_compliance_core::test_support::utc_today(pool).await
 }
 
 /// A UTC date `days` after `base`, as the API writes dates.

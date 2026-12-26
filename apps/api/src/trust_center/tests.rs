@@ -127,11 +127,7 @@ async fn fixture_on(pool: PgPool) -> Fixture {
     .execute(&pool)
     .await
     .unwrap();
-    let today: chrono::NaiveDate =
-        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let today: chrono::NaiveDate = open_compliance_core::test_support::utc_today(&pool).await;
     Fixture {
         pool,
         app,
@@ -2012,7 +2008,7 @@ async fn update_published_document_preserves_publisher_and_post_idempotency_acro
     .execute(&fx.pool)
     .await
     .unwrap();
-    let today = chrono::Utc::now().date_naive();
+    let today = fx.today;
     let mut told = Vec::new();
     for (days, expired, status, kind) in [
         (-1, true, Value::Null, "trust_center_proof_expired"),

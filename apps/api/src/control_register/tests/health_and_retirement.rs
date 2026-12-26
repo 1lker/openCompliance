@@ -392,7 +392,7 @@ async fn retiring_control_clears_scope_open_work_blocks_risk_treatment_and_iso_t
     let app = router(&pool);
     let workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
-    let today = utc_day(&pool, 0).await;
+    let tomorrow = utc_day(&pool, 1).await;
     let next_year = utc_day(&pool, 365).await;
 
     // Activate ISO 27001 so `/api/iso-27001/readiness` returns live traceability.
@@ -495,7 +495,7 @@ async fn retiring_control_clears_scope_open_work_blocks_risk_treatment_and_iso_t
             "expectedRevision": 1,
             "assigneeMemberId": "operator",
             "prompt": "Provide firewall rule export.",
-            "dueOn": today
+            "dueOn": tomorrow
         })),
     )
     .await;

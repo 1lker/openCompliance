@@ -604,6 +604,17 @@ pub(crate) async fn sources(
     .fetch_optional(&mut **tx)
     .await
     .map_err(errors::database_unavailable)?;
+    let websites = health::current(tx, workspace, Provider::Websites)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let websites_interval_hours = sqlx::query_scalar::<_, i32>(
+        "SELECT interval_hours FROM website_schedules
+         WHERE workspace_id = $1 AND interval_hours IS NOT NULL",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let azure = azure::routes::configured_for(azure, workspace);
     let azure_health = match azure {
         Some(_) => {
@@ -1594,6 +1605,7 @@ pub(crate) async fn sources(
             (Provider::GoogleCloud, cloud),
             (Provider::Slack, slack),
             (Provider::EmailDomain, email_domain),
+            (Provider::Websites, websites),
             (Provider::Azure, azure_health),
             (Provider::Aws, aws),
             (Provider::Entra, entra),
@@ -1657,6 +1669,7 @@ pub(crate) async fn sources(
         google_workspace_interval_hours,
         google_cloud_interval_hours,
         email_domain_interval_hours,
+        websites_interval_hours,
         azure_interval_hours,
         aws_accounts,
         aws_interval_hours,

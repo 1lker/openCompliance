@@ -11,7 +11,7 @@ use super::{
     Subject,
     collect::{
         Collected, Control, DeletedResults, Evidence, Kind, Lapse, Place, TestResult, check_path,
-        policy_file,
+        exceptions_when, policy_file,
     },
     too_large, unavailable,
 };
@@ -79,6 +79,9 @@ pub(super) async fn generate(
     };
     files.push("README.txt".to_owned(), readme(found, facts).into_bytes())?;
     files.push("controls.csv".to_owned(), controls(found)?)?;
+    if matches!(facts.subject, Subject::Framework(_)) {
+        files.push("not-applicable.csv".to_owned(), not_applicable(found)?)?;
+    }
     files.push("evidence.csv".to_owned(), evidence(found, facts)?)?;
     files.push("tests.csv".to_owned(), tests(found, facts)?)?;
     for document in &found.policy_documents {
@@ -145,11 +148,28 @@ them, are those of the day the archive was made."
         "Without a period the archive holds everything attached to the controls when it was made, also
 evidence that has expired; its note says so."
     };
+    let not_applicable = match facts.subject {
+        Subject::Framework(_) => format!(
+            "not-applicable.csv
+               {} requirements of the framework that do not apply, with who decided it, when and why
+",
+            found.not_applicable.len()
+        ),
+        Subject::Control { .. } => String::new(),
+    };
+    let level = found.level.as_ref().map_or_else(String::new, |level| {
+        format!(
+            "Level: {}, chosen by {} on {}\n",
+            one_line(&level.name),
+            one_line(level.chosen_by.name_or_not_set()),
+            level.chosen_at.date_naive()
+        )
+    });
     let mut out = format!(
         "Evidence archive
 
 {what}: {}
-Period: {period}
+{level}Period: {period}
 Made at: {}
 Made by: {}
 
@@ -160,13 +180,16 @@ Evidence and results can name people. Share the archive only with those who may 
 {meaning}
 
 controls.csv   {} controls{}
-evidence.csv   Each piece of evidence, the control it supports, its file here and its digest.
+{not_applicable}evidence.csv   Each piece of evidence, the control it supports, its file here and its digest.
                A stored file's digest is the SHA-256 of its bytes; that of any other row is the one
                the workspace recorded.
                A check attached to a control reads as the latest run on the same target that
-               counts{by_then}: a passed one can read failed. A failed one reads passed only once
+               counts{by_then}: a passed one can read failed, and insufficient
+               evidence when the target of that failure is no longer read. A failed one reads passed only once
                it is proven fixed, and insufficient evidence when that proof no longer counts or a
-               later run could not read enough. The note says which run took its place.
+               later run could not read enough. Either reads not_applicable once all that failed is
+               left out of the tests, and insufficient evidence when that run no longer counts. The
+               note says which run took its place.
                Coverage says how much the source read: a result with partial or incomplete coverage
                says nothing about the rest. The note also says when evidence was attached to an
                earlier revision of the control
@@ -174,7 +197,8 @@ tests.csv      {} automated test results: {tests}.
                Resources left out were not tested because a member decided so
 documents/     {} stored files, each version once
 checks/        {} check results attached to a control, with the facts they were read from
-policies/      {} policy revisions in force, each with the pictures its text shows
+policies/      {} policy revisions in force, each with the pictures its text shows and the
+               approved exceptions to it that were in force
 statements/    {} approved Statement of Applicability
 ",
         one_line(facts.subject.title()),
@@ -182,6 +206,9 @@ statements/    {} approved Statement of Applicability
         one_line(facts.written_by),
         found.controls.len(),
         match facts.subject {
+            Subject::Framework(_) if found.level.is_some() =>
+                " mapped to the framework's requirements. One without evidence is listed too,
+               and so is one mapped only to requirements outside the level",
             Subject::Framework(_) =>
                 " mapped to the framework's requirements. One without evidence is listed too",
             Subject::Control { .. } => "",
@@ -269,6 +296,32 @@ fn controls(found: &Collected) -> Result<Vec<u8>, AppError> {
     Ok(csv.0)
 }
 
+fn not_applicable(found: &Collected) -> Result<Vec<u8>, AppError> {
+    let mut csv = Csv::new(&[
+        "Requirement",
+        "Title",
+        "Reason",
+        "Decided by",
+        "Decided on",
+        "Decided in",
+    ])?;
+    for requirement in &found.not_applicable {
+        csv.row(&[
+            &requirement.identifier,
+            &requirement.title,
+            requirement.reason.as_deref().unwrap_or_default(),
+            requirement.decided_by.name_or_not_set(),
+            &requirement.decided_at.date_naive().to_string(),
+            if requirement.in_statement {
+                "Statement of Applicability"
+            } else {
+                "Framework"
+            },
+        ])?;
+    }
+    Ok(csv.0)
+}
+
 const fn kind_label(kind: Kind) -> &'static str {
     match kind {
         Kind::Document => "Document",
@@ -304,12 +357,23 @@ fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String 
             evidence.dated,
             at.date_naive()
         ));
-        if evidence.pass_lapsed {
-            notes.push(
-                "The later run passed, but it no longer counts: it is too old, or its source is \
-                 disconnected"
+        match evidence.lapsed_run.as_deref() {
+            Some("passed") => notes.push(
+                "The later run passed, but it no longer counts: it is too old, its source is \
+                 disconnected, or its target or test does not count in the workspace any more"
                     .to_owned(),
-            );
+            ),
+            Some("failed") => notes.push(
+                "The later run failed. Its target is no longer read, so nothing shows whether that was \
+                 fixed"
+                    .to_owned(),
+            ),
+            Some(_) => notes.push(
+                "In the later run all that failed was left out of the tests, but it no longer counts: \
+                 its source is disconnected, or its target or test does not count in the workspace any more"
+                    .to_owned(),
+            ),
+            None => {}
         }
     }
     if evidence.failure_deleted {
@@ -442,11 +506,19 @@ fn evidence(found: &Collected, facts: &Facts<'_>) -> Result<Vec<u8>, AppError> {
         }
         for policy in found.policies_of(control.id) {
             let file = policy_file(policy);
-            let note = found
+            let exceptions = (policy.exception_count > 0).then(|| {
+                format!(
+                    "Exceptions to it in force {}: {}. The file names them",
+                    exceptions_when(facts.window),
+                    policy.exception_count
+                )
+            });
+            let pictures = found
                 .pictures_left_out
                 .get(&file)
-                .map(|pictures| pictures_note(pictures))
-                .unwrap_or_default();
+                .map(|pictures| pictures_note(pictures));
+            let note: Vec<String> = exceptions.into_iter().chain(pictures).collect();
+            let note = note.join(". ");
             write(&Row {
                 kind: "Policy",
                 title: &policy.title,

@@ -829,12 +829,13 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
             .await
             .unwrap();
 
-        // The same for a subscription, project or email domain that is no longer read, which nobody
-        // decided.
+        // The same for a subscription, project, email domain or website that is no longer read,
+        // which nobody decided.
         for provider in [
             Provider::Azure,
             Provider::GoogleCloud,
             Provider::EmailDomain,
+            Provider::Websites,
             Provider::AzureDevops,
         ] {
             read_from(&pool, &workspace, provider.as_str(), "cloud-42").await;
@@ -863,6 +864,12 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
                          ON CONFLICT DO NOTHING"
                     }
                     Provider::EmailDomain => "DELETE FROM email_domains WHERE workspace_id = $1",
+                    Provider::Websites if reads == "cloud-42" => {
+                        "INSERT INTO websites (workspace_id, name, added_by_member_id)
+                         VALUES ($1, 'cloud-42', 'operator')
+                         ON CONFLICT DO NOTHING"
+                    }
+                    Provider::Websites => "DELETE FROM websites WHERE workspace_id = $1",
                     Provider::AzureDevops if reads == "cloud-42" => {
                         "INSERT INTO azure_devops_projects (workspace_id, project_id, name)
                          VALUES ($1, 'cloud-42', 'Payments')

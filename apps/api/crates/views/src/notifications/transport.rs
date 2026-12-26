@@ -58,6 +58,12 @@ pub(crate) enum Failure {
     BlockedDestination,
     #[allow(dead_code)]
     OptedOut,
+    /// Nobody in the Slack workspace has the member's contact address.
+    SlackPersonNotFound,
+    /// Slack's answer or the address does not name one person for certain.
+    SlackPersonUnclear,
+    /// Slack refuses the token, or it lacks a permission.
+    SlackAccessRefused,
 }
 
 impl Failure {
@@ -73,12 +79,15 @@ impl Failure {
             Self::BeforeSetup => "before_setup",
             Self::BlockedDestination => "blocked_destination",
             Self::OptedOut => "opted_out",
+            Self::SlackPersonNotFound => "slack_person_not_found",
+            Self::SlackPersonUnclear => "slack_person_unclear",
+            Self::SlackAccessRefused => "slack_access_refused",
         }
     }
 
     /// Failures that a later attempt cannot change are recorded as suppressed at once.
     pub(crate) const fn retryable(self) -> bool {
-        self.passes() || matches!(self, Self::Refused)
+        self.passes() || matches!(self, Self::Refused | Self::SlackAccessRefused)
     }
 
     /// Failures that end by themselves or once the relay is repaired, so that the same message can
