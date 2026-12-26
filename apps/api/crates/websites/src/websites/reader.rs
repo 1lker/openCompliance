@@ -115,7 +115,7 @@ pub enum Probe {
 /// The first answer to a plain request on port 80. Its address and body are not kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Plain {
-    /// Nothing listens on the port, so the website serves nothing unencrypted.
+    /// The connection was refused: nothing listens on the port, or a firewall on the way rejects it.
     Closed,
     /// Redirected to an address that is encrypted, or not.
     Redirect { status: u16, encrypted: bool },
@@ -232,7 +232,7 @@ async fn plain(host: &str, addresses: &[IpAddr], port: u16) -> Result<Plain, Unr
 /// The statuses a browser follows to another address (RFC 9110 section 15.4).
 const REDIRECTS: [u16; 5] = [301, 302, 303, 307, 308];
 
-/// Whether the address said that nothing listens on the port.
+/// Whether the connection was refused, by the address or by a firewall on the way.
 fn refused_connection(error: &reqwest::Error) -> bool {
     let mut source = std::error::Error::source(error);
     while let Some(inner) = source {

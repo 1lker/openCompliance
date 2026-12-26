@@ -107,7 +107,7 @@ async fn a_website_is_read_only_at_public_addresses_and_never_passes_unread() {
         assert_eq!(lookups.load(Ordering::SeqCst), 1);
         for rule in ALL {
             assert_eq!(
-                evaluate(rule, HOST, &reading, Utc::now()).outcome,
+                evaluate(rule, HOST, &reading, true, Utc::now()).outcome,
                 Outcome::InsufficientEvidence
             );
         }
@@ -164,22 +164,32 @@ async fn a_website_is_read_only_at_public_addresses_and_never_passes_unread() {
     ] {
         let address = serve_tls(serve(name, days_left)).await;
         let reading = read_at(HOST, &[address], http_port, roots.clone()).await;
-        let outcomes = ALL.map(|rule| evaluate(rule, HOST, &reading, Utc::now()).outcome);
+        let outcomes = ALL.map(|rule| evaluate(rule, HOST, &reading, true, Utc::now()).outcome);
         assert_eq!(outcomes, expected, "{name} {days_left} {reading:?}");
     }
 
-    // Nothing listens on either port: the plain one serves nothing unencrypted, the other is unread.
+    // Nothing listens on either port, so the website is unread.
     let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let closed = free.local_addr().unwrap();
     drop(free);
-    let reading = read_at(HOST, &[closed], closed.port(), roots).await;
+    let reading = read_at(HOST, &[closed], closed.port(), roots.clone()).await;
     assert_eq!(reading.http, Ok(Plain::Closed));
     assert_eq!(reading.https.as_ref().unwrap_err(), &Unread::Unreachable);
     let later = Utc::now() + Duration::days(1);
     for rule in &ALL[..3] {
         assert_eq!(
-            evaluate(*rule, HOST, &reading, later).outcome,
+            evaluate(*rule, HOST, &reading, false, later).outcome,
             Outcome::InsufficientEvidence
+        );
+    }
+
+    // Only the plain port refuses: that is the website's doing once another one answered there.
+    let address = serve_tls(serve(HOST, 60)).await;
+    let reading = read_at(HOST, &[address], closed.port(), roots).await;
+    for (plain_port_open, expected) in [(true, Passed), (false, Outcome::InsufficientEvidence)] {
+        assert_eq!(
+            evaluate(ALL[3], HOST, &reading, plain_port_open, Utc::now()).outcome,
+            expected
         );
     }
 }

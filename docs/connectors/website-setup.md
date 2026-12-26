@@ -14,7 +14,7 @@ Only list websites your organization runs. Each run contacts them: three short c
 | Website certificate valid | A TLS 1.2 or TLS 1.3 connection opens with a certificate that covers the name, is within its dates and leads to an authority browsers trust | The certificate has expired, is not valid yet, is for another name or is not trusted, its chain is incomplete, or the server refuses TLS 1.2 and TLS 1.3 |
 | Website certificate renewed in time | The certificate stays valid for at least 14 more days. One issued for less than 56 days needs a quarter of its lifetime left instead | Less time is left, or it has expired |
 | Website refuses TLS 1.0 and 1.1 | The server ends a connection that offers nothing newer than TLS 1.1, and one that offers nothing newer than TLS 1.0 | It accepts either one |
-| Website redirects HTTP to HTTPS | The first answer on port 80 redirects to an `https://` address, or nothing listens there | It answers with a page, or redirects to an address that is not encrypted |
+| Website redirects HTTP to HTTPS | The first answer on port 80 redirects to an `https://` address, or the website refuses connections there while another listed website answers on port 80 in the same run | It answers with a page, or redirects to an address that is not encrypted |
 
 Open a result to see what the website answered, at which address, and how to fix it. Each result is recorded as an Evidence check, so it can be reviewed, linked to controls and exported like any other.
 
@@ -29,6 +29,7 @@ The server looks a name up once per run and connects only to the addresses that 
 - One address per name and run is read: the first that answers. Servers behind the same name that are set up differently can go unnoticed.
 - Cipher suites, HTTP Strict Transport Security and the content of the pages are not tested.
 - A firewall in front of the website may refuse the server that runs Open Compliance and answer everyone else, or the reverse. The results describe what this server was given.
+- A website that refuses connections on port 80 looks the same as a firewall of your own that blocks the port. Without another listed website that answers there, its redirect test shows insufficient evidence.
 - An outgoing proxy is not used for these connections. A server that reaches the internet only through one reports insufficient evidence.
 
 ## Check it works

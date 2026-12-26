@@ -131,9 +131,9 @@ pub const CATALOG: [CatalogRule; 4] = [
                 "Over plain HTTP, anyone on the way can read or change what a visitor sees.",
             ),
             checks: "Asks each listed website for its start page on port 80, without encryption, and reads the first answer. The redirect is not followed.",
-            passes_when: "The answer redirects to an https:// address, or nothing listens on port 80.",
+            passes_when: "The answer redirects to an https:// address, or the website refuses connections on port 80 while another listed website answers there in the same run.",
             fails_when: "The website answers with a page, or redirects to an address that is not encrypted.",
-            insufficient_when: "The website could not be reached, or answered with an error that does not say what visitors get.",
+            insufficient_when: "The website could not be reached, or answered with an error that does not say what visitors get. Also when it refuses connections on port 80 and no listed website answered there in the same run: the server's own network may be blocking the port.",
         }],
     },
 ];

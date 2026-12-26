@@ -55,12 +55,20 @@ struct Fact {
 /// An outcome, the gap in what was read if there is one, and the sentence that says it.
 type Decision = (Outcome, Option<CoverageReason>, String);
 
-pub(crate) fn evaluate(rule: Rule, host: &str, reading: &Reading, at: DateTime<Utc>) -> Evaluation {
+/// `plain_port_open`: some listed website answered this server on port 80 in the same run
+/// ([`answered_plainly`]).
+pub(crate) fn evaluate(
+    rule: Rule,
+    host: &str,
+    reading: &Reading,
+    plain_port_open: bool,
+    at: DateTime<Utc>,
+) -> Evaluation {
     let ((outcome, gap, summary), facts) = match rule {
         Rule::CertificateValid => certificate_valid(host, reading),
         Rule::CertificateRenewed => certificate_renewed(host, reading, at),
         Rule::OutdatedTlsRefused => outdated_tls_refused(host, reading),
-        Rule::HttpRedirects => http_redirects(host, reading),
+        Rule::HttpRedirects => http_redirects(host, reading, plain_port_open),
     };
     let coverage = match gap {
         Some(reason) => Coverage::interrupted(reading.https.is_ok(), reason),
@@ -97,13 +105,17 @@ fn handshake_source(host: &str, reading: &Reading) -> String {
 /// Why a website could not be read, as a sentence.
 fn unread_text(host: &str, unread: Unread, port: u16) -> String {
     match unread {
-        Unread::Guard(NetGuardError::ResolvedToNonPublicIp | NetGuardError::NonPublicIp) => {
+        // One sentence for all of them: a different one for an address that is not public would tell
+        // the reader which internal names exist.
+        Unread::Guard(
+            NetGuardError::ResolvedToNonPublicIp
+            | NetGuardError::NonPublicIp
+            | NetGuardError::DnsLookupFailed
+            | NetGuardError::NoResolvedAddresses,
+        ) => {
             format!(
-                "{host} leads to an address that is not public, so it was not contacted. Only websites on the public internet can be tested."
+                "No public address was found for {host}, so it was not contacted. Only websites on the public internet can be tested."
             )
-        }
-        Unread::Guard(NetGuardError::DnsLookupFailed | NetGuardError::NoResolvedAddresses) => {
-            format!("The address of {host} could not be looked up.")
         }
         Unread::Guard(_) => format!("{host} is not a public host name, so it was not contacted."),
         Unread::TimedOut => format!("{host} did not answer on port {port} in time."),
@@ -339,10 +351,18 @@ fn outdated_tls_refused(host: &str, reading: &Reading) -> (Decision, Vec<Fact>) 
 /// The port the plain request goes to, as the sentences name it.
 const PLAIN_PORT: u16 = super::reader::HTTP_PORT;
 
-fn http_redirects(host: &str, reading: &Reading) -> (Decision, Vec<Fact>) {
+/// Whether a website answered on port 80, which proves that this server can reach that port.
+pub(super) fn answered_plainly(reading: &Reading) -> bool {
+    matches!(
+        reading.http,
+        Ok(Plain::Redirect { .. } | Plain::Answered { .. })
+    )
+}
+
+fn http_redirects(host: &str, reading: &Reading, plain_port_open: bool) -> (Decision, Vec<Fact>) {
     let detail = match &reading.http {
         Err(reason) => unread_text(host, *reason, PLAIN_PORT),
-        Ok(Plain::Closed) => format!("Nothing listens on port {PLAIN_PORT}."),
+        Ok(Plain::Closed) => format!("The connection to port {PLAIN_PORT} was refused."),
         Ok(Plain::Redirect {
             status,
             encrypted: true,
@@ -373,10 +393,18 @@ fn http_redirects(host: &str, reading: &Reading) -> (Decision, Vec<Fact>) {
             format!("{host} redirects visitors to an address that is not encrypted."),
         ),
         Ok(Plain::Closed) => match &reading.https {
-            Ok(_) => (
+            Ok(_) if plain_port_open => (
                 Outcome::Passed,
                 None,
                 format!("{host} serves nothing without encryption: port {PLAIN_PORT} is closed."),
+            ),
+            // A firewall in front of this server that rejects the port looks the same.
+            Ok(_) => (
+                Outcome::InsufficientEvidence,
+                Some(CoverageReason::NotStated),
+                format!(
+                    "The connection to {host} on port {PLAIN_PORT} was refused. No listed website answered this server on that port in this run, so its own network may be blocking the port."
+                ),
             ),
             // Closed on one port and silent on the other: the website may simply be down.
             Err(reason) => unread(host, *reason, public_tls::HTTPS_PORT),

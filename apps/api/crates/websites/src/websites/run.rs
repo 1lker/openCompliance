@@ -31,16 +31,18 @@ impl WebsiteRun {
     }
 }
 
-/// Decides every rule for a website from what one run read.
+/// Decides every rule for a website from what one run read. `plain_port_open`: some website answered
+/// on port 80 in that run.
 pub fn evaluate(
     name: &str,
     reading: &Reading,
+    plain_port_open: bool,
     started_at: DateTime<Utc>,
     finished_at: DateTime<Utc>,
 ) -> Vec<CheckResult> {
     ALL.into_iter()
         .map(|rule| {
-            let evaluation = rules::evaluate(rule, name, reading, finished_at);
+            let evaluation = rules::evaluate(rule, name, reading, plain_port_open, finished_at);
             CheckResult::new(
                 Collection {
                     rule: rule.identity(),
@@ -66,18 +68,28 @@ pub fn evaluate(
         .collect()
 }
 
-async fn run_website(
+/// Reads every website at once, then decides the rules: whether a refused connection on port 80 says
+/// something about a website depends on what the others answered.
+async fn run_websites(
     reader: &dyn WebsiteReader,
-    name: String,
+    names: Vec<String>,
     started_at: DateTime<Utc>,
-) -> WebsiteRun {
-    let reading = reader.read(&name).await;
-    let finished_at = Utc::now();
-    WebsiteRun {
-        results: evaluate(&name, &reading, started_at, finished_at),
-        name,
-        finished_at,
-    }
+) -> Vec<WebsiteRun> {
+    let read = join_all(names.into_iter().map(|name| async move {
+        let reading = reader.read(&name).await;
+        (name, reading, Utc::now())
+    }))
+    .await;
+    let plain_port_open = read
+        .iter()
+        .any(|(_, reading, _)| rules::answered_plainly(reading));
+    read.into_iter()
+        .map(|(name, reading, finished_at)| WebsiteRun {
+            results: evaluate(&name, &reading, plain_port_open, started_at, finished_at),
+            name,
+            finished_at,
+        })
+        .collect()
 }
 
 /// Why a run could not be recorded.
@@ -112,12 +124,8 @@ pub(crate) async fn execute(
         let mut connection = pool.acquire().await?;
         store::websites(&mut connection, workspace).await?
     };
-    let mut runs = join_all(
-        listed
-            .into_iter()
-            .map(|website| run_website(reader, website.name, started_at)),
-    )
-    .await;
+    let names = listed.into_iter().map(|website| website.name).collect();
+    let mut runs = run_websites(reader, names, started_at).await;
     let mut tx = pool.begin().await?;
     if !store::lock_claim(&mut tx, claim).await? {
         return Ok(());

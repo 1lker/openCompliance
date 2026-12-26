@@ -114,25 +114,29 @@ function PageNotice({ loadError, actionError, isExample, onRetry }: {
 
 /** Each website's tests; a row opens what the website answered. */
 function websiteTestRows(websites: readonly Website[], onOpen: (website: string, result: WebsiteResult) => void): ConnectorTestRow[] {
-  return websites.flatMap((website) => website.results.map((result) => ({
-    ...websiteResultRow(website.name, result),
-    id: `${website.name}:${result.ruleId}`,
-    facts: websites.length > 1 ? [website.name] : [],
-    coverage: result.coverage === "partial" ? "partial" as const : null,
-    openRecords: () => onOpen(website.name, result),
+  return websites.flatMap((website) => website.results.map((result) => {
     // The example's summary is the rule itself and finds nothing.
-    finding: result.outcome === "failed" && !result.description.endsWith(result.statement) ? result.description : undefined,
-    menu: (
-      <MoreMenu
-        label={connectorText("providers.emailDomains.actionsForOn", { v0: testTitle(result.title), v1: website.name })}
-        alignment="end"
-        items={[
-          { label: connectorText("providers.websites.viewAnswers"), onClick: () => onOpen(website.name, result) },
-          { label: connectorText("providers.emailDomains.openTestInCatalog"), href: testHref(result.ruleId) },
-        ]}
-      />
-    ),
-  })));
+    const finding = result.outcome === "failed" && !result.description.endsWith(result.statement) ? result.description : undefined;
+    return {
+      ...websiteResultRow(website.name, result),
+      id: `${website.name}:${result.ruleId}`,
+      // A finding names its website itself.
+      facts: websites.length > 1 && !finding?.includes(website.name) ? [website.name] : [],
+      coverage: result.coverage === "partial" ? "partial" as const : null,
+      openRecords: () => onOpen(website.name, result),
+      finding,
+      menu: (
+        <MoreMenu
+          label={connectorText("providers.emailDomains.actionsForOn", { v0: testTitle(result.title), v1: website.name })}
+          alignment="end"
+          items={[
+            { label: connectorText("providers.websites.viewAnswers"), onClick: () => onOpen(website.name, result) },
+            { label: connectorText("providers.emailDomains.openTestInCatalog"), href: testHref(result.ruleId) },
+          ]}
+        />
+      ),
+    };
+  }));
 }
 
 function WebsitesTable({ websites, busy, onRemove, recentlySavedRowId, onRecentlySavedEnd }: {
