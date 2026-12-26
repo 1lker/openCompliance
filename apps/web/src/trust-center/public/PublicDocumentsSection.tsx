@@ -8,6 +8,7 @@ import { EmptyState, InlineFact, InlineFacts, ItemLines, PublicDocumentRow, Publ
 import { PUBLIC_SECTIONS } from "./sections";
 import { WrittenText } from "../../ui/WrittenText";
 import type { PublicTrustCenterDocument } from "./types";
+import { usePublicDownload } from "./usePublicDownload";
 
 /**
  * Public list of currently published documents. A public document downloads directly; one shared
@@ -22,6 +23,7 @@ export function PublicDocumentsSection({
   onRequestAccess: (documentIds: readonly string[]) => void;
 }) {
   const { t } = useTranslation("trust-center");
+  const download = usePublicDownload();
   return (
     <PublicSection
       id={PUBLIC_SECTIONS.documents}
@@ -40,6 +42,7 @@ export function PublicDocumentsSection({
                 <PublicDownload
                   href={doc.downloadPath}
                   fileName={doc.fileName}
+                  onFetch={(href) => download(href, doc.title)}
                   label={t("download")}
                   aria-label={t("downloadTitle", { title: doc.title })}
                 />

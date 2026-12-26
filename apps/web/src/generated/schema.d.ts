@@ -127064,6 +127064,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description This address, or all visitors together, have too many files open; try again when one has arrived */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Stored bytes are missing or no longer match the digest (document_unavailable), or the PDF cannot carry the requester's line and is not served: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large) */
             500: {
                 headers: {
@@ -127125,6 +127134,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description This address, or all visitors together, have too many files open; try again when one has arrived */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     downloadPublicTrustCenterDocument: {
@@ -127152,6 +127170,15 @@ export interface operations {
             };
             /** @description Published document not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This address, or all visitors together, have too many files open; try again when one has arrived */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -127241,6 +127268,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description This address, or all visitors together, have too many files open; try again when one has arrived */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
         };
     };
     getTrustCenterLogo: {
@@ -127266,6 +127302,15 @@ export interface operations {
             };
             /** @description No logo is uploaded, or the Trust Center is not public */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This address, or all visitors together, have too many files open; try again when one has arrived */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -127307,7 +127352,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description This address asked for too many policy files, or too many are being written; try again later */
+            /** @description This address asked for too many policy files, or too many are being written or sent; try again later */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -127506,6 +127551,15 @@ export interface operations {
             };
             /** @description The workspace has no logo the server can read, or the Trust Center is not public */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description This address, or all visitors together, have too many files open; try again when one has arrived */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -386,6 +386,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   name or serial number: for example, every active Google Workspace account belongs to somebody who works here. **People**
   is a source of its own, too. The test never passes while either source is missing, read in part, outdated or empty
   ([Tests](docs/tests.md#add-a-test-of-your-own)).
+- The Trust Center sends its files in pieces, as each reader takes them. A download whose reader has stopped taking it
+  ends, and an address with many files open is asked to wait until some have arrived. The page says so.
 
 ## 0.4.0 (2026-12-25)
 

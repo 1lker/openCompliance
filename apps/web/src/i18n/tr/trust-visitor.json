@@ -120,7 +120,7 @@
     "other": "Diğer"
   },
   "download": {
-    "wait": "Şu anda çok fazla politika indiriliyor. Daha sonra tekrar deneyin.",
+    "wait": "Şu anda çok fazla dosya indiriliyor. Daha sonra tekrar deneyin.",
     "failure": "{{title}} indirilemedi. Tekrar deneyin."
   }
 }
