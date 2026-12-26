@@ -3212,8 +3212,10 @@
       "questionnaires": "Beveiligingsvragenlijsten van klanten en de bibliotheek met uw antwoorden.",
       "findings": "Bevindingen van externe testers, zoals een penetratietest, met oplossingen en hertests."
     },
-    "open": "{{count}} open",
-    "overdue": "{{count}} te laat",
+    "open_one": "{{count}} open",
+    "open_other": "{{count}} open",
+    "overdue_one": "{{count}} te laat",
+    "overdue_other": "{{count}} te laat",
     "usedBy": "Voor {{frameworks}}",
     "hint": "Functies die u weghaalt verdwijnen uit het menu van uw team; de records blijven.",
     "always": "Altijd in het menu",

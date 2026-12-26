@@ -3212,8 +3212,10 @@
       "questionnaires": "Customers’ security questionnaires and the library of your answers.",
       "findings": "Findings of outside testers, such as a penetration test, with their fixes and retests."
     },
-    "open": "{{count}} open",
-    "overdue": "{{count}} overdue",
+    "open_one": "{{count}} open",
+    "open_other": "{{count}} open",
+    "overdue_one": "{{count}} overdue",
+    "overdue_other": "{{count}} overdue",
     "usedBy": "For {{frameworks}}",
     "hint": "Features you take off leave your team’s menu; their records stay.",
     "always": "Always in the menu",

@@ -3212,8 +3212,10 @@
       "questionnaires": "Sicherheitsfragebögen von Kunden und die Bibliothek Ihrer Antworten.",
       "findings": "Feststellungen externer Prüfer, etwa aus einem Penetrationstest, mit Behebung und Nachtest."
     },
-    "open": "{{count}} offen",
-    "overdue": "{{count}} überfällig",
+    "open_one": "{{count}} offen",
+    "open_other": "{{count}} offen",
+    "overdue_one": "{{count}} überfällig",
+    "overdue_other": "{{count}} überfällig",
     "usedBy": "Für {{frameworks}}",
     "hint": "Entfernte Funktionen verschwinden aus dem Menü Ihres Teams; ihre Datensätze bleiben.",
     "always": "Immer im Menü",

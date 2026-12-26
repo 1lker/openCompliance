@@ -3212,8 +3212,10 @@
       "questionnaires": "Müşterilerin güvenlik anketleri ve yanıtlarınızın kitaplığı.",
       "findings": "Sızma testi gibi dış testlerin bulguları, giderilmeleri ve yeniden testleri."
     },
-    "open": "{{count}} açık",
-    "overdue": "{{count}} gecikmiş",
+    "open_one": "{{count}} açık",
+    "open_other": "{{count}} açık",
+    "overdue_one": "{{count}} gecikmiş",
+    "overdue_other": "{{count}} gecikmiş",
     "usedBy": "{{frameworks}} için",
     "hint": "Kaldırdığınız özellikler ekibinizin menüsünden çıkar; kayıtları kalır.",
     "always": "Her zaman menüde",
