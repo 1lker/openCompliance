@@ -6,17 +6,19 @@
 
 pub mod automation;
 pub mod csv_import;
+mod filter;
 pub mod model;
 pub mod routes;
 mod store;
 mod tell;
 
+pub use filter::{IMPLEMENTATION_DUE_SQL, unrecorded_sql};
 pub use store::{ChangeForHandoff, change_open_to, for_handoff};
 
 pub use model::{
     CHECKLIST_LEN, ChangeCategory, ChangeEvidenceDocument, ChangeHistoryAction, ChangeHistoryEvent,
     ChangeOutcome, ChangeRecord, ChangeSettings, ChangeSource, ChangeState, ChangeSystemChoice,
-    ChangeSystemKind, ChangeType, EMERGENCY_WINDOW_MIN_HOURS, EmergencyApprovalStatus,
+    ChangeSystemKind, ChangeType, ChangeWork, EMERGENCY_WINDOW_MIN_HOURS, EmergencyApprovalStatus,
 };
 
 /// Largest JSON body a change record create/edit/transition write accepts.

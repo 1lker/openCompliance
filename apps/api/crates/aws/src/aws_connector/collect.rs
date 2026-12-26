@@ -893,6 +893,23 @@ pub(crate) enum RegionVerdict {
     },
 }
 
+impl RegionVerdict {
+    /// The verdict of a Region that was read: each failure stands next to any gap, and a gap is
+    /// never a pass. `passes` is the sentence of a Region with neither.
+    fn found(failures: Vec<Failure>, gaps: Vec<Gap>, passes: String) -> Self {
+        if failures.is_empty() && gaps.is_empty() {
+            Self::Pass(passes)
+        } else {
+            Self::Findings {
+                failures,
+                unproven: Vec::new(),
+                read: true,
+                gaps,
+            }
+        }
+    }
+}
+
 /// What one Region's findings add to a test's result.
 struct Listed {
     failed: bool,
@@ -1898,7 +1915,7 @@ const BUDGET: &str = "The run's time budget";
 
 /// One read that must finish by the deadline; past it, the read is a gap, and what was read
 /// before it is kept. A read that would start after the deadline is not started.
-async fn by<T>(
+pub(crate) async fn by<T>(
     deadline: Instant,
     read: impl Future<Output = Result<T, CallError>>,
 ) -> Result<T, CallError> {
@@ -2169,8 +2186,9 @@ pub(crate) async fn run_all<S: Source>(
         critical::sagemaker_notebook_no_direct_internet(source, regions, deadline).await;
     // Read beside the credential report: an account with many keys or buckets must not use up the time the
     // report needs, nor a slow report the time of these reads.
-    let (report, (key_rotation, flow_logs, certificates, distributions, bucket_transport)) =
-        tokio::join!(report_when_ready(source, requested, deadline), async {
+    let (report, (key_rotation, flow_logs, certificates, distributions, bucket_transport), ()) = tokio::join!(
+        report_when_ready(source, requested, deadline),
+        async {
             (
                 key_rotation::enabled(source, regions, deadline).await,
                 flow_logs::enabled(source, regions, deadline).await,
@@ -2179,7 +2197,9 @@ pub(crate) async fn run_all<S: Source>(
                 bucket_transport::https_only(source, regions, &mut s3_buckets_cache, deadline)
                     .await,
             )
-        });
+        },
+        super::inspector_feed::read_again(source, regions, deadline)
+    );
     let instance_metadata = instance_metadata::tokens_required(&ec2_instances);
     let iam = IamFacts {
         report,

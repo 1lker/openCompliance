@@ -1435,7 +1435,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 
 /// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
 /// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
-const KNOWN_FILES: [&str; 68] = [
+const KNOWN_FILES: [&str; 70] = [
     "src/route_guard_app.rs",
     "crates/audit/src/vendors.rs",
     "crates/aws/src/aws_connector.rs",
@@ -1493,6 +1493,7 @@ const KNOWN_FILES: [&str; 68] = [
     "crates/onepassword/src/onepassword.rs",
     "crates/pagerduty/src/pagerduty_connector.rs",
     "crates/parsers/src/prowler_imports/parser.rs",
+    "crates/posture/src/resource_policy.rs",
     "crates/qualys-vmdr/src/qualys_vmdr.rs",
     "crates/remediation/src/remediation_tasks.rs",
     "crates/render/src/render_connector.rs",
@@ -1504,6 +1505,7 @@ const KNOWN_FILES: [&str; 68] = [
     "crates/tenable-vm/src/tenable_vm.rs",
     "crates/vercel/src/vercel.rs",
     "crates/views/src/test_catalog_routes.rs",
+    "crates/websites/src/websites.rs",
 ];
 
 fn api_production_files(root: &Path) -> Vec<PathBuf> {

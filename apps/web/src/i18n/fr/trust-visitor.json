@@ -120,7 +120,7 @@
     "other": "Autres"
   },
   "download": {
-    "wait": "Trop de politiques sont téléchargées en ce moment. Réessayez plus tard.",
+    "wait": "Trop de fichiers sont téléchargés en ce moment. Réessayez plus tard.",
     "failure": "Impossible de télécharger {{title}}. Réessayez."
   }
 }

@@ -6,14 +6,16 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { isOutcomeUnknown } from "../data/queryClient";
-import { POLICY_IMPORT_BODY_BYTES } from "../shared/limits";
+import { apiErrorCode } from "../shared/apiError";
+import { LONG_CONTENT_MAX, POLICY_IMPORT_BODY_BYTES } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { FilesField } from "../ui/forms/FilesField";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { batchTitle, type BatchNotice } from "./batchNotice";
-import type { PdfDoubt } from "./pdfPolicy";
+import type { PdfDoubt } from "../pdf-text/pdfText";
+import { doubtLabel, pageRanges } from "../pdf-text/pages";
 import { importPolicyFile, type PolicyRevision } from "./transport";
 import type { WordLoss } from "./wordLosses";
 
@@ -23,7 +25,8 @@ const WORD = ".docx";
 const EXTENSIONS = [".md", ".markdown", WORD, PDF];
 
 /** Why a file did not become a draft. */
-export type ImportFailure = "type" | "unreadable" | "too_large" | "empty" | "page" | "locked" | "failed" | "unconfirmed";
+export type ImportFailure = "type" | "unreadable" | "too_large" | "empty" | "page" | "locked" | "malware" | "not_scannable" | "scanner"
+  | "failed" | "unconfirmed";
 export type PolicyImportOutcome = {
   drafts: PolicyRevision[];
   failed: { name: string; reason: ImportFailure; /** The page the reason `page` is about. */ page?: number }[];
@@ -39,15 +42,18 @@ const FAILURE_LABELS: Record<Exclude<ImportFailure, "page">, string> = {
   get too_large() { return translate("policies.tooLargeToImport"); },
   get empty() { return translate("policies.noTextToImport"); },
   get locked() { return translate("policies.passwordProtected"); },
+  get malware() { return translate("policies.malwareFound"); },
+  get not_scannable() { return translate("policies.scanCannotRead"); },
+  get scanner() { return translate("policies.scanNotAnswering"); },
   get failed() { return translate("policies.couldNotBeSaved"); },
   get unconfirmed() { return translate("policies.importNotConfirmed"); },
 };
 
 const DOUBT_LABELS: Record<ImportDoubt["kind"], string> = {
-  get letters() { return translate("policies.lettersMayBeWrong"); },
-  get struck() { return translate("policies.textMayBeStruck"); },
-  get order() { return translate("policies.orderMayBeWrong"); },
-  get hidden() { return translate("policies.holdsHiddenText"); },
+  get letters() { return doubtLabel("letters"); },
+  get struck() { return doubtLabel("struck"); },
+  get order() { return doubtLabel("order"); },
+  get hidden() { return doubtLabel("hidden"); },
   get pictures() { return translate("policies.picturesLeftOut"); },
   get text_boxes() { return translate("policies.textBoxesLeftOut"); },
   get footnotes() { return translate("policies.footnotesLeftOut"); },
@@ -63,17 +69,6 @@ const DOUBT_LABELS: Record<ImportDoubt["kind"], string> = {
   get hidden_word() { return translate("policies.holdsHiddenText"); },
   get unchecked() { return translate("policies.leftOutUnknown"); },
 };
-
-/** `2, 4–6` for the pages 2, 4, 5 and 6. */
-function pageRanges(pages: number[]): string {
-  const ranges: [number, number][] = [];
-  for (const page of pages) {
-    const last = ranges.at(-1);
-    if (last?.[1] === page - 1) last[1] = page;
-    else ranges.push([page, page]);
-  }
-  return ranges.map(([from, to]) => (from === to ? formatInlineCount(from) : `${formatInlineCount(from)}–${formatInlineCount(to)}`)).join(", ");
-}
 
 /** A sentence for each reason that names every file it applies to: a doubt left out would pass for certain. */
 function namedByReason(files: { name: string; reason: string }[]): string {
@@ -115,6 +110,11 @@ export function importSummary({ drafts, failed, toCheck }: PolicyImportOutcome):
 
 /** The server refuses a file it cannot read as its extension says with the same status as a wrong extension. */
 function failureOf(file: File, failure: unknown): ImportFailure {
+  switch (apiErrorCode(failure)) {
+    case "file_malware_found": return "malware";
+    case "file_not_scannable": return "not_scannable";
+    case "malware_scanner_unavailable": return "scanner";
+  }
   // Without the server's own answer the draft may have been saved.
   if (!(failure instanceof ApiError) || isOutcomeUnknown(failure)) return "unconfirmed";
   if (failure.status === 415) {
@@ -131,6 +131,9 @@ function failureOf(file: File, failure: unknown): ImportFailure {
 function tooLarge(file: File): boolean {
   return 4 * Math.ceil(file.size / 3) > POLICY_IMPORT_BODY_BYTES;
 }
+
+/** Reading a PDF stops at this many characters: four times what a policy may hold, because headers and footers go. */
+const PDF_CHARACTERS_MAX = 4 * LONG_CONTENT_MAX;
 
 const isPdf = (file: File) => file.name.toLowerCase().endsWith(PDF);
 
@@ -150,8 +153,8 @@ async function lostFrom(word: File, picturesLeftOut: number): Promise<ImportDoub
 
 /** A PDF's text as a Markdown file of the same name, which the server reads. */
 async function textOf(pdf: File, signal: AbortSignal): Promise<{ file: File; doubts: PdfDoubt[] }> {
-  const { pdfPolicyMarkdown } = await import("./pdfPolicy");
-  const { markdown, doubts } = await pdfPolicyMarkdown(pdf, signal);
+  const { readPdfText } = await import("../pdf-text/pdfText");
+  const { markdown, doubts } = await readPdfText(pdf, signal, { charactersMax: PDF_CHARACTERS_MAX });
   return { file: new File([markdown], `${pdf.name.slice(0, -PDF.length)}.md`, { type: "text/markdown" }), doubts };
 }
 

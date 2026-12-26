@@ -33,7 +33,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import AnswerQuestionDrawer from "./AnswerQuestionDrawer";
 import { languageName } from "./AnswerSource";
 import { opensWith } from "./choice";
-import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
+import { questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
 import { QuestionnaireOutcome } from "./QuestionnaireOutcome";
@@ -435,7 +435,7 @@ export default function QuestionnaireRecord({
         />
       ) : undefined}
       plainFacts
-      leadFacts={[t("questionnaires.due"), t("questionnaires.progress")]}
+      leadFacts={[t("questionnaires.due")]}
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("questionnaires.sender")}><bdi>{visitor && !questionnaire.requesterEmail ? t("questionnaires.removed") : questionnaire.requester}</bdi></MetadataListItem>
@@ -457,7 +457,6 @@ export default function QuestionnaireRecord({
               )}
             </MetadataListItem>
           )}
-          <MetadataListItem label={t("questionnaires.progress")}>{questionnaireProgress(questionnaire)}</MetadataListItem>
           {questionnaire.completedBy && questionnaire.completedAt && (
             <MetadataListItem label={t("questionnaires.completedBy")}>
               <Person person={questionnaire.completedBy} secondary={<DateText value={questionnaire.completedAt} />} inline />
@@ -529,12 +528,13 @@ export default function QuestionnaireRecord({
         <QuestionnaireOutcome questionnaire={questionnaire} toReview={counts.to_review} unanswered={counts.unanswered} />
         <ViewTabs
           label={t("questionnaires.questions")}
+          // While it is open, the panel above states how many questions each tab holds.
           tabs={[
             ...(open ? [
-              { id: "to_review", label: t("questionnaires.toReview"), endContent: <TabCount value={formatNumber(counts.to_review)} />, href: questionnairesHref({ questionnaireId }) },
-              { id: "unanswered", label: t("questionnaires.unanswered"), endContent: <TabCount value={formatNumber(counts.unanswered)} />, href: questionnairesHref({ questionnaireId }) },
+              { id: "to_review", label: t("questionnaires.toReview"), href: questionnairesHref({ questionnaireId }) },
+              { id: "unanswered", label: t("questionnaires.unanswered"), href: questionnairesHref({ questionnaireId }) },
             ] : []),
-            { id: "approved", label: t("questionnaires.approved"), endContent: <TabCount value={formatNumber(counts.approved)} />, href: questionnairesHref({ questionnaireId }) },
+            { id: "approved", label: t("questionnaires.approved"), endContent: open ? undefined : <TabCount value={formatNumber(counts.approved)} />, href: questionnairesHref({ questionnaireId }) },
           ]}
           currentId={tab}
           onSelect={(id) => setTab(id === "unanswered" ? "unanswered" : id === "approved" ? "approved" : "to_review")}

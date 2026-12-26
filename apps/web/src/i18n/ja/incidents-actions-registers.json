@@ -1502,7 +1502,7 @@
   "applicableExcluded": "適用 / 除外",
   "approvedBy": "承認者",
   "lastUpdatedBy": "最終更新者",
-  "annexAControls93": "附属書 A の管理策（93 件）",
+  "annexAControls": "附属書 A の管理策",
   "selectAnyRowToRecordApplicabilityJustification": "行を選択して、適用可否、根拠、状況、管理策を記録します。",
   "approvedVersionEntriesAreImmutableSelectAny": "承認済みの項目は変更できません。行を選択すると内容を確認できます。",
   "filterAnnexAControls": "附属書 A の管理策を絞り込む",
@@ -2318,5 +2318,8 @@
   },
   "notifications": "通知",
   "notRecorded": "未記録",
-  "closedOrOwnedStayUnchanged": "終了済みと、すでにこのメンバーが担当するものは変更されません。"
+  "closedOrOwnedStayUnchanged": "終了済みと、すでにこのメンバーが担当するものは変更されません。",
+  "riskLinked": "リスクに関連付けました",
+  "riskUnlinked": "リスクとの関連付けを解除しました",
+  "requirementsNotApplicable": "適用外の要求事項"
 }

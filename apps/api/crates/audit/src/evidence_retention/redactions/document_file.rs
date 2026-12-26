@@ -26,7 +26,7 @@ use crate::{
     evidence_documents::{self, settings::DocumentLimits},
     evidence_retention::types::{PAGE_SIZE, bind_actor, canonical_request_digest},
     limits::TEXT_MAX,
-    people, valid_id,
+    malware_scan, people, valid_id,
     validation::{positive_id, text},
 };
 
@@ -137,8 +137,9 @@ pub async fn list_document_redactions(
         (status = 409, description = "Original is tombstoned, bytes are unchanged from original, or requestId conflicts", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
         (status = 415, description = "File type is not allowed or bytes do not match extension", body = ApiError),
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
         (status = 500, description = "Redacted derivative could not be stored", body = ApiError),
-        (status = 503, description = "Private document storage is not configured", body = ApiError)
+        (status = 503, description = "Private document storage is not configured, or the malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn create_document_file_redaction(
@@ -223,6 +224,7 @@ pub async fn create_document_file_redaction(
     if verified.digest != declared_hex {
         return Err(errors::invalid_code(ErrorCode::DocumentHashMismatch));
     }
+    malware_scan::check(&state.pool, &member, &verified.file_name, &bytes).await?;
 
     // Phase 2: Re-check session, requestId replay, and version state inside write transaction.
     let (mut tx, member) = access::guard(&state, &headers).await?;
