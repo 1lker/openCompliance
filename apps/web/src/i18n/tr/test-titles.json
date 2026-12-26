@@ -216,6 +216,7 @@
   "microsoft-entra-id-m365-secure-score-controls": "Microsoft 365 Secure Score kontrolleri uygulanıyor",
   "microsoft-entra-id-m365-audit-log-activity": "Microsoft Purview Unified Audit Log etkinliği gözlemlendi",
   "microsoft-entra-id-risk-detections-triaged": "Entra ID Protection risk algılamaları SLA süresi içinde değerlendiriliyor",
+  "microsoft-entra-id-users-mfa": "Tüm Entra ID kullanıcılarında MFA yapılandırılmış",
   "microsoft-entra-id-leavers-disabled": "Ayrılan kişilerin Entra ID hesapları kapalı",
   "okta-admin-mfa": "Yöneticiler için çok faktörlü kimlik doğrulama",
   "okta-log-streaming-enabled": "Okta System Log akışı açık",
