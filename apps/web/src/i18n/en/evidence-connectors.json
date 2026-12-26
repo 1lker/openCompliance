@@ -4877,7 +4877,7 @@
       "usUsApiKnowbe4Com": "US (us.api.knowbe4.com)",
       "user2": "User {{v0}}",
       "withinOnboardingGrace": "Within onboarding grace",
-      "activeNonExcludedHRRosterPeopleWhoDid": "No active KnowBe4 user or enrolment has their work email, or the roster has none for them",
+      "activeNonExcludedHRRosterPeopleWhoDid": "No work email, or no active KnowBe4 user or enrolment with it",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "No active person on the HR roster has their email or aliases"
     },
     "linear": {
@@ -5979,7 +5979,7 @@
       "chooseRunNowToTestEachWebsite": "Choose Run now to test each listed website.",
       "enterAPublicHostName": "Enter a public host name such as www.example.com, without a port or path.",
       "enterAWebsite": "Enter a website.",
-      "hostNameHint": "The name in the address bar, such as www.example.com. Add each name your visitors use.",
+      "hostNameHint": "As in the address bar, e.g. www.example.com. Add each name visitors use.",
       "noWebsiteIsListedYet": "No website is listed yet.",
       "noWebsitesYet": "No websites yet",
       "removeWebsite": "Remove website",

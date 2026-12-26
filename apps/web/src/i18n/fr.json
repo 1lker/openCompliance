@@ -787,7 +787,7 @@
     "testRetry": "Vérifiez les paramètres du fournisseur d’identité et réessayez.",
     "testNotFinished": "Le test n’a pas abouti",
     "testNotFinishedHint": "La connexion est inchangée. Vérifiez les paramètres du fournisseur d’identité et réessayez.",
-    "testServerBusyHint": "La connexion est inchangée. Le serveur était surchargé ou a rencontré une erreur en cours de route. Réessayez dans un instant.",
+    "testServerBusyHint": "Rien n’a changé. Serveur surchargé ou en erreur. Réessayez bientôt.",
     "delete": "Supprimer la connexion",
     "deleteTitle": "Supprimer la connexion SAML ?",
     "deleteWarning": "Cette action ferme toutes les sessions SAML, annule les connexions en attente et lève l’obligation d’utiliser SAML pour les domaines concernés. Les membres peuvent utiliser la méthode de connexion existante du serveur.",
