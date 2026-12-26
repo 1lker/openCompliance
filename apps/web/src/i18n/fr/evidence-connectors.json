@@ -1317,7 +1317,7 @@
     "sendBack": "Renvoyer",
     "remediation": "Remédiation",
     "readOnly": "Lecture seule",
-    "managedByWorkspaceOperators": "Gérée par les opérateurs de l’espace de travail.",
+    "managedByWorkspaceOperators": "Gérée par l’équipe de l’entreprise.",
     "couldNotLoadTheRemediationTask": "Impossible de charger la tâche de remédiation.",
     "loadingRemediation": "Chargement de la remédiation",
     "noOneOwnsTheFixYetAssign": "Aucun responsable de la correction. Désignez-en un et fixez une échéance.",

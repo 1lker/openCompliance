@@ -11,7 +11,7 @@
     "closureNote": "Closure note",
     "remediation": "Remediation",
     "readOnly": "Read-only",
-    "managedByOperators": "Managed by workspace operators.",
+    "managedByOperators": "Managed by the company's team.",
     "loadingWorkflow": "Loading remediation workflow",
     "unavailable": "GitHub remediation is not available in this workspace.",
     "lookupTimeout": "Remediation lookup timed out.",

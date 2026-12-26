@@ -1764,6 +1764,7 @@ export function EngagementDetailSheet({
       + detail.reviewSummary.notProvided
     : 0;
   const hasReviewSummary = Boolean(canReadPinned && detail.reviewSummary && reviewSummaryTotal > 0);
+  const isEvidenceTitleHidden = !hasReviewSummary && !addEvidence;
   const accessEnded = !locked && engagement.state === "access_ended";
   const accessScheduled = !locked && engagement.state === "access_scheduled";
   const reviewOpen = !draft && !locked && !accessEnded && !accessScheduled;
@@ -2047,10 +2048,11 @@ export function EngagementDetailSheet({
         {showEvidence && (
           <Region
             title={auditT("selectedEvidenceHeading")}
-            meta={selectedEvidenceCount > 0 && inlineCount(selectedEvidenceCount)}
+            // Without its title the count would stand alone; the tab above already shows it.
+            meta={!isEvidenceTitleHidden && selectedEvidenceCount > 0 && inlineCount(selectedEvidenceCount)}
             headingId="selected-evidence-heading"
             level={2}
-            isTitleHidden={!hasReviewSummary && !addEvidence}
+            isTitleHidden={isEvidenceTitleHidden}
             isFocusTarget
             actions={addEvidence}
           >

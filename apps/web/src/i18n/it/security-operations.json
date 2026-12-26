@@ -11,7 +11,7 @@
     "closureNote": "Nota di chiusura",
     "remediation": "Intervento correttivo",
     "readOnly": "In sola lettura",
-    "managedByOperators": "Gestito dagli operatori dell’area di lavoro.",
+    "managedByOperators": "Gestione a cura del team dell’azienda.",
     "loadingWorkflow": "Caricamento flusso di lavoro degli interventi correttivi",
     "unavailable": "Gli interventi correttivi GitHub non sono disponibili in questa area di lavoro.",
     "lookupTimeout": "Tempo scaduto per la ricerca degli interventi correttivi.",

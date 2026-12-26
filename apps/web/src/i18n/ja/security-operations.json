@@ -11,7 +11,7 @@
     "closureNote": "終了時のメモ",
     "remediation": "改善対応",
     "readOnly": "読み取り専用",
-    "managedByOperators": "ワークスペースの運用担当者が管理します。",
+    "managedByOperators": "企業の担当者が管理します。",
     "loadingWorkflow": "改善対応のフローを読み込み中",
     "unavailable": "このワークスペースでは GitHub の改善対応を利用できません。",
     "lookupTimeout": "改善対応の検索がタイムアウトしました。",
