@@ -972,7 +972,8 @@ pub async fn read(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
         (status = 422, description = "The PDF cannot show some characters of the text", body = MissingCharacters),
-        (status = 500, description = "The report could not be read or written as PDF", body = ApiError)
+        (status = 500, description = "The report could not be read or written as PDF", body = ApiError),
+        (status = 503, description = "Other documents are being written (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn pdf(
@@ -981,6 +982,7 @@ pub async fn pdf(
     headers: HeaderMap,
     query: Result<Query<TrendsPdfQuery>, QueryRejection>,
 ) -> Result<Response, AppError> {
+    let file = open_compliance_core::file_turns::document(&state, &headers).await?;
     let report = turn().await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
@@ -995,5 +997,5 @@ pub async fn pdf(
         .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
     drop(report);
-    report::respond(&trends, logo, query.allow_missing_characters).await
+    report::respond(&trends, logo, query.allow_missing_characters, file).await
 }

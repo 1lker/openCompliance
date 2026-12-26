@@ -20,6 +20,7 @@
     "add": "Nog een ondertekenaar toevoegen",
     "explain": "Wanneer iedereen heeft ondertekend, kunnen de aanvrager en de ondertekenaars één verzegelde pdf met een voltooiingscertificaat downloaden.",
     "createFailed": "Het verzoek kon niet worden verstuurd. Controleer de gepubliceerde versie en de geselecteerde leden.",
+    "serverBusy": "De server is bezet en er is niets opgeslagen. Probeer het over een minuut opnieuw.",
     "uploadFailed": "Deze pdf kon niet worden geaccepteerd. Exporteer een afgevlakte, onversleutelde pdf zonder kruisverwijzingsstreams, objectstreams, actieve inhoud, formulieren, links of annotaties en probeer het opnieuw.",
     "hash": "SHA-256 van het document",
     "sign": "Document ondertekenen",

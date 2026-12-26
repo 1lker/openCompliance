@@ -190,7 +190,7 @@ pub(super) async fn page(
     Ok(SigningPage { items, next_before })
 }
 
-#[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError),(status=422,description="The signed PDF could not show some characters of the text or the title, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",body=pdf::MissingCharacters),(status=503,description="Signing is not set up, or the malware scanner did not answer (malware_scanner_unavailable)",body=ApiError)))]
+#[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError),(status=422,description="The signed PDF could not show some characters of the text or the title, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored",body=pdf::MissingCharacters),(status=503,description="Signing is not set up, the malware scanner did not answer (malware_scanner_unavailable), or other documents are being written (`server_busy`); try again shortly",body=ApiError)))]
 pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -202,6 +202,12 @@ pub async fn create(
     if !(1..=limits::SIGNATURE_SIGNERS).contains(&input.signers.len()) {
         return Err(invalid());
     }
+    // A policy is written as a PDF with its pictures; an uploaded agreement is not.
+    let turn = if input.policy_id.is_some() {
+        Some(open_compliance_core::file_turns::document(&state, &headers).await?)
+    } else {
+        None
+    };
     let (mut tx, m) = access::guard(&state, &headers).await?;
     bind_session(&m, &input.workspace_id, &input.member_id)?;
     if secret.is_none() {
@@ -219,6 +225,7 @@ pub async fn create(
             let document = published_document(&mut tx, &m, id, n).await?;
             tx.rollback().await.map_err(db)?;
             let (document, bytes) = tokio::task::spawn_blocking(move || {
+                let _turn = turn;
                 let bytes = pdf::render("Policy", std::slice::from_ref(&document), None)
                     .map_err(|_| unavailable())?
                     .complete()?;

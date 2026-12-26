@@ -420,7 +420,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   policies in force and the audit package are put together two at a time, one for each workspace and one for each
   person. One that waits longer than 30 seconds says that the server is busy. The lists of new hires and leavers hold
   at most 50,000 rows, as the registers do. The PDF of the policies in force holds at most 32 MiB of pictures; above
-  that, download the policies one by one.
+  that, download the policies one by one. Single documents (a policy, a SOC 2 document, an ISO 27001 register or
+  statement, a risk snapshot, the trends report) are written four at a time.
 - **Custom tests on your own data.** Add a list under **Tests**, **Custom rules**, and a script sends its records, such
   as the accounts of a system without a connector. A custom test can judge the list or compare another source with it.
   Each list takes one send every 5 minutes, of at most 5,000 records and 2 MB, through an API token that can send to the

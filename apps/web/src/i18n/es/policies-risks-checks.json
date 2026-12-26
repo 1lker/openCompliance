@@ -20,6 +20,7 @@
     "add": "Añadir otro firmante",
     "explain": "Cuando todos firmen, el solicitante y los firmantes podrán descargar un PDF sellado con un certificado de finalización.",
     "createFailed": "No se pudo enviar la solicitud. Revise la revisión publicada y los miembros seleccionados.",
+    "serverBusy": "El servidor está ocupado y no se ha guardado nada. Vuelva a intentarlo en un minuto.",
     "uploadFailed": "No se pudo aceptar este PDF. Exporte un PDF acoplado y sin cifrar, sin flujos de referencias cruzadas, flujos de objetos, contenido activo, formularios, enlaces ni anotaciones, e inténtelo de nuevo.",
     "hash": "SHA-256 del documento",
     "sign": "Firmar documento",

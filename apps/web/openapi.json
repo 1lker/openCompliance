@@ -46536,6 +46536,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
@@ -58839,6 +58849,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -59788,6 +59808,16 @@
           },
           "500": {
             "description": "SoA export or activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -68206,6 +68236,16 @@
           },
           "500": {
             "description": "Assigned revision could not be read, verified or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -78605,6 +78645,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace | approval:workspace"
@@ -82558,6 +82608,16 @@
           },
           "500": {
             "description": "Snapshot export or activity could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -95438,7 +95498,7 @@
             }
           },
           "503": {
-            "description": "Signing is not set up, or the malware scanner did not answer (malware_scanner_unavailable)",
+            "description": "Signing is not set up, the malware scanner did not answer (malware_scanner_unavailable), or other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -96290,6 +96350,16 @@
           },
           "500": {
             "description": "Export unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -100920,6 +100990,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "413": {
             "description": "The body is too large",
             "content": {
@@ -100932,6 +101012,16 @@
           },
           "429": {
             "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being prepared (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -119288,6 +119378,16 @@
           },
           "500": {
             "description": "The report could not be read or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other documents are being written (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
