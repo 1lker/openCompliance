@@ -254,7 +254,7 @@
   "theAuditTeamKeepsAccessToTitleUntilThe": "監査チームは新しい期限まで「{{title}}」にアクセスできます。",
   "reopenTitle": "「{{title}}」を再開しますか？",
   "reopen": "再開",
-  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "選択内容と処置を再び変更できます。必要ならアクセス期間を延長してください。新しいサインインリンクは、ワークスペース管理者が監査チームの一覧から作成します。",
+  "selectionsAndDispositionsCanChangeAgainExtendAccessIf": "選択内容と処置を再び変更できます。新しいサインインリンクは管理者が作成します。",
   "completeTitle": "「{{title}}」を完了しますか？",
   "completeEngagement": "監査案件を完了",
   "revokeTitle": "「{{title}}」を取り消しますか？",

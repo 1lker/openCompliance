@@ -4877,7 +4877,7 @@
       "usUsApiKnowbe4Com": "ABD (us.api.knowbe4.com)",
       "user2": "Kullanıcı {{v0}}",
       "withinOnboardingGrace": "İşe uyum ek süresi içinde",
-      "activeNonExcludedHRRosterPeopleWhoDid": "İş e-postaları hiçbir aktif KnowBe4 kullanıcısında veya eğitim kaydında yok ya da listede iş e-postaları bulunmuyor",
+      "activeNonExcludedHRRosterPeopleWhoDid": "İş e-postası yok ya da onunla aktif KnowBe4 kullanıcısı veya eğitim kaydı yok",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "İK listesindeki hiçbir aktif kişi bu e-postayı veya takma adları taşımıyor"
     },
     "linear": {
@@ -5979,7 +5979,7 @@
       "chooseRunNowToTestEachWebsite": "Listedeki her web sitesini test etmek için Şimdi çalıştır seçeneğini kullanın.",
       "enterAPublicHostName": "www.example.com gibi herkese açık bir site adı girin; bağlantı noktası veya yol eklemeyin.",
       "enterAWebsite": "Web sitesi girin.",
-      "hostNameHint": "Adres çubuğundaki ad, örneğin www.example.com. Ziyaretçilerinizin kullandığı her adı ekleyin.",
+      "hostNameHint": "Adres çubuğundaki gibi, www.example.com. Ziyaretçilerin kullandığı her adı ekleyin.",
       "noWebsiteIsListedYet": "Listede henüz web sitesi yok.",
       "noWebsitesYet": "Henüz web sitesi yok",
       "removeWebsite": "Web sitesini kaldır",

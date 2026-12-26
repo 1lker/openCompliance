@@ -1,6 +1,7 @@
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery } from "@tanstack/react-query";
@@ -11,8 +12,10 @@ import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
+import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
 import { formatCount, formatDate, isOpenEnded } from "../ui/format";
+import { Facts } from "../ui/layout";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { isValidIsoDate, wasInvited } from "./helpers";
 import { auditEngagementKeys } from "./queries";
@@ -186,6 +189,14 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
       <Text as="p">{description}</Text>
+      {/* Without a new end date the present one stays: the reader sees here whether access has to be extended. */}
+      {!withEndDate && currentEnd && (
+        <Facts placement="stack">
+          <MetadataListItem label={auditT("accessEnds")}>
+            {isOpenEnded(currentEnd) ? auditT("noEndDate") : <DateText value={currentEnd} />}
+          </MetadataListItem>
+        </Facts>
+      )}
       {withEndDate && (
         <DateField
           key={openEpoch}
@@ -314,6 +325,7 @@ export function EngagementCommandDialogs({ access, open, engagement, reviewers, 
         busy={busy} error={open === "extend" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onExtend} onClose={onClose} />
       <ReasonDialog isOpen={open === "reopen"} engagementId={engagement.id} title={auditT("reopenTitle", { title: engagement.title })} submitLabel={auditT("reopen")} withEndDate={false}
+        currentEnd={engagement.accessEndsOn}
         description={auditT("selectionsAndDispositionsCanChangeAgainExtendAccessIf")}
         busy={busy} error={open === "reopen" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onReopen} onClose={onClose} />

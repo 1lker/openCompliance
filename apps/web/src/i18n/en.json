@@ -351,7 +351,7 @@
     "testRetry": "Check the identity provider settings and try again.",
     "testNotFinished": "The test did not finish",
     "testNotFinishedHint": "The connection is unchanged. Check the identity provider settings and try again.",
-    "testServerBusyHint": "The connection is unchanged. The server was busy or failed on the way. Try again in a moment.",
+    "testServerBusyHint": "Nothing changed. The server was busy or failed. Try again soon.",
     "delete": "Delete connection",
     "deleteTitle": "Delete SAML connection?",
     "deleteWarning": "This ends all SAML sessions, cancels pending sign-ins and removes domain enforcement. Members can use the server’s existing sign-in method.",

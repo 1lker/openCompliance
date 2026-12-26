@@ -4877,7 +4877,7 @@
       "usUsApiKnowbe4Com": "US (us.api.knowbe4.com)",
       "user2": "Benutzer {{v0}}",
       "withinOnboardingGrace": "Innerhalb der Schonfrist",
-      "activeNonExcludedHRRosterPeopleWhoDid": "Kein aktiver KnowBe4-Benutzer und keine Einschreibung hat ihre geschäftliche E-Mail, oder sie fehlt in der Personalliste",
+      "activeNonExcludedHRRosterPeopleWhoDid": "Keine geschäftliche E-Mail oder kein aktiver KnowBe4-Benutzer und keine Einschreibung damit",
       "activeKnowBe4UsersWhoseEmailAddressesAndAliases": "Keine aktive Person der HR-Liste hat ihre E-Mail oder Aliasse"
     },
     "linear": {
@@ -5979,7 +5979,7 @@
       "chooseRunNowToTestEachWebsite": "Wählen Sie „Jetzt ausführen“, um alle aufgeführten Websites zu testen.",
       "enterAPublicHostName": "Geben Sie einen öffentlichen Hostnamen wie www.example.com ein, ohne Port und Pfad.",
       "enterAWebsite": "Geben Sie eine Website ein.",
-      "hostNameHint": "Der Name in der Adresszeile, z. B. www.example.com. Fügen Sie jeden Namen hinzu, den Ihre Besucher verwenden.",
+      "hostNameHint": "Wie in der Adresszeile, www.example.com. Jeden von Besuchern genutzten Namen hinzufügen.",
       "noWebsiteIsListedYet": "Es ist noch keine Website aufgeführt.",
       "noWebsitesYet": "Noch keine Websites",
       "removeWebsite": "Website entfernen",
