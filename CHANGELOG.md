@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Optional areas that are off** are named in **Activity**, with who switched them. Their pages say that the area is off,
+  search no longer offers to create records there, and external reviewers keep them in their menu. Upgrade applies
+  migration 0726.
+
 ## 0.5.0 (2026-12-26)
 
 Open Compliance is still in **alpha**: keep backups, and read "In short" and "Before you update" first.

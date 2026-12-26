@@ -952,6 +952,8 @@
   "person": "Person",
   "personEmail": "Email",
   "personDepartment": "Department",
+  "areasOff": "Turned off: {{areas}}",
+  "areasOn": "Turned on: {{areas}}",
   "personNoValue": "none",
   "personCorrected": "Corrected: {{details}}",
   "accessReview": "Access review",

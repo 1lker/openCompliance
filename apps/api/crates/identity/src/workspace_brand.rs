@@ -581,37 +581,42 @@ pub async fn set_areas(
     let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let hidden = hidden_areas_value(&input.hidden)?;
+    // `guard_locking_workspace` holds the row, so what is read here stands until the commit.
+    let current: Vec<String> =
+        sqlx::query_scalar("SELECT hidden_areas FROM workspaces WHERE id = $1")
+            .bind(&member.workspace_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
     if let Some(read) = input.expected_hidden {
         let read = hidden_areas_value(&read)?;
-        // `guard_locking_workspace` holds the row, so the comparison stands until the commit.
-        let current: Vec<String> =
-            sqlx::query_scalar("SELECT hidden_areas FROM workspaces WHERE id = $1")
-                .bind(&member.workspace_id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(errors::database_unavailable)?;
         if current != hidden && current != read {
             return Err(errors::conflict(ErrorCode::RevisionChanged));
         }
     }
-    let changed = sqlx::query(
-        "UPDATE workspaces SET hidden_areas = $2 WHERE id = $1 AND hidden_areas IS DISTINCT FROM $2",
-    )
-    .bind(&member.workspace_id)
-    .bind(&hidden)
-    .execute(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .rows_affected()
-        > 0;
-    if changed {
-        access::event(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            EVENT_AREAS_CHANGED,
-            None,
+    if current != hidden {
+        let only_in = |these: &[String], those: &[String]| -> Vec<String> {
+            these
+                .iter()
+                .filter(|area| !those.contains(area))
+                .cloned()
+                .collect()
+        };
+        // The areas switched off and on stay with the event, so a change can be traced later.
+        sqlx::query(
+            "WITH saved AS (
+                 UPDATE workspaces SET hidden_areas = $2 WHERE id = $1 RETURNING id
+             )
+             INSERT INTO access_events (workspace_id, member_id, kind, workspace_areas_change)
+             SELECT id, $3, $4, jsonb_build_object('hidden', $5::text[], 'shown', $6::text[]) FROM saved",
         )
+        .bind(&member.workspace_id)
+        .bind(&hidden)
+        .bind(&member.member_id)
+        .bind(EVENT_AREAS_CHANGED)
+        .bind(only_in(&hidden, &current))
+        .bind(only_in(&current, &hidden))
+        .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
     }

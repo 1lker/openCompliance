@@ -3195,6 +3195,8 @@
     "shown": "{{area}} ist wieder im Menü",
     "hidden": "{{area}} wurde aus dem Menü entfernt",
     "failed": "Änderung konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "off": "{{area}} ist in diesem Arbeitsbereich deaktiviert",
+    "turnOn": "Aktivieren",
     "about": {
       "vulnerabilities": "Feststellungen aus Scannern und Penetrationstests mit ihren Behebungsfristen.",
       "governance": "Die Register der gesetzlichen und vertraglichen Pflichten, der KI-Systeme und der Geschäftsprozesse mit ihren Wiederherstellungszielen.",

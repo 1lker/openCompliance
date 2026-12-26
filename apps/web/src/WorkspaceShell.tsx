@@ -532,7 +532,7 @@ export default function WorkspaceShell({
       run: () => window.open(DOCS_SITE_URL, "_blank", "noopener,noreferrer"),
     },
   ], [appearanceCommands, access, t]);
-  const createCommands = useCreateCommands(access);
+  const createCommands = useCreateCommands(access, hiddenAreas);
   const pageCommands = usePageCommands(access, view, search, navGroups);
   const { searchRecords, openingRecords } = useCommandRecords(access);
 

@@ -3282,6 +3282,8 @@
     "shown": "{{area}} vuelve a estar en el menú",
     "hidden": "{{area}} ya no está en el menú",
     "failed": "No se pudo guardar el cambio. Inténtelo de nuevo.",
+    "off": "{{area}}: desactivado en este espacio de trabajo",
+    "turnOn": "Activar",
     "about": {
       "vulnerabilities": "Hallazgos de escáneres y pruebas de penetración, con sus plazos de corrección.",
       "governance": "Los registros de obligaciones legales y contractuales, de sistemas de IA y de procesos de negocio con sus metas de recuperación.",

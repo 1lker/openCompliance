@@ -40,7 +40,7 @@ pub(super) const TABLES: &[Table] = &[
         Never(SignIn) => [api_token_id, api_token_refusal, sign_in_throttle_source],
         Export(Project) => [test_setting_before, test_setting_after, trust_center_changed_fields,
             custom_role_change, audit_phase_change, embedded_origin, member_name_change,
-            workspace_name_change, person_change, program_record,
+            workspace_name_change, workspace_areas_change, person_change, program_record,
             service_responsibility],
     ),
     table!(access_review_accounts, Export(Workspace),

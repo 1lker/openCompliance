@@ -960,6 +960,8 @@
   "person": "Personne",
   "personEmail": "E-mail",
   "personDepartment": "Service",
+  "areasOff": "Désactivé : {{areas}}",
+  "areasOn": "Activé : {{areas}}",
   "personNoValue": "aucun",
   "personCorrected": "Corrigé : {{details}}",
   "accessReview": "Revue des accès",

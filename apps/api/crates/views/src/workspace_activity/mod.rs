@@ -62,6 +62,14 @@ pub(crate) struct ActivityNameChange {
     pub(crate) current_name: String,
 }
 
+/// The optional areas a change switched off (`hidden`) and on (`shown`), by the names `hiddenAreas` uses.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityAreasChange {
+    pub(crate) hidden: Vec<String>,
+    pub(crate) shown: Vec<String>,
+}
+
 /// The framework an event is about, named as it was then, or the person or asset, by the name they have now;
 /// or a setting, with no name of its own and its values before and after as the other two names.
 /// The three names can be people's names, which AI assistants never receive. A person has none for a
@@ -194,6 +202,11 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) name_change: Option<ActivityNameChange>,
+    /// The optional areas a `workspace_areas_changed` event switched off and on. Absent when it was not kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) areas_change: Option<ActivityAreasChange>,
     /// The title now of the task `syncRecord` names.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
@@ -780,6 +793,7 @@ impl ActivityEvent {
             presets: None,
             custom_role_name: None,
             name_change: None,
+            areas_change: None,
             task_title: None,
             control_review_outcome: None,
             linked_evidence: None,
@@ -1147,7 +1161,7 @@ fn select_prefix() -> String {
                 a.policy_id::text AS policy_id, a.policy_revision, receipt.typed_name, receipt.acknowledged_revision_digest,
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.previous_presets, a.presets, a.custom_role_change->>'name' AS custom_role_name,
-                {name_change}, resolved.task_title, resolved.control_review_outcome,
+                {name_change}, a.workspace_areas_change AS areas_change, resolved.task_title, resolved.control_review_outcome,
                 resolved.linked_evidence,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,

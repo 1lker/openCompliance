@@ -373,6 +373,28 @@ export const workflowNavGroups = [
  */
 export const HIDEABLE_AREAS = ["vulnerabilities", "governance", "privacy", "trust-center"] as const satisfies readonly ViewKey[];
 
+export type HideableArea = (typeof HIDEABLE_AREAS)[number];
+
+/** An optional area's name, as the menu writes it. */
+export function areaLabel(area: HideableArea): string {
+  return views[area].label;
+}
+
+/** The optional area `view` belongs to, if the workspace may switch it off. */
+export function areaOfView(view: View | undefined): HideableArea | undefined {
+  const key = activeRailKey(view);
+  return HIDEABLE_AREAS.find((area) => area === key);
+}
+
+/**
+ * True when the workspace switched the view's area off for this member. An external auditor or tester keeps every
+ * area: what was shared with them stays in their menu.
+ */
+export function isAreaOff(access: WorkspaceAccess, hiddenAreas: readonly string[] | undefined, view: View | undefined): boolean {
+  const area = areaOfView(view);
+  return area !== undefined && access.role !== "reviewer" && access.role !== "tester" && Boolean(hiddenAreas?.includes(area));
+}
+
 /** Foot-pinned rail item rendered directly above the account row when the member can open Settings. */
 export const pinnedFooterItem = "settings" as const satisfies ViewKey;
 
@@ -627,7 +649,7 @@ export function resolveWorkflowNavGroups(
     .map((group) => {
       const items: ResolvedNavItem[] = [];
       for (const itemKey of group.items) {
-        if (selectedKey !== itemKey && options?.hiddenAreas?.includes(itemKey)) continue;
+        if (selectedKey !== itemKey && isAreaOff(access, options?.hiddenAreas, itemKey)) continue;
         let href: string = views[itemKey].href;
         if (itemKey === "privacy") {
           if (!showPrivacy) continue;

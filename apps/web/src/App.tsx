@@ -34,6 +34,7 @@ import {
 import { embeddedParent, embeddedHref } from "./routes/embedded";
 import { EmbeddedScreen } from "./ui/layout/EmbeddedScreen";
 import { isPublicPagePath } from "./routes/paths";
+import { AreaOffNotice } from "./settings/AreaOffNotice";
 import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
 import { useSessionLanguage } from "./settings/language";
@@ -335,6 +336,9 @@ function WorkspaceApp({
       {!parent && access && access.workspaceId !== "demo" && (view === "overview" || view === "my-work") && !notFound
         && !needsStartRedirect && !roleRestricted && !verifyingNavigation && !hideProtectedContent
         && isReadyWorkspaceState(state) && <SetPasswordNotice access={access} />}
+      {!parent && access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
+        && !verifyingNavigation && !hideProtectedContent && isReadyWorkspaceState(state)
+        && <AreaOffNotice access={access} view={view} />}
       {protectedView && isReadyWorkspaceState(state) && state.stale && !verifyingNavigation && !hideProtectedContent && (
         <ContentStack as="section" aria-label={t("states.workspaceRefreshStatus")}>
           <PageFailure

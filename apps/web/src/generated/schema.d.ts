@@ -18476,6 +18476,11 @@ export interface components {
              */
             findingTitle: string;
         };
+        /** @description The optional areas a change switched off (`hidden`) and on (`shown`), by the names `hiddenAreas` uses. */
+        ActivityAreasChange: {
+            hidden: string[];
+            shown: string[];
+        };
         /**
          * @description Activity also retains comments made before tests stopped taking comments.
          * @enum {string}
@@ -18511,6 +18516,7 @@ export interface components {
             /** @description Why a request with the API token was refused: expired, revoked or out_of_scope. */
             apiTokenRefusal?: string | null;
             applicabilityStatementId?: string | null;
+            areasChange?: components["schemas"]["ActivityAreasChange"] | null;
             auditEngagementId: string | null;
             /** @description Title of the audit engagement the event is about. */
             auditEngagementTitle?: string | null;

@@ -3195,6 +3195,8 @@
     "shown": "{{area}} is back in the menu",
     "hidden": "{{area}} left the menu",
     "failed": "Could not save the change. Try again.",
+    "off": "{{area}} is off in this workspace",
+    "turnOn": "Turn on",
     "about": {
       "vulnerabilities": "Findings from scanners and penetration tests, with their remediation deadlines.",
       "governance": "The registers of legal and contractual obligations, of AI systems and of business processes with their recovery targets.",

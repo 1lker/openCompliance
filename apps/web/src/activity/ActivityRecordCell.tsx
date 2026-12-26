@@ -16,6 +16,7 @@ import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import { dueDateChanged } from "./controlEventLabels";
 import {
+  areasChangeText,
   changedValue,
   eventPerson,
   namesAffectedMember,
@@ -412,6 +413,7 @@ export function ActivityRecordDetails({
   const responsibilityText = responsibilitySummary(event);
   const evidenceText = linkedEvidenceText(event);
   const personLines = personChangeLines(event);
+  const areasText = areasChangeText(event);
   const changed = changedValue(event);
   const fallbackLink = named.length === 0 && ids.length === 0 && feedbackItemTitle === null ? registerFallbackLink(event) : null;
   const oktaRoster: TimedRosterFields = {
@@ -438,6 +440,7 @@ export function ActivityRecordDetails({
     || namesAffectedMember(event)
     || personLines.length > 0
     || changed !== null
+    || areasText !== null
     || event.previousMemberId !== null
     || hasReviewer
     || event.githubRepositoryName !== null
@@ -475,6 +478,7 @@ export function ActivityRecordDetails({
       {evidenceText !== null && <WrittenText><bdi>{evidenceText}</bdi></WrittenText>}
       <LinkedEvidenceSource event={event} />
       {changed !== null && <ActivityText label={changed.label} value={changed.value} />}
+      {areasText !== null && <WrittenText>{areasText}</WrittenText>}
       {personLines.map((line) => <WrittenText key={line}><bdi>{line}</bdi></WrittenText>)}
       {fallbackLink && (
         <WrittenText>

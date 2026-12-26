@@ -635,6 +635,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "resolved.task_title",
     "a.custom_role_change->>'name'",
     "concat_ws(' ', a.workspace_name_change->>'previous', a.workspace_name_change->>'new')",
+    "concat_ws(' ', a.workspace_areas_change->>'hidden', a.workspace_areas_change->>'shown')",
     "concat_ws(' ', a.member_name_change->>'previous', a.member_name_change->>'new')",
     "a.service_grant",
     "incident.title",

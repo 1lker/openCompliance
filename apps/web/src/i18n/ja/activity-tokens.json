@@ -952,6 +952,8 @@
   "person": "人",
   "personEmail": "メールアドレス",
   "personDepartment": "部署",
+  "areasOff": "オフ：{{areas}}",
+  "areasOn": "オン：{{areas}}",
   "personNoValue": "なし",
   "personCorrected": "訂正した項目: {{details}}",
   "accessReview": "アクセス権レビュー",

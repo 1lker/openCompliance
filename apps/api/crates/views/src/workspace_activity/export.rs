@@ -827,6 +827,13 @@ fn event_summary(event: &ActivityEvent) -> String {
             change.current_name
         ));
     }
+    if let Some(change) = &event.areas_change {
+        for (switched, areas) in [("off", &change.hidden), ("on", &change.shown)] {
+            if !areas.is_empty() {
+                parts.push(format!("Turned {switched}: {}", areas.join(", ")));
+            }
+        }
+    }
     if let Some(responsibility) = &event.responsibility {
         let name = |holder: &Option<PersonRef>| match holder {
             Some(person) => csv_person_name(&person.id, &person.display_name).to_owned(),

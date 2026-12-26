@@ -3195,6 +3195,8 @@
     "shown": "{{area}} staat weer in het menu",
     "hidden": "{{area}} is uit het menu gehaald",
     "failed": "Kan de wijziging niet opslaan. Probeer het opnieuw.",
+    "off": "{{area}} staat uit in deze werkruimte",
+    "turnOn": "Aanzetten",
     "about": {
       "vulnerabilities": "Bevindingen uit scanners en penetratietests, met hun hersteltermijnen.",
       "governance": "De registers van wettelijke en contractuele verplichtingen, van AI-systemen en van bedrijfsprocessen met hun hersteldoelen.",

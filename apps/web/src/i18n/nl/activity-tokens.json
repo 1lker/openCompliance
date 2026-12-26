@@ -952,6 +952,8 @@
   "person": "Persoon",
   "personEmail": "E-mail",
   "personDepartment": "Afdeling",
+  "areasOff": "Uitgezet: {{areas}}",
+  "areasOn": "Aangezet: {{areas}}",
   "personNoValue": "geen",
   "personCorrected": "Gecorrigeerd: {{details}}",
   "accessReview": "Toegangsbeoordeling",

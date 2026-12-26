@@ -6,7 +6,7 @@ import { hasPrivacyAccess } from "../data-subject-requests/api";
 import { workspaceHref } from "../routes/paths";
 import { createFrom, followHref } from "../ui/commandActions";
 import type { ShellCommand } from "../ui/CommandMenu";
-import type { ViewKey } from "../workspace-nav";
+import { isAreaOff, type ViewKey } from "../workspace-nav";
 import {
   CREATE_CONTROL_REQUIRES,
   MANAGE_ACCESS_REVIEWS_REQUIRES,
@@ -51,13 +51,19 @@ const createCommands: readonly CreateCommand[] = [
   { id: "create-member", view: "members", label: "shell-home:states.addMember", isAllowed: isOperator },
 ];
 
-/** What the member may create, offered on every page. Each command opens the register and presses its create button. */
-export function useCreateCommands(access: WorkspaceAccess | undefined): readonly ShellCommand[] {
+/**
+ * What the member may create, offered on every page, without the areas the workspace switched off. Each command opens
+ * the register and presses its create button.
+ */
+export function useCreateCommands(
+  access: WorkspaceAccess | undefined,
+  hiddenAreas: readonly string[] | undefined,
+): readonly ShellCommand[] {
   const { t } = useTranslation("shell-home");
   return useMemo(() => {
     if (!access || access.workspaceId === "demo") return [];
     return createCommands
-      .filter(({ view, isAllowed }) => !isRoleRestricted(access, view) && isAllowed(access))
+      .filter(({ view, isAllowed }) => !isRoleRestricted(access, view) && isAllowed(access) && !isAreaOff(access, hiddenAreas, view))
       .map(({ id, view, href, label, isCommon }) => ({
         id,
         label: t(label),
@@ -67,5 +73,5 @@ export function useCreateCommands(access: WorkspaceAccess | undefined): readonly
         isTypedOnly: !isCommon,
         run: () => createFrom(id, () => followHref(href ?? workspaceHref(view))),
       }));
-  }, [access, t]);
+  }, [access, hiddenAreas, t]);
 }

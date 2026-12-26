@@ -952,6 +952,8 @@
   "person": "Kişi",
   "personEmail": "E-posta",
   "personDepartment": "Departman",
+  "areasOff": "Kapatıldı: {{areas}}",
+  "areasOn": "Açıldı: {{areas}}",
   "personNoValue": "yok",
   "personCorrected": "Düzeltilen: {{details}}",
   "accessReview": "Erişim incelemesi",

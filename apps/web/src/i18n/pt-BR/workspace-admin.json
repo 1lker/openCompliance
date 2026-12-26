@@ -3282,6 +3282,8 @@
     "shown": "{{area}} voltou ao menu",
     "hidden": "{{area}} saiu do menu",
     "failed": "Não foi possível salvar a alteração. Tente novamente.",
+    "off": "{{area}}: desativado neste espaço de trabalho",
+    "turnOn": "Ativar",
     "about": {
       "vulnerabilities": "Constatações de scanners e testes de intrusão, com seus prazos de correção.",
       "governance": "Os registros de obrigações legais e contratuais, de sistemas de IA e de processos de negócio com suas metas de recuperação.",

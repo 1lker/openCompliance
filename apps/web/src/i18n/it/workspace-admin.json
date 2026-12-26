@@ -3282,6 +3282,8 @@
     "shown": "{{area}} è di nuovo nel menu",
     "hidden": "{{area}} è uscita dal menu",
     "failed": "Impossibile salvare la modifica. Riprovare.",
+    "off": "{{area}}: disattivato in quest’area di lavoro",
+    "turnOn": "Attiva",
     "about": {
       "vulnerabilities": "Rilievi da scanner e penetration test, con le relative scadenze di correzione.",
       "governance": "I registri degli obblighi legali e contrattuali, dei sistemi di IA e dei processi aziendali con i relativi obiettivi di ripristino.",

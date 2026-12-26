@@ -3195,6 +3195,8 @@
     "shown": "{{area}} menüye geri geldi",
     "hidden": "{{area}} menüden çıktı",
     "failed": "Değişiklik kaydedilemedi. Tekrar deneyin.",
+    "off": "{{area}} bu çalışma alanında kapalı",
+    "turnOn": "Aç",
     "about": {
       "vulnerabilities": "Tarayıcılardan ve sızma testlerinden gelen bulgular ve giderme süreleri.",
       "governance": "Yasal ve sözleşmesel yükümlülüklerin, yapay zekâ sistemlerinin ve kurtarma hedefleriyle birlikte iş süreçlerinin kayıtları.",

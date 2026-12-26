@@ -121500,6 +121500,28 @@
           }
         ]
       },
+      "ActivityAreasChange": {
+        "type": "object",
+        "description": "The optional areas a change switched off (`hidden`) and on (`shown`), by the names `hiddenAreas` uses.",
+        "required": [
+          "hidden",
+          "shown"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "shown": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "ActivityCommentKind": {
         "type": "string",
         "description": "Activity also retains comments made before tests stopped taking comments.",
@@ -121619,6 +121641,17 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "areasChange": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityAreasChange",
+                "description": "The optional areas a `workspace_areas_changed` event switched off and on. Absent when it was not kept."
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "auditEngagementId": {
