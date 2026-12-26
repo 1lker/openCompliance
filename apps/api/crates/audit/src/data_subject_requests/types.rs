@@ -1184,6 +1184,7 @@ pub struct DsrKeptAccount {
     /// The day a read first listed it, or the day the people source says it was made.
     pub since: Option<NaiveDate>,
     /// Whether an administrator can remove it: it has closed, or only the history of accounts names it.
+    /// Nobody knows whether one of those that is `unlisted` has closed, and no later read will tell.
     pub removable: bool,
 }
 

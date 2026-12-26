@@ -1100,6 +1100,7 @@
     "keptAccountActions": "Aktionen für {{account}}",
     "keptAccountConfirm": "Dieses Konto entfernen?",
     "keptAccountConfirmHint": "Name, Anmeldung und Rollen verschwinden aus Personen und dem Kontoverlauf. Das lässt sich nicht rückgängig machen.",
+    "keptAccountConfirmUnknown": "Ob es geschlossen ist, ist nicht bekannt. Prüfen Sie es zuerst im System. Name, Anmeldung und Rollen verschwinden aus Personen und dem Kontoverlauf. Das lässt sich nicht rückgängig machen.",
     "keptAccountRemoved": "Konto entfernt",
     "keptAccountRemoveFailed": "Das Konto wurde nicht entfernt. Versuchen Sie es erneut.",
     "keptAccountOpen": "Das Konto ist wieder offen und bleibt deshalb.",

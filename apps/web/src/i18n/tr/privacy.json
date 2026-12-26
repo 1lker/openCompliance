@@ -1100,6 +1100,7 @@
     "keptAccountActions": "{{account}} için işlemler",
     "keptAccountConfirm": "Bu hesap kaldırılsın mı?",
     "keptAccountConfirmHint": "Adı, kullanıcı adı ve rolleri Kişiler'den ve hesap geçmişinden silinir. Bu geri alınamaz.",
+    "keptAccountConfirmUnknown": "Kapanıp kapanmadığı bilinmiyor, önce sistemde kontrol edin. Adı, kullanıcı adı ve rolleri Kişiler'den ve hesap geçmişinden silinir. Bu geri alınamaz.",
     "keptAccountRemoved": "Hesap kaldırıldı",
     "keptAccountRemoveFailed": "Hesap kaldırılamadı. Yeniden deneyin.",
     "keptAccountOpen": "Hesap yeniden açık, bu yüzden duruyor.",

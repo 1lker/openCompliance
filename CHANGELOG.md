@@ -340,7 +340,7 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
 - When two people had the same email address one after the other, an erasure for the first one tells their accounts
   apart by the first and last day of each. An account that may belong to the other person stays, and the privacy
   request lists it under **Accounts kept** ([People](docs/people.md#see-every-account-in-one-list)). An administrator can
-  remove it there once it has closed. In the API, a privacy request has `erasureKeptAccounts` and `erasureKeptCount`.
+  remove it there once it has closed, or once only the history of accounts still names it. In the API, a privacy request has `erasureKeptAccounts` and `erasureKeptCount`.
 - The evidence files of deleted records are removed also when the server stopped during the clean-up or the disk refused
   it: the server tries again every ten minutes until they are gone, and checks each file for other uses first. The update
   also finds such files of documents, scans and redacted copies deleted earlier; files left by comments, questionnaires,

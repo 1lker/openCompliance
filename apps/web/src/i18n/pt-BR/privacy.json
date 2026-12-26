@@ -1116,6 +1116,7 @@
     "keptAccountActions": "Ações para {{account}}",
     "keptAccountConfirm": "Remover esta conta?",
     "keptAccountConfirmHint": "O nome, o login e as funções saem de Pessoas e do histórico de contas. Isso não pode ser desfeito.",
+    "keptAccountConfirmUnknown": "Não se sabe se está fechada. Verifique antes no sistema. O nome, o login e as funções saem de Pessoas e do histórico de contas. Isso não pode ser desfeito.",
     "keptAccountRemoved": "Conta removida",
     "keptAccountRemoveFailed": "A conta não foi removida. Tente novamente.",
     "keptAccountOpen": "A conta está aberta de novo, por isso permanece.",

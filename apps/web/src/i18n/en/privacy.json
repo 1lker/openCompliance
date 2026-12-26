@@ -1100,6 +1100,7 @@
     "keptAccountActions": "Actions for {{account}}",
     "keptAccountConfirm": "Remove this account?",
     "keptAccountConfirmHint": "Its name, login and roles leave People and the history of accounts. This can't be undone.",
+    "keptAccountConfirmUnknown": "Nobody knows whether it has closed, so check the system first. Its name, login and roles leave People and the history of accounts. This can't be undone.",
     "keptAccountRemoved": "Account removed",
     "keptAccountRemoveFailed": "The account was not removed. Try again.",
     "keptAccountOpen": "The account is open again, so it stays.",

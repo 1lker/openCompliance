@@ -28328,7 +28328,10 @@ export interface components {
             fromPeopleSource: boolean;
             id: string;
             provider: string;
-            /** @description Whether an administrator can remove it: it has closed, or only the history of accounts names it. */
+            /**
+             * @description Whether an administrator can remove it: it has closed, or only the history of accounts names it.
+             *     Nobody knows whether one of those that is `unlisted` has closed, and no later read will tell.
+             */
             removable: boolean;
             /**
              * Format: date

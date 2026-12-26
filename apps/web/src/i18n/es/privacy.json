@@ -1116,6 +1116,7 @@
     "keptAccountActions": "Acciones para {{account}}",
     "keptAccountConfirm": "¿Eliminar esta cuenta?",
     "keptAccountConfirmHint": "Su nombre, acceso y roles desaparecen de Personas y del historial de cuentas. No se puede deshacer.",
+    "keptAccountConfirmUnknown": "No se sabe si está cerrada. Compruébelo antes en el sistema. Su nombre, acceso y roles desaparecen de Personas y del historial de cuentas. No se puede deshacer.",
     "keptAccountRemoved": "Cuenta eliminada",
     "keptAccountRemoveFailed": "La cuenta no se eliminó. Inténtalo de nuevo.",
     "keptAccountOpen": "La cuenta vuelve a estar abierta, así que se conserva.",

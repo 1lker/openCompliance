@@ -27,7 +27,7 @@ const STATE_KEYS = {
 
 /**
  * The accounts an erasure left in place, because somebody else has the same email address. A person decides about them
- * and can remove one once it has closed. Whoever may not read people records learns only that there are some.
+ * and can remove one once it has closed, or once only the history names it. Whoever may not read people records learns only that there are some.
  */
 export function DsrKeptAccounts({ access, request, onAccessChange }: {
   access: WorkspaceAccess;
@@ -101,7 +101,7 @@ export function DsrKeptAccounts({ access, request, onAccessChange }: {
         cancelLabel={t("actions.cancel")}
         isOpen={removing !== undefined}
         title={t("dsr.keptAccountConfirm")}
-        description={t("dsr.keptAccountConfirmHint")}
+        description={t(removing?.state === "unlisted" ? "dsr.keptAccountConfirmUnknown" : "dsr.keptAccountConfirmHint")}
         items={removing ? [`${systemName(removing.provider)}: ${removing.account}`] : undefined}
         actionLabel={t("dsr.keptAccountRemove")}
         actionVariant="destructive"

@@ -1116,6 +1116,7 @@
     "keptAccountActions": "Actions pour {{account}}",
     "keptAccountConfirm": "Supprimer ce compte ?",
     "keptAccountConfirmHint": "Son nom, son identifiant et ses rôles disparaissent de Personnes et de l'historique des comptes. Cette action est irréversible.",
+    "keptAccountConfirmUnknown": "On ne sait pas s'il est fermé. Vérifiez d'abord dans le système. Son nom, son identifiant et ses rôles disparaissent de Personnes et de l'historique des comptes. Cette action est irréversible.",
     "keptAccountRemoved": "Compte supprimé",
     "keptAccountRemoveFailed": "Le compte n'a pas été supprimé. Réessayez.",
     "keptAccountOpen": "Le compte est de nouveau ouvert, il est donc conservé.",

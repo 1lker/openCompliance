@@ -1100,6 +1100,7 @@
     "keptAccountActions": "Acties voor {{account}}",
     "keptAccountConfirm": "Dit account verwijderen?",
     "keptAccountConfirmHint": "Naam, login en rollen verdwijnen uit Personen en de accountgeschiedenis. Dit kan niet ongedaan worden gemaakt.",
+    "keptAccountConfirmUnknown": "Het is niet bekend of het gesloten is. Controleer dat eerst in het systeem. Naam, login en rollen verdwijnen uit Personen en de accountgeschiedenis. Dit kan niet ongedaan worden gemaakt.",
     "keptAccountRemoved": "Account verwijderd",
     "keptAccountRemoveFailed": "Het account is niet verwijderd. Probeer het opnieuw.",
     "keptAccountOpen": "Het account is weer open en blijft daarom staan.",
