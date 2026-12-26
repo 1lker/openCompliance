@@ -2360,16 +2360,7 @@
       "policyText": "Beleidstekst",
       "inspectorFeed": {
         "switch": "Bevindingen van Amazon Inspector toevoegen",
-        "nextRun": "De volgende run voegt ze toe.",
-        "read": "Laatst gelezen: {{when}}.",
-        "partlyRead": "Laatst onvolledig gelezen ({{when}}), dus niets ongelezens is gesloten.",
-        "notScanning": "Amazon Inspector scant niets in deze accounts.",
-        "unrated_one": "{{amount}} bevinding heeft nog geen ernst en is niet toegevoegd.",
-        "unrated_other": "{{amount}} bevindingen hebben nog geen ernst en zijn niet toegevoegd.",
-        "open": "Lijst openen",
-        "turnedOn": "Bevindingen worden vanaf de volgende run toegevoegd.",
-        "turnedOff": "Er komen geen bevindingen meer bij. Bestaande blijven staan.",
-        "saveFailed": "De instelling kon niet worden opgeslagen. Probeer het opnieuw."
+        "notScanning": "Amazon Inspector scant niets in deze accounts."
       }
     },
     "azure": {
@@ -3177,7 +3168,20 @@
       "notEverythingWasReadRunAgain": "Niet alles is gelezen. Voer opnieuw uit.",
       "notEverythingWasReadRunAgainLater": "Niet alles is gelezen. Voer later opnieuw uit.",
       "disconnectDeletesKey": "Runs stoppen en de opgeslagen sleutel wordt verwijderd. Eerdere resultaten blijven.",
-      "testsNeedTokenAccess": "De bijbehorende tests kunnen pas beslissen als het token deze toegang heeft."
+      "testsNeedTokenAccess": "De bijbehorende tests kunnen pas beslissen als het token deze toegang heeft.",
+      "vulnerabilityFeed": {
+        "nextRun": "De volgende run voegt ze toe.",
+        "read": "Laatst gelezen: {{when}}.",
+        "partlyRead": "Laatst onvolledig gelezen ({{when}}), dus niets ongelezens is gesloten.",
+        "unrated_one": "{{amount}} bevinding heeft nog geen ernst en is niet toegevoegd.",
+        "unrated_other": "{{amount}} bevindingen hebben nog geen ernst en zijn niet toegevoegd.",
+        "waiting_one": "{{amount}} bevinding die in de lijst ontbreekt, wordt bij de volgende run gecontroleerd.",
+        "waiting_other": "{{amount}} bevindingen die in de lijst ontbreken, worden bij de volgende run gecontroleerd.",
+        "open": "Lijst openen",
+        "turnedOn": "Bevindingen worden vanaf de volgende run toegevoegd.",
+        "turnedOff": "Er komen geen bevindingen meer bij. Bestaande blijven staan.",
+        "saveFailed": "De instelling kon niet worden opgeslagen. Probeer het opnieuw."
+      }
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Er loopt al een uitvoering van CrowdStrike Falcon.",
@@ -3978,7 +3982,11 @@
       "noEmergencyChangeIsWaiting": "Voor deze pull request wacht geen spoedwijziging op goedkeuring. Controleer het spoedlabel, beide spoedinstellingen van de test voor wijzigingsgoedkeuring en de termijn.",
       "couldNotLoadEmergencyChanges": "Kan spoedwijzigingen niet laden",
       "unlistedRepository": "Niet-vermelde repository",
-      "recordedBy": "Vastgelegd door"
+      "recordedBy": "Vastgelegd door",
+      "dependabotFeed": {
+        "switch": "Dependabot-meldingen toevoegen",
+        "notScanning": "Dependabot-meldingen staan uit in alle geselecteerde repository’s."
+      }
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Er worden al gegevens uit GitLab verzameld.",

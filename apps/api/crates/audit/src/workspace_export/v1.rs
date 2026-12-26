@@ -2967,7 +2967,7 @@ pub(super) const TABLES: &[Table] = &[
     ),
     table!(vulnerability_feeds, Export(Workspace),
         Export(Portable) => [workspace_id, source, enabled, updated_by_member_id, updated_at,
-            read_at, read_state, unrated_count],
+            read_at, read_state, unrated_count, waiting_count, unanswered_keys],
     ),
     table!(vulnerability_history, Export(Workspace),
         Export(Portable) => [workspace_id, vulnerability_id, id, kind, summary, actor_member_id,

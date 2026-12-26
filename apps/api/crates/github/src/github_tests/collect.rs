@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::{
     alerts::{self, Alert, Family, OpenAlerts},
-    code_security,
+    code_security, dependabot_feed,
     evaluate::{
         Account, AccountKind, BranchProtection, BranchRules, CodeScanning, CodeScanningState,
         EVERY_ACCOUNT, Gap, INSECURE_TWO_FACTOR, OrganizationFacts, RepositoryFacts, Source,
@@ -158,12 +158,14 @@ pub async fn repository(
         installation,
         repository_id,
         None,
+        false,
         limit,
     )
     .await
 }
 
 /// Reads one selected repository along with its security issues when `issue_query` is provided.
+/// With `dependabot_feed`, it also lists the Dependabot alerts the vulnerability register takes.
 /// Its settings, each alert listing, and the security issues listings each have `limit` to answer,
 /// so a slow listing leaves the other facts read.
 pub async fn repository_with_issues(
@@ -172,6 +174,7 @@ pub async fn repository_with_issues(
     installation: &Installation,
     repository_id: NonZeroU64,
     issue_query: Option<(&str, DateTime<Utc>)>,
+    dependabot_feed: bool,
     limit: Duration,
 ) -> Result<RepositoryFacts, Gap> {
     let (mut facts, token) = tokio::time::timeout(
@@ -180,7 +183,19 @@ pub async fn repository_with_issues(
     )
     .await
     .unwrap_or_else(|_| Err(gap(SourceError::Unavailable)))?;
-    facts.alerts = open_alerts(transport, &token, installation, &facts, limit).await;
+    // Side by side, so that the register's listing does not make the run longer.
+    let (alerts, unfixed) = tokio::join!(
+        open_alerts(transport, &token, installation, &facts, limit),
+        async {
+            if dependabot_feed {
+                Some(unfixed_dependabot(transport, &token, installation, &facts, limit).await)
+            } else {
+                None
+            }
+        }
+    );
+    facts.alerts = alerts;
+    facts.unfixed_dependabot = unfixed;
     facts.security_issues =
         security_issues_of(transport, &token, installation, &facts, issue_query, limit).await;
     Ok(facts)
@@ -343,6 +358,8 @@ async fn repository_settings(
             code_scanning: None,
             secret_scanning: None,
         },
+        unfixed_dependabot: None,
+        archived: described.get("archived") == Some(&Value::Bool(true)),
         visibility: super::visibility::shown(&described),
         has_issues: described.get("has_issues").and_then(Value::as_bool),
         security_issues: None,
@@ -583,6 +600,41 @@ async fn open_alerts(
         secret_scanning: listed(secret_scanning)
             .await
             .unwrap_or_else(|_| unanswered()),
+    }
+}
+
+/// Every Dependabot alert of the repository that is not fixed, those somebody dismissed included.
+async fn unfixed_dependabot(
+    transport: &GitHubTransport,
+    token: &str,
+    installation: &Installation,
+    facts: &RepositoryFacts,
+    limit: Duration,
+) -> Source<Vec<Value>> {
+    if facts.dependabot_alerts == Ok(false) {
+        return Err(forbidden_gap(ForbiddenReason::DependabotAlertsDisabled));
+    }
+    require(installation, VULNERABILITY_ALERTS)?;
+    let Some((owner, name)) = facts.full_name.split_once('/') else {
+        return Err(Gap::because(CoverageReason::SourceUnavailable));
+    };
+    let path = ["repos", owner, name, "dependabot", "alerts"];
+    let query = [("state", dependabot_feed::UNFIXED_STATES)];
+    match tokio::time::timeout(
+        limit,
+        transport.read_alert_pages(token, &path, &query, Paging::Cursor),
+    )
+    .await
+    {
+        Ok(Ok(alerts)) => Ok(alerts),
+        Ok(Err(Unlisted::Forbidden(reason))) => Err(forbidden_gap(reason)),
+        // The permission was accepted, as `require` found.
+        Ok(Err(Unlisted::Failed(SourceError::ScopeDenied))) if facts.archived => Err(
+            Gap::answered(CoverageReason::NotInUse, "The repository is archived"),
+        ),
+        Ok(Err(Unlisted::NotFound)) => Err(gap(SourceError::ScopeDenied)),
+        Ok(Err(Unlisted::Failed(error))) => Err(gap(error)),
+        Ok(Err(Unlisted::Gone)) | Err(_) => Err(gap(SourceError::Unavailable)),
     }
 }
 

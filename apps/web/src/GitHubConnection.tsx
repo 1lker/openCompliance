@@ -14,6 +14,7 @@ import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { onConnectorsReloaded } from "./connectors/connectorSettings";
 import { rowReason } from "./connectors/ConnectorResults";
 import { withheldRow } from "./connectors/countedRows";
+import VulnerabilityFeedRegion from "./connectors/VulnerabilityFeedRegion";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
@@ -579,6 +580,14 @@ function ConfiguredView({
         onSelectRepository={setDecidingRepositoryId}
         onOpenTests={(repositoryId) => onNavigateSearch(withOpenTests(search, repositoryId))}
       />
+      {report && (
+        <VulnerabilityFeedRegion
+          feed={report.dependabotFeed}
+          label={t("providers.github.dependabotFeed.switch")}
+          notScanning={t("providers.github.dependabotFeed.notScanning")}
+          save={settingsTests.saveDependabotFeed}
+        />
+      )}
       <EmergencyChangesRegion
         access={access}
         canRecord={!blocked}

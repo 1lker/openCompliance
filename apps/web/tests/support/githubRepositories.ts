@@ -86,7 +86,7 @@ export function fiveRepositories() {
 export async function routeRepositories(page: Page, serve: () => RepositoryReport | ((route: Route) => unknown) = fiveRepositories) {
   let reads = 0;
   await page.route(settingsTestsPath, (route) => route.fulfill({
-    json: { ...scope, installationId: "2", githubUrl: "https://github.com", repositories: [], organization: null, missingPermissions: [], lastRunAt: null },
+    json: { ...scope, installationId: "2", githubUrl: "https://github.com", repositories: [], organization: null, missingPermissions: [], lastRunAt: null, dependabotFeed: { enabled: false, readAt: null, readState: null, unratedCount: null, waitingCount: null } },
   }));
   await page.route(repositoriesPath, (route) => {
     reads += 1;

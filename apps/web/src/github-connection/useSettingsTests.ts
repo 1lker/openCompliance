@@ -8,7 +8,7 @@ import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts"
 import { useActionToast } from "../ui/feedback";
 import { githubConnectionKeys } from "./queries";
 import type { RepositoryScope } from "./repositories";
-import { readSettingsTests, runSettingsTests, type SettingsReport } from "./testResults";
+import { readSettingsTests, runSettingsTests, setDependabotFeed, type SettingsReport } from "./testResults";
 
 export type SettingsTestsState =
   | { kind: "loading" | "error" | "unavailable" }
@@ -22,6 +22,7 @@ export interface SettingsTests {
   reloading: boolean;
   reload: () => void;
   run: () => Promise<void>;
+  saveDependabotFeed: (enabled: boolean) => Promise<void>;
 }
 
 const runRefusals = () => new Map<string, string>([
@@ -94,6 +95,12 @@ export function useSettingsTests(
     }
   }
 
+  async function saveDependabotFeed(enabled: boolean) {
+    const key = keyRef.current;
+    const dependabotFeed = await setDependabotFeed(scope, enabled, withRequestTimeout(signal));
+    queryClient.setQueryData<SettingsReport>(key, (report) => report && { ...report, dependabotFeed });
+  }
+
   return {
     state,
     running: runMutation.isPending,
@@ -101,5 +108,6 @@ export function useSettingsTests(
     reloading: query.isFetching,
     reload: () => void query.refetch(),
     run,
+    saveDependabotFeed,
   };
 }

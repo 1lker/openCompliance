@@ -23907,6 +23907,88 @@
         "x-required-capability": "workspace_administration:workspace | program_management:workspace"
       }
     },
+    "/api/connectors/github/dependabot-feed": {
+      "post": {
+        "tags": [
+          "github_tests::routes"
+        ],
+        "summary": "Turns Dependabot's alerts in the vulnerability register on or off. The next run adds them.\nTurning them off leaves what is in the register as it is.",
+        "operationId": "setGitHubDependabotFeed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubDependabotFeedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved choice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityFeedSetting"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A session is required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No GitHub connection in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The choice could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/connectors/github/repositories": {
       "get": {
         "tags": [
@@ -167795,6 +167877,26 @@
           }
         }
       },
+      "GitHubDependabotFeedRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "GitHubEmergencyChanges": {
         "type": "object",
         "description": "The connection's emergency changes: those that wait, and the approvals recorded.",
@@ -168474,9 +168576,14 @@
               "workspaceId",
               "memberId",
               "installationId",
-              "githubUrl"
+              "githubUrl",
+              "dependabotFeed"
             ],
             "properties": {
+              "dependabotFeed": {
+                "$ref": "#/components/schemas/VulnerabilityFeedSetting",
+                "description": "Whether Dependabot's alerts enter the vulnerability register."
+              },
               "githubUrl": {
                 "type": "string",
                 "description": "The GitHub the App is installed on, such as `https://github.com`."
@@ -250458,7 +250565,8 @@
           "enabled",
           "readAt",
           "readState",
-          "unratedCount"
+          "unratedCount",
+          "waitingCount"
         ],
         "properties": {
           "enabled": {
@@ -250489,6 +250597,14 @@
             ],
             "format": "int32",
             "description": "Findings the source has not rated yet. They are not in the register."
+          },
+          "waitingCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Open findings missing from the source's list that the next run asks about."
           }
         }
       },
