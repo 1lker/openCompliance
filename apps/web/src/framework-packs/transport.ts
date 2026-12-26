@@ -248,7 +248,8 @@ function isFrameworkReadiness(readiness: unknown) {
     && typeof readiness.resultsDeleted === "boolean" && typeof readiness.wasActive === "boolean" && isReadinessFigure(readiness.figure)
     && isReadinessPart(readiness.controls, isControlGap) && isReadinessPart(readiness.checks, isCheckGap)
     && isReadinessPart(readiness.policies, isPolicyGap) && isReadinessPart(readiness.evidenceDocuments, isDocumentGap)
-    && Array.isArray(readiness.requirements) && readiness.requirements.every(isRequirementGap);
+    && Array.isArray(readiness.requirements) && readiness.requirements.every(isRequirementGap)
+    && (readiness.kept === undefined || (isRecord(readiness.kept) && isText(readiness.kept.keptAt) && typeof readiness.kept.listsMatch === "boolean"));
 }
 
 /**

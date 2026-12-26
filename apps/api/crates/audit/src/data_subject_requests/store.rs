@@ -3212,6 +3212,7 @@ pub struct ExecuteErasureOutcome {
     pub tombstones: Vec<RetentionTombstone>,
     pub retained_items: Vec<DsrErasureRetainedItem>,
     pub candidate_digests: Vec<String>,
+    pub audit_figure_lost: bool,
 }
 
 #[derive(FromRow)]
@@ -3335,7 +3336,8 @@ async fn load_kept_entries(
          -- Whichever request a removal belonged to, only the state it knew is read here, never whose it was.
          -- 'unlisted' sorts last, so it wins where two removals knew different things.
          removed_after AS MATERIALIZED (
-             SELECT entry.id::bigint AS entry_id, max(accounts->>'state') AS state
+             SELECT entry.id::bigint AS entry_id, max(accounts->>'state') AS state,
+                    max(accounts->>'state') FILTER (WHERE any_run.dsr_id = $2) AS own_state
              FROM dsr_erasure_runs any_run
              CROSS JOIN LATERAL jsonb_array_elements(any_run.response->'sharedAccounts') AS accounts
              CROSS JOIN LATERAL jsonb_array_elements_text(accounts->'left') AS entry(id)
@@ -3364,8 +3366,10 @@ async fn load_kept_entries(
                                AND listed.closed_at IS NOT NULL)
                          THEN 'closed'
                          -- What was known when a later entry was removed: nothing else tells how it ended.
-                         WHEN removed_after.state IS NOT NULL THEN removed_after.state
+                         -- Another request's removal says less than a read that closed this very entry.
+                         WHEN removed_after.own_state IS NOT NULL THEN removed_after.own_state
                          WHEN account.closed_at IS NOT NULL THEN 'closed'
+                         WHEN removed_after.state IS NOT NULL THEN removed_after.state
                          -- A read that closed the account at once leaves no date on the entry before it. Where
                          -- another entry follows, the account went on, and nobody knows how it ended.
                          WHEN COALESCE(account.unlisted_since, account.unread_since) IS NULL AND EXISTS (
@@ -3689,6 +3693,7 @@ pub async fn execute_erasure(
     request_digest: [u8; 32],
     targets: &[ErasureTarget],
     retained_legal_bases: &[RetainedLegalBasisInput],
+    window: Option<DueSoonWindow>,
 ) -> Result<ExecuteErasureOutcome, AppError> {
     for target in targets {
         crate::evidence_retention::require_class_read_access(member, target.evidence_class)?;
@@ -3760,6 +3765,11 @@ pub async fn execute_erasure(
             tombstones,
             retained_items,
             candidate_digests: Vec::new(),
+            audit_figure_lost: existing
+                .response
+                .get("auditFigureLost")
+                .and_then(Value::as_bool)
+                .unwrap_or_default(),
         });
     }
 
@@ -3813,6 +3823,12 @@ pub async fn execute_erasure(
     lock_lifecycle_exclusive(&mut *connection, &member.workspace_id, &target_classes)
         .await
         .map_err(errors::database_unavailable)?;
+    let kept_figures = crate::framework_packs::kept_figures::keep_before_erasure(
+        &mut *connection,
+        &member.workspace_id,
+        window,
+    )
+    .await?;
 
     struct TargetPlan {
         target: ErasureTarget,
@@ -4016,7 +4032,16 @@ pub async fn execute_erasure(
         }
     }
 
+    let audit_figure_lost = !tombstones.is_empty()
+        && (!kept_figures
+            || crate::framework_packs::kept_figures::ended_during_deletion(
+                &mut *connection,
+                &member.workspace_id,
+            )
+            .await?);
+
     let cached_response = json!({
+        "auditFigureLost": audit_figure_lost,
         "dsrId": dsr_id.to_string(),
         "tombstoneIds": tombstone_ids,
         "retainedItemIds": retained_item_ids,
@@ -4057,6 +4082,7 @@ pub async fn execute_erasure(
                 "dsrId": dsr_ref,
                 "tombstonedCount": tombstones.len(),
                 "retainedCount": retained_items.len(),
+                "auditFigureLost": audit_figure_lost,
             }),
         },
     )
@@ -4071,5 +4097,6 @@ pub async fn execute_erasure(
         tombstones,
         retained_items,
         candidate_digests,
+        audit_figure_lost,
     })
 }

@@ -2123,11 +2123,12 @@
   "figureInactiveShort": "No figure: framework not active then",
   "figureMissing": "No figure for this day: some of its evidence was deleted.",
   "figureMissingShort": "No figure: some evidence deleted",
+  "figureKeptAlone": "Kept from that day. What was missing can no longer be listed.",
   "frameworkLevel": {
     "choose": "Choose level",
     "change": "Change level",
     "title": "Which level do you work towards?",
-    "effect": "Only requirements of this level count. The others stay in the list.",
+    "effect": "Only requirements of this level count. The others stand under “All requirements”.",
     "every": "All {{value}} requirements",
     "lowBaseline": "Low baseline",
     "moderateBaseline": "Moderate baseline",
@@ -2145,6 +2146,7 @@
     "ended": "The chosen level no longer applies.",
     "since": "since {{date}}",
     "outside": "Outside the level",
+    "allRequirements": "All requirements",
     "outsideSentence_one": "{{total}} is outside the chosen level ({{level}}).",
     "outsideSentence_other": "{{total}} are outside the chosen level ({{level}})."
   },

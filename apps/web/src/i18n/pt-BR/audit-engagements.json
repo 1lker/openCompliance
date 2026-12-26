@@ -1571,7 +1571,6 @@
   "controlEvidenceRevision": "Revisão {{revision}} do controle",
   "documentAttachment": "{{title}} (v{{version}})",
   "collectionRunLabel": "Execução da coleta {{id}}",
-  "returnedReason": "Devolvida: {{reason}}",
   "valueWithLabel": "{{label}} {{value}}",
   "ncReference": "NC-{{id}}",
   "redactedOnly": "Somente cópias com ocultações para {{types}}",

@@ -2183,11 +2183,12 @@
   "figureInactiveShort": "Sin cifra: el marco no estaba activo",
   "figureMissing": "No hay cifra para este día: se eliminó parte de su evidencia.",
   "figureMissingShort": "Sin cifra: parte de la evidencia eliminada",
+  "figureKeptAlone": "Conservado de ese día. Lo que faltaba ya no se puede enumerar.",
   "frameworkLevel": {
     "choose": "Elegir nivel",
     "change": "Cambiar nivel",
     "title": "¿Hacia qué nivel trabajan?",
-    "effect": "Solo cuentan los requisitos de este nivel. Los demás siguen en la lista.",
+    "effect": "Solo cuentan los requisitos de este nivel. Los demás están en «Todos los requisitos».",
     "every": "Los {{value}} requisitos",
     "lowBaseline": "Línea base baja",
     "moderateBaseline": "Línea base moderada",
@@ -2205,6 +2206,7 @@
     "ended": "El nivel elegido ya no se aplica.",
     "since": "desde el {{date}}",
     "outside": "Fuera del nivel",
+    "allRequirements": "Todos los requisitos",
     "outsideSentence_one": "{{total}} está fuera del nivel elegido ({{level}}).",
     "outsideSentence_many": "{{total}} están fuera del nivel elegido ({{level}}).",
     "outsideSentence_other": "{{total}} están fuera del nivel elegido ({{level}})."

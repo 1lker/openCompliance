@@ -1527,7 +1527,6 @@
   "controlEvidenceRevision": "管理策の第{{revision}}版",
   "documentAttachment": "{{title}}（v{{version}}）",
   "collectionRunLabel": "収集実行 {{id}}",
-  "returnedReason": "差し戻し：{{reason}}",
   "valueWithLabel": "{{label}} {{value}}",
   "ncReference": "NC-{{id}}",
   "redactedOnly": "{{types}}はマスキング済みのコピーのみ",

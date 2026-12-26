@@ -2123,11 +2123,12 @@
   "figureInactiveShort": "Kein Wert: Regelwerk war nicht aktiv",
   "figureMissing": "Kein Wert für diesen Tag: Einige seiner Nachweise wurden gelöscht.",
   "figureMissingShort": "Kein Wert: einige Nachweise gelöscht",
+  "figureKeptAlone": "Von diesem Tag aufbewahrt. Was fehlte, lässt sich nicht mehr auflisten.",
   "frameworkLevel": {
     "choose": "Stufe wählen",
     "change": "Stufe ändern",
     "title": "Auf welche Stufe arbeiten Sie hin?",
-    "effect": "Nur Anforderungen dieser Stufe zählen. Die übrigen bleiben in der Liste.",
+    "effect": "Nur Anforderungen dieser Stufe zählen. Die übrigen stehen unter „Alle Anforderungen“.",
     "every": "Alle {{value}} Anforderungen",
     "lowBaseline": "Baseline Niedrig",
     "moderateBaseline": "Baseline Moderat",
@@ -2145,6 +2146,7 @@
     "ended": "Die gewählte Stufe gilt nicht mehr.",
     "since": "seit {{date}}",
     "outside": "Außerhalb der Stufe",
+    "allRequirements": "Alle Anforderungen",
     "outsideSentence_one": "{{total}} liegt außerhalb der gewählten Stufe ({{level}}).",
     "outsideSentence_other": "{{total}} liegen außerhalb der gewählten Stufe ({{level}})."
   },

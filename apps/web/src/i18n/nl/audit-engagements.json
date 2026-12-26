@@ -1527,7 +1527,6 @@
   "controlEvidenceRevision": "Versie {{revision}} van de maatregel",
   "documentAttachment": "{{title}} (v{{version}})",
   "collectionRunLabel": "Verzameluitvoering {{id}}",
-  "returnedReason": "Teruggestuurd: {{reason}}",
   "valueWithLabel": "{{label}} {{value}}",
   "ncReference": "NC-{{id}}",
   "redactedOnly": "Alleen afgeschermde kopieën voor {{types}}",

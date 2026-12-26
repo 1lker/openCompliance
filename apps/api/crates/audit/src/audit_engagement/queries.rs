@@ -559,9 +559,10 @@ pub async fn read(
     .map_err(errors::database_unavailable)?;
     let framework_readiness = if !member.is_reviewer() {
         if let Some(pack) = engagement.framework_pack.as_ref() {
-            crate::framework_packs::readiness::of_pack(
+            crate::framework_packs::kept_figures::of_audit(
                 &mut tx,
                 &member,
+                &engagement.id,
                 pack.origin,
                 &pack.framework,
                 &pack.edition,
@@ -569,11 +570,11 @@ pub async fn read(
                 engagement.decided_before(),
             )
             .await?
-            .map(|report| EngagementFrameworkReadiness {
-                judged_on: report.judged_on(),
-                results_deleted: report.results_deleted(),
-                was_active: report.was_active(),
-                figure: report.figure().clone(),
+            .map(|audited| EngagementFrameworkReadiness {
+                judged_on: audited.judged_on,
+                results_deleted: audited.results_deleted,
+                was_active: audited.was_active,
+                figure: audited.figure,
             })
         } else {
             None

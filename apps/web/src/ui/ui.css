@@ -470,6 +470,12 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 .oc-page-type-connection [data-phone-actions] .oc-header-title-row > .oc-connection-unchecked {
   margin-block: min(0px, calc((var(--oc-page-title-leading) - var(--spacing-11)) / 2));
 }
+/* With larger text the mark goes under the name instead of breaking a word of it. */
+@media (width < 20rem) {
+  .oc-page-type-connection [data-phone-actions] .oc-header-title-row:has(> .oc-connection-unchecked) {
+    flex-wrap: wrap;
+  }
+}
 
 /* A lone primary on a phone's title line: the title keeps whole words, and the actions wrap under it at the end. */
 .oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
@@ -1154,6 +1160,13 @@ form:has(.oc-selection-footer) input[type="checkbox"] {
   padding-inline: var(--spacing-1);
   content-visibility: auto;
   contain-intrinsic-block-size: auto var(--spacing-11);
+}
+
+/* Such a row cuts off what leaves it, so one line of text leaves room for the focus ring of a 44 px button. */
+@media (pointer: coarse) or (width < 40rem) {
+  .oc-divider-rows[data-rows-kind="log"][data-long] > .oc-divider-row:has(> .oc-row-with-action-line) {
+    padding-block: max(var(--spacing-3), calc((var(--spacing-11) + var(--spacing-1) - 1lh) / 2));
+  }
 }
 
 .oc-divider-rows[data-rows-kind="settings"] .oc-divider-row {

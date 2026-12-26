@@ -1084,6 +1084,7 @@
     "evidenceRemoved": "Bewijs verwijderd en verwijderingsbewijs vastgelegd.",
     "basisRecorded": "Rechtsgrond voor bewaring vastgelegd.",
     "erasureCompleted": "Wissen voltooid.",
+    "auditFigureLost": "Een afgeronde audit is mogelijk het cijfer van zijn normenkader kwijt.",
     "noRetainedItems": "Kan dit wisverzoek niet voltooien omdat de server de bewaarde items niet heeft vermeld. Probeer het opnieuw.",
     "erasureFailed": "Kan dit record niet wissen. Controleer de klasse en de record-ID en probeer het opnieuw.",
     "eraseEvidence": "Bewijs wissen",

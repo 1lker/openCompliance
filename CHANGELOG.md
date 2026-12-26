@@ -412,10 +412,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   devices read "Not seen" among the assets, as with the other device managers.
 - **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
   FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
-  implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
-  others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
-  that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
-  `0705_framework_levels`.
+  implementation group on the framework's page. Only its requirements count then, on every screen and in every export,
+  and the framework's list opens on them; **All requirements** above it also shows the others, as outside the level.
+  Auditors see which level was chosen. Without a choice every requirement that applies counts, as before ([Framework
+  packs](docs/framework-packs.md#the-level-you-work-towards)). Migration `0705_framework_levels`.
 - An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
   form names the pages to compare, lists the questions so that you can join or split them, and your answers are exported
   as CSV. A scan is still refused
@@ -457,12 +457,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   counts the test results of that day, as **Trends** does. An audit closed early is judged at the moment it was closed
   and no longer follows today. The framework page read as of such an audit changes the same way. Where a result or
   document that counted then has been deleted, or the framework was added later, no figure is shown and the page says
-  so, in Trends too. A retention period therefore takes away older figures. A test marked as not applicable, or a
+  so, in Trends too. A retention period takes away older days there. A test marked as not applicable, or a
   framework switched on or off, counts from that day on, in Trends too. Your choice of which tests count holds for past
   days as it is set today. No record changes. Migration `0722_tests_followed_then`
   ([Framework packs](docs/framework-packs.md#readiness)).
 - The server raises its limit of open files at startup, up to 65,536 where the host allows it, and logs the limit in force
   ([self-hosting](docs/self-hosting.md#optional-container-resource-limits)).
+- **The figure of an audit that is over is kept.** The framework figure is stored when the audit's period ends or the
+  audit is closed, so a retention period no longer takes it away, and switching the framework off does not hide it. For
+  audits that were over before this update the figure is stored right after it, where it can still be worked out;
+  nothing is guessed. Older days in **Trends** still need their results. Migration `0725_audit_engagement_figures`
+  ([Framework packs](docs/framework-packs.md#readiness)).
 - **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after
   it was taken off no longer fills the days in between, and a repository taken out of scope, or an AWS account added
   again, keeps what it said on the days before. This holds for changes made after the update, for the audit, the

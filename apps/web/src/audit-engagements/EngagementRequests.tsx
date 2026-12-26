@@ -655,7 +655,7 @@ function AnswerBlock({ engagementId, request, answer }: { engagementId: string; 
       {answer.decision === "accepted" || answer.decision === "returned"
         ? <AuditRequestStateText state={answer.decision} /> : null}
       {answer.decision === "returned" && answer.decisionReason && (
-        <Text color="secondary">{auditT("returnedReason", { reason: answer.decisionReason })}</Text>
+        <Text color="secondary">{answer.decisionReason}</Text>
       )}
     </TightStack>
   );
