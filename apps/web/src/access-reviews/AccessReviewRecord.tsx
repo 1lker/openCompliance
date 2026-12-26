@@ -33,7 +33,7 @@ import { accountLabel } from "./accountText";
 import { DecideAccounts, type AccountAction } from "./DecideAccounts";
 import { FinishedReview, FinishedReviewFacts } from "./FinishedReview";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
-import { formerManagersText, otherDecisionText } from "./reviewSentence";
+import { formerManagersText, nextSignersText, otherDecisionText } from "./reviewSentence";
 import { accessReviewsHref, type AccessReviewRoute } from "./route";
 import { systemLabel } from "./systems";
 import { unlistedAccounts } from "./unlistedAccounts";
@@ -47,10 +47,10 @@ function allDecidedText(ready: boolean, detail: AccessReviewDetail): string {
   if (!ready) return translate("pendingHint");
   if (detail.lacksSigner) return detail.needsOtherDecision ? otherDecisionText(detail) : translate("noSigner");
   if (detail.participantSigns) {
-    return [translate(detail.signsAsParticipant ? "signTookPart" : "participantSigns"), formerManagersText(detail)]
+    return [!detail.canSignOff && nextSignersText(detail), translate(detail.signsAsParticipant ? "signTookPart" : "participantSigns"), formerManagersText(detail)]
       .filter(Boolean).join(" ");
   }
-  return detail.canSignOff ? translate("signHint") : translate("signerHint");
+  return detail.canSignOff ? translate("signHint") : nextSignersText(detail) ?? translate("signerHint");
 }
 
 /**

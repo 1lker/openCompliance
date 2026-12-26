@@ -83,6 +83,8 @@ function isStep(value: unknown): value is NewHireStep {
       : value.completedOn === null)
     && isNonNegativeSafeInteger(value.done) && isNonNegativeSafeInteger(value.total)
     && isNullable(value.detail, isNonBlankString)
+    && Array.isArray(value.questionsPassed) && value.questionsPassed.every((passed) =>
+      isRecord(passed) && isNonBlankString(passed.training) && isNonNegativeSafeInteger(passed.questionVersion))
     && typeof value.confirmable === "boolean" && typeof value.evidenceRequired === "boolean"
     && (value.confirmation === null || isConfirmation(value.confirmation))
     && (value.evidence === "removed" ? isRemoval(value.removal) : value.removal === null);

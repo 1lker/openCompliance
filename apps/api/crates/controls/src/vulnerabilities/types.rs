@@ -10,6 +10,7 @@ use super::{
         REASON_MAX, REFERENCE_MAX, SCANNER_NAME_MAX, SEARCH_MAX, TITLE_MAX,
     },
     exploited::{ExploitedList, KnownExploited, LISTED_ON_SQL},
+    likelihood::{ExploitLikelihood, LikelihoodList, PROBABILITY_SQL},
 };
 use crate::{
     AppError, ErrorCode,
@@ -393,6 +394,9 @@ pub struct Vulnerability {
     pub cve_ids: Vec<String>,
     /// Those of them that the CISA catalogue lists as exploited in attacks, the earliest first.
     pub known_exploited: Vec<KnownExploited>,
+    /// The highest EPSS score of those CVEs; null when none has one, which is not a score of zero.
+    #[schema(required = true)]
+    pub exploit_likelihood: Option<ExploitLikelihood>,
     #[schema(required = true)]
     pub scanner_name: Option<String>,
     #[schema(required = true)]
@@ -455,6 +459,7 @@ pub struct VulnerabilityPage {
     pub has_more: bool,
     pub summary: VulnerabilitySummary,
     pub exploited_list: ExploitedList,
+    pub likelihood_list: LikelihoodList,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -515,6 +520,7 @@ pub struct VulnerabilityDetail {
     pub history_next_before: Option<String>,
     pub reviewer_selections: Vec<VulnerabilityReviewerSelection>,
     pub exploited_list: ExploitedList,
+    pub likelihood_list: LikelihoodList,
 }
 
 /// Query parameters for `GET /api/vulnerabilities/{id}/history`.
@@ -558,8 +564,8 @@ pub struct VulnerabilityListQuery {
     /// Whether the CISA catalogue lists a CVE of the vulnerability as exploited in attacks.
     /// A vulnerability without a CVE is in neither answer, and without a list none is.
     pub exploited: Option<bool>,
-    /// Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency
-    /// or exploited_first.
+    /// Order of the page: newest (default), severity_desc, severity_asc, due_asc, due_desc, urgency,
+    /// exploited_first or likelihood_first.
     #[param(inline)]
     pub sort: Option<VulnerabilitySort>,
     /// 1-based page number; cannot be combined with before.
@@ -586,6 +592,8 @@ pub enum VulnerabilitySort {
     Urgency,
     /// Known to be exploited first, the latest listed first, then by urgency.
     ExploitedFirst,
+    /// The highest EPSS score first, those without one last, then by urgency.
+    LikelihoodFirst,
 }
 
 impl VulnerabilitySort {
@@ -606,6 +614,12 @@ impl VulnerabilitySort {
             Self::ExploitedFirst => {
                 return format!(
                     "{LISTED_ON_SQL} DESC NULLS LAST, {}",
+                    Self::Urgency.order_sql()
+                );
+            }
+            Self::LikelihoodFirst => {
+                return format!(
+                    "{PROBABILITY_SQL} DESC NULLS LAST, {}",
                     Self::Urgency.order_sql()
                 );
             }

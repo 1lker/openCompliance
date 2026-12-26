@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 318] {
+fn writers() -> [Writer; 320] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -337,6 +337,13 @@ fn writers() -> [Writer; 318] {
             method: Method::PUT,
             path: "/api/vendors/dora-register/entity",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"requestId":"dora-lock","expectedRevision":0,"entity":{}}),
+            event: None,
+        },
+        Writer {
+            name: "replace the DORA register's functions",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/functions",
+            body: vendor_section_body,
             event: None,
         },
         Writer {
@@ -2824,6 +2831,19 @@ fn writers() -> [Writer; 318] {
                 })
             },
             event: Some("dsr_updated"),
+        },
+        Writer {
+            name: "remove an account an erasure kept",
+            method: Method::POST,
+            path: "/api/data-subject-requests/1/erasure/kept-accounts/remove",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "accountIds": ["listed:1"],
+                })
+            },
+            event: Some("dsr_erasure_executed"),
         },
         Writer {
             name: "assign owners to work queue items in bulk",

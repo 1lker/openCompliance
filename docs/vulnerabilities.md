@@ -25,6 +25,13 @@ A finding is marked **Known exploited**, with the date, when a CVE it names is i
 - **Not listed** means that CISA's list of the date shown does not have it. It can still be exploited.
 - The list comes with each release and is [read again every day](self-hosting.md#known-exploited-vulnerabilities) when the server may reach the internet. After two weeks without a newer list the record says that it may be out of date. A list read online with over a tenth of its entries missing is refused, and the server keeps the one it has until a release brings another.
 
+## See how likely it is to be exploited
+
+**Exploit likelihood** is the [EPSS](https://www.first.org/epss/) score of the CVE: the estimated chance that it is exploited in the next 30 days. EPSS is maintained by FIRST and published by Empirical Security. A finding with several CVEs shows the highest score, whose it is and, when some have none, how many have a score. Sort by **Most likely exploited first** to see the score on each row of the list. The CSV download has the score as published, its date and how many of the CVEs have one. The score changes neither the severity nor the due date.
+
+- **No score** means that EPSS of the date shown has none for the CVE, which is common in its first days. It does not mean that the chance is zero.
+- The scores come with the server and are [read again every day](self-hosting.md#known-exploited-vulnerabilities) when it may reach the internet. Without internet they can be several weeks older than the release; after two weeks the record says that they may be out of date.
+
 ## Close a finding
 
 - **Mark fixed** needs a closure note, a reference or an evidence document. A fix after the due date stays recorded as late. A finding that a later scan of a connected scanner still sees is opened again.

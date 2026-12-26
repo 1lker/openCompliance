@@ -201,6 +201,8 @@ const labels = new Map<string, () => string>([
   ["scope_entry_retired", () => translate("events.scope_entry_retired")],
   ["scope_entry_reentered", () => translate("events.scope_entry_reentered")],
   ["people_source_decided", () => translate("events.people_source_decided")],
+  ["slack_messages_connected", () => translate("events.slack_messages_connected")],
+  ["slack_messages_removed", () => translate("events.slack_messages_removed")],
   ["email_settings_saved", () => translate("events.email_settings_saved")],
   ["email_settings_removed", () => translate("events.email_settings_removed")],
   ["password_reset_requested", () => translate("events.password_reset_requested")],
@@ -534,6 +536,7 @@ const labels = new Map<string, () => string>([
   ["change_record_rejected", () => translate("events.change_record_rejected")],
   ["change_record_implemented", () => translate("events.change_record_implemented")],
   ["change_record_closed", () => translate("events.change_record_closed")],
+  ["change_record_not_carried_out", () => translate("events.change_record_not_carried_out")],
   ["change_record_imported", () => translate("events.change_record_imported")],
   ["change_record_settings_updated", () => translate("events.change_record_settings_updated")],
   ["processing_activity_created", () => translate("events.processing_activity_created")],
@@ -965,7 +968,7 @@ const trustCenterChangedFieldLabels = {
  * ("risk_treatment_item_created", "incident_timeline_recorded"), a setting, an import and a kind whose own record is not
  * among the named targets (an asset) stay out, since their one named record may be another.
  */
-const RECORD_OWN_EVENT = /^(?:governance|processing_activity|change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
+const RECORD_OWN_EVENT = /^(?:governance|processing_activity|change_record|incident|vulnerability|policy_revision|risk|control|nonconformity|ad_hoc_task)_(?:created|recorded|updated|completed|closed|reopened|revised|retired|approved|rejected|implemented|not_carried_out|submitted|published|reviewed|signed|fixed|returned_to_draft|state_changed)$/;
 
 /**
  * The event's records with the label of its one record marked as said when the event is that record's own change, so

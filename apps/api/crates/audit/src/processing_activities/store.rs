@@ -2112,6 +2112,22 @@ pub async fn record_dpia(
     .await?;
     require_risks(&mut *connection, &member.workspace_id, &risk_ids).await?;
 
+    // A draft is continued where it was started: this record has fewer fields, so on top of a
+    // draft it would drop what the draft holds.
+    let has_open_draft = sqlx::query_scalar::<_, bool>(
+        "SELECT decision IS NULL AND NOT awaiting_approval FROM processing_activity_dpias
+         WHERE workspace_id = $1 AND activity_id = $2 ORDER BY version DESC LIMIT 1",
+    )
+    .bind(&member.workspace_id)
+    .bind(activity_id)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .unwrap_or(false);
+    if has_open_draft {
+        return Err(conflict(ErrorCode::DpiaAlreadyExists));
+    }
+
     // Versions count through the activity. A reader sees the newest one while its approver
     // can approve it, and else the latest decided one of the latest screening.
     let (current_version, shown_version): (i32, i32) = sqlx::query_as(

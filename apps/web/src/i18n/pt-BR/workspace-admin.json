@@ -145,6 +145,7 @@
     "roster": "Lista de exemplo (prévia)",
     "linkPassword": "Link de login ou senha",
     "linkPasswordPasskey": "Link de login, senha ou chave de acesso",
+    "linkPasskey": "Link de login ou chave de acesso",
     "identity": "Identidade do espaço de trabalho",
     "signInAndAccess": "Login e acesso",
     "signInAdministratorsOnly": "Somente membros com as permissões de Administrador podem alterar os provedores de login e o SAML.",
@@ -1880,6 +1881,7 @@
       "upload_evidence": "Enviar evidência",
       "record_report": "Registrar relatório original",
       "record_retest": "Registrar novo teste",
+      "implement_change": "Registrar implementação",
       "assign_remediation": "Atribuir correção",
       "review_control": "Revisar controle",
       "open_check": "Abrir verificação",
@@ -1898,6 +1900,9 @@
       "management_review": "Análise crítica pela direção agendada",
       "internal_audit": "Auditoria interna agendada"
     },
+    "carryOutChanges_one": "Implementar {{value}} mudança aprovada",
+    "carryOutChanges_other": "Implementar {{value}} mudanças aprovadas",
+    "carryOutChanges_many": "Implementar {{value}} mudanças aprovadas",
     "reviewControls_one": "Analisar {{value}} controle",
     "reviewControls_other": "Analisar {{value}} controles",
     "reviewControls_many": "Analisar {{value}} controles",
@@ -3038,7 +3043,7 @@
       "classes": "Regras de retenção por classe de evidência",
       "due": "Próximo prazo em <date/>",
       "updated": "Atualização em <date/>",
-      "updatedBy": "Atualização em <date/> por <person/>"
+      "updatedBy": "Atualização em <date/> <by><word>por</word> <person/></by>"
     },
     "page": {
       "run": "Executar retenção agora",

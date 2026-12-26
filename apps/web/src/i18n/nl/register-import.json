@@ -116,7 +116,6 @@
   "line": "Regel {{line}}",
   "nowCalled": "Heet nu {{name}}",
   "nowCalled_people": "Bij Personen als {{name}}",
-  "showAll": "Alle {{number}} tonen",
   "changed": "Het register is gewijzigd nadat het bestand was gecontroleerd.",
   "changedHelp": "Er is niets toegevoegd. Bekijk de rijen opnieuw voordat je ze toevoegt.",
   "open": "Importeren uit CSV",
