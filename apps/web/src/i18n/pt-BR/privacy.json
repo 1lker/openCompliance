@@ -612,6 +612,7 @@
       "completed": "DPIA concluída"
     },
     "noDpiaYet": "Nenhuma DPIA registrada ainda",
+    "dpiaBeforeScreening": "A DPIA mais recente é anterior à nova triagem.",
     "dpiaDraft": "Rascunho da DPIA",
     "continueDraft": "Continuar rascunho",
     "continueDpiaDraft": "Continuar o rascunho da DPIA",

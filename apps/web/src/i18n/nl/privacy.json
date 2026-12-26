@@ -605,6 +605,7 @@
       "completed": "DPIA voltooid"
     },
     "noDpiaYet": "Nog geen DPIA vastgelegd",
+    "dpiaBeforeScreening": "De laatste DPIA is van vóór de nieuwe screening.",
     "dpiaDraft": "DPIA-concept",
     "continueDraft": "Concept voortzetten",
     "continueDpiaDraft": "DPIA-concept voortzetten",

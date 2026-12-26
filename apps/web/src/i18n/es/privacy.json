@@ -612,6 +612,7 @@
       "completed": "EIPD completada"
     },
     "noDpiaYet": "Aún no hay ninguna EIPD registrada",
+    "dpiaBeforeScreening": "La última EIPD es anterior al nuevo análisis previo.",
     "dpiaDraft": "Borrador de la EIPD",
     "continueDraft": "Continuar borrador",
     "continueDpiaDraft": "Continuar el borrador de la EIPD",

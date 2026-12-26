@@ -605,6 +605,7 @@
       "completed": "DPIA tamamlandı"
     },
     "noDpiaYet": "Henüz DPIA kaydı yok",
+    "dpiaBeforeScreening": "Son DPIA, yeni ön değerlendirmeden önceye ait.",
     "dpiaDraft": "DPIA taslağı",
     "continueDraft": "Taslağa devam et",
     "continueDpiaDraft": "DPIA taslağına devam et",

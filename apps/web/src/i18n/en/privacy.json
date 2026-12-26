@@ -605,6 +605,7 @@
       "completed": "DPIA completed"
     },
     "noDpiaYet": "No DPIA recorded yet",
+    "dpiaBeforeScreening": "The latest DPIA is from before the new screening.",
     "dpiaDraft": "DPIA draft",
     "continueDraft": "Continue draft",
     "continueDpiaDraft": "Continue DPIA draft",

@@ -612,6 +612,7 @@
       "completed": "DPIA completata"
     },
     "noDpiaYet": "Nessuna DPIA ancora registrata",
+    "dpiaBeforeScreening": "L’ultima DPIA è precedente alla nuova valutazione preliminare.",
     "dpiaDraft": "Bozza della DPIA",
     "continueDraft": "Continua bozza",
     "continueDpiaDraft": "Continua la bozza della DPIA",

@@ -612,6 +612,7 @@
       "completed": "DPIA terminée"
     },
     "noDpiaYet": "Aucune DPIA consignée pour le moment",
+    "dpiaBeforeScreening": "La dernière DPIA est antérieure à la réévaluation de cette activité.",
     "dpiaDraft": "Brouillon de la DPIA",
     "continueDraft": "Continuer le brouillon",
     "continueDpiaDraft": "Continuer le brouillon de la DPIA",

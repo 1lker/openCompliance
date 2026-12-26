@@ -605,6 +605,7 @@
       "completed": "DPIA完了"
     },
     "noDpiaYet": "DPIAはまだ記録されていません",
+    "dpiaBeforeScreening": "最新のDPIAは、今回の再判定より前のものです。",
     "dpiaDraft": "DPIAの下書き",
     "continueDraft": "下書きを続ける",
     "continueDpiaDraft": "DPIAの下書きを続ける",

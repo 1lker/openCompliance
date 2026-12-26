@@ -258,7 +258,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - An activity's DPIA no longer loses what somebody wrote. Its **DPIA** tab shows an unfinished draft and continues it,
   updating a DPIA from the full form opens that form with everything it holds, and a DPIA sent for approval stays on the
   tab after the activity is screened again. The API refuses a DPIA record that would replace one with more fields
-  (`dpia_already_exists`).
+  (`dpia_already_exists`): save the new version through `POST /api/privacy-assessments`, with the ID of the version it
+  follows as `previousId`.
 
 ## 0.4.0 (2026-12-25)
 

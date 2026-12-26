@@ -605,6 +605,7 @@
       "completed": "DSFA abgeschlossen"
     },
     "noDpiaYet": "Noch keine DSFA dokumentiert",
+    "dpiaBeforeScreening": "Die letzte DSFA stammt aus der Zeit vor der neuen Vorprüfung.",
     "dpiaDraft": "DSFA-Entwurf",
     "continueDraft": "Entwurf fortsetzen",
     "continueDpiaDraft": "DSFA-Entwurf fortsetzen",
