@@ -135,9 +135,9 @@ Elsewhere, call `oc` yourself. Three options write the same answer for GitHub, o
 oc check plan plan.json --only-new --annotations --summary "$GITHUB_STEP_SUMMARY" --sarif oc.sarif
 ```
 
-- `--annotations` prints workflow commands behind the text, so GitHub shows each finding beside its line of code: an error for one that fails the check, a warning for another one, a notice for one with an exception. GitHub shows ten of each for a step.
+- `--annotations` prints workflow commands behind the text, so GitHub shows each finding beside its line of code: an error for one that fails the check, a warning for another one, a notice for one with an exception. GitHub shows ten of each for a step, so what is broken comes before what cannot be decided, and new faults before old ones.
 - `--summary FILE` adds the findings to a Markdown file, with the requirements each one breaks. It names up to 100 in each table.
-- `--sarif FILE` writes SARIF 2.1.0 for GitHub code scanning. Results that are in order are not in it. A finding whose line is not known, because the code is not at hand, stands at line 1 of `plan.json`.
+- `--sarif FILE` writes SARIF 2.1.0 for GitHub code scanning. Results that are in order are not in it. What cannot be decided has a rule of its own there, the ID of the test with `/undecided` behind it, so dismissing the question does not dismiss a later fault. A finding whose line is not known, because the code is not at hand or does not match the plan, stands at line 1 of `plan.json` and says so.
 
 Names from the plan are escaped in each format, because a pull request can hold code nobody has read yet.
 

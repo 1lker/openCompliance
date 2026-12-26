@@ -21,6 +21,10 @@ const MAX_NOTE_BYTES: usize = 256 * 1024;
 /// GitHub refuse the whole file.
 const NO_PLACE: (&str, u32) = ("plan.json", 1);
 
+/// What the tests read in the code, and how to record an exception.
+const GUIDE: &str =
+    "https://github.com/1lker/openCompliance/blob/main/docs/cli.md#check-a-terraform-plan";
+
 /// The tables of the summary, those that need somebody first. The last two are folded.
 const TABLES: [(Verdict, Option<Since>, &str, bool); 3] = [
     (Verdict::Broken, Some(Since::New), "checkBrokenNew", false),
@@ -32,6 +36,25 @@ const TABLES: [(Verdict, Option<Since>, &str, bool); 3] = [
     ),
     (Verdict::Undecided, None, "checkUndecided", true),
 ];
+
+/// The name of a finding where GitHub shows nothing else of it. A test is named after what is in
+/// order, so its name alone would read as good news.
+fn headline(texts: &Texts, line: &Line) -> String {
+    let key = match line.verdict {
+        Verdict::Undecided => "checkTitleUndecided",
+        _ => "checkTitleBroken",
+    };
+    texts.fill(key, &[("test", line.title.clone())])
+}
+
+/// The rule of a finding in SARIF. An open question has one of its own: GitHub names a finding
+/// after its rule, and somebody who dismisses the question must not dismiss a later fault with it.
+fn rule_id(line: &Line) -> String {
+    match line.verdict {
+        Verdict::Undecided => format!("{}/undecided", line.rule),
+        _ => line.rule.to_owned(),
+    }
+}
 
 /// Our own words in Markdown.
 fn words(text: &str) -> String {
@@ -196,8 +219,14 @@ impl Report {
     /// level for a step, so what fails comes first.
     pub fn annotations(&self, texts: &Texts) -> String {
         let mut lines: Vec<&Line> = self.open().collect();
-        // GitHub shows only the first ten of a level, so what is new must not stand behind old faults.
-        lines.sort_by_key(|line| (!self.fails(line), line.since != Since::New));
+        // GitHub shows only the first ten of a level, so what matters most stands first.
+        lines.sort_by_key(|line| {
+            (
+                !self.fails(line),
+                line.verdict != Verdict::Broken,
+                line.since != Since::New,
+            )
+        });
         let commands = lines.iter().map(|line| {
             let level = match self.level(line) {
                 "note" => "notice",
@@ -206,7 +235,7 @@ impl Report {
             let place = line.place.as_deref().and_then(split);
             let place =
                 place.map(|(file, line)| format!("file={},line={line},", escaped(file, true)));
-            let title = escaped(&line.title, true);
+            let title = escaped(&headline(texts, line), true);
             let why = format!("{}: {}", line.address, texts.reasons(&line.reasons));
             format!(
                 "::{level} {}title={title}::{}",
@@ -222,11 +251,16 @@ impl Report {
     pub fn sarif(&self, texts: &Texts) -> Value {
         let mut rules: Vec<&Line> = Vec::new();
         for line in self.open() {
-            if !rules.iter().any(|known| known.rule == line.rule) {
+            if !rules.iter().any(|known| rule_id(known) == rule_id(line)) {
                 rules.push(line);
             }
         }
-        rules.sort_by_key(|line| RULES.iter().position(|rule| *rule == line.rule));
+        rules.sort_by_key(|line| {
+            (
+                RULES.iter().position(|rule| *rule == line.rule),
+                line.verdict != Verdict::Broken,
+            )
+        });
         json!({
             "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
             "version": "2.1.0",
@@ -235,18 +269,29 @@ impl Report {
                     "name": "Open Compliance",
                     "semanticVersion": crate::VERSION,
                     "informationUri": "https://github.com/1lker/openCompliance",
-                    "rules": rules.iter().map(|line| json!({
-                        "id": line.rule,
-                        "shortDescription": {"text": line.title},
-                        "fullDescription": {"text": line.title},
-                        "help": {"text": self.requirements(texts, &line.requirements)},
-                    })).collect::<Vec<_>>(),
+                    "rules": rules.iter().map(|line| {
+                        let title = headline(texts, line);
+                        let help = [
+                            self.requirements(texts, &line.requirements),
+                            texts.fill("checkGuide", &[("link", GUIDE.to_owned())]),
+                        ];
+                        json!({
+                            "id": rule_id(line),
+                            "shortDescription": {"text": title},
+                            "fullDescription": {"text": title},
+                            "help": {"text": help.join("\n\n")},
+                            "helpUri": GUIDE,
+                        })
+                    }).collect::<Vec<_>>(),
                 }},
                 "results": self.open().map(|line| {
                     let (file, start) = line.place.as_deref().and_then(split).unwrap_or(NO_PLACE);
-                    let why = texts.reasons(&line.reasons);
+                    let mut why = texts.reasons(&line.reasons);
+                    if line.place.is_none() {
+                        why = format!("{why} {}", texts.text("checkNoLine"));
+                    }
                     let mut result = json!({
-                        "ruleId": line.rule,
+                        "ruleId": rule_id(line),
                         "level": self.level(line),
                         "message": {
                             "text": unlinked(&format!("{}: {why}", plain(&line.address))),
@@ -266,7 +311,7 @@ impl Report {
                             }],
                         }],
                         "partialFingerprints": {
-                            "resource/v1": format!("{} {}", line.rule, plain(&line.address)),
+                            "resource/v1": format!("{} {}", rule_id(line), plain(&line.address)),
                         },
                     });
                     if line.is_excepted() {

@@ -136,13 +136,9 @@ pub fn run(
     if as_json && options.annotations {
         return Err("checkUsage".into());
     }
-    let document = super::input(options.file, MAX_PLAN_BYTES).map_err(|_| {
-        if options.file != "-" && fs::File::open(options.file).is_err() {
-            Refused::with("checkNoPlan", options.file)
-        } else {
-            "checkNotPlan".into()
-        }
-    })?;
+    let input =
+        super::open_input(options.file).map_err(|_| Refused::with("checkNoPlan", options.file))?;
+    let document = super::read_json(input, MAX_PLAN_BYTES).map_err(|_| "checkNotPlan")?;
     let sources = Sources::new(options.source);
     let plan = Plan::read(&document, &sources)?;
     let mut found = sources.named(settings::FILE_NAME);

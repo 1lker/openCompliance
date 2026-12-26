@@ -130,11 +130,18 @@ async fn save(mut response: Response, path: &Path) -> Result<Value> {
 }
 
 fn input(file: &str, max: u64) -> Result<Value> {
-    let input: Box<dyn Read> = if file == "-" {
+    read_json(open_input(file).map_err(|_| "input")?, max)
+}
+
+fn open_input(file: &str) -> io::Result<Box<dyn Read>> {
+    Ok(if file == "-" {
         Box::new(io::stdin())
     } else {
-        Box::new(File::open(file).map_err(|_| "input")?)
-    };
+        Box::new(File::open(file)?)
+    })
+}
+
+fn read_json(input: impl Read, max: u64) -> Result<Value> {
     let mut bytes = Vec::new();
     input
         .take(max + 1)
