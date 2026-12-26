@@ -203,11 +203,13 @@ pub async fn update(
     .await?
     .ok_or_else(errors::not_found)?;
     if row.events.is_empty() && row.record_events.is_empty() {
-        return Err(invalid_field(if input.events.is_some() {
-            "events"
+        return Err(if input.events.is_some() {
+            invalid_field("events")
+        } else if input.record_events.is_some() {
+            invalid_field("recordEvents")
         } else {
-            "recordEvents"
-        }));
+            missing_field("events")
+        });
     }
     finish(tx, &token, true).await?;
     Ok(Json(row))

@@ -283,7 +283,8 @@ struct Fields {
     repeat: AdHocRepeat,
 }
 
-/// The last year the task table stores.
+/// The first and the last year the task table stores.
+const FIRST_DUE_YEAR: i32 = 2000;
 const LAST_DUE_YEAR: i32 = 9999;
 
 async fn fields(
@@ -589,6 +590,10 @@ pub async fn update(
         (None, Some(version)) if version > 0 => version,
         _ => return Err(invalid()),
     };
+    // Creating a task refuses every past day under a code of its own.
+    if input.due_on.year() < FIRST_DUE_YEAR {
+        return Err(invalid_field("dueOn"));
+    }
     let fields = fields(&mut tx, &member, &input).await?;
     let current: Option<(i32, bool, String)> = sqlx::query_as(
         "SELECT version, outcome IS NOT NULL, owner_member_id FROM ad_hoc_tasks
