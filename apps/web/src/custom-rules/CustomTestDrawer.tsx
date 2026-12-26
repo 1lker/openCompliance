@@ -362,6 +362,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                   </RadioList>
                 )}
                 {list(passesWhen, setPassesWhen)}
+                {passesWhen.length === 0 && comparison && <Text color="secondary">{t("customTests.compare.only")}</Text>}
                 {passesWhen.length === 0 && !comparison && (submitted || previewed) && <Notice status="error" title={t("customTests.addCondition")} />}
               </FormSection>
               {(comparison || comparable.length > 0) && (

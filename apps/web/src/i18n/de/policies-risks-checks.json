@@ -2480,6 +2480,7 @@
       "add": "Vergleichen",
       "remove": "Vergleich entfernen",
       "none": "Kein Vergleich",
+      "only": "Nur der Vergleich entscheidet",
       "source": "Quelle",
       "matchBy": "Abgleichen nach",
       "expected": "Eine Ressource besteht, wenn ein Treffer",

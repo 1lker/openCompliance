@@ -2583,6 +2583,7 @@
       "add": "Confronta",
       "remove": "Rimuovi confronto",
       "none": "Nessun confronto",
+      "only": "Decide solo il confronto",
       "source": "Fonte",
       "matchBy": "Abbina per",
       "expected": "Una risorsa supera il test quando una corrispondenza",

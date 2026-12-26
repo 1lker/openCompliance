@@ -2480,6 +2480,7 @@
       "add": "Vergelijken",
       "remove": "Vergelijking verwijderen",
       "none": "Geen vergelijking",
+      "only": "Alleen de vergelijking beslist",
       "source": "Bron",
       "matchBy": "Koppelen op",
       "expected": "Een resource slaagt als een overeenkomst",

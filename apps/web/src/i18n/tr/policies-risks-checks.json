@@ -2480,6 +2480,7 @@
       "add": "Karşılaştır",
       "remove": "Karşılaştırmayı kaldır",
       "none": "Karşılaştırma yok",
+      "only": "Yalnızca karşılaştırma belirler",
       "source": "Kaynak",
       "matchBy": "Eşleştirme ölçütü",
       "expected": "Kayıt, eşleşme şu durumdaysa geçer",

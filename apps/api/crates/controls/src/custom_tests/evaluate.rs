@@ -862,8 +862,9 @@ fn summary(evaluation: &Evaluation, conditions: &Conditions) -> String {
 }
 
 /// Judges the test `rule_id` in the caller's transaction and records the result, unless nothing
-/// changed since its last one: no newer collection, none grown too old, no member's change to a resource and no newer
-/// version. A retired test, one a script reports and a source without a collection record nothing.
+/// changed since its last one: no newer collection, none grown too old, no member's change to a
+/// resource and no newer version. A retired test, one a script reports and a source without a
+/// collection record nothing.
 /// Returns whether it recorded a result.
 pub(super) async fn run(
     connection: &mut PgConnection,

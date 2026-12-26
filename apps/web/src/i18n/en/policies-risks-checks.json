@@ -2480,6 +2480,7 @@
       "add": "Compare",
       "remove": "Remove comparison",
       "none": "No comparison",
+      "only": "Only the comparison decides",
       "source": "Source",
       "matchBy": "Match by",
       "expected": "A resource passes when a match",

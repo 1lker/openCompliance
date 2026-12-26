@@ -2583,6 +2583,7 @@
       "add": "Comparar",
       "remove": "Remover comparação",
       "none": "Sem comparação",
+      "only": "Só a comparação decide",
       "source": "Fonte",
       "matchBy": "Corresponder por",
       "expected": "Um recurso passa quando uma correspondência",

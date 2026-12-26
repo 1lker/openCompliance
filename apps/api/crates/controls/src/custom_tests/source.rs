@@ -1,6 +1,6 @@
 //! What a custom test can judge: the kinds of resource the connectors list in the asset
-//! inventory and the people the people tests judge by, with the facts held about each. A fact the source did not report is
-//! unknown, never false, so a test can say that it could not decide.
+//! inventory, and the workspace's people, with the facts held about each. A fact the source did
+//! not report is unknown, never false, so a test can say that it could not decide.
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
