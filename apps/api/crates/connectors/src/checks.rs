@@ -1050,8 +1050,9 @@ fn left_by_aws_account_at(
 ) -> String {
     format!(
         "({provider} = 'aws' AND EXISTS (
-            SELECT 1 FROM aws_accounts account
+            SELECT 1 FROM aws_account_times account
             WHERE (account.workspace_id, account.account_id) = ({workspace}, {target})
+              AND (account.over_at IS NULL OR account.over_at >= {at})
               AND (account.removed_at < {at}
                    OR (account.added_at < {at} AND {checked_at} < account.added_at))))"
     )

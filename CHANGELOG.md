@@ -453,6 +453,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   ([Framework packs](docs/framework-packs.md#readiness)).
 - The server raises its limit of open files at startup, up to 65,536 where the host allows it, and logs the limit in force
   ([self-hosting](docs/self-hosting.md#optional-container-resource-limits)).
+- **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after
+  it was taken off no longer fills the days in between, and a repository taken out of scope, or an AWS account added
+  again, keeps what it said on the days before. This holds for changes made after the update, for the audit, the
+  framework page and **Trends**. Migration `0723_past_links_and_scope` ([Framework
+  packs](docs/framework-packs.md#readiness)).
 
 ## 0.4.0 (2026-12-25)
 

@@ -660,6 +660,19 @@ fn control_revision_then(before: &str) -> String {
     )
 }
 
+/// SQL condition: the mapping `mapping` (`framework_requirement_mappings`) stood just before the moment
+/// `before`, also where it was ended and taken back since.
+fn mapped_then(mapping: &str, before: &str) -> String {
+    format!(
+        "({mapping}.mapped_at < {before}
+          AND ({mapping}.unmapped_at IS NULL OR {mapping}.unmapped_at >= {before})
+          AND NOT EXISTS (
+              SELECT 1 FROM framework_requirement_mapping_gaps gap
+              WHERE (gap.workspace_id, gap.mapping_id) = ({mapping}.workspace_id, {mapping}.id)
+                AND gap.unmapped_at < {before} AND gap.mapped_at >= {before}))"
+    )
+}
+
 /// The name of the relation [`recorded_tests_cte`] defines.
 const RECORDED_TESTS: &str = "recorded_tests";
 
@@ -827,7 +840,7 @@ async fn judge_packs(
             .or_default()
             .push((id, identifier, title, is_section));
     }
-    let mapping_rows = sqlx::query_as::<_, (i64, i64, i64, bool)>(
+    let mapping_rows = sqlx::query_as::<_, (i64, i64, i64, bool)>(sqlx::AssertSqlSafe(format!(
         "SELECT r.pack_id, m.requirement_id, m.control_id,
                 (c.retired_at IS NOT NULL AND ($3::timestamptz IS NULL OR c.retired_at < $3)) AS retired
          FROM framework_requirement_mappings m
@@ -836,10 +849,10 @@ async fn judge_packs(
          WHERE m.workspace_id = $1 AND r.pack_id = ANY($2)
            AND ($3::timestamptz IS NULL OR c.created_at < $3)
            AND (($3::timestamptz IS NULL AND m.unmapped_at IS NULL)
-                OR ($3::timestamptz IS NOT NULL AND m.mapped_at < $3
-                    AND (m.unmapped_at IS NULL OR m.unmapped_at >= $3)))
+                OR ($3::timestamptz IS NOT NULL AND {mapped}))
          ORDER BY m.id",
-    )
+        mapped = mapped_then("m", "$3"),
+    )))
     .bind(workspace)
     .bind(&pack_ids)
     .bind(before)
@@ -1973,9 +1986,9 @@ pub async fn packs_reading(
         "SELECT DISTINCT r.pack_id
          FROM framework_requirement_mappings m
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-         WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND m.mapped_at < $4
-           AND (m.unmapped_at IS NULL OR m.unmapped_at >= $4)
-           AND EXISTS (SELECT 1 FROM ({own}) own WHERE own.rule_id = ANY($3))"
+         WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND {mapped}
+           AND EXISTS (SELECT 1 FROM ({own}) own WHERE own.rule_id = ANY($3))",
+        mapped = mapped_then("m", "$4"),
     )))
     .bind(workspace)
     .bind(packs)
@@ -2052,8 +2065,8 @@ pub async fn packs_with_lost_evidence(
          FROM framework_requirement_mappings m
          JOIN affected ON affected.id = m.control_id
          JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (m.workspace_id, m.requirement_id)
-         WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND m.mapped_at < $3
-           AND (m.unmapped_at IS NULL OR m.unmapped_at >= $3)",
+         WHERE m.workspace_id = $1 AND r.pack_id = ANY($2) AND {mapped}",
+        mapped = mapped_then("m", "$3"),
         erased = erased_runs("$1", BEFORE),
         revision = control_revision_then(BEFORE),
         pin_applies = applies("pin"),

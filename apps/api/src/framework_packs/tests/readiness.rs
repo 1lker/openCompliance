@@ -1166,6 +1166,17 @@ async fn a_failure_attached_later_holds_the_days_before_it_was_attached() {
         );
     }
 
+    // Out of scope once more, it leaves the days since the first time as they were.
+    sqlx::query(
+        "UPDATE connector_repositories_left SET left_at=statement_timestamp(),returned_at=NULL
+         WHERE workspace_id=$1",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(f.met_by_day().await, [Some(0), Some(1), Some(0), Some(1)]);
+
     // A linked pass stops counting from the day a later run on its target failed, and a run that
     // gives no answer does not bring it back. A closed audit period reads its last day the same way.
     let f = fixture().await;
@@ -1994,6 +2005,17 @@ async fn a_past_day_doubts_passes_while_another_account_was_not_read() {
              WHERE workspace_id=$1",
             [Some(1), Some(0), Some(1), Some(1)],
         ),
+        // Added again, it leaves the days before as they were.
+        (
+            "UPDATE aws_accounts SET external_id='again',removed_by_member_id=NULL,removed_at=NULL,
+                    added_at=statement_timestamp()
+             WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(1), Some(0)],
+        ),
+        (
+            "DELETE FROM aws_accounts WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
     ] {
         sqlx::query(sql)
             .bind(&f.workspace)
@@ -2037,5 +2059,53 @@ async fn a_past_day_doubts_passes_while_another_account_was_not_read() {
             .await
             .unwrap();
         assert_eq!(f.met_by_day().await, expected);
+    }
+
+    // Nor does one on a repository. Taking the unread one out of scope leaves the days before as
+    // they were, and so does unmapping a control and mapping it again.
+    let f = fixture().await;
+    f.evidenced_control(RULE).await;
+    f.connector_run("1", RULE, "passed", RUN_DAYS_AGO).await;
+    for (sql, expected) in [
+        (
+            "WITH heads AS (UPDATE live_connector_heads SET provider='gitlab' WHERE workspace_id=$1),
+                  records AS (UPDATE connector_check_records SET provider='gitlab' WHERE workspace_id=$1)
+             INSERT INTO gitlab_projects
+                 (workspace_id,project_id,path_with_namespace,decision,decided_by_member_id,decided_at)
+             VALUES ($1,1,'synthetic/read','selected','operator',statement_timestamp()-interval '30 days'),
+                    ($1,2,'synthetic/unread','selected','operator',statement_timestamp()-interval '2 days')",
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "UPDATE gitlab_projects SET decision='out_of_scope',out_of_scope_reason='Synthetic',
+                    decided_at=statement_timestamp()-interval '1 day'
+             WHERE workspace_id=$1 AND project_id=2",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
+        (
+            "UPDATE framework_requirement_mappings SET unmapped_at=statement_timestamp()
+             WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(1), Some(0)],
+        ),
+        (
+            "UPDATE framework_requirement_mappings SET unmapped_at=NULL WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(1), Some(1)],
+        ),
+        (
+            "UPDATE framework_requirement_mappings SET unmapped_at=statement_timestamp()-interval '1 day'
+             WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(0), Some(0)],
+        ),
+        (
+            "UPDATE framework_requirement_mappings SET unmapped_at=NULL WHERE workspace_id=$1",
+            [Some(1), Some(0), Some(0), Some(1)],
+        ),
+    ] {
+        sqlx::query(sql)
+            .bind(&f.workspace)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        assert_eq!(f.met_by_day().await, expected, "{sql}");
     }
 }
