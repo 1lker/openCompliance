@@ -8,9 +8,10 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { comparisonText, conditionText, matchKeyLabel, sourceLabel, type CustomTestConditions } from "./conditions";
 import type { CustomTestEvaluation, CustomTestPreview, CustomTestResource } from "./transport";
 
-/** Why a test had nothing to judge: its list was sent without records, or the filters left none. */
+/** Why a test had nothing to judge: its list or connected source holds nothing, or the filters left none. */
 export function nothingJudgedText({ listed }: CustomTestEvaluation, conditions: CustomTestConditions | null | undefined): string {
-  return translate(listed === 0 && conditions?.source === "custom_list" ? "customTests.emptyList" : "customTests.noneApply");
+  if (listed > 0) return translate("customTests.noneApply");
+  return translate(conditions?.source === "custom_list" ? "customTests.emptyList" : "customTests.emptySource");
 }
 
 /** How many resources passed, failed and could not be decided; or why there were none. */

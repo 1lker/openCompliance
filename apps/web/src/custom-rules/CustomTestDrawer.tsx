@@ -123,10 +123,12 @@ function draftFits(draft: Draft, choice: CustomTestFieldChoice | undefined): boo
 const placeOf = ({ source, sourceList }: CustomTestPlace): CustomTestPlace => ({ source, ...(sourceList ? { sourceList } : {}) });
 
 /**
- * A source as the form offers it. A list sent without records names no fact and no key, so it keeps those the saved
- * conditions read: the test can still be renamed or edited.
+ * A source as the form offers it. A list without records names no fact and no key, so it keeps those the saved
+ * conditions read: the test can still be renamed or edited. A list that still names its columns keeps the other facts
+ * alone, since a column it does not name is no longer sent.
  */
 function withSaved(item: CustomTestSourceChoice, saved: readonly CustomTestCondition[], matchBy?: CustomTestMatchKey): CustomTestSourceChoice {
+  if (item.source !== "custom_list") return item;
   const fields = new Map<string, CustomTestFieldChoice>();
   for (const { field, key, columnType, operator } of saved) {
     const id = choiceKey({ field, key });
@@ -137,10 +139,12 @@ function withSaved(item: CustomTestSourceChoice, saved: readonly CustomTestCondi
       operators: operators.includes(operator) ? operators : [...operators, operator], options: [],
     });
   }
+  const kept = [...fields.values()].filter(({ field }) => item.fields.length === 0
+    || (field !== "column" && !item.fields.some((offered) => offered.field === field)));
   return {
     ...item,
-    fields: item.fields.length > 0 ? item.fields : [...fields.values()],
-    matchKeys: item.matchKeys.length > 0 || !matchBy ? item.matchKeys : [matchBy],
+    fields: [...item.fields, ...kept],
+    matchKeys: !matchBy || item.matchKeys.includes(matchBy) ? item.matchKeys : [...item.matchKeys, matchBy],
   };
 }
 

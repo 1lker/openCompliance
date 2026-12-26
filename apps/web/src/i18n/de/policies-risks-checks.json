@@ -2360,6 +2360,7 @@
     "tally": "{{passed}} bestanden, {{failed}} nicht bestanden, {{undecided}} offen",
     "noneApply": "Keine Ressource entspricht den Filtern.",
     "emptyList": "Die Liste ist leer.",
+    "emptySource": "Die Quelle enthält keine Ressourcen.",
     "incomplete": "Die letzte Erfassung hat nicht die ganze Quelle gelesen, daher reichen die Nachweise nicht aus.",
     "outdated": "Die letzte Erfassung ist zu alt, daher reichen die Nachweise nicht aus.",
     "passes": "Besteht",
