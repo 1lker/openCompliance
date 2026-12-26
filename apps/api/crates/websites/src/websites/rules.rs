@@ -403,7 +403,7 @@ fn http_redirects(host: &str, reading: &Reading, plain_port_open: bool) -> (Deci
                 Outcome::InsufficientEvidence,
                 Some(CoverageReason::NotStated),
                 format!(
-                    "The connection to {host} on port {PLAIN_PORT} was refused. No listed website answered this server on that port in this run, so its own network may be blocking the port."
+                    "The connection to {host} on port {PLAIN_PORT} was refused. No listed website answered this server on that port in this run, so its own network may be blocking the port. Redirect port {PLAIN_PORT} to HTTPS, or list another website that answers there."
                 ),
             ),
             // Closed on one port and silent on the other: the website may simply be down.

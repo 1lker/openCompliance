@@ -124,7 +124,7 @@ pub const CATALOG: [CatalogRule; 4] = [
     CatalogRule {
         rule: HTTP_REDIRECTS,
         resource_scope: LISTED,
-        how_to_fix: "Answer every request on port 80 with a permanent redirect to the same address under https://, or stop listening on port 80. Most content delivery networks have a setting for it, often called Always use HTTPS.",
+        how_to_fix: "Answer every request on port 80 with a permanent redirect to the same address under https://, or, if another listed website answers on port 80, stop listening there. Most content delivery networks have a setting for it, often called Always use HTTPS.",
         versions: &[RuleVersion {
             version: HTTP_REDIRECTS.version,
             why_it_matters: Some(

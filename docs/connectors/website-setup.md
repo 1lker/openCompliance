@@ -29,7 +29,7 @@ The server looks a name up once per run and connects only to the addresses that 
 - One address per name and run is read: the first that answers. Servers behind the same name that are set up differently can go unnoticed.
 - Cipher suites, HTTP Strict Transport Security and the content of the pages are not tested.
 - A firewall in front of the website may refuse the server that runs Open Compliance and answer everyone else, or the reverse. The results describe what this server was given.
-- A website that refuses connections on port 80 looks the same as a firewall of your own that blocks the port. Without another listed website that answers there, its redirect test shows insufficient evidence.
+- A website that refuses connections on port 80 looks the same as a firewall of your own that blocks the port. Without another listed website that answers there, its redirect test shows insufficient evidence. Redirect port 80 to HTTPS, or list another website that answers there.
 - An outgoing proxy is not used for these connections. A server that reaches the internet only through one reports insufficient evidence.
 
 ## Check it works
