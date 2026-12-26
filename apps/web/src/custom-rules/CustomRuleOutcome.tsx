@@ -9,7 +9,7 @@ import { ProofList, ProofRow } from "../ui/layout/ProofRows";
 import { SegmentedBar, type BarSegment } from "../ui/SegmentedBar";
 import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
 import { changedColumnText, type CustomTestConditions } from "./conditions";
-import { comparisonFault, openText } from "./EvaluationSummary";
+import { comparisonFault, nothingJudgedText, openText } from "./EvaluationSummary";
 import { isConnectedTest, type CustomCatalogEntry, type CustomRuleResult, type CustomTestEvaluation } from "./transport";
 
 type Say = TFunction<"policies-risks-checks">;
@@ -36,7 +36,7 @@ function verdictText(t: Say, result: CustomRuleResult, evaluation: CustomTestEva
     !complete ? t("customTests.say.unread") : outdated ? t("customTests.say.outdated") : comparisonFault(evaluation, result.conditions),
   ].filter(Boolean);
   if (found.length > 0) return found.join(" ");
-  if (applies === 0) return t("customTests.noneApply");
+  if (applies === 0) return nothingJudgedText(evaluation, result.conditions);
   if (result.result !== "passed") return t("customTests.say.notDecided");
   return isPassShown ? t("customTests.say.passed", { count: passed, value: formatCount(passed) }) : t("customTests.say.noLongerCounts");
 }

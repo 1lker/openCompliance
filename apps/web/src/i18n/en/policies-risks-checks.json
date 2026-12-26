@@ -2359,6 +2359,7 @@
     "previewFailed": "Could not preview the result. Try again.",
     "tally": "{{passed}} passed, {{failed}} failed, {{undecided}} undecided",
     "noneApply": "No resource matches the filters.",
+    "emptyList": "The list is empty.",
     "incomplete": "The latest collection did not read the whole source, so the result is insufficient evidence.",
     "outdated": "The latest collection is too old to count, so the result is insufficient evidence.",
     "passes": "Passes",
