@@ -23,6 +23,8 @@ jobs:
           target/debug/oc check plan plan.json --source trial --sarif prod.sarif || status=$?
           [[ $status == 1 ]]
           cp prod.sarif dev.sarif
+          # The first database is repaired in dev only.
+          jq 'del(.runs[].results[] | select(.locations[0].logicalLocations[0].fullyQualifiedName | endswith("[\"a\"]")))' prod.sarif > dev.sarif
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: dev.sarif
