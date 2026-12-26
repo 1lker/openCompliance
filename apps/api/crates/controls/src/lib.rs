@@ -59,8 +59,8 @@ use open_compliance_connectors::{
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, evidence_store,
-    file_turns, http_defaults, installation_identity, limits, notices, notification_events,
-    oidc_provider, page_cursor, people, route_guard, valid_id, validation,
+    file_turns, http_defaults, installation_identity, limits, malware_scan, notices,
+    notification_events, oidc_provider, page_cursor, people, route_guard, valid_id, validation,
 };
 use open_compliance_crowdstrike_falcon::crowdstrike_falcon;
 use open_compliance_datadog::datadog;

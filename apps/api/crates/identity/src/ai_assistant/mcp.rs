@@ -21,7 +21,7 @@ use open_compliance_core::{
 
 use super::{
     catalog, enabled, tools,
-    write_tools::{self, Caller},
+    write_tools::{self, Argument, Caller},
 };
 use crate::{AppError, AppState, ErrorCode, errors};
 
@@ -89,10 +89,11 @@ pub struct Listing {
 }
 
 /// Whether a tool call reads or changes the workspace.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug)]
 enum Call {
     Read,
-    Change,
+    /// With the tool's arguments, whose names a refusal uses.
+    Change(&'static [Argument]),
 }
 
 /// The Activity event of a read, recorded before it is made.
@@ -109,6 +110,18 @@ fn refusal_code(body: &[u8]) -> String {
         .ok()
         .and_then(|body| body.get("error").and_then(Value::as_str).map(str::to_owned))
         .unwrap_or_else(|| "invalid_request".to_owned())
+}
+
+/// The refused field under the tool's own name and what is wrong with it, such as
+/// `: owner_member_id is missing`. Empty when the refusal names no field.
+fn refused_argument(body: &[u8], arguments: &[Argument]) -> String {
+    let body = serde_json::from_slice::<Value>(body).unwrap_or_default();
+    match (body["field"].as_str(), body["problem"].as_str()) {
+        (Some(field), Some(problem)) => {
+            format!(": {} is {problem}", write_tools::own_name(arguments, field))
+        }
+        _ => String::new(),
+    }
 }
 
 /// What to do after a refusal that reading the record again resolves.
@@ -131,10 +144,10 @@ fn answer(answered: InternalAnswer, call: Call) -> Value {
             Call::Read => {
                 "The answer is too long to return. Narrow the call with a filter, or read one record."
             }
-            Call::Change if answered.status.is_success() => {
+            Call::Change(_) if answered.status.is_success() => {
                 "The change was made, but its answer is too long to return."
             }
-            Call::Change => "The change could not be made. Try again later.",
+            Call::Change(_) => "The change could not be made. Try again later.",
         });
     }
     match (answered.status, call) {
@@ -145,7 +158,7 @@ fn answer(answered: InternalAnswer, call: Call) -> Value {
         (StatusCode::FORBIDDEN, Call::Read) => {
             tool_failure("The member's role in this workspace cannot read this. Nothing was read.")
         }
-        (StatusCode::FORBIDDEN, Call::Change) => tool_failure(
+        (StatusCode::FORBIDDEN, Call::Change(_)) => tool_failure(
             "The member's role in this workspace cannot make this change. Nothing changed.",
         ),
         (StatusCode::NOT_FOUND, _) => {
@@ -159,22 +172,23 @@ fn answer(answered: InternalAnswer, call: Call) -> Value {
         }
         (
             StatusCode::BAD_REQUEST | StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY,
-            Call::Change,
+            Call::Change(arguments),
         ) => {
             let code = refusal_code(&answered.body);
+            let field = refused_argument(&answered.body, arguments);
             tool_failure(&format!(
-                "The workspace refused the change ({code}). Nothing changed.{}",
+                "The workspace refused the change ({code}{field}). Nothing changed.{}",
                 next_step(&code)
             ))
         }
         (StatusCode::UNAUTHORIZED, Call::Read) => tool_failure(
             "The member can no longer read this workspace: their membership or audit access has ended.",
         ),
-        (StatusCode::UNAUTHORIZED, Call::Change) => tool_failure(
+        (StatusCode::UNAUTHORIZED, Call::Change(_)) => tool_failure(
             "This connection can no longer change the workspace: it was revoked or has expired, or the member's membership has ended. Nothing changed.",
         ),
         (_, Call::Read) => tool_failure("The workspace could not answer. Try again later."),
-        (_, Call::Change) => tool_failure("The change could not be made. Try again later."),
+        (_, Call::Change(_)) => tool_failure("The change could not be made. Try again later."),
     }
 }
 
@@ -490,7 +504,7 @@ pub async fn serve(
             if !extended {
                 tools::limit_fields(tool.path, &mut changed);
             }
-            return Ok(called(&id, answer(changed, Call::Change)));
+            return Ok(called(&id, answer(changed, Call::Change(tool.arguments))));
         }
         _ => error(
             &id,
@@ -635,7 +649,7 @@ mod tests {
                     body: axum::body::Bytes::from(body.to_owned()),
                     too_large: false,
                 },
-                Call::Change,
+                Call::Change(write_tools::find("update_vendor").unwrap().arguments),
             )
         };
         let resolved = refused(
@@ -645,6 +659,19 @@ mod tests {
         assert_eq!(resolved["isError"], true);
         let text = resolved["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("comment_thread_resolved") && text.contains("Nothing changed"));
+        for (field, own) in [
+            ("ownerMemberId", "owner_member_id"),
+            ("contacts[1].email", "contacts[1].email"),
+            ("risk.inherentScores.impact", "risk.inherent_scores.impact"),
+        ] {
+            let body = json!({"error": "invalid_request", "field": field, "problem": "invalid"});
+            let named = refused(StatusCode::BAD_REQUEST, &body.to_string());
+            let text = named["content"][0]["text"].as_str().unwrap();
+            assert!(
+                text.contains(&format!("(invalid_request: {own} is invalid)")),
+                "{text}"
+            );
+        }
         let added = refused(StatusCode::CREATED, r#"{"id":"1"}"#);
         assert_eq!(added["isError"], false);
         assert_eq!(added["content"][0]["text"], r#"{"id":"1"}"#);

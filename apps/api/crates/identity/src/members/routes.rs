@@ -24,7 +24,7 @@ use crate::{
     access::{self, AccessPolicy, Member},
     assignment_members, errors, limits,
     members::example_roster as roster,
-    valid_id, validation,
+    password_sign_in, valid_id, validation,
 };
 
 #[derive(Deserialize)]
@@ -76,6 +76,12 @@ fn mark_roster(policy: &AccessPolicy, workspace: &str, mut member: MemberRow) ->
     member.example_roster = roster::is_roster_member(policy, workspace, &member.member_id);
     if member.example_roster && member.standing == MemberStanding::NeedsAction {
         member.standing = MemberStanding::Active;
+    }
+    if !password_sign_in::offered_under(policy) {
+        member.has_password = false;
+    }
+    if !password_sign_in::passkeys::passkeys_offered(policy) {
+        member.has_passkey = false;
     }
     member
 }

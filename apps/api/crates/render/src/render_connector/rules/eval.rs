@@ -136,7 +136,7 @@ pub(super) fn evaluate_all_with_versions(
             .map(|rule| ctx.owner_not_found_result(versions.select_rule(rule)))
             .collect();
     }
-    vec![
+    let results = vec![
         eval_admins_mfa(&ctx),
         eval_all_members_mfa(&ctx),
         eval_leavers_removed(&ctx, versions.leavers_removed_v1),
@@ -166,7 +166,8 @@ pub(super) fn evaluate_all_with_versions(
         eval_key_value_persistence(&ctx),
         eval_postgres_storage_autoscaling(&ctx, versions.postgres_storage_autoscaling_v1),
         eval_postgres_credential_rotation(&ctx),
-    ]
+    ];
+    super::untested::note(inputs, results)
 }
 
 struct Context<'a> {

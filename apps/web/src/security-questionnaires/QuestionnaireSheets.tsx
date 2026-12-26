@@ -1,9 +1,11 @@
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { DividerRows, FoldedRows } from "../ui/layout";
 import type { SheetChoice, SheetPreview } from "./transport";
 
 /** What the server said about a file it could not read, in the words of the field. */
@@ -13,10 +15,13 @@ export const FILE_PROBLEMS = {
   questionnaire_text_too_long: "questionnaires.fileTooLong",
   import_too_large: "questionnaires.fileTooLarge",
   payload_too_large: "questionnaires.fileTooLarge",
-  questionnaire_pdf_has_no_fields: "questionnaires.filePdfNoFields",
+  questionnaire_pdf_has_no_fields: "questionnaires.filePdfNoText",
   pdf_encrypted: "questionnaires.filePdfLocked",
   pdf_unreadable: "questionnaires.filePdfUnreadable",
   pdf_too_large: "questionnaires.fileTooLarge",
+  file_malware_found: "common:fileScan.found",
+  file_not_scannable: "common:fileScan.notScannable",
+  malware_scanner_unavailable: "common:fileScan.unavailable",
 };
 
 export function fileProblem(code: string) {
@@ -131,7 +136,7 @@ function sheetSummary(sheet: Sheet, answers: AnswerUse, t: Translate): string | 
   ].filter(Boolean).join(" ");
 }
 
-/** The card of one sheet or table of the chosen file: whether to read it, and its columns. */
+/** The card of one sheet or table of the chosen file: whether to read it, its columns and, of a PDF's text, the questions found. */
 export function SheetSection({ sheet, fileName, answers, problem, answerProblem, isDisabled, onChange }: {
   sheet: Sheet;
   fileName?: string;
@@ -144,7 +149,7 @@ export function SheetSection({ sheet, fileName, answers, problem, answerProblem,
   onChange: (change: Partial<Sheet>) => void;
 }) {
   const { t } = useTranslation("privacy");
-  const isDocument = /\.docx$/i.test(fileName ?? "");
+  const isDocument = /\.(?:docx|pdf)$/i.test(fileName ?? "");
   const options = columnOptions(sheet.preview, t);
   // Answers that were given stand in a column with text.
   const answerOptions = (answers === "read" ? options : emptyColumnOptions(sheet.preview, options, t))
@@ -215,6 +220,13 @@ export function SheetSection({ sheet, fileName, answers, problem, answerProblem,
           </FieldPair>
         )}
       </>)}
+      {sheet.read && sheet.preview.questions.length > 0 && sheet.questionColumn === sheet.preview.questionColumn?.toString() && (
+        <FoldedRows label={t("questionnaires.foundQuestions")} isIndented>
+          <DividerRows kind="log" isNumbered aria-label={t("questionnaires.foundQuestions")}>
+            {sheet.preview.questions.map((question, at) => <Text key={at}><bdi>{question}</bdi></Text>)}
+          </DividerRows>
+        </FoldedRows>
+      )}
     </FormSection>
   );
 }

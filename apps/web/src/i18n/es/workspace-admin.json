@@ -145,6 +145,7 @@
     "roster": "Lista de ejemplo (vista previa)",
     "linkPassword": "Enlace de inicio de sesión o contraseña",
     "linkPasswordPasskey": "Enlace de inicio de sesión, contraseña o llave de acceso",
+    "linkPasskey": "Enlace de inicio de sesión o llave de acceso",
     "identity": "Identidad del espacio de trabajo",
     "signInAndAccess": "Inicio de sesión y acceso",
     "signInAdministratorsOnly": "Solo los miembros con los permisos de Administrador pueden cambiar los proveedores de inicio de sesión y SAML.",
@@ -1831,6 +1832,7 @@
       "policy_acknowledgements_overdue": "Acuses de recibo vencidos",
       "policy_acknowledgement_renewal": "Renovación del acuse de recibo",
       "training": "Formación",
+      "device_statement": "Dispositivo",
       "mention": "Mención",
       "ad_hoc_task": "Tarea",
       "offboarding_overdue": "Baja vencida",
@@ -1876,10 +1878,12 @@
     "step": {
       "acknowledge_policy": "Leer y confirmar",
       "complete_training": "Completar formación",
+      "state_own_computer": "Responder",
       "complete_task": "Completar tarea",
       "upload_evidence": "Subir evidencia",
       "record_report": "Registrar informe original",
       "record_retest": "Registrar nueva prueba",
+      "implement_change": "Registrar implementación",
       "assign_remediation": "Asignar corrección",
       "review_control": "Revisar control",
       "open_check": "Abrir comprobación",
@@ -1894,10 +1898,14 @@
       "send_reminders": "Enviar recordatorios",
       "review_access": "Revisar acceso"
     },
+    "stateComputer": "Declarar los ajustes de su ordenador",
     "scheduled": {
       "management_review": "Revisión por la dirección programada",
       "internal_audit": "Auditoría interna programada"
     },
+    "recordChanges_one": "Registrar {{value}} cambio aprobado",
+    "recordChanges_other": "Registrar {{value}} cambios aprobados",
+    "recordChanges_many": "Registrar {{value}} cambios aprobados",
     "reviewControls_one": "Revisar {{value}} control",
     "reviewControls_many": "Revisar {{value}} controles",
     "reviewControls_other": "Revisar {{value}} controles",
@@ -3038,7 +3046,7 @@
       "classes": "Reglas de conservación por clase de evidencia",
       "due": "Próximo vencimiento el <date/>",
       "updated": "Actualizado el <date/>",
-      "updatedBy": "Actualizado el <date/> por <person/>"
+      "updatedBy": "Actualizado el <date/> <by><word>por</word> <person/></by>"
     },
     "page": {
       "run": "Aplicar conservación ahora",
