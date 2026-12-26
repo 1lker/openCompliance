@@ -445,7 +445,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths.frameworks,
     validateSearch: searchParams(
-      "pack", "tab", "section", "requirement", "starter", "missing", "period", "state", "q",
+      "pack", "tab", "section", "requirement", "starter", "missing", "period", "state", "q", "show",
       "baseline", "level", "riskClass", "role", "specificationType", "appliesFrom",
       "version", "entry", "snapshot", "domain", "risk", "gapKind", "engagementId", "statement", "peek", "page", "historyPage",
     ),

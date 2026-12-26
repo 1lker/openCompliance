@@ -17,6 +17,8 @@ export function parseGapFilter(value: string | null): GapFilter {
 export type PackSearchFilters = {
   state?: GapFilter;
   q?: string;
+  /** Also lists what is outside the chosen level, which the list leaves out by itself. */
+  show?: "all";
 } & RequirementFacetFilters;
 
 /**
@@ -38,6 +40,7 @@ export function packSearch(
   if (pack && period) params.set("period", period);
   if (pack && filters?.state && filters.state !== "all") params.set("state", filters.state);
   if (pack && filters?.q) params.set("q", filters.q);
+  if (pack && filters?.show) params.set("show", filters.show);
   if (pack && filters) {
     for (const key of REQUIREMENT_FACETS) {
       const value = filters[key];

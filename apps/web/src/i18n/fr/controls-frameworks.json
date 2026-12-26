@@ -2187,7 +2187,7 @@
     "choose": "Choisir le niveau",
     "change": "Changer de niveau",
     "title": "Quel niveau visez-vous ?",
-    "effect": "Seules les exigences de ce niveau comptent. Les autres restent dans la liste.",
+    "effect": "Seules les exigences de ce niveau comptent. Les autres sont dans « Toutes les exigences ».",
     "every": "Les {{value}} exigences",
     "lowBaseline": "Référentiel faible",
     "moderateBaseline": "Référentiel modéré",
@@ -2205,6 +2205,7 @@
     "ended": "Le niveau choisi ne s'applique plus.",
     "since": "depuis le {{date}}",
     "outside": "Hors du niveau",
+    "allRequirements": "Toutes les exigences",
     "outsideSentence_one": "{{total}} est hors du niveau choisi ({{level}}).",
     "outsideSentence_many": "{{total}} sont hors du niveau choisi ({{level}}).",
     "outsideSentence_other": "{{total}} sont hors du niveau choisi ({{level}})."
