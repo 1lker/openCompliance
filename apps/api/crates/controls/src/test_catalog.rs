@@ -347,6 +347,10 @@ pub const SHIPPED: &[CatalogRule] = &[
     crate::email_domain::CATALOG[9],
     crate::email_domain::CATALOG[10],
     crate::email_domain::CATALOG[11],
+    crate::websites::CATALOG[0],
+    crate::websites::CATALOG[1],
+    crate::websites::CATALOG[2],
+    crate::websites::CATALOG[3],
     azure::CATALOG[0],
     azure::CATALOG[1],
     azure::CATALOG[2],
@@ -794,6 +798,7 @@ pub fn replayable_rules() -> impl Iterator<Item = RuleIdentity> {
     rules.extend(google_directory::essential_eight::RULES);
     rules.extend(google_directory::essential_eight::HISTORICAL_RULES);
     rules.extend(crate::email_domain::CATALOG.iter().map(|entry| entry.rule));
+    rules.extend(crate::websites::CATALOG.iter().map(|entry| entry.rule));
     rules.extend(crate::azure::rules::RULES);
     rules.extend(azure::V1_RULES);
     rules.extend(azure::V2_RULES);

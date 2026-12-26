@@ -2762,7 +2762,7 @@
     "olderPageFailed": "Impossibile caricare altri elementi di {{label}}.",
     "loading": "Caricamento di {{label}}",
     "loadOlder": "Carica precedenti: {{label}}",
-    "reasons": "Ingresso: {{entry}} Ritiro: {{retirement}}",
+    "reasons": "Ingresso: {{entry}} · Ritiro: {{retirement}}",
     "enteredBy": "Inserita da <person/> il <date/>",
     "retiredBy": "Ritirata da <person/> il <date/>",
     "correctedBy": "Corretta da <person/> il <date/>",
@@ -2958,7 +2958,7 @@
       "cookie_consents": "Le scelte fatte dai visitatori nel banner dei cookie del vostro sito.",
       "connector_receipts": "Esiti delle verifiche automatiche, record dei connettori e ricevute di riesame.",
       "uploaded_documents": "Documenti di evidenza caricati e versioni dei file.",
-      "people_records": "Profili dei membri disattivati, account di directory, elenchi del personale, identità sulle piattaforme di hosting del codice e contatti dei fornitori dopo la rimozione o l’uscita.",
+      "people_records": "Profili dei membri disattivati, account di directory, elenchi del personale, i vostri elenchi, identità sulle piattaforme di hosting del codice e contatti dei fornitori dopo la rimozione o l’uscita.",
       "activity_log": "Eventi di attività dell’area di lavoro."
     },
     "blockerKind": {
@@ -3244,7 +3244,15 @@
       "requestExample": "18",
       "gitlabApproval": "Approvazione retrospettiva GitLab",
       "memberId": "ID membro",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Record di un vostro elenco",
+      "listRecordId": "ID del record",
+      "listRecordNoValue": "Vuoto",
+      "listRecordSearch": "Cerca nei record",
+      "listRecordEmpty": "I vostri elenchi non contengono record.",
+      "listRecordNone": "Nessun record corrispondente",
+      "listRecordMore": "Digitare altro testo per vedere altri record.",
+      "listRecordFailed": "Impossibile caricare i record."
     },
     "blockerReasons": {
       "pinned": "Fissato alle evidenze attuali di un controllo",

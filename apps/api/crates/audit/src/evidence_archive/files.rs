@@ -186,7 +186,9 @@ controls.csv   {} controls{}
                A check attached to a control reads as the latest run on the same target that
                counts{by_then}: a passed one can read failed. A failed one reads passed only once
                it is proven fixed, and insufficient evidence when that proof no longer counts or a
-               later run could not read enough. The note says which run took its place.
+               later run could not read enough. Either reads not_applicable once all that failed is
+               left out of the tests, and insufficient evidence when that run no longer counts. The
+               note says which run took its place.
                Coverage says how much the source read: a result with partial or incomplete coverage
                says nothing about the rest. The note also says when evidence was attached to an
                earlier revision of the control
@@ -354,12 +356,18 @@ fn notes(evidence: &Evidence, control: &Control, last_day: NaiveDate) -> String 
             evidence.dated,
             at.date_naive()
         ));
-        if evidence.pass_lapsed {
-            notes.push(
-                "The later run passed, but it no longer counts: it is too old, or its source is \
-                 disconnected"
+        match evidence.lapsed_run.as_deref() {
+            Some("passed") => notes.push(
+                "The later run passed, but it no longer counts: it is too old, its source is \
+                 disconnected, or its target or test does not count in the workspace any more"
                     .to_owned(),
-            );
+            ),
+            Some(_) => notes.push(
+                "In the later run all that failed was left out of the tests, but it no longer counts: \
+                 its source is disconnected, or its target or test does not count in the workspace any more"
+                    .to_owned(),
+            ),
+            None => {}
         }
     }
     if evidence.failure_deleted {

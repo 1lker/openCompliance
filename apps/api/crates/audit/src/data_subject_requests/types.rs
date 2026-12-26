@@ -1119,7 +1119,8 @@ pub struct ErasureTarget {
     /// `gitlab_mr_author:<project_id>:<mr_iid>`,
     /// `gitlab_retrospective_approval:<project_id>:<mr_iid>`, `vendor_contact:<id>`, `training_snapshot:<provider>`,
     /// `people_joins_screening_import:<id>`, `people_joins_training_import:<id>`,
-    /// `account_asset:<asset_id>`, `okta_admin:<user_id>`, `entra_admin:<object_id>`, or
+    /// `account_asset:<asset_id>`, `custom_list_record:<record_id>`, `okta_admin:<user_id>`,
+    /// `entra_admin:<object_id>`, or
     /// `person:<person_id>` (with deterministic `:sha256:<64-hex>` compact form when a
     /// code-host key exceeds 256 characters or starts with `sha256:`).
     #[schema(min_length = 1, max_length = 256)]

@@ -2685,7 +2685,7 @@
     "olderPageFailed": "Kan oudere {{label}} niet laden.",
     "loading": "{{label}} laden",
     "loadOlder": "Oudere {{label}} laden",
-    "reasons": "Opname: {{entry}} Uitfasering: {{retirement}}",
+    "reasons": "Opname: {{entry}} · Uitfasering: {{retirement}}",
     "enteredBy": "Toegevoegd door <person/> op <date/>",
     "retiredBy": "Uitgefaseerd door <person/> op <date/>",
     "correctedBy": "Gecorrigeerd door <person/> op <date/>",
@@ -2879,7 +2879,7 @@
       "cookie_consents": "De keuzes die bezoekers maakten in de cookiebanner van uw website.",
       "connector_receipts": "Geautomatiseerde controleresultaten, connectorrecords en beoordelingsbewijzen.",
       "uploaded_documents": "Geüploade bewijsdocumenten en bestandsversies.",
-      "people_records": "Gedeactiveerde ledenprofielen, directoryaccounts, HR-personeelslijsten, identiteiten bij codehosts en contactpersonen van leveranciers na verwijdering of uitdiensttreding.",
+      "people_records": "Gedeactiveerde ledenprofielen, directoryaccounts, HR-personeelslijsten, eigen lijsten, identiteiten bij codehosts en contactpersonen van leveranciers na verwijdering of uitdiensttreding.",
       "activity_log": "Activiteiten in de werkruimte."
     },
     "blockerKind": {
@@ -3157,7 +3157,15 @@
       "requestExample": "18",
       "gitlabApproval": "Goedkeuring achteraf in GitLab",
       "memberId": "Lid-ID",
-      "memberExample": "member-id"
+      "memberExample": "member-id",
+      "listRecord": "Record uit uw eigen lijst",
+      "listRecordId": "Record-ID",
+      "listRecordNoValue": "Leeg",
+      "listRecordSearch": "Zoeken in de records",
+      "listRecordEmpty": "Uw lijsten bevatten geen records.",
+      "listRecordNone": "Geen overeenkomende records",
+      "listRecordMore": "Typ meer om andere records te zien.",
+      "listRecordFailed": "Kan de records niet laden."
     },
     "blockerReasons": {
       "pinned": "Vastgezet bij het huidige bewijs van een maatregel",

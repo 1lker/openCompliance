@@ -39,6 +39,10 @@
     "now": "Nu",
     "changedTo": "gewijzigd in"
   },
+  "download": {
+    "serverBusy": "De server is bezet. Probeer de download over een minuut opnieuw.",
+    "inProgress": "Er wordt al een download voorbereid. Probeer het opnieuw als die klaar is."
+  },
   "dialog": {
     "back": "Terug",
     "otherActions": "Andere acties",

@@ -19,6 +19,7 @@ pub mod email_page;
 pub mod error_codes;
 pub mod errors;
 pub mod evidence_store;
+pub mod file_pieces;
 pub mod file_turns;
 pub mod http_defaults;
 pub mod installation_identity;
@@ -52,6 +53,7 @@ pub mod signin_throttle;
 pub mod test_support;
 pub mod trust_center_site;
 pub mod validation;
+pub mod visitor_places;
 pub mod workspace_logo;
 pub mod workspace_periods;
 

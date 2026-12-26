@@ -140,9 +140,9 @@ fn recorded(
         .into_iter()
         .next()
         .unwrap_or_else(|| SOURCE.to_owned());
-    // Email domain results name their domain, which the Email domains page lists them under.
+    // Results of an email domain or a website name it, and its page lists them under that name.
     let target = Target {
-        id: if provider == Provider::EmailDomain {
+        id: if matches!(provider, Provider::EmailDomain | Provider::Websites) {
             target_name.clone()
         } else {
             format!("example:{}", provider.as_str())
@@ -297,6 +297,7 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     }
     github_schedule(&mut connection, now).await?;
     email_domain(&mut connection, now).await?;
+    website(&mut connection, now).await?;
     vendor_apps::record(&mut connection, WORKSPACE, Provider::Okta, &okta_apps()).await?;
     vendor_apps::record(
         &mut connection,
@@ -443,6 +444,49 @@ async fn email_domain(
     if inserted == 1 {
         sqlx::query(
             "INSERT INTO email_domain_runs (workspace_id, trigger, started_at, finished_at, complete, domains)
+             VALUES ($1, 'scheduled', $2, $3, true, 1)",
+        )
+        .bind(WORKSPACE)
+        .bind(checked_at - Duration::seconds(20))
+        .bind(checked_at)
+        .execute(&mut *connection)
+        .await?;
+    }
+    Ok(())
+}
+
+/// The example's one website, listed and read once a day in the same way.
+async fn website(connection: &mut PgConnection, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
+    let Some(name) = example::resources(Provider::Websites).into_iter().next() else {
+        return Ok(());
+    };
+    let checked_at: Option<DateTime<Utc>> = sqlx::query_scalar(
+        "SELECT max(checks.checked_at)
+         FROM connector_check_records record
+         JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
+         WHERE record.workspace_id = $1 AND record.provider = $2",
+    )
+    .bind(WORKSPACE)
+    .bind(Provider::Websites.as_str())
+    .fetch_one(&mut *connection)
+    .await?;
+    let checked_at = checked_at.unwrap_or(now);
+    let inserted = sqlx::query(
+        "INSERT INTO websites (workspace_id, name, last_checked_at, added_by_member_id, added_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(WORKSPACE)
+    .bind(&name)
+    .bind(checked_at)
+    .bind(roster::OPERATOR)
+    .bind(now - Duration::days(30))
+    .execute(&mut *connection)
+    .await?
+    .rows_affected();
+    if inserted == 1 {
+        sqlx::query(
+            "INSERT INTO website_runs (workspace_id, trigger, started_at, finished_at, complete, websites)
              VALUES ($1, 'scheduled', $2, $3, true, 1)",
         )
         .bind(WORKSPACE)

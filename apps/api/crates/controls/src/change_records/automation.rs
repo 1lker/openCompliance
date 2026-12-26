@@ -2,11 +2,12 @@ use axum::{
     Json,
     body::Bytes,
     extract::State,
+    extract::rejection::BytesRejection,
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
 use open_compliance_core::invalid_field::{
-    InField, InvalidFieldError, invalid_field, missing_field, read_fields,
+    InField, InvalidFieldError, invalid_field, missing_field, read_fields, refused_bytes,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -101,6 +102,7 @@ fn idempotency_key(headers: &HeaderMap) -> Result<String, AppError> {
         (status = 400, description = "Missing, repeated or invalid Idempotency-Key, or an invalid change, whose field `field` and `problem` name", body = InvalidFieldError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "idempotency_key_reused: key was sent before with a different payload", body = ApiError),
+        (status = 413, description = "The body is too large", body = ApiError),
         (status = 422, description = "unknown_system", body = ApiError),
         (status = 500, description = "Change could not be recorded", body = ApiError)
     )
@@ -108,10 +110,11 @@ fn idempotency_key(headers: &HeaderMap) -> Result<String, AppError> {
 pub async fn record(
     State(state): State<AppState>,
     headers: HeaderMap,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Result<(StatusCode, Json<RecordedAutomationChange>), AppError> {
     let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
     let key = idempotency_key(&headers)?;
+    let body = body.map_err(refused_bytes)?;
 
     let mut request_value: Value = serde_json::from_slice(&body).map_err(|_| invalid())?;
     request_value.sort_all_objects();

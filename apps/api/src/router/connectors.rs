@@ -20,6 +20,7 @@ pub(super) fn routes() -> ApiRoutes {
         .merge(open_compliance_datadog::routes())
         .merge(open_compliance_digitalocean::routes())
         .merge(open_compliance_email_domain::routes())
+        .merge(open_compliance_websites::routes())
         .merge(open_compliance_github::routes())
         .merge(open_compliance_gitlab::routes())
         .merge(open_compliance_google::routes())

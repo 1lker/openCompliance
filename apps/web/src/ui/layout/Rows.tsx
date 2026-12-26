@@ -152,10 +152,12 @@ export function DividerRow({
 /**
  * A semantic list of rich multi-line entries separated by full-width `Divider`s with no outer border
  * (replaces `Panel as="ul" layout="rows"` per LAYOUT-SPEC §3 and Q2). `isNumbered` counts the entries in quiet ink
- * before their text, for a list somebody compares with another one.
+ * before their text, for a list somebody compares with another one. `isLong` is for a list of many hundred entries that
+ * changes while it is used: the browser leaves out the ones that are not in view.
  */
 export function DividerRows({
   isNumbered = false,
+  isLong = false,
   as = isNumbered ? "ol" : "ul",
   kind = "records",
   "aria-label": ariaLabel,
@@ -163,6 +165,7 @@ export function DividerRows({
   children,
 }: {
   isNumbered?: boolean;
+  isLong?: boolean;
   as?: "ul" | "ol";
   kind?: RowsKind;
   "aria-label"?: string;
@@ -180,6 +183,7 @@ export function DividerRows({
         className="oc-divider-rows"
         data-rows-kind={kind}
         data-numbered={isNumbered || undefined}
+        data-long={isLong || undefined}
       >
         {items.map((child, index) => (
           isValidElement(child) && child.type === DividerRow

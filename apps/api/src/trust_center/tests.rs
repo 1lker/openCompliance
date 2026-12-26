@@ -875,6 +875,34 @@ async fn cross_workspace_isolation_returns_byte_identical_404_and_never_leaks_da
     assert_eq!(status, StatusCode::OK);
     assert_eq!(bytes, b"%PDF-1.7 workspace B confidential bytes");
 
+    // One address has only so many files open at a time; others still get theirs, and so does it
+    // once a file has arrived.
+    let open = async |address: [u8; 4]| {
+        let request = Request::get(format!(
+            "/api/public/trust-center/{workspace_b}/documents/{pub_b_id}/download"
+        ))
+        .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from((
+            address, 443,
+        ))))
+        .body(Body::empty())
+        .unwrap();
+        fx_a.app.clone().oneshot(request).await.unwrap()
+    };
+    let mut opened = Vec::new();
+    let refused = loop {
+        let response = open([8, 8, 8, 8]).await;
+        if response.status() != StatusCode::OK {
+            break response.status();
+        }
+        opened.push(response);
+        assert!(opened.len() < 1_000, "one address opens files without end");
+    };
+    assert_eq!(refused, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(open([9, 9, 9, 9]).await.status(), StatusCode::OK);
+    opened.pop();
+    assert_eq!(open([8, 8, 8, 8]).await.status(), StatusCode::OK);
+    drop(opened);
+
     public_policies_follow_the_revision_in_force(&fx_a, &workspace_b, &operator_b).await;
 }
 
