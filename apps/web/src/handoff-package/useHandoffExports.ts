@@ -20,6 +20,7 @@ const refusals: Record<string, string> = {
   get audit_handoff_too_large() { return `${translate("handoffTooLarge")} ${translate("handoffTooLargeNext")}`; },
   get audit_handoff_pictures_too_large() { return translate("handoffPicturesTooLarge"); },
   get server_busy() { return commonText("download.serverBusy"); },
+  get download_in_progress() { return commonText("download.inProgress"); },
   get redacted_derivative_required() { return translate("redactedCopiesAreRequiredBeforeExportingThis"); },
 };
 

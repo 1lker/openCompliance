@@ -8,10 +8,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 ## Unreleased
 
 - **Large downloads take turns.** The CSV of a register, of the new hires and of the leavers, the PDF of the
-  policies in force and the audit package are put together two at a time. One that waits longer than 30 seconds says
-  that the server is busy. The lists of new hires and leavers hold at most 50,000 rows, as the registers do. The PDF
-  of the policies in force holds at most 32 MiB of pictures; above that, download the policies one by one. Single
-  documents (a policy, a SOC 2 document, an ISO 27001 register or statement, a risk snapshot) are written four at a time.
+  policies in force and the audit package are put together two at a time, one for each workspace and one for each
+  person. One that waits longer than 30 seconds says that the server is busy. The lists of new hires and leavers hold
+  at most 50,000 rows, as the registers do. The PDF of the policies in force holds at most 32 MiB of pictures; above
+  that, download the policies one by one. Single documents (a policy, a SOC 2 document, an ISO 27001 register or
+  statement, a risk snapshot) are written four at a time.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list

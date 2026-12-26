@@ -368,7 +368,7 @@ pub async fn revision_pdf(
     query: Result<Query<PdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let turn = file_turns::document().await?;
+    let turn = file_turns::document(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| super::invalid())?;
     let id = positive_id(&id)?;
@@ -401,7 +401,7 @@ pub async fn revision_pdf(
     responses(
         (status=200,description="One PDF with the revision in force of every policy that is not retired, each from a new page, in title order",content_type="application/pdf",body=Vec<u8>),
         (status=401,description="Sign-in required",body=ApiError),
-        (status=409,description="No policy has a revision in force",body=ApiError),
+        (status=409,description="No policy has a revision in force, or another download of the member is being prepared (`download_in_progress`)",body=ApiError),
         (status=422,description="The PDF cannot show some characters of the texts, or the policies hold more than 32 MiB of pictures (`export_too_large`, without `characters`)",body=MissingCharacters),
         (status=500,description="Policies could not be read or written as PDF",body=ApiError),
         (status=503,description="Other downloads are being put together (`server_busy`); try again shortly",body=ApiError)
@@ -412,7 +412,7 @@ pub async fn in_force_pdf(
     query: Result<Query<PdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let turn = file_turns::large_download().await?;
+    let turn = file_turns::large_download(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| super::invalid())?;
     let policies: Vec<PolicySummary> = sqlx::query_as(sqlx::AssertSqlSafe(format!(

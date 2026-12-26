@@ -165,6 +165,7 @@ impl Control {
         (status = 400, description = "A filter the list refuses, or a page", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Role not allowed", body = ApiError),
+        (status = 409, description = "Another download of the member is being prepared (`download_in_progress`)", body = ApiError),
         (status = 422, description = "More than 50,000 controls match (`export_too_large`)", body = ApiError),
         (status = 500, description = "Controls could not be read", body = ApiError),
         (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
@@ -176,7 +177,7 @@ pub async fn export(
     window: Option<Extension<DueSoonWindow>>,
     query: RawQuery,
 ) -> Result<Response, AppError> {
-    let turn = file_turns::large_download().await?;
+    let turn = file_turns::large_download(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut query = ExportQuery::read(query)?;
     let separator = query.take("separator")?.unwrap_or_default();

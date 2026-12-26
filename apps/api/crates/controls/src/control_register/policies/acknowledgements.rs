@@ -630,7 +630,7 @@ pub async fn assigned_pdf(
     query: Result<Query<AssignedPdfQuery>, QueryRejection>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let turn = open_compliance_core::file_turns::document().await?;
+    let turn = open_compliance_core::file_turns::document(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let id = positive_id(&id)?;

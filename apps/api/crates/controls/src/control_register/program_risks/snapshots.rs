@@ -1050,7 +1050,7 @@ pub async fn export_download(
     headers: HeaderMap,
     payload: Result<Json<ExportRiskSnapshotRequest>, JsonRejection>,
 ) -> Result<Response, AppError> {
-    let turn = open_compliance_core::file_turns::document().await?;
+    let turn = open_compliance_core::file_turns::document(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(binding) = payload.map_err(|_| invalid())?;

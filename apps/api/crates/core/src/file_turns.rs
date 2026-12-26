@@ -1,11 +1,23 @@
 //! Turns for reading and writing large files. Each reader or writer bounds what one file may take;
 //! the turns bound how many files are in memory at once.
+//!
+//! A download's turn ends when its file is written. The finished file then stays in memory until the
+//! reader has taken it, so slow readers still hold one file each.
 
-use std::{sync::Arc, sync::LazyLock, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex, PoisonError, Weak},
+    time::Duration,
+};
 
+use axum::http::HeaderMap;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::errors::{AppError, server_busy_error};
+use crate::{
+    AppState, access,
+    error_codes::ErrorCode,
+    errors::{AppError, conflict, server_busy_error},
+};
 
 /// Workbooks and publisher files read at once.
 const WORKBOOK_TURNS: usize = 1;
@@ -17,13 +29,16 @@ const WORD_POLICY_TURNS: usize = 1;
 /// pictures of one file take a few seconds.
 const WORD_POLICY_TURN_WAIT: Duration = Duration::from_secs(30);
 /// Downloads put together at once, whatever they hold: each keeps all its rows or pictures in memory
-/// until its file is written. Two, so that one company's long file does not keep every other company
-/// of a shared server waiting.
+/// until its file is written.
 const LARGE_DOWNLOAD_TURNS: usize = 2;
-/// Single documents written at once: a policy, a register or a statement as a PDF or Word file. They
-/// have their own count, because everybody who must read a policy may take it on the same day, and
-/// nobody should wait for that behind a long list.
+/// Large downloads of one workspace put together at once, so that it never takes every turn.
+const LARGE_DOWNLOAD_WORKSPACE_TURNS: usize = 1;
+/// Single documents, and pages that read as much as one, put together at once. They have their own
+/// count, so that nobody waits for a page behind a long list.
 const DOCUMENT_TURNS: usize = 4;
+/// Single documents of one workspace put together at once: one less than all, so that another
+/// workspace finds a turn.
+const DOCUMENT_WORKSPACE_TURNS: usize = 3;
 /// The longest a download waits for its turn: half of what the web app gives one
 /// (`LARGE_DOWNLOAD_TIMEOUT_MS`), so that the file can still be written in the other half.
 const LARGE_DOWNLOAD_TURN_WAIT: Duration = Duration::from_secs(30);
@@ -37,10 +52,100 @@ static ARCHIVES: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(ARCHIVE_TURNS)));
 static WORD_POLICIES: LazyLock<Arc<Semaphore>> =
     LazyLock::new(|| Arc::new(Semaphore::new(WORD_POLICY_TURNS)));
-static LARGE_DOWNLOADS: LazyLock<Arc<Semaphore>> =
-    LazyLock::new(|| Arc::new(Semaphore::new(LARGE_DOWNLOAD_TURNS)));
-static DOCUMENTS: LazyLock<Arc<Semaphore>> =
-    LazyLock::new(|| Arc::new(Semaphore::new(DOCUMENT_TURNS)));
+static LARGE_DOWNLOADS: LazyLock<Line> =
+    LazyLock::new(|| Line::new(LARGE_DOWNLOAD_TURNS, LARGE_DOWNLOAD_WORKSPACE_TURNS));
+static DOCUMENTS: LazyLock<Line> =
+    LazyLock::new(|| Line::new(DOCUMENT_TURNS, DOCUMENT_WORKSPACE_TURNS));
+
+/// One count of turns for each key. A key that nobody holds or waits for is forgotten.
+struct Keyed {
+    turns: usize,
+    of: Mutex<HashMap<String, Weak<Semaphore>>>,
+}
+
+impl Keyed {
+    fn new(turns: usize) -> Self {
+        Self {
+            turns,
+            of: Mutex::default(),
+        }
+    }
+
+    fn of(&self, key: String) -> Arc<Semaphore> {
+        let mut of = self.of.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(turns) = of.get(&key).and_then(Weak::upgrade) {
+            return turns;
+        }
+        of.retain(|_, turns| turns.strong_count() > 0);
+        let turns = Arc::new(Semaphore::new(self.turns));
+        of.insert(key, Arc::downgrade(&turns));
+        turns
+    }
+}
+
+/// Turns that nobody can take from the others by asking often. A member has one request in the line, a
+/// workspace no more than its own turns, and only those wait for the turns of the server, in the
+/// order they came. So workspaces alternate, and so do the members of one.
+struct Line {
+    members: Keyed,
+    workspaces: Keyed,
+    all: Arc<Semaphore>,
+}
+
+/// A place at the head of a [`Line`], given back when it is dropped.
+#[derive(Debug)]
+pub struct DownloadTurn {
+    _all: OwnedSemaphorePermit,
+    _workspace: OwnedSemaphorePermit,
+    _member: OwnedSemaphorePermit,
+}
+
+/// What happens to a request of a member who has one in the line already.
+enum Second {
+    Waits,
+    Refused,
+}
+
+impl Line {
+    fn new(turns: usize, of_workspace: usize) -> Self {
+        Self {
+            members: Keyed::new(1),
+            workspaces: Keyed::new(of_workspace),
+            all: Arc::new(Semaphore::new(turns)),
+        }
+    }
+
+    async fn turn(
+        &self,
+        workspace: &str,
+        member: &str,
+        second: Second,
+    ) -> Result<DownloadTurn, AppError> {
+        let own = self.members.of(format!("{workspace}\n{member}"));
+        tokio::time::timeout(LARGE_DOWNLOAD_TURN_WAIT, async {
+            let own = match second {
+                Second::Waits => own.acquire_owned().await.expect(NEVER_CLOSED),
+                Second::Refused => own
+                    .try_acquire_owned()
+                    .map_err(|_| conflict(ErrorCode::DownloadInProgress))?,
+            };
+            let of_workspace = self.workspaces.of(workspace.to_owned());
+            Ok(DownloadTurn {
+                _member: own,
+                _workspace: of_workspace.acquire_owned().await.expect(NEVER_CLOSED),
+                _all: Arc::clone(&self.all)
+                    .acquire_owned()
+                    .await
+                    .expect(NEVER_CLOSED),
+            })
+        })
+        .await
+        .unwrap_or_else(|_| Err(server_busy_error()))
+    }
+}
+
+/// Why taking a turn cannot fail.
+const NEVER_CLOSED: &str = "the semaphores are never closed";
 
 async fn turn(
     of: &LazyLock<Arc<Semaphore>>,
@@ -49,7 +154,7 @@ async fn turn(
     tokio::time::timeout(wait, Arc::clone(of).acquire_owned())
         .await
         .map_err(|_| server_busy_error())
-        .map(|turn| turn.expect("the semaphores are never closed"))
+        .map(|turn| turn.expect(NEVER_CLOSED))
 }
 
 /// The turn to read a workbook, or `503 server_busy` when others take too long. Hold no database
@@ -71,15 +176,30 @@ pub async fn word_policy() -> Result<OwnedSemaphorePermit, AppError> {
     turn(&WORD_POLICIES, WORD_POLICY_TURN_WAIT).await
 }
 
-/// The turn to put a large download together, or `503 server_busy`. All of them share one count.
+/// The turn of the signed-in member to put a large download together. All of them share one count.
 /// Take it before the database transaction, keep it until the file is written, and move it into a
 /// blocking task that writes, which goes on when the client has left.
-pub async fn large_download() -> Result<OwnedSemaphorePermit, AppError> {
-    turn(&LARGE_DOWNLOADS, LARGE_DOWNLOAD_TURN_WAIT).await
+///
+/// # Errors
+///
+/// `409 download_in_progress` while another large download of the member waits or is written, and
+/// `503 server_busy` when others take too long.
+pub async fn large_download(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<DownloadTurn, AppError> {
+    let member = access::current_member(state, headers).await?;
+    LARGE_DOWNLOADS
+        .turn(&member.workspace_id, &member.member_id, Second::Refused)
+        .await
 }
 
-/// The turn to write a single document with its pictures, or `503 server_busy`. Take and hold it as
+/// The turn of the signed-in member for a single document, or for a page that reads as much as one,
+/// or `503 server_busy`. A second request of the member waits for the first. Take and keep it as
 /// [`large_download`].
-pub async fn document() -> Result<OwnedSemaphorePermit, AppError> {
-    turn(&DOCUMENTS, LARGE_DOWNLOAD_TURN_WAIT).await
+pub async fn document(state: &AppState, headers: &HeaderMap) -> Result<DownloadTurn, AppError> {
+    let member = access::current_member(state, headers).await?;
+    DOCUMENTS
+        .turn(&member.workspace_id, &member.member_id, Second::Waits)
+        .await
 }
