@@ -2958,7 +2958,7 @@
       "classes": "Retention rules by evidence class",
       "due": "Next due <date/>",
       "updated": "Updated <date/>",
-      "updatedBy": "Updated <date/> by <person/>"
+      "updatedBy": "Updated <date/> <by><word>by</word> <person/></by>"
     },
     "page": {
       "run": "Run retention now",

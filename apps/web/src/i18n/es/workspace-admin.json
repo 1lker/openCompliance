@@ -3038,7 +3038,7 @@
       "classes": "Reglas de conservación por clase de evidencia",
       "due": "Próximo vencimiento el <date/>",
       "updated": "Actualizado el <date/>",
-      "updatedBy": "Actualizado el <date/> por <person/>"
+      "updatedBy": "Actualizado el <date/> <by><word>por</word> <person/></by>"
     },
     "page": {
       "run": "Aplicar conservación ahora",

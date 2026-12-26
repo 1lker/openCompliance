@@ -2958,7 +2958,7 @@
       "classes": "Aufbewahrungsregeln nach Nachweisklasse",
       "due": "Nächste Fälligkeit am <date/>",
       "updated": "Aktualisiert am <date/>",
-      "updatedBy": "Aktualisiert am <date/> von <person/>"
+      "updatedBy": "Aktualisiert am <date/> <by><word>von</word> <person/></by>"
     },
     "page": {
       "run": "Aufbewahrungsregeln jetzt anwenden",

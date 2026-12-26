@@ -3038,7 +3038,7 @@
       "classes": "Regole di conservazione per classe di evidenze",
       "due": "Prossima scadenza <date/>",
       "updated": "Aggiornato il <date/>",
-      "updatedBy": "Aggiornato il <date/> da <person/>"
+      "updatedBy": "Aggiornato il <date/> <by><word>da</word> <person/></by>"
     },
     "page": {
       "run": "Applica ora le regole di conservazione",

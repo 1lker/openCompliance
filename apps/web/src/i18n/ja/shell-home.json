@@ -890,7 +890,7 @@
     "demoSetup": "サーバー管理者が非公開ワークスペースで設定します。",
     "guide": "設定ガイドを開く",
     "guideOnGitHub": "GitHub で表示",
-    "workspaceSettings": "ワークスペース設定を開く",
+    "workspaceSettings": "サーバーの稼働状況を開く",
     "serverSetup": "サーバー管理者がサーバー設定で有効にします。このページでは変更できません。",
     "exampleSetup": "サンプルワークスペースでは有効にできません。ガイドに従ってご自身のサーバーで有効にしてください。",
     "steps": "{{label}}を有効にする手順",

@@ -2958,7 +2958,7 @@
       "classes": "証拠の分類別の保存ルール",
       "due": "次回期限 <date/>",
       "updated": "更新日 <date/>",
-      "updatedBy": "更新日時 <date/>、更新者 <person/>"
+      "updatedBy": "更新日時 <date/>、<by><word>更新者</word> <person/></by>"
     },
     "page": {
       "run": "今すぐ保存ルールを適用",

@@ -2958,7 +2958,7 @@
       "classes": "Kanıt sınıfına göre saklama kuralları",
       "due": "Sonraki süre sonu: <date/>",
       "updated": "Güncelleme tarihi: <date/>",
-      "updatedBy": "Güncelleme tarihi: <date/> · Güncelleyen: <person/>"
+      "updatedBy": "Güncelleme tarihi: <date/> · <by><word>Güncelleyen:</word> <person/></by>"
     },
     "page": {
       "run": "Saklama kurallarını şimdi uygula",
