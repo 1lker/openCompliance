@@ -14,7 +14,10 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use open_compliance_core::signin_throttle::{FormShare, PeerAddr, SignInThrottle};
+use open_compliance_core::{
+    file_pieces::held_body,
+    signin_throttle::{FormShare, PeerAddr, SignInThrottle},
+};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
@@ -26,6 +29,7 @@ use crate::{
     errors::{self, conflict, forbidden, invalid, not_found},
     evidence_documents::{self, require_nameable},
     limits::{BODY_LIMIT_16K, BODY_LIMIT_64K, EMAIL_MAX, TEXT_MAX, TITLE_MAX},
+    malware_scan,
     outbound_mail::Mailer,
     people::{PersonRef, person_json},
     route_guard, valid_id,
@@ -39,9 +43,11 @@ pub mod custom_domain;
 pub mod extras;
 pub mod mail;
 pub mod nda_pdf;
+mod open_downloads;
 pub mod pages;
 pub mod policies;
 mod policy_files;
+mod policy_line;
 pub mod privacy;
 pub mod proof_expiry;
 pub mod questionnaires;
@@ -69,6 +75,8 @@ pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
             + NDA_TEXT_MAX
             + 2 * branding::SENDER_LIST_MAX * EMAIL_MAX)
     + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;
+/// What Activity calls a refused favicon: the app sends the file without its name.
+const FAVICON_NAME: &str = "favicon";
 /// Longest confidentiality terms (NDA) text, in Unicode scalar values.
 pub const NDA_TEXT_MAX: usize = 10_000;
 /// Default and bounds of how many days an approved access request stays open.
@@ -1237,8 +1245,9 @@ fn json_rejection(rejection: JsonRejection) -> AppError {
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "Another workspace already uses this custom domain, the settings changed since they were read, or a framework stays compliant while its document past the last valid day is removed (framework_status_undecided)", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
-        (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms", body = crate::control_register::policies::pdf::MissingCharacters),
-        (status = 500, description = "Trust Center settings could not be stored", body = ApiError)
+        (status = 422, description = "The PDF record of accepted terms could not show some characters of the new terms, or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = crate::control_register::policies::pdf::MissingCharacters),
+        (status = 500, description = "Trust Center settings could not be stored", body = ApiError),
+        (status = 503, description = "The malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn update_settings(
@@ -1246,8 +1255,13 @@ pub async fn update_settings(
     headers: HeaderMap,
     payload: Result<Json<UpdateTrustCenterSettings>, JsonRejection>,
 ) -> Result<Json<TrustCenterSettingsResponse>, AppError> {
-    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let member = access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(json_rejection)?;
+    if let Some(Some(raw)) = &input.favicon {
+        let bytes = branding::favicon(raw)?.bytes;
+        malware_scan::check(&state.pool, &member, FAVICON_NAME, &bytes).await?;
+    }
+    let (mut tx, member) = access::guard(&state, &headers).await?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
     if (input.privacy_requests_enabled.is_some() || input.questionnaire_uploads_enabled.is_some())
         && !member.has_workspace_administration()
@@ -2704,6 +2718,7 @@ async fn load_public(
     responses(
         (status = 200, description = "The published document bytes as an attachment, verified against the frozen digest", content_type = "application/octet-stream", body = Vec<u8>),
         (status = 404, description = "Published document not found", body = ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match the frozen digest", body = ApiError),
         (status = 503, description = "Document storage is not configured", body = ApiError)
     )
@@ -2712,6 +2727,7 @@ pub async fn public_download(
     State(state): State<AppState>,
     Path((slug, id)): Path<(String, String)>,
     method: Method,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE || !valid_id(&id) {
@@ -2740,16 +2756,17 @@ pub async fn public_download(
     .ok_or_else(not_found)?;
 
     let store = evidence_documents::storage(&state)?;
-    let bytes = store.read(&stored.content_digest).await.map_err(|_| {
-        tracing::error!("Published Trust Center document bytes are missing or changed");
-        AppError::internal(ErrorCode::DocumentUnavailable)
-    })?;
+    let place = open_downloads::download(&visitor)?;
+    let file = evidence_documents::stored_pieces(store, &stored.content_digest).await?;
     // A HEAD request sends no file, so it is not a download.
     if method != Method::HEAD {
         record_download(&state, &slug, &id, stored.document_version, None).await;
     }
-    let mut response =
-        evidence_documents::attachment(&stored.content_type, &stored.file_name, bytes);
+    let mut response = evidence_documents::attachment(
+        &stored.content_type,
+        &stored.file_name,
+        file.body(Vec::new(), place),
+    );
     // The Trust Center page is what search results lead to; its files are reached from there.
     response.headers_mut().insert(
         route_guard::X_ROBOTS_TAG,
@@ -2794,17 +2811,20 @@ pub(crate) async fn record_download(
     params(("slug" = String, Path, description = "Trust Center workspace slug")),
     responses(
         (status = 200, description = "The Trust Center's favicon, a PNG or ICO file; while none is set, a PNG icon made from the workspace's logo", content_type = "image/png", body = Vec<u8>),
-        (status = 404, description = "No favicon is set and the workspace has no logo, or the Trust Center is not public", body = ApiError)
+        (status = 404, description = "No favicon is set and the workspace has no logo, or the Trust Center is not public", body = ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = ApiError)
     )
 )]
 pub async fn public_favicon(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
         return Err(not_found());
     }
+    let place = open_downloads::picture(&visitor)?;
     let own: Option<(Vec<u8>, String)> = sqlx::query_as(
         "SELECT favicon, favicon_content_type FROM trust_center_settings
          WHERE workspace_id = $1 AND public_visible AND favicon IS NOT NULL",
@@ -2832,7 +2852,7 @@ pub async fn public_favicon(
             (icon.to_vec(), "image/png".to_owned())
         }
     };
-    let mut response = Response::new(axum::body::Body::from(bytes));
+    let mut response = Response::new(held_body(bytes, place));
     let headers = response.headers_mut();
     let content_type = axum::http::HeaderValue::from_str(&content_type).map_err(|_| not_found())?;
     headers.insert(axum::http::header::CONTENT_TYPE, content_type);
@@ -2875,17 +2895,20 @@ async fn public_logo_time(
     params(("slug" = String, Path, description = "Trust Center workspace slug")),
     responses(
         (status = 200, description = "The picture link previews and a phone's home screen show for the Trust Center: a square PNG made from the workspace's logo", content_type = "image/png", body = Vec<u8>),
-        (status = 404, description = "The workspace has no logo the server can read, or the Trust Center is not public", body = ApiError)
+        (status = 404, description = "The workspace has no logo the server can read, or the Trust Center is not public", body = ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = ApiError)
     )
 )]
 pub async fn public_share_image(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
         return Err(not_found());
     }
+    let place = open_downloads::picture(&visitor)?;
     let mut connection = state
         .pool
         .acquire()
@@ -2897,7 +2920,7 @@ pub async fn public_share_image(
             .await
             .map_err(errors::database_unavailable)?
             .ok_or_else(not_found)?;
-    let mut response = Response::new(axum::body::Body::from(picture.to_vec()));
+    let mut response = Response::new(held_body(picture.to_vec(), place));
     let headers = response.headers_mut();
     headers.insert(
         axum::http::header::CONTENT_TYPE,
@@ -2916,17 +2939,20 @@ pub async fn public_share_image(
     params(("slug" = String, Path, description = "Trust Center workspace slug")),
     responses(
         (status = 200, description = "The workspace's logo, a PNG, JPEG or WebP image, while its Trust Center page is public", content_type = "image/*", body = Vec<u8>),
-        (status = 404, description = "No logo is uploaded, or the Trust Center is not public", body = ApiError)
+        (status = 404, description = "No logo is uploaded, or the Trust Center is not public", body = ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = ApiError)
     )
 )]
 pub async fn public_logo(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
         return Err(not_found());
     }
+    let place = open_downloads::picture(&visitor)?;
     // The same rule as the page itself (`load_public`): a workspace whose Trust Center is switched
     // off serves nothing, and so its logo is not served either.
     let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -2941,7 +2967,7 @@ pub async fn public_logo(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    let mut response = Response::new(axum::body::Body::from(bytes));
+    let mut response = Response::new(held_body(bytes, place));
     let headers = response.headers_mut();
     let content_type = axum::http::HeaderValue::from_str(&content_type).map_err(|_| not_found())?;
     headers.insert(axum::http::header::CONTENT_TYPE, content_type);

@@ -34,6 +34,28 @@
       "hint": "Indique quién atiende las cuestiones comerciales, técnicas y de seguridad de este proveedor.",
       "saved": "Partes interesadas actualizadas"
     },
+    "ictContracts": {
+      "title": "Contratos de TIC",
+      "add": "Añadir contrato de TIC",
+      "edit": "Editar contrato de TIC",
+      "empty": "No hay contratos de TIC registrados",
+      "saved": "Contratos de TIC actualizados"
+    },
+    "ictProvider": {
+      "title": "Proveedor de TIC",
+      "add": "Añadir datos del proveedor",
+      "edit": "Editar datos del proveedor",
+      "empty": "No hay datos del proveedor registrados",
+      "saved": "Datos del proveedor actualizados"
+    },
+    "ictSubcontractors": {
+      "title": "Subcontratistas de TIC",
+      "add": "Añadir subcontratista de TIC",
+      "edit": "Editar subcontratista de TIC",
+      "empty": "No hay subcontratistas de TIC registrados",
+      "hint": "Solo aquellos de los que depende una función esencial o importante.",
+      "saved": "Subcontratistas de TIC actualizados"
+    },
     "role": "Rol",
     "member": "Miembro del espacio de trabajo",
     "responsibility": "Responsabilidad",
@@ -757,5 +779,6 @@
   "signalsMetLead": "Señales satisfechas: {{met}} de {{total}}.",
   "signalsNotMet": "No satisfechas: {{names}}.",
   "signalsPartlyUnread": "Algunas señales sin consultar",
-  "signalNotRead": "Sin consultar"
+  "signalNotRead": "Sin consultar",
+  "doraRegister": "Registro DORA"
 }

@@ -4,7 +4,10 @@
 use open_compliance_core::canonical_json::hex_lower;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
@@ -15,6 +18,7 @@ use super::{
     PasswordStandard, collect,
     essential_eight_settings::EssentialEightSettings,
     identity_center_settings::IdentityCenterSettings,
+    inspector_feed::InspectorFeed,
     left_out::{self, LeftOut},
     rules::{self},
     source::{
@@ -22,21 +26,22 @@ use super::{
         AgentBrowserSummary, AgentCodeInterpreterDetails, AgentCodeInterpreterSummary,
         AgentGatewayDetails, AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary,
         AlarmMetricRef, Analyzer, AnalyzerKind, AnalyzerStatus, AtRest, Authorization, BackupJob,
-        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError,
-        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch,
-        CodeBuildEnvVar, CodeBuildProject, ConfigRecorder, ConfigState, ConsolePasswords,
-        CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource,
-        DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget, ElbV2LoadBalancer,
-        ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails, EmrClusterSummary, EmrInstance,
-        EmrInstanceCollection, EmrPortRange, FileSystem, FunctionUrl, GuardDutyAdditionalConfig,
-        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyDetectorFeature, GuardDutyFinding,
-        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
-        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
-        IdentityCenterInstanceRegion, IdentityCenterInstanceStatus, IdentityCenterManagedPolicy,
-        IdentityCenterPermissionSet, IdentityCenterPrincipalType, IdentityCenterUser,
-        IdentityCenterUserStatus, InlinePolicy, InspectorAccountStatus, InspectorConfiguration,
-        InspectorCoveredResource, InspectorFinding, LaunchConfiguration, LogEventsPage, LogGroup,
-        LogMetricFilter, LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents,
+        BackupPlan, BackupSelection, BackupVaultDetails, BlockPublicAccess, CallError, Certificate,
+        CertificateRoots, ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm,
+        CodeBuildBatch, CodeBuildEnvVar, CodeBuildProject, ConfigRecorder, ConfigState,
+        ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance, DbResource,
+        Distribution, DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget,
+        ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
+        EmrClusterSummary, EmrInstance, EmrInstanceCollection, EmrPortRange, FileSystem, FlowLog,
+        FunctionUrl, GuardDutyAdditionalConfig, GuardDutyCoverageResource, GuardDutyDetector,
+        GuardDutyDetectorFeature, GuardDutyFinding, IdentityCenterAssignment,
+        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
+        IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterInstanceRegion,
+        IdentityCenterInstanceStatus, IdentityCenterManagedPolicy, IdentityCenterPermissionSet,
+        IdentityCenterPrincipalType, IdentityCenterUser, IdentityCenterUserStatus, InlinePolicy,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        KmsKey, LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter,
+        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents, MetadataService,
         MetricTransformation, MskCluster, NetworkInterface, Organization, OrganizationStatus, Page,
         PasswordPolicy, PolicyRead, PolicyResource, Principal, ProtectedResource,
         PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService,
@@ -46,7 +51,7 @@ use super::{
         SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
         SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
         Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
-        UserCredentials, Volume, Workgroup,
+        UserCredentials, Volume, Vpc, Workgroup,
     },
 };
 
@@ -61,6 +66,7 @@ mod fixtures;
 mod guardduty_runtime;
 mod identity_center;
 mod inspector_hybrid;
+mod posture;
 mod resources;
 mod security_findings_triage;
 mod storage;
@@ -75,6 +81,9 @@ const ACCOUNT: &str = "111122223333";
 const EU: &str = "eu-west-1";
 const US: &str = "us-east-1";
 const MULTI: &str = "arn:aws:cloudtrail:us-east-1:111122223333:trail/organization-audit";
+
+/// A prefix list, the version asked for and the page token.
+type ListPage = (String, Option<i64>, Option<String>);
 
 type Answer<T> = Result<T, CallError>;
 type DbPage = Answer<Page<DbResource>>;
@@ -102,6 +111,9 @@ type RegionalPageAnswers<T> = HashMap<(String, Option<String>), Answer<RegionalS
 #[derive(Clone)]
 struct Fake {
     left_out: Arc<LeftOut>,
+    inspector_feed: Arc<InspectorFeed>,
+    /// The first listing of the findings in `EU` misses them all, as when they change pages.
+    inspector_misses_once: Arc<AtomicBool>,
     public_access: Answer<Option<PublicAccessBlock>>,
     trails: HashMap<String, Answer<Vec<Trail>>>,
     status: HashMap<String, Answer<TrailStatus>>,
@@ -125,6 +137,9 @@ struct Fake {
     standards: HashMap<(String, Option<String>), Answer<Page<StandardStatus>>>,
     authorization: HashMap<Option<String>, Answer<Page<Authorization>>>,
     group_rules: HashMap<(String, Option<String>), Answer<Page<SecurityGroupRule>>>,
+    /// The entries of prefix lists.
+    prefix_lists: HashMap<ListPage, Answer<Page<String>>>,
+    prefix_list_version: Answer<Option<i64>>,
     /// The network interfaces of a security group, by Region and group.
     interfaces: HashMap<(String, String), Answer<Page<NetworkInterface>>>,
     volumes: HashMap<(String, Option<String>), Answer<Page<Volume>>>,
@@ -267,6 +282,13 @@ struct Fake {
     codebuild_project_names: HashMap<(String, Option<String>), Answer<Page<String>>>,
     codebuild_projects: HashMap<(String, Vec<String>), Answer<CodeBuildBatch>>,
     codebuild_batch_sizes: Arc<Mutex<Vec<usize>>>,
+    kms_key: HashMap<(String, String), Answer<KmsKey>>,
+    kms_key_rotation: HashMap<(String, String), Answer<bool>>,
+    vpcs: HashMap<(String, Option<String>), Answer<Page<Vpc>>>,
+    flow_logs: HashMap<(String, Option<String>), Answer<Page<FlowLog>>>,
+    vpc_interfaces: HashMap<(String, String, Option<String>), Answer<Page<String>>>,
+    certificates: HashMap<(String, CertificateRoots, Option<String>), Answer<Page<Certificate>>>,
+    distributions: HashMap<Option<String>, Answer<RegionalService<Page<Distribution>>>>,
     dms_replication_instances:
         HashMap<(String, Option<String>), Answer<Page<DmsReplicationInstance>>>,
     emr_clusters: HashMap<(String, Option<String>), Answer<Page<EmrClusterSummary>>>,
@@ -390,6 +412,7 @@ fn ingress(rule_id: &str, from: i32, to: i32, source: &str) -> SecurityGroupRule
         to_port: Some(to),
         cidr_ipv4: Some(source.to_owned()),
         cidr_ipv6: None,
+        prefix_list: None,
     }
 }
 
@@ -547,6 +570,8 @@ fn recorder() -> ConfigState {
 fn healthy() -> Fake {
     let mut fake = Fake {
         left_out: Arc::default(),
+        inspector_feed: Arc::default(),
+        inspector_misses_once: Arc::default(),
         public_access: Ok(Some(PublicAccessBlock {
             block_public_acls: true,
             ignore_public_acls: true,
@@ -598,6 +623,8 @@ fn healthy() -> Fake {
         standards: HashMap::new(),
         authorization: HashMap::from([(None, page(authorization()))]),
         group_rules: HashMap::new(),
+        prefix_lists: HashMap::new(),
+        prefix_list_version: Err(CallError::Denied),
         interfaces: HashMap::new(),
         volumes: HashMap::new(),
         snapshots: HashMap::new(),
@@ -735,6 +762,13 @@ fn healthy() -> Fake {
         codebuild_project_names: HashMap::new(),
         codebuild_projects: HashMap::new(),
         codebuild_batch_sizes: Arc::new(Mutex::new(Vec::new())),
+        kms_key: HashMap::new(),
+        kms_key_rotation: HashMap::new(),
+        vpcs: HashMap::new(),
+        flow_logs: HashMap::new(),
+        vpc_interfaces: HashMap::new(),
+        certificates: HashMap::new(),
+        distributions: HashMap::new(),
         dms_replication_instances: HashMap::new(),
         emr_clusters: HashMap::new(),
         emr_cluster: HashMap::new(),
@@ -888,6 +922,7 @@ fn healthy() -> Fake {
         storage::healthy_region(&mut fake, &region);
         essential_eight::healthy_region(&mut fake, &region);
         critical::healthy_region(&mut fake, &region);
+        posture::healthy_region(&mut fake, &region);
     }
     fake
 }
@@ -914,6 +949,9 @@ impl Fake {
 impl Source for Fake {
     fn left_out(&self) -> &LeftOut {
         &self.left_out
+    }
+    fn inspector_feed(&self) -> &InspectorFeed {
+        &self.inspector_feed
     }
     async fn public_access_block(&self) -> Answer<Option<PublicAccessBlock>> {
         self.record_call("public_access_block");
@@ -984,6 +1022,18 @@ impl Source for Fake {
         token: Option<String>,
     ) -> Answer<Page<SecurityGroupRule>> {
         get(&self.group_rules, &(region.to_owned(), token))
+    }
+    async fn prefix_list_entries(
+        &self,
+        _region: &str,
+        list: &str,
+        version: Option<i64>,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(&self.prefix_lists, &(list.to_owned(), version, token))
+    }
+    async fn prefix_list_version(&self, _region: &str, _list: &str) -> Answer<Option<i64>> {
+        self.prefix_list_version
     }
     async fn group_interfaces(
         &self,
@@ -1197,6 +1247,9 @@ impl Source for Fake {
         region: &str,
         token: Option<String>,
     ) -> Answer<Page<InspectorFinding>> {
+        if region == EU && self.inspector_misses_once.swap(false, Ordering::SeqCst) {
+            return page(Vec::new());
+        }
         get(&self.inspector_findings, &(region.to_owned(), token))
     }
     async fn inspector_coverage(
@@ -1844,6 +1897,43 @@ impl Source for Fake {
             &(region.to_owned(), names.to_vec()),
         )
     }
+    async fn kms_key(&self, region: &str, key: &str) -> Answer<KmsKey> {
+        get(&self.kms_key, &(region.to_owned(), key.to_owned()))
+    }
+    async fn kms_key_rotation(&self, region: &str, key: &str) -> Answer<bool> {
+        get(&self.kms_key_rotation, &(region.to_owned(), key.to_owned()))
+    }
+    async fn vpcs(&self, region: &str, token: Option<String>) -> Answer<Page<Vpc>> {
+        get(&self.vpcs, &(region.to_owned(), token))
+    }
+    async fn flow_logs(&self, region: &str, token: Option<String>) -> Answer<Page<FlowLog>> {
+        get(&self.flow_logs, &(region.to_owned(), token))
+    }
+    async fn vpc_interfaces(
+        &self,
+        region: &str,
+        vpc: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        get(
+            &self.vpc_interfaces,
+            &(region.to_owned(), vpc.to_owned(), token),
+        )
+    }
+    async fn certificates(
+        &self,
+        region: &str,
+        roots: CertificateRoots,
+        token: Option<String>,
+    ) -> Answer<Page<Certificate>> {
+        get(&self.certificates, &(region.to_owned(), roots, token))
+    }
+    async fn distributions(
+        &self,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<Distribution>>> {
+        get(&self.distributions, &token)
+    }
     async fn dms_replication_instances(
         &self,
         region: &str,
@@ -2280,6 +2370,7 @@ async fn a_server_a_function_and_a_cluster_left_out() {
                 vulnerability_id: None,
                 resource_type: Some(kind.to_owned()),
                 resource_id: Some(id.to_owned()),
+                report: source::InspectorReport::default(),
             },
         );
         add(
@@ -2913,6 +3004,20 @@ impl Source for Hanging {
         token: Option<String>,
     ) -> Answer<Page<SecurityGroupRule>> {
         self.0.security_group_rules(region, token).await
+    }
+    async fn prefix_list_entries(
+        &self,
+        region: &str,
+        list: &str,
+        version: Option<i64>,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0
+            .prefix_list_entries(region, list, version, token)
+            .await
+    }
+    async fn prefix_list_version(&self, region: &str, list: &str) -> Answer<Option<i64>> {
+        self.0.prefix_list_version(region, list).await
     }
     async fn group_interfaces(
         &self,
@@ -3557,6 +3662,40 @@ impl Source for Hanging {
     async fn codebuild_projects(&self, region: &str, names: &[String]) -> Answer<CodeBuildBatch> {
         self.0.codebuild_projects(region, names).await
     }
+    async fn kms_key(&self, region: &str, key: &str) -> Answer<KmsKey> {
+        self.0.kms_key(region, key).await
+    }
+    async fn kms_key_rotation(&self, region: &str, key: &str) -> Answer<bool> {
+        self.0.kms_key_rotation(region, key).await
+    }
+    async fn vpcs(&self, region: &str, token: Option<String>) -> Answer<Page<Vpc>> {
+        self.0.vpcs(region, token).await
+    }
+    async fn flow_logs(&self, region: &str, token: Option<String>) -> Answer<Page<FlowLog>> {
+        self.0.flow_logs(region, token).await
+    }
+    async fn vpc_interfaces(
+        &self,
+        region: &str,
+        vpc: &str,
+        token: Option<String>,
+    ) -> Answer<Page<String>> {
+        self.0.vpc_interfaces(region, vpc, token).await
+    }
+    async fn certificates(
+        &self,
+        region: &str,
+        roots: CertificateRoots,
+        token: Option<String>,
+    ) -> Answer<Page<Certificate>> {
+        self.0.certificates(region, roots, token).await
+    }
+    async fn distributions(
+        &self,
+        token: Option<String>,
+    ) -> Answer<RegionalService<Page<Distribution>>> {
+        self.0.distributions(token).await
+    }
     async fn dms_replication_instances(
         &self,
         region: &str,
@@ -3849,14 +3988,17 @@ mod settings {
 }
 
 mod lease {
+    mod inspector_feed;
+
     use std::{collections::HashMap, sync::Arc};
 
     use chrono::{DateTime, Utc};
     use sqlx::PgPool;
 
     use super::{
-        ACCOUNT, Fake, db_instance, db_resource, details, evaluated_in, healthy, kms, lease, page,
-        regions, stored,
+        ACCOUNT, EU, Fake, US, db_instance, db_resource, details, evaluated_in,
+        fixtures::{LINUX_INSTANCE_ID, WIN_INSTANCE_ID, ec2_instance, gd_ec2_coverage},
+        healthy, kms, lease, page, regions, stored,
     };
     use crate::{
         access,
@@ -3871,7 +4013,7 @@ mod lease {
             store_run,
         },
         connector_contract::{
-            Outcome, Provider,
+            Outcome, Provider, RuleIdentity,
             health::{self, HealthChange, HealthState},
         },
     };
@@ -3945,6 +4087,7 @@ mod lease {
                     reason: None,
                 },
                 left_out: Arc::clone(&fake.left_out),
+                inspector_feed: Arc::clone(&fake.inspector_feed),
             },
         }
     }
@@ -3975,6 +4118,7 @@ mod lease {
                 evaluations,
                 failure: Some(Failure::AssumeRoleFailed),
                 left_out: Arc::default(),
+                inspector_feed: Arc::default(),
             },
         }
     }
@@ -4178,6 +4322,8 @@ mod lease {
 
         a_resource_left_out_proves_nothing_fixed(&pool, &config, &workspace).await;
         super::a_server_a_function_and_a_cluster_left_out().await;
+        a_pass_proves_only_what_it_tested_again(&pool, &config, &workspace).await;
+        inspector_feed::only_a_scanned_absence_closes(&pool, &config, &workspace).await;
     }
 
     /// A database fails, then a member leaves it out: the next run passes on the others, names it,
@@ -4208,18 +4354,7 @@ mod lease {
         .execute(pool)
         .await
         .unwrap();
-        sqlx::query(
-            "INSERT INTO remediation_tasks
-                (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
-                 owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
-             VALUES ($1, 'connector_check', connector_check_subject($1, $2), $2, $2,
-                     'priya', 'priya', 'priya', 'medium', current_date, current_date)",
-        )
-        .bind(workspace)
-        .bind(&failure.0)
-        .execute(pool)
-        .await
-        .unwrap();
+        open_task(pool, workspace, &failure.0).await;
         sqlx::query(
             "WITH listed AS (
                  INSERT INTO assets (workspace_id, kind, provider, source, provider_id, name, state,
@@ -4561,18 +4696,123 @@ mod lease {
         )
         .await
         .unwrap();
+        latest_check(pool, &config.workspace, rules::RDS_ENCRYPTED).await
+    }
+
+    /// The latest check of the test `rule` with its result.
+    async fn latest_check(pool: &PgPool, workspace: &str, rule: RuleIdentity) -> (String, String) {
         sqlx::query_as(
             "SELECT checks.id, checks.status::text FROM connector_check_records record
              JOIN checks ON (checks.workspace_id, checks.id) = (record.workspace_id, record.check_id)
              WHERE record.workspace_id = $1 AND record.rule_id = $2 AND record.target_id = $3
              ORDER BY checks.checked_at DESC LIMIT 1",
         )
-        .bind(&config.workspace)
-        .bind(rules::RDS_ENCRYPTED.id)
+        .bind(workspace)
+        .bind(rule.id)
         .bind(ACCOUNT)
         .fetch_one(pool)
         .await
         .unwrap()
+    }
+
+    /// Opens a task on the failed check `failure`.
+    async fn open_task(pool: &PgPool, workspace: &str, failure: &str) {
+        sqlx::query(
+            "INSERT INTO remediation_tasks
+                (workspace_id, source_kind, source_id, failure_check_id, first_failure_check_id,
+                 owner_member_id, opened_by, assigned_by, severity, default_due_on, due_on)
+             VALUES ($1, 'connector_check', connector_check_subject($1, $2), $2, $2,
+                     'priya', 'priya', 'priya', 'medium', current_date, current_date)",
+        )
+        .bind(workspace)
+        .bind(failure)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    /// A pass closes the task on a failure only when its run tested again what had failed: not while
+    /// the server is stopped, nor while a service is judged in another Region alone. A member may
+    /// close it by decision until a run tests it again, or no longer finds the server.
+    async fn a_pass_proves_only_what_it_tested_again(
+        pool: &PgPool,
+        config: &Config,
+        workspace: &str,
+    ) {
+        let rule = rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE;
+        let servers = |region: &str, running: [bool; 2]| {
+            let ids = [LINUX_INSTANCE_ID, WIN_INSTANCE_ID];
+            let listed = ids.into_iter().zip(running);
+            let listed = listed.map(|(id, running)| ec2_instance(id, running, false, false));
+            ((region.to_owned(), None), page(listed.collect()))
+        };
+        let mut monitoring_off = healthy();
+        let detector = (EU.to_owned(), format!("detector-{EU}"));
+        let off = monitoring_off
+            .guardduty_detector
+            .get_mut(&detector)
+            .unwrap();
+        off.as_mut().unwrap().features.pop();
+        let mut idle_region = monitoring_off.clone();
+        idle_region.ec2_instances.extend([servers(EU, [false; 2])]);
+
+        let mut unhealthy = healthy();
+        let sick = gd_ec2_coverage(LINUX_INSTANCE_ID, "UNHEALTHY", None, None, None);
+        let well = gd_ec2_coverage(WIN_INSTANCE_ID, "HEALTHY", None, None, None);
+        unhealthy.guardduty_coverage.insert(
+            (US.to_owned(), format!("detector-{US}"), None),
+            page(vec![sick, well.clone()]),
+        );
+        let mut stopped = unhealthy.clone();
+        stopped.ec2_instances.extend([servers(US, [false, true])]);
+        let mut deleted = unhealthy.clone();
+        let remaining = page(vec![ec2_instance(WIN_INSTANCE_ID, true, false, false)]);
+        deleted
+            .ec2_instances
+            .insert((US.to_owned(), None), remaining);
+        deleted.guardduty_coverage.insert(
+            (US.to_owned(), format!("detector-{US}"), None),
+            page(vec![well]),
+        );
+
+        /// After the runs of the test on what a member left out.
+        const FIRST_RUN_MINUTES: i64 = 20;
+        let both = regions();
+        let us_only = vec![US.to_owned()];
+        let mut failure = String::new();
+        for (minutes, (run, fake, read_regions, status, proves)) in (FIRST_RUN_MINUTES..).zip([
+            ("monitoring off", &monitoring_off, &both, "failed", false),
+            ("no server runs there", &idle_region, &both, "passed", false),
+            ("Region not read", &healthy(), &us_only, "passed", false),
+            ("monitoring on", &healthy(), &both, "passed", true),
+            ("server unhealthy", &unhealthy, &both, "failed", false),
+            ("server stopped", &stopped, &both, "passed", false),
+            ("server deleted", &deleted, &both, "passed", true),
+        ]) {
+            let started_at = Utc::now() + chrono::Duration::minutes(minutes);
+            let mut read = collected_from(config, fake, started_at).await;
+            read.accounts[0].reading.regions.clone_from(read_regions);
+            let mut connection = pool.acquire().await.unwrap();
+            store_run(
+                &mut connection,
+                config,
+                Trigger::Manual,
+                Some("priya"),
+                read,
+            )
+            .await
+            .unwrap();
+            let check = latest_check(pool, workspace, rule).await;
+            assert_eq!(check.1, status, "{run}");
+            if status == "failed" {
+                failure = check.0;
+                open_task(pool, workspace, &failure).await;
+                continue;
+            }
+            let (proof, closable, _) = proof_of(pool, workspace, &failure, &check.0).await;
+            assert_eq!(proof, proves.then_some(check.0), "{run}");
+            assert_eq!(closable, !proves, "{run}");
+        }
     }
 
     #[tokio::test]

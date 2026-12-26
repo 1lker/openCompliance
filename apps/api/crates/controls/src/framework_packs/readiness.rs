@@ -39,8 +39,12 @@
 //!   a closed audit period keeps its requirements and its figure.
 //! - A requirement that a later release divided (ISO/IEC 27001 clauses 4 to 10) is judged whole on
 //!   the days before.
-//! - It is **not applicable** when every control mapped to it is excluded, as the Statement of
-//!   Applicability records it. It leaves the denominator.
+//! - It is **not applicable** when the workspace decided so, on its own or in the approved Statement
+//!   of Applicability ([`super::applicability`]), whatever is mapped to it, and when every control
+//!   mapped to it is excluded. It leaves the denominator and is never met. A control, a check, a
+//!   policy or an evidence document that only requirements decided so need leaves its part too.
+//! - It is **outside the level** when the workspace works towards a level of the framework that does
+//!   not include it ([`super::levels`]). It leaves everything one decided as not applicable leaves.
 //!
 //! The percentage is the met requirements out of those that apply, rounded down, so 100 means
 //! every one of them is met. It is never shown without its count.
@@ -61,8 +65,9 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    Origin, PackPath, active_pack,
+    Origin, PackPath, active_pack, applicability,
     catalogue::{self, PolicyNeed},
+    levels::{self, FrameworkLevel},
     packs, requirement_was_section,
 };
 use crate::{
@@ -74,7 +79,7 @@ use crate::{
         ORIGINAL_DEFINITION, TODAY_UTC,
         evidence_items::{
             EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
-            covering_evidence_recorded_sql, current_control_revision_join_sql,
+            covering_evidence_recorded_sql, current_control_revision_join_sql, item_asked_sql,
             item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_links::{counted_link_join, recorded_link_join},
@@ -104,19 +109,22 @@ pub enum RequirementReadiness {
     /// pinned check failed or lacked evidence, a pinned check's custom rule is not reported, or a
     /// policy it needs is not in force.
     NotMet,
-    /// Every mapped control is excluded. Left out of the figure.
+    /// Decided as not applicable, or every mapped control is excluded. Left out of the figure.
     NotApplicable,
+    /// Outside the level of the framework the workspace works towards. Left out of the figure.
+    OutsideLevel,
 }
 
 impl RequirementReadiness {
     /// Where a group of requirements stands: not met while one of them is not, and not applicable
-    /// only when every one is. `None` for an empty group.
+    /// or outside the level only when every one is. `None` for an empty group.
     pub fn of_group(states: impl IntoIterator<Item = Self>) -> Option<Self> {
         states.into_iter().max_by_key(|state| match state {
-            Self::NotApplicable => 0,
-            Self::Met => 1,
-            Self::DueSoon => 2,
-            Self::NotMet => 3,
+            Self::OutsideLevel => 0,
+            Self::NotApplicable => 1,
+            Self::Met => 2,
+            Self::DueSoon => 3,
+            Self::NotMet => 4,
         })
     }
 }
@@ -127,7 +135,8 @@ impl RequirementReadiness {
 pub struct ReadinessFigure {
     /// Requirements met, those due soon included.
     pub met: i64,
-    /// Requirements that apply: every requirement except sections and those not applicable.
+    /// Requirements that apply: every requirement except sections, those not applicable and those
+    /// outside the level.
     pub applicable: i64,
     /// `met` out of `applicable` as a whole percentage, rounded down; absent when none applies.
     #[schema(required = true)]
@@ -135,8 +144,17 @@ pub struct ReadinessFigure {
     /// Met requirements whose evidence or a required document is due soon; part of `met`.
     pub due_soon: i64,
     pub not_met: i64,
-    /// Requirements left out of `applicable` because every control mapped to them is excluded.
+    /// Requirements left out of `applicable`: decided as not applicable, or with every control
+    /// mapped to them excluded.
     pub not_applicable: i64,
+    /// Requirements left out of `applicable` because the level does not include them.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[schema(required = false)]
+    pub outside_level: i64,
+    /// The level of the framework the figure counts; absent when it counts every requirement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub level: Option<FrameworkLevel>,
 }
 
 /// A mapped control's evidence today: its freshness, its pinned checks' outcomes and its
@@ -144,8 +162,9 @@ pub struct ReadinessFigure {
 #[derive(Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ControlEvidence {
+    /// Outside the figure: excluded, or mapped only to requirements that do not count.
     #[serde(skip)]
-    excluded: bool,
+    left_out: bool,
     freshness: Freshness,
     /// Checks pinned to the control's current revision, each once, by its worst saved outcome.
     checks: CheckCounts,
@@ -173,7 +192,7 @@ impl CheckCounts {
     /// Count a control once even if it maps to several packs in one family.
     pub(super) fn include(&mut self, judged: &Judged, seen: &mut HashSet<i64>) {
         for (id, (_, evidence)) in &judged.controls {
-            if !evidence.excluded && seen.insert(*id) {
+            if !evidence.left_out && seen.insert(*id) {
                 self.passed += evidence.checks.passed;
                 self.failed += evidence.checks.failed;
                 self.insufficient_evidence += evidence.checks.insufficient_evidence;
@@ -677,6 +696,7 @@ pub(crate) async fn compute_many(
         window,
         on,
         None,
+        None,
         ControlReads::Evidence,
     )
     .await
@@ -693,13 +713,16 @@ enum ControlReads {
 }
 
 /// `recorded_tests` are the results every test had at the end of `on`; `None` leaves the controls'
-/// own tests out of a past day.
+/// own tests out of a past day. `level_before` is the moment the framework's level is read before,
+/// the end of `on` when it is `None`.
+#[allow(clippy::too_many_arguments)]
 async fn judge_packs(
     connection: &mut PgConnection,
     member: &Member,
     targets: &[PackTarget<'_>],
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
+    level_before: Option<DateTime<Utc>>,
     recorded_tests: Option<&[RecordedTest]>,
     control_reads: ControlReads,
 ) -> Result<HashMap<i64, Judged>, AppError> {
@@ -800,6 +823,7 @@ async fn judge_packs(
             today,
             on,
             before,
+            level_before: level_before.or(before),
             window,
             requirements_by_pack,
             mappings_by_pack,
@@ -843,6 +867,7 @@ pub(crate) async fn compute_with_preloaded(
             today,
             on: None,
             before: None,
+            level_before: None,
             window,
             requirements_by_pack,
             mappings_by_pack,
@@ -863,6 +888,7 @@ struct BatchInput<'a> {
     today: NaiveDate,
     on: Option<NaiveDate>,
     before: Option<DateTime<Utc>>,
+    level_before: Option<DateTime<Utc>>,
     window: Option<DueSoonWindow>,
     requirements_by_pack: HashMap<i64, Vec<(i64, String, String, bool)>>,
     mappings_by_pack: HashMap<i64, Vec<(i64, i64)>>,
@@ -885,6 +911,7 @@ async fn finish_batch(
         today,
         on,
         before,
+        level_before,
         window,
         mut requirements_by_pack,
         mut mappings_by_pack,
@@ -894,6 +921,10 @@ async fn finish_batch(
         control_reads,
     } = input;
     let workspace = &member.workspace_id;
+    let left_out = applicability::left_out(connection, workspace, before).await?;
+    let outside_level = levels::outside(connection, workspace, level_before).await?;
+    let pack_ids: Vec<i64> = targets.iter().map(|target| target.id).collect();
+    let mut chosen_levels = levels::chosen(connection, workspace, &pack_ids, level_before).await?;
     let mapped_all: Vec<i64> = mappings_by_pack
         .values()
         .flat_map(|mappings| mappings.iter().map(|(_, control)| *control))
@@ -968,8 +999,8 @@ async fn finish_batch(
                         WHERE NOT EXISTS (
                               SELECT 1 FROM control_evidence_links linked
                               {counted_linked}
-                              WHERE (linked.workspace_id, linked.control_id, linked.control_revision, counted.check_id)
-                                  = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
+                              WHERE (linked.workspace_id, linked.control_id, linked.control_revision)
+                                  = (c.workspace_id, c.id, COALESCE(latest.revision, 1))
                                 AND ($4::timestamptz IS NULL OR linked.linked_at < $4) AND {standing_linked}
                                 AND {already_said}
                           )
@@ -1121,7 +1152,9 @@ async fn finish_batch(
              WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active' AND latest.definition->>'need' = 'required'
+               AND {asked}
              ORDER BY i.control_id, i.id",
+            asked = item_asked_sql("i", Some("$3::timestamptz")),
             tests = recorded_tests_cte("$4"),
         )))
         .bind(workspace)
@@ -1141,7 +1174,7 @@ async fn finish_batch(
     let active_item_counts_all: HashMap<i64, i64> = if mapped_all.is_empty() {
         HashMap::new()
     } else {
-        sqlx::query_as::<_, (i64, i64)>(
+        sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
             "SELECT i.control_id, count(*)::bigint
              FROM control_evidence_items i
              CROSS JOIN LATERAL (
@@ -1153,8 +1186,10 @@ async fn finish_batch(
              WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active'
+               AND {asked}
              GROUP BY i.control_id",
-        )
+            asked = item_asked_sql("i", Some("$3::timestamptz")),
+        )))
         .bind(workspace)
         .bind(&mapped_all)
         .bind(before)
@@ -1240,6 +1275,21 @@ async fn finish_batch(
                 as_of,
                 today,
                 due_soon_days,
+                left_out: pack_requirements
+                    .iter()
+                    .filter(|(_, _, _, section)| !section)
+                    .filter_map(|(id, ..)| {
+                        // Somebody gave a reason for the one, so it is named first.
+                        if left_out.contains(id) {
+                            Some((*id, RequirementReadiness::NotApplicable))
+                        } else {
+                            outside_level
+                                .contains(id)
+                                .then_some((*id, RequirementReadiness::OutsideLevel))
+                        }
+                    })
+                    .collect(),
+                level: chosen_levels.remove(&target.id).map(|chosen| chosen.level),
                 requirements: pack_requirements,
                 mappings: pack_mappings,
                 retired_controls: pack_retired_controls,
@@ -1291,6 +1341,9 @@ struct Reads {
     today: NaiveDate,
     due_soon_days: Option<u16>,
     requirements: Vec<(i64, String, String, bool)>,
+    /// The requirements that do not count: decided as not applicable, or outside the level.
+    left_out: HashMap<i64, RequirementReadiness>,
+    level: Option<FrameworkLevel>,
     mappings: Vec<(i64, i64)>,
     retired_controls: HashMap<i64, i64>,
     controls: Vec<ControlRow>,
@@ -1318,13 +1371,15 @@ fn judge(reads: Reads) -> Judged {
         today,
         due_soon_days,
         requirements,
+        left_out,
+        level,
         mappings,
         retired_controls,
         controls,
         policies,
         items,
         active_item_counts,
-        required,
+        mut required,
     } = reads;
     let controls: HashMap<i64, ControlRow> = controls
         .into_iter()
@@ -1337,6 +1392,22 @@ fn judge(reads: Reads) -> Judged {
             .or_default()
             .push(*control);
     }
+    let left_out_identifiers: HashSet<&str> = requirements
+        .iter()
+        .filter(|(id, ..)| left_out.contains_key(id))
+        .map(|(_, identifier, ..)| identifier.as_str())
+        .collect();
+    // The controls the figure counts: applicable, and mapped to a requirement that applies.
+    let counted: HashSet<i64> = mappings
+        .iter()
+        .filter(|(requirement, control)| {
+            !left_out.contains_key(requirement)
+                && controls
+                    .get(control)
+                    .is_some_and(|control| !control.excluded)
+        })
+        .map(|(_, control)| *control)
+        .collect();
     let position: HashMap<&str, usize> = requirements
         .iter()
         .enumerate()
@@ -1417,9 +1488,16 @@ fn judge(reads: Reads) -> Judged {
 
     // The framework's required policies, each judged by the policies linked to its carrier.
     let mut carried: HashSet<i64> = HashSet::new();
-    let mut held: HashSet<&str> = HashSet::new();
+    let mut held: HashSet<String> = HashSet::new();
     let mut policy_units: Vec<(String, Option<PolicyGap>)> = Vec::new();
-    for need in &required {
+    for need in &mut required {
+        let listed = need.requirements.len();
+        need.requirements
+            .retain(|identifier| !left_out_identifiers.contains(identifier.as_str()));
+        // Only requirements that do not apply need it.
+        if need.requirements.is_empty() && listed > 0 {
+            continue;
+        }
         if need.need == PolicyNeed::RequiredWhenApplicable
             && need
                 .carrier
@@ -1443,7 +1521,7 @@ fn judge(reads: Reads) -> Judged {
             Some(_) => Some(PolicyGapState::NotInForce),
         };
         let gap = state.map(|state| {
-            held.extend(need.requirements.iter().map(String::as_str));
+            held.extend(need.requirements.iter().cloned());
             let mut requirements = need.requirements.clone();
             in_pack_order(&mut requirements);
             PolicyGap {
@@ -1488,12 +1566,24 @@ fn judge(reads: Reads) -> Judged {
         due_soon: 0,
         not_met: 0,
         not_applicable: 0,
+        outside_level: 0,
+        level,
     };
     let mut gaps = Vec::new();
     // Identifiers of the requirements each control is mapped to, in pack order.
     let mut cited: HashMap<i64, Vec<String>> = HashMap::new();
     for (id, identifier, title, section) in &requirements {
         if *section {
+            continue;
+        }
+        if let Some(state) = left_out.get(id) {
+            if *state == RequirementReadiness::OutsideLevel {
+                figure.outside_level += 1;
+            } else {
+                figure.not_applicable += 1;
+            }
+            states.insert(*id, *state);
+            states_by_identifier.insert(identifier.clone(), *state);
             continue;
         }
         let mapped = by_requirement.get(id).map(Vec::as_slice).unwrap_or(&[]);
@@ -1554,6 +1644,7 @@ fn judge(reads: Reads) -> Judged {
                 });
             }
             RequirementReadiness::NotApplicable => figure.not_applicable += 1,
+            RequirementReadiness::OutsideLevel => figure.outside_level += 1,
         }
         states.insert(*id, state);
         states_by_identifier.insert(identifier.clone(), state);
@@ -1564,7 +1655,7 @@ fn judge(reads: Reads) -> Judged {
     let cites = |control: i64| cited.get(&control).cloned().unwrap_or_default();
     let mut applicable: Vec<&ControlRow> = controls
         .values()
-        .filter(|control| !control.excluded)
+        .filter(|control| counted.contains(&control.id))
         .collect();
     applicable.sort_by(|a, b| a.title.cmp(&b.title).then(a.id.cmp(&b.id)));
 
@@ -1683,6 +1774,9 @@ fn judge(reads: Reads) -> Judged {
         missing: Vec::new(),
     };
     for (control, item, state, due_on) in documents {
+        if !counted.contains(&control.id) {
+            continue;
+        }
         document_part.total += 1;
         if matches!(
             state,
@@ -1721,7 +1815,7 @@ fn judge(reads: Reads) -> Judged {
                 (
                     control.owner.clone(),
                     ControlEvidence {
-                        excluded: control.excluded,
+                        left_out: !counted.contains(id),
                         freshness: control.freshness.0.clone(),
                         checks: counts,
                         documents_not_collected: not_collected.get(id).copied().unwrap_or(0),
@@ -1810,6 +1904,7 @@ pub async fn figures_on(
         &targets,
         window,
         on,
+        None,
         on.map(|_| tests),
         ControlReads::Evidence,
     )
@@ -1882,7 +1977,9 @@ pub async fn compute_for_pack(
     let evidence_not_defined_controls: HashSet<i64> = judged
         .controls
         .iter()
-        .filter_map(|(&id, (_, evidence))| evidence.evidence_not_defined.then_some(id))
+        .filter_map(|(&id, (_, evidence))| {
+            (evidence.evidence_not_defined && !evidence.left_out).then_some(id)
+        })
         .collect();
     let evidence_not_defined_count = i64::try_from(
         judged
@@ -1980,7 +2077,9 @@ pub async fn compute_for_pack(
 /// end of `on`, such as a closed audit period's last day, from the records made by then. `None`
 /// when the workspace has not recorded the pack or it is not active. `window` is the
 /// deployment's due-soon window, as the route handlers receive it. An audit engagement reads its
-/// framework's figure through this.
+/// framework's figure through this, with the level that held just before `level_before`, so a level
+/// chosen after the engagement was closed does not change it.
+#[allow(clippy::too_many_arguments)]
 pub async fn of_pack(
     connection: &mut PgConnection,
     member: &Member,
@@ -1989,20 +2088,37 @@ pub async fn of_pack(
     edition: &str,
     window: Option<DueSoonWindow>,
     on: Option<NaiveDate>,
+    level_before: Option<DateTime<Utc>>,
 ) -> Result<Option<FrameworkReadiness>, AppError> {
     let path = PackPath {
         origin,
         framework: framework.to_owned(),
         edition: edition.to_owned(),
     };
-    match super::recorded_pack(connection, member, &path, false).await? {
-        Some(pack) if pack.active => Ok(Some(
-            compute(connection, member, pack.id, &path, window, on)
-                .await?
-                .report,
-        )),
-        _ => Ok(None),
-    }
+    let Some(pack) = super::recorded_pack(connection, member, &path, false)
+        .await?
+        .filter(|pack| pack.active)
+    else {
+        return Ok(None);
+    };
+    let target = [PackTarget {
+        id: pack.id,
+        path: &path,
+    }];
+    let judged = judge_packs(
+        connection,
+        member,
+        &target,
+        window,
+        on,
+        level_before,
+        None,
+        ControlReads::Evidence,
+    )
+    .await?
+    .remove(&pack.id)
+    .ok_or_else(|| database_unavailable(sqlx::Error::RowNotFound))?;
+    Ok(Some(judged.report))
 }
 
 /// The policies and evidence documents parts of today's readiness of an active framework, as
@@ -2037,6 +2153,7 @@ pub async fn policies_and_documents(
         member,
         &target,
         window,
+        None,
         None,
         None,
         ControlReads::Definition,

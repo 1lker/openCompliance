@@ -145,6 +145,7 @@
     "roster": "Beispielmitglieder (Vorschau)",
     "linkPassword": "Anmeldelink oder Passwort",
     "linkPasswordPasskey": "Anmeldelink, Passwort oder Passkey",
+    "linkPasskey": "Anmeldelink oder Passkey",
     "identity": "Identität des Arbeitsbereichs",
     "signInAndAccess": "Anmeldung und Zugriff",
     "signInAdministratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können Anmeldeanbieter und SAML ändern.",
@@ -1796,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Überfällige Bestätigungen",
       "policy_acknowledgement_renewal": "Erneute Bestätigung",
       "training": "Schulung",
+      "device_statement": "Gerät",
       "mention": "Erwähnung",
       "ad_hoc_task": "Aufgabe",
       "offboarding_overdue": "Überfälliges Offboarding",
@@ -1841,10 +1843,12 @@
     "step": {
       "acknowledge_policy": "Lesen und bestätigen",
       "complete_training": "Schulung abschließen",
+      "state_own_computer": "Beantworten",
       "complete_task": "Aufgabe abschließen",
       "upload_evidence": "Nachweis hochladen",
       "record_report": "Originalbericht erfassen",
       "record_retest": "Wiederholungstest erfassen",
+      "implement_change": "Umsetzung erfassen",
       "assign_remediation": "Behebung zuweisen",
       "review_control": "Maßnahme prüfen",
       "open_check": "Prüfung öffnen",
@@ -1859,10 +1863,13 @@
       "send_reminders": "Erinnerungen senden",
       "review_access": "Zugriff prüfen"
     },
+    "stateComputer": "Einstellungen Ihres Computers angeben",
     "scheduled": {
       "management_review": "Geplante Managementbewertung",
       "internal_audit": "Geplantes internes Audit"
     },
+    "recordChanges_one": "{{value}} genehmigte Änderung erfassen",
+    "recordChanges_other": "{{value}} genehmigte Änderungen erfassen",
     "reviewControls_one": "{{value}} Maßnahme überprüfen",
     "reviewControls_other": "{{value}} Maßnahmen überprüfen",
     "checks": {
@@ -2137,6 +2144,7 @@
       "back": "Zurück zu {{clientName}}",
       "connect": "{{clientName}} verbinden?",
       "redirect": "Rückkehr zu {{returnsTo}}",
+      "selfNamed": "Jede App kann sich {{clientName}} nennen. Erlauben Sie den Zugriff nur, wenn Sie die Verbindung selbst gestartet haben und die Adresse oben kennen.",
       "problem": "{{clientName}} hat eine Anfrage gesendet, die dieser Arbeitsbereich nicht annehmen kann",
       "problemHint": "Kehren Sie zu {{clientName}} zurück und stellen Sie die Verbindung erneut her. ({{problem}})"
     }
@@ -2238,6 +2246,7 @@
     "oidcSubjectHint": "Nur falls bekannt. Andernfalls wird das Konto bei der ersten Anmeldung verknüpft.",
     "operatorPermissions": "Operatorberechtigungen",
     "choosePermissions": "Wählen Sie mindestens eine Option aus.",
+    "administratorAlone": "Administrator allein öffnet keine Maßnahmen, Richtlinien oder Audits.",
     "copyFailure": "Link konnte nicht kopiert werden. Markieren und kopieren Sie ihn manuell.",
     "bulk": {
       "added_one": "{{value}} Mitglied hinzugefügt",
@@ -2676,7 +2685,7 @@
     "olderPageFailed": "Ältere Einträge für {{label}} konnten nicht geladen werden.",
     "loading": "{{label}} wird geladen",
     "loadOlder": "Ältere Einträge für {{label}} laden",
-    "reasons": "Aufnahme: {{entry}} Stilllegung: {{retirement}}",
+    "reasons": "Aufnahme: {{entry}} · Stilllegung: {{retirement}}",
     "enteredBy": "Erfasst von <person/> am <date/>",
     "retiredBy": "Stillgelegt von <person/> am <date/>",
     "correctedBy": "Korrigiert von <person/> am <date/>",
@@ -2956,7 +2965,7 @@
       "classes": "Aufbewahrungsregeln nach Nachweisklasse",
       "due": "Nächste Fälligkeit am <date/>",
       "updated": "Aktualisiert am <date/>",
-      "updatedBy": "Aktualisiert am <date/> von <person/>"
+      "updatedBy": "Aktualisiert am <date/> <by><word>von</word> <person/></by>"
     },
     "page": {
       "run": "Aufbewahrungsregeln jetzt anwenden",

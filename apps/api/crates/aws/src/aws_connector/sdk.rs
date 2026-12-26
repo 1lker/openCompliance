@@ -13,6 +13,7 @@ use aws_sdk_ec2::operation::{
     describe_security_group_rules::builders::DescribeSecurityGroupRulesFluentBuilder,
     describe_snapshots::{DescribeSnapshotsOutput, builders::DescribeSnapshotsFluentBuilder},
     describe_volumes::{DescribeVolumesOutput, builders::DescribeVolumesFluentBuilder},
+    get_managed_prefix_list_entries::builders::GetManagedPrefixListEntriesFluentBuilder,
 };
 use aws_sdk_rds::operation::{
     describe_db_cluster_snapshot_attributes::{
@@ -39,33 +40,35 @@ use chrono::{DateTime, Utc};
 use super::{
     Config,
     essential_eight_constants::GUARDDUTY_LIST_MAX_RESULTS,
+    inspector_feed::InspectorFeed,
     left_out::LeftOut,
     source::{
         AccessKey, AccountOrganization, AccountSummary, AgentBrowserDetails, AgentBrowserSummary,
         AgentCodeInterpreterDetails, AgentCodeInterpreterSummary, AgentGatewayDetails,
         AgentGatewaySummary, AgentRuntimeDetails, AgentRuntimeSummary, Analyzer, AnalyzerKind,
         AnalyzerStatus, AtRest, Authorization, BackupJob, BackupPlan, BackupSelection,
-        BackupVaultDetails, BlockPublicAccess, CallError, ClassicLoadBalancer,
-        CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch, ConfigRecorder,
-        ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster, DbInstance,
-        DbResource, DmsReplicationInstance, Domain, DomainDetails, Ec2Instance, ElbTarget,
-        ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess, EmrClusterDetails,
-        EmrClusterSummary, EmrInstance, EmrInstanceCollection, FileSystem, FunctionUrl,
-        GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding, IdentityCenterAssignment,
-        IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup, IdentityCenterGroupMembership,
-        IdentityCenterInstance, IdentityCenterInstanceDetails, IdentityCenterManagedPolicy,
-        IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy, InspectorAccountStatus,
-        InspectorConfiguration, InspectorCoveredResource, InspectorFinding, LaunchConfiguration,
-        LogEventsPage, LogGroup, LogMetricFilter, LogSubscriptionFilter, ManagedInstance,
-        ManagedPolicy, ManagementEvents, MskCluster, NetworkInterface, Page, PasswordPolicy,
-        PolicyRead, PolicyResource, Principal, ProtectedResource, PublicAccessBlock,
-        RecorderLastStatus, RecoveryPoint, RedshiftCluster, RegionalService, ReplicationGroup,
-        RestoreJob, S3Bucket, S3BucketAclRead, S3BucketPolicyRead, S3BucketPolicyStatusRead,
-        S3BucketPublicAccessBlockRead, S3BucketVersioningRead, S3ObjectLockRead,
-        SageMakerNotebookDetails, SecurityAlternateContact, SecurityGroupRule,
-        SecurityHubControlStatus, SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots,
-        Source, SsmAssociation, SsmComplianceItem, StandardStatus, Trail, TrailStatus,
-        UserCredentials, Volume, Workgroup,
+        BackupVaultDetails, BlockPublicAccess, CallError, Certificate, CertificateRoots,
+        ClassicLoadBalancer, CloudWatchCompositeAlarm, CloudWatchMetricAlarm, CodeBuildBatch,
+        ConfigRecorder, ConfigState, ConsolePasswords, CredentialReport, CredentialRow, DaxCluster,
+        DbInstance, DbResource, Distribution, DmsReplicationInstance, Domain, DomainDetails,
+        Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, EmrBlockPublicAccess,
+        EmrClusterDetails, EmrClusterSummary, EmrInstance, EmrInstanceCollection, FileSystem,
+        FlowLog, FunctionUrl, GuardDutyCoverageResource, GuardDutyDetector, GuardDutyFinding,
+        IdentityCenterAssignment, IdentityCenterCustomerManagedPolicyRef, IdentityCenterGroup,
+        IdentityCenterGroupMembership, IdentityCenterInstance, IdentityCenterInstanceDetails,
+        IdentityCenterManagedPolicy, IdentityCenterPermissionSet, IdentityCenterUser, InlinePolicy,
+        InspectorAccountStatus, InspectorConfiguration, InspectorCoveredResource, InspectorFinding,
+        KmsKey, LaunchConfiguration, LogEventsPage, LogGroup, LogMetricFilter,
+        LogSubscriptionFilter, ManagedInstance, ManagedPolicy, ManagementEvents, MskCluster,
+        NetworkInterface, Page, PasswordPolicy, PolicyRead, PolicyResource, Principal,
+        ProtectedResource, PublicAccessBlock, RecorderLastStatus, RecoveryPoint, RedshiftCluster,
+        RegionalService, ReplicationGroup, RestoreJob, S3Bucket, S3BucketAclRead,
+        S3BucketPolicyRead, S3BucketPolicyStatusRead, S3BucketPublicAccessBlockRead,
+        S3BucketVersioningRead, S3ObjectLockRead, SageMakerNotebookDetails,
+        SecurityAlternateContact, SecurityGroupRule, SecurityHubControlStatus,
+        SecurityHubRuntimeFinding, SecurityHubThreatFinding, Snapshots, Source, SsmAssociation,
+        SsmComplianceItem, StandardStatus, Trail, TrailStatus, UserCredentials, Volume, Vpc,
+        Workgroup,
     },
 };
 use open_compliance_core::http_defaults::REQUEST_TIMEOUT;
@@ -79,6 +82,7 @@ mod identity_center;
 pub(super) mod inventory;
 mod log_protection;
 pub(super) mod organizations;
+pub(super) mod posture;
 mod resources;
 mod sigv4;
 mod storage;
@@ -135,6 +139,13 @@ const THROTTLED: &[&str] = &[
 /// 1000"). Without MaxResults EC2 returns every rule at once.
 /// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeSecurityGroupRules.html
 const SECURITY_GROUP_RULES_PAGE: i32 = 1000;
+/// The largest page GetManagedPrefixListEntries documents for MaxResults ("Minimum value of 1.
+/// Maximum value of 100").
+/// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_GetManagedPrefixListEntries.html
+const PREFIX_LIST_ENTRIES_PAGE: i32 = 100;
+/// The prefix list the permission probe asks for, in the form EC2 documents. No list is expected
+/// to carry it.
+const PROBE_PREFIX_LIST: &str = "pl-00000000000000000";
 /// The largest page DescribeNetworkInterfaces documents for MaxResults ("Minimum value of 5.
 /// Maximum value of 1000").
 /// https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeNetworkInterfaces.html
@@ -232,6 +243,29 @@ impl ProbeTargetCache {
     }
 }
 
+/// What DescribeKey said about each key on one [`Session`], by Region and key ID: the test of key
+/// policies and the test of key rotation both need it, and a run asks once. Only an answer is
+/// kept, never an error.
+#[derive(Default)]
+struct DescribedKeys(Mutex<HashMap<(String, String), KmsKey>>);
+
+impl DescribedKeys {
+    fn get(&self, region: &str, key: &str) -> Option<KmsKey> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&(region.to_owned(), key.to_owned()))
+            .cloned()
+    }
+
+    fn insert(&self, region: &str, key: &str, described: KmsKey) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert((region.to_owned(), key.to_owned()), described);
+    }
+}
+
 /// Credentials of one run, checked against the configured account.
 pub struct Session {
     config: SdkConfig,
@@ -240,7 +274,9 @@ pub struct Session {
     http: reqwest::Client,
     identity_center_probe_targets: ProbeTargetCache,
     agentcore_unavailable_regions: Mutex<HashSet<String>>,
+    described_keys: DescribedKeys,
     left_out: Arc<LeftOut>,
+    inspector_feed: Arc<InspectorFeed>,
 }
 
 impl Session {
@@ -370,13 +406,23 @@ impl Session {
             http,
             identity_center_probe_targets: ProbeTargetCache::default(),
             agentcore_unavailable_regions: Mutex::new(HashSet::new()),
+            described_keys: DescribedKeys::default(),
             left_out: Arc::default(),
+            inspector_feed: Arc::default(),
         })
     }
 
     /// The session of a run that leaves these resources out of its tests.
     pub(crate) fn leaving_out(self, left_out: Arc<LeftOut>) -> Self {
         Self { left_out, ..self }
+    }
+
+    /// The session of a run that keeps Inspector's findings for the vulnerability register.
+    pub(crate) fn feeding(self, inspector_feed: Arc<InspectorFeed>) -> Self {
+        Self {
+            inspector_feed,
+            ..self
+        }
     }
 
     pub(super) fn http(&self) -> &reqwest::Client {
@@ -588,6 +634,23 @@ impl Session {
                     .send()
                     .await,
             ),
+            // EC2 needs the ID of a list here, so an answer that it does not exist also shows the
+            // permission.
+            Probe::PrefixListEntries => aws_sdk_ec2::Client::new(&config)
+                .get_managed_prefix_list_entries()
+                .prefix_list_id(PROBE_PREFIX_LIST)
+                .dry_run(true)
+                .send()
+                .await
+                .map(drop)
+                .or_else(|error| allowed_unless_denied(&error)),
+            Probe::PrefixLists => granted_by_dry_run(
+                aws_sdk_ec2::Client::new(&config)
+                    .describe_managed_prefix_lists()
+                    .dry_run(true)
+                    .send()
+                    .await,
+            ),
             Probe::NetworkInterfaces => granted_by_dry_run(
                 network_interfaces_dry_run(&aws_sdk_ec2::Client::new(&config))
                     .send()
@@ -684,6 +747,7 @@ impl Session {
             Probe::ElbDescribeTargetHealth => elb::probe_elb_target_health(self, region).await,
             Probe::IdentityCenter(probe) => identity_center::probe(self, probe, region).await,
             Probe::Critical(probe) => critical::probe(self, probe, region).await,
+            Probe::Posture(probe) => posture::probe(self, probe, region).await,
         };
         result.err()
     }
@@ -739,6 +803,8 @@ enum Probe {
     Hub,
     EnabledStandards,
     SecurityGroupRules,
+    PrefixListEntries,
+    PrefixLists,
     NetworkInterfaces,
     Volumes,
     Snapshots,
@@ -776,6 +842,8 @@ enum Probe {
     IdentityCenter(identity_center::IdentityCenterProbe),
     /// A read of the remaining critical AWS tests.
     Critical(critical::CriticalProbe),
+    /// A read of the key rotation, flow log, certificate and CloudFront tests.
+    Posture(posture::PostureProbe),
 }
 
 impl Probe {
@@ -805,6 +873,8 @@ impl Probe {
             "securityhub:DescribeHub" => Self::Hub,
             "securityhub:GetEnabledStandards" => Self::EnabledStandards,
             "ec2:DescribeSecurityGroupRules" => Self::SecurityGroupRules,
+            "ec2:GetManagedPrefixListEntries" => Self::PrefixListEntries,
+            "ec2:DescribeManagedPrefixLists" => Self::PrefixLists,
             "ec2:DescribeNetworkInterfaces" => Self::NetworkInterfaces,
             "ec2:DescribeVolumes" => Self::Volumes,
             "ec2:DescribeSnapshots" => Self::Snapshots,
@@ -842,7 +912,8 @@ impl Probe {
                     .or_else(|| {
                         identity_center::IdentityCenterProbe::of(action).map(Self::IdentityCenter)
                     })
-                    .or_else(|| critical::CriticalProbe::of(action).map(Self::Critical));
+                    .or_else(|| critical::CriticalProbe::of(action).map(Self::Critical))
+                    .or_else(|| posture::PostureProbe::of(action).map(Self::Posture));
             }
         })
     }
@@ -1265,6 +1336,21 @@ fn security_group_rules_page(
         .set_next_token(token)
 }
 
+/// One page of the entries of a prefix list, at the largest page EC2 documents.
+fn prefix_list_entries_page(
+    client: &aws_sdk_ec2::Client,
+    list: &str,
+    version: Option<i64>,
+    token: Option<String>,
+) -> GetManagedPrefixListEntriesFluentBuilder {
+    client
+        .get_managed_prefix_list_entries()
+        .prefix_list_id(list)
+        .max_results(PREFIX_LIST_ENTRIES_PAGE)
+        .set_target_version(version)
+        .set_next_token(token)
+}
+
 /// One page of the network interfaces that use a security group, at the largest page EC2
 /// documents.
 fn group_interfaces_page(
@@ -1348,6 +1434,7 @@ fn group_rule(
         to_port: rule.to_port(),
         cidr_ipv4: rule.cidr_ipv4().map(str::to_owned),
         cidr_ipv6: rule.cidr_ipv6().map(str::to_owned),
+        prefix_list: rule.prefix_list_id().map(str::to_owned),
     })
 }
 
@@ -1606,6 +1693,9 @@ fn block_state(value: Option<&str>) -> BlockPublicAccess {
 impl Source for Session {
     fn left_out(&self) -> &LeftOut {
         &self.left_out
+    }
+    fn inspector_feed(&self) -> &InspectorFeed {
+        &self.inspector_feed
     }
     async fn public_access_block(&self) -> Result<Option<PublicAccessBlock>, CallError> {
         match aws_sdk_s3control::Client::new(&self.config)
@@ -1940,6 +2030,57 @@ impl Source for Session {
         })
     }
 
+    async fn prefix_list_version(
+        &self,
+        region: &str,
+        list: &str,
+    ) -> Result<Option<i64>, CallError> {
+        let output = aws_sdk_ec2::Client::new(&self.regional(region))
+            .describe_managed_prefix_lists()
+            .prefix_list_ids(list)
+            .send()
+            .await
+            .map_err(|error| classify(&error))?;
+        output
+            .prefix_lists()
+            .iter()
+            .find(|listed| listed.prefix_list_id() == Some(list))
+            .map(aws_sdk_ec2::types::ManagedPrefixList::version)
+            .ok_or(CallError::Unavailable)
+    }
+
+    async fn prefix_list_entries(
+        &self,
+        region: &str,
+        list: &str,
+        version: Option<i64>,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        let output = prefix_list_entries_page(
+            &aws_sdk_ec2::Client::new(&self.regional(region)),
+            list,
+            version,
+            token,
+        )
+        .send()
+        .await
+        .map_err(|error| classify(&error))?;
+        Ok(Page {
+            items: output
+                .entries()
+                .iter()
+                // An entry without its range is unreadable, never an empty one.
+                .map(|entry| {
+                    entry
+                        .cidr()
+                        .map(str::to_owned)
+                        .ok_or(CallError::Unavailable)
+                })
+                .collect::<Result<_, _>>()?,
+            next: next_page(output.next_token()),
+        })
+    }
+
     async fn group_interfaces(
         &self,
         region: &str,
@@ -2172,7 +2313,7 @@ impl Source for Session {
         region: &str,
         resource: &str,
     ) -> PolicyRead {
-        resources::policy(&self.regional(region), kind, resource).await
+        resources::policy(self, kind, region, resource).await
     }
 
     async fn function_urls(
@@ -2945,6 +3086,51 @@ impl Source for Session {
         names: &[String],
     ) -> Result<CodeBuildBatch, CallError> {
         critical::codebuild_projects(self, region, names).await
+    }
+
+    async fn kms_key(&self, region: &str, key: &str) -> Result<KmsKey, CallError> {
+        posture::kms_key(self, region, key).await
+    }
+
+    async fn kms_key_rotation(&self, region: &str, key: &str) -> Result<bool, CallError> {
+        posture::kms_key_rotation(self, region, key).await
+    }
+
+    async fn vpcs(&self, region: &str, token: Option<String>) -> Result<Page<Vpc>, CallError> {
+        posture::vpcs(self, region, token).await
+    }
+
+    async fn flow_logs(
+        &self,
+        region: &str,
+        token: Option<String>,
+    ) -> Result<Page<FlowLog>, CallError> {
+        posture::flow_logs(self, region, token).await
+    }
+
+    async fn vpc_interfaces(
+        &self,
+        region: &str,
+        vpc: &str,
+        token: Option<String>,
+    ) -> Result<Page<String>, CallError> {
+        posture::vpc_interfaces(self, region, vpc, token).await
+    }
+
+    async fn certificates(
+        &self,
+        region: &str,
+        roots: CertificateRoots,
+        token: Option<String>,
+    ) -> Result<Page<Certificate>, CallError> {
+        posture::certificates(self, region, roots, token).await
+    }
+
+    async fn distributions(
+        &self,
+        token: Option<String>,
+    ) -> Result<RegionalService<Page<Distribution>>, CallError> {
+        posture::distributions(self, token).await
     }
 
     async fn dms_replication_instances(

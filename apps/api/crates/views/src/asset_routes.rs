@@ -25,7 +25,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
-    access::{self, Member},
+    access::{self, Member, RiskReadScope},
     connector_contract::Provider,
     errors,
     people::PersonRef,
@@ -44,6 +44,7 @@ macro_rules! scoped_on_github {
 pub mod bulk;
 pub mod export;
 pub mod import;
+pub mod risks;
 pub mod tests;
 
 /// The OpenAPI tag the published contract groups these routes under.
@@ -161,6 +162,9 @@ struct Filters {
     account: Option<String>,
     region: Option<String>,
     services: Option<Vec<&'static str>>,
+    /// Whether the reader is not shown the names of people's accounts, which are email addresses
+    /// or logins. A search then never matches one, and the order does not follow it.
+    account_names_withheld: bool,
 }
 
 impl Filters {
@@ -186,10 +190,11 @@ impl Filters {
             account: value(query.account)?,
             region: value(query.region)?,
             services: query.r#type.map(ResourceType::services),
+            account_names_withheld: access::assistant::withhold_contacts(),
         })
     }
 
-    /// Binds the workspace and the filters to `$1` to `$9`.
+    /// Binds the workspace and the filters to `$1` to `$10`.
     fn bind<'q, O>(
         &'q self,
         query: QueryAs<'q, Postgres, O, PgArguments>,
@@ -205,6 +210,7 @@ impl Filters {
             .bind(&self.account)
             .bind(&self.region)
             .bind(&self.services)
+            .bind(self.account_names_withheld)
     }
 }
 
@@ -378,8 +384,8 @@ pub struct Event {
     id: String,
     at: DateTime<Utc>,
     /// appeared, renamed, changed, not_seen, removed, returned, recorded, owner_assigned,
-    /// scope_assigned, classified, described, review_scheduled, left_out_of_tests, tested_again
-    /// or retired.
+    /// scope_assigned, classified, described, review_scheduled, left_out_of_tests, tested_again,
+    /// risk_linked, risk_unlinked or retired.
     event: String,
     #[schema(value_type = Option<Object>)]
     before: Option<SqlJson<Value>>,
@@ -388,6 +394,18 @@ pub struct Event {
     /// The member who decided it; absent for what a sync observed.
     #[sqlx(json(nullable))]
     member: Option<PersonRef>,
+    /// The risk a link was made to or ended with; absent for every other entry, and for a member who does not
+    /// manage the program and so may not read the risk.
+    #[sqlx(json(nullable))]
+    risk: Option<EventRisk>,
+}
+
+/// The risk an entry of an asset's history is about.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[schema(as = AssetEventRisk)]
+pub struct EventRisk {
+    id: String,
+    title: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -535,12 +553,25 @@ const ASSET_COLUMNS: &str = concat!(
     ") AS connector_scope"
 );
 
-/// The filters of the list as SQL over `asset`; [`Filters::bind`] fills `$1` to `$9`.
+/// An asset's name as the reader of the list is shown it: NULL for a person's account whose name is
+/// withheld. [`Filters::bind`] fills `$10`.
+macro_rules! shown_name {
+    () => {
+        "CASE WHEN $10 AND asset.kind = 'account' THEN NULL ELSE asset.name END"
+    };
+}
+
+/// The order of the list as SQL over `asset`, by the names its reader is shown.
+const ORDER: &str = concat!("lower(", shown_name!(), "), asset.id");
+
+/// The filters of the list as SQL over `asset`; [`Filters::bind`] fills `$1` to `$10`.
 const FILTERS: &str = concat!(
     "asset.workspace_id = $1
     AND ($2::text IS NULL OR asset.kind = $2)
     AND ($3::text IS NULL OR asset.state = $3)
-    AND ($4::text IS NULL OR asset.name ILIKE '%' || $4 || '%')
+    AND ($4::text IS NULL OR ",
+    shown_name!(),
+    " ILIKE '%' || $4 || '%')
     AND ($6::text IS NULL OR COALESCE(asset.provider, 'manual') = $6)
     AND ($7::text IS NULL OR ",
     account!(),
@@ -592,7 +623,7 @@ pub async fn list(
     let sql = format!(
         "SELECT {ASSET_COLUMNS}, {LIST_DETAILS}
          FROM assets asset WHERE {FILTERS}
-         ORDER BY lower(asset.name), asset.id LIMIT $10 OFFSET $11"
+         ORDER BY {ORDER} LIMIT $11 OFFSET $12"
     );
     let assets = filters
         .bind(
@@ -767,7 +798,8 @@ async fn detail(
     id: i64,
 ) -> Result<Detail, AppError> {
     let asset = asset(connection, &member.workspace_id, id, false).await?;
-    let history = sqlx::query_as::<_, Event>(
+    let reads_risks = matches!(member.risk_read_scope(), Ok(RiskReadScope::Workspace));
+    let history = sqlx::query_as::<_, Event>(concat!(
         "SELECT event.id::text AS id, event.at, event.event, event.before, event.after,
                 CASE WHEN event.member_id IS NULL THEN NULL ELSE jsonb_build_object(
                     'id', event.member_id,
@@ -777,14 +809,23 @@ async fn detail(
                                                  = (event.workspace_id, event.member_id)), ''),
                     'active', EXISTS (SELECT 1 FROM workspace_members belongs
                                       WHERE (belongs.workspace_id, belongs.member_id)
-                                          = (event.workspace_id, event.member_id))) END AS member
+                                          = (event.workspace_id, event.member_id))) END AS member,
+                CASE WHEN $4 AND event.event IN ('risk_linked', 'risk_unlinked') THEN jsonb_build_object(
+                    'id', COALESCE(event.after->>'riskId', event.before->>'riskId'),
+                    'title', ",
+        risks::risk_title!(
+            "event.workspace_id",
+            "COALESCE(event.after->>'riskId', event.before->>'riskId')::bigint"
+        ),
+        ") END AS risk
          FROM asset_events event
          WHERE event.workspace_id = $1 AND event.asset_id = $2
-         ORDER BY event.at DESC, event.id DESC LIMIT $3",
-    )
+         ORDER BY event.at DESC, event.id DESC LIMIT $3"
+    ))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(HISTORY_LIMIT)
+    .bind(reads_risks)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;

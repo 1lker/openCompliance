@@ -79,7 +79,7 @@ pub(crate) type RegionalManaged = Vec<(String, Result<Vec<ManagedInstance>, Call
 pub(crate) type RegionalInspectorStatus = Vec<(String, Result<InspectorAccountStatus, CallError>)>;
 
 /// The tests that judge every running server.
-const SERVER_RULES: [RuleIdentity; 7] = [
+const SERVER_RULES: [RuleIdentity; 8] = [
     rules::INSPECTOR_VULNERABILITY_SLA,
     rules::INSPECTOR_SCANNING_COVERAGE,
     rules::SSM_APP_CONTROL_COMPLIANCE,
@@ -87,9 +87,10 @@ const SERVER_RULES: [RuleIdentity; 7] = [
     rules::SSM_OS_RELEASE_CURRENCY,
     rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
     rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+    rules::EC2_IMDSV2,
 ];
 /// The tests that judge every running Windows server.
-const WINDOWS_SERVER_RULES: [RuleIdentity; 8] = [
+const WINDOWS_SERVER_RULES: [RuleIdentity; 9] = [
     rules::SSM_WINDOWS_FEATURE_INVENTORY,
     rules::INSPECTOR_VULNERABILITY_SLA,
     rules::INSPECTOR_SCANNING_COVERAGE,
@@ -98,6 +99,7 @@ const WINDOWS_SERVER_RULES: [RuleIdentity; 8] = [
     rules::SSM_OS_RELEASE_CURRENCY,
     rules::CLOUDWATCH_SERVER_LOG_FORWARDING_AND_ALERTS,
     rules::GUARDDUTY_RUNTIME_AND_SERVER_COVERAGE,
+    rules::EC2_IMDSV2,
 ];
 /// The tests that judge every server Systems Manager knows.
 const MANAGED_SERVER_RULES: [RuleIdentity; 3] = [
@@ -127,6 +129,7 @@ pub(crate) async fn read_ec2_instances<S: Source>(
         )
         .await
         .map(|mut listed| {
+            source.inspector_feed().servers(region, &listed);
             for server in &mut listed {
                 let rules: &[RuleIdentity] = if server.is_windows {
                     &WINDOWS_SERVER_RULES
@@ -191,6 +194,7 @@ pub(crate) async fn read_inspector_status<S: Source>(
     let mut out = Vec::with_capacity(regions.len());
     for region in regions {
         let status = by(deadline, source.inspector_account_status(region)).await;
+        source.inspector_feed().status(region, &status);
         out.push((region.clone(), status));
     }
     out
@@ -395,7 +399,11 @@ pub(crate) async fn inspector_vulnerability_sla<S: Source>(
         )
         .await
         {
-            Ok(items) => {
+            Ok(mut items) => {
+                source.inspector_feed().findings(region, &items);
+                items.retain(|finding| {
+                    finding.status.as_deref().map(normalize_token).as_deref() != Some("suppressed")
+                });
                 let left_out = source.left_out();
                 // A server's ID is unique across accounts and Regions.
                 for finding in &items {
@@ -846,6 +854,7 @@ pub(crate) async fn inspector_scanning_coverage<S: Source>(
         .await
         {
             Ok(items) => {
+                source.inspector_feed().coverage(region, &items);
                 let listed = items.len();
                 let kept = source.left_out().keep_mentions(
                     rules::INSPECTOR_SCANNING_COVERAGE,

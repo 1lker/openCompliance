@@ -120,7 +120,7 @@
     "other": "Other"
   },
   "download": {
-    "wait": "Too many policies are being downloaded right now. Try again later.",
+    "wait": "Too many files are being downloaded right now. Try again later.",
     "failure": "Could not download {{title}}. Try again."
   }
 }

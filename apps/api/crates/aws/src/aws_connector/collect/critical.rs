@@ -15,6 +15,7 @@
 
 use std::{collections::BTreeSet, future::Future};
 
+use open_compliance_posture::object_storage::{effective_block, lets_public_in, public_acl_group};
 use tokio::time::Instant;
 
 use super::{
@@ -67,7 +68,7 @@ const AGENTCORE_NOT_AVAILABLE_IN_REGION: &str =
 
 /// Reads all pages of a regional AWS service that may not be deployed in every Region.
 /// Returns `NotAvailableInRegion` only on the first page; a later page reporting it fails closed.
-async fn all_regional_service_pages<T, F, Fut>(
+pub(crate) async fn all_regional_service_pages<T, F, Fut>(
     mut call: F,
 ) -> Result<RegionalService<Vec<T>>, CallError>
 where
@@ -97,28 +98,13 @@ where
     }
 }
 
-/// S3 predefined group URIs that represent public access (AllUsers or AuthenticatedUsers).
-/// `LogDelivery` is intentionally excluded.
-/// https://docs.aws.amazon.com/AmazonS3/latest/userguide/acl-overview.html#specifying-grantee
-fn public_acl_group_label(uri: &str) -> Option<&'static str> {
-    match uri.trim() {
-        "http://acs.amazonaws.com/groups/global/AllUsers"
-        | "https://acs.amazonaws.com/groups/global/AllUsers" => Some("AllUsers"),
-        "http://acs.amazonaws.com/groups/global/AuthenticatedUsers"
-        | "https://acs.amazonaws.com/groups/global/AuthenticatedUsers" => {
-            Some("AuthenticatedUsers")
-        }
-        _ => None,
-    }
-}
-
 fn public_acl_grants(grants: &[S3BucketAclGrant]) -> Vec<String> {
     let mut found = Vec::new();
     for grant in grants {
         let Some(uri) = grant.grantee_uri.as_deref() else {
             continue;
         };
-        let Some(group) = public_acl_group_label(uri) else {
+        let Some(group) = public_acl_group(uri) else {
             continue;
         };
         let perm = grant
@@ -130,18 +116,6 @@ fn public_acl_grants(grants: &[S3BucketAclGrant]) -> Vec<String> {
         found.push(format!("{group} ({perm})"));
     }
     found
-}
-
-/// S3 applies the most restrictive combination of account-level and bucket-level Block Public
-/// Access settings: true at either level blocks public access, false at both levels leaves it
-/// unblocked, and any unread side leaves the effective setting unknown unless the other side is
-/// already true.
-fn effective_bpa(account: Option<bool>, bucket: Option<bool>) -> Option<bool> {
-    match (account, bucket) {
-        (Some(true), _) | (_, Some(true)) => Some(true),
-        (Some(false), Some(false)) => Some(false),
-        _ => None,
-    }
 }
 
 fn bucket_label(bucket: &S3Bucket) -> String {
@@ -164,7 +138,7 @@ fn sg_suffix(groups: &[String]) -> String {
     }
 }
 
-fn findings_verdict(
+pub(super) fn findings_verdict(
     failures: Vec<Failure>,
     unproven: Vec<String>,
     gaps: Vec<Gap>,
@@ -322,13 +296,13 @@ pub(crate) async fn s3_buckets_not_public<S: Source>(
             }
         };
 
-        let eff_restrict = effective_bpa(acct_restrict, bkt_restrict);
-        let eff_ignore = effective_bpa(acct_ignore, bkt_ignore);
+        let eff_restrict = effective_block(acct_restrict, bkt_restrict);
+        let eff_ignore = effective_block(acct_ignore, bkt_ignore);
 
-        let public_by_policy = policy_is_public == Some(true) && eff_restrict == Some(false);
+        let public_by_policy = lets_public_in(policy_is_public, eff_restrict) == Some(true);
         let public_acl_list = acl_public
             .as_deref()
-            .filter(|grants| !grants.is_empty() && eff_ignore == Some(false));
+            .filter(|grants| lets_public_in(Some(!grants.is_empty()), eff_ignore) == Some(true));
 
         if public_by_policy || public_acl_list.is_some() {
             public.push(bucket.name.clone());

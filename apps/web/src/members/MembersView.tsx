@@ -4,6 +4,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { TextInput } from "@astryxdesign/core/TextInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
@@ -576,6 +577,8 @@ export default function MembersView({
   const isPaged = vm.page > 1 || vm.hasMore;
   const hasSearch = vm.shownSearch.length > 0;
   const countText = t(hasSearch ? "members.matching" : "members.count", { count, value: formatInlineCount(count) });
+  // One group of every member already states the count in its heading; it stays for screen readers after a search.
+  const repeatsGroup = !hasSearch && directory.totals !== null && Object.values(directory.totals).filter((total) => total > 0).length === 1;
   const isEmptyWorkspace = Boolean(vm.current) && count === 0 && vm.page === 1 && !hasSearch && vm.search.length === 0;
   const notice = vm.status === "error" ? (
     <PageFailure
@@ -746,7 +749,7 @@ export default function MembersView({
         />
       ) : (
         <ContentStack as="section" aria-label={t("members.workspaceMembers")}>
-          <FilterBar label={t("members.filter")} count={countText}>
+          <FilterBar label={t("members.filter")} count={repeatsGroup ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}>
             <TextInput
               ref={searchInputRef}
               label={t("members.search")}

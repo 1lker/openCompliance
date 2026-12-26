@@ -4,6 +4,7 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::Utc;
 use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_core::{net_guard::is_non_public_ip, validation::hides_or_reorders};
 const BACKOFF_DOUBLINGS: u32 = 2;
 use reqwest::{
     Client, StatusCode,
@@ -130,32 +131,6 @@ impl Session {
     }
 }
 
-// Resolve once per collection and pin all connections to those addresses, including retries.
-fn public(ip: std::net::IpAddr) -> bool {
-    match ip.to_canonical() {
-        std::net::IpAddr::V4(v) => {
-            !v.is_private()
-                && !v.is_loopback()
-                && !v.is_link_local()
-                && !v.is_documentation()
-                && !matches!(
-                    v.octets(),
-                    [0 | 224..=255, ..]
-                        | [100, 64..=127, ..]
-                        | [192, 0, 0, ..]
-                        | [192, 88, 99, ..]
-                        | [198, 18 | 19, ..]
-                )
-        }
-        std::net::IpAddr::V6(v) => {
-            matches!(v.segments()[0], 0x2000..=0x3fff)
-                && !matches!(
-                    v.segments(),
-                    [0x2001, 0..=0x1ff | 0xdb8, ..] | [0x2002, ..] | [0x3fff, ..]
-                )
-        }
-    }
-}
 impl Posthog {
     pub(super) async fn collect(
         &self,
@@ -164,8 +139,10 @@ impl Posthog {
         project: u64,
         deadline: Instant,
     ) -> [Source; 8] {
-        let Ok(Ok(session)) = tokio::time::timeout_at(deadline, self.session()).await else {
-            return std::array::from_fn(|_| Source::gap(SourceError::Unavailable));
+        let session = match tokio::time::timeout_at(deadline, self.session()).await {
+            Ok(Ok(session)) => session,
+            Ok(Err(error)) => return std::array::from_fn(|_| Source::gap(error)),
+            Err(_) => return std::array::from_fn(|_| Source::gap(SourceError::Unavailable)),
         };
         let root = format!("/api/organizations/{org}/");
         let api = Api {
@@ -289,11 +266,19 @@ impl Posthog {
                 client: builder.build().unwrap(),
             });
         }
+        // Resolve once per collection and pin all connections to those addresses, including retries.
         let addresses: Vec<_> = tokio::net::lookup_host((host, self.origin.port().unwrap_or(443)))
             .await
             .map_err(|_| SourceError::Unavailable)?
             .collect();
-        if addresses.is_empty() || addresses.iter().any(|a| !public(a.ip())) {
+        if addresses.iter().any(|a| is_non_public_ip(a.ip())) {
+            tracing::warn!(
+                host,
+                "PostHog's name leads to an address that is not allowed; use an address that is reachable from the internet"
+            );
+            return Err(SourceError::AddressRefused);
+        }
+        if addresses.is_empty() {
             return Err(SourceError::Unavailable);
         }
         builder
@@ -357,26 +342,13 @@ fn settings(
 /// within the 256 characters a failing resource's name may have.
 const NAME_MAX: usize = 200;
 
-/// Characters that change how text around them reads without showing themselves: zero-width
-/// characters, bidirectional embeddings, overrides and isolates, and the byte-order mark.
-fn hides_or_reorders(c: char) -> bool {
-    matches!(
-        c,
-        '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2064}'
-            | '\u{2066}'..='\u{2069}'
-            | '\u{FEFF}'
-    )
-}
-
 /// A name PostHog reported, when it is one people can read.
 fn readable(value: &Value) -> Option<&str> {
     value
         .as_str()
         .map(str::trim)
         .filter(|name| !name.is_empty() && name.chars().count() <= NAME_MAX)
-        .filter(|name| !name.chars().any(|c| c.is_control() || hides_or_reorders(c)))
+        .filter(|name| !name.chars().any(char::is_control) && !hides_or_reorders(name))
 }
 
 /// "Project Web app": the resource under the name PostHog reports for it, else under its ID.

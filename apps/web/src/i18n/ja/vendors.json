@@ -34,6 +34,28 @@
       "hint": "このベンダーに関する業務、技術、セキュリティの問い合わせ先を明確にします。",
       "saved": "関係者を更新しました"
     },
+    "ictContracts": {
+      "title": "ICT契約",
+      "add": "ICT契約を追加",
+      "edit": "ICT契約を編集",
+      "empty": "ICT契約の記録はありません",
+      "saved": "ICT契約を更新しました"
+    },
+    "ictProvider": {
+      "title": "ICTプロバイダー",
+      "add": "プロバイダー情報を追加",
+      "edit": "プロバイダー情報を編集",
+      "empty": "プロバイダー情報の記録はありません",
+      "saved": "プロバイダー情報を更新しました"
+    },
+    "ictSubcontractors": {
+      "title": "ICT再委託先",
+      "add": "ICT再委託先を追加",
+      "edit": "ICT再委託先を編集",
+      "empty": "ICT再委託先の記録はありません",
+      "hint": "重要な機能が依存する再委託先のみ。",
+      "saved": "ICT再委託先を更新しました"
+    },
     "role": "役割",
     "member": "ワークスペースのメンバー",
     "responsibility": "担当範囲",
@@ -742,5 +764,6 @@
   "signalsMetLead": "公開情報 {{total}} 件中 {{met}} 件を満たしています。",
   "signalsNotMet": "未充足：{{names}}。",
   "signalsPartlyUnread": "一部の公開情報は未取得",
-  "signalNotRead": "未取得"
+  "signalNotRead": "未取得",
+  "doraRegister": "DORA登録簿"
 }

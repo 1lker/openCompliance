@@ -236,7 +236,7 @@ function useTestRow({ rows, reasonOf, settingsNamed, isReasonNamed, withTime }: 
         )}
         state={item.status === "unavailable" && item.result === null ? t("providers.common.notAvailable")
           : isResultNamed && item.result ? [item.result === "not_run" ? notRunLabel([item]) : CHECK_RESULT_FORMS[item.result].label, partial].filter(Boolean).join(" · ") : partial}
-        date={item.checkedAt}
+        date={item.oldestCheckedAt ?? item.checkedAt}
         withTime={withTime}
         dateLink={item.checkId ? { href: evidenceHref(item.checkId), label: item.checkLabel ?? t("providers.common.openCheck") } : undefined}
       />

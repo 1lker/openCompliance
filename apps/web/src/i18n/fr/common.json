@@ -474,7 +474,7 @@
       "late": "Terminé en retard",
       "open": "Ouvert",
       "overdue": "En retard",
-      "nothing_to_check": "Rien à vérifier"
+      "nothing_to_check": "Rien de suivi"
     },
     "new_hire": {
       "in_progress": "En cours",
@@ -497,7 +497,7 @@
       "late": "Retrait tardif",
       "open": "Ouvert",
       "overdue": "En retard",
-      "nothing_to_check": "Rien à vérifier"
+      "nothing_to_check": "Rien de suivi"
     },
     "training": {
       "complete": "Terminé",
@@ -556,6 +556,11 @@
       "docx": "Document Word",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "L’analyse antimalware a trouvé quelque chose dans ce fichier. Il n’a pas été enregistré.",
+    "notScannable": "L’analyse antimalware ne peut pas lire tout ce fichier, par exemple parce qu’il a un mot de passe. Il n’a pas été enregistré.",
+    "unavailable": "L’analyse antimalware ne répond pas, le fichier n’a donc pas été enregistré. Réessayez plus tard."
   },
   "pdfCharacters": {
     "title": "Il manque des caractères dans ce PDF",

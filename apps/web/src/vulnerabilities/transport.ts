@@ -25,6 +25,8 @@ import type {
   FalsePositiveProposalState,
   FixVulnerabilityInput,
   KnownExploited,
+  ExploitLikelihood,
+  LikelihoodList,
   ProposeAcceptanceInput,
   ProposeFalsePositiveInput,
   ReopenVulnerabilityInput,
@@ -307,6 +309,7 @@ export function decodeVulnerability(value: unknown): Vulnerability {
       ? null
       : asEnum(rec.sourceSeverity, SEVERITIES, "vulnerability.sourceSeverity"),
     sourceSeverityAt: typeof rec.sourceSeverityAt === "string" ? rec.sourceSeverityAt : null,
+    sourceUnlistedAt: typeof rec.sourceUnlistedAt === "string" ? rec.sourceUnlistedAt : null,
     severityScale: asEnum(rec.severityScale, SEVERITY_SCALES, "vulnerability.severityScale"),
     cvssScore,
     cvssVector: asNullableString(rec.cvssVector, "vulnerability.cvssVector"),
@@ -331,6 +334,7 @@ export function decodeVulnerability(value: unknown): Vulnerability {
     references,
     cveIds: decodeCveIds(rec.cveIds),
     knownExploited: decodeKnownExploited(rec.knownExploited),
+    exploitLikelihood: rec.exploitLikelihood === null ? null : decodeLikelihood(rec.exploitLikelihood),
     scannerName: asNullableString(rec.scannerName, "vulnerability.scannerName"),
     externalKey: asNullableString(rec.externalKey, "vulnerability.externalKey"),
     importBatchId: asNullableString(rec.importBatchId, "vulnerability.importBatchId"),
@@ -383,6 +387,25 @@ function decodeExploitedList(value: unknown): ExploitedList {
   };
 }
 
+function decodeLikelihood(value: unknown): ExploitLikelihood {
+  const rec = asRecord(value, "exploitLikelihood");
+  if (typeof rec.probability !== "number" || rec.probability < 0 || rec.probability > 1) failDecode("exploitLikelihood.probability");
+  return {
+    cveId: asString(rec.cveId, "exploitLikelihood.cveId"),
+    probability: rec.probability,
+    scoredAt: asTimestamp(rec.scoredAt, "exploitLikelihood.scoredAt"),
+    scoredCves: asCount(rec.scoredCves, "exploitLikelihood.scoredCves"),
+  };
+}
+
+function decodeLikelihoodList(value: unknown): LikelihoodList {
+  const rec = asRecord(value, "likelihoodList");
+  return {
+    scoredAt: rec.scoredAt === null ? null : asTimestamp(rec.scoredAt, "likelihoodList.scoredAt"),
+    isOld: asBoolean(rec.isOld, "likelihoodList.isOld"),
+  };
+}
+
 function decodePolicy(value: unknown): VulnerabilityPolicy {
   const rec = asRecord(value, "policy");
   const updatedByMemberId = asNullableString(rec.updatedByMemberId, "policy.updatedByMemberId");
@@ -419,6 +442,7 @@ function decodeDetail(payload: Record<string, unknown>, access: WorkspaceAccess)
     historyNextBefore: asNullableString(historyNextBefore, "detail.historyNextBefore"),
     reviewerSelections: reviewerSelections.map(decodeReviewerSelection),
     exploitedList: decodeExploitedList(payload.exploitedList),
+    likelihoodList: decodeLikelihoodList(payload.likelihoodList),
   };
 }
 
@@ -557,6 +581,7 @@ export async function listVulnerabilities(
     hasMore,
     summary: decodeSummary(payload.summary),
     exploitedList: decodeExploitedList(payload.exploitedList),
+    likelihoodList: decodeLikelihoodList(payload.likelihoodList),
   };
 }
 

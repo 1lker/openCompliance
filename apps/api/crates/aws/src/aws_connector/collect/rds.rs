@@ -11,6 +11,11 @@ use std::collections::HashMap;
 
 use tokio::time::Instant;
 
+use open_compliance_posture::database::{
+    Backups, backups, encrypted_at_rest, encrypted_by_cluster,
+};
+pub(crate) use open_compliance_posture::database::{DOCUMENTDB, NEPTUNE};
+
 use super::{Evaluation, Gap, RegionVerdict, all_pages, by, regional};
 use crate::{
     aws_connector::{
@@ -30,18 +35,6 @@ const CLUSTER_SNAPSHOTS_CALL: &str = "RDS DescribeDBClusterSnapshots";
 /// The restore attribute value that lets every AWS account copy or restore a manual snapshot.
 /// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DescribeDBSnapshotAttributes.html
 const EVERY_ACCOUNT: &str = "all";
-/// The engine of Amazon DocumentDB clusters and their snapshots, as the engine filter takes
-/// it and as the RDS API reports it.
-/// https://docs.aws.amazon.com/documentdb/latest/developerguide/API_DescribeDBClusters.html
-pub(crate) const DOCUMENTDB: &str = "docdb";
-/// The engine of Amazon Neptune clusters and their snapshots.
-/// https://docs.aws.amazon.com/neptune/latest/apiref/API_DescribeDBClusters.html
-pub(crate) const NEPTUNE: &str = "neptune";
-/// The start of every Amazon Aurora engine the RDS API reports: aurora-mysql, aurora-postgresql
-/// and the first aurora.
-/// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBCluster.html
-const AURORA: &str = "aurora";
-
 /// DB instances and DB clusters as the asset inventory names them.
 const INSTANCES: &str = "RDS";
 const CLUSTERS: &str = "RDS cluster";
@@ -312,21 +305,8 @@ fn instance_name(instance: &DbInstance) -> String {
     named("DB instance", &instance.id, instance.engine.as_deref())
 }
 
-/// Whether RDS says a resource is encrypted at rest. `StorageEncryptionType` is read first:
-/// a resource encrypted with an AWS owned key reports `StorageEncrypted` false and
-/// `StorageEncryptionType` sse-rds, and its data at rest is still encrypted. Without the type,
-/// `StorageEncrypted` (`Encrypted` for a DB snapshot) decides. A type RDS does not document,
-/// or neither field, is unknown: the error says why.
-/// https://docs.aws.amazon.com/AmazonRDS/latest/APIReference/API_DBCluster.html
 fn encrypted(state: &AtRest) -> Result<bool, String> {
-    match state.encryption_type.as_deref() {
-        Some("sse-kms" | "sse-rds") => Ok(true),
-        Some("none") => Ok(false),
-        Some(other) => Err(format!("an encryption type RDS does not document: {other}")),
-        None => state
-            .encrypted
-            .ok_or_else(|| "no encryption state".to_owned()),
-    }
+    encrypted_at_rest(state.encryption_type.as_deref(), state.encrypted)
 }
 
 /// Sorts resources by their encryption at rest into the Region's findings: each one not
@@ -353,26 +333,12 @@ fn at_rest(findings: &mut Findings, call: &str, resources: Vec<(String, Result<&
     }
 }
 
-/// Whether AWS makes the DB cluster the owner of the encryption of the DB instances in it.
-/// Aurora says each DB instance of the cluster shares its storage and its KMS key; DocumentDB
-/// says storage encryption is enabled cluster-wide and applied to every instance; Neptune
-/// documents `StorageEncrypted` of a DB instance as not supported because the DB cluster
-/// manages it.
-/// https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Overview.Encryption.html
-/// https://docs.aws.amazon.com/documentdb/latest/developerguide/encryption-at-rest.html
-/// https://docs.aws.amazon.com/neptune/latest/apiref/API_DBInstance.html
-fn cluster_managed(engine: Option<&str>) -> bool {
-    engine.is_some_and(|engine| {
-        engine == DOCUMENTDB || engine == NEPTUNE || engine.starts_with(AURORA)
-    })
-}
-
 /// The DB cluster whose encryption an instance has, when it has one.
 fn cluster_of(instance: &DbInstance) -> Option<&str> {
     instance
         .cluster
         .as_deref()
-        .filter(|cluster| !cluster.is_empty() && cluster_managed(instance.engine.as_deref()))
+        .filter(|cluster| !cluster.is_empty() && encrypted_by_cluster(instance.engine.as_deref()))
 }
 
 /// How the encryption of one DB instance is judged.
@@ -648,16 +614,18 @@ pub(crate) fn backups_enabled(reads: &Reads, settings: &Settings) -> Evaluation 
             };
             facts.databases += 1;
             facts.shortest_days = Some(facts.shortest_days.map_or(days, |least| least.min(days)));
-            if days == 0 {
-                findings.fail(&name, format!("Automated backups are off: {name}."));
-            } else if days < least {
-                findings.fail(
+            match backups(days, least) {
+                Backups::Off => {
+                    findings.fail(&name, format!("Automated backups are off: {name}."));
+                }
+                Backups::TooShort => findings.fail(
                     &name,
                     format!(
                         "Automated backups kept for {}, fewer than {least}: {name}.",
                         counted(days as usize, "day")
                     ),
-                );
+                ),
+                Backups::LongEnough => {}
             }
         }
         if !unplaced.is_empty() {

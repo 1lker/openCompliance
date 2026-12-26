@@ -17,7 +17,9 @@ use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
-    Origin, PackPath, PackRow, REQUIREMENT_IS_SECTION, WriteBinding, active_pack, catalogue,
+    Origin, PackPath, PackRow, REQUIREMENT_IS_SECTION, WriteBinding, active_pack,
+    applicability::REQUIREMENT_APPLIES,
+    catalogue,
     crosswalks::{self, PackRef},
     gaps::record_mapping_event,
 };
@@ -369,6 +371,7 @@ async fn compute(
         "SELECT r.id, r.identifier, r.title
          FROM framework_pack_requirements r
          WHERE r.workspace_id = $1 AND r.pack_id = $2 AND NOT {REQUIREMENT_IS_SECTION}
+           AND {REQUIREMENT_APPLIES}
            AND NOT EXISTS (
                SELECT 1 FROM framework_requirement_mappings m
                JOIN program_controls c ON (c.workspace_id, c.id) = (m.workspace_id, m.control_id)
@@ -643,16 +646,17 @@ pub async fn decide(
             let revision = revisions.get(control).copied().ok_or_else(not_found)?;
             let prefix = format!("suggestion:{}:{control}", input.binding.request_id);
             map_requirements(&mut tx, &member, *control, revision, target, codes, &prefix).await?;
-            for _ in codes {
-                record_mapping_event(
-                    &mut tx,
-                    &member,
-                    *control,
-                    revision,
-                    "framework_requirement_mapped",
-                )
-                .await?;
-            }
+        }
+    }
+    let event = if input.accept {
+        "framework_requirement_mapped"
+    } else {
+        "control_suggestion_dismissed"
+    };
+    for (control, codes) in &codes {
+        let revision = revisions.get(control).copied().ok_or_else(not_found)?;
+        for _ in codes {
+            record_mapping_event(&mut tx, &member, *control, revision, event).await?;
         }
     }
     tx.commit().await.map_err(database_unavailable)?;

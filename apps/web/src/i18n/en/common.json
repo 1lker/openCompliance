@@ -473,7 +473,7 @@
       "late": "Late",
       "open": "Open",
       "overdue": "Overdue",
-      "nothing_to_check": "Nothing to check"
+      "nothing_to_check": "Nothing tracked"
     },
     "new_hire": {
       "in_progress": "In progress",
@@ -496,7 +496,7 @@
       "late": "Removed late",
       "open": "Open",
       "overdue": "Overdue",
-      "nothing_to_check": "Nothing to check"
+      "nothing_to_check": "Nothing tracked"
     },
     "training": {
       "complete": "Complete",
@@ -555,6 +555,11 @@
       "docx": "Word document",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "The malware scan found something in this file, so it was not saved.",
+    "notScannable": "The malware scan can't look into this whole file, for example because it has a password. It was not saved.",
+    "unavailable": "The malware scan isn't answering, so the file was not saved. Try again later."
   },
   "pdfCharacters": {
     "title": "Some characters are missing from this PDF",

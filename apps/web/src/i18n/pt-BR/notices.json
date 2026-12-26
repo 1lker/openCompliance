@@ -36,7 +36,11 @@
     "requested_task_finished": "A tarefa que você solicitou foi concluída: {{title}}",
     "returned_for_changes": "{{title}} foi devolvido a você para alterações",
     "returned_unassigned": "{{title}} foi devolvido e precisa de outra pessoa designada",
-    "retest_ready": "A correção foi verificada, você já pode testar de novo: {{title}}"
+    "retest_ready": "A correção foi verificada, você já pode testar de novo: {{title}}",
+    "finding_confirmed": "O teste confirmou a constatação: {{title}}",
+    "finding_resolved": "Resolvido segundo o novo teste: {{title}}",
+    "finding_still_open": "Ainda em aberto segundo o novo teste: {{title}}",
+    "finding_inconclusive": "O novo teste foi inconclusivo: {{title}}"
   },
   "consequence": {
     "trust_center_proof_expiring": "Depois disso, seu Trust Center mostra este referencial apenas pelo nome, sem status.",

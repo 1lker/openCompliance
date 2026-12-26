@@ -24,7 +24,12 @@ import { DueText } from "../ui/status/DueText";
 import { SectionDrawer, Stakeholder } from "./SectionDrawer";
 import { formatInlineCount } from "./labels";
 import { vendorKeys, vendorSectionQuery } from "./queries";
-import { findSavedItem, itemKey, stakeholderRoles, vendorSection, type Agreement, type Item, type Section, type SectionName } from "./sections";
+import { IctDrawer } from "./dora/IctDrawer";
+import { withRecipientRenamed } from "./dora/facts";
+import { IctContractFacts, IctMissing, IctProviderFacts, IctSubcontractorFacts } from "./dora/IctFacts";
+import { doraRegisterKey } from "./dora/queries";
+import type { IctSubcontractor } from "./dora/transport";
+import { findSavedItem, isIctSection, itemKey, stakeholderRoles, vendorSection, type Agreement, type Item, type Section, type SectionName } from "./sections";
 import { dataSharedLabels, reasonMessages, type Vendor } from "./transport";
 
 function rowFacts(row: Item, access: WorkspaceAccess, vendor: Vendor) {
@@ -32,8 +37,20 @@ function rowFacts(row: Item, access: WorkspaceAccess, vendor: Vendor) {
     meta: dataSharedLabels[row.dataShared], body: <WrittenText>{row.description}</WrittenText>,
   };
   if ("purpose" in row) return { meta: row.country, body: <WrittenText>{row.purpose}</WrittenText> };
+  if ("reference" in row) return {
+    status: <IctMissing reference={row.reference} access={access} vendorId={vendor.id} />,
+    body: <IctContractFacts row={row} access={access} vendorId={vendor.id} />,
+  };
+  if ("provider" in row) return {
+    status: <IctMissing subcontractor={row.name} access={access} vendorId={vendor.id} />,
+    body: <IctSubcontractorFacts row={row} access={access} vendorId={vendor.id} vendorName={vendor.legalEntity ?? vendor.name} />,
+  };
+  if ("hasParent" in row || "person" in row) return {
+    status: <IctMissing access={access} vendorId={vendor.id} />,
+    body: <IctProviderFacts row={row} access={access} vendorId={vendor.id} />,
+  };
   if ("memberId" in row) return { body: <Stakeholder vendor={vendor} access={access} id={row.memberId} /> };
-  return { body: <AgreementFacts row={row} access={access} /> };
+  return { body: "kind" in row ? <AgreementFacts row={row} access={access} /> : undefined };
 }
 
 function AgreementFacts({ row, access }: { row: Agreement; access: WorkspaceAccess }) {
@@ -54,6 +71,8 @@ function AgreementFacts({ row, access }: { row: Agreement; access: WorkspaceAcce
 }
 
 type Props = {
+  /** Opens the vendor's own form, which holds its legal entity. */
+  onEditVendor?: () => void;
   access: WorkspaceAccess;
   vendor: Vendor;
   section: SectionName;
@@ -84,6 +103,12 @@ function placeIn(action: Action, saved: Section, item?: Item) {
   return { found, index, problem };
 }
 
+/** How many rows a section takes: one person for each role, and one provider for each vendor. */
+function maxRows(section: SectionName): number {
+  if (section === "ictProvider") return 1;
+  return section === "stakeholders" ? stakeholderRoles.length : 100;
+}
+
 /** What shows that the reader is already using the page, so a late arrival must not move it. */
 const readerMoves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 
@@ -91,7 +116,7 @@ const readerMoves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 export const vendorSectionHeadingId = (vendorId: string, section: SectionName) => `vendor-${vendorId}-${section}`;
 
 /** One kind of record on the vendor's details tab, with the button that adds to it. */
-export function VendorSection({ access, vendor, section, isLinked, isRow, onAccessChange, onOpenChange }: Props) {
+export function VendorSection({ access, vendor, section, isLinked, isRow, onEditVendor, onAccessChange, onOpenChange }: Props) {
   const { t } = useTranslation("vendors");
   const client = useQueryClient();
   const toast = useActionToast();
@@ -130,9 +155,14 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
       opened: sent.base,
       save: (read) => {
         const index = read === sent.base ? sent.index : placeIn(sent, read).index;
-        const items: Item[] = [...read.items];
+        const before = read.items[index];
+        const items: Item[] = item && "provider" in item && before && "provider" in before && before.name !== item.name
+          ? withRecipientRenamed(read.items as IctSubcontractor[], before.name, item.name) : [...read.items];
         if (!item) items.splice(index, 1);
-        else items[index] = item;
+        // The vendor's subcontractors follow a contract's new reference.
+        else if ("reference" in item && before && "reference" in before && before.reference !== item.reference) {
+          items[index] = { ...item, renamedFrom: before.reference };
+        } else items[index] = item;
         return vendorSection(access, vendor.id, section, new AbortController().signal, {
           expectedRevision: read.revision, requestId: sent.requestId, items,
         });
@@ -157,6 +187,10 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
       if (section === "agreements" && [...base.items, ...updated.items].some(row => "renewalOn" in row && row.renewalOn)) {
         void client.invalidateQueries(myWorkQueuesListing(access, ["vendor_agreement_renewal"]));
       }
+      if (section === "ictContracts") {
+        void client.invalidateQueries({ queryKey: vendorKeys.section(access, vendor.id, "ictSubcontractors"), exact: true });
+      }
+      if (isIctSection(section)) void client.invalidateQueries({ queryKey: doraRegisterKey(access), exact: true });
       close();
       toast.done(t(`records.${section}.saved`));
     },
@@ -182,15 +216,23 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
     return <Region title={title} headingId={headingId} isFocusTarget>{failure}</Region>;
   }
   const editable = vendor.status !== "ended";
-  const canAdd = editable && data.items.length < (section === "stakeholders" ? stakeholderRoles.length : 100);
+  const canAdd = editable && data.items.length < maxRows(section);
   function open(base: Section, index: number, remove?: string) {
     save.reset();
     setAction({ base, index, remove, requestId: createRequestId("vendor") });
     onOpenChange(true);
   }
+  const send = (item: Item, requestId: string) => {
+    if (!action) return;
+    setAction({ ...action, problem: undefined });
+    save.mutate({ ...action, problem: undefined, item, requestId });
+  };
   const add = canAdd ? <Button variant="secondary" label={t(`records.${section}.add`)}
     onClick={() => open(data, data.items.length)} /> : undefined;
-  const name = (row: Item) => "role" in row ? t(`records.${row.role}`) : "title" in row ? row.title : row.name;
+  const name = (row: Item) => "role" in row ? t(`records.${row.role}`)
+    : section === "ictProvider" ? vendor.legalEntity ?? vendor.name : itemKey(row);
+  // The names of the register's sections say what they hold, except whose subcontractors belong there.
+  const hint = section === "ictContracts" || section === "ictProvider" ? undefined : t(`records.${section}.hint`);
   const rows = data.items.map((row, index) => ({ row, index }));
   if (section === "agreements") {
     const due = (row: Item) => "renewalOn" in row && row.renewalOn ? row.renewalOn : "z";
@@ -200,14 +242,15 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
   const error = !save.isError ? undefined
     : action?.problem ? t(`records.${action.problem}`)
       : save.error instanceof RecordChangedError ? (action?.remove ? t("shell-home:savedChanges.decideAgain") : undefined)
-        : code === "evidence_tombstoned" ? t("records.fileDeleted")
-          : (code && reasonMessages[code]) || t("writeFailed");
+        : code === "dora_subcontractor_in_use" ? t(action?.remove ? "dora-register:subcontractorInUse" : "dora-register:recipientGone")
+          : code === "evidence_tombstoned" ? t("records.fileDeleted")
+            : (code && reasonMessages[code]) || t("writeFailed");
   return (
     <>
-      {isRow ? <SettingRow label={title} description={t(`records.${section}.hint`)} value={add} /> : <Region title={title} headingId={headingId} isFocusTarget actions={add}>
+      {isRow ? <SettingRow label={title} description={hint} value={add} /> : <Region title={title} headingId={headingId} isFocusTarget actions={add}>
         {query.isError && failure}
         {rows.length === 0 ? (
-          <EmptyState variant="first-use" hint={t(`records.${section}.hint`)}>
+          <EmptyState variant="first-use" hint={hint}>
             {t(`records.${section}.empty`)}
           </EmptyState>
         ) : (
@@ -216,6 +259,7 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
               <ListRow key={index} title={name(row)} {...rowFacts(row, access, vendor)}
                 menu={editable ? <MoreMenu label={t("moreActions", { name: name(row) })} alignment="end" items={[
                   { label: t(`records.${section}.edit`), onClick: () => open(data, index) },
+                  ...(section === "ictProvider" && onEditVendor ? [{ label: t("editVendor"), onClick: onEditVendor }] : []),
                   { label: t("remove"), variant: "destructive", onClick: () => open(data, index, name(row)) },
                 ]} /> : undefined} />
             ))}
@@ -227,13 +271,13 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onAcce
           description={t(section === "agreements" ? "records.removeAgreement" : "records.removeRow", { name: vendor.name })}
           actionLabel={t("remove")} actionVariant="destructive" cancelLabel={t("cancel")}
           isBusy={save.isPending} error={error} onClose={close} onConfirm={() => save.mutate(action)} />
+      ) : isIctSection(section) ? (
+        <IctDrawer section={section} access={access} vendor={vendor} base={action.base} index={action.index}
+          onClose={close} busy={save.isPending} error={error} onSave={send} />
       ) : (
         <SectionDrawer section={section} access={access} vendor={vendor} base={action.base} index={action.index}
           onAccessChange={onAccessChange} onClose={close} busy={save.isPending} error={error}
-          onSave={(item, requestId) => {
-            setAction({ ...action, problem: undefined });
-            save.mutate({ ...action, problem: undefined, item, requestId });
-          }} />
+          onSave={send} />
       ))}
     </>
   );
