@@ -15,6 +15,8 @@ export type RequirementControlTest = components["schemas"]["RequirementControlTe
 export type RequirementCrosswalks = components["schemas"]["RequirementCrosswalks"];
 export type ControlSuggestion = components["schemas"]["ControlSuggestion"];
 export type ReadinessFigure = components["schemas"]["ReadinessFigure"];
+export type FrameworkLevel = components["schemas"]["FrameworkLevel"];
+export type FrameworkLevels = components["schemas"]["FrameworkLevels"];
 export type FrameworkReadiness = components["schemas"]["FrameworkReadiness"];
 export type MappedControl = components["schemas"]["MappedControl"];
 export type AuditPeriod = components["schemas"]["AuditPeriod"];
@@ -109,6 +111,17 @@ export async function decideRequirement(access: WorkspaceAccess, pack: PackKey, 
   if (!isRecord(payload.applicability) || payload.applicability.notApplicable !== (reason !== null)) throw new ControlScopeError();
 }
 
+/** Counts only the requirements of one level of the framework, or every requirement with `null`. */
+export async function chooseLevel(access: WorkspaceAccess, pack: PackKey, level: FrameworkLevel | null) {
+  const { payload } = await requestControlResponse(packPath(pack, "level"), access, {
+    method: "PUT", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(level ?? { level: null }),
+    signal: withRequestTimeout(undefined),
+  });
+  const chosen = isRecord(payload.levels) ? payload.levels.chosen : null;
+  if ((isRecord(chosen) ? chosen.level : null) !== (level?.level ?? null)) throw new ControlScopeError();
+}
+
 function isTestControl(value: unknown) {
   return isRecord(value) && typeof value.controlId === "string" && typeof value.title === "string"
     && isPositiveSafeInteger(value.controlRevision);
@@ -167,7 +180,9 @@ function isCount(value: unknown): value is number {
 /** The readiness figure: how many requirements are met of those that apply, and the percentage, `null` when none apply. */
 function isReadinessFigure(value: unknown) {
   return isRecord(value) && isCount(value.met) && isCount(value.applicable) && isCount(value.dueSoon)
-    && isCount(value.notMet) && isCount(value.notApplicable) && (value.percent === null || isCount(value.percent));
+    && isCount(value.notMet) && isCount(value.notApplicable) && (value.percent === null || isCount(value.percent))
+    && (value.outsideLevel === undefined || isCount(value.outsideLevel))
+    && (value.level === undefined || (isRecord(value.level) && typeof value.level.level === "string"));
 }
 
 /** One readiness part: how many of its items are in place of how many it counts, and the ones that are not. */

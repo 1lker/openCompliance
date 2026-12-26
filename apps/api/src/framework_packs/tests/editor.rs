@@ -151,6 +151,48 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
     .await;
     assert_eq!(linked["requirements"][0]["superseded"], true);
 
+    // A chosen level goes on in the next edition while that has requirements of it, and ends otherwise.
+    let mut levelled = json!({
+        "workspaceId":workspace,"memberId":"operator","requestId":"levels-v1","revision":0,"publish":true,
+        "document":{"framework":"cis-controls","name":"Synthetic safeguards","edition":"v1",
+            "sourceNote":"Workspace exercise","licenceNote":"Internal use",
+            "items":[{"identifier":"1","title":"First","section":false,"controlIds":[],"details":{"level":"IG1,IG2"}},
+                     {"identifier":"2","title":"Second","section":false,"controlIds":[],"details":{"level":"IG2"}}]}
+    });
+    let mut publish = async |edition: &str, first_level: Value| {
+        levelled["requestId"] = json!(format!("levels-{edition}"));
+        levelled["document"]["edition"] = json!(edition);
+        levelled["document"]["items"][0]["details"] = first_level;
+        let (status, saved) = call(&app, EDITOR, Some(&operator), Some(levelled.clone())).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        levelled["revision"] = saved["revision"].clone();
+        levelled["baseEdition"] = json!(edition);
+        let path = format!("/api/framework-packs/custom/cis-controls/{edition}/requirements");
+        let (_, read) = call(&app, &path, Some(&operator), None).await;
+        (saved["levelEnded"].clone(), read["levels"].clone())
+    };
+    let (ended, levels) = publish("v1", json!({"level":"IG1,IG2"})).await;
+    assert_eq!(ended, false);
+    // Nothing belongs to the third group, so it is not offered.
+    let offered = levels["options"].as_array().unwrap();
+    assert_eq!(offered.len(), 2, "{levels}");
+    for (level, expected) in [("IG3", StatusCode::BAD_REQUEST), ("IG1", StatusCode::OK)] {
+        let (status, answer) = readiness::put_call(
+            &app,
+            "/api/framework-packs/custom/cis-controls/v1/level",
+            &operator,
+            json!({"level":level}),
+        )
+        .await;
+        assert_eq!(status, expected, "{answer}");
+    }
+    let (ended, levels) = publish("v2", json!({"level":"IG1"})).await;
+    assert_eq!(ended, false);
+    assert_eq!(levels["chosen"]["level"], "IG1");
+    let (ended, levels) = publish("v3", json!({"level":"IG2"})).await;
+    assert_eq!(ended, true);
+    assert_eq!(levels.get("chosen"), None);
+
     let mut scratch = json!({
         "workspaceId":workspace,"memberId":"operator","requestId":"typo","revision":0,"publish":false,
         "document":{"framework":"sampel","name":"Example","edition":"","sourceNote":"","licenceNote":"","items":[]}
@@ -193,6 +235,9 @@ async fn custom_framework_draft_publication_and_history_are_workspace_scoped() {
         events,
         [
             "framework_draft_saved",
+            "framework_edition_published",
+            "framework_edition_published",
+            "framework_edition_published",
             "framework_edition_published",
             "framework_edition_published",
             "framework_draft_saved",

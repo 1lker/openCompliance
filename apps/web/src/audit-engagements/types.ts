@@ -64,6 +64,8 @@ export type AuditEngagementDetail =
     requirementsNotApplicable?: NotApplicableRequirement[];
     /** How many the approved Statement of Applicability excludes; absent when it excludes none, and from older servers. */
     requirementsExcludedInStatement?: number;
+    /** The level of the framework the workspace works towards; absent when every requirement counts. */
+    frameworkLevel?: AuditedLevel;
     hasFeedback?: boolean;
     /** Every event the feedback ledger lists across its pages; absent from older servers. */
     feedbackCount?: number;
@@ -75,6 +77,7 @@ export type AuditEngagementDetail =
     managementReviews?: SelectedManagementReview[];
     nonconformities?: SelectedNonconformity[];
   };
+export type AuditedLevel = components["schemas"]["AuditedLevel"];
 export type NotApplicableRequirement = components["schemas"]["NotApplicableRequirement"];
 export type SelectedControl = components["schemas"]["SelectedControl"];
 export type PinnedControlApplicability = components["schemas"]["PinnedControlApplicability"];

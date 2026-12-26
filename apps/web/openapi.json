@@ -51046,6 +51046,126 @@
         "x-required-capability": "program_management:workspace & contribution:own_controls"
       }
     },
+    "/api/framework-packs/{origin}/{framework}/{edition}/level": {
+      "put": {
+        "tags": [
+          "framework_packs::levels"
+        ],
+        "operationId": "chooseFrameworkLevel",
+        "parameters": [
+          {
+            "name": "origin",
+            "in": "path",
+            "description": "shipped or custom",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Origin"
+            }
+          },
+          {
+            "name": "framework",
+            "in": "path",
+            "description": "Pack framework identifier",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edition",
+            "in": "path",
+            "description": "Pack edition",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseFrameworkLevel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved; the framework's figure counts only the requirements of the level at once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkLevelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a level of this framework",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management and approval capabilities, origin or session binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Pack unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pack inactive or superseded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The level could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace & approval:workspace"
+      }
+    },
     "/api/framework-packs/{origin}/{framework}/{edition}/mappings": {
       "post": {
         "tags": [
@@ -125506,6 +125626,17 @@
             "format": "int64",
             "description": "Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,\nfollow-ups, responses, and resolutions."
           },
+          "frameworkLevel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditedLevel",
+                "description": "The level of the engagement's framework the workspace works towards, on the day the\nreadiness figure is judged on. The requirements outside it do not count."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "frameworkReadiness": {
             "oneOf": [
               {
@@ -126872,6 +127003,27 @@
             "type": "string"
           }
         }
+      },
+      "AuditedLevel": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ChosenLevel"
+          },
+          {
+            "type": "object",
+            "required": [
+              "outsideLevel"
+            ],
+            "properties": {
+              "outsideLevel": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Requirements outside the level, without those decided as not applicable: the figure's count."
+              }
+            }
+          }
+        ],
+        "description": "The level in force for an audit, with what it leaves out."
       },
       "AuditedPolicyException": {
         "type": "object",
@@ -134927,6 +135079,23 @@
           "role"
         ]
       },
+      "ChooseFrameworkLevel": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "One of the framework's levels; absent or null to count every requirement."
+          },
+          "withPrivacy": {
+            "type": "boolean",
+            "description": "Adds the privacy baseline of NIST SP 800-53."
+          }
+        },
+        "additionalProperties": false
+      },
       "ChoosePeopleSource": {
         "type": "object",
         "required": [
@@ -134954,6 +135123,40 @@
           }
         },
         "additionalProperties": false
+      },
+      "ChosenLevel": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/FrameworkLevel"
+          },
+          {
+            "type": "object",
+            "required": [
+              "framework",
+              "name",
+              "chosenBy",
+              "chosenAt"
+            ],
+            "properties": {
+              "chosenAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "chosenBy": {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              "framework": {
+                "type": "string",
+                "description": "The framework it belongs to."
+              },
+              "name": {
+                "type": "string",
+                "description": "The level's name, as the framework writes it."
+              }
+            }
+          }
+        ],
+        "description": "The level in force, as an audit or an export names it."
       },
       "CitationState": {
         "type": "string",
@@ -154712,11 +154915,16 @@
         "type": "object",
         "required": [
           "access",
-          "revision"
+          "revision",
+          "levelEnded"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "levelEnded": {
+            "type": "boolean",
+            "description": "Whether the level chosen for the edition before ended with this one, which has no requirement of\nit: every requirement counts again."
           },
           "revision": {
             "type": "integer",
@@ -163198,6 +163406,71 @@
           }
         }
       },
+      "FrameworkLevel": {
+        "type": "object",
+        "description": "The level a framework's figure counts.",
+        "required": [
+          "level"
+        ],
+        "properties": {
+          "level": {
+            "type": "string",
+            "description": "As the framework marks it: `moderate`, `L2`, `B`, `ML1`, `2` or `IG1`."
+          },
+          "withPrivacy": {
+            "type": "boolean",
+            "description": "The privacy baseline of NIST SP 800-53 counts too."
+          }
+        }
+      },
+      "FrameworkLevelResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "levels"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "levels": {
+            "$ref": "#/components/schemas/FrameworkLevels"
+          }
+        }
+      },
+      "FrameworkLevels": {
+        "type": "object",
+        "description": "The levels of a framework and the one in force.",
+        "required": [
+          "options",
+          "requirementCount"
+        ],
+        "properties": {
+          "chosen": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ChosenLevel",
+                "description": "Absent while every requirement counts."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LevelOption"
+            },
+            "description": "Lowest first."
+          },
+          "requirementCount": {
+            "type": "integer",
+            "description": "Requirements counted when no level is chosen.",
+            "minimum": 0
+          }
+        }
+      },
       "FrameworkPackKey": {
         "type": "object",
         "description": "A framework pack version recorded in the workspace, named the way the pack routes name it.",
@@ -163869,6 +164142,17 @@
           "counts": {
             "$ref": "#/components/schemas/StateCounts",
             "description": "Counts over the whole pack, independent of the filters."
+          },
+          "levels": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkLevels",
+                "description": "The levels the framework sorts its requirements into, and the one in force. Absent on a preview\nand on a framework without levels."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "pack": {
             "$ref": "#/components/schemas/PackSummary"
@@ -168070,6 +168354,17 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "frameworkLevel": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditedLevel",
+                "description": "The level of the engagement's framework the workspace works towards, with who chose it and\nwhen. The person is named without their membership status."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "githubRepositories": {
             "oneOf": [
@@ -180768,6 +181063,31 @@
           "released",
           "all"
         ]
+      },
+      "LevelOption": {
+        "type": "object",
+        "description": "A level that can be chosen, with the requirements it counts.",
+        "required": [
+          "level",
+          "requirementCount"
+        ],
+        "properties": {
+          "level": {
+            "type": "string"
+          },
+          "requirementCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "withPrivacyCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "With the privacy baseline added, where the framework has one.",
+            "minimum": 0
+          }
+        }
       },
       "LibraryEntry": {
         "type": "object",
@@ -210815,12 +211135,23 @@
           "applicable": {
             "type": "integer",
             "format": "int64",
-            "description": "Requirements that apply: every requirement except sections and those not applicable."
+            "description": "Requirements that apply: every requirement except sections, those not applicable and those\noutside the level."
           },
           "dueSoon": {
             "type": "integer",
             "format": "int64",
             "description": "Met requirements whose evidence or a required document is due soon; part of `met`."
+          },
+          "level": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FrameworkLevel",
+                "description": "The level of the framework the figure counts; absent when it counts every requirement."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "met": {
             "type": "integer",
@@ -210835,6 +211166,11 @@
           "notMet": {
             "type": "integer",
             "format": "int64"
+          },
+          "outsideLevel": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements left out of `applicable` because the level does not include them."
           },
           "percent": {
             "type": [
@@ -217668,7 +218004,8 @@
           "met",
           "due_soon",
           "not_met",
-          "not_applicable"
+          "not_applicable",
+          "outside_level"
         ]
       },
       "RequirementRef": {
@@ -217698,6 +218035,7 @@
           "no_control",
           "mapped",
           "not_applicable",
+          "outside_level",
           "section"
         ]
       },
@@ -231371,6 +231709,11 @@
           "notApplicable": {
             "type": "integer",
             "minimum": 0
+          },
+          "outsideLevel": {
+            "type": "integer",
+            "description": "Requirements outside the level the workspace works towards.",
+            "minimum": 0
           }
         }
       },
@@ -240019,7 +240362,8 @@
         "required": [
           "met",
           "applicable",
-          "notApplicable"
+          "notApplicable",
+          "outsideLevel"
         ],
         "properties": {
           "applicable": {
@@ -240035,6 +240379,11 @@
             "type": "integer",
             "format": "int64",
             "description": "Requirements that did not apply then; never counted as met."
+          },
+          "outsideLevel": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requirements outside the level of the framework chosen then."
           }
         }
       },

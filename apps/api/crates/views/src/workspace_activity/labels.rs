@@ -128,6 +128,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "framework_requirement_applicable_again",
         "Requirement marked as applicable again",
     ),
+    ("framework_level_chosen", "Framework level changed"),
     ("people_person_added", "Person added"),
     ("people_person_left", "Person marked as left"),
     ("people_departure_undone", "Departure undone"),

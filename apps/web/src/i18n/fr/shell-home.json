@@ -1682,6 +1682,7 @@
     "scope_entry_first_day_corrected": "a corrigé le premier jour d’une entrée du périmètre · <target/>",
     "framework_activated": "a activé le référentiel · <target/>",
     "framework_deactivated": "a désactivé le référentiel · <target/>",
+    "framework_level_chosen": "a modifié le niveau de <target/>",
     "framework_requirement_not_applicable": "a marqué une exigence comme non applicable · <target/>",
     "framework_requirement_applicable_again": "a marqué à nouveau une exigence comme applicable · <target/>",
     "people_person_added": "a ajouté une personne · <target/>",

@@ -666,6 +666,7 @@
     "people_person_corrected": "人員の情報を修正",
     "framework_activated": "フレームワークを有効化",
     "framework_deactivated": "フレームワークを無効化",
+    "framework_level_chosen": "フレームワークのレベルを変更",
     "framework_requirement_not_applicable": "要求事項を適用対象外に設定",
     "framework_requirement_applicable_again": "要求事項を再び適用対象に設定",
     "people_person_added": "人を追加",
