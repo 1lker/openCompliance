@@ -40,6 +40,10 @@ function isOptionalNewerResult(value: unknown): value is components["schemas"]["
     && typeof value.replacesPass === "boolean");
 }
 
+function isOptionalCountedResult(value: unknown): value is components["schemas"]["CountedResult"] | undefined {
+  return value === undefined || (isRecord(value) && isCheckStatus(value.result) && isTimestamp(value.checkedAt));
+}
+
 function isCheckSummary(value: unknown): value is CheckSummary {
   return isRecord(value) && id(value.id) && typeof value.title === "string"
     && typeof value.repository === "string" && isTimestamp(value.checkedAt)
@@ -52,7 +56,7 @@ function isLink(value: unknown): value is EvidenceLink {
     && typeof value.evidenceRevisionDigest === "string" && digestPattern.test(value.evidenceRevisionDigest)
     && isCheckStatus(value.result) && id(value.linkedByMemberId)
     && isPersonOf(value.linkedBy, value.linkedByMemberId) && isOptionalSelfReported(value.selfReported)
-    && isOptionalNewerResult(value.newerResult);
+    && isOptionalNewerResult(value.newerResult) && isOptionalCountedResult(value.counted);
 }
 
 function evidencePath(controlId: string) {

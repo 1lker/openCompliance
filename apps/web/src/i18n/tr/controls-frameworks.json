@@ -88,6 +88,8 @@
   "noChecksMatch": "Eşleşen doğrulama yok",
   "searchChecks": "Doğrulamalarda ara",
   "linkedResultPassed": "Bağlı sonuç: başarılı, <date/>",
+  "linkedResultFailed": "Bağlı sonuç: başarısız, <date/>",
+  "linkedResultInsufficient": "Bağlı sonuç: yetersiz kanıt, <date/>",
   "newerResult": "Daha yeni sonuç, <date/>",
   "waitingForReview": "İnceleme bekliyor",
   "loadOlderChecks": "Eski doğrulamaları yükle",

@@ -99,6 +99,8 @@
   "noChecksMatch": "Nenhuma verificação encontrada",
   "searchChecks": "Buscar verificações",
   "linkedResultPassed": "Resultado vinculado: aprovado, <date/>",
+  "linkedResultFailed": "Resultado vinculado: reprovado, <date/>",
+  "linkedResultInsufficient": "Resultado vinculado: evidência insuficiente, <date/>",
   "newerResult": "Resultado mais recente, <date/>",
   "waitingForReview": "Aguardando análise",
   "loadOlderChecks": "Carregar verificações anteriores",

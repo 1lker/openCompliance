@@ -88,6 +88,8 @@
   "noChecksMatch": "Keine passenden Prüfungen",
   "searchChecks": "Prüfungen suchen",
   "linkedResultPassed": "Verknüpftes Ergebnis: bestanden, <date/>",
+  "linkedResultFailed": "Verknüpftes Ergebnis: fehlgeschlagen, <date/>",
+  "linkedResultInsufficient": "Verknüpftes Ergebnis: unzureichende Nachweise, <date/>",
   "newerResult": "Neueres Ergebnis, <date/>",
   "waitingForReview": "Wartet auf Prüfung",
   "loadOlderChecks": "Ältere Prüfungen laden",

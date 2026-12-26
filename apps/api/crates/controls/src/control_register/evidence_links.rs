@@ -41,7 +41,7 @@ macro_rules! pinned_self_reported {
 }
 
 const LINK_SELECT: &str = concat!(
-    "SELECT id::text AS id, control_revision, check_id, check_title,
+    "SELECT workspace_id, id::text AS id, control_revision, check_id, check_title,
             result, checked_at, evidence_revision_digest, linked_at, linked_by_member_id, ",
     person_sql!(
         "control_evidence_links.workspace_id",
@@ -246,6 +246,21 @@ struct EvidenceLink {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(value_type = Option<NewerResult>)]
     newer_result: Option<SqlJson<NewerResult>>,
+    /// The result the control counts the link with, in the list only; absent while that is `result`.
+    #[sqlx(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<CountedResult>)]
+    counted: Option<SqlJson<CountedResult>>,
+}
+
+/// The result a linked check counts with, where that is not the one it was linked with.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct CountedResult {
+    result: CheckStatus,
+    /// When the run that decides it was checked. It can have said something else: a failure whose
+    /// target is no longer read counts as insufficient evidence.
+    checked_at: DateTime<Utc>,
 }
 
 /// The answer to taking a document or a check off a control.
@@ -380,11 +395,24 @@ pub async fn list(
     let before = query.before.as_deref().map(positive_id).transpose()?;
     require_control(&mut tx, &member, id, false).await?;
     let mut links = sqlx::query_as::<_, EvidenceLink>(sqlx::AssertSqlSafe(format!(
-        "SELECT link.*, {newer_result} AS newer_result FROM (
+        // A target that left with its AWS account has no newest result any more: the run the link counts
+        // with is named then.
+        "SELECT link.*,
+                COALESCE({newer_result},
+                    (SELECT jsonb_build_object('result', run.status, 'checkedAt', run.checked_at,
+                                               'replacesPass', FALSE)
+                     FROM checks run
+                     WHERE (run.workspace_id, run.id) = (link.workspace_id, counted.check_id)
+                       AND run.id <> link.check_id)) AS newer_result,
+                CASE WHEN counted.result <> link.result
+                     THEN jsonb_build_object('result', counted.result, 'checkedAt', counted.checked_at)
+                END AS counted
+         FROM (
              {LINK_SELECT} AND ($3::bigint IS NULL OR control_evidence_links.id < $3)
              ORDER BY control_evidence_links.id DESC LIMIT $4
-         ) link ORDER BY link.id::bigint DESC",
+         ) link {counted_link} ORDER BY link.id::bigint DESC",
         newer_result = newer_result_json("$1", "link.check_id", "link.checked_at"),
+        counted_link = counted_link_join("link", None),
     )))
     .bind(&member.workspace_id)
     .bind(id)

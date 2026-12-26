@@ -15,7 +15,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { changesControl } from "../workspace-session/capabilities";
 import { CheckLinkDrawer } from "./CheckLinkDrawer";
 import type { CheckSummary, EvidenceLink } from "./evidenceTransport";
-import { newerResultFact, replacingFailure } from "./NewerResult";
+import { newerResultFact } from "./NewerResult";
 import { useControlSectionLevel, useControlSubsectionLevel } from "./outline";
 import PinnedEvidenceReceiptReader from "./PinnedEvidenceReceiptReader";
 import type { Control } from "./transport";
@@ -23,6 +23,21 @@ import { UnlinkEvidenceDialog, unlinkItem } from "./UnlinkEvidenceDialog";
 import { LINKED_CHECKS_HEADING_ID } from "./useControlProof";
 import { useControlEvidence } from "./useControlEvidence";
 import { usePinnedEvidenceReceipt } from "./usePinnedEvidenceReceipt";
+
+/** "Linked result: …" for a result that no longer counts itself. One that was not applicable is never replaced. */
+const LINKED_RESULT_KEYS = {
+  passed: "linkedResultPassed",
+  failed: "linkedResultFailed",
+  insufficient_evidence: "linkedResultInsufficient",
+  not_applicable: "linkedResultPassed",
+} as const;
+
+/** The newest result of a link's test, unless the row already says it as the state the link counts with. */
+function newerFact({ result, counted, newerResult }: EvidenceLink) {
+  if (!counted) return newerResultFact(result, newerResult);
+  return newerResult?.checkedAt === counted.checkedAt ? newerResultFact(counted.result, newerResult)
+    : newerResultFact(null, newerResult);
+}
 
 export default function ControlEvidence({
   access,
@@ -154,9 +169,9 @@ export default function ControlEvidence({
       {vm.page?.links.length ? (
         <ProofList label={t("evidenceLinkedToThisControl")}>
           {vm.page.links.map((link) => {
-            const failure = replacingFailure(link.result, link.newerResult);
-            const reading = checkReading(failure ? failure.result : link.result);
-            const newer = !failure && newerResultFact(link.result, link.newerResult);
+            const counted = link.counted;
+            const reading = checkReading(counted?.result ?? link.result);
+            const newer = newerFact(link);
             return <ProofRow
               key={link.id}
               tone={reading.tone}
@@ -166,9 +181,11 @@ export default function ControlEvidence({
               detail={(
                 <InlineFacts
                   items={[
-                    <>{t("checked")} <DateText value={failure ? failure.checkedAt : link.checkedAt} withTime /></>,
-                    failure && (
-                      <Trans ns="controls-frameworks" i18nKey="linkedResultPassed"
+                    // A run that said something else than the link counts with stands as the newer result.
+                    !(counted && newer && link.newerResult?.checkedAt === counted.checkedAt)
+                      && <>{t("checked")} <DateText value={(counted ?? link).checkedAt} withTime /></>,
+                    counted && (
+                      <Trans ns="controls-frameworks" i18nKey={LINKED_RESULT_KEYS[link.result]}
                         components={{ date: <DateText value={link.checkedAt} withTime /> }} />
                     ),
                     link.controlRevision < latestControlRevision
