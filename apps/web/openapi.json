@@ -128290,6 +128290,13 @@
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
           },
+          "featuresNotInMenu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HiddenArea"
+            },
+            "description": "The features the workspace has switched off in its menu now. Their records stay, and what was\nshared with the audit team stays with it."
+          },
           "feedbackCount": {
             "type": "integer",
             "format": "int64",
@@ -172082,6 +172089,13 @@
           "engagement": {
             "$ref": "#/components/schemas/AuditEngagement"
           },
+          "featuresNotInMenu": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HiddenArea"
+            },
+            "description": "The features the workspace had switched off in its menu when the package was made. Their records\nstay, and the package holds the selected ones like any other."
+          },
           "feedback": {
             "type": "array",
             "items": {
@@ -173951,6 +173965,23 @@
           }
         },
         "additionalProperties": false
+      },
+      "HiddenArea": {
+        "type": "object",
+        "description": "An area the workspace has switched off, as an audit names it.",
+        "required": [
+          "area",
+          "name"
+        ],
+        "properties": {
+          "area": {
+            "type": "string",
+            "description": "The area, as `hiddenAreas` names it."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "HipaaSraAssessmentList": {
         "type": "object",

@@ -1808,5 +1808,6 @@
     "count_other": "{{value}} exceções",
     "count_many": "{{value}} exceções"
   },
+  "featuresNotInMenu": "Fora do menu da equipe",
   "requirementsNotApplicable": "Requisitos não aplicáveis"
 }

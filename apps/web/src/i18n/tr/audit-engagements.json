@@ -1740,5 +1740,6 @@
     "count_one": "{{value}} istisna",
     "count_other": "{{value}} istisna"
   },
+  "featuresNotInMenu": "Ekibin menüsünde olmayanlar",
   "requirementsNotApplicable": "Uygulanamaz gereksinimler"
 }

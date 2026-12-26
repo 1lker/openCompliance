@@ -137,6 +137,7 @@ import {
 import EngagementResponsibilities from "./EngagementResponsibilities";
 import { RequirementsNotApplicable } from "./RequirementsNotApplicable";
 import { frameworkLevelName } from "../framework-packs/frameworkLevel";
+import { knownAreaLabel } from "../workspace-nav";
 import { outsideLevelWords } from "../framework-packs/pack-display";
 import { translate as controlsText } from "../i18n/controlsFrameworks";
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
@@ -1286,6 +1287,11 @@ export function EngagementDetailSheet({
       {restrictedClasses.length > 0 && (
         <MetadataListItem label={auditT("exportRestrictions")}>
           <Text>{auditT("redactedOnly", { types: restrictedClasses.map(restrictedExportClassLabel).join(", ") })}</Text>
+        </MetadataListItem>
+      )}
+      {canReadPinned && detail.featuresNotInMenu && (
+        <MetadataListItem label={auditT("featuresNotInMenu")}>
+          <Text>{detail.featuresNotInMenu.map(({ area, name }) => knownAreaLabel(area) ?? name).join(", ")}</Text>
         </MetadataListItem>
       )}
     </Facts>

@@ -1740,5 +1740,6 @@
     "count_one": "{{value}}件の例外",
     "count_other": "{{value}}件の例外"
   },
+  "featuresNotInMenu": "チームのメニューにない機能",
   "requirementsNotApplicable": "適用外の要求事項"
 }

@@ -1808,5 +1808,6 @@
     "count_other": "{{value}} dérogations",
     "count_many": "{{value}} dérogations"
   },
+  "featuresNotInMenu": "Absents du menu de l’équipe",
   "requirementsNotApplicable": "Exigences non applicables"
 }

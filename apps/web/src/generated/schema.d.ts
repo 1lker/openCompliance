@@ -20646,6 +20646,11 @@ export interface components {
             documentVersions?: components["schemas"]["SelectedDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
             /**
+             * @description The features the workspace has switched off in its menu now. Their records stay, and what was
+             *     shared with the audit team stays with it.
+             */
+            featuresNotInMenu?: components["schemas"]["HiddenArea"][];
+            /**
              * Format: int64
              * @description Every event the engagement's feedback ledger lists across its pages: reviewer dispositions,
              *     follow-ups, responses, and resolutions.
@@ -33569,6 +33574,11 @@ export interface components {
             /** @description Selected document versions. Each one's exact bytes are a file of the package, listed in its manifest. */
             documentVersions?: components["schemas"]["HandoffDocumentVersion"][];
             engagement: components["schemas"]["AuditEngagement"];
+            /**
+             * @description The features the workspace had switched off in its menu when the package was made. Their records
+             *     stay, and the package holds the selected ones like any other.
+             */
+            featuresNotInMenu?: components["schemas"]["HiddenArea"][];
             feedback: components["schemas"]["AuditFeedbackEvent"][];
             /** Format: int32 */
             formatVersion: number;
@@ -34216,6 +34226,12 @@ export interface components {
             intervalHours: number;
             memberId: string;
             workspaceId: string;
+        };
+        /** @description An area the workspace has switched off, as an audit names it. */
+        HiddenArea: {
+            /** @description The area, as `hiddenAreas` names it. */
+            area: string;
+            name: string;
         };
         HipaaSraAssessmentList: {
             /** @description Newest first. */

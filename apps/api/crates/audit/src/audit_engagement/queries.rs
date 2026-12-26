@@ -23,7 +23,7 @@ use crate::{
     access::{self, Member},
     checks::NextAuditMilestone,
     config::DueSoonWindow,
-    errors, people, vendors,
+    errors, people, vendors, workspace_brand,
 };
 
 #[derive(FromRow)]
@@ -585,6 +585,8 @@ pub async fn read(
     let mut not_applicable =
         super::types::requirements_not_applicable(&mut tx, &engagement).await?;
     let mut framework_level = super::types::framework_level(&mut tx, &engagement).await?;
+    let features_not_in_menu =
+        workspace_brand::hidden_area_names(&mut tx, &engagement.workspace_id).await?;
     if selections.len()
         + vendor_ids.len()
         + manual_evidence_selections.len()
@@ -654,6 +656,7 @@ pub async fn read(
         framework_readiness,
         requirements_not_applicable: not_applicable.requirements,
         requirements_excluded_in_statement: not_applicable.excluded_in_statement,
+        features_not_in_menu,
         framework_level,
         feedback_count,
         has_feedback: feedback_count > 0,

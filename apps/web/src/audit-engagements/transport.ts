@@ -635,6 +635,11 @@ export async function getAuditEngagement(
   }
   const frameworkLevel = payload.frameworkLevel;
   if (frameworkLevel !== undefined && !isAuditedLevel(frameworkLevel)) throw new Error("Invalid audit engagement detail");
+  const featuresNotInMenu = payload.featuresNotInMenu;
+  if (featuresNotInMenu !== undefined && (!Array.isArray(featuresNotInMenu)
+    || !featuresNotInMenu.every((feature) => isRecord(feature) && typeof feature.area === "string" && typeof feature.name === "string"))) {
+    throw new Error("Invalid audit engagement detail");
+  }
   const requirementsNotApplicable = payload.requirementsNotApplicable;
   if (requirementsNotApplicable !== undefined
     && (!Array.isArray(requirementsNotApplicable) || !requirementsNotApplicable.every(isNotApplicableRequirement))) {
@@ -694,6 +699,7 @@ export async function getAuditEngagement(
     ...(frameworkReadiness != null ? { frameworkReadiness } : {}),
     ...(frameworkLevel ? { frameworkLevel } : {}),
     ...(requirementsNotApplicable?.length ? { requirementsNotApplicable } : {}),
+    ...(featuresNotInMenu?.length ? { featuresNotInMenu } : {}),
     ...(requirementsExcludedInStatement ? { requirementsExcludedInStatement } : {}),
     ...(hasFeedback ? { hasFeedback: true } : {}),
     ...(feedbackCount !== undefined ? { feedbackCount } : {}),

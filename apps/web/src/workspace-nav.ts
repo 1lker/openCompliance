@@ -391,6 +391,12 @@ export function areaLabel(area: HideableArea): string {
   return area === "internal-audits" ? t("nav.internalAuditsArea") : views[area].label;
 }
 
+/** The name of an area the server names, or nothing for one this version does not know. */
+export function knownAreaLabel(id: string): string | undefined {
+  const area = HIDEABLE_AREAS.find((known) => known === id);
+  return area && areaLabel(area);
+}
+
 /** The optional area `view` belongs to, if the workspace may switch it off. */
 export function areaOfView(view: View | undefined): HideableArea | undefined {
   const key = activeRailKey(view);

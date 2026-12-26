@@ -68,6 +68,7 @@ use crate::{
     },
     people::profile_display_name_sql,
     validation::positive_id,
+    workspace_brand::{self, HiddenArea},
 };
 use open_compliance_core::{csv_export::CsvSeparator, file_turns};
 
@@ -209,6 +210,7 @@ struct CollectedHandoff {
     iso27001_soa: Option<Iso27001SoaExport>,
     requirements_not_applicable: Vec<NotApplicableRequirement>,
     requirements_excluded_in_statement: u32,
+    features_not_in_menu: Vec<HiddenArea>,
     framework_level: Option<AuditedLevel>,
     risk_snapshots: Vec<RiskAssessmentSnapshot>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
@@ -347,6 +349,11 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "super::types::is_zero")]
     #[schema(required = false)]
     requirements_excluded_in_statement: u32,
+    /// The features the workspace had switched off in its menu when the package was made. Their records
+    /// stay, and the package holds the selected ones like any other.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    features_not_in_menu: Vec<HiddenArea>,
     /// The level of the engagement's framework the workspace works towards, with who chose it and
     /// when. The person is named without their membership status.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -584,6 +591,8 @@ async fn collect_handoff(
         crate::access::Role::Reviewer,
         &mut requirements_not_applicable,
     );
+    let features_not_in_menu =
+        workspace_brand::hidden_area_names(tx, &engagement.workspace_id).await?;
     let mut framework_level = super::types::framework_level(tx, &engagement).await?;
     crate::people::as_seen_by(crate::access::Role::Reviewer, &mut framework_level);
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
@@ -1206,6 +1215,7 @@ async fn collect_handoff(
         iso27001_soa,
         requirements_not_applicable,
         requirements_excluded_in_statement,
+        features_not_in_menu,
         framework_level,
         risk_snapshots,
         feedback,
@@ -1281,6 +1291,7 @@ async fn assemble(
         iso27001_soa,
         requirements_not_applicable,
         requirements_excluded_in_statement,
+        features_not_in_menu,
         framework_level,
         risk_snapshots,
         feedback,
@@ -1509,6 +1520,7 @@ async fn assemble(
         iso27001_soa,
         requirements_not_applicable,
         requirements_excluded_in_statement,
+        features_not_in_menu,
         framework_level,
         risk_snapshots,
         populations: handoff_populations,

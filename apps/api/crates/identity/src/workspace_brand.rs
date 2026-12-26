@@ -565,6 +565,35 @@ pub fn area_name(area: &str) -> &str {
     }
 }
 
+/// An area the workspace has switched off, as an audit names it.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct HiddenArea {
+    /// The area, as `hiddenAreas` names it.
+    area: String,
+    name: String,
+}
+
+/// The areas the workspace has switched off now. Their records are still there and in every export.
+pub async fn hidden_area_names(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Vec<HiddenArea>, AppError> {
+    let hidden: Vec<String> =
+        sqlx::query_scalar("SELECT unnest(hidden_areas) FROM workspaces WHERE id = $1")
+            .bind(workspace)
+            .fetch_all(connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    Ok(hidden
+        .into_iter()
+        .map(|area| HiddenArea {
+            name: area_name(&area).to_owned(),
+            area,
+        })
+        .collect())
+}
+
 /// Why an area cannot be switched off now.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
