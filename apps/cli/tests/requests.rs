@@ -496,6 +496,49 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
             );
         }
     }
+    // Of a policy that names a new resource the plan holds no text. The code says who it lets in,
+    // and a value it does not spell out never reads as in order.
+    let written = tempfile::tempdir().unwrap();
+    let references = ["aws_sqs_queue.jobs.arn", "aws_sqs_queue.jobs"];
+    let mut late = plan(&[resource(
+        "",
+        "aws_sqs_queue_policy",
+        "jobs",
+        none(),
+        hidden("policy"),
+    )]);
+    late["configuration"] = serde_json::json!({"root_module": {"resources": [
+        code("aws_sqs_queue", "jobs", none()),
+        code("aws_sqs_queue_policy", "jobs", serde_json::json!({"policy": {"references": references}})),
+    ]}});
+    for (principal, result) in [
+        (r#""*""#, "broken"),
+        (r#"{ AWS = [aws_iam_role.app.arn] }"#, "inOrder"),
+        ("{ AWS = local.callers }", "undecided"),
+    ] {
+        fs::write(
+            written.path().join("main.tf"),
+            format!(
+                r#"
+                resource "aws_sqs_queue" "jobs" {{}}
+                resource "aws_sqs_queue_policy" "jobs" {{
+                  policy = jsonencode({{
+                    Statement = [{{
+                      Effect    = "Allow" # who may send
+                      Principal = {principal}
+                      Action    = "sqs:SendMessage"
+                      Resource  = aws_sqs_queue.jobs.arn
+                    }}]
+                  }})
+                }}
+                "#
+            ),
+        )
+        .unwrap();
+        let options = ["--source", written.path().to_str().unwrap()];
+        let (_, found) = check_plan(executable, &late, &options);
+        assert_eq!(found[result].as_u64(), Some(1), "{principal}");
+    }
     // An exception lets a fault through until its last day, and the fault stays broken. Settings
     // that cannot be read are never taken for none.
     let public = plan(&[database(

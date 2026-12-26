@@ -12,6 +12,7 @@ mod rules;
 mod settings;
 mod source;
 mod verdict;
+mod written_policy;
 
 use std::{
     collections::{HashMap, HashSet},

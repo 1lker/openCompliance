@@ -11,9 +11,10 @@ use super::{
     Answers, NO_FULL_ADMIN, QUEUES_NOT_PUBLIC, TOPICS_NOT_PUBLIC, given, set_outside, unknown,
 };
 use crate::check::{
-    links::{Link, document},
+    links::{self, Link, document},
     plan::{Earlier, Plan, Resource, Setting, marked},
     verdict::{Reason, Seen, Verdict},
+    written_policy,
 };
 
 const POLICY_DOCUMENT: &str = "aws_iam_policy_document";
@@ -173,7 +174,8 @@ pub fn everyone(
 }
 
 /// The text of a policy, None when the code sets none. A policy that exists only at apply is
-/// read from the `aws_iam_policy_document` it comes from, as far as `parts` of it are known.
+/// read from the `aws_iam_policy_document` it comes from, or from the code when it is written out
+/// there, as far as `parts` of it are known.
 fn text(
     plan: &Plan,
     resource: &Resource,
@@ -192,7 +194,10 @@ fn text(
         Setting::Sensitive => Err(why),
         _ => match document(plan, resource, setting, POLICY_DOCUMENT, &POLICY_TEXTS) {
             Link::To(source) => written(source, parts).map(Some).ok_or(why),
-            _ => Err(why),
+            _ => links::text(plan, resource, setting)
+                .and_then(|text| written_policy::policy(&text, parts))
+                .map(Some)
+                .ok_or(why),
         },
     }
 }

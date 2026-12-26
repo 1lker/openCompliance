@@ -159,17 +159,10 @@ fn written<'p, 'a>(
     setting: &str,
     wanted: &Wanted,
 ) -> Link<'p, 'a> {
-    let words = from.words();
-    let Written::Text(text) = plan.sources.setting(&from.module, &words, setting) else {
+    let Some(text) = text(plan, from, setting) else {
         return Link::Unclear;
     };
-    // The folder may hold other code than the plan was made from.
-    if from
-        .code
-        .is_none_or(|code| !fits(&text, &code["expressions"][setting]))
-    {
-        return Link::Unclear;
-    }
+    let words = from.words();
     let place = Place {
         module: &from.module,
         key: from.key.as_ref(),
@@ -179,6 +172,17 @@ fn written<'p, 'a>(
         Found::Resource(found) => Link::To(found),
         Found::Nothing | Found::Unclear => Link::Unclear,
     }
+}
+
+/// The text of the expression a setting has in the code the plan was made from.
+pub fn text(plan: &Plan, from: &Resource, setting: &str) -> Option<String> {
+    let Written::Text(text) = plan.sources.setting(&from.module, &from.words(), setting) else {
+        return None;
+    };
+    // The folder may hold other code than the plan was made from.
+    from.code
+        .is_some_and(|code| fits(&text, &code["expressions"][setting]))
+        .then_some(text)
 }
 
 /// Whether the text of an expression names all that the plan says it refers to.
