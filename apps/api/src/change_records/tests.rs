@@ -1292,6 +1292,23 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
     assert_eq!(no_key.status, StatusCode::BAD_REQUEST);
     assert_eq!(no_key.error(), "idempotency_key_required");
 
+    // A refused change names the field and never repeats what was sent.
+    let mut unknown_category = payload.clone();
+    unknown_category["category"] = json!("s3cret");
+    let refused = send(
+        &app,
+        Method::POST,
+        V1_CHANGES,
+        Auth::Token(&change_token, Some("refused-change")),
+        Some(unknown_category),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        refused.body,
+        json!({"error": "invalid_request", "field": "category", "problem": "invalid"})
+    );
+
     // Valid token + Idempotency-Key creates change with automation_api metadata.
     let created = send(
         &app,
@@ -1945,6 +1962,104 @@ async fn put_refuses_in_place_edits_once_approved_implemented_closed_or_rejected
         .filter(|event| event["action"] == "not_carried_out")
         .collect();
     assert_eq!(actions.len(), 1, "{}", detail.text);
+
+    // One reason ends several, all or none, and never one of another workspace.
+    let elsewhere = access::random_token().unwrap();
+    let eve = sign_in_member(
+        &pool,
+        &app,
+        &elsewhere,
+        "eve",
+        "Eve",
+        Role::Operator,
+        &UNCHANGED_INTERNAL_MEMBER,
+    )
+    .await;
+    let mut ids = Vec::new();
+    for (session, name) in [(&alice, "e"), (&alice, "f"), (&alice, "g"), (&eve, "h")] {
+        ids.push(standard_change(&app, session, name).await);
+    }
+    let several = async |body: Value| {
+        send(
+            &app,
+            Method::POST,
+            &format!("{CHANGES}/not-carried-out"),
+            Auth::Session(&bob),
+            Some(body),
+        )
+        .await
+    };
+    let named = |request: &str, ids: &[&String]| json!({ "requestId": request, "reason": "Old plans", "changeIds": ids });
+    let foreign = several(named("several-1", &[&ids[0], &ids[3]])).await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    let ended_before = path_d.rsplit('/').next().unwrap().to_owned();
+    let one_ended = several(named("several-2", &[&ids[0], &ended_before])).await;
+    assert_eq!(one_ended.error(), "invalid_state_transition");
+    let read = async || {
+        let url = format!("{CHANGES}?state=approved&q=several");
+        let list = send(&app, Method::GET, &url, Auth::Session(&bob), None).await;
+        (
+            list.body["total"].as_i64().unwrap(),
+            list.body["matchingDigest"].as_str().unwrap().to_owned(),
+        )
+    };
+    let (seen_count, seen) = read().await;
+    for _ in 0..2 {
+        let ended = several(named("several-3", &[&ids[0]])).await;
+        assert_eq!(ended.body["count"], 1, "{}", ended.text);
+    }
+    // One ended and one approved since: as many as the member saw, but not the same ones.
+    standard_change(&app, &alice, "i").await;
+    let (now_count, now) = read().await;
+    assert_eq!(now_count, seen_count);
+    let matching = |request: &str, digest: &str| json!({ "requestId": request, "reason": "Old plans", "matching": { "q": "several", "digest": digest } });
+    let exchanged = several(matching("several-4", &seen)).await;
+    assert_eq!(exchanged.error(), "invalid_state_transition");
+    for _ in 0..2 {
+        let ended = several(matching("several-5", &now)).await;
+        assert_eq!(ended.body["count"], 3, "{}", ended.text);
+    }
+    let states: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT c.state::text, count(h.id) FROM change_records c
+         LEFT JOIN change_record_history h
+           ON h.workspace_id = c.workspace_id AND h.change_id = c.id AND h.action = 'not_carried_out'
+         WHERE c.workspace_id = ANY($1) AND c.title LIKE 'Several %'
+         GROUP BY c.id, c.state, c.title ORDER BY c.title",
+    )
+    .bind([&workspace, &elsewhere])
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let ended = ("not_carried_out".to_owned(), 1);
+    assert_eq!(
+        states,
+        [
+            ended.clone(),
+            ended.clone(),
+            ended.clone(),
+            ("approved".to_owned(), 0),
+            ended,
+        ]
+    );
+}
+
+/// Records a standard change, which is approved at once, and returns its ID.
+async fn standard_change(app: &Router, session: &str, name: &str) -> String {
+    let created = send(
+        app,
+        Method::POST,
+        CHANGES,
+        Auth::Session(session),
+        Some(json!({
+            "requestId": format!("edit-guard-{name}"),
+            "title": format!("Several {name}"),
+            "category": "saas-security-configuration",
+            "changeType": "standard",
+            "submit": true,
+        })),
+    )
+    .await;
+    created.body["change"]["id"].as_str().unwrap().to_owned()
 }
 
 #[tokio::test]

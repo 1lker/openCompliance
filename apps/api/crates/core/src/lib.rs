@@ -24,6 +24,7 @@ pub mod http_defaults;
 pub mod installation_identity;
 pub mod invalid_field;
 pub mod limits;
+pub mod malware_scan;
 pub mod net_guard;
 pub mod notices;
 pub mod notification_events;

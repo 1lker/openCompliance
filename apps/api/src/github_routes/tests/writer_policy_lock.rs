@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 324] {
+fn writers() -> [Writer; 329] {
     [
         Writer {
             name: "remove the ticket connection",
@@ -291,6 +291,20 @@ fn writers() -> [Writer; 324] {
             event: None,
         },
         Writer {
+            name: "record a change as not carried out",
+            method: Method::POST,
+            path: "/api/changes/1/not-carried-out",
+            body: |_, _| json!({"requestId": "not-carried-out-lock", "reason": "Never done"}),
+            event: None,
+        },
+        Writer {
+            name: "record several changes as not carried out",
+            method: Method::POST,
+            path: "/api/changes/not-carried-out",
+            body: |_, _| json!({"requestId": "several-not-carried-out-lock", "reason": "Never done", "changeIds": ["1"]}),
+            event: None,
+        },
+        Writer {
             name: "replace vendor services",
             method: Method::PUT,
             path: "/api/vendors/1/services",
@@ -329,6 +343,13 @@ fn writers() -> [Writer; 324] {
             name: "replace vendor ICT provider",
             method: Method::PUT,
             path: "/api/vendors/1/ict-provider",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor ICT subcontractors",
+            method: Method::PUT,
+            path: "/api/vendors/1/ict-subcontractors",
             body: vendor_section_body,
             event: None,
         },
@@ -619,6 +640,13 @@ fn writers() -> [Writer; 324] {
             event: Some("people_list_confirmation_withdrawn"),
         },
         Writer {
+            name: "ask people about their own computers",
+            method: Method::PUT,
+            path: "/api/program/device-statements/asking",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "asking": true}),
+            event: Some("device_statements_requested"),
+        },
+        Writer {
             name: "decide whether a test applies",
             method: Method::PUT,
             path: "/api/test-catalog/slack.owner-admin-count/applicability",
@@ -631,6 +659,13 @@ fn writers() -> [Writer; 324] {
             path: "/api/framework-packs/shipped/aicpa-soc2-privacy/2017/requirements/P1.1/applicability",
             body: |_, _| json!({"applies": false, "reason": "No personal data is collected."}),
             event: Some("framework_requirement_not_applicable"),
+        },
+        Writer {
+            name: "choose the level of a framework",
+            method: Method::PUT,
+            path: "/api/framework-packs/shipped/cmmc/2.0-32cfr170/level",
+            body: |_, _| json!({"level": "L2"}),
+            event: Some("framework_level_chosen"),
         },
         Writer {
             name: "record a remediation fix",

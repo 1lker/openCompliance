@@ -55,7 +55,10 @@ use crate::{
         types::RestrictedExportClass,
     },
     external_findings::Report,
-    framework_packs::applicability::{AuditedApplicability, NotApplicableRequirement},
+    framework_packs::{
+        applicability::{AuditedApplicability, NotApplicableRequirement},
+        levels::AuditedLevel,
+    },
     handoff_package::{
         format::SUMMARY_FILE,
         manifest::{EngagementHeader, Exporter},
@@ -206,6 +209,7 @@ struct CollectedHandoff {
     iso27001_soa: Option<Iso27001SoaExport>,
     requirements_not_applicable: Vec<NotApplicableRequirement>,
     requirements_excluded_in_statement: u32,
+    framework_level: Option<AuditedLevel>,
     risk_snapshots: Vec<RiskAssessmentSnapshot>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
     checks: Vec<HandoffCheck>,
@@ -343,6 +347,11 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "super::types::is_zero")]
     #[schema(required = false)]
     requirements_excluded_in_statement: u32,
+    /// The level of the engagement's framework the workspace works towards, with who chose it and
+    /// when. The person is named without their membership status.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    framework_level: Option<AuditedLevel>,
     /// Selected frozen Risk Assessment Snapshots, newest first. People are named without their
     /// membership status.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -575,6 +584,8 @@ async fn collect_handoff(
         crate::access::Role::Reviewer,
         &mut requirements_not_applicable,
     );
+    let mut framework_level = super::types::framework_level(tx, &engagement).await?;
+    crate::people::as_seen_by(crate::access::Role::Reviewer, &mut framework_level);
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let populations = populations::released(tx, &engagement).await?;
     let requests = requests::for_handoff(tx, &engagement, due_soon_days).await?;
@@ -1195,6 +1206,7 @@ async fn collect_handoff(
         iso27001_soa,
         requirements_not_applicable,
         requirements_excluded_in_statement,
+        framework_level,
         risk_snapshots,
         feedback,
         checks,
@@ -1269,6 +1281,7 @@ async fn assemble(
         iso27001_soa,
         requirements_not_applicable,
         requirements_excluded_in_statement,
+        framework_level,
         risk_snapshots,
         feedback,
         checks,
@@ -1496,6 +1509,7 @@ async fn assemble(
         iso27001_soa,
         requirements_not_applicable,
         requirements_excluded_in_statement,
+        framework_level,
         risk_snapshots,
         populations: handoff_populations,
         requests,

@@ -232,10 +232,10 @@ pub struct Failures {
 impl DigestLine {
     /// The title in `language`. A failed check is listed under its test's title.
     fn title(&self, language: &str) -> String {
+        let words = notice_mail::words(language);
         match self.approved_changes {
-            Some(count) => notice_mail::words(language).approved_changes.of(count),
-            None => test_title_search::translated(&self.title, language)
-                .unwrap_or_else(|| self.title.clone()),
+            Some(count) => words.approved_changes.of(count),
+            None => words.work_title(&self.title, language),
         }
     }
 

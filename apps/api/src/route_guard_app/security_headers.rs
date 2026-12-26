@@ -632,7 +632,7 @@ async fn upload_refuses_path_like_file_names_and_download_keeps_stricter_csp() {
             (status, body),
             (
                 StatusCode::BAD_REQUEST,
-                json!({ "error": "invalid_request" })
+                json!({ "error": "invalid_request", "field": "fileName", "problem": "invalid" })
             ),
             "POST /api/documents should refuse {bad_name:?}"
         );

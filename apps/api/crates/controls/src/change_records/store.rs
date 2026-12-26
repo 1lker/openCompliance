@@ -883,6 +883,48 @@ pub(crate) async fn append_history(
     Ok(())
 }
 
+/// Ends the locked, approved changes `ids` as not carried out, each with its own history entry and
+/// activity event.
+pub(crate) async fn end_not_carried_out(
+    connection: &mut PgConnection,
+    member: &Member,
+    ids: &[i64],
+    reason: &str,
+    request_id: &str,
+    request_digest: &[u8],
+) -> Result<(), AppError> {
+    sqlx::query(
+        "WITH ended AS (
+             UPDATE change_records
+             SET state = 'not_carried_out',
+                 closed_at = statement_timestamp(),
+                 closed_by_member_id = $3,
+                 closure_note = $4,
+                 updated_at = statement_timestamp()
+             WHERE workspace_id = $1 AND id = ANY($2)
+         ), history AS (
+             INSERT INTO change_record_history
+                 (workspace_id, change_id, action, actor_member_id, from_state, to_state, note,
+                  request_id, request_digest)
+             SELECT $1, id, $5, $3, 'approved', 'not_carried_out', $4, $6, $7
+             FROM unnest($2::bigint[]) id
+         )
+         INSERT INTO access_events (workspace_id, member_id, kind, change_record_id)
+         SELECT $1, $3, 'change_record_not_carried_out', id FROM unnest($2::bigint[]) id",
+    )
+    .bind(&member.workspace_id)
+    .bind(ids)
+    .bind(&member.member_id)
+    .bind(reason)
+    .bind(ChangeHistoryAction::NotCarriedOut.as_str())
+    .bind(request_id)
+    .bind(request_digest)
+    .execute(connection)
+    .await
+    .map_err(database_input)?;
+    Ok(())
+}
+
 /// Checks whether `(workspace, change, actor, request_id)` was already recorded on this change.
 /// Returns `Ok(true)` if the exact same request digest was already applied, `Err(409 request_id_reused)`
 /// if the same request ID was sent with a different payload/action, or `Ok(false)` if new.

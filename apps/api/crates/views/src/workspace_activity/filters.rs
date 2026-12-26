@@ -157,7 +157,9 @@ impl ActivityRecordType {
         match self {
             Self::Control => "(a.control_id IS NOT NULL OR commented.record_kind = 'control')",
             Self::Policy => "(a.policy_id IS NOT NULL OR commented.record_kind = 'policy')",
-            Self::Document => "(a.document_id IS NOT NULL OR a.kind = 'document_access_denied')",
+            Self::Document => {
+                "(a.document_id IS NOT NULL OR a.kind IN ('document_access_denied', 'malware_refused'))"
+            }
             Self::Check => "a.check_id IS NOT NULL",
             Self::Engagement => "a.audit_engagement_id IS NOT NULL",
             Self::Finding => "a.external_finding_id IS NOT NULL",

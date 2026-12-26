@@ -1,7 +1,7 @@
 //! What a vendor carries for the register: its ICT contracts and who it is as a provider. Both are
-//! sections of the vendor. A fact nobody knows yet stays empty and is named as missing.
+//! sections of the vendor, as are its `subcontractors`. A fact nobody knows yet stays empty and is named as missing.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
     Json,
@@ -14,12 +14,15 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::super::{
-    sections::{self, ReplaceVendorSection, Section, VendorSection},
+    sections::{self, ReplaceVendorSection, Saved, Section, VendorSection},
     today,
     transfers::DESTINATIONS,
     valid_date,
 };
-use super::functions::{self, DiscontinuationImpact, FUNCTIONS_MAX};
+use super::{
+    functions::{self, DiscontinuationImpact, FUNCTIONS_MAX},
+    subcontractors,
+};
 use crate::{
     ApiError, AppError, AppState, access::Member, errors::invalid, limits::TITLE_MAX,
     validation::single_line_text,
@@ -54,6 +57,15 @@ pub(super) fn valid_country(code: &str) -> bool {
 
 fn lists(list: &str, code: &str) -> bool {
     list.split_ascii_whitespace().any(|known| known == code)
+}
+
+/// Unlike `skip_serializing`, this leaves the field in the API's description.
+fn is_never_kept(_: &Option<String>) -> bool {
+    true
+}
+
+pub(super) fn is_in_union(code: &str) -> bool {
+    lists(EU, code)
 }
 
 /// Whether `code` has the form and the check digits of a legal entity identifier (ISO 17442).
@@ -225,6 +237,8 @@ pub struct VendorIctContract {
     pub(super) stores_data: Option<bool>,
     #[schema(max_items = 249)]
     pub(super) storage_countries: Vec<String>,
+    /// Null while nobody said; countries of processing answer it too.
+    pub(super) processes_data: Option<bool>,
     #[schema(max_items = 249)]
     pub(super) processing_countries: Vec<String>,
     pub(super) sensitivity: Option<IctDataSensitivity>,
@@ -242,6 +256,13 @@ pub struct VendorIctContract {
     pub(super) alternatives: Option<IctAlternatives>,
     /// Who could take over, where alternatives were identified.
     pub(super) alternative_provider: Option<String>,
+    /// Whether a critical or important function depends on subcontractors of the provider; null
+    /// while nobody said. Those recorded for the contract answer it too.
+    pub(super) has_subcontractors: Option<bool>,
+    /// The reference it had until this save, so that its subcontractors follow. It is not kept.
+    #[serde(default, skip_serializing_if = "is_never_kept")]
+    #[schema(write_only)]
+    pub(super) renamed_from: Option<String>,
 }
 
 /// Who the vendor is as an ICT provider. Its registered name is the vendor's legal entity.
@@ -261,6 +282,11 @@ pub struct VendorIctProvider {
     /// An LEI or a EUID, as the parent is a company.
     pub(super) parent_code_type: Option<ProviderCodeType>,
     pub(super) parent_code: Option<String>,
+    /// The parent has a row of its own in the register, so it needs a name and a country, unless
+    /// another record holds them.
+    pub(super) parent_name: Option<String>,
+    pub(super) parent_latin_name: Option<String>,
+    pub(super) parent_country: Option<String>,
 }
 
 impl ProviderCodeType {
@@ -276,13 +302,32 @@ impl ProviderCodeType {
 }
 
 impl VendorIctProvider {
-    /// Whether only an LEI identifies it: a company established outside the Union.
-    pub(super) fn needs_lei(&self) -> bool {
-        self.person == Some(ProviderPerson::Legal)
-            && self
-                .country
-                .as_deref()
-                .is_some_and(|country| !lists(EU, country))
+    pub(super) fn check(&mut self) -> Result<(), AppError> {
+        code(self.code_type, &mut self.code)?;
+        code(self.parent_code_type, &mut self.parent_code)?;
+        for name in [
+            &mut self.latin_name,
+            &mut self.parent_name,
+            &mut self.parent_latin_name,
+        ] {
+            optional_line(name)?;
+        }
+        let names_parent = self.parent_code.is_some()
+            || self.parent_name.is_some()
+            || self.parent_latin_name.is_some()
+            || self.parent_country.is_some();
+        if [&self.country, &self.parent_country]
+            .into_iter()
+            .flatten()
+            .any(|code| !valid_country(code))
+            || (self.has_parent != Some(true) && names_parent)
+            || self
+                .parent_code_type
+                .is_some_and(|kind| !kind.is_for_companies())
+        {
+            return Err(invalid());
+        }
+        Ok(())
     }
 }
 
@@ -320,6 +365,12 @@ fn country_list(codes: &mut Vec<String>) -> Result<(), AppError> {
 }
 
 impl VendorIctContract {
+    /// Whether the provider processes data. A contract saved before the question has countries only.
+    pub(super) fn processes(&self) -> Option<bool> {
+        self.processes_data
+            .or_else(|| (!self.processing_countries.is_empty()).then_some(true))
+    }
+
     /// Whether the official table asks why the provider is hard to substitute.
     pub(super) fn is_hard_to_substitute(&self) -> bool {
         matches!(
@@ -369,6 +420,7 @@ impl VendorIctContract {
             && days(self.provider_notice_days)
             && self.governing_law.as_deref().is_none_or(valid_country)
             && (self.stores_data == Some(true) || self.storage_countries.is_empty())
+            && (self.processes_data != Some(false) || self.processing_countries.is_empty())
             && self.functions.len() <= FUNCTIONS_MAX
             && (self.is_hard_to_substitute() || self.substitution_barrier.is_none())
             && (self.is_audited == Some(true) || self.last_audit_on.is_none())
@@ -386,7 +438,7 @@ impl Section for VendorIctContract {
         db: &mut PgConnection,
         member: &Member,
         items: &mut [Self],
-        _: &[Self],
+        current: &[Self],
     ) -> Result<(), AppError> {
         let now = today(db).await?;
         for item in &mut *items {
@@ -400,11 +452,28 @@ impl Section for VendorIctContract {
             functions::require(db, &member.workspace_id, &named).await?;
         }
         let references: BTreeSet<_> = items.iter().map(|item| &item.reference).collect();
-        if references.len() == items.len() {
+        let is_renamed = |old: &String| {
+            !references.contains(old) && current.iter().any(|item| item.reference == *old)
+        };
+        if references.len() == items.len()
+            && items
+                .iter()
+                .filter_map(|item| item.renamed_from.as_ref())
+                .all(is_renamed)
+        {
             Ok(())
         } else {
             Err(invalid())
         }
+    }
+
+    async fn after_save(db: &mut PgConnection, saved: &Saved<'_, Self>) -> Result<(), AppError> {
+        let renamed: BTreeMap<_, _> = saved
+            .items
+            .iter()
+            .filter_map(|item| Some((item.renamed_from.as_deref()?, item.reference.as_str())))
+            .collect();
+        subcontractors::follow_contracts(db, saved, &renamed).await
     }
 }
 
@@ -421,20 +490,7 @@ impl Section for VendorIctProvider {
             return Err(invalid());
         }
         for item in items {
-            code(item.code_type, &mut item.code)?;
-            code(item.parent_code_type, &mut item.parent_code)?;
-            optional_line(&mut item.latin_name)?;
-            if item
-                .country
-                .as_deref()
-                .is_some_and(|code| !valid_country(code))
-                || (item.has_parent != Some(true) && item.parent_code.is_some())
-                || item
-                    .parent_code_type
-                    .is_some_and(|kind| !kind.is_for_companies())
-            {
-                return Err(invalid());
-            }
+            item.check()?;
         }
         Ok(())
     }

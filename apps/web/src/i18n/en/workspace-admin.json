@@ -1797,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Overdue acknowledgements",
       "policy_acknowledgement_renewal": "Acknowledgement renewal",
       "training": "Training",
+      "device_statement": "Device",
       "mention": "Mention",
       "ad_hoc_task": "Task",
       "offboarding_overdue": "Overdue offboarding",
@@ -1842,6 +1843,7 @@
     "step": {
       "acknowledge_policy": "Read and acknowledge",
       "complete_training": "Complete training",
+      "state_own_computer": "Answer",
       "complete_task": "Complete task",
       "upload_evidence": "Upload evidence",
       "record_report": "Record original report",
@@ -1861,12 +1863,13 @@
       "send_reminders": "Send reminders",
       "review_access": "Review access"
     },
+    "stateComputer": "State your computer's settings",
     "scheduled": {
       "management_review": "Scheduled management review",
       "internal_audit": "Scheduled internal audit"
     },
-    "carryOutChanges_one": "Carry out {{value}} approved change",
-    "carryOutChanges_other": "Carry out {{value}} approved changes",
+    "recordChanges_one": "Record {{value}} approved change",
+    "recordChanges_other": "Record {{value}} approved changes",
     "reviewControls_one": "Review {{value}} control",
     "reviewControls_other": "Review {{value}} controls",
     "checks": {

@@ -50,6 +50,7 @@ import {
 import { STALE_TIME } from "../shared/queryTiming";
 import { useMissingInput } from "../ui/forms/useMissingInput";
 import { closeAfterRefusal } from "../ui/overlay/formAuthGuard";
+import { fileScanRefusal } from "../shared/fileScan";
 
 type Opened =
   | { kind: "record"; person: TrainingPersonStatus }
@@ -165,7 +166,7 @@ export default function TrainingPeek({
       ? t("trainingPeek.invalidDate")
       : code === "training_completion_exists" ? t("trainingPeek.completionExists")
       : code === "document_type_not_allowed" || code === "document_too_large" ? t("trainingPeek.proofRefused")
-      : isNotFoundError(failure) ? t("trainingPeek.assignmentRemoved") : fallback);
+      : isNotFoundError(failure) ? t("trainingPeek.assignmentRemoved") : fileScanRefusal(failure) ?? fallback);
   };
   const close = () => { setOpened(null); setError(""); setFile(null); stored.current = null; uploadRequest.current = null; };
 

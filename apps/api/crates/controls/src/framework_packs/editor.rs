@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, applicability,
     format::{self, PackFile, RequirementDetails, RequirementEntry},
-    packs, recorded_pack,
+    levels, packs, recorded_pack,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -183,9 +183,13 @@ pub struct EditorWrite {
 }
 
 #[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
 pub struct EditorSaved {
     access: Member,
     revision: i32,
+    /// Whether the level chosen for the edition before ended with this one, which has no requirement of
+    /// it: every requirement counts again.
+    level_ended: bool,
 }
 
 #[utoipa::path(
@@ -232,6 +236,7 @@ pub async fn write(
         return Ok(Json(EditorSaved {
             access: member,
             revision,
+            level_ended: false,
         }));
     }
     if input.discard && input.publish
@@ -314,6 +319,7 @@ pub async fn write(
             return Err(conflict(ErrorCode::ControlRetired));
         }
     }
+    let mut level_ended = false;
     if input.publish {
         let pack = doc.validated()?;
         let path = PackPath {
@@ -363,6 +369,7 @@ pub async fn write(
         .await
         .map_err(database_input)?;
         applicability::carry_over(&mut tx, ws, &doc.framework, row.id).await?;
+        level_ended = levels::carry_over(&mut tx, ws, &doc.framework, row.id).await?;
     }
     sqlx::query(
         "INSERT INTO framework_pack_editors (workspace_id, framework, revision, draft, edited_by_member_id)
@@ -396,6 +403,7 @@ pub async fn write(
     Ok(Json(EditorSaved {
         access: member,
         revision,
+        level_ended,
     }))
 }
 

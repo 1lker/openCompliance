@@ -7,6 +7,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- **Malware scan of uploaded files**, off by default. Run ClamAV, for example with the new
+  `deploy/compose/malware-scan.yaml`, and set `OPEN_COMPLIANCE_MALWARE_SCANNER`. A file is then kept only after the
+  scanner found nothing in it. While the scanner does not answer, uploads are refused with the reason, so no unscanned
+  file can pass for a clean one. Files stored before are not scanned
+  ([Malware scan](docs/evidence-documents.md#malware-scan)). Migration `0715_malware_refused_activity`.
 - A policy started from a template always has your workspace's name filled in, also before the company profile is
   answered, and the draft counts each blank once on every screen. **Assign policy** can create an audience group without
   leaving the form. The policy on an employee's **My work** opens with its first sentence instead of "Document Control",
@@ -27,11 +32,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
   rest are shorter.
 - While ISO/IEC 27001 is not active, its page says how many versions of the Statement of Applicability are kept.
+- An archive import or a new nonconformity that is sent again after midnight UTC is recognised as the same request, also
+  when it named no date. It was refused as a request ID used twice.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
-- The public API and the `oc` command line name the field that refused a control, risk, policy, vendor or task:
-  `400 invalid_request` now carries `field` and `problem` ([API](docs/api.md)).
+- The public API and the `oc` command line name the field that a write was refused for: `field` and `problem` stand next
+  to the error, for records, evidence, uploads, changes, webhooks, connector runs and custom test results. An AI
+  assistant whose change is refused is told the same, in its tool's own names. A body that
+  does not fit `POST /api/v1/evidence`, `/connector-runs` or `/audit-handoffs` is now refused with `400` and JSON; it
+  was `422` with plain text ([API](docs/api.md)).
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
   fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
@@ -159,8 +169,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   before ([SAML single sign-on](docs/saml.md)).
 - An approved change that nobody recorded as carried out stands in **My work** of its requester, or of the program
   managers when the requester cannot record it. Changes approved before this update appear there at once, several of them
-  as one row. A change that will not be carried out ends with **Record as not carried out** and a reason, and reads **Not
-  carried out** from then on. Migration `0703_change_not_carried_out` ([Changes](docs/changes.md)).
+  as one row that opens exactly those. A change that will not be carried out ends with **Record as not carried out** and a
+  reason, and reads **Not carried out** from then on. The list of approved changes ends many at once with one reason.
+  Migration `0703_change_not_carried_out` ([Changes](docs/changes.md)).
 - A SAML sign-in that cannot finish, because too many came from one address, the server was busy or the answer was not
   complete, goes back to the sign-in screen, which says why. An administrator's connection test goes back to the
   settings. The page that asks to confirm a sign-in from your identity provider follows the language of your browser
@@ -264,8 +275,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Vendors > DORA register**, where DORA is one of your active frameworks: the facts about ICT contracts that Article 28(3)
   asks for, recorded on the vendors you already have. The tab names what each contract, provider and the financial entity
   still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
-  package. Record the functions your ICT services support, and assess the services behind the critical ones. Migrations
-  `0696_dora_register` and `0701_dora_register_functions`
+  package. Record the functions your ICT services support, assess the services behind the critical ones, and name the
+  subcontractors those depend on. Migrations `0696_dora_register`, `0701_dora_register_functions` and
+  `0713_dora_register_subcontractors`
   ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
 - **Fixed: AWS policies that allow all but a few actions or resources passed as harmless.** Such a policy (`NotAction`,
   `NotResource`) gives full administrator access as long as it leaves IAM open, because its holder can use IAM to get
@@ -328,7 +340,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   a new hire that an audit samples. A training without questions works as before ([People](docs/people.md#assign-trainings)).
   Migration `0707_training_questions`.
 - Forms: after a save that names missing fields, the focus stays on the control you moved to in the meantime. Pressing
-  **Cancel** with the keyboard right after such a save closes the form; now and then nothing happened.
+  **Cancel** with the keyboard right after such a save closes the form; now and then nothing happened. In a
+  dialog, a field the server refuses takes the focus once the answer is in, and a message about a failed save scrolls into view,
+  as in a side panel.
 - **Access reviews** put the accounts of people who have left first, with their last day, and those of people whose HR
   system names a last day. The reviewer still decides, one account at a time. An account that more than one person
   may own gets no mark ([Access reviews](docs/access-reviews.md#review-and-remove-access)).
@@ -346,8 +360,29 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - **Risks and assets are linked.** A risk lists the assets it is about, and an asset has a **Risks** tab; a link can be
   added or removed on either page by members who manage the program, and both histories keep the change ([Risks](docs/risks.md#link-the-assets-at-risk)).
   Migration `0709_risk_assets`.
-- An archive import or a new nonconformity that is sent again after midnight UTC is recognised as the same request, also
-  when it named no date. It was refused as a request ID used twice.
+- **Checks passed before merge**, a new GitHub test. For every pull request merged into the default branch in the last 7
+  days it reads how GitHub itself judged the required checks at that moment, and fails when one had not passed, for
+  example because someone bypassed the rule. A merge GitHub keeps no record for never passes. It needs no new permission.
+  A team that lets administrators bypass required checks will see it fail after the update. The test counts for the starter
+  control **Change approval**, so one that passes today can also change to insufficient evidence, for example when checks
+  became required less than 7 days ago. A run that cannot reach every repository keeps the last result of the others for up
+  to 6 days, while it still counts and their rules stay the same, and a repository read after a longer wait is read back
+  to its last full reading, up to 28 days. The GitHub page shows the oldest day among the repositories a test sums up
+  ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
+- **People** > **Devices** can ask people without a managed computer to state their own computer's settings: disk
+  encryption, screen lock, automatic updates and malware protection. They answer in **My work**, with 14 days from the
+  day they can first be asked, and are asked again every 90 days. The answers are shown as the person's own word, only to
+  them and to those who manage the program, and change no test result. Earlier answers are kept. Nobody is asked until
+  you choose **Ask people** ([People](docs/people.md#without-a-device-manager)). Migration `0711_device_statements`.
+- **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
+  FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
+  implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
+  others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
+  that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
+  `0705_framework_levels`.
+- An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
+  form names the pages to compare, and your answers are exported as CSV. A scan is still refused
+  ([Trust Center](docs/trust-center.md#give-the-customers-own-excel-word-or-pdf-file-back)).
 
 ## 0.4.0 (2026-12-25)
 

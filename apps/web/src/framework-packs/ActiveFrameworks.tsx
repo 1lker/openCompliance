@@ -12,9 +12,9 @@ import {
   entryMappedCount, entryName, entryPack, entryReadiness, entryRequirementCount,
   type FamilyEntry, type FamilyMember, type FrameworkEntry,
 } from "./frameworkFamilies";
+import { frameworkLevelName } from "./frameworkLevel";
 import { formatPackEdition, leftOutWords, OriginLabel, packHref } from "./pack-display";
 import type { components } from "../generated/schema";
-import { readinessWords } from "./Readiness";
 import { packKey, type PackSummary } from "./transport";
 
 type ReadinessFigure = components["schemas"]["ReadinessFigure"];
@@ -53,7 +53,14 @@ function nameLink(entry: FrameworkEntry, { onOpen, peekedPack }: Props) {
 function entryMeta(entry: FrameworkEntry): ReactNode {
   if (entry.kind === "pack") {
     const origin = (entry.pack.origin === "custom" || entry.pack.assignedIdentifiers) ? <OriginLabel pack={entry.pack} /> : null;
-    return origin ? <>{formatPackEdition(entry.pack)} · {origin}</> : formatPackEdition(entry.pack);
+    const level = entry.pack.readiness?.level;
+    return (
+      <>
+        {formatPackEdition(entry.pack)}
+        {level && <> · {frameworkLevelName(level)}</>}
+        {origin && <> · {origin}</>}
+      </>
+    );
   }
   // One active category is named in place of its own row, which would repeat the framework's bar and figure.
   if (entry.active.length === 1) return entry.active[0]!.label;
@@ -102,7 +109,7 @@ function figureLabel(figure?: ReadinessFigure | null) {
 
 function figureText(figure?: ReadinessFigure | null) {
   const percent = percentText(figure);
-  if (!figure || !percent) return <Text type="supporting" color="secondary">{figure ? readinessWords(figure, "short") : translate("notReadYet")}</Text>;
+  if (!figure || !percent) return <Text type="supporting" color="secondary">{translate(figure ? "noRequirementApplies" : "notReadYet")}</Text>;
   // The count alone: the bar beside it already draws the share, so a percentage would say it twice.
   return <Text hasTabularNumbers>{translate("partOfTotal", { value: formatInlineCount(figure.met), second: formatInlineCount(figure.applicable) })}</Text>;
 }

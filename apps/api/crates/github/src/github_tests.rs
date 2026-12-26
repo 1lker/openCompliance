@@ -14,6 +14,7 @@ pub mod collect;
 pub mod evaluate;
 pub mod linked_people;
 pub mod manifest;
+pub mod merged_checks;
 pub mod owners;
 pub mod report;
 pub mod routes;

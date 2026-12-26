@@ -1797,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Gecikmiş okundu onayları",
       "policy_acknowledgement_renewal": "Okuma teyidini yenileme",
       "training": "Eğitim",
+      "device_statement": "Cihaz",
       "mention": "Bahsetme",
       "ad_hoc_task": "Görev",
       "offboarding_overdue": "Geciken işten ayrılma",
@@ -1842,6 +1843,7 @@
     "step": {
       "acknowledge_policy": "Oku ve okuduğunu onayla",
       "complete_training": "Eğitimi tamamla",
+      "state_own_computer": "Yanıtla",
       "complete_task": "Görevi tamamla",
       "upload_evidence": "Kanıt yükle",
       "record_report": "İlk raporu kaydet",
@@ -1861,12 +1863,13 @@
       "send_reminders": "Hatırlatma gönder",
       "review_access": "Erişimi incele"
     },
+    "stateComputer": "Bilgisayarınızın ayarlarını bildirin",
     "scheduled": {
       "management_review": "Planlanan yönetimin gözden geçirmesi",
       "internal_audit": "Planlanan iç denetim"
     },
-    "carryOutChanges_one": "{{value}} onaylı değişikliği uygula",
-    "carryOutChanges_other": "{{value}} onaylı değişikliği uygula",
+    "recordChanges_one": "{{value}} onaylı değişikliği kaydet",
+    "recordChanges_other": "{{value}} onaylı değişikliği kaydet",
     "reviewControls_one": "{{value}} kontrolü incele",
     "reviewControls_other": "{{value}} kontrolü incele",
     "checks": {

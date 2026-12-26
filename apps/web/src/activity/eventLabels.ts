@@ -38,6 +38,7 @@ import {
 } from "./recordLinks";
 import {
   ACCESS_DEADLINE,
+  REFUSED_FILE,
   auditPolicyEventLabels,
   auditStatementRead,
   checkExceptionEventLabels,
@@ -80,6 +81,7 @@ const labels = new Map<string, () => string>([
   ...vendorReadEventLabels,
   ...recordCommentEventLabels,
   ["access_issued", () => translate("events.access_issued")],
+  ["malware_refused", () => translate("events.malware_refused")],
   ["finding_template_created", () => translate("events.finding_template_created")],
   ["finding_template_updated", () => translate("events.finding_template_updated")],
   ["finding_template_deleted", () => translate("events.finding_template_deleted")],
@@ -179,12 +181,15 @@ const labels = new Map<string, () => string>([
   ["new_hire_step_withdrawn", () => translate("events.new_hire_step_withdrawn")],
   ["people_list_confirmed", () => translate("events.people_list_confirmed")],
   ["people_list_confirmation_withdrawn", () => translate("events.people_list_confirmation_withdrawn")],
+  ["device_statements_requested", () => translate("events.device_statements_requested")],
+  ["device_statements_stopped", () => translate("events.device_statements_stopped")],
   ["test_not_applicable", () => translate("events.test_not_applicable")],
   ["test_applicable_again", () => translate("events.test_applicable_again")],
   ["people_source_changed", () => translate("events.people_source_changed")],
   ["people_person_corrected", () => translate("events.people_person_corrected")],
   ["framework_activated", () => translate("events.framework_activated")],
   ["framework_deactivated", () => translate("events.framework_deactivated")],
+  ["framework_level_chosen", () => translate("events.framework_level_chosen")],
   ["framework_requirement_not_applicable", () => translate("events.framework_requirement_not_applicable")],
   ["framework_requirement_applicable_again", () => translate("events.framework_requirement_applicable_again")],
   ["people_person_added", () => translate("events.people_person_added")],
@@ -906,6 +911,7 @@ const personDetailLabels: Record<components["schemas"]["PersonDetail"], string> 
 export function personChangeLines(event: ActivityEvent): string[] {
   const record = event.programRecord;
   if (record) {
+    if (record.id === REFUSED_FILE) return [];
     if (record.previousName === null && record.currentName === null) return [];
     return [translate("settingChange", {
       before: record.previousName ?? translate("personNoValue"), after: record.currentName ?? translate("personNoValue"),
@@ -981,6 +987,11 @@ export function namedTargetsOnce(event: ActivityEvent): NamedTarget[] {
   const primary = named.filter((target) => !target.supporting);
   if (primary.length !== 1 || !RECORD_OWN_EVENT.test(event.kind)) return named;
   return named.map((target) => (target === primary[0] ? { ...target, isKindSaid: true } : target));
+}
+
+/** The name of the file the malware scan refused. There is no record to link: the file was never stored. */
+export function refusedFileName(event: ActivityEvent): string | undefined {
+  return event.programRecord?.id === REFUSED_FILE ? event.programRecord.displayName ?? undefined : undefined;
 }
 
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
@@ -1161,7 +1172,12 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   }
   if (event.programRecord && event.programRecord.id !== ACCESS_DEADLINE) {
     const { id, displayName: name } = event.programRecord;
-    if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
+    if (id === REFUSED_FILE) {
+      if (name !== null) named.push({ label: translate("refusedFile"), value: name });
+      if (event.programRecord.currentName !== null) {
+        named.push({ label: translate("scanFinding"), value: event.programRecord.currentName });
+      }
+    } else if (event.kind.startsWith("framework_") || event.kind === "evidence_exported") {
       named.push({ label: translate("framework"), value: name ?? `#${id}`, link: { href: workspaceHref("frameworks") } });
     } else if (event.kind.startsWith("asset_")) {
       named.push({
