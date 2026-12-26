@@ -3887,6 +3887,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/connectors/github/dependabot-feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Turns Dependabot's alerts in the vulnerability register on or off. The next run adds them.
+         *     Turning them off leaves what is in the register as it is.
+         */
+        post: operations["setGitHubDependabotFeed"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/connectors/github/repositories": {
         parameters: {
             query?: never;
@@ -32329,6 +32349,11 @@ export interface components {
             nextBefore: string | null;
             windows: components["schemas"]["GitHubCollectionWindow"][];
         };
+        GitHubDependabotFeedRequest: {
+            enabled: boolean;
+            memberId: string;
+            workspaceId: string;
+        };
         /** @description The connection's emergency changes: those that wait, and the approvals recorded. */
         GitHubEmergencyChanges: {
             approvals: components["schemas"]["GitHubRetrospectiveApproval"][];
@@ -32511,6 +32536,8 @@ export interface components {
             title: string;
         };
         GitHubSettingsTests: components["schemas"]["GitHubSettingsReport"] & {
+            /** @description Whether Dependabot's alerts enter the vulnerability register. */
+            dependabotFeed: components["schemas"]["VulnerabilityFeedSetting"];
             /** @description The GitHub the App is installed on, such as `https://github.com`. */
             githubUrl: string;
             /** @description The GitHub App installation, as a decimal string, to link to its settings. */
@@ -56611,6 +56638,11 @@ export interface components {
              * @description Findings the source has not rated yet. They are not in the register.
              */
             unratedCount: number | null;
+            /**
+             * Format: int32
+             * @description Open findings missing from the source's list that the next run asks about.
+             */
+            waitingCount: number | null;
         };
         /** @description Outcome of syncing one connector scan into the IAN-121 vulnerabilities register. */
         VulnerabilityFeedSyncSummary: {
@@ -76574,6 +76606,75 @@ export interface operations {
                 };
             };
             /** @description Recorded coverage could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setGitHubDependabotFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitHubDependabotFeedRequest"];
+            };
+        };
+        responses: {
+            /** @description The saved choice */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VulnerabilityFeedSetting"];
+                };
+            };
+            /** @description The request is malformed */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A session is required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope, role, actor binding, or request origin was refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No GitHub connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The choice could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

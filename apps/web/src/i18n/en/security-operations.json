@@ -1356,7 +1356,7 @@
       "fixedLate": "This vulnerability was fixed after its deadline.",
       "fixed": "This vulnerability was fixed.",
       "earlierLate": "An earlier fix came after the deadline.",
-      "unlisted": "{{scanner}} no longer lists this. Close it if it is fixed or the resource is gone.",
+      "unlisted": "{{scanner}} no longer lists this. Mark it fixed if it is fixed or the resource is gone.",
       "acceptedUntil": "The risk of this vulnerability is accepted until {{date}}.",
       "accepted": "The risk of this vulnerability is accepted.",
       "notFixed": "It is not fixed.",

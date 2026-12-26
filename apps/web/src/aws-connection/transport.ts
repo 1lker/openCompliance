@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
+import { isVulnerabilityFeed } from "../connectors/vulnerabilityFeed";
 import type { components } from "../generated/schema";
 import {
   isNonBlankString,
@@ -56,14 +57,6 @@ function isAccount(value: unknown): value is AwsAccount {
     && isRun(value.latestRun);
 }
 
-const feedReadStates = new Set(["complete", "partial", "not_scanning"]);
-
-function isFeed(value: unknown): boolean {
-  return isRecord(value) && typeof value.enabled === "boolean" && isNullableTimestamp(value.readAt)
-    && (value.readState === null || (typeof value.readState === "string" && feedReadStates.has(value.readState)))
-    && (value.unratedCount === null || typeof value.unratedCount === "number");
-}
-
 function decodeConnection(payload: Record<string, unknown>): AwsConnection {
   const { schedule, latestRun } = payload;
   if (typeof payload.configured !== "boolean" || typeof payload.disconnected !== "boolean"
@@ -76,7 +69,7 @@ function decodeConnection(payload: Record<string, unknown>): AwsConnection {
     || !isRun(latestRun)
     || !Array.isArray(payload.accounts) || !payload.accounts.every(isAccount)
     || !Array.isArray(payload.tests) || !payload.tests.every(isTest)
-    || !isFeed(payload.inspectorFeed)) {
+    || !isVulnerabilityFeed(payload.inspectorFeed)) {
     throw new Error("Invalid AWS connection");
   }
   return payload as unknown as AwsConnection;
