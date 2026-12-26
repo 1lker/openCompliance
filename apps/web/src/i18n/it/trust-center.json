@@ -46,9 +46,6 @@
     "record": "Attestazione di accettazione",
     "last": ", ultimo",
     "title": "Richieste di accesso",
-    "waiting_one": "{{number}} in attesa",
-    "waiting_many": "{{number}} in attesa",
-    "waiting_other": "{{number}} in attesa",
     "loading": "Caricamento delle richieste di accesso",
     "failed": "Impossibile caricare le richieste di accesso",
     "empty": "Nessuna richiesta",
@@ -80,6 +77,7 @@
     "kept_one": "Un’altra richiesta non confermata attende che si decida sulle altre.",
     "kept_many": "Altre {{number}} richieste non confermate attendono che si decida sulle altre.",
     "kept_other": "Altre {{number}} richieste non confermate attendono che si decida sulle altre.",
+    "keptFull": "Altre {{number}} richieste non confermate attendono e le più vecchie vengono eliminate.",
     "unconfirmed": "Indirizzo non confermato",
     "declineNote": "Nota del team: {{note}}"
   },
