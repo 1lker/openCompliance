@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 
 use super::{
     ControlActivity, PAGE_SIZE, TEXT_MAX, TITLE_MAX, TODAY_UTC, document_pins,
-    evidence_links::{self, counted_link_join},
+    evidence_links::{self, counted_link_join, link_is_evidence},
     evidence_schedule::{
         EvidenceInterval, OnDay, already_said, control_test_results, recorded_test_results,
     },
@@ -554,6 +554,7 @@ pub fn latest_covering_evidence_on_sql(
         definition_expr,
         control_revision_expr,
         before,
+        &link_is_evidence("l", before),
         &tests_on_sql(
             definition_expr,
             &today,
@@ -586,6 +587,7 @@ pub(crate) fn covering_evidence_recorded_sql(
         definition_expr,
         control_revision_expr,
         Some(before),
+        &link_is_evidence("l", Some(before)),
         &tests_on_sql(
             definition_expr,
             "TRUE",
@@ -611,13 +613,15 @@ fn tests_on_sql(definition_expr: &str, reads_tests: &str, results: &str) -> Stri
     )
 }
 
-/// The expression every reader above shares: `tests_on` is the newest day of the test results the
+/// The expression every reader above shares: `is_evidence` says whether the linked check `l` still is
+/// evidence ([`evidence_links::link_is_evidence`]), and `tests_on` is the newest day of the test results the
 /// item reads ([`tests_on_sql`]).
 fn covering_evidence_sql(
     item_alias: &str,
     definition_expr: &str,
     control_revision_expr: &str,
     before: Option<&str>,
+    is_evidence: &str,
     tests_on: &str,
 ) -> String {
     let applicable_pin = super::APPLICABLE_PIN;
@@ -643,7 +647,7 @@ fn covering_evidence_sql(
                AND {standing_pin} AND {applicable_pin}),
             (SELECT max((l.checked_at AT TIME ZONE 'UTC')::date)
              FROM control_evidence_links l
-             WHERE {covering_check}),
+             WHERE {covering_check} AND {is_evidence}),
             {records_on},
             {tests_on}
         )",
@@ -708,6 +712,7 @@ fn item_select(columns: &str, filter: &str) -> String {
         "latest.definition",
         "current_rev.revision",
         None,
+        &link_is_evidence("l", None),
         "own_tests.latest_on",
     );
     let not_reported = crate::custom_rules::check_not_reported(
@@ -765,7 +770,7 @@ fn item_select(columns: &str, filter: &str) -> String {
              ORDER BY p.evidence_on DESC, p.id DESC LIMIT 1
          ) newest ON TRUE
          CROSS JOIN LATERAL (
-             SELECT count(DISTINCT counted.check_id) AS count,
+             SELECT count(DISTINCT counted.check_id) FILTER (WHERE counted.result <> 'not_applicable') AS count,
                     count(DISTINCT counted.check_id) FILTER (WHERE counted.result = 'failed') AS failed_count,
                     max(counted.checked_at) FILTER (WHERE counted.result = 'failed') AS latest_failed_check_at,
                     count(DISTINCT counted.check_id) FILTER (
