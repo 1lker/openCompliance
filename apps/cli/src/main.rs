@@ -141,11 +141,14 @@ fn input(file: &str, max: u64) -> Result<Value> {
 
 async fn run(args: &[&str], token: &str) -> Result<Value> {
     let api = origin(&env::var("OPEN_COMPLIANCE_URL").map_err(|_| "url")?)?;
-    let client = Client::builder()
+    let mut client = Client::builder()
         .redirect(redirect::Policy::none())
-        .timeout(Duration::from_secs(300))
-        .build()
-        .map_err(|_| "network")?;
+        .timeout(Duration::from_secs(300));
+    if api.starts_with("http:") {
+        // `origin` takes plain HTTP for this machine only, which needs no proxy.
+        client = client.no_proxy();
+    }
+    let client = client.build().map_err(|_| "network")?;
     let mut output = None;
     let (request, scope) = match args {
         ["list", kind, options @ ..] => {
@@ -248,6 +251,16 @@ fn retry_after(response: &Response) -> Option<u64> {
         .and_then(|s| s.parse().ok())
 }
 
+/// The longest field path repeated from an answer.
+const FIELD_MAX: usize = 100;
+
+fn is_field_path(value: &str) -> bool {
+    (1..=FIELD_MAX).contains(&value.len())
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'[' | b']'))
+}
+
 async fn check_response(response: Response, token: &str, scope: &str) -> Result<Response> {
     if !response.status().is_success() {
         let status = response.status().as_u16();
@@ -264,6 +277,16 @@ async fn check_response(response: Response, token: &str, scope: &str) -> Result<
         let mut error = json!({"status":status,"error":code,"retryAfter":retry});
         if let Some(message) = body["message"].as_str() {
             error["message"] = json!(message.replace(char::is_control, ""));
+        }
+        // The API names a field and never its value; anything else is not repeated.
+        if let Some(field) = body["field"].as_str().filter(|field| is_field_path(field)) {
+            error["field"] = json!(field);
+            if let Some(problem) = body["problem"]
+                .as_str()
+                .filter(|problem| ["missing", "unknown", "invalid"].contains(problem))
+            {
+                error["problem"] = json!(problem);
+            }
         }
         if status == 403 && code == "scope_not_granted" {
             error["requiredScope"] = json!(scope);

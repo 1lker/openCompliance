@@ -1,7 +1,8 @@
 import { i18n } from "../../i18n";
 import { Inbox, Lock, SearchX, type LucideIcon } from "lucide-react";
 import { useAnnounce } from "@astryxdesign/core/hooks";
-import { isValidElement, useEffect, useRef, type ReactNode } from "react";
+import { isValidElement, useContext, useEffect, useRef, type ReactNode } from "react";
+import { EmptyStateHeadingLevel } from "../headingLevel";
 import { useOffersCreateAction } from "../layout/PageSlot";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -87,14 +88,16 @@ function useAnnounceText<T extends HTMLElement>() {
  * The one empty state (DESIGN.md 4.5). On the page it is a blank slate: a solid hairline frame where the list would start,
  * a title, at most one muted sentence and at most one action, centred. Inside a region, peek or drawer it is the
  * same text start-aligned with no frame. No illustration and no paragraph about the product. The title is a heading
- * (`headingLevel`, h3 by default), so the state can be reached by heading, and `useAnnounceText` speaks it, so a search
+ * (`headingLevel`, by default the level that follows the heading above it, `EmptyStateHeadingLevel`), so the state can be reached by heading, and `useAnnounceText` speaks it, so a search
  * that finds nothing is announced. Astryx's `EmptyState` draws the same (`states.css`).
  *
  * Show it only after loading finished and without an error: an empty answer is not a failed one (`PageFailure`), and a
  * region the reader cannot act on while empty is hidden by its caller instead of drawn empty.
  */
 export function EmptyState(props: EmptyStateProps) {
-  const { variant, placement = "page", action, headingLevel = 3 } = props;
+  const { variant, placement = "page", action } = props;
+  const levelHere = useContext(EmptyStateHeadingLevel);
+  const headingLevel = props.headingLevel ?? levelHere;
   const line = props.variant === "no-results"
     ? props.children ?? t("states.noResults")
     : props.variant === "no-permission"

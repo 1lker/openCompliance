@@ -32,7 +32,21 @@ A person's side panel has **Open full record**: what they still owe, and their a
 
 Service accounts and app registrations are not listed. When nobody else holds a role, the list of that system is empty, and an access review of that system alone does not start.
 
-An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, and longer while a legal hold covers the person. When somebody else has the same email address, only accounts known to have closed before that person's first day go. The others stay, and the privacy request lists them under **Accounts kept** so that you can decide.
+An erased person's closed accounts are deleted from the list. An account the system still lists stays until it is closed there or the system is disconnected, one that shows as **No longer listed** until a later read shows that its access ended, and longer while a legal hold covers the person. When somebody else has the same email address, only accounts known to have closed before that person's first day go. The others stay, and the privacy request lists them under **Accounts kept** so that you can decide.
+
+### Who had access in a past month
+
+To see who was an administrator in May, choose that month instead of **Now**, and **High access**. The list shows what each system said about its accounts then. An account whose roles, name or login changed in the month has one entry for each, under the name it had then. **History** in an account's side panel shows all its entries.
+
+- **From when on.** The history starts with the last complete read before the update that added it. No earlier month can be chosen, and a system connected later is known from its own first read. So is an AWS account added to the connection later, and the page names it with that date.
+- **Whose account.** An email address can pass to somebody else. An account is shown as the person's who worked here when it was seen, by their first and last day in **People**. When that fits several people, or a first day is not recorded, the page says that several people match.
+- **What a date means.** The systems are read once a day, so a change lies between two reads, and the panel gives both. An entry says what the reads found, not what was true between them.
+- **Missing reads.** When a system was not read for more than 36 hours, the page names the system and the dates. A month begins with what the last read before it found. Accounts that a system's reads no longer cover, such as those of an AWS account taken out of the connection, are named as not read any more, never as closed. An account that shows as **No longer listed** is named too, until a later read shows that its access ended.
+- **After a new connection.** What an earlier connection read stays in the history, also when the system is no longer connected.
+- **How long.** An entry is kept for three years after the last read that found it. An open legal hold on people's records keeps all of them.
+- **Erased people.** Their name, login and roles go from every earlier entry of their accounts at once, also under an older or a newer name, up to an entry that is or may be somebody else's, and from the present one when the account changes or goes from the list. How far the access reached and when stays, as **Erased person**, so the count of people with high access in a month still holds.
+
+Months are counted in UTC, and a person's name is the one in People today.
 
 ## Check people's devices
 
@@ -65,7 +79,7 @@ Four steps are read from your records: policies acknowledged, trainings complete
 
 ## Record that someone left
 
-A departure comes from your source of people, or from **Mark left** in the menu of the person's own page or of their row under **Groups & exclusions**. When a first day is on record, a leaving day before it is pointed out, since somebody may withdraw before they start. When the person is also a member of the app, the form offers to close that membership, and the box is ticked. The last administrator, the SAML recovery account and your own membership stay open, and the form says so.
+A departure comes from your source of people, or from **Mark left** in the menu of the person's panel, of their own page or of their row under **Groups & exclusions**. When a first day is on record, a leaving day before it is pointed out, since somebody may withdraw before they start. When the person is also a member of the app, the form offers to close that membership, and the box is ticked. The last administrator, the SAML recovery account and your own membership stay open, and the form says so.
 
 **Leavers** then lists what must end:
 
@@ -77,9 +91,9 @@ A departure comes from your source of people, or from **Mark left** in the menu 
 
 **Confirm removals** in the leaver's side panel confirms several systems at once, with one day and one reference. Choose the systems in the form; none is chosen for you. Each keeps its own confirmation, so a wrong one is withdrawn alone. To attach a file as proof, confirm that system from its own menu.
 
-**Add vendors** in the same panel offers the vendors from your register that the list does not name yet, so you need not type them again. Choose those where this person had an account. Each joins this person's list only and is confirmed like a system you track by hand. A vendor whose connector already checks leavers is not offered, nor one that ended before the person's last day. **Take off this list** in a vendor's menu removes one added by mistake; withdraw its confirmation first.
+**Add vendors** in the same panel offers the vendors from your register that the list does not name yet, so you need not type them again. Choose those where this person had an account. Each joins this person's list only and is confirmed like a system you track by hand. A vendor whose connector already checks leavers is not offered, nor one that ended before the person's last day. **Take off this list** in a vendor's menu removes one added by mistake; withdraw its confirmation first. **Vendor history** in the panel keeps who added or took off which vendor, and when.
 
-**Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline stays recorded as late. When a system's leaver test runs for the first time, after a new connection or an update that adds the test, the system appears on every departure recorded before, also one that read **Nothing tracked**. It counts as late when that first run comes after the deadline, and as overdue until a complete run finds no active account or you confirm the removal. The one exception: a departure that was already finished stays as it was while that first run and every later one that names the person find the account closed. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing tracked**, never as removed on time. The side panel still names the accounts to check on the person's own page.
+**Offboarding settings** (named **Systems & deadline** until you add a checklist item) holds the systems, the items and the deadline for removing access. A removal after the deadline is recorded as late. Another deadline counts for people who left before, too: a longer one can turn a late removal into one in time. Activity keeps who changed it, from how many days to how many. When a system's leaver test runs for the first time, after a new connection or an update that adds the test, the system appears on every departure recorded before, also one that read **Nothing tracked**. It counts as late when that first run comes after the deadline, and as overdue until a complete run finds no active account or you confirm the removal. The one exception: a departure that was already finished stays as it was while that first run and every later one that names the person find the account closed. A removal cannot be dated before a known first day. A leaver no system or item applies to reads **Nothing tracked**, never as removed on time. The side panel still names the accounts to check on the person's own page.
 
 If the departure was a mistake, use **Undo departure** on the person's page or in the leaver's side panel. It also opens the app membership that closed with the departure, unless something else ended it. [When somebody leaves](sign-in-and-access.md#when-somebody-leaves) lists what comes back and what does not.
 

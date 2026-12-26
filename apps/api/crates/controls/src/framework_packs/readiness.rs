@@ -74,7 +74,7 @@ use crate::{
         ORIGINAL_DEFINITION, TODAY_UTC,
         evidence_items::{
             EvidenceItemDefinition, EvidenceItemState, EvidenceItemStatus,
-            covering_evidence_recorded_sql, current_control_revision_join_sql,
+            covering_evidence_recorded_sql, current_control_revision_join_sql, item_asked_sql,
             item_state_with_fallback, latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_links::{counted_link_join, recorded_link_join},
@@ -968,8 +968,8 @@ async fn finish_batch(
                         WHERE NOT EXISTS (
                               SELECT 1 FROM control_evidence_links linked
                               {counted_linked}
-                              WHERE (linked.workspace_id, linked.control_id, linked.control_revision, counted.check_id)
-                                  = (c.workspace_id, c.id, COALESCE(latest.revision, 1), own.check_id)
+                              WHERE (linked.workspace_id, linked.control_id, linked.control_revision)
+                                  = (c.workspace_id, c.id, COALESCE(latest.revision, 1))
                                 AND ($4::timestamptz IS NULL OR linked.linked_at < $4) AND {standing_linked}
                                 AND {already_said}
                           )
@@ -1121,7 +1121,9 @@ async fn finish_batch(
              WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active' AND latest.definition->>'need' = 'required'
+               AND {asked}
              ORDER BY i.control_id, i.id",
+            asked = item_asked_sql("i", Some("$3::timestamptz")),
             tests = recorded_tests_cte("$4"),
         )))
         .bind(workspace)
@@ -1141,7 +1143,7 @@ async fn finish_batch(
     let active_item_counts_all: HashMap<i64, i64> = if mapped_all.is_empty() {
         HashMap::new()
     } else {
-        sqlx::query_as::<_, (i64, i64)>(
+        sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
             "SELECT i.control_id, count(*)::bigint
              FROM control_evidence_items i
              CROSS JOIN LATERAL (
@@ -1153,8 +1155,10 @@ async fn finish_batch(
              WHERE i.workspace_id = $1 AND i.control_id = ANY($2)
                AND ($3::timestamptz IS NULL OR i.created_at < $3)
                AND latest.status = 'active'
+               AND {asked}
              GROUP BY i.control_id",
-        )
+            asked = item_asked_sql("i", Some("$3::timestamptz")),
+        )))
         .bind(workspace)
         .bind(&mapped_all)
         .bind(before)

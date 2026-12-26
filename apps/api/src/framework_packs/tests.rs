@@ -566,6 +566,15 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
         post(suggestions.clone(), dismiss).await.0,
         StatusCode::CREATED
     );
+    let (_, activity) = call(
+        &app,
+        "/api/workspace/activity?kind=control_suggestion_dismissed",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(activity["events"].as_array().unwrap().len(), 1);
+    assert_eq!(activity["events"][0]["controlId"], second);
     let (_, offered) = call(&app, &suggestions, Some(&operator), None).await;
     assert_eq!(offered["suggestions"], json!([]));
     let (_, view) = call(&app, &format!("{ISO}/requirements"), Some(&operator), None).await;

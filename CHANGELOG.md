@@ -7,6 +7,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A policy started from a template always has your workspace's name filled in, also before the company profile is
+  answered, and the draft counts each blank once on every screen. **Assign policy** can create an audience group without
+  leaving the form. The policy on an employee's **My work** opens with its first sentence instead of "Document Control",
+  and a document published on the Trust Center says who can download it.
 - **Administrators of Okta and Microsoft Entra ID as an audit population.** Under **Samples** in an audit, **Generate
   population** now offers them beside Google Workspace. The list says when it was read, from which org or tenant and
   which roles count, and holds roles given by a group and, in Entra ID, roles that can be activated on demand. A list
@@ -17,9 +21,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   [Microsoft Entra ID](docs/connectors/microsoft-entra-id-setup.md#administrators-as-an-audit-population)).
 - **Policies** and policy acknowledgements explain less: helper texts that repeated a title or a button are gone, and the
   rest are shorter.
+- While ISO/IEC 27001 is not active, its page says how many versions of the Statement of Applicability are kept.
 - The account menu has a **Help** entry: what is new, the full changelog of the version that is running, the documentation
   and the keyboard shortcuts. **Send feedback** and **About** moved into it. The changelog comes from the server itself, so
   it also opens without internet access. Outside auditors, testers and participants do not see the release notes.
+- The public API and the `oc` command line name the field that refused a control, risk, policy, vendor or task:
+  `400 invalid_request` now carries `field` and `problem` ([API](docs/api.md)).
 - **Changes** explains less in its dialogs, forms and CSV import. What a decision does before it is taken is still said, in
   fewer words.
 - A policy has an **Exceptions** tab. It records who or what need not follow the policy, why and until when, and who
@@ -74,6 +81,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   projects or subscriptions, with their roles. It needs no new permission. A group whose members cannot be read is
   listed as one line, and MFA in Azure comes from Microsoft Entra ID when that is connected
   ([People](docs/people.md#see-every-account-in-one-list)).
+- A workspace that works with SOC 2 alone is no longer asked for an ISO 27001 Statement of Applicability. The evidence item
+  comes back as soon as a framework that may need one is active; an item that was changed, has evidence or
+  has a statement started stays ([Evidence documents](docs/evidence-documents.md)).
+- **Mark left** is also in the menu of a person's panel under **People**. The member list says who can sign in with a
+  password or a passkey, the setup checklist on Home counts the same steps in both of its views, and **Start review**
+  stays the main button of an access review when no system is connected.
 - The other CSV downloads open as columns in Excel in Turkish and German too: leavers, new hires, processing activities,
   policy acknowledgement lists, activity, questionnaire answers, vendor questionnaires and HIPAA risk assessments. All
   CSV files now guard a formula inside a cell as well as at its start. A security questionnaire in a CSV file separated by
@@ -102,11 +115,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the import added and gives back the ones it replaced; questionnaires keep the answers they took. Migration
   `0682_questionnaire_import_undo`
   ([Trust Center](docs/trust-center.md#fill-the-answer-library-from-past-questionnaires)).
+- An AI assistant that connects by signing in chooses its own name, and the page that asks you to allow it now says so.
+  One address can register 50 assistants an hour and the whole server 500, where one could use up everybody's 100.
+  Without the extended grant, an assistant no longer gets the names of Google Workspace accounts from the asset
+  register, which are email addresses, and reads the assets a business process runs on as IDs. `oc` never sends a
+  request to a server on the same machine through a proxy ([API](docs/api.md#connecting-an-assistant)).
 - Evidence, a policy or a recorded fix that is sent back for changes says so in its notice and email, where evidence and
   policies only read "A decision was recorded" and a fix told nobody. The tester of a finding is told when its fix is
   verified and the retest can start. Evidence that comes back tells the member the request asks, also when an API token
   sent it in. When that member has left, those who manage the program are told to assign the evidence or the fix
   again, and a policy's owner is asked to change it. Webhooks send these as `returned_for_changes` and `retest_ready`.
+- The email about an assignment says what the record asks for, such as uploading the evidence, and when it is due.
 - Emails, webhooks and chat messages go out for up to four workspaces at the same time, one after another within each.
   Workspaces whose destinations take long to answer come after the others. AI notes on new evidence go out for several
   workspaces at the same time too.
@@ -114,9 +133,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   when a record was missed because the list got shorter while it was read. These lists state no total, so the ones with
   several pages are read a second time. A missed Fleet host or JumpCloud volume is judged too and can fail the test; a
   missed Defender machine or Azure DevOps project leaves the test at insufficient evidence.
-- When a tester reports on an external finding, the member who assigned it and its remediation owner, when they manage the
-  program, are told the outcome, for example that it is still open. When neither does, everyone who manages it is told.
-  Webhooks send this as `finding_reported`. Migration `0702_finding_report_notices`.
+- Characters nobody can see, such as zero-width and tag characters, are taken out of what AI drafting sends and gets
+  back, as they already were from the notes on new evidence. One that shapes the letters or the emoji beside it stays, as
+  in Persian and Sinhala names, also where members and signers type their own name. The forms of the public Trust Center
+  take no email address that holds one, and keep a domain in letters of another script in its `xn--` form. Erasing a
+  requester finds both spellings of the address ([AI drafting](docs/ai-drafting.md)).
 - Small faults in forms and dialogs: email sending no longer sends a password whose field is hidden, nor asks to discard
   changes nobody made. A document whose file was deleted can no longer be chosen for a review, a control or a request, and
   the form says why. A withdrawn exception stays under the earlier exceptions when a new one is proposed. Accepting your
@@ -131,6 +152,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   after it was refused. The page of the check showed only the renewal.
 - Signing in from the page of your SAML identity provider opens the app. It ended on an error, `origin_not_allowed`,
   before ([SAML single sign-on](docs/saml.md)).
+- An approved change that nobody recorded as carried out stands in **My work** of its requester, or of the program
+  managers when the requester cannot record it. Changes approved before this update appear there at once, several of them
+  as one row. A change that will not be carried out ends with **Record as not carried out** and a reason, and reads **Not
+  carried out** from then on. Migration `0703_change_not_carried_out` ([Changes](docs/changes.md)).
+- A SAML sign-in that cannot finish, because too many came from one address, the server was busy or the answer was not
+  complete, goes back to the sign-in screen, which says why. An administrator's connection test goes back to the
+  settings. The page that asks to confirm a sign-in from your identity provider follows the language of your browser
+  ([SAML single sign-on](docs/saml.md)).
 - One AWS server, function or Kubernetes cluster can be left out of the tests with a reason, like a database, file system
   or storage bucket. Where nothing else is left to judge, the result is Not applicable, never passed. Migration
   `0684_left_out_parts` ([Tests](docs/tests.md#leave-one-resource-out)).
@@ -144,6 +173,14 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
   erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
+- An access review whose accounts are all finished names who can sign it off.
+- Records say more plainly who did what. The approval of a change names an approver who also submitted it. Whoever owned
+  a corrective action when it was reported done, or reported it, cannot record its effectiveness review, also after
+  handing it over. The form says so at once and how two people get on: its owner reports the action done, and the other
+  one reviews it. The timeline of an incident or exercise says who changed its owner. **Activity** says who copied somebody's personal link
+  to acknowledge a policy, and who changed the deadline for removing leavers' access, from how many days to how many.
+  Migration `0699_personal_link_and_access_deadline_activity` ([Changes](docs/changes.md#record-a-change),
+  [People](docs/people.md)).
 - A BambooHR, Deel, Personio or Rippling run that overlaps with the deletion of its people roster records nothing, and
   the next read is due within the hour.
 - After **Disconnect**, Azure DevOps, Bitbucket Cloud, DigitalOcean, GitLab, JumpCloud, MongoDB Atlas and Render ask for
@@ -175,6 +212,25 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   the last try failed ([Back up every night](docs/workspace-recovery.md#back-up-every-night)).
 - In the Inbox, a notice about a Trust Center document that ends says only that in its title. What it means for your page
   is beside it when you open the notice, and on small screens below the title in the list.
+- **Fixed: a linked test result could count twice.** A failed result linked to a control stayed counted beside the
+  newer result of the same test on the same resource, so one resource read as two failed checks. A linked result now
+  counts with the latest one of its test on that resource. A later pass replaces a linked failure only when it proves
+  it fixed. Counts of failed checks can go down after the update, and a control whose linked failure was fixed since
+  no longer reads failed. A failure that was proven fixed does not come back: once the pass is too old to count, the
+  control lacks evidence instead. A run that found the test not applicable no longer hides a later failure either: a
+  linked pass that failed since reads failed until a run passes. Trends reads past days the same way, so earlier days
+  can change after the update too. Closed audit periods, signed statements and results imported from Prowler keep what
+  was linked.
+- **Fixed: a pass no longer closes a failure it did not test again.** In AWS, a task was verified as fixed although the
+  server that had failed was only stopped, although monitoring was still off in a Region where no server runs any more, or
+  although the connector no longer reads the Region. Such a task now stays open until a run tests the resource again and
+  passes, or a member closes it without proof, and says why. Results from before the update are judged as they were. Migration
+  `0700_failures_not_tested_again` ([When a pass proves a fix](docs/tests.md#when-a-pass-proves-a-fix)).
+- **Fixed: the same for Google Cloud, Azure, DigitalOcean, MongoDB Atlas, Render, Cloudflare, Netlify, PagerDuty and
+  Snyk.** A task on a virtual machine, Droplet, cluster, service, database, zone, site or project no longer closes as
+  fixed because the resource was stopped, paused, suspended or disabled when the test ran next. It stays open until a
+  run tests the resource again and passes, or a member closes it without proof. Results from before the update are
+  judged as they were.
 - Connector pages explain less: they say what is missing in a few words and link to the test it concerns. The setup
   page of every connector starts with its steps, and the schedule form is one field.
 - **Legal holds** name the document beside its number, for whoever may open that document.
@@ -190,7 +246,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   does not exist, for example because of a typing error or a renamed branch. The test now reads "Insufficient evidence"
   and says so. A branch that exists and had no merge still passes. Check the branch names on the connector's page.
 - **Reuse your controls for another framework.** The framework's page suggests which of your controls answer
-  requirements without one, and why. Accept or dismiss them one by one or together (#2609).
+  requirements without one, and why. Accept or dismiss them one by one or together, and Activity lists each decision
+  (#2609). Migration `0698_control_suggestion_activity`.
 - Excluding, adding or moving a person on a policy's **Acknowledgements** tab updates the counts on the whole policy page at
   once. A requirement opened from the "not met" list closes back to that list. Declined Trust Center requests show the
   team's note, and one notification attempt no longer promises a retry.
@@ -199,6 +256,16 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
   package. Migration `0696_dora_register`
   ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
+- **Fixed: AWS policies that allow all but a few actions or resources passed as harmless.** Such a policy (`NotAction`,
+  `NotResource`) gives full administrator access as long as it leaves IAM open, because its holder can use IAM to get
+  the rest. The tests on custom policies, on MFA for administrators and on approved Identity Center administrators now count
+  it. **Such policies turn from passed to failed with the next run**, and their holders count as administrators. A policy
+  that leaves out `iam:*`, like AWS's own `PowerUserAccess`, passes as before, unless another of its statements gives IAM
+  back. Where a condition decides, or the policy only lets its holder take over the permissions of somebody else, for
+  example with a new access key, the result is insufficient evidence. A resource such as `arn:aws:*` now counts as every
+  resource. The three tests have a new version, and **approved exceptions do not carry over to it**: propose them again
+  where they still hold
+  ([AWS account setup](docs/connectors/aws-account-setup.md#runs-schedule-and-results)).
 - **Fixed: a test could pass although its settings held a misspelled name.** Linear and Jira tests now look up a label,
   state, issue type or status that no ticket carries, and name the ones the provider does not list. **A test that passed
   before can now read insufficient evidence**, for example when an old name was left in the settings beside its new one:
@@ -218,6 +285,20 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   `ec2:DescribeFlowLogs`, `acm:ListCertificates` and `cloudfront:ListDistributions`. CloudFront distributions are listed in
   **Assets**, where one that needs no firewall can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#key-rotation-flow-logs-certificates-and-cloudfront)).
+- The summary of an audit package names a finding report by its finding's title instead of an ID, and `handoff.json` carries
+  that title as `findingTitle`. A withdrawn report keeps the ID only. A person without a name reads "Name not set" with
+  their ID. **Audits** says "No open engagements" when closed ones exist, and pickers show the ID of a person without a
+  name, so two of them can be told apart.
+- Two more AWS tests: EC2 instances require IMDSv2, and S3 buckets require HTTPS. They run with the next run of a connected
+  AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
+  over HTTP and can be left out of the tests with a reason
+  ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
+- `docker compose up -d --wait` now waits up to 10 minutes for the bundled database, where it gave up after 30 seconds.
+  On a slow disk, or after a power cut, the app then did not start at all. A database that cannot start is still
+  reported at once.
+- When a tester reports on an external finding, the member who assigned it and its remediation owner, when they manage the
+  program, are told the outcome, for example that it is still open. When neither does, everyone who manages it is told.
+  Webhooks send this as `finding_reported`. Migration `0702_finding_report_notices`.
 
 ## 0.4.0 (2026-12-25)
 
@@ -360,6 +441,9 @@ coming from 0.2.0 or older, read "Before you update" of 0.3.0 too.
   ([Trust Center](docs/trust-center.md#publish-policies)).
 - "Last updated" on the Trust Center page, and the date search engines read, now move when a published document is edited
   or withdrawn and when the list of subprocessors or frameworks changes. Before, they could stay or go back.
+- **People > Accounts** answers who had which role in a past month. Choose the month instead of **Now**; an account's side
+  panel has its **History**. It starts with the last read before this update, names the times a system was not read, and is
+  kept for three years. Migration `0697_system_account_history` ([People](docs/people.md#who-had-access-in-a-past-month)).
 - **Risks**, **Controls**, **Vendors**, **Incidents** and **Vulnerabilities** can be downloaded as a CSV file, as **Assets**
   already could: the list as it is filtered, every page of it, and only what the person can see. The files open as columns
   in Excel in Turkish and German too, and all but the incidents can be imported into another workspace

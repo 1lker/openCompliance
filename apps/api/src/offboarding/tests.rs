@@ -750,9 +750,9 @@ async fn a_recorded_vendor_joins_only_the_list_it_is_put_on(
         let items = record["items"].as_array().unwrap().clone();
         items.into_iter().find(|item| item["vendorId"] == *ids[0])
     };
-    // Added twice, it stands there once.
-    for _ in 0..2 {
-        let (status, body) = add(&ids[0]).await;
+    // Added twice, it stands there once, and one its connector follows by now is not added at all.
+    for vendor in [&ids[0], &ids[0], &ids[3]] {
+        let (status, body) = add(vendor).await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
         assert_eq!(body["record"]["counts"]["systems"], 2, "{body}");
     }
@@ -790,6 +790,20 @@ async fn a_recorded_vendor_joins_only_the_list_it_is_put_on(
     let (status, body) = post(&take_off).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(vendor_item(&body["record"]).is_none());
+    // It leaves a trace of who put it there and who took it off.
+    let changes: Vec<_> = body["record"]["vendorChanges"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|change| json!([change["name"], change["added"], change["by"]["id"]]))
+        .collect();
+    assert_eq!(
+        changes,
+        [
+            json!(["Figma", false, "priya"]),
+            json!(["Figma", true, "priya"])
+        ]
+    );
     assert_eq!(offered().await, ["Figma", "Trial tool"]);
 }
 
@@ -1691,6 +1705,36 @@ async fn checklist_owners_evidence_and_incomplete_filter_follow_each_item() {
         assert_eq!(system["ownerEligible"], true);
         keys.push(format!("system:{}", system["id"].as_str().unwrap()));
     }
+    // Another deadline counts for who left already, so Activity keeps each change of it.
+    for removal_days in [5, 5, 1] {
+        let (status, body) = f
+            .write(
+                Method::PUT,
+                &format!("{OFFBOARDING}/settings"),
+                &f.priya,
+                "priya",
+                json!({ "removalDays": removal_days }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+    }
+    let changes: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT member_id, program_record ->> 'previousName', program_record ->> 'currentName'
+         FROM access_events
+         WHERE workspace_id = $1 AND kind = 'offboarding_removal_days_changed' ORDER BY id",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        changes,
+        [("1", "5"), ("5", "1")].map(|(from, to)| (
+            "priya".to_owned(),
+            from.to_owned(),
+            to.to_owned()
+        ))
+    );
     let path = format!("{OFFBOARDING}/{departure}/confirmations");
     let completion = |key: &str| json!({ "itemKey": key, "removedOn": today(), "reference": " " });
     // Nothing applies to the leaver, which is no proof of a removal on time.

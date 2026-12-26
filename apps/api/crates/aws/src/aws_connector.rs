@@ -19,6 +19,7 @@ pub mod routes;
 pub mod rules;
 pub mod sdk;
 pub mod source;
+mod untested;
 
 #[cfg(test)]
 mod tests;
@@ -37,7 +38,7 @@ use crate::{
         health::{self, HealthChange, HealthState},
         portable::Judge,
         schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
-        store,
+        store, untested as contract_untested,
     },
     connector_inventory, hr_roster,
     test_settings::{RuleParameterInput, RuleParameters},
@@ -1144,6 +1145,7 @@ async fn record_account(
     let mut unread_regions: Vec<String> = Vec::new();
     for (rule, evaluation) in reading.evaluations {
         let unread = evaluation.unread.clone();
+        let passed_over = evaluation.passed_over.clone();
         let result = collect::recorded(
             &config.workspace,
             config.label(),
@@ -1166,7 +1168,17 @@ async fn record_account(
             &reading.left_out.held(&failed),
         )
         .await?;
-        left_out::follow(connection, &config.workspace, &check_id).await?;
+        if result.outcome() == Outcome::Passed {
+            contract_untested::record(
+                connection,
+                &config.workspace,
+                &check_id,
+                &passed_over,
+                Some(&reading.regions),
+            )
+            .await?;
+        }
+        contract_untested::follow(connection, &config.workspace, &check_id).await?;
         let coverage = &result.collection().coverage;
         complete &= coverage.complete_for_connection();
         for region in &unread {

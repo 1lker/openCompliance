@@ -21,7 +21,10 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     check_review, check_review_store as reviews,
-    checks::{CheckStatus, NewerResult, SelfReportedSource, newer_result_json, standing_failure},
+    checks::{
+        CheckStatus, LaterResults, NewerResult, SelfReportedSource, later_result,
+        later_result_counts, newer_result_json,
+    },
     errors,
     people::{PersonRef, person_sql},
 };
@@ -51,34 +54,94 @@ const LINK_SELECT: &str = concat!(
 );
 
 /// SQL: a `CROSS JOIN LATERAL` yielding `counted`: the `check_id`, `result` and `checked_at` the
-/// linked check `link` (an alias of `control_evidence_links`) counts with. That is the result it was
-/// linked with, except that a pass stops counting once a later result on the same target failed
-/// ([`standing_failure`]): the failure counts in its place, under its own check, so a control whose
-/// test already reads that failure counts it once. Every count, state and gap that reads linked
-/// checks joins this; the link itself, signed statements and the raw export keep what was recorded.
+/// linked check `link` (an alias of `control_evidence_links`) counts with. That is the latest result
+/// of its test on the same target, so a resource counts once however many of its results are linked:
+/// - a later failure or pass that counts itself takes the place of the linked result, but a pass takes
+///   the place of a failure only once that failure is proven fixed (`connector_check_fixed_by`);
+/// - a later insufficient result takes the place of an insufficient one, and of a failure proven fixed
+///   unless a newer failure stands;
+/// - one that was not applicable tested nothing and takes the place of none: the latest failure or
+///   pass before it still speaks.
+///
+/// A failure proven fixed never speaks again. When no later result counts, for example because the
+/// pass is too old or its source is disconnected, the link counts as insufficient evidence.
+///
+/// The result counts under its own check, so a control whose test already reads it counts it once.
+/// `newest_check_id` is the target's newest result when a failure or an insufficient result is linked,
+/// for [`already_said`](super::evidence_schedule::already_said).
+/// Every count, state and gap that reads linked checks joins this; the link itself, signed statements
+/// and the raw export keep what was recorded.
 /// With `before` (a `timestamptz` expression) it is judged as of that moment; a null value is now.
 pub fn counted_link_join(link: &str, before: Option<&str>) -> String {
-    let failure = standing_failure(
-        &format!("{link}.workspace_id"),
-        &format!("{link}.check_id"),
-        &format!("{link}.checked_at"),
-        before,
+    let workspace = format!("{link}.workspace_id");
+    let later = |results| {
+        later_result(
+            &workspace,
+            &format!("{link}.check_id"),
+            &format!("{link}.checked_at"),
+            before,
+            results,
+        )
+    };
+    let proven = before.map_or_else(
+        || "TRUE".to_owned(),
+        |before| format!("({before} IS NULL OR proof.checked_at < {before})"),
     );
     format!(
         "CROSS JOIN LATERAL (
-             SELECT COALESCE(failure.check_id, {link}.check_id) AS check_id,
-                    CASE WHEN failure.check_id IS NULL THEN {link}.result ELSE 'failed' END AS result,
-                    COALESCE(failure.checked_at, {link}.checked_at) AS checked_at
+             SELECT COALESCE(standing.check_id, {link}.check_id) AS check_id,
+                    COALESCE(standing.status, {link}.result) AS result,
+                    COALESCE(standing.checked_at, {link}.checked_at) AS checked_at,
+                    newest.check_id AS newest_check_id
              FROM (SELECT TRUE) linked_check
-             LEFT JOIN LATERAL ({failure}) failure ON {link}.result = 'passed'
-         ) counted"
+             LEFT JOIN LATERAL ({newest}) newest ON {link}.result IN ('failed', 'insufficient_evidence')
+             LEFT JOIN LATERAL ({answer}) answer ON {link}.result <> 'not_applicable'
+             LEFT JOIN LATERAL (
+                 SELECT latest.* FROM ({pass}) latest WHERE {link}.result = 'failed'
+             ) pass ON TRUE
+             -- What proves a linked failure fixed: for a result a script reported, any later pass.
+             LEFT JOIN LATERAL (
+                 SELECT proof.id AS check_id, proof.checked_at FROM checks proof
+                 WHERE {link}.result = 'failed' AND {proven}
+                   AND (proof.workspace_id, proof.id)
+                     = ({workspace}, connector_check_fixed_by({workspace}, {link}.check_id))
+                 UNION ALL
+                 SELECT pass.check_id, pass.checked_at
+                 WHERE {link}.result = 'failed' AND pass.check_id IS NOT NULL AND pass.provider IS NULL
+                 LIMIT 1
+             ) fixed ON TRUE
+             LEFT JOIN LATERAL (
+                 SELECT 1 AS place, newest.check_id, newest.status, newest.checked_at
+                 WHERE newest.status = 'insufficient_evidence'
+                   AND ({link}.result = 'insufficient_evidence'
+                        OR (fixed.check_id IS NOT NULL
+                            AND (answer.status = 'failed' AND {answer_counts}) IS NOT TRUE))
+                 UNION ALL
+                 SELECT 2, answer.check_id, answer.status, answer.checked_at
+                 WHERE answer.check_id IS NOT NULL AND {answer_counts}
+                   AND ({link}.result <> 'failed' OR answer.status = 'failed' OR fixed.check_id IS NOT NULL)
+                 UNION ALL
+                 SELECT 3, COALESCE(pass.check_id, fixed.check_id), 'insufficient_evidence',
+                        COALESCE(pass.checked_at, fixed.checked_at)
+                 WHERE fixed.check_id IS NOT NULL
+                 ORDER BY 1 LIMIT 1
+             ) standing ON TRUE
+         ) counted",
+        newest = later(LaterResults::Any),
+        answer = later(LaterResults::Answers),
+        pass = later(LaterResults::Passes),
+        answer_counts = later_result_counts(&workspace, "answer", before),
     )
 }
 
 /// SQL: [`counted_link_join`] with the result each check was linked with, for the last day of a closed
 /// audit period: a result that came later never changes it.
 pub(crate) fn recorded_link_join(link: &str) -> String {
-    format!("CROSS JOIN LATERAL (SELECT {link}.check_id, {link}.result, {link}.checked_at) counted")
+    format!(
+        "CROSS JOIN LATERAL (
+             SELECT {link}.check_id, {link}.result, {link}.checked_at, NULL::text AS newest_check_id
+         ) counted"
+    )
 }
 
 #[derive(Deserialize, ToSchema)]
