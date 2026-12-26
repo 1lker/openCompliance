@@ -14,7 +14,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   evidence lacks it. Once its source is disconnected, or its target or test no longer counts in the workspace, it
   counts as insufficient evidence. Trends reads past days the same way, so earlier days can change after the update. In
   the evidence ZIP, the note on a later pass that no longer counts also names a target or test that does not count in the
-  workspace. Migration `0718_linked_failures_ended`.
+  workspace. Migrations `0718_linked_failures_ended` and `0719_linked_failures_ended_together`.
 - **Malware scan of uploaded files**, off by default. Run ClamAV, for example with the new
   `deploy/compose/malware-scan.yaml`, and set `OPEN_COMPLIANCE_MALWARE_SCANNER`. A file is then kept only after the
   scanner found nothing in it. While the scanner does not answer, uploads are refused with the reason, so no unscanned
