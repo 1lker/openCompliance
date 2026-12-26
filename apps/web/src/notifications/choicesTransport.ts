@@ -34,10 +34,15 @@ export type MyChoice = {
   /** Whether it shows in the member's in-app inbox. */
   inApp: boolean;
   defaultInApp: boolean;
+  /** Whether it is sent as a direct Slack message, once the workspace set them up. */
+  slack: boolean;
 };
 
-/** One kind of event's choice as it is saved: email and in-app. */
-export type ChoiceInput = { category: NotificationCategory; choice: NotificationChoice; inApp: boolean };
+/** One kind of event's choice as it is saved: email, in-app and, for a member where it is set up, Slack. */
+export type ChoiceInput = { category: NotificationCategory; choice: NotificationChoice; inApp: boolean; slack?: boolean };
+
+/** Why the newest direct Slack message found nobody to send it to. */
+const slackProblems = ["slack_person_not_found", "slack_person_unclear"] as const;
 
 export type MyNotificationPreferences = {
   categories: MyChoice[];
@@ -46,6 +51,8 @@ export type MyNotificationPreferences = {
   weeklyDigestDay: number;
   emailConfigured: boolean;
   hasContactEmail: boolean;
+  slackConnected: boolean;
+  slackProblem: (typeof slackProblems)[number] | null;
 };
 
 export type WorkspaceDefault = {
@@ -86,7 +93,7 @@ function isMyChoice(value: unknown): value is MyChoice {
   return isRecord(value) && isOneOf(notificationCategories, value.category)
     && isOneOf(notificationChoices, value.choice) && isOneOf(choiceSources, value.source)
     && isOneOf(notificationChoices, value.defaultChoice) && typeof value.inApp === "boolean"
-    && typeof value.defaultInApp === "boolean";
+    && typeof value.defaultInApp === "boolean" && typeof value.slack === "boolean";
 }
 
 function isWorkspaceDefault(value: unknown): value is WorkspaceDefault {
@@ -96,13 +103,16 @@ function isWorkspaceDefault(value: unknown): value is WorkspaceDefault {
 }
 
 function decodeMine(payload: Record<string, unknown>): MyNotificationPreferences {
-  const { categories, digest, digestHourUtc, weeklyDigestDay, emailConfigured, hasContactEmail } = payload;
+  const { categories, digest, digestHourUtc, weeklyDigestDay, emailConfigured, hasContactEmail, slackConnected, slackProblem } = payload;
   if (!Array.isArray(categories) || !categories.every(isMyChoice) || !isOneOf(digestCadences, digest)
     || !isHour(digestHourUtc) || !isWeekday(weeklyDigestDay) || typeof emailConfigured !== "boolean"
-    || typeof hasContactEmail !== "boolean") {
+    || typeof hasContactEmail !== "boolean" || typeof slackConnected !== "boolean"
+    || (slackProblem !== null && !isOneOf(slackProblems, slackProblem))) {
     throw new Error("Invalid notification preferences");
   }
-  return { categories, digest, digestHourUtc, weeklyDigestDay, emailConfigured, hasContactEmail };
+  return {
+    categories, digest, digestHourUtc, weeklyDigestDay, emailConfigured, hasContactEmail, slackConnected, slackProblem,
+  };
 }
 
 function decodeDefaults(payload: Record<string, unknown>): WorkspaceDefault[] {

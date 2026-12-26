@@ -13,7 +13,7 @@ use sqlx::{Connection, PgConnection, types::Json};
 
 use super::{
     CheckResult, Collection, Outcome, Provider, github::pull_request_number_sql,
-    health::provider_display_name,
+    health::provider_display_name, untested,
 };
 use crate::{
     access::DEMO_WORKSPACE,
@@ -228,6 +228,12 @@ async fn write(
                 held,
             )
             .await?;
+        }
+        if let Some(passed_over) = result.passed_over() {
+            if result.outcome() == Outcome::Passed {
+                untested::record(&mut write, workspace, &check_id, passed_over, None).await?;
+            }
+            untested::follow(&mut write, workspace, &check_id).await?;
         }
         let provider = collection.rule.provider;
         if provider.reads_one_account() && collection.target.id != provider.as_str() {

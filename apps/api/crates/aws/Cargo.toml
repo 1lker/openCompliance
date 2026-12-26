@@ -48,6 +48,7 @@ url.workspace = true
 open-compliance-core.workspace = true
 futures-util.workspace = true
 open-compliance-connectors.workspace = true
+open-compliance-posture.workspace = true
 
 [dev-dependencies]
 open-compliance-core = { workspace = true, features = ["test-support"] }

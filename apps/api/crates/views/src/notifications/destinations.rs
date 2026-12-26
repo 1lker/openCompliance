@@ -128,6 +128,34 @@ impl NotificationSeal {
             })
     }
 
+    pub(super) fn seal_slack_token(
+        &self,
+        workspace: &str,
+        token: &str,
+    ) -> Result<Vec<u8>, AppError> {
+        self.secret
+            .seal_for(
+                Purpose::NotificationSlackToken,
+                &slack_token_aad(workspace),
+                token.as_bytes(),
+            )
+            .map_err(|_| AppError::internal(ErrorCode::SealFailed))
+    }
+
+    pub(super) fn open_slack_token(&self, workspace: &str, sealed: &[u8]) -> Option<WipedString> {
+        self.secret.open_for(
+            Purpose::NotificationSlackToken,
+            &slack_token_aad(workspace),
+            sealed,
+            |plain| {
+                std::str::from_utf8(plain)
+                    .ok()
+                    .filter(|value| !value.is_empty())
+                    .map(|value| WipedString::new(value.to_owned()))
+            },
+        )
+    }
+
     pub(crate) fn seal_signing_secret(
         &self,
         workspace: &str,
@@ -152,6 +180,12 @@ impl NotificationSeal {
                 (!plain.is_empty()).then(|| WipedBytes::new(plain.to_vec()))
             })
     }
+}
+
+/// AAD for `workspace_slack_messages.sealed_token` (`{workspace_id}\0slack-messages`), matching
+/// `deployment_check/sealed.rs`.
+fn slack_token_aad(workspace: &str) -> Vec<u8> {
+    format!("{workspace}\0slack-messages").into_bytes()
 }
 
 /// AAD for `notification_destinations.sealed_url` (`{workspace_id}\0dest\0{id}`), matching

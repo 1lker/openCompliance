@@ -11,7 +11,7 @@ import { evidenceHref } from "../overview-workflow/workflowState";
 import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { Actions, ContentStack, Facts, InlineFacts, InlineRow, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { Actions, ContentStack, Facts, InlineFacts, ListRow, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -198,10 +198,10 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
       <Text as="p">
         {t(canProposeLater ? "exceptions.pendingCanPropose" : "exceptions.pending")}
       </Text>
-      <InlineRow>
+      <InlineFacts tone="body">
         <ExceptionStateText state={pending.state} proposedAt={pending.proposedAt} expiresAt={pending.expiresAt} />
         <DueText date={pending.expiresAt} state="none" prefix={expiryLabel(pending.state) ?? undefined} isExact />
-      </InlineRow>
+      </InlineFacts>
       {pending.reasonCode && (
         <TightStack>
           <Text type="label">{t("exceptions.reason")}</Text>

@@ -55,6 +55,7 @@ use crate::{
         types::RestrictedExportClass,
     },
     external_findings::Report,
+    framework_packs::applicability::{AuditedApplicability, NotApplicableRequirement},
     handoff_package::{
         format::SUMMARY_FILE,
         manifest::{EngagementHeader, Exporter},
@@ -118,6 +119,8 @@ pub struct HandoffPreviewSections {
     pub scope_entries: u32,
     pub feedback: u32,
     pub audit_team: u32,
+    /// Requirements of the framework that do not apply to the workspace.
+    pub requirements_not_applicable: u32,
     /// Populations released to the audit team.
     pub populations: u32,
     /// Rows the audit team sampled from those populations.
@@ -201,6 +204,8 @@ struct CollectedHandoff {
     management_reviews: Vec<governance_records::SelectedManagementReview>,
     nonconformities: Vec<governance_records::SelectedNonconformity>,
     iso27001_soa: Option<Iso27001SoaExport>,
+    requirements_not_applicable: Vec<NotApplicableRequirement>,
+    requirements_excluded_in_statement: u32,
     risk_snapshots: Vec<RiskAssessmentSnapshot>,
     feedback: Vec<feedback::AuditFeedbackEvent>,
     checks: Vec<HandoffCheck>,
@@ -328,6 +333,16 @@ pub struct Handoff {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     iso27001_soa: Option<Iso27001SoaExport>,
+    /// Requirements of the engagement's framework that the workspace decided do not apply, with who
+    /// decided it, when and why. People are named without their membership status.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    requirements_not_applicable: Vec<NotApplicableRequirement>,
+    /// How many requirements of the framework the approved Statement of Applicability excludes. The
+    /// statement gives the reasons.
+    #[serde(skip_serializing_if = "super::types::is_zero")]
+    #[schema(required = false)]
+    requirements_excluded_in_statement: u32,
     /// Selected frozen Risk Assessment Snapshots, newest first. People are named without their
     /// membership status.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -479,8 +494,18 @@ struct OmittedSelectedCheck {
 #[derive(Serialize, ToSchema)]
 #[serde(untagged)]
 enum HandoffReport {
-    Active(Box<Report>),
+    Active(Box<ActiveHandoffReport>),
     Withdrawn(WithdrawnHandoffReport),
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct ActiveHandoffReport {
+    /// The title of the finding the report belongs to. A withdrawn report has none here: the audit
+    /// team no longer sees it.
+    finding_title: String,
+    #[serde(flatten)]
+    report: Report,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -542,6 +567,14 @@ async fn collect_handoff(
     crate::people::as_seen_by(crate::access::Role::Reviewer, &mut nonconformities);
 
     let iso27001_soa = iso27001_soa::export_for_handoff(tx, &engagement).await?;
+    let AuditedApplicability {
+        requirements: mut requirements_not_applicable,
+        excluded_in_statement: requirements_excluded_in_statement,
+    } = super::types::requirements_not_applicable(tx, &engagement).await?;
+    crate::people::as_seen_by(
+        crate::access::Role::Reviewer,
+        &mut requirements_not_applicable,
+    );
     let risk_snapshots = risk_snapshots::selected_for_handoff(tx, &engagement).await?;
     let populations = populations::released(tx, &engagement).await?;
     let requests = requests::for_handoff(tx, &engagement, due_soon_days).await?;
@@ -837,7 +870,18 @@ async fn collect_handoff(
                     let mut report =
                         selected_report(tx, member, &engagement, &finding_id, &report_id).await?;
                     crate::people::as_seen_by(crate::access::Role::Reviewer, [&mut report]);
-                    reports.push(HandoffReport::Active(Box::new(report)));
+                    let finding_title = sqlx::query_scalar(
+                        "SELECT title FROM external_findings WHERE workspace_id = $1 AND id = $2",
+                    )
+                    .bind(&member.workspace_id)
+                    .bind(&finding_id)
+                    .fetch_one(&mut **tx)
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                    reports.push(HandoffReport::Active(Box::new(ActiveHandoffReport {
+                        finding_title,
+                        report,
+                    })));
                 }
             }
         }
@@ -1110,6 +1154,7 @@ async fn collect_handoff(
     sections.scope_entries = count_u32(scope_entry_count);
     sections.feedback = count_u32(feedback.len());
     sections.audit_team = count_u32(audit_team.len());
+    sections.requirements_not_applicable = count_u32(requirements_not_applicable.len());
     sections.populations = count_u32(populations.len());
     sections.population_samples = u32::try_from(
         populations
@@ -1148,6 +1193,8 @@ async fn collect_handoff(
         management_reviews,
         nonconformities,
         iso27001_soa,
+        requirements_not_applicable,
+        requirements_excluded_in_statement,
         risk_snapshots,
         feedback,
         checks,
@@ -1220,6 +1267,8 @@ async fn assemble(
         management_reviews,
         nonconformities,
         iso27001_soa,
+        requirements_not_applicable,
+        requirements_excluded_in_statement,
         risk_snapshots,
         feedback,
         checks,
@@ -1302,7 +1351,14 @@ async fn assemble(
     let mut picture_artifacts = Vec::new();
     let mut picture_bytes = MAX_PICTURE_BYTES;
     for policy in selected_policies {
-        let files = policy_files(tx, &engagement.workspace_id, &policy, &mut picture_bytes).await?;
+        let files = policy_files(
+            tx,
+            &engagement.workspace_id,
+            &policy,
+            "during the audit",
+            &mut picture_bytes,
+        )
+        .await?;
         if !files.pictures_left_out.is_empty() {
             return Err(errors::unprocessable(
                 ErrorCode::AuditHandoffPicturesTooLarge,
@@ -1438,6 +1494,8 @@ async fn assemble(
         management_reviews,
         nonconformities,
         iso27001_soa,
+        requirements_not_applicable,
+        requirements_excluded_in_statement,
         risk_snapshots,
         populations: handoff_populations,
         requests,
@@ -1648,7 +1706,7 @@ pub async fn export(
         &handoff_summary::Facts {
             engagement: &header,
             exported_at,
-            exported_by: display_name.as_deref().unwrap_or(&member.member_id),
+            exported_by: &handoff_summary::person(display_name.as_deref(), &member.member_id),
             not_included: selected_sections.not_included_note.as_deref(),
         },
     )
@@ -1810,12 +1868,13 @@ pub(crate) struct PolicyFiles {
     pub(crate) pictures_left_out: Vec<String>,
 }
 
-/// The files of a policy whose text the caller may read. `picture_bytes` is what pictures may still
-/// take, and becomes less by each one that fits.
+/// The files of a policy whose text the caller may read. `exceptions_when` ends the line that counts the
+/// exceptions in force. `picture_bytes` is what pictures may still take, and becomes less by each one that fits.
 pub(crate) async fn policy_files(
     connection: &mut PgConnection,
     workspace: &str,
     policy: &policies::SelectedPolicy,
+    exceptions_when: &str,
     picture_bytes: &mut usize,
 ) -> Result<PolicyFiles, AppError> {
     let second = policy
@@ -1839,9 +1898,10 @@ pub(crate) async fn policy_files(
             bytes: picture.bytes().to_vec(),
         });
     }
-    let text = shown.readdressed(&render_policy_markdown(policy), |digest, picture| {
-        package::policy_picture_link(&name(digest, picture))
-    });
+    let text = shown.readdressed(
+        &render_policy_markdown(policy, exceptions_when),
+        |digest, picture| package::policy_picture_link(&name(digest, picture)),
+    );
     Ok(PolicyFiles {
         document: PackageArtifact {
             path: package::policy_path(&policy.policy_id, policy.revision),
@@ -1852,7 +1912,7 @@ pub(crate) async fn policy_files(
     })
 }
 
-fn render_policy_markdown(policy: &policies::SelectedPolicy) -> String {
+fn render_policy_markdown(policy: &policies::SelectedPolicy, exceptions_when: &str) -> String {
     let (title, content) = second_text::whole(
         &policy.title,
         policy.content.as_deref().unwrap_or(""),
@@ -1922,11 +1982,10 @@ fn render_policy_markdown(policy: &policies::SelectedPolicy) -> String {
             published_at.to_rfc3339()
         );
     }
-    // An evidence archive belongs to no audit and does not read the exceptions, so it says nothing of them.
     if let Some(exceptions) = &policy.exceptions {
         let _ = writeln!(
             out,
-            "- Exceptions in force during the audit: {}",
+            "- Exceptions in force {exceptions_when}: {}",
             exceptions.len()
         );
         for exception in exceptions {
