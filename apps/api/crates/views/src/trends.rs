@@ -17,11 +17,12 @@
 //!   that counted has been deleted since ([`packs_missing_results`]): without it the figure can read
 //!   too low, and too high where it was a failure.
 //!
-//! Three things of the past can't be read any more, and the screen and the PDF say so: a
-//! disconnection that ended before reconnections were recorded is not known, of a repository only
-//! the latest time it was out of scope is, and whether the workspace counted every test or only the
-//! needed ones on a past day is not recorded, so today's choice counts throughout. The test counts
-//! show the tests followed today; the requirements read the ones that counted at the end of each step.
+//! Three things of the past can't be read any more, as the screen or the docs say: a disconnection that ended
+//! before reconnections were recorded is not known, the former dates of mappings, policy links and
+//! repository scope are kept since migration 0723 only, and whether the workspace counted every test
+//! or only the needed ones on a past day is not recorded, so today's choice counts throughout. The
+//! test counts show the tests followed today; the requirements read the ones that counted at the end
+//! of each step.
 //! There is no figure across frameworks and none for the workspace.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
