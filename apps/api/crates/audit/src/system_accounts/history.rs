@@ -659,10 +659,46 @@ pub(crate) fn of_other() -> String {
     )
 }
 
+/// SQL: whether two entries of one account (aliases) have a gap between them: a complete read that
+/// covered the account and did not list it. Whoever has the account after one may be somebody else.
+fn gap_between(one: &str, two: &str) -> String {
+    let covered = COVERED.replace("account.", &format!("{one}."));
+    format!(
+        "EXISTS (
+             SELECT 1 FROM system_account_reads earlier
+             WHERE (earlier.workspace_id, earlier.provider) = ({one}.workspace_id, {one}.provider)
+               AND earlier.read_at > LEAST({one}.last_read_at, {two}.last_read_at)
+               AND earlier.read_at < GREATEST({one}.first_read_at, {two}.first_read_at)
+               AND {covered}
+               AND NOT EXISTS (
+                   SELECT 1 FROM system_account_history listed
+                   WHERE (listed.workspace_id, listed.provider, listed.account_key)
+                         = ({one}.workspace_id, {one}.provider, {one}.account_key)
+                     AND earlier.read_at BETWEEN listed.first_read_at AND listed.last_read_at))"
+    )
+}
+
+/// SQL: whether an entry (alias) is of an account that came back as somebody else's: it began after
+/// `left_on`, the last day of the person who had the account, and has a gap to every entry from
+/// their time and none of the names.
+pub(crate) fn came_back(entry: &str, left_on: &str) -> String {
+    let gap = gap_between("theirs", entry);
+    format!(
+        "((SELECT bool_and({gap} AND NOT COALESCE(
+                      ARRAY[lower(theirs.account), lower(theirs.user_name), lower(theirs.email)]
+                      && ARRAY[lower({entry}.account), lower({entry}.user_name), lower({entry}.email)], false))
+           FROM system_account_history theirs
+           WHERE (theirs.workspace_id, theirs.provider, theirs.account_key)
+                 = ({entry}.workspace_id, {entry}.provider, {entry}.account_key)
+             AND (theirs.first_read_at AT TIME ZONE 'UTC')::date <= {left_on}
+             AND ({entry}.first_read_at AT TIME ZONE 'UTC')::date > {left_on}) IS TRUE)"
+    )
+}
+
 /// Marks the entries of a person whose details are erased: those `theirs` says are theirs (a
 /// condition on `account` and `person`), and of the same accounts the ones under another name before
-/// and after, where they worked here then. An entry that may be somebody else's (`of_other`) is left
-/// alone, and so is what lies beyond it.
+/// and after, where they worked here then and no read missed the account in between. An entry that may
+/// be somebody else's (`of_other`) is left alone, and so is what lies beyond it.
 pub(crate) async fn mark_erased(
     db: &mut PgConnection,
     workspace: &str,
@@ -671,6 +707,7 @@ pub(crate) async fn mark_erased(
 ) -> Result<(), AppError> {
     let of_other = of_other();
     let first_day = first_day_sql("person");
+    let gap = gap_between("own", "past");
     for statement in [
         format!(
             "UPDATE system_account_history account SET erased_person_id = person.id
@@ -693,6 +730,7 @@ pub(crate) async fn mark_erased(
                AND (past.workspace_id, past.provider, past.account_key)
                    = (own.workspace_id, own.provider, own.account_key)
                AND past.id NOT IN (SELECT id FROM others)
+               AND (lower(past.email) = lower(own.email) OR NOT {gap})
                AND NOT EXISTS (
                    SELECT 1 FROM system_account_history between_them
                    WHERE (between_them.workspace_id, between_them.provider, between_them.account_key)

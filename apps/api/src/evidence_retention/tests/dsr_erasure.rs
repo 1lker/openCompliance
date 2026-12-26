@@ -836,6 +836,15 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
              SELECT workspace_id, provider, repeat('0', 64), account_key, account, email, '{{admin}}', 'high', false,
                     first_listed_at, last_listed_at, closed_at - interval '1 hour', closed_at
              FROM system_accounts WHERE workspace_id = '{workspace}';
+         -- An account of theirs that was away before under a name nobody can tell, so that name stays.
+         INSERT INTO system_account_reads (workspace_id, provider, scope, read_at)
+             VALUES ('{workspace}', 'slack', repeat('0', 64), now() - interval '8 days');
+         INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
+                 blocked, first_read_at, last_read_at, unlisted_since, closed_at)
+             VALUES ('{workspace}', 'slack', repeat('0', 64), 'gapped', 'second', 'second@example.test', '{{admin}}', 'high', false,
+                     now() - interval '9 days', now() - interval '9 days', NULL, NULL),
+                    ('{workspace}', 'slack', repeat('0', 64), 'gapped', 'hire.back', 'secret.hire@example.test', '{{admin}}', 'high', false,
+                     now() - interval '4 days', now() - interval '3 days', now() - interval '2 days', now() - interval '1 day');
          -- The closed account under an older address, and before that somebody else's.
          INSERT INTO system_account_history (workspace_id, provider, scope, account_key, account, email, roles, reach,
                  blocked, first_read_at, last_read_at)
@@ -957,7 +966,7 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         "SELECT (SELECT count(*) FROM people_source_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
               + (SELECT count(*) FROM system_accounts WHERE workspace_id = $1 AND erased_person_id IS NULL)
               -- That somebody had high access stays, without who it was.
-              + (SELECT 2 - count(*) FROM system_account_history
+              + (SELECT 3 - count(*) FROM system_account_history
                  WHERE workspace_id = $1 AND account IS NULL AND email IS NULL AND roles = '{}' AND reach = 'high')
               + (SELECT count(*) FROM system_account_history
                  WHERE workspace_id = $1 AND account_key = 'closed' AND account <> 'namesake')
@@ -997,12 +1006,13 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         [
             "okta closed",
             "slack closed",
+            "slack closed",
             "slack open",
             "slack unlisted"
         ],
         "{request}"
     );
-    assert_eq!(request["request"]["erasureKeptCount"], 4, "{request}");
+    assert_eq!(request["request"]["erasureKeptCount"], 5, "{request}");
     // An administrator removes one that has closed, unless a legal hold covers it; an open one stays.
     let kept_id = |state: &str| {
         request["request"]["erasureKeptAccounts"]
@@ -1013,15 +1023,17 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             .unwrap()["id"]
             .clone()
     };
-    // The closed account was renamed twice since. Others had it too: a person People knows, a linked
-    // member, and two whom only a gap in the reads tells apart, before and after. Another account was
-    // linked to a member since, and People names the directory's account by now.
+    // The closed account was renamed since. Others had it too: a person People knows, a linked member,
+    // the later holder of the address after their first day, somebody new after a gap, and somebody
+    // unknown before. Another account was linked to a member since, and People names the directory's.
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "UPDATE system_accounts SET account = 'hire.last', email = 'last@example.test'
+        "UPDATE system_accounts SET account = 'hire.last', email = 'last@example.test',
+                 last_listed_at = now() + interval '28 hours'
              WHERE workspace_id = '{workspace}' AND account_key = 'early';
          INSERT INTO system_account_reads (workspace_id, provider, scope, read_at)
-             VALUES ('{workspace}', 'slack', repeat('0', 64), now() - interval '8 days'),
-                    ('{workspace}', 'slack', repeat('0', 64), now() + interval '35 hours');
+             VALUES ('{workspace}', 'slack', repeat('0', 64), now() + interval '35 hours');
+         UPDATE system_account_history SET linked_members = '{{operator}}'
+             WHERE workspace_id = '{workspace}' AND account_key = 'open';
          UPDATE system_accounts SET linked_members = '{{operator}}'
              WHERE workspace_id = '{workspace}' AND account_key = 'open';
          UPDATE policy_directory_people SET external_ref = 'okta:undated'
@@ -1037,7 +1049,8 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
                           ('hire.last', 'middle@example.test', interval '27 hours'),
                           ('hire.last', 'last@example.test', interval '28 hours'),
                           ('hire.linked', 'secret.hire@example.test', interval '30 hours'),
-                          ('hire.new', 'contractor@example.test', interval '40 hours')) AS renamed(account, email, since);"
+                          ('somebody.new', 'contractor@example.test', interval '40 hours'),
+                          ('hire.later', 'secret.hire@example.test', interval '6 days')) AS renamed(account, email, since);"
     )))
     .execute(&pool)
     .await
@@ -1070,8 +1083,12 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         (kept_id("open"), StatusCode::CONFLICT, "kept_account_open"),
         (kept_id("closed"), StatusCode::OK, ""),
         (kept_id("closed"), StatusCode::NOT_FOUND, "not_found"),
-        // What may be another holder's is an account of its own, for a person to decide.
-        (json!("hire.middle"), StatusCode::OK, ""),
+        // Exactly the chosen entries go, each on its own or several at once.
+        (
+            json!(["middle@example.test", "last@example.test"]),
+            StatusCode::OK,
+            "",
+        ),
     ] {
         if expected == StatusCode::OK {
             sqlx::query(
@@ -1085,10 +1102,17 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             .await
             .unwrap();
         }
-        let named = |row: &&Value| row["account"] == account;
-        let id = left.as_array().and_then(|rows| rows.iter().find(named));
-        let id = id.map_or(&account, |row| &row["id"]);
-        let body = json!({ "workspaceId": workspace, "memberId": "operator", "accountId": id });
+        let ids: Vec<Value> = match &account {
+            Value::Array(emails) => left
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|row| emails.contains(&row["email"]))
+                .map(|row| row["id"].clone())
+                .collect(),
+            id => vec![id.clone()],
+        };
+        let body = json!({ "workspaceId": workspace, "memberId": "operator", "accountIds": ids });
         let path = format!("{request_path}/erasure/kept-accounts/remove");
         let (status, removed) = send_json(&app, Method::POST, &path, &operator, Some(body)).await;
         assert_eq!(status, expected, "{removed}");
@@ -1103,16 +1127,9 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|row| &row["email"])
+        .map(|row| row["account"].as_str().unwrap())
         .collect();
-    assert_eq!(
-        left,
-        [
-            "gone.before@example.test",
-            "secret.hire@example.test",
-            "contractor@example.test"
-        ]
-    );
+    assert_eq!(left, ["hire.middle", "hire.last", "second", "hire.late"]);
     let others: Vec<String> = sqlx::query_scalar(
         "SELECT email FROM system_account_history
          WHERE workspace_id = $1 AND account_key = 'early' ORDER BY first_read_at",
@@ -1127,7 +1144,9 @@ async fn tombstoned_member_and_check_scrub_companion_pii_and_drafts() {
             "gone.before@example.test",
             "namesake@example.test",
             "secret.hire@example.test",
+            "secret.hire@example.test",
             "contractor@example.test",
+            "secret.hire@example.test",
         ]
     );
     // The notices stay under the entry's number, and the namesake's are untouched.

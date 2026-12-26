@@ -7421,7 +7421,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Removes an account that an erasure of this request kept, once it has closed or only the history of accounts names it. */
+        /** @description Removes the chosen entries of accounts that an erasure of this request kept, once the account has closed or only the history of accounts names it. Nothing else goes. */
         post: operations["removeDataSubjectRequestKeptAccount"];
         delete?: never;
         options?: never;
@@ -28321,14 +28321,24 @@ export interface components {
         };
         /** @enum {string} */
         DsrIntakeChannel: "email" | "web_form" | "support_ticket" | "postal" | "verbal" | "other";
-        /** @description An account of a connected system or of the people source that an erasure kept. */
+        /**
+         * @description What an erasure kept of an account: one entry of the history of a connected system's account, or an
+         *     account of the people source.
+         */
         DsrKeptAccount: {
             account: string;
             /** @description The email address, unless `account` is it. */
             email?: string | null;
             /** @description Whether the people source lists it, not a connected system. */
             fromPeopleSource: boolean;
+            /** @description The same for all entries of one account, which follow one another, the latest first. */
+            groupId: string;
             id: string;
+            /**
+             * Format: date
+             * @description The day a read last listed it like this. Null for an account of the people source.
+             */
+            lastSeen?: string | null;
             provider: string;
             /**
              * @description Whether an administrator can remove it: it has closed, or only the history of accounts names it.
@@ -28337,7 +28347,7 @@ export interface components {
             removable: boolean;
             /**
              * Format: date
-             * @description The day a read first listed it, or the day the people source says it was made.
+             * @description The day a read first listed it like this, or the day the people source says it was made.
              */
             since?: string | null;
             /** @description What the last read of the system or the people source said. */
@@ -45783,8 +45793,8 @@ export interface components {
         };
         /** @description Request body for `POST /api/data-subject-requests/{id}/erasure/kept-accounts/remove`. */
         RemoveDsrKeptAccountRequest: {
-            /** @description The `id` of an account in `erasureKeptAccounts`. */
-            accountId: string;
+            /** @description The `id` of each entry of `erasureKeptAccounts` to remove; nothing else goes. */
+            accountIds: string[];
             memberId: string;
             workspaceId: string;
         };
@@ -92153,7 +92163,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The request without the account */
+            /** @description The request without the entries */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -92189,7 +92199,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description No such request or kept account in this workspace */
+            /** @description No such request or kept entry in this workspace */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -92198,7 +92208,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description kept_account_open: the account has not closed; legal_hold_active: a legal hold covers it */
+            /** @description kept_account_open: an account has not closed; legal_hold_active: a legal hold covers one */
             409: {
                 headers: {
                     [name: string]: unknown;

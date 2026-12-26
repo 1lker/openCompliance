@@ -1814,7 +1814,7 @@ fn person_account() -> String {
 /// The accounts that share the address of a person about to be erased with somebody else and are not
 /// known to be only one of theirs, by number in `system_accounts` and in its history, and by provider
 /// and ID in the people source. An account they once had under another name counts as well, unless that
-/// name is somebody else's in People. A system says when it first listed an account to us, not when the
+/// name is somebody else's in People or the account came back as somebody else's. A system says when it first listed an account to us, not when the
 /// account was made, so that rules nothing out. Those the erasure takes are still in it; what is left of
 /// them afterwards was kept.
 pub(crate) async fn shared_accounts(
@@ -1825,7 +1825,17 @@ pub(crate) async fn shared_accounts(
     let others = SYSTEM_ACCOUNT.replace("person.", "other.");
     // The accounts that are or once were the person's come first, so that only those are compared with
     // everybody else in People.
-    let shared = |table: &str| {
+    let left_on = "(SELECT left_on FROM person)";
+    let came_back = system_account_history::came_back("account", left_on);
+    let row_came_back = format!(
+        "EXISTS (
+             SELECT 1 FROM system_account_history said
+             WHERE (said.workspace_id, said.provider, said.account_key, said.last_read_at)
+                   = (account.workspace_id, account.provider, account.account_key, account.last_listed_at)
+               AND {})",
+        system_account_history::came_back("said", left_on)
+    );
+    let shared = |table: &str, came_back: &str| {
         format!(
             "WITH account AS MATERIALIZED (
                  SELECT account.*, person.id AS person_id, {SYSTEM_ACCOUNT} AS has_address
@@ -1840,10 +1850,12 @@ pub(crate) async fn shared_accounts(
                  WHERE other.workspace_id = $1 AND other.id <> account.person_id AND {others}) AS other
              WHERE account.has_address AND other.unlinked > 0
                 OR other.found = 0
-                   AND (account.provider, account.account_key) IN (SELECT provider, account_key FROM own)"
+                   AND (account.provider, account.account_key) IN (SELECT provider, account_key FROM own)
+                   AND (account.has_address OR NOT {came_back})"
         )
     };
-    let (listed, past) = (shared("system_accounts"), shared("system_account_history"));
+    let listed = shared("system_accounts", &row_came_back);
+    let past = shared("system_account_history", &came_back);
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "WITH person AS (
              SELECT * FROM policy_directory_people

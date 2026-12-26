@@ -2826,7 +2826,7 @@ fn writers() -> [Writer; 318] {
                 json!({
                     "workspaceId": workspace,
                     "memberId": member,
-                    "accountId": "listed:1",
+                    "accountIds": ["listed:1"],
                 })
             },
             event: Some("dsr_erasure_executed"),
