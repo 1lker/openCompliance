@@ -1,5 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { Boxes, ChevronDown, CircleCheck, KeyRound, UserRound, UsersRound } from "lucide-react";
 import { Children, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -13,10 +14,12 @@ import "./decision-rows.css";
  * A group of records waiting for the same kind of decision: its name, how many there are, what the grouping rests on
  * behind an (i), and the one action that decides the whole group. Rows go in as `DecisionRow`.
  */
-export function DecisionGroup({ id, title, count, hint, note, action, preview, empty, children }: {
+export function DecisionGroup({ id, title, isTitleHidden = false, count, hint, note, action, preview, empty, children }: {
   /** Lets a step of the page's `OutcomePanel` go to the group. */
   id?: string;
   title: string;
+  /** Where the title and count only repeat the selected tab: the title is left for screen readers, and nothing else of the head shows. */
+  isTitleHidden?: boolean;
   /** Left out where the group shows one page of a longer list, whose size it does not know. */
   count?: number;
   hint?: string;
@@ -46,12 +49,14 @@ export function DecisionGroup({ id, title, count, hint, note, action, preview, e
   const isCut = preview !== undefined && !showsAll && rows.length > preview + 1;
   return (
     <section className="oc-decision-group" id={id} tabIndex={id ? -1 : undefined} aria-labelledby={headingId}>
-      <div className="oc-decision-group-head">
-        <h2 id={headingId}>{title}</h2>
-        {count !== undefined && <span className="oc-decision-count">{formatCount(count)}</span>}
-        {hint && <DescriptionTip title={title} description={hint} />}
-        {action && <span className="oc-decision-group-action">{action}</span>}
-      </div>
+      {isTitleHidden ? <VisuallyHidden as="h2" id={headingId}>{title}</VisuallyHidden> : (
+        <div className="oc-decision-group-head">
+          <h2 id={headingId}>{title}</h2>
+          {count !== undefined && <span className="oc-decision-count">{formatCount(count)}</span>}
+          {hint && <DescriptionTip title={title} description={hint} />}
+          {action && <span className="oc-decision-group-action">{action}</span>}
+        </div>
+      )}
       {note && <p className="oc-decision-group-note">{note}</p>}
       {rows.length === 0 && empty
         ? <p className="oc-decision-empty">{empty}</p>

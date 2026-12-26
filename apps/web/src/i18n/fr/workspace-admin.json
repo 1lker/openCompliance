@@ -145,6 +145,7 @@
     "roster": "Liste de démonstration (aperçu)",
     "linkPassword": "Lien de connexion ou mot de passe",
     "linkPasswordPasskey": "Lien de connexion, mot de passe ou clé d’accès",
+    "linkPasskey": "Lien de connexion ou clé d’accès",
     "identity": "Identité de l’espace de travail",
     "signInAndAccess": "Connexion et accès",
     "signInAdministratorsOnly": "Seuls les membres qui ont les autorisations Administrateur peuvent modifier les fournisseurs de connexion et SAML.",
@@ -1880,6 +1881,7 @@
       "upload_evidence": "Importer une preuve",
       "record_report": "Enregistrer le rapport initial",
       "record_retest": "Enregistrer le nouveau test",
+      "implement_change": "Enregistrer la mise en œuvre",
       "assign_remediation": "Attribuer la remédiation",
       "review_control": "Examiner la mesure",
       "open_check": "Ouvrir la vérification",
@@ -1898,6 +1900,9 @@
       "management_review": "Revue de direction planifiée",
       "internal_audit": "Audit interne planifié"
     },
+    "carryOutChanges_one": "Mettre en œuvre {{value}} changement approuvé",
+    "carryOutChanges_other": "Mettre en œuvre {{value}} changements approuvés",
+    "carryOutChanges_many": "Mettre en œuvre {{value}} changements approuvés",
     "reviewControls_one": "Examiner {{value}} mesure",
     "reviewControls_other": "Examiner {{value}} mesures",
     "reviewControls_many": "Examiner {{value}} mesures",
@@ -3038,7 +3043,7 @@
       "classes": "Règles de conservation par catégorie de preuves",
       "due": "Prochaine échéance le <date/>",
       "updated": "Mise à jour le <date/>",
-      "updatedBy": "Mise à jour le <date/> par <person/>"
+      "updatedBy": "Mise à jour le <date/> <by><word>par</word> <person/></by>"
     },
     "page": {
       "run": "Appliquer les règles maintenant",

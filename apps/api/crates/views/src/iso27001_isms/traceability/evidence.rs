@@ -14,7 +14,7 @@ use crate::{
         LATEST_CONTROL_REVISION,
         evidence_items::{
             CONTROL_INTERVAL_JOIN, EvidenceItemDefinition, EvidenceItemStatus,
-            current_control_revision_join_sql, item_state_with_fallback,
+            current_control_revision_join_sql, item_asked_sql, item_state_with_fallback,
             latest_covering_evidence_on_sql, parse_interval,
         },
         evidence_links::counted_link_join,
@@ -230,7 +230,9 @@ pub(super) async fn load_control_evidence(
            AND i.control_id = ANY($2)
            AND latest.status = 'active'
            AND latest.definition->>'need' = 'required'
+           AND {asked}
          ORDER BY i.control_id ASC, i.id ASC",
+        asked = item_asked_sql("i", None),
     )))
     .bind(workspace_id)
     .bind(control_ids)

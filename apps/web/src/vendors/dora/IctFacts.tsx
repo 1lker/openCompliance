@@ -23,10 +23,11 @@ export function IctMissing({ reference, access, vendorId }: { reference?: string
 
 export function IctContractFacts({ row, access, vendorId }: { row: IctContract; access: WorkspaceAccess; vendorId: string }) {
   const { t } = useTranslation("dora-register");
-  const gaps = useVendorGaps(access, vendorId)?.contracts.find(({ reference }) => reference === row.reference)?.missing ?? [];
+  const entry = useVendorGaps(access, vendorId)?.contracts.find(({ reference }) => reference === row.reference);
+  const gaps = entry?.missing ?? [];
   const facts = [
     ...row.services.map((service) => t(`services.${service}`)),
-    ...(row.supportsCritical ? [t("critical")] : []),
+    ...(entry?.supportsCritical ? [t("critical")] : []),
     ...(row.endsOn ? [<>{t("fact.end_date")} <DateText value={row.endsOn} /></>] : []),
   ];
   return (
