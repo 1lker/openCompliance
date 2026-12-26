@@ -3750,8 +3750,28 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 assets match (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -6544,7 +6564,7 @@
             }
           },
           "409": {
-            "description": "Signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)",
+            "description": "Another download of the member is being prepared (download_in_progress), signing is not set up on this server (handoff_signing_not_configured), the signing key cannot be opened (handoff_signing_key_unreadable), or restricted export requires redacted derivatives that are not yet prepared (redacted_derivative_required)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6565,6 +6585,16 @@
           },
           "500": {
             "description": "Handoff or selected evidence unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -6647,6 +6677,16 @@
           },
           "500": {
             "description": "Handoff preview or selected evidence unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -37140,6 +37180,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 controls match (`export_too_large`)",
             "content": {
@@ -37152,6 +37202,16 @@
           },
           "500": {
             "description": "Controls could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -54549,6 +54609,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 incidents match (`export_too_large`)",
             "content": {
@@ -54561,6 +54631,16 @@
           },
           "500": {
             "description": "Incidents could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -71253,8 +71333,38 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file would hold more than 50,000 rows (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "New hires could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -72204,8 +72314,38 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The file would hold more than 50,000 rows (`export_too_large`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Leavers could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -74702,7 +74842,7 @@
             }
           },
           "409": {
-            "description": "No policy has a revision in force",
+            "description": "No policy has a revision in force, or another download of the member is being prepared (`download_in_progress`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -74712,7 +74852,7 @@
             }
           },
           "422": {
-            "description": "The PDF cannot show some characters of the texts",
+            "description": "The PDF cannot show some characters of the texts, or the policies hold more than 32 MiB of pictures (`export_too_large`, without `characters`)",
             "content": {
               "application/json": {
                 "schema": {
@@ -74723,6 +74863,16 @@
           },
           "500": {
             "description": "Policies could not be read or written as PDF",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -81148,6 +81298,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 risks match (`export_too_large`)",
             "content": {
@@ -81160,6 +81320,16 @@
           },
           "500": {
             "description": "Risks could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -106325,6 +106495,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 vendors match (`export_too_large`)",
             "content": {
@@ -106337,6 +106517,16 @@
           },
           "500": {
             "description": "Vendors could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -112760,6 +112950,16 @@
               }
             }
           },
+          "409": {
+            "description": "Another download of the member is being prepared (`download_in_progress`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "More than 50,000 vulnerabilities match (`export_too_large`)",
             "content": {
@@ -112772,6 +112972,16 @@
           },
           "500": {
             "description": "Vulnerabilities could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Other downloads are being put together (`server_busy`); try again shortly",
             "content": {
               "application/json": {
                 "schema": {
@@ -159549,6 +159759,7 @@
           "openai_run_in_progress",
           "clerk_run_in_progress",
           "doppler_run_in_progress",
+          "download_in_progress",
           "hetzner_run_in_progress",
           "terraform_run_in_progress",
           "kubernetes_run_in_progress",

@@ -410,6 +410,11 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   administrator lists the host names and saves a schedule; no credentials are needed. A name that leads to an address
   inside your network is never contacted ([Website setup](docs/connectors/website-setup.md)). Migration
   `0714_websites_connector`.
+- **Large downloads take turns.** The CSV of a register, of the new hires and of the leavers, the PDF of the
+  policies in force and the audit package are put together two at a time, one for each workspace and one for each
+  person. One that waits longer than 30 seconds says that the server is busy. The lists of new hires and leavers hold
+  at most 50,000 rows, as the registers do. The PDF of the policies in force holds at most 32 MiB of pictures; above
+  that, download the policies one by one.
 
 ## 0.4.0 (2026-12-25)
 

@@ -408,6 +408,7 @@
     "aPolicy": "Een beleidsdocument",
     "readSelectedFailed": "Kan geselecteerde beleidsdocumenten niet lezen. Probeer het opnieuw.",
     "downloadInForceFailed": "Kan geldende beleidsdocumenten niet downloaden. Probeer het opnieuw.",
+    "downloadInForceTooLarge": "De afbeeldingen in deze beleidsdocumenten zijn te groot voor één bestand. Download de beleidsdocumenten één voor één.",
     "policiesUnavailable": "Beleidsdocumenten niet beschikbaar",
     "accessDenied": "Met je huidige toegang tot deze werkruimte kun je geen beleidsdocumenten bekijken. Vraag een werkruimtebeheerder om toegang.",
     "actionsUntilLoaded": "Beginnen met sjabloon en Nieuw beleidsdocument zijn pas beschikbaar zodra het register is geladen.",

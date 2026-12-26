@@ -408,6 +408,7 @@
     "aPolicy": "Eine Richtlinie",
     "readSelectedFailed": "Ausgewählte Richtlinien konnten nicht gelesen werden. Versuchen Sie es erneut.",
     "downloadInForceFailed": "Geltende Richtlinien konnten nicht heruntergeladen werden. Versuchen Sie es erneut.",
+    "downloadInForceTooLarge": "Die Bilder in diesen Richtlinien sind zu groß für eine Datei. Laden Sie die Richtlinien einzeln herunter.",
     "policiesUnavailable": "Richtlinien nicht verfügbar",
     "accessDenied": "Ihre aktuellen Zugriffsrechte im Arbeitsbereich umfassen keine Richtlinien. Wenden Sie sich bei Bedarf an einen Administrator des Arbeitsbereichs.",
     "actionsUntilLoaded": "„Mit Vorlage beginnen“ und „Neue Richtlinie“ sind erst nach dem Laden des Registers verfügbar.",

@@ -743,6 +743,7 @@ define_error_codes! {
     OpenaiRunInProgress => "openai_run_in_progress",
     ClerkRunInProgress => "clerk_run_in_progress",
     DopplerRunInProgress => "doppler_run_in_progress",
+    DownloadInProgress => "download_in_progress",
     HetznerRunInProgress => "hetzner_run_in_progress",
     TerraformRunInProgress => "terraform_run_in_progress",
     KubernetesRunInProgress => "kubernetes_run_in_progress",

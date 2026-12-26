@@ -408,6 +408,7 @@
     "aPolicy": "A policy",
     "readSelectedFailed": "Could not read the selected policies. Try again.",
     "downloadInForceFailed": "Could not download the policies in force. Try again.",
+    "downloadInForceTooLarge": "The pictures in these policies are too large for one file. Download the policies one by one.",
     "policiesUnavailable": "Policies unavailable",
     "accessDenied": "Policies are not available for your current workspace access. Ask a workspace administrator if you need access.",
     "actionsUntilLoaded": "Start from template and New policy are unavailable until the register loads.",
