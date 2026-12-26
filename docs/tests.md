@@ -64,7 +64,7 @@ The owner of a test answers for its failures. Unless someone chooses another own
 
 ## Add a test of your own
 
-- **New custom test** builds a test from data the connectors already collected, such as repositories, accounts, cloud resources or devices. Choose the source, the resources it applies to and the conditions each must meet, then **Preview result** before you save. Map it to the controls it checks. It runs after each collection. A fact the source did not report, or a collection that is incomplete or older than 8 days, gives insufficient evidence.
+- **New custom test** builds a test from data the connectors already collected, such as repositories, accounts, cloud resources or devices. Choose the source, the resources it applies to and the conditions each must meet, then **Preview result** before you save. Map it to the controls it checks. It runs after each collection. A fact the source did not report, or a collection that is incomplete or older than 8 days, gives insufficient evidence. Under **Compare with another source** the test also looks each resource up in a second source: for example, every Google Workspace account that is not suspended has a person in **People** who is working. Accounts and people match by email, devices by serial number or name, everything else by name. If either source is missing, incomplete, outdated or empty, the result is insufficient evidence.
 - **Define custom rule** is for a check no connector makes, such as a backup restore test. A script reports its results with an API token ([Custom rules and pushed results](api.md#custom-rules-and-pushed-results)).
 
 For who may change settings, propose and approve, see [permissions](permissions.md).

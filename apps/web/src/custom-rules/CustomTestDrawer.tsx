@@ -20,14 +20,14 @@ import { DateText } from "../ui/DateText";
 import { useServerError } from "../ui/feedback";
 import { ConditionRow } from "../ui/forms/ConditionRow";
 import { FormSection } from "../ui/forms/FormSection";
-import { ActionLink, EmptyState, Notice, PageFailure, TightStack } from "../ui/layout";
+import { ActionLink, Actions, EmptyState, Notice, PageFailure, TightStack } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import {
-  sourceLabel, valueLabel, type CustomTestCondition, type CustomTestConditions, type CustomTestField,
-  type CustomTestFieldChoice, type CustomTestSource,
+  matchKeyLabel, sourceLabel, valueLabel, type CustomTestComparison, type CustomTestCondition, type CustomTestConditions,
+  type CustomTestField, type CustomTestFieldChoice, type CustomTestMatchKey, type CustomTestSource,
 } from "./conditions";
 import { EvaluationSummary } from "./EvaluationSummary";
 import {
@@ -36,6 +36,9 @@ import {
 
 /** A condition as the form holds it: `value` is empty until one is entered, and a list key keeps its fields apart. */
 type Draft = { id: number; field: CustomTestField; key: string; operator: CustomTestCondition["operator"]; value: string };
+
+/** The comparison with another source as the form holds it. */
+type ComparisonDraft = Omit<CustomTestComparison, "having"> & { having: Draft[] };
 
 const UNSET_OPERATORS: ReadonlySet<string> = new Set(["is_set", "is_not_set"]);
 /** Numbers joined by dots, as the API reads a version. */
@@ -82,6 +85,11 @@ function valueFits(draft: Draft, choice: CustomTestFieldChoice | undefined): boo
 
 function draftFits(draft: Draft, choice: CustomTestFieldChoice | undefined): boolean {
   return (draft.field !== "tag" || textFits(draft.key)) && valueFits(draft, choice);
+}
+
+/** What both sources can be matched by, in the order the first one lists it. */
+function sharedKeys(judged: CustomTestSourceChoice, other: CustomTestSourceChoice): CustomTestMatchKey[] {
+  return judged.source === other.source ? [] : judged.matchKeys.filter((key) => other.matchKeys.includes(key));
 }
 
 /** One condition's fields: the fact, a tag's key, the comparison and the value it takes. */
@@ -178,6 +186,10 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
   const [appliesTo, setAppliesTo] = useState<Draft[]>(() => (rule?.conditions.appliesTo ?? []).map(draftOf));
   const [passesWhen, setPassesWhen] = useState<Draft[]>(() => (rule?.conditions.passesWhen ?? []).map(draftOf));
   const [match, setMatch] = useState<CustomTestConditions["match"]>(rule?.conditions.match ?? "all");
+  const [comparison, setComparison] = useState<ComparisonDraft | null>(() => {
+    const saved = rule?.conditions.comparedWith;
+    return saved ? { ...saved, having: saved.having.map(draftOf) } : null;
+  });
   // A test whose description repeats its conditions was saved without one: the server wrote it.
   const savedDescription = rule && rule.description !== rule.passesWhen ? rule.description : "";
   const [description, setDescription] = useState(savedDescription);
@@ -196,11 +208,20 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
 
   const chosen = sources.data?.find((item) => item.source === source);
   const choices = chosen?.fields ?? [];
-  const conditions = source
-    ? { source, appliesTo: appliesTo.map(conditionOf), match, passesWhen: passesWhen.map(conditionOf) }
+  // The sources whose records can be told to be the same as this one's.
+  const comparable = chosen ? sources.data?.filter((item) => sharedKeys(chosen, item).length > 0) ?? [] : [];
+  const compared = comparison ? comparable.find((item) => item.source === comparison.source) : undefined;
+  const comparedChoices = compared?.fields ?? [];
+  const conditions: CustomTestConditions | null = source
+    ? {
+      source, appliesTo: appliesTo.map(conditionOf), match, passesWhen: passesWhen.map(conditionOf),
+      ...(comparison ? { comparedWith: { ...comparison, having: comparison.having.map(conditionOf) } } : {}),
+    }
     : null;
-  const conditionsFit = passesWhen.length > 0
-    && [...appliesTo, ...passesWhen].every((draft) => draftFits(draft, choices.find(({ field }) => field === draft.field)));
+  const fits = (drafts: readonly Draft[], facts: readonly CustomTestFieldChoice[]) =>
+    drafts.every((draft) => draftFits(draft, facts.find(({ field }) => field === draft.field)));
+  const conditionsFit = (passesWhen.length > 0 || comparison !== null) && fits([...appliesTo, ...passesWhen], choices)
+    && (!comparison || (compared !== undefined && fits(comparison.having, comparedChoices)));
 
   const preview = useMutation({
     mutationFn: (input: CustomTestConditions) => previewCustomTest(access, input, withRequestTimeout(new AbortController().signal)),
@@ -240,22 +261,33 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
     });
   }
 
-  const list = (drafts: Draft[], set: (drafts: Draft[]) => void) => drafts.map((draft, index) => (
-    <ConditionFields key={draft.id} draft={draft} number={index + 1} choices={choices} isDisabled={busy}
+  const list = (drafts: Draft[], set: (drafts: Draft[]) => void, facts = choices) => drafts.map((draft, index) => (
+    <ConditionFields key={draft.id} draft={draft} number={index + 1} choices={facts} isDisabled={busy}
       showProblems={submitted || previewed}
       onChange={(next) => { set(drafts.map((item) => (item.id === draft.id ? next : item))); changedConditions(); }}
       onRemove={() => { set(drafts.filter((item) => item.id !== draft.id)); changedConditions(); }} />
   ));
-  const add = (drafts: Draft[], set: (drafts: Draft[]) => void, label: string) => choices.length > 0 && (
+  const add = (drafts: Draft[], set: (drafts: Draft[]) => void, label: string, facts = choices) => facts.length > 0 && (
     <Button label={label} variant="secondary" isDisabled={busy}
       onClick={() => {
         // A fact the group does not read yet is the likelier next one.
-        const next = choices.find(({ field }) => !drafts.some((draft) => draft.field === field)) ?? choices[0];
+        const next = facts.find(({ field }) => !drafts.some((draft) => draft.field === field)) ?? facts[0];
         if (!next) return;
         set([...drafts, newDraft(next)]);
         changedConditions();
       }} />
   );
+
+  const compare = (next: ComparisonDraft | null) => {
+    setComparison(next);
+    changedConditions();
+  };
+  const compareWith = (other: CustomTestSourceChoice) => {
+    const [matchBy] = chosen ? sharedKeys(chosen, other) : [];
+    if (matchBy) compare({ source: other.source, matchBy, expected: comparison?.expected ?? "present", having: [] });
+  };
+  const setHaving = (having: Draft[]) => { if (comparison) compare({ ...comparison, having }); };
+  const matchKeys = chosen && compared ? sharedKeys(chosen, compared) : [];
 
   // An edit is judged at once, so it needs its source as much as a new test does.
   const ready = sources.data !== undefined && (rule ? chosen !== undefined : sources.data.length > 0);
@@ -304,6 +336,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                     setSource(next.source);
                     setAppliesTo([]);
                     setPassesWhen(next.fields.slice(0, 1).map(newDraft));
+                    setComparison(null);
                     changedConditions();
                   }}
                   status={submitted && !source ? { type: "error", message: t("customTests.sourceRequired") } : undefined} />
@@ -329,8 +362,57 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                   </RadioList>
                 )}
                 {list(passesWhen, setPassesWhen)}
-                {passesWhen.length === 0 && (submitted || previewed) && <Notice status="error" title={t("customTests.addCondition")} />}
+                {passesWhen.length === 0 && !comparison && (submitted || previewed) && <Notice status="error" title={t("customTests.addCondition")} />}
               </FormSection>
+              {(comparison || comparable.length > 0) && (
+                <FormSection title={t("customTests.compare.title")}
+                  actions={comparison
+                    ? <Button label={t("customTests.compare.remove")} variant="secondary" isDisabled={busy} onClick={() => compare(null)} />
+                    : (
+                      <Button label={t("customTests.compare.add")} variant="secondary" isDisabled={busy}
+                        onClick={() => { const [first] = comparable; if (first) compareWith(first); }} />
+                    )}>
+                  {!comparison ? <Text color="secondary">{t("customTests.compare.none")}</Text> : (
+                    <>
+                      <TightStack>
+                        <Selector label={t("customTests.compare.source")} isDisabled={busy} value={compared?.source ?? ""}
+                          placeholder={t("customTests.chooseSource")}
+                          options={comparable.map((item) => ({ value: item.source, label: sourceLabel(item.source) }))}
+                          onChange={(value) => {
+                            const next = comparable.find((item) => item.source === value);
+                            if (next && next.source !== comparison.source) compareWith(next);
+                          }}
+                          status={compared ? undefined : { type: "error", message: t("customTests.sourceRequired") }} />
+                        {compared && sourceStatus(compared)}
+                      </TightStack>
+                      {matchKeys.length === 1 && (
+                        <TightStack>
+                          <Text type="supporting" color="secondary">{t("customTests.compare.matchBy")}</Text>
+                          <Text>{matchKeyLabel(comparison.matchBy)}</Text>
+                        </TightStack>
+                      )}
+                      {matchKeys.length > 1 && (
+                        <Selector label={t("customTests.compare.matchBy")} isDisabled={busy} value={comparison.matchBy}
+                          options={matchKeys.map((key) => ({ value: key, label: matchKeyLabel(key) }))}
+                          onChange={(value) => {
+                            const matchBy = matchKeys.find((key) => key === value);
+                            if (matchBy) compare({ ...comparison, matchBy });
+                          }} />
+                      )}
+                      <RadioList label={t("customTests.compare.expected")} value={comparison.expected} isDisabled={busy}
+                        onChange={(value) => compare({ ...comparison, expected: value === "absent" ? "absent" : "present" })}>
+                        <RadioListItem value="present" label={t("customTests.compare.present")} />
+                        <RadioListItem value="absent" label={t("customTests.compare.absent")} />
+                      </RadioList>
+                      {comparison.having.length > 0 && (
+                        <Text type="label" display="block">{t("customTests.compare.having")}</Text>
+                      )}
+                      {list(comparison.having, setHaving, comparedChoices)}
+                      <Actions>{add(comparison.having, setHaving, t("customTests.addCondition"), comparedChoices)}</Actions>
+                    </>
+                  )}
+                </FormSection>
+              )}
               <FormSection title={t("customTests.preview")}
                 actions={(
                   <Button label={t("customTests.runPreview")} variant="secondary" isLoading={preview.isPending} isDisabled={busy || preview.isPending}
@@ -338,7 +420,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                 )}>
                 {preview.isError && !preview.isPending && <Notice status="error" title={t("customTests.previewFailed")} />}
                 {preview.isIdle && <Text color="secondary">{t("customTests.previewHint")}</Text>}
-                {preview.data && <EvaluationSummary result={preview.data.result} evaluation={preview.data.evaluation} />}
+                {preview.data && <EvaluationSummary {...preview.data} conditions={preview.variables} />}
               </FormSection>
             </>
           )}

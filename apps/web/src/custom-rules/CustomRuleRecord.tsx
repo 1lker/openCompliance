@@ -48,7 +48,7 @@ import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { isRouteRestricted } from "../workspace-session/selectors";
-import { conditionsText, joinConditions, sourceLabel } from "./conditions";
+import { conditionsText, joinConditions, matchKeyLabel, passesWhenText, sourceLabel } from "./conditions";
 import { hidesOldPass, ReportStateText, ResultCounts } from "./CustomRules";
 import { CustomRuleOutcome, ResourcesToReview } from "./CustomRuleOutcome";
 import CustomTestDrawer from "./CustomTestDrawer";
@@ -317,6 +317,25 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
               )}
               {!rule.retirement && <MetadataListItem label={t("customTests.runs")}>{t("customTests.runsAfter")}</MetadataListItem>}
               <MetadataListItem label={t("rules.source")}>{sourceLabel(test.conditions.source)}</MetadataListItem>
+              {test.conditions.comparedWith && (
+                <MetadataListItem label={t("customTests.compare.with")}>
+                  {sourceLabel(test.conditions.comparedWith.source)}
+                  <InlineFacts>
+                    {latest?.compared?.collectedAt && (
+                      <InlineFact><DateText value={latest.compared.collectedAt} withTime /></InlineFact>
+                    )}
+                    {latest?.compared && latest.compared.unmatchable > 0 && (
+                      <InlineFact>
+                        {t("customTests.compare.unmatchable", {
+                          count: latest.compared.unmatchable,
+                          value: formatInlineCount(latest.compared.unmatchable),
+                          key: matchKeyLabel(test.conditions.comparedWith.matchBy),
+                        })}
+                      </InlineFact>
+                    )}
+                  </InlineFacts>
+                </MetadataListItem>
+              )}
               {access.role === "operator" && !rule.retirement && (
                 <MetadataListItem label={t("customTests.owner")}>
                   <TestOwnerFact access={access} ruleId={rule.id} owner={loaded.owner} onChanged={detail.retry}
@@ -346,7 +365,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         <Region title={t("customTests.resources")} level={2}>
           <EvaluationCaution evaluation={latest} />
           {latest.resources.length > 0
-            ? <ResourcesToReview evaluation={latest} />
+            ? <ResourcesToReview evaluation={latest} conditions={results[0]?.conditions ?? null} />
             : <EmptyState isCompact headingLevel={3} title={t("customTests.noResources")} />}
           {ticketAction}
         </Region>
@@ -382,7 +401,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
                   ? joinConditions(test.conditions.appliesTo, "all") : t("customTests.everyResource")}
               </RecordText>
               <RecordText label={t("rules.passesWhen")}>
-                {joinConditions(test.conditions.passesWhen, test.conditions.match)}
+                {passesWhenText(test.conditions)}
               </RecordText>
             </>
           ) : (

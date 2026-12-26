@@ -371,7 +371,7 @@ pub struct CustomRuleDetail {
     /// The member who answers for a test on connected data; operators only.
     #[schema(required = true)]
     owner: Option<TestOwner>,
-    /// Since when the source of a test on connected data is disconnected, so that its results are
+    /// Since when a source of a test on connected data is disconnected, so that its results are
     /// from before then; null while it is connected.
     #[schema(required = true)]
     source_disconnected_at: Option<DateTime<Utc>>,
@@ -512,9 +512,17 @@ pub async fn read(
         (checked, owner)
     };
     let source_disconnected_at = match &entry.rule.conditions {
-        Some(conditions) => stopped_at(&mut tx, viewer.workspace, conditions.source.provider())
-            .await
-            .map_err(errors::database_unavailable)?,
+        Some(conditions) => {
+            let compared = conditions.compared_with.as_ref().map(|with| with.source);
+            let mut stopped = None;
+            for source in std::iter::once(conditions.source).chain(compared) {
+                let since = stopped_at(&mut tx, viewer.workspace, source.provider())
+                    .await
+                    .map_err(errors::database_unavailable)?;
+                stopped = stopped.or(since);
+            }
+            stopped
+        }
         _ => None,
     };
     tx.commit().await.map_err(errors::database_unavailable)?;

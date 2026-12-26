@@ -1,13 +1,13 @@
 //! The conditions of a custom test and how they judge one resource. A resource whose facts leave a
 //! condition open is undecided: it never passes and never fails.
 
-use std::cmp::Ordering;
+use std::{cmp::Ordering, collections::HashMap};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use super::source::{Field, Operator, Source, ValueType};
+use super::source::{Field, MatchKey, Operator, Source, ValueType};
 use crate::limits::{TEXT_MAX, TITLE_MAX};
 
 /// Whether a resource meets every condition or at least one.
@@ -43,8 +43,122 @@ pub struct Conditions {
     pub applies_to: Vec<Condition>,
     #[serde(rename = "match")]
     pub matching: Match,
-    /// What a resource the test applies to needs to pass: at least one condition.
+    /// What a resource the test applies to needs to pass: at least one condition, unless the test
+    /// compares with another source.
     pub passes_when: Vec<Condition>,
+    /// What another source has to say about the same resource, besides `passesWhen`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compared_with: Option<Comparison>,
+}
+
+/// Whether the other source has to hold a matching record.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = CustomTestExpected)]
+pub enum Expected {
+    Present,
+    Absent,
+}
+
+/// A second source and the record it must, or must not, hold for a resource to pass.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = CustomTestComparison)]
+pub struct Comparison {
+    /// Another source than the one the test judges.
+    pub source: Source,
+    /// Which both sources have.
+    pub match_by: MatchKey,
+    pub expected: Expected,
+    /// Only a record that meets all of these counts; any matching one when empty.
+    pub having: Vec<Condition>,
+}
+
+/// The records of the second source, by what they are matched by.
+#[derive(Default)]
+pub(super) struct Others {
+    by_key: HashMap<String, Vec<Option<bool>>>,
+    /// Whether a record that may count does not say what it is matched by, so that nothing can be
+    /// said to be absent.
+    unmatchable: bool,
+}
+
+impl Others {
+    /// Adds a record: its key, if it has one, and whether it meets the comparison's conditions.
+    pub fn add(&mut self, key: Option<String>, counts: Option<bool>) {
+        match key {
+            Some(key) => self.by_key.entry(key).or_default().push(counts),
+            None => self.unmatchable |= counts != Some(false),
+        }
+    }
+
+    /// Whether a record that counts has this key; `None` when that is open.
+    fn holds(&self, key: Option<&str>) -> Option<bool> {
+        let matching = self.by_key.get(key?).map_or(&[][..], Vec::as_slice);
+        if matching.contains(&Some(true)) {
+            Some(true)
+        } else if self.unmatchable || matching.contains(&None) {
+            None
+        } else {
+            Some(false)
+        }
+    }
+}
+
+impl Comparison {
+    fn normalized(self, judged: Source) -> Option<Self> {
+        let shared = |source: Source| source.match_keys().contains(&self.match_by);
+        if self.source == judged || !shared(judged) || !shared(self.source) {
+            return None;
+        }
+        let source = self.source;
+        Some(Self {
+            having: self
+                .having
+                .into_iter()
+                .map(|condition| condition.normalized(source))
+                .collect::<Option<Vec<_>>>()?,
+            ..self
+        })
+    }
+
+    /// Whether the resource with this key meets the comparison; `None` when that is open.
+    pub(super) fn judge(&self, key: Option<&str>, others: &Others) -> Option<bool> {
+        let held = others.holds(key)?;
+        Some(held == (self.expected == Expected::Present))
+    }
+
+    /// Whether a record of the second source meets the conditions to count.
+    pub(super) fn counts(
+        &self,
+        fact: impl Fn(&Condition) -> Fact,
+        at: DateTime<Utc>,
+    ) -> Option<bool> {
+        every(
+            self.having
+                .iter()
+                .map(|condition| condition.judge(&fact(condition), at)),
+        )
+    }
+
+    /// The comparison as a sentence of a receipt.
+    pub(super) fn sentence(&self) -> String {
+        let (one, _) = self.source.names();
+        let having: Vec<String> = self.having.iter().map(Condition::sentence).collect();
+        let having = if having.is_empty() {
+            String::new()
+        } else {
+            format!(" where {}", having.join(" and "))
+        };
+        let there_is = match self.expected {
+            Expected::Present => "there is at least one",
+            Expected::Absent => "there is no",
+        };
+        format!(
+            "{there_is} {one} with the same {}{having}",
+            self.match_by.text()
+        )
+    }
 }
 
 /// One fact as the inventory holds it.
@@ -217,8 +331,12 @@ impl Conditions {
             applies_to: each(self.applies_to)?,
             matching: self.matching,
             passes_when: each(self.passes_when)?,
+            compared_with: match self.compared_with {
+                Some(comparison) => Some(comparison.normalized(source)?),
+                None => None,
+            },
         };
-        (!conditions.passes_when.is_empty()
+        ((!conditions.passes_when.is_empty() || conditions.compared_with.is_some())
             && conditions.passes_when_text().chars().count() <= TEXT_MAX
             && conditions.fails_when_text().chars().count() <= TEXT_MAX)
             .then_some(conditions)
@@ -240,6 +358,12 @@ impl Conditions {
             Match::All => " and ",
             Match::Any => " or ",
         });
+        let joined = match (&self.compared_with, needed.len()) {
+            (None, _) => joined,
+            (Some(comparison), 0) => comparison.sentence(),
+            (Some(comparison), 1) => format!("{joined} and {}", comparison.sentence()),
+            (Some(comparison), _) => format!("({joined}) and {}", comparison.sentence()),
+        };
         format!("For every {}: {joined}.", self.population_text())
     }
 
@@ -250,30 +374,35 @@ impl Conditions {
         )
     }
 
-    /// Judges a resource by its facts at `at`, and names the conditions it does not meet.
+    /// Judges a resource by its facts at `at` and by the comparison with the other source, `None`
+    /// without one. Names the conditions it does not meet, and says whether the comparison is
+    /// among what it does not meet.
     pub(super) fn judge(
         &self,
         fact: impl Fn(&Condition) -> Fact,
         at: DateTime<Utc>,
-    ) -> (Verdict, Vec<Condition>) {
+        compared: Option<Option<bool>>,
+    ) -> (Verdict, Vec<Condition>, bool) {
         let judge = |condition: &Condition| condition.judge(&fact(condition), at);
         let applies = every(self.applies_to.iter().map(judge));
         if applies == Some(false) {
-            return (Verdict::LeftOut, Vec::new());
+            return (Verdict::LeftOut, Vec::new(), false);
         }
         let results: Vec<Option<bool>> = self.passes_when.iter().map(judge).collect();
         let met = match self.matching {
+            _ if results.is_empty() => Some(true),
             Match::All => every(results.iter().copied()),
             // At least one is met unless none is.
             Match::Any => every(results.iter().map(|met| met.map(|met| !met))).map(|none| !none),
         };
+        let met = every([met, compared.unwrap_or(Some(true))].into_iter());
         let verdict = match (applies, met) {
             (Some(true), Some(true)) => Verdict::Passed,
             (Some(true), Some(false)) => Verdict::Failed,
             _ => Verdict::Undecided,
         };
         if verdict == Verdict::Passed {
-            return (verdict, Vec::new());
+            return (verdict, Vec::new(), false);
         }
         let wanted = (verdict == Verdict::Failed).then_some(false);
         let open = self
@@ -286,7 +415,11 @@ impl Conditions {
             .zip(&results)
             .filter(|(_, met)| **met == wanted)
             .map(|(condition, _)| condition);
-        (verdict, open.chain(unmet).cloned().collect())
+        (
+            verdict,
+            open.chain(unmet).cloned().collect(),
+            compared == Some(wanted),
+        )
     }
 }
 

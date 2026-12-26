@@ -1,11 +1,11 @@
 //! What a custom test can judge: the kinds of resource the connectors list in the asset
-//! inventory, and the facts the inventory holds about each. A fact the source did not report is
+//! inventory and the people the people tests judge by, with the facts held about each. A fact the source did not report is
 //! unknown, never false, so a test can say that it could not decide.
 
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::connector_contract::Provider;
+use crate::{connector_contract::Provider, people_list};
 
 /// A kind of resource one connector lists.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
@@ -26,10 +26,14 @@ pub enum Source {
     KandjiDevices,
     FleetDevices,
     RipplingDevices,
+    /// The people of the workspace's source of people: its HR systems, its directory, or the list a
+    /// member confirmed.
+    People,
 }
 
 /// Every source, in the order the form offers them.
-pub const SOURCES: [Source; 14] = [
+pub const SOURCES: [Source; 15] = [
+    Source::People,
     Source::GithubRepositories,
     Source::GoogleWorkspaceAccounts,
     Source::AwsS3Buckets,
@@ -63,6 +67,7 @@ impl Source {
             Self::KandjiDevices => Provider::Kandji,
             Self::FleetDevices => Provider::Fleet,
             Self::RipplingDevices => Provider::Rippling,
+            Self::People => people_list::PROVIDER,
         }
     }
 
@@ -88,6 +93,7 @@ impl Source {
         match self {
             Self::GithubRepositories => "repository",
             Self::GoogleWorkspaceAccounts => "account",
+            Self::People => "person",
             _ if self.service().is_some() => "system",
             _ => "device",
         }
@@ -131,11 +137,24 @@ impl Source {
             Self::KandjiDevices => ("Kandji device", "Kandji devices"),
             Self::FleetDevices => ("Fleet device", "Fleet devices"),
             Self::RipplingDevices => ("Rippling device", "Rippling devices"),
+            Self::People => ("person", "people"),
+        }
+    }
+
+    /// What a record of this source can be matched to a record of another one by.
+    pub fn match_keys(self) -> &'static [MatchKey] {
+        match self {
+            Self::People | Self::GoogleWorkspaceAccounts => &[MatchKey::Email],
+            _ if self.kind() == "device" => &[MatchKey::SerialNumber, MatchKey::Name],
+            _ => &[MatchKey::Name],
         }
     }
 
     /// The facts a condition on this source may read, in the order the form offers them.
     pub fn fields(self) -> Vec<Field> {
+        if self == Self::People {
+            return vec![Field::EmploymentStatus, Field::Department, Field::Email];
+        }
         let own: &[Field] = match self {
             Self::GithubRepositories => &[Field::Visibility, Field::Archived],
             Self::GoogleWorkspaceAccounts => &[
@@ -191,6 +210,31 @@ pub enum Field {
     OsVersion,
     /// Days since the device last checked in, counted at the collection.
     LastSeenDays,
+    EmploymentStatus,
+    Department,
+    /// A person's work email.
+    Email,
+}
+
+/// What tells that a record of one source and a record of another are about the same thing. Case
+/// and spaces around it do not count.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = CustomTestMatchKey)]
+pub enum MatchKey {
+    Email,
+    Name,
+    SerialNumber,
+}
+
+impl MatchKey {
+    pub(super) fn text(self) -> &'static str {
+        match self {
+            Self::Email => "email",
+            Self::Name => "name",
+            Self::SerialNumber => "serial number",
+        }
+    }
 }
 
 /// How a condition compares a fact.
@@ -257,10 +301,16 @@ impl Field {
             | Self::TwoStepEnrolled
             | Self::TwoStepEnforced
             | Self::DiskEncrypted => ValueType::YesNo,
-            Self::Visibility | Self::AccountType | Self::Platform => ValueType::Choice,
-            Self::Name | Self::Classification | Self::OrgUnit | Self::Tag | Self::Region => {
-                ValueType::Text
+            Self::Visibility | Self::AccountType | Self::Platform | Self::EmploymentStatus => {
+                ValueType::Choice
             }
+            Self::Name
+            | Self::Classification
+            | Self::OrgUnit
+            | Self::Tag
+            | Self::Region
+            | Self::Department
+            | Self::Email => ValueType::Text,
             Self::LastSeenDays => ValueType::Days,
             Self::OsVersion => ValueType::Version,
             Self::Owner | Self::ScopeEntry => ValueType::None,
@@ -288,6 +338,7 @@ impl Field {
         match self {
             Self::Visibility => &["private", "internal", "public"],
             Self::AccountType => &["administrator", "user"],
+            Self::EmploymentStatus => &["active", "not_started", "leaver"],
             Self::Platform => &[
                 "macos", "windows", "linux", "ios", "ipados", "android", "chromeos",
             ],
@@ -314,6 +365,9 @@ impl Field {
             Self::DiskEncrypted => "Disk encrypted",
             Self::OsVersion => "Operating system version",
             Self::LastSeenDays => "Days since last check-in",
+            Self::EmploymentStatus => "Employment status",
+            Self::Department => "Department",
+            Self::Email => "Work email",
         }
     }
 }

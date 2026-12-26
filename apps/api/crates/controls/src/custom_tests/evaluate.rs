@@ -1,8 +1,10 @@
 //! Judging a custom test against the data the connectors last collected, and recording the result
 //! the way a connector's own test records its run. The latest collection has to be complete and
-//! recent: anything else is insufficient evidence, whatever the resources listed before say.
+//! recent: anything else is insufficient evidence, whatever the resources listed before say. A test
+//! that compares with a second source asks the same of both, and a second source that is not
+//! connected or lists nothing decides nothing either.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
@@ -11,8 +13,8 @@ use sqlx::{FromRow, PgConnection, PgPool, types::Json};
 use utoipa::ToSchema;
 
 use super::{
-    conditions::{Condition, Conditions, Fact, Verdict},
-    source::{Field, Source},
+    conditions::{Comparison, Condition, Conditions, Fact, Others, Verdict},
+    source::{Field, MatchKey, Source},
 };
 use crate::{
     aws_connector,
@@ -26,17 +28,23 @@ use crate::{
         schedule::POLL_INTERVAL,
     },
     control_register::PAGE_SIZE,
+    hr_roster::{self, Latest, Status},
+    roster_age,
 };
 
 /// The version of the judging a receipt names.
 const COLLECTOR_VERSION: &str = "custom-test@1";
+
+/// How much newer the people have to be read for a result that finds nothing else new. A list kept
+/// by hand is read at every look, so each look would record one.
+const PEOPLE_READ_AGAIN_HOURS: i64 = 24;
 
 /// One resource and how the test judges it.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = CustomTestResource)]
 pub struct Resource {
-    /// The resource's record in the asset inventory.
+    /// The resource's record in the asset inventory; for a person, their ID in the source of people.
     pub asset_id: String,
     pub name: String,
     /// The AWS account that holds it; none for a resource of another source.
@@ -45,6 +53,38 @@ pub struct Resource {
     pub verdict: Verdict,
     /// The conditions it does not meet, or that its facts leave open.
     pub conditions: Vec<Condition>,
+    /// Whether the comparison with the other source is also not met, or open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub comparison: bool,
+}
+
+/// The second source of a test as it was read. It decides nothing unless it was collected whole,
+/// recently, and lists something.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = CustomTestComparedSource)]
+pub struct ComparedSource {
+    /// When it was last collected; null when it is not connected or was never collected.
+    #[schema(required = true)]
+    pub collected_at: Option<DateTime<Utc>>,
+    /// Whether that collection read the whole source.
+    pub complete: bool,
+    /// Whether that collection was too long ago to count.
+    pub outdated: bool,
+    /// The AWS accounts that collection did not read whole; empty for another source.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unread_accounts: Vec<String>,
+    /// The records it lists.
+    pub listed: usize,
+    /// Those that do not state what they are matched by. While one of them may count, no resource
+    /// is said to have no match.
+    pub unmatchable: usize,
+}
+
+impl ComparedSource {
+    fn decides(&self) -> bool {
+        self.collected_at.is_some() && self.complete && !self.outdated && self.listed > 0
+    }
 }
 
 /// What a test found in the data collected last.
@@ -65,6 +105,9 @@ pub struct Evaluation {
     /// When a member last changed one of the resources in the asset inventory.
     #[schema(required = true)]
     pub decided_at: Option<DateTime<Utc>>,
+    /// The second source of a test that compares with one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compared: Option<ComparedSource>,
     /// Resources the source lists.
     pub listed: usize,
     /// Those the test applies to: passed, failed and undecided together.
@@ -74,6 +117,22 @@ pub struct Evaluation {
     pub undecided: usize,
     /// The first resources, failed ones first, then undecided ones. A preview adds passed ones.
     pub resources: Vec<Resource>,
+}
+
+impl Evaluation {
+    /// Whether everything the test reads was read whole and recently enough to decide.
+    fn decides(&self) -> bool {
+        self.complete
+            && !self.outdated
+            && self.compared.as_ref().is_none_or(ComparedSource::decides)
+    }
+
+    /// The evaluation as its receipt keeps it: without the resources that passed.
+    fn without_passed(mut self) -> Self {
+        self.resources
+            .retain(|resource| resource.verdict != Verdict::Passed);
+        self
+    }
 }
 
 /// An evaluation with everything its receipt needs.
@@ -151,7 +210,25 @@ impl AssetRow {
                 .and_then(Value::as_str)
                 .and_then(|at| at.parse().ok())
                 .map_or(Fact::Unknown, Fact::Seen),
+            // Only the people have these.
+            Field::EmploymentStatus | Field::Department | Field::Email => Fact::Unknown,
         }
+    }
+
+    /// What `key` matches this resource by; `None` when the source did not report it.
+    fn key(&self, key: MatchKey) -> Option<String> {
+        match key {
+            MatchKey::Email => Some(&self.name).filter(|name| self.named && name.contains('@')),
+            MatchKey::Name => Some(&self.name).filter(|_| self.named),
+            MatchKey::SerialNumber => {
+                return self
+                    .details
+                    .get("serialNumber")
+                    .and_then(Value::as_str)
+                    .and_then(match_text);
+            }
+        }
+        .and_then(|name| match_text(name))
     }
 
     /// The tag `key`, unless the resource's tags could not be read.
@@ -166,11 +243,176 @@ impl AssetRow {
     }
 }
 
+/// `text` as it is matched, or `None` when nothing is left of it.
+fn match_text(text: &str) -> Option<String> {
+    Some(text.trim().to_lowercase()).filter(|text| !text.is_empty())
+}
+
+/// One person of the workspace's source of people. Somebody whose records conflict has no known
+/// status or department.
+struct PersonRow {
+    id: String,
+    email: Option<String>,
+    status: Option<Status>,
+    department: Option<String>,
+}
+
+impl PersonRow {
+    fn fact(&self, condition: &Condition) -> Fact {
+        let text = |value: Option<&String>| {
+            value
+                .map(|value| value.trim())
+                .filter(|value| !value.is_empty())
+                .map_or(Fact::Unknown, |value| Fact::Text(value.to_owned()))
+        };
+        match condition.field {
+            Field::EmploymentStatus => match self.status {
+                Some(Status::Active) => Fact::Text("active".to_owned()),
+                Some(Status::NotStarted) => Fact::Text("not_started".to_owned()),
+                Some(Status::Leaver) => Fact::Text("leaver".to_owned()),
+                Some(Status::Other) | None => Fact::Unknown,
+            },
+            Field::Department => text(self.department.as_ref()),
+            Field::Email => text(self.email.as_ref()),
+            _ => Fact::Unknown,
+        }
+    }
+}
+
+/// The people a people test would judge by now, or `None` when the workspace has no source of
+/// people. Whoever the systems disagree about is listed once, with nothing known but the email.
+async fn people(
+    connection: &mut PgConnection,
+    workspace: &str,
+) -> Result<Option<Collected>, sqlx::Error> {
+    let Latest::One(recorded) =
+        hr_roster::latest_for_checks_of_any_age(connection, workspace).await?
+    else {
+        return Ok(None);
+    };
+    let roster = recorded.roster;
+    let now = Utc::now();
+    let conflicting: HashSet<String> = roster
+        .conflicts
+        .iter()
+        .filter_map(|conflict| match_text(&conflict.work_email))
+        .collect();
+    let mut people: Vec<PersonRow> = roster
+        .people
+        .into_iter()
+        .filter(|person| {
+            person
+                .work_email
+                .as_deref()
+                .and_then(match_text)
+                .is_none_or(|email| !conflicting.contains(&email))
+        })
+        .map(|person| PersonRow {
+            id: person.id,
+            email: person.work_email,
+            status: Some(person.status),
+            department: person.department,
+        })
+        .collect();
+    people.extend(
+        roster
+            .conflicts
+            .into_iter()
+            .enumerate()
+            .map(|(at, conflict)| PersonRow {
+                id: format!("conflict-{at}"),
+                // A conflict about somebody without an email says so in its place.
+                email: Some(conflict.work_email).filter(|email| email.contains('@')),
+                status: None,
+                department: None,
+            }),
+    );
+    people.sort_by(|a, b| (&a.email, &a.id).cmp(&(&b.email, &b.id)));
+    Ok(Some(Collected {
+        collected_at: roster.as_of,
+        complete: roster.complete,
+        outdated: roster_age::outdated(roster.as_of, now)
+            || roster
+                .sources
+                .iter()
+                .any(|source| roster_age::outdated(source.as_of, now)),
+        sources: Vec::new(),
+        unread: Vec::new(),
+        people,
+    }))
+}
+
+/// One record of a source, whichever it is.
+enum Record {
+    Asset(Box<AssetRow>),
+    Person(PersonRow),
+}
+
+impl Record {
+    fn id(&self) -> &str {
+        match self {
+            Self::Asset(asset) => &asset.id,
+            Self::Person(person) => &person.id,
+        }
+    }
+
+    /// The ID its source gives it.
+    fn provider_id(&self) -> &str {
+        match self {
+            Self::Asset(asset) => &asset.provider_id,
+            Self::Person(person) => &person.id,
+        }
+    }
+
+    fn name(&self) -> &str {
+        match self {
+            Self::Asset(asset) => &asset.name,
+            Self::Person(person) => person.email.as_deref().unwrap_or(&person.id),
+        }
+    }
+
+    fn fact(&self, condition: &Condition) -> Fact {
+        match self {
+            Self::Asset(asset) => asset.fact(condition),
+            Self::Person(person) => person.fact(condition),
+        }
+    }
+
+    fn key(&self, key: MatchKey) -> Option<String> {
+        match (self, key) {
+            (Self::Asset(asset), key) => asset.key(key),
+            (Self::Person(person), MatchKey::Email) => person.email.as_deref().and_then(match_text),
+            (Self::Person(_), _) => None,
+        }
+    }
+}
+
+/// What each record is matched by. A serial number that two records share, such as a maker's
+/// placeholder, tells neither apart, so it matches nothing.
+fn keys(records: &[Record], key: MatchKey) -> Vec<Option<String>> {
+    let mut keys: Vec<Option<String>> = records.iter().map(|record| record.key(key)).collect();
+    if key == MatchKey::SerialNumber {
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        for key in keys.iter().flatten() {
+            *seen.entry(key.clone()).or_default() += 1;
+        }
+        for key in &mut keys {
+            key.take_if(|key| seen[key.as_str()] > 1);
+        }
+    }
+    keys
+}
+
 /// The state of a source's latest collection.
 #[derive(FromRow)]
 pub(super) struct Collected {
     pub collected_at: DateTime<Utc>,
     pub complete: bool,
+    /// Whether it is older than a result may be to still count.
+    #[sqlx(skip)]
+    pub outdated: bool,
+    #[sqlx(skip)]
+    people: Vec<PersonRow>,
     sources: Vec<String>,
     /// The AWS accounts with a listing it did not read, by ID.
     unread: Vec<String>,
@@ -198,14 +440,17 @@ fn account_name(names: &HashMap<String, String>, account_id: &str) -> String {
 
 /// The latest collection of `source`, or `None` when it was never collected or its connector is
 /// gone since ([`source_gone`]). A listing the latest collection no longer reads, such as a region
-/// taken out of the selection, does not count.
+/// taken out of the selection, does not count. The people are read as a people test reads them.
 pub(super) async fn collected(
     connection: &mut PgConnection,
     workspace: &str,
     source: Source,
 ) -> Result<Option<Collected>, sqlx::Error> {
+    if source == Source::People {
+        return people(connection, workspace).await;
+    }
     let disconnected = source_gone("$1", "$2", "attempted_at", "statement_timestamp()");
-    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+    let latest: Option<Collected> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "WITH latest AS (
              SELECT source, complete, attempted_at,
                     max(attempted_at) OVER () AS collected_at
@@ -228,12 +473,84 @@ pub(super) async fn collected(
     .bind(source.kind())
     .bind(source.service())
     .fetch_optional(connection)
-    .await
+    .await?;
+    let oldest = Utc::now() - Duration::days(i64::from(PASS_COUNTS_DAYS));
+    Ok(latest.map(|collected| Collected {
+        outdated: collected.collected_at < oldest,
+        ..collected
+    }))
 }
 
-/// Whether the collection is older than a connector test's result may be to still count.
-fn outdated(collected: &Collected) -> bool {
-    Utc::now() - collected.collected_at > Duration::days(i64::from(PASS_COUNTS_DAYS))
+/// What a test reads: its source's latest collection and, when it compares with a second source,
+/// that one's.
+pub(super) struct Read {
+    collected: Collected,
+    compared: Option<(Source, Option<Collected>)>,
+    decided_at: Option<DateTime<Utc>>,
+}
+
+impl Read {
+    /// Whether every source the test names is connected and was collected.
+    pub fn has_every_source(&self) -> bool {
+        self.compared
+            .as_ref()
+            .is_none_or(|(_, collected)| collected.is_some())
+    }
+
+    /// Whether `last` was judged on the same collections.
+    fn is_same_as(&self, last: &Evaluation) -> bool {
+        let same = |collected: &Collected, at, complete, outdated, unread: &[String]| {
+            collected.collected_at == at
+                && collected.complete == complete
+                && collected.outdated == outdated
+                && collected.unread.len() == unread.len()
+        };
+        let compared = match (&self.compared, &last.compared) {
+            (None, None) => true,
+            (Some((_, None)), Some(last)) => last.collected_at.is_none(),
+            (Some((_, Some(now))), Some(last)) => last.collected_at.is_some_and(|at| {
+                same(now, at, last.complete, last.outdated, &last.unread_accounts)
+            }),
+            _ => false,
+        };
+        compared
+            && self.decided_at == last.decided_at
+            && same(
+                &self.collected,
+                last.collected_at,
+                last.complete,
+                last.outdated,
+                &last.unread_accounts,
+            )
+    }
+}
+
+/// Reads what `conditions` name; `None` when the source the test judges has no collection.
+pub(super) async fn read(
+    connection: &mut PgConnection,
+    workspace: &str,
+    conditions: &Conditions,
+) -> Result<Option<Read>, sqlx::Error> {
+    let Some(collected) = collected(connection, workspace, conditions.source).await? else {
+        return Ok(None);
+    };
+    let mut decided = decided_at(connection, workspace, conditions.source, &collected).await?;
+    let compared = match &conditions.compared_with {
+        None => None,
+        Some(comparison) => {
+            let other = self::collected(connection, workspace, comparison.source).await?;
+            if let Some(other) = &other {
+                decided =
+                    decided.max(decided_at(connection, workspace, comparison.source, other).await?);
+            }
+            Some((comparison.source, other))
+        }
+    };
+    Ok(Some(Read {
+        collected,
+        compared,
+        decided_at: decided,
+    }))
 }
 
 /// SQL: the assets of a collection: `$1` is the workspace, `$2` the provider, `$3` the kind and
@@ -250,6 +567,9 @@ async fn decided_at(
     source: Source,
     collected: &Collected,
 ) -> Result<Option<DateTime<Utc>>, sqlx::Error> {
+    if source == Source::People {
+        return Ok(None);
+    }
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT GREATEST(
              (SELECT max(event.at) FROM asset_events event
@@ -269,18 +589,17 @@ async fn decided_at(
     .await
 }
 
-/// Judges every resource of the source's latest collection; `None` when there is none.
-pub(super) async fn judge(
+/// The active records of a collection, by name.
+async fn records(
     connection: &mut PgConnection,
     workspace: &str,
-    conditions: &Conditions,
-) -> Result<Option<Judged>, sqlx::Error> {
-    let source = conditions.source;
-    let Some(collected) = collected(connection, workspace, source).await? else {
-        return Ok(None);
-    };
-    let decided_at = decided_at(connection, workspace, source, &collected).await?;
-    let names = account_names(connection, workspace, source).await?;
+    source: Source,
+    collected: &mut Collected,
+) -> Result<Vec<Record>, sqlx::Error> {
+    if source == Source::People {
+        let people = std::mem::take(&mut collected.people);
+        return Ok(people.into_iter().map(Record::Person).collect());
+    }
     let assets: Vec<AssetRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT asset.id::text AS id, asset.provider_id, asset.name, asset.source, asset.details,
                 asset.owner_member_id IS NOT NULL AS owned, asset.classification,
@@ -325,46 +644,119 @@ pub(super) async fn judge(
     .fetch_all(connection)
     .await?;
 
+    Ok(assets
+        .into_iter()
+        .map(|asset| Record::Asset(Box::new(asset)))
+        .collect())
+}
+
+/// How evidence names the AWS accounts a collection did not read whole.
+fn unread_names(names: &HashMap<String, String>, collected: &Collected) -> Vec<String> {
+    collected
+        .unread
+        .iter()
+        .map(|account| account_name(names, account))
+        .collect()
+}
+
+/// Judges every resource of what was read.
+pub(super) async fn judge(
+    connection: &mut PgConnection,
+    workspace: &str,
+    conditions: &Conditions,
+    read: Read,
+) -> Result<Judged, sqlx::Error> {
+    let source = conditions.source;
+    let Read {
+        mut collected,
+        compared,
+        decided_at,
+    } = read;
+    let names = account_names(connection, workspace, source).await?;
+    let listed = records(connection, workspace, source, &mut collected).await?;
+    let mut others = Others::default();
+    let compared = match (&conditions.compared_with, compared) {
+        (Some(comparison), Some((other, Some(mut read)))) => {
+            let names = account_names(connection, workspace, other).await?;
+            let listed = records(connection, workspace, other, &mut read).await?;
+            let keys = keys(&listed, comparison.match_by);
+            let summary = ComparedSource {
+                collected_at: Some(read.collected_at),
+                complete: read.complete,
+                outdated: read.outdated,
+                unread_accounts: unread_names(&names, &read),
+                listed: listed.len(),
+                unmatchable: keys.iter().filter(|key| key.is_none()).count(),
+            };
+            for (record, key) in listed.iter().zip(keys) {
+                let counts =
+                    comparison.counts(|condition| record.fact(condition), read.collected_at);
+                others.add(key, counts);
+            }
+            Some(summary)
+        }
+        (Some(_), _) => Some(ComparedSource::default()),
+        (None, _) => None,
+    };
     let mut evaluation = Evaluation {
         collected_at: collected.collected_at,
         complete: collected.complete,
-        unread_accounts: collected
-            .unread
-            .iter()
-            .map(|account| account_name(&names, account))
-            .collect(),
-        outdated: outdated(&collected),
+        unread_accounts: unread_names(&names, &collected),
+        outdated: collected.outdated,
         decided_at,
-        listed: assets.len(),
+        compared,
+        listed: listed.len(),
         applies: 0,
         passed: 0,
         failed: 0,
         undecided: 0,
         resources: Vec::new(),
     };
+    // Nothing is said about a match in a source that decides nothing.
+    let can_compare = evaluation
+        .compared
+        .as_ref()
+        .is_none_or(ComparedSource::decides);
+    let keys = conditions.compared_with.as_ref().map_or_else(
+        || vec![None; listed.len()],
+        |comparison| keys(&listed, comparison.match_by),
+    );
     let mut failing = Vec::new();
-    for asset in &assets {
-        let (verdict, open) =
-            conditions.judge(|condition| asset.fact(condition), collected.collected_at);
+    for (record, key) in listed.iter().zip(keys) {
+        let met = conditions.compared_with.as_ref().map(|comparison| {
+            can_compare
+                .then(|| comparison.judge(key.as_deref(), &others))
+                .flatten()
+        });
+        let (verdict, open, comparison) = conditions.judge(
+            |condition| record.fact(condition),
+            collected.collected_at,
+            met,
+        );
         match verdict {
             Verdict::LeftOut => continue,
             Verdict::Passed => evaluation.passed += 1,
             Verdict::Undecided => evaluation.undecided += 1,
             Verdict::Failed => {
                 evaluation.failed += 1;
-                failing.push(FailingResource::new(&asset.provider_id, &asset.name));
+                failing.push(FailingResource::new(record.provider_id(), record.name()));
             }
         }
         evaluation.applies += 1;
         evaluation.resources.push(Resource {
-            asset_id: asset.id.clone(),
-            name: asset.name.clone(),
-            account: (source.provider() == Provider::Aws)
-                .then(|| asset.source.split('/').next())
-                .flatten()
-                .map(|account| account_name(&names, account)),
+            asset_id: record.id().to_owned(),
+            name: record.name().to_owned(),
+            account: match record {
+                Record::Asset(asset) if source.provider() == Provider::Aws => asset
+                    .source
+                    .split('/')
+                    .next()
+                    .map(|account| account_name(&names, account)),
+                _ => None,
+            },
             verdict,
             conditions: open,
+            comparison,
         });
     }
     evaluation
@@ -375,7 +767,7 @@ pub(super) async fn judge(
             _ => 2,
         });
     evaluation.resources.truncate(PAGE_SIZE);
-    let outcome = if !evaluation.complete || evaluation.outdated {
+    let outcome = if !evaluation.decides() {
         Outcome::InsufficientEvidence
     } else if evaluation.failed > 0 {
         Outcome::Failed
@@ -386,11 +778,11 @@ pub(super) async fn judge(
     } else {
         Outcome::NotApplicable
     };
-    Ok(Some(Judged {
+    Ok(Judged {
         evaluation,
         outcome,
         failing,
-    }))
+    })
 }
 
 /// The definition a result is recorded under.
@@ -415,18 +807,46 @@ pub(super) fn status(outcome: Outcome) -> CheckStatus {
 /// `custom_rule_results.coverage_reason` however many accounts were not read.
 const UNREAD_ACCOUNTS_NAMED: usize = 3;
 
-/// What the latest collection left unread, naming the first AWS accounts it did not read whole.
-fn not_whole(evaluation: &Evaluation) -> String {
-    let unread = &evaluation.unread_accounts;
+/// What a collection left unread, naming the first AWS accounts it did not read whole.
+fn not_whole(collection: &str, unread: &[String]) -> String {
     let named = unread[..unread.len().min(UNREAD_ACCOUNTS_NAMED)].join(", ");
     match unread.len().saturating_sub(UNREAD_ACCOUNTS_NAMED) {
-        _ if unread.is_empty() => "The latest collection did not read the whole source.".to_owned(),
-        0 => format!("The latest collection did not read all of {named}."),
-        more => format!("The latest collection did not read all of {named} and {more} more."),
+        _ if unread.is_empty() => format!("{collection} did not read the whole source."),
+        0 => format!("{collection} did not read all of {named}."),
+        more => format!("{collection} did not read all of {named} and {more} more."),
     }
 }
 
-fn summary(evaluation: &Evaluation, plural: &str) -> String {
+/// Why the result is insufficient evidence whatever the resources say: what is wrong with either
+/// source. `None` when both decide.
+fn shortfall(evaluation: &Evaluation, conditions: &Conditions) -> Option<String> {
+    let mut faults = Vec::new();
+    if !evaluation.complete {
+        faults.push(not_whole(
+            "The latest collection",
+            &evaluation.unread_accounts,
+        ));
+    } else if evaluation.outdated {
+        faults.push("The latest collection is too old to count.".to_owned());
+    }
+    if let (Some(compared), Some(comparison)) = (&evaluation.compared, &conditions.compared_with) {
+        let (_, plural) = comparison.source.names();
+        let collection = format!("The latest collection of {plural}");
+        if compared.collected_at.is_none() {
+            faults.push(format!("There is no list of {plural} to compare with."));
+        } else if !compared.complete {
+            faults.push(not_whole(&collection, &compared.unread_accounts));
+        } else if compared.outdated {
+            faults.push(format!("{collection} is too old to count."));
+        } else if compared.listed == 0 {
+            faults.push(format!("{collection} lists nothing to compare with."));
+        }
+    }
+    (!faults.is_empty()).then(|| faults.join(" "))
+}
+
+fn summary(evaluation: &Evaluation, conditions: &Conditions) -> String {
+    let (_, plural) = conditions.source.names();
     let judged = format!(
         "{} {plural} listed; the test applies to {}: {} passed, {} failed, {} undecided.",
         evaluation.listed,
@@ -435,12 +855,9 @@ fn summary(evaluation: &Evaluation, plural: &str) -> String {
         evaluation.failed,
         evaluation.undecided
     );
-    if !evaluation.complete {
-        format!("{} Before it: {judged}", not_whole(evaluation))
-    } else if evaluation.outdated {
-        format!("The latest collection is too old to count. In it: {judged}")
-    } else {
-        judged
+    match shortfall(evaluation, conditions) {
+        Some(faults) => format!("{faults} Of the resources: {judged}"),
+        None => judged,
     }
 }
 
@@ -465,11 +882,6 @@ pub(super) async fn run(
     else {
         return Ok(false);
     };
-    let source = definition.conditions.source;
-    let Some(collected) = collected(connection, workspace, source).await? else {
-        return Ok(false);
-    };
-    let decided = decided_at(connection, workspace, source, &collected).await?;
     let last: Option<(i32, Json<Evaluation>)> = sqlx::query_as(
         "SELECT result.rule_version, result.evaluation FROM custom_rule_results result
          JOIN checks ON (checks.workspace_id, checks.id) = (result.workspace_id, result.check_id)
@@ -480,21 +892,82 @@ pub(super) async fn run(
     .bind(rule_id)
     .fetch_optional(&mut *connection)
     .await?;
-    if last.is_some_and(|(version, last)| {
-        version == definition.version
-            && last.collected_at == collected.collected_at
-            && last.complete == collected.complete
-            && last.unread_accounts.len() == collected.unread.len()
-            && last.decided_at == decided
-            && last.outdated == outdated(&collected)
-    }) {
+    let last = last
+        .filter(|(version, _)| *version == definition.version)
+        .map(|(_, Json(last))| last);
+    let conditions = &definition.conditions;
+    let read = match (read(connection, workspace, conditions).await?, &last) {
+        (Some(read), _) => read,
+        // A connector that is gone takes its results along; the people have none, so a test of them
+        // says itself that they are no longer there.
+        (None, Some(last)) if conditions.source == Source::People => Read {
+            collected: Collected {
+                collected_at: last.collected_at,
+                complete: false,
+                outdated: false,
+                people: Vec::new(),
+                sources: Vec::new(),
+                unread: Vec::new(),
+            },
+            compared: None,
+            decided_at: None,
+        },
+        (None, _) => return Ok(false),
+    };
+    if last.as_ref().is_some_and(|last| read.is_same_as(last)) && !reads_people(conditions) {
         return Ok(false);
     }
-    let Some(judged) = judge(connection, workspace, &definition.conditions).await? else {
+    let judged = judge(connection, workspace, conditions, read).await?;
+    if let Some(last) = last
+        && reads_people(conditions)
+        && finds_the_same(conditions, &last, &judged.evaluation)
+    {
         return Ok(false);
-    };
+    }
     record(connection, workspace, rule_id, &definition, judged).await?;
     Ok(true)
+}
+
+fn reads_people(conditions: &Conditions) -> bool {
+    let compared = conditions.compared_with.as_ref();
+    conditions.source == Source::People
+        || compared.is_some_and(|with| with.source == Source::People)
+}
+
+/// Whether a test that reads the people finds what its last result says, on no newer collection of
+/// another source and on people read less than [`PEOPLE_READ_AGAIN_HOURS`] later.
+fn finds_the_same(conditions: &Conditions, last: &Evaluation, now: &Evaluation) -> bool {
+    let is_new =
+        |source: Source, last: Option<DateTime<Utc>>, now: Option<DateTime<Utc>>| match (last, now)
+        {
+            (Some(last), Some(now)) if source == Source::People => {
+                now - last >= Duration::hours(PEOPLE_READ_AGAIN_HOURS)
+            }
+            (last, now) => last != now,
+        };
+    let read_at = |evaluation: &Evaluation| {
+        evaluation
+            .compared
+            .as_ref()
+            .and_then(|compared| compared.collected_at)
+    };
+    if is_new(
+        conditions.source,
+        Some(last.collected_at),
+        Some(now.collected_at),
+    ) || conditions
+        .compared_with
+        .as_ref()
+        .is_some_and(|with| is_new(with.source, read_at(last), read_at(now)))
+    {
+        return false;
+    }
+    let mut now = now.clone().without_passed();
+    now.collected_at = last.collected_at;
+    if let Some(compared) = &mut now.compared {
+        compared.collected_at = read_at(last);
+    }
+    now == *last
 }
 
 async fn record(
@@ -505,25 +978,29 @@ async fn record(
     judged: Judged,
 ) -> Result<(), sqlx::Error> {
     let Judged {
-        mut evaluation,
+        evaluation,
         outcome,
         failing,
     } = judged;
-    evaluation
-        .resources
-        .retain(|resource| resource.verdict != Verdict::Passed);
-    let source = definition.conditions.source;
+    let evaluation = evaluation.without_passed();
+    let conditions = &definition.conditions;
+    let source = conditions.source;
     let (_, plural) = source.names();
     // The database keeps microseconds: a finer time would read back as another one.
     let now: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()")
         .fetch_one(&mut *connection)
         .await?;
-    let description = summary(&evaluation, plural);
+    let description = summary(&evaluation, conditions);
+    let inventory = if source == Source::People {
+        "people roster"
+    } else {
+        "asset inventory"
+    };
     let fact = |key: String, label: &str, detail: String, observed_at| Observation {
         key,
         label: label.to_owned(),
         detail,
-        source: "Open Compliance asset inventory".to_owned(),
+        source: format!("Open Compliance {inventory}"),
         observed_at,
     };
     let mut observations = vec![
@@ -540,17 +1017,39 @@ async fn record(
             now,
         ),
     ];
+    if let (Some(compared), Some(comparison)) = (&evaluation.compared, &conditions.compared_with)
+        && let Some(read_at) = compared.collected_at
+    {
+        let (_, others) = comparison.source.names();
+        observations.push(fact(
+            "compared-with".to_owned(),
+            "Compared with",
+            format!(
+                "{} {others} listed, {} of them without the {} they are matched by.",
+                compared.listed,
+                compared.unmatchable,
+                comparison.match_by.text()
+            ),
+            read_at,
+        ));
+    }
     observations.extend(evaluation.resources.iter().map(|resource| {
+        let comparison = conditions.compared_with.as_ref();
         let conditions: Vec<String> = resource
             .conditions
             .iter()
             .map(Condition::sentence)
+            .chain(
+                comparison
+                    .filter(|_| resource.comparison)
+                    .map(Comparison::sentence),
+            )
             .collect();
         let conditions = conditions.join("; ");
         let found = if resource.verdict == Verdict::Failed {
             format!("Not met: {conditions}.")
         } else {
-            format!("Not reported by the source: {conditions}.")
+            format!("Could not be decided: {conditions}.")
         };
         fact(
             format!("resource-{}", resource.asset_id),
@@ -562,7 +1061,8 @@ async fn record(
             evaluation.collected_at,
         )
     }));
-    let read = evaluation.complete && !evaluation.outdated;
+    let shortfall = shortfall(&evaluation, conditions);
+    let read = shortfall.is_none();
     let coverage = if read {
         Coverage::complete()
     } else {
@@ -580,11 +1080,14 @@ async fn record(
                 statement: definition.passes_when.clone(),
             },
             target: Target {
-                id: "asset-inventory".to_owned(),
+                id: inventory.replace(' ', "-"),
                 name: plural.to_owned(),
             },
             run: ImportedCollectionRun {
-                requested_scope: vec![plural.to_owned()],
+                requested_scope: std::iter::once(source)
+                    .chain(conditions.compared_with.as_ref().map(|with| with.source))
+                    .map(|source| source.names().1.to_owned())
+                    .collect(),
                 window_from: None,
                 as_of: evaluation.collected_at,
                 collector_version: COLLECTOR_VERSION.to_owned(),
@@ -619,13 +1122,7 @@ async fn record(
     } else {
         ResultCoverage::Incomplete
     })
-    .bind((!read).then(|| {
-        if evaluation.complete {
-            "The latest collection is too old to count.".to_owned()
-        } else {
-            not_whole(&evaluation)
-        }
-    }))
+    .bind(shortfall)
     .bind(Json(&evaluation))
     .execute(connection)
     .await?;
@@ -676,6 +1173,9 @@ pub(super) async fn listed(
     source: Source,
     collected: &Collected,
 ) -> Result<i64, sqlx::Error> {
+    if source == Source::People {
+        return Ok(i64::try_from(collected.people.len()).unwrap_or(i64::MAX));
+    }
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT count(*) {COLLECTED_ASSETS} AND asset.state = 'active'"
     )))

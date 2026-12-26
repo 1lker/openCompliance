@@ -2454,7 +2454,7 @@
     "outdated": "La última recopilación es demasiado antigua, por lo que la evidencia es insuficiente.",
     "passes": "Aprobado",
     "notMet": "No se cumple: {{conditions}}",
-    "notReported": "La fuente no lo informa: {{conditions}}",
+    "notReported": "Sin decidir: {{conditions}}",
     "more_one": "Y {{value}} más",
     "more_other": "Y {{value}} más",
     "responsibility": "Responsabilidad",
@@ -2522,14 +2522,20 @@
       "platform": "Plataforma",
       "disk_encrypted": "Disco cifrado",
       "os_version": "Versión del sistema operativo",
-      "last_seen_days": "Días desde la última conexión"
+      "last_seen_days": "Días desde la última conexión",
+      "employment_status": "Situación laboral",
+      "department": "Departamento",
+      "email": "Correo de trabajo"
     },
     "options": {
       "private": "Privado",
       "internal": "Interno",
       "public": "Público",
       "administrator": "Administrador",
-      "user": "Usuario"
+      "user": "Usuario",
+      "active": "En activo",
+      "not_started": "Sin empezar",
+      "leaver": "Ya no trabaja aquí"
     },
     "sources": {
       "github_repositories": "Repositorios de GitHub",
@@ -2545,7 +2551,8 @@
       "jumpcloud_devices": "Dispositivos de JumpCloud",
       "kandji_devices": "Dispositivos de Kandji",
       "fleet_devices": "Dispositivos de Fleet",
-      "rippling_devices": "Dispositivos de Rippling"
+      "rippling_devices": "Dispositivos de Rippling",
+      "people": "Personas"
     },
     "ticket": "Ticket",
     "say": {
@@ -2569,6 +2576,33 @@
       "waits": "La prueba espera su primera ejecución.",
       "unread": "No se leyeron todos los datos, así que la prueba no puede decidir.",
       "outdated": "Los datos son demasiado antiguos para que la prueba decida."
+    },
+    "compare": {
+      "with": "Comparado con",
+      "title": "Comparar con otra fuente",
+      "add": "Comparar",
+      "remove": "Quitar comparación",
+      "none": "Sin comparación",
+      "source": "Fuente",
+      "matchBy": "Emparejar por",
+      "expected": "Un recurso pasa cuando una coincidencia",
+      "present": "Existe",
+      "absent": "No existe",
+      "having": "Solo coincidencias donde",
+      "presentText": "Encontrado en {{source}} ({{key}})",
+      "absentText": "No encontrado en {{source}} ({{key}})",
+      "where": "{{match}}, donde {{conditions}}",
+      "missing": "La prueba no puede decidir: no hay lista de {{source}}.",
+      "incomplete": "La prueba no puede decidir: {{source}} sin leer por completo.",
+      "outdated": "La prueba no puede decidir: última lectura de {{source}} demasiado antigua.",
+      "empty": "La prueba no puede decidir: nada registrado en {{source}}.",
+      "keys": {
+        "email": "Correo de trabajo",
+        "name": "Nombre",
+        "serial_number": "Número de serie"
+      },
+      "unmatchable_one": "{{value}} sin {{key}}",
+      "unmatchable_other": "{{value}} sin {{key}}"
     }
   }
 }

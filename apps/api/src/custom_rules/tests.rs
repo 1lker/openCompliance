@@ -768,6 +768,158 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
         );
     }
 
+    // A test across two sources passes only when both were read whole, lately, and hold something
+    // to compare: a second source that says too little is never a match, nor the lack of one.
+    let across = |expected: &str| {
+        json!({
+            "source": "github_repositories", "appliesTo": [], "match": "all", "passesWhen": [],
+            "comparedWith": {
+                "source": "kandji_devices", "matchBy": "name", "expected": expected, "having": [],
+            },
+        })
+    };
+    let preview_across = async |conditions: Value| {
+        post(
+            &app,
+            &cookie,
+            &format!("{CUSTOM_TESTS}/preview"),
+            json!({ "conditions": conditions }),
+        )
+        .await
+    };
+    let kandji = async |days_ago: i64, complete: bool, names: &[Option<&str>]| {
+        let devices = names.iter().enumerate();
+        device_roster::record_with_postures(
+            &mut pool.acquire().await.unwrap(),
+            &workspace,
+            Provider::Kandji,
+            &Roster {
+                as_of: Utc::now() - Duration::days(days_ago),
+                complete,
+                devices: devices
+                    .map(|(at, name)| device(&at.to_string(), *name))
+                    .collect(),
+            },
+            &[],
+        )
+        .await
+        .unwrap();
+    };
+    // Another workspace's devices are no source of this one.
+    let other_workspace = access::random_token().unwrap();
+    operator(&pool, &app, &other_workspace).await;
+    device_roster::record_with_postures(
+        &mut pool.acquire().await.unwrap(),
+        &other_workspace,
+        Provider::Kandji,
+        &Roster {
+            as_of: Utc::now(),
+            complete: true,
+            devices: vec![device("1", Some("api")), device("2", Some("web"))],
+        },
+        &[],
+    )
+    .await
+    .unwrap();
+    let unread = preview_across(across("present")).await;
+    assert_eq!(unread.status, StatusCode::NOT_FOUND, "{}", unread.text);
+    let both: &[Option<&str>] = &[Some("API "), Some("web")];
+    for (case, days_ago, complete, names, present, absent) in [
+        (
+            "old",
+            60,
+            true,
+            both,
+            "insufficient_evidence",
+            "insufficient_evidence",
+        ),
+        (
+            "in part",
+            0,
+            false,
+            both,
+            "insufficient_evidence",
+            "insufficient_evidence",
+        ),
+        (
+            "empty",
+            0,
+            true,
+            &[],
+            "insufficient_evidence",
+            "insufficient_evidence",
+        ),
+        (
+            "no name",
+            0,
+            true,
+            &[Some("api"), None],
+            "insufficient_evidence",
+            "failed",
+        ),
+        (
+            "one unnamed",
+            0,
+            true,
+            &[None],
+            "insufficient_evidence",
+            "insufficient_evidence",
+        ),
+        ("no match", 0, true, &[Some("laptop")], "failed", "passed"),
+        ("whole", 0, true, both, "passed", "failed"),
+    ] {
+        kandji(days_ago, complete, names).await;
+        for (expected, result) in [("present", present), ("absent", absent)] {
+            let preview = preview_across(across(expected)).await;
+            assert_eq!(
+                preview.body["result"], result,
+                "{case}, {expected}: {}",
+                preview.text
+            );
+        }
+    }
+    // A pass gives way once the second source is gone.
+    let created = post(
+        &app,
+        &cookie,
+        CUSTOM_TESTS,
+        json!({
+            "requestId": "across", "title": "Repositories have a device",
+            "conditions": across("present"), "controlIds": [],
+        }),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    sqlx::query(
+        "INSERT INTO connector_inventory
+             (workspace_id, provider, resources, updated_by_member_id, disconnected_by_member_id,
+              disconnected_at)
+         VALUES ($1, 'kandji', '{all}', 'operator', 'operator', now())",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    evaluate::run_due(&pool).await.unwrap();
+    let across_record = get(
+        &app,
+        &cookie,
+        &format!("{RULES}/custom.repositories-have-a-device"),
+    )
+    .await;
+    let across_results: Vec<_> = across_record.body["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["result"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        across_results,
+        ["insufficient_evidence", "passed"],
+        "{}",
+        across_record.text
+    );
+
     // A pass stops counting for a control, pinned or as its own test, once the source is
     // disconnected.
     let pinned_check = record.body["results"].as_array().unwrap().last().unwrap()["checkId"]

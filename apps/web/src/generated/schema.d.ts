@@ -25811,7 +25811,7 @@ export interface components {
             results: components["schemas"]["CustomRuleResult"][];
             /**
              * Format: date-time
-             * @description Since when the source of a test on connected data is disconnected, so that its results are
+             * @description Since when a source of a test on connected data is disconnected, so that its results are
              *     from before then; null while it is connected.
              */
             sourceDisconnectedAt: string | null;
@@ -25859,6 +25859,40 @@ export interface components {
          * @enum {string}
          */
         CustomRuleState: "reported" | "not_reported" | "source_disconnected" | "retired";
+        /**
+         * @description The second source of a test as it was read. It decides nothing unless it was collected whole,
+         *     recently, and lists something.
+         */
+        CustomTestComparedSource: {
+            /**
+             * Format: date-time
+             * @description When it was last collected; null when it is not connected or was never collected.
+             */
+            collectedAt: string | null;
+            /** @description Whether that collection read the whole source. */
+            complete: boolean;
+            /** @description The records it lists. */
+            listed: number;
+            /** @description Whether that collection was too long ago to count. */
+            outdated: boolean;
+            /**
+             * @description Those that do not state what they are matched by. While one of them may count, no resource
+             *     is said to have no match.
+             */
+            unmatchable: number;
+            /** @description The AWS accounts that collection did not read whole; empty for another source. */
+            unreadAccounts?: string[];
+        };
+        /** @description A second source and the record it must, or must not, hold for a resource to pass. */
+        CustomTestComparison: {
+            expected: components["schemas"]["CustomTestExpected"];
+            /** @description Only a record that meets all of these counts; any matching one when empty. */
+            having: components["schemas"]["CustomTestCondition"][];
+            /** @description Which both sources have. */
+            matchBy: components["schemas"]["CustomTestMatchKey"];
+            /** @description Another source than the one the test judges. */
+            source: components["schemas"]["CustomTestSource"];
+        };
         CustomTestCondition: {
             field: components["schemas"]["CustomTestField"];
             /** @description The tag's key, for `tag` only. */
@@ -25871,8 +25905,12 @@ export interface components {
         CustomTestConditions: {
             /** @description The test applies to the resources that meet all of these; to every resource when empty. */
             appliesTo: components["schemas"]["CustomTestCondition"][];
+            comparedWith?: components["schemas"]["CustomTestComparison"] | null;
             match: components["schemas"]["CustomTestMatch"];
-            /** @description What a resource the test applies to needs to pass: at least one condition. */
+            /**
+             * @description What a resource the test applies to needs to pass: at least one condition, unless the test
+             *     compares with another source.
+             */
             passesWhen: components["schemas"]["CustomTestCondition"][];
             source: components["schemas"]["CustomTestSource"];
         };
@@ -25890,6 +25928,7 @@ export interface components {
              * @description When the source was last collected.
              */
             collectedAt: string;
+            compared?: components["schemas"]["CustomTestComparedSource"] | null;
             /** @description Whether that collection read the whole source. If not, the result is insufficient evidence. */
             complete: boolean;
             /**
@@ -25913,11 +25952,16 @@ export interface components {
             unreadAccounts?: string[];
         };
         /**
+         * @description Whether the other source has to hold a matching record.
+         * @enum {string}
+         */
+        CustomTestExpected: "present" | "absent";
+        /**
          * @description A fact about a resource. `owner`, `scope_entry` and `classification` are what a member
          *     recorded in the asset inventory; the others come from the source.
          * @enum {string}
          */
-        CustomTestField: "name" | "owner" | "scope_entry" | "classification" | "visibility" | "archived" | "account_type" | "suspended" | "two_step_enrolled" | "two_step_enforced" | "org_unit" | "tag" | "region" | "platform" | "disk_encrypted" | "os_version" | "last_seen_days";
+        CustomTestField: "name" | "owner" | "scope_entry" | "classification" | "visibility" | "archived" | "account_type" | "suspended" | "two_step_enrolled" | "two_step_enforced" | "org_unit" | "tag" | "region" | "platform" | "disk_encrypted" | "os_version" | "last_seen_days" | "employment_status" | "department" | "email";
         /** @description A fact a condition may read, and how it may be compared. */
         CustomTestFieldChoice: {
             field: components["schemas"]["CustomTestField"];
@@ -25931,6 +25975,12 @@ export interface components {
          * @enum {string}
          */
         CustomTestMatch: "all" | "any";
+        /**
+         * @description What tells that a record of one source and a record of another are about the same thing. Case
+         *     and spaces around it do not count.
+         * @enum {string}
+         */
+        CustomTestMatchKey: "email" | "name" | "serial_number";
         /**
          * @description How a condition compares a fact.
          * @enum {string}
@@ -25946,8 +25996,10 @@ export interface components {
         CustomTestResource: {
             /** @description The AWS account that holds it; none for a resource of another source. */
             account?: string | null;
-            /** @description The resource's record in the asset inventory. */
+            /** @description The resource's record in the asset inventory; for a person, their ID in the source of people. */
             assetId: string;
+            /** @description Whether the comparison with the other source is also not met, or open. */
+            comparison?: boolean;
             /** @description The conditions it does not meet, or that its facts leave open. */
             conditions: components["schemas"]["CustomTestCondition"][];
             name: string;
@@ -25957,7 +26009,7 @@ export interface components {
          * @description A kind of resource one connector lists.
          * @enum {string}
          */
-        CustomTestSource: "github_repositories" | "google_workspace_accounts" | "aws_ec2_instances" | "aws_rds_instances" | "aws_rds_clusters" | "aws_s3_buckets" | "aws_lambda_functions" | "aws_eks_clusters" | "intune_devices" | "jamf_pro_devices" | "jumpcloud_devices" | "kandji_devices" | "fleet_devices" | "rippling_devices";
+        CustomTestSource: "github_repositories" | "google_workspace_accounts" | "aws_ec2_instances" | "aws_rds_instances" | "aws_rds_clusters" | "aws_s3_buckets" | "aws_lambda_functions" | "aws_eks_clusters" | "intune_devices" | "jamf_pro_devices" | "jumpcloud_devices" | "kandji_devices" | "fleet_devices" | "rippling_devices" | "people";
         /** @description A connected source and what a test can read from it. */
         CustomTestSourceChoice: {
             /** Format: date-time */
@@ -25968,6 +26020,8 @@ export interface components {
              */
             complete: boolean;
             fields: components["schemas"]["CustomTestFieldChoice"][];
+            /** @description What its records can be matched to those of another source by. */
+            matchKeys: components["schemas"]["CustomTestMatchKey"][];
             /**
              * Format: int64
              * @description Resources the latest collection holds.

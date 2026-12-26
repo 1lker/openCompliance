@@ -2355,7 +2355,7 @@
     "outdated": "Son toplama sayılamayacak kadar eski, bu yüzden sonuç yetersiz kanıt.",
     "passes": "Geçiyor",
     "notMet": "Karşılanmayan: {{conditions}}",
-    "notReported": "Kaynak bildirmedi: {{conditions}}",
+    "notReported": "Karar verilemeyen: {{conditions}}",
     "more_one": "ve {{value}} kayıt daha",
     "more_other": "ve {{value}} kayıt daha",
     "responsibility": "Sorumluluk",
@@ -2423,14 +2423,20 @@
       "platform": "Platform",
       "disk_encrypted": "Disk şifreli",
       "os_version": "İşletim sistemi sürümü",
-      "last_seen_days": "Son bağlantıdan bu yana geçen gün"
+      "last_seen_days": "Son bağlantıdan bu yana geçen gün",
+      "employment_status": "Çalışma durumu",
+      "department": "Departman",
+      "email": "İş e-postası"
     },
     "options": {
       "private": "Özel",
       "internal": "Kurum içi",
       "public": "Herkese açık",
       "administrator": "Yönetici",
-      "user": "Kullanıcı"
+      "user": "Kullanıcı",
+      "active": "Çalışıyor",
+      "not_started": "Başlamadı",
+      "leaver": "Ayrıldı"
     },
     "sources": {
       "github_repositories": "GitHub depoları",
@@ -2446,7 +2452,8 @@
       "jumpcloud_devices": "JumpCloud cihazları",
       "kandji_devices": "Kandji cihazları",
       "fleet_devices": "Fleet cihazları",
-      "rippling_devices": "Rippling cihazları"
+      "rippling_devices": "Rippling cihazları",
+      "people": "Kişiler"
     },
     "ticket": "İş kaydı",
     "say": {
@@ -2466,6 +2473,33 @@
       "waits": "Test ilk çalışmasını bekliyor.",
       "unread": "Verilerin tamamı okunamadı, bu yüzden test karar veremiyor.",
       "outdated": "Veriler testin karar vermesi için çok eski."
+    },
+    "compare": {
+      "with": "Karşılaştırılan",
+      "title": "Başka bir kaynakla karşılaştırma",
+      "add": "Karşılaştır",
+      "remove": "Karşılaştırmayı kaldır",
+      "none": "Karşılaştırma yok",
+      "source": "Kaynak",
+      "matchBy": "Eşleştirme ölçütü",
+      "expected": "Kayıt, eşleşme şu durumdaysa geçer",
+      "present": "Varsa",
+      "absent": "Yoksa",
+      "having": "Yalnızca şu eşleşmeler",
+      "presentText": "{{source}} içinde var ({{key}})",
+      "absentText": "{{source}} içinde yok ({{key}})",
+      "where": "{{match}}, koşul: {{conditions}}",
+      "missing": "Test karar veremiyor: {{source}} listesi yok.",
+      "incomplete": "Test karar veremiyor: {{source}} tam okunmadı.",
+      "outdated": "Test karar veremiyor: {{source}} çok uzun süre önce okundu.",
+      "empty": "Test karar veremiyor: {{source}} listesi boş.",
+      "keys": {
+        "email": "İş e-postası",
+        "name": "Ad",
+        "serial_number": "Seri numarası"
+      },
+      "unmatchable_one": "{{value}} kayıtta eksik: {{key}}",
+      "unmatchable_other": "{{value}} kayıtta eksik: {{key}}"
     }
   }
 }

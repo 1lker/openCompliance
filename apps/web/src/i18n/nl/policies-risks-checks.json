@@ -2355,7 +2355,7 @@
     "outdated": "De laatste verzameling is te oud, dus er is onvoldoende bewijs.",
     "passes": "Geslaagd",
     "notMet": "Niet voldaan: {{conditions}}",
-    "notReported": "Niet gemeld door de bron: {{conditions}}",
+    "notReported": "Niet beslist: {{conditions}}",
     "more_one": "En nog {{value}}",
     "more_other": "En nog {{value}}",
     "responsibility": "Verantwoordelijkheid",
@@ -2423,14 +2423,20 @@
       "platform": "Platform",
       "disk_encrypted": "Schijf versleuteld",
       "os_version": "Versie van besturingssysteem",
-      "last_seen_days": "Dagen sinds laatste check-in"
+      "last_seen_days": "Dagen sinds laatste check-in",
+      "employment_status": "Dienstverband",
+      "department": "Afdeling",
+      "email": "Zakelijk e-mailadres"
     },
     "options": {
       "private": "Privé",
       "internal": "Intern",
       "public": "Openbaar",
       "administrator": "Beheerder",
-      "user": "Gebruiker"
+      "user": "Gebruiker",
+      "active": "In dienst",
+      "not_started": "Nog niet begonnen",
+      "leaver": "Vertrokken"
     },
     "sources": {
       "github_repositories": "GitHub-repository’s",
@@ -2446,7 +2452,8 @@
       "jumpcloud_devices": "JumpCloud-apparaten",
       "kandji_devices": "Kandji-apparaten",
       "fleet_devices": "Fleet-apparaten",
-      "rippling_devices": "Rippling-apparaten"
+      "rippling_devices": "Rippling-apparaten",
+      "people": "Personen"
     },
     "ticket": "Ticket",
     "say": {
@@ -2466,6 +2473,33 @@
       "waits": "De test wacht op de eerste uitvoering.",
       "unread": "Niet alle gegevens zijn gelezen, dus de test kan niet beslissen.",
       "outdated": "De gegevens zijn te oud, dus de test kan niet beslissen."
+    },
+    "compare": {
+      "with": "Vergeleken met",
+      "title": "Vergelijken met een andere bron",
+      "add": "Vergelijken",
+      "remove": "Vergelijking verwijderen",
+      "none": "Geen vergelijking",
+      "source": "Bron",
+      "matchBy": "Koppelen op",
+      "expected": "Een resource slaagt als een overeenkomst",
+      "present": "Bestaat",
+      "absent": "Niet bestaat",
+      "having": "Alleen overeenkomsten waarbij",
+      "presentText": "Gevonden in {{source}} ({{key}})",
+      "absentText": "Niet gevonden in {{source}} ({{key}})",
+      "where": "{{match}}, waarbij {{conditions}}",
+      "missing": "De test kan niet beslissen: geen lijst voor {{source}}.",
+      "incomplete": "De test kan niet beslissen: {{source}} niet volledig gelezen.",
+      "outdated": "De test kan niet beslissen: {{source}} te lang geleden gelezen.",
+      "empty": "De test kan niet beslissen: niets vermeld in {{source}}.",
+      "keys": {
+        "email": "Zakelijk e-mailadres",
+        "name": "Naam",
+        "serial_number": "Serienummer"
+      },
+      "unmatchable_one": "{{value}} zonder {{key}}",
+      "unmatchable_other": "{{value}} zonder {{key}}"
     }
   }
 }
