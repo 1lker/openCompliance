@@ -463,6 +463,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   tab after the activity is screened again. The API refuses a DPIA record that would replace one with more fields
   (`dpia_already_exists`): save the new version through `POST /api/privacy-assessments`, with the ID of the version it
   follows as `previousId`.
+- Recording a failed or undecided test result no longer slows down with every result a new workspace already has: the
+  first runs after an install, or of a new workspace on a server that already has others, finish sooner.
 
 ## 0.4.0 (2026-12-25)
 
