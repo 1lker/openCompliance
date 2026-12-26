@@ -255,6 +255,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   AWS account and may fail there. They need no new permission. A bucket that serves a website from its S3 address works only
   over HTTP and can be left out of the tests with a reason
   ([AWS account setup](docs/connectors/aws-account-setup.md#imdsv2-on-ec2-and-https-on-s3)).
+- Recording a failed or undecided test result no longer slows down with every result a new workspace already has: the
+  first runs after an install, or of a new workspace on a server that already has others, finish sooner.
 
 ## 0.4.0 (2026-12-25)
 
