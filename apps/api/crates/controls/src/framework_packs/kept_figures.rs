@@ -2,8 +2,7 @@
 //!
 //! An audit is judged on one moment ([`DECIDED_BEFORE`]). Nothing recorded later changes its figure, but
 //! deleting what it rests on would take the figure away. So the figure is stored once that moment has
-//! passed ([`keep_due`], every few minutes) and before evidence is deleted ([`keep_before_deletion`],
-//! [`keep_before_erasure`]),
+//! passed ([`keep_due`], every few minutes) and before evidence is deleted ([`keep_before_deletion`]),
 //! and every surface shows the stored one from then on.
 //!
 //! Only a figure today's rules can still work out is stored: where the framework was not active then, or
@@ -265,26 +264,11 @@ pub async fn keep_due(
     Ok(())
 }
 
-/// [`keep_due`] in the transaction of a retention run, which holds the evidence lifecycle locks and is
-/// about to delete. Also an audit that ended a moment ago is stored now, since waiting would lose it. An
-/// error puts the run off: what it deletes would take the figure away for good.
+/// [`keep_due`] in the transaction of a retention run or an erasure, which holds the evidence lifecycle
+/// locks and is about to delete. Also an audit that ended a moment ago is stored now, since waiting would
+/// lose it. Returns whether every figure is stored: if not, what a figure rests on must not be deleted,
+/// except by an erasure a person has a right to.
 pub async fn keep_before_deletion(
-    connection: &mut PgConnection,
-    workspace: &str,
-    window: Option<DueSoonWindow>,
-) -> Result<(), AppError> {
-    for audit in over(connection, workspace).await? {
-        if let Err(error) = keep(&mut *connection, &audit, window).await {
-            not_kept(&audit, &error);
-            return Err(error);
-        }
-    }
-    Ok(())
-}
-
-/// [`keep_before_deletion`] for an erasure a person has a right to, which goes ahead without a figure
-/// that cannot be stored. Returns whether every figure is stored.
-pub async fn keep_before_erasure(
     connection: &mut PgConnection,
     workspace: &str,
     window: Option<DueSoonWindow>,
@@ -302,6 +286,24 @@ pub async fn keep_before_erasure(
         }
     }
     Ok(kept_all)
+}
+
+/// The id of an audit that is over and whose figure cannot be stored: storing it is tried here and taken
+/// back. An audit that only waits for the next pass is none.
+pub async fn cannot_be_kept(
+    connection: &mut PgConnection,
+    workspace: &str,
+    window: Option<DueSoonWindow>,
+) -> Result<Option<String>, AppError> {
+    for audit in over(connection, workspace).await? {
+        let mut step = connection.begin().await.map_err(database_unavailable)?;
+        let tried = keep(&mut step, &audit, window).await;
+        step.rollback().await.map_err(database_unavailable)?;
+        if tried.is_err() {
+            return Ok(Some(audit.engagement_id));
+        }
+    }
+    Ok(None)
 }
 
 /// Whether an audit's period ended while the deletion ran, after its figures were stored: midnight

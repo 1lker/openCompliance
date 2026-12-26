@@ -1084,7 +1084,7 @@
     "evidenceRemoved": "Kanıt kaldırıldı ve silme makbuzu kaydedildi.",
     "basisRecorded": "Saklamanın hukuki dayanağı kaydedildi.",
     "erasureCompleted": "Silme işlemi tamamlandı.",
-    "auditFigureLost": "Biten bir denetimin çerçeve sonucu kaybolmuş olabilir.",
+    "auditFigureLost": "Biten bir denetimin çerçeve rakamı kaybolmuş olabilir.",
     "noRetainedItems": "Sunucu saklanan öğeleri listelemediği için silme başvurusu tamamlanamadı. Tekrar deneyin.",
     "erasureFailed": "Kayıt silinemedi. Sınıfı ve kayıt kimliğini kontrol edip tekrar deneyin.",
     "eraseEvidence": "Kanıt silme işlemini gerçekleştir",

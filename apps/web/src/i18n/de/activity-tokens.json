@@ -138,6 +138,8 @@
   "emptyTokensHint": "Erstellen Sie ein API-Token, damit ein Skript oder ein internes Tool diesen Arbeitsbereich nutzen kann.",
   "entireEvidenceClass": "Gesamte Nachweisklasse",
   "erasureResult": "{{deleted}} gelöscht und durch Löschvermerke ersetzt, {{retained}} auf rechtlicher Grundlage aufbewahrt",
+  "auditFigure": "Audit-Zahl",
+  "auditFigureLost": "Eventuell verloren: Sie konnte vorher nicht gespeichert werden",
   "event": "Ereignis",
   "events": {
     "access_issued": "Zugriff gewährt",

@@ -3823,7 +3823,7 @@ pub async fn execute_erasure(
     lock_lifecycle_exclusive(&mut *connection, &member.workspace_id, &target_classes)
         .await
         .map_err(errors::database_unavailable)?;
-    let kept_figures = crate::framework_packs::kept_figures::keep_before_erasure(
+    let kept_figures = crate::framework_packs::kept_figures::keep_before_deletion(
         &mut *connection,
         &member.workspace_id,
         window,

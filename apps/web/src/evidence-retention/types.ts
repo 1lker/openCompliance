@@ -73,6 +73,8 @@ export type RetentionOverviewResponse = {
   activeHoldCount: number;
   tombstoneCount: number;
   lastRun: RetentionRunSummary | null;
+  /** Due connector receipts and uploaded documents are kept, because an ended audit's figure cannot be stored. */
+  auditFigureNotStored: boolean;
 };
 
 export type RetentionRuleResponse = {

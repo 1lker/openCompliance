@@ -138,6 +138,8 @@
   "emptyTokensHint": "Maak een token aan zodat een script of interne tool deze werkruimte kan gebruiken.",
   "entireEvidenceClass": "Hele bewijsklasse",
   "erasureResult": "{{deleted}} gewist met behoud van een verwijderingsmarkering, {{retained}} bewaard op basis van een rechtsgrond",
+  "auditFigure": "Auditcijfer",
+  "auditFigureLost": "Mogelijk verloren: het kon vooraf niet worden opgeslagen",
   "event": "Gebeurtenis",
   "events": {
     "access_issued": "Toegang verleend",

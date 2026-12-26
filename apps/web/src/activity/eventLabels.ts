@@ -1401,6 +1401,9 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
         supporting: true,
       });
     }
+    if (metadata.auditFigureLost === true) {
+      supporting.push({ label: translate("auditFigure"), value: translate("auditFigureLost"), supporting: true });
+    }
   }
 
   if (detail.reason) {

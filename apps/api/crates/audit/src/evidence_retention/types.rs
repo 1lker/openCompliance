@@ -172,6 +172,8 @@ pub enum BlockerKind {
     ActiveMember,
     OpenRemediation,
     Soc2SignedCopy,
+    /// An audit that is over and whose framework figure, which may rest on the record, cannot be stored.
+    AuditFigure,
 }
 
 /// One active holder blocking deletion of an evidence record.
@@ -625,6 +627,10 @@ pub struct RetentionOverviewResponse {
     pub tombstone_count: i64,
     #[schema(required = true)]
     pub last_run: Option<RetentionRunSummary>,
+    /// Whether due connector results and uploaded documents are kept for now, because the framework
+    /// figure of an audit that is over cannot be stored. False where neither has a retention period, and
+    /// while the installation is paused and so deletes nothing by itself.
+    pub audit_figure_not_stored: bool,
 }
 
 /// How long the workspace keeps records that are not an evidence class: the notices of its members
