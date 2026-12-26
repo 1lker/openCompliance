@@ -2237,7 +2237,7 @@
     "failed": "Impossible de charger les notes de version",
     "onGitHub": "Versions sur GitHub",
     "news": {
-      "chooseMenu": "Choisir le contenu du menu",
+      "chooseMenu": "Choisir le menu de l’équipe",
       "knownExploited": "Vulnérabilités exploitées",
       "ownData": "Tests sur vos données",
       "reuseControls": "Réutiliser vos mesures",

@@ -2196,7 +2196,7 @@
     "failed": "Sürüm notları yüklenemedi",
     "onGitHub": "GitHub'daki sürümler",
     "news": {
-      "chooseMenu": "Menüde görünenleri seçme",
+      "chooseMenu": "Ekibin menüsünü seçme",
       "knownExploited": "Saldırıda kullanılan açıklar",
       "ownData": "Kendi verinizle özel testler",
       "reuseControls": "Kontrolleri yeniden kullanma",

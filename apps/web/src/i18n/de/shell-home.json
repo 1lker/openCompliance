@@ -2196,7 +2196,7 @@
     "failed": "Die Versionshinweise konnten nicht geladen werden",
     "onGitHub": "Versionen auf GitHub",
     "news": {
-      "chooseMenu": "Menüinhalt selbst wählen",
+      "chooseMenu": "Menü des Teams festlegen",
       "knownExploited": "Ausgenutzte Lücken",
       "ownData": "Tests mit eigenen Daten",
       "reuseControls": "Maßnahmen erneut nutzen",
