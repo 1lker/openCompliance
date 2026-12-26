@@ -422,6 +422,40 @@ async fn another_workspaces_questionnaire_reads_exactly_like_no_questionnaire() 
     );
     let (_, read) = call(&app, Method::POST, preview, &op, Some(past(&ours))).await;
     assert_eq!(read["answers"][3]["library"], Value::Null);
+
+    // A draft that used an imported answer is counted too, and what a person archived stays known
+    // as archived after the import that had replaced their answer is undone.
+    let body = take("l", json!([1]), &read["digest"]);
+    let (status, imported) = call(&app, Method::POST, import, &op, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{imported}");
+    let entry = library(op.clone()).await[0].clone();
+    let third = entry["origin"]["importId"].as_str().unwrap();
+    sqlx::query(
+        "UPDATE security_questionnaire_questions
+         SET answer = 'No', state = 'suggested', source = 'draft', draft_sources = $3
+         WHERE workspace_id = $1 AND questionnaire_id = $2::bigint AND position = 2",
+    )
+    .bind(&ours)
+    .bind(mine)
+    .bind(json!([{"kind": "answer", "id": entry["id"], "title": "", "origin": entry["origin"]}]))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, found) = call(&app, Method::GET, &imports(third, ""), &op, None).await;
+    assert_eq!(found["import"]["inUse"], 1, "{found}");
+    let path = format!(
+        "/api/questionnaire-answers/{}/archive",
+        entry["id"].as_str().unwrap()
+    );
+    let mut body = undone(&ours);
+    body["revision"] = entry["revision"].clone();
+    let archived = raw(&app, Method::POST, &path, &op, Some(body)).await;
+    assert_eq!(archived.0, StatusCode::NO_CONTENT);
+    let path = imports(third, "/undo");
+    let (status, body) = call(&app, Method::POST, &path, &op, Some(undone(&ours))).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, read) = call(&app, Method::POST, preview, &op, Some(past(&ours))).await;
+    assert_eq!(read["answers"][0]["library"]["kind"], "archived");
 }
 
 #[tokio::test]

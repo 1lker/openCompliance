@@ -11,12 +11,15 @@ use axum::{
     body::Bytes,
     extract::{
         Path, Query, State,
-        rejection::{JsonRejection, PathRejection, QueryRejection},
+        rejection::{BytesRejection, JsonRejection, PathRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Datelike, Utc};
 use open_compliance_core::canonical_json::hex_lower;
+use open_compliance_core::invalid_field::{
+    InvalidFieldError, invalid_field, read_fields, refused_bytes,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -816,9 +819,13 @@ pub enum CoverageStatement {
     Complete {},
     /// Part of what the rule covers was not read; the reason says what and why.
     Incomplete {
+        #[serde(deserialize_with = "reason")]
         reason: String,
     },
 }
+
+// The tag makes serde read the statement as a whole and lose the place inside it.
+open_compliance_core::named_fields! { reason: String = "reason" }
 
 /// In the contract, one object per state, each refusing any other member.
 impl PartialSchema for CoverageStatement {
@@ -922,31 +929,36 @@ struct ValidResult {
 }
 
 impl PushResult {
-    fn validate(self) -> Option<ValidResult> {
+    fn validate(self) -> Result<ValidResult, AppError> {
+        let checked = |value: &str, max: usize, field: &str| {
+            bounded(value, max).ok_or_else(|| invalid_field(field))
+        };
         // The time is stored as an ISO 8601 timestamp, whose years run from 1 to 9999.
         if !(1..=9999).contains(&self.observed_at.year()) {
-            return None;
+            return Err(invalid_field("observedAt"));
         }
         let (coverage, coverage_reason) = match self.coverage {
             None => (ResultCoverage::NotStated, None),
             Some(CoverageStatement::Complete {}) => (ResultCoverage::Complete, None),
             Some(CoverageStatement::Incomplete { reason }) => (
                 ResultCoverage::Incomplete,
-                Some(bounded(&reason, TEXT_MAX)?),
+                Some(checked(&reason, TEXT_MAX, "coverage.reason")?),
             ),
         };
         let observations = self
             .observations
             .iter()
-            .map(|observation| {
-                Some((
-                    bounded(&observation.label, TITLE_MAX)?,
-                    bounded(&observation.detail, TEXT_MAX)?,
+            .enumerate()
+            .map(|(index, observation)| {
+                let field = |name| format!("observations[{index}].{name}");
+                Ok((
+                    checked(&observation.label, TITLE_MAX, &field("label"))?,
+                    checked(&observation.detail, TEXT_MAX, &field("detail"))?,
                 ))
             })
-            .collect::<Option<Vec<_>>>()?;
-        Some(ValidResult {
-            subject: bounded(&self.subject, SUBJECT_MAX)?,
+            .collect::<Result<Vec<_>, AppError>>()?;
+        Ok(ValidResult {
+            subject: checked(&self.subject, SUBJECT_MAX, "subject")?,
             observed_at: self.observed_at,
             outcome: self.outcome,
             coverage,
@@ -972,10 +984,11 @@ const STORED_RESULT: &str = "SELECT result.check_id AS result_id, result.rule_id
     responses(
         (status = 201, description = "Result stored as a self-reported check and recorded in Activity under the token's name. A result whose coverage is incomplete or not stated is stored as insufficient evidence, or as failed when it reports a failure with incomplete coverage", body = PushedResult),
         (status = 200, description = "The idempotency key was sent before with the same request: the result it created", body = PushedResult),
-        (status = 400, description = "Missing, repeated or invalid idempotency key, or an invalid result", body = ApiError),
+        (status = 400, description = "Missing, repeated or invalid idempotency key, or an invalid result, whose field `field` and `problem` name", body = InvalidFieldError),
         (status = 403, description = "scope_not_granted, recorded in Activity: the token does not name this custom rule, the rule does not exist, or the path names no rule", body = ApiError),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "idempotency_key_reused: the idempotency key was sent before with a different request; custom_rule_retired: the rule is retired and takes no new result", body = ApiError),
+        (status = 413, description = "The body is too large", body = ApiError),
         (status = 500, description = "The result could not be stored", body = ApiError)
     )
 )]
@@ -983,7 +996,7 @@ pub async fn push(
     State(state): State<AppState>,
     path: Result<Path<String>, PathRejection>,
     headers: HeaderMap,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Result<(StatusCode, Json<PushedResult>), AppError> {
     let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
     // A path that names no possible rule is refused like a rule outside the token's scope.
@@ -1023,6 +1036,7 @@ pub async fn push(
         .filter(|key| valid_id(key))
         .ok_or_else(|| invalid_code(ErrorCode::IdempotencyKeyRequired))?
         .to_owned();
+    let body = body.map_err(refused_bytes)?;
     let invalid = || invalid_code(ErrorCode::InvalidResult);
     let mut request: Value = serde_json::from_slice(&body).map_err(|_| invalid())?;
     request.sort_all_objects();
@@ -1033,10 +1047,9 @@ pub async fn push(
         .chain_update(&canonical)
         .finalize()
         .to_vec();
-    let input = serde_json::from_value::<PushResult>(request)
-        .ok()
+    let input = read_fields::<PushResult>(&request)
         .and_then(PushResult::validate)
-        .ok_or_else(invalid)?;
+        .map_err(|error| error.invalid_as(ErrorCode::InvalidResult))?;
     let check_id = format!(
         "custom-{}",
         hex_lower(

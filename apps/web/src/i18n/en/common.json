@@ -556,6 +556,11 @@
       "pptx": "PowerPoint"
     }
   },
+  "fileScan": {
+    "found": "The malware scan found something in this file, so it was not saved.",
+    "notScannable": "The malware scan can't look into this whole file, for example because it has a password. It was not saved.",
+    "unavailable": "The malware scan isn't answering, so the file was not saved. Try again later."
+  },
   "pdfCharacters": {
     "title": "Some characters are missing from this PDF",
     "description": "The PDF prints a mark in the place of each character it cannot show: {{characters}}",

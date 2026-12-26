@@ -245,7 +245,10 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
         .collect();
     assert_eq!(annex.len(), 93);
     assert!(annex.iter().all(|item| item["state"] == "no_control"));
-    assert_eq!(view["counts"], json!({"noControl":118,"mapped":0}));
+    assert_eq!(
+        view["counts"],
+        json!({"noControl":118,"mapped":0,"notApplicable":0})
+    );
     // The catalogue counts requirements, not sections, so it agrees with the gap view.
     assert_eq!(view["pack"]["requirementCount"], 118);
     assert!(view.to_string().find('%').is_none());
@@ -312,7 +315,10 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
         mapped_requirement["controls"][0]["ownerMemberId"],
         "operator"
     );
-    assert_eq!(view["counts"], json!({"noControl":117,"mapped":1}));
+    assert_eq!(
+        view["counts"],
+        json!({"noControl":117,"mapped":1,"notApplicable":0})
+    );
     assert_eq!(view["unmappedCitations"], json!([]));
     // The list a Frameworks page shows carries the gap view's `mapped` as the pack's coverage count, and
     // a second control on the same requirement does not count it twice.
@@ -645,7 +651,10 @@ async fn framework_packs_activate_map_import_and_refuse_other_roles() {
     .await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(custom_view["pack"]["origin"], "custom");
-    assert_eq!(custom_view["counts"], json!({"noControl":29,"mapped":0}));
+    assert_eq!(
+        custom_view["counts"],
+        json!({"noControl":29,"mapped":0,"notApplicable":0})
+    );
     assert_eq!(custom_view["pack"]["requirementCount"], 29);
     let (_, list) = call(&app, PACKS, Some(&operator), None).await;
     assert_eq!(
@@ -845,7 +854,10 @@ async fn a_parent_marked_as_a_requirement_maps_counts_and_imports_and_a_section_
     // Both count in the gap view and the pack list; the details come back as the pack gave them.
     let (status, view) = call(&app, &format!("{pack}/requirements"), Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{view}");
-    assert_eq!(view["counts"], json!({"noControl":1,"mapped":2}));
+    assert_eq!(
+        view["counts"],
+        json!({"noControl":1,"mapped":2,"notApplicable":0})
+    );
     assert_eq!(view["pack"]["requirementCount"], 3);
     assert_eq!(view["pack"]["mappedRequirementCount"], 2);
     let states: Vec<(&str, &str)> = view["requirements"]
@@ -1650,7 +1662,10 @@ async fn unmapping_a_control_updates_readiness_preserves_closed_period_and_resto
 
     let (status, gaps) = call(&app, &format!("{pack}/requirements"), Some(&operator), None).await;
     assert_eq!(status, StatusCode::OK, "{gaps}");
-    assert_eq!(gaps["counts"], json!({"noControl": 1, "mapped": 1}));
+    assert_eq!(
+        gaps["counts"],
+        json!({"noControl":1,"mapped":1,"notApplicable":0})
+    );
     assert_eq!(requirement(&gaps, "R1")["state"], "no_control");
     assert_eq!(requirement(&gaps, "R2")["state"], "mapped");
 

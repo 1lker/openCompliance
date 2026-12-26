@@ -145,6 +145,7 @@
     "roster": "Elenco di esempio (anteprima)",
     "linkPassword": "Link di accesso o password",
     "linkPasswordPasskey": "Link di accesso, password o passkey",
+    "linkPasskey": "Link di accesso o passkey",
     "identity": "Identità dell’area di lavoro",
     "signInAndAccess": "Accesso e autorizzazioni",
     "signInAdministratorsOnly": "Solo i membri con le autorizzazioni Amministratore possono modificare i provider di accesso e SAML.",
@@ -1831,6 +1832,7 @@
       "policy_acknowledgements_overdue": "Richieste di presa visione in ritardo",
       "policy_acknowledgement_renewal": "Rinnovo della presa visione",
       "training": "Formazione",
+      "device_statement": "Dispositivo",
       "mention": "Menzione",
       "ad_hoc_task": "Attività",
       "offboarding_overdue": "Uscita in ritardo",
@@ -1876,10 +1878,12 @@
     "step": {
       "acknowledge_policy": "Leggi e conferma la presa visione",
       "complete_training": "Completa formazione",
+      "state_own_computer": "Rispondi",
       "complete_task": "Completa attività",
       "upload_evidence": "Carica evidenze",
       "record_report": "Registra rapporto originale",
       "record_retest": "Registra nuovo test",
+      "implement_change": "Registra attuazione",
       "assign_remediation": "Assegna intervento correttivo",
       "review_control": "Riesamina controllo",
       "open_check": "Apri verifica",
@@ -1894,10 +1898,14 @@
       "send_reminders": "Invia promemoria",
       "review_access": "Riesamina accessi"
     },
+    "stateComputer": "Dichiarare le impostazioni del proprio computer",
     "scheduled": {
       "management_review": "Riesame di direzione pianificato",
       "internal_audit": "Audit interno pianificato"
     },
+    "recordChanges_one": "Registra {{value}} modifica approvata",
+    "recordChanges_other": "Registra {{value}} modifiche approvate",
+    "recordChanges_many": "Registra {{value}} modifiche approvate",
     "reviewControls_one": "Riesamina {{value}} controllo",
     "reviewControls_many": "Riesamina {{value}} controlli",
     "reviewControls_other": "Riesamina {{value}} controlli",

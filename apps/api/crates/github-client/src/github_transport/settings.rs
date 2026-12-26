@@ -173,48 +173,8 @@ impl GitHubTransport {
         let mut ended = None;
         loop {
             page += 1;
-            let request = self
-                .client
-                .get(endpoint.clone())
-                .bearer_auth(token)
-                .query(query)
-                .query(&[("per_page", PAGE_SIZE), ("page", page)]);
-            let response = self
-                .send_request(request, true)
-                .await
-                .map_err(SettingsPageError::Source)?;
-            let rate_limited = Self::is_rate_limited(response.headers());
-            let status = response.status();
-            if status == StatusCode::TOO_MANY_REQUESTS
-                || (status == StatusCode::FORBIDDEN && rate_limited)
-            {
-                self.note_rate_limit(response.headers());
-                return Err(SettingsPageError::Source(SourceError::RateLimited));
-            }
-            match status {
-                StatusCode::OK => {}
-                status if status.is_success() => {
-                    return Err(SettingsPageError::Source(SourceError::InvalidResponse));
-                }
-                StatusCode::UNAUTHORIZED => {
-                    return Err(SettingsPageError::Source(SourceError::Authentication));
-                }
-                StatusCode::FORBIDDEN => {
-                    return match classify_forbidden(response)
-                        .await
-                        .map_err(SettingsPageError::Source)?
-                    {
-                        Some(reason) => Err(SettingsPageError::Forbidden(reason)),
-                        None => Err(SettingsPageError::Source(SourceError::ScopeDenied)),
-                    };
-                }
-                StatusCode::NOT_FOUND => {
-                    return Err(SettingsPageError::Source(SourceError::ScopeDenied));
-                }
-                _ => return Err(SettingsPageError::Source(SourceError::Unavailable)),
-            }
-            let next = next_page(response.headers(), &endpoint, page, &mut last_page);
-            let batch: Vec<Value> = decode(response).await.map_err(SettingsPageError::Source)?;
+            let (headers, batch) = self.setting_page(token, &endpoint, query, page).await?;
+            let next = next_page(&headers, &endpoint, page, &mut last_page);
             let oversized_page = batch.len() > PAGE_SIZE;
             let missed = ended.is_some() && !all_listed(&records, &batch);
             if ended.is_none() {
@@ -231,6 +191,100 @@ impl GitHubTransport {
                 return Ok(records);
             }
         }
+    }
+
+    /// One page of a settings listing with the headers that name the next one.
+    async fn setting_page(
+        &self,
+        token: &str,
+        endpoint: &Url,
+        query: &[(&str, &str)],
+        page: usize,
+    ) -> Result<(header::HeaderMap, Vec<Value>), SettingsPageError> {
+        let request = self
+            .client
+            .get(endpoint.clone())
+            .bearer_auth(token)
+            .query(query)
+            .query(&[("per_page", PAGE_SIZE), ("page", page)]);
+        let response = self
+            .send_request(request, true)
+            .await
+            .map_err(SettingsPageError::Source)?;
+        let rate_limited = Self::is_rate_limited(response.headers());
+        let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS
+            || (status == StatusCode::FORBIDDEN && rate_limited)
+        {
+            self.note_rate_limit(response.headers());
+            return Err(SettingsPageError::Source(SourceError::RateLimited));
+        }
+        match status {
+            StatusCode::OK => {}
+            status if status.is_success() => {
+                return Err(SettingsPageError::Source(SourceError::InvalidResponse));
+            }
+            StatusCode::UNAUTHORIZED => {
+                return Err(SettingsPageError::Source(SourceError::Authentication));
+            }
+            StatusCode::FORBIDDEN => {
+                return match classify_forbidden(response)
+                    .await
+                    .map_err(SettingsPageError::Source)?
+                {
+                    Some(reason) => Err(SettingsPageError::Forbidden(reason)),
+                    None => Err(SettingsPageError::Source(SourceError::ScopeDenied)),
+                };
+            }
+            StatusCode::NOT_FOUND => {
+                return Err(SettingsPageError::Source(SourceError::ScopeDenied));
+            }
+            _ => return Err(SettingsPageError::Source(SourceError::Unavailable)),
+        }
+        let headers = response.headers().clone();
+        let batch = decode(response).await.map_err(SettingsPageError::Source)?;
+        Ok((headers, batch))
+    }
+
+    /// The pages of a listing that grows at its top while it is read, up to and including the page
+    /// with a row `last` accepts, or every page when it accepts none. What was read before `deadline`
+    /// or a failure is returned beside the reason the rest is missing. The caller decides whether
+    /// a row that moved to the top meanwhile needs a second look; none is taken here.
+    pub async fn read_growing_pages(
+        &self,
+        token: &str,
+        segments: &[&str],
+        query: &[(&str, &str)],
+        last: impl Fn(&Value) -> bool,
+        deadline: tokio::time::Instant,
+    ) -> (Vec<Value>, Option<SettingsPageError>) {
+        let endpoint = self.url(segments);
+        let mut records = Vec::new();
+        for page in 1.. {
+            let read =
+                tokio::time::timeout_at(deadline, self.setting_page(token, &endpoint, query, page))
+                    .await
+                    .unwrap_or(Err(SettingsPageError::Source(SourceError::Unavailable)));
+            let (headers, batch) = match read {
+                Ok(read) => read,
+                Err(error) => return (records, Some(error)),
+            };
+            let oversized = batch.len() > PAGE_SIZE;
+            let ended = batch.iter().any(&last);
+            records.extend(batch);
+            // The number of the last page grows with the listing, so it is not held against the
+            // one an earlier page named.
+            match next_page(&headers, &endpoint, page, &mut None) {
+                _ if oversized => break,
+                Ok(true) if !ended => {}
+                Ok(_) => return (records, None),
+                Err(_) => break,
+            }
+        }
+        (
+            records,
+            Some(SettingsPageError::Source(SourceError::InvalidResponse)),
+        )
     }
 
     /// Every page of a paginated listing narrowed by `query`, following each `rel="next"` URL from

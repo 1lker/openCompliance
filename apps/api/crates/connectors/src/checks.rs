@@ -294,12 +294,15 @@ pub struct NewerResult {
 /// (all expressions), as JSON; NULL when the check is the newest itself. A removed result is left
 /// out, and so is an imported Prowler finding, whose scans are compared on their own page. Pull
 /// requests of one repository are told apart, as `live_connector_heads` does. A later failure that
-/// stands ([`standing_failure`]) comes first, marked as replacing the check's own pass.
+/// stands ([`standing_failure`]) and has not ended (`linked_failures_ended`) comes first, marked as
+/// replacing the check's own pass.
 pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> String {
     let failure = standing_failure(workspace, check, checked_at, None);
     format!(
         "COALESCE((SELECT jsonb_build_object('result', 'failed', 'checkedAt', failure.checked_at, 'replacesPass', TRUE)
-          FROM ({failure}) failure),
+          FROM ({failure}) failure
+          WHERE NOT EXISTS (SELECT 1 FROM linked_failures_ended({workspace}, {check}, 'passed', NULL) ended
+                            WHERE ended.result IS NOT NULL)),
          (SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at, 'replacesPass', FALSE)
           FROM (
               SELECT run.id, run.status, run.checked_at

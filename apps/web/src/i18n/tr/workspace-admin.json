@@ -145,6 +145,7 @@
     "roster": "Örnek üye listesi (önizleme)",
     "linkPassword": "Giriş bağlantısı veya şifre",
     "linkPasswordPasskey": "Giriş bağlantısı, şifre veya geçiş anahtarı",
+    "linkPasskey": "Giriş bağlantısı veya geçiş anahtarı",
     "identity": "Çalışma alanı kimliği",
     "signInAndAccess": "Giriş ve erişim",
     "signInAdministratorsOnly": "Oturum açma sağlayıcılarını ve SAML ayarlarını yalnızca Yönetici yetkileri olan üyeler değiştirebilir.",
@@ -1796,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Gecikmiş okundu onayları",
       "policy_acknowledgement_renewal": "Okuma teyidini yenileme",
       "training": "Eğitim",
+      "device_statement": "Cihaz",
       "mention": "Bahsetme",
       "ad_hoc_task": "Görev",
       "offboarding_overdue": "Geciken işten ayrılma",
@@ -1841,10 +1843,12 @@
     "step": {
       "acknowledge_policy": "Oku ve okuduğunu onayla",
       "complete_training": "Eğitimi tamamla",
+      "state_own_computer": "Yanıtla",
       "complete_task": "Görevi tamamla",
       "upload_evidence": "Kanıt yükle",
       "record_report": "İlk raporu kaydet",
       "record_retest": "Tekrar testini kaydet",
+      "implement_change": "Uygulamayı kaydet",
       "assign_remediation": "Düzeltme görevi ata",
       "review_control": "Kontrolü incele",
       "open_check": "Doğrulamayı aç",
@@ -1859,10 +1863,13 @@
       "send_reminders": "Hatırlatma gönder",
       "review_access": "Erişimi incele"
     },
+    "stateComputer": "Bilgisayarınızın ayarlarını bildirin",
     "scheduled": {
       "management_review": "Planlanan yönetimin gözden geçirmesi",
       "internal_audit": "Planlanan iç denetim"
     },
+    "recordChanges_one": "{{value}} onaylı değişikliği kaydet",
+    "recordChanges_other": "{{value}} onaylı değişikliği kaydet",
     "reviewControls_one": "{{value}} kontrolü incele",
     "reviewControls_other": "{{value}} kontrolü incele",
     "checks": {

@@ -556,6 +556,11 @@
       "pptx": "PowerPoint"
     }
   },
+  "fileScan": {
+    "found": "Die Malware-Prüfung hat in dieser Datei etwas gefunden. Sie wurde nicht gespeichert.",
+    "notScannable": "Die Malware-Prüfung kann diese Datei nicht vollständig lesen, zum Beispiel wegen eines Passworts. Sie wurde nicht gespeichert.",
+    "unavailable": "Die Malware-Prüfung antwortet nicht, daher wurde die Datei nicht gespeichert. Versuchen Sie es später erneut."
+  },
   "pdfCharacters": {
     "title": "In dieser PDF fehlen einige Zeichen",
     "description": "Die PDF druckt ein Ersatzzeichen anstelle jedes Zeichens, das sie nicht darstellen kann: {{characters}}",

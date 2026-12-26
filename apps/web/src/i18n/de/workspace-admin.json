@@ -145,6 +145,7 @@
     "roster": "Beispielmitglieder (Vorschau)",
     "linkPassword": "Anmeldelink oder Passwort",
     "linkPasswordPasskey": "Anmeldelink, Passwort oder Passkey",
+    "linkPasskey": "Anmeldelink oder Passkey",
     "identity": "Identität des Arbeitsbereichs",
     "signInAndAccess": "Anmeldung und Zugriff",
     "signInAdministratorsOnly": "Nur Mitglieder mit den Berechtigungen „Administrator“ können Anmeldeanbieter und SAML ändern.",
@@ -1796,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Überfällige Bestätigungen",
       "policy_acknowledgement_renewal": "Erneute Bestätigung",
       "training": "Schulung",
+      "device_statement": "Gerät",
       "mention": "Erwähnung",
       "ad_hoc_task": "Aufgabe",
       "offboarding_overdue": "Überfälliges Offboarding",
@@ -1841,10 +1843,12 @@
     "step": {
       "acknowledge_policy": "Lesen und bestätigen",
       "complete_training": "Schulung abschließen",
+      "state_own_computer": "Beantworten",
       "complete_task": "Aufgabe abschließen",
       "upload_evidence": "Nachweis hochladen",
       "record_report": "Originalbericht erfassen",
       "record_retest": "Wiederholungstest erfassen",
+      "implement_change": "Umsetzung erfassen",
       "assign_remediation": "Behebung zuweisen",
       "review_control": "Maßnahme prüfen",
       "open_check": "Prüfung öffnen",
@@ -1859,10 +1863,13 @@
       "send_reminders": "Erinnerungen senden",
       "review_access": "Zugriff prüfen"
     },
+    "stateComputer": "Einstellungen Ihres Computers angeben",
     "scheduled": {
       "management_review": "Geplante Managementbewertung",
       "internal_audit": "Geplantes internes Audit"
     },
+    "recordChanges_one": "{{value}} genehmigte Änderung erfassen",
+    "recordChanges_other": "{{value}} genehmigte Änderungen erfassen",
     "reviewControls_one": "{{value}} Maßnahme überprüfen",
     "reviewControls_other": "{{value}} Maßnahmen überprüfen",
     "checks": {

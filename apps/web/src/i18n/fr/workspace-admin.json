@@ -145,6 +145,7 @@
     "roster": "Liste de démonstration (aperçu)",
     "linkPassword": "Lien de connexion ou mot de passe",
     "linkPasswordPasskey": "Lien de connexion, mot de passe ou clé d’accès",
+    "linkPasskey": "Lien de connexion ou clé d’accès",
     "identity": "Identité de l’espace de travail",
     "signInAndAccess": "Connexion et accès",
     "signInAdministratorsOnly": "Seuls les membres qui ont les autorisations Administrateur peuvent modifier les fournisseurs de connexion et SAML.",
@@ -1831,6 +1832,7 @@
       "policy_acknowledgements_overdue": "Accusés de lecture en retard",
       "policy_acknowledgement_renewal": "Renouvellement de l’accusé de lecture",
       "training": "Formation",
+      "device_statement": "Appareil",
       "mention": "Mention",
       "ad_hoc_task": "Tâche",
       "offboarding_overdue": "Procédure de départ en retard",
@@ -1876,10 +1878,12 @@
     "step": {
       "acknowledge_policy": "Lire et confirmer la lecture",
       "complete_training": "Terminer la formation",
+      "state_own_computer": "Répondre",
       "complete_task": "Terminer la tâche",
       "upload_evidence": "Importer une preuve",
       "record_report": "Enregistrer le rapport initial",
       "record_retest": "Enregistrer le nouveau test",
+      "implement_change": "Enregistrer la mise en œuvre",
       "assign_remediation": "Attribuer la remédiation",
       "review_control": "Examiner la mesure",
       "open_check": "Ouvrir la vérification",
@@ -1894,10 +1898,14 @@
       "send_reminders": "Envoyer des rappels",
       "review_access": "Examiner les accès"
     },
+    "stateComputer": "Déclarer les réglages de votre ordinateur",
     "scheduled": {
       "management_review": "Revue de direction planifiée",
       "internal_audit": "Audit interne planifié"
     },
+    "recordChanges_one": "Enregistrer {{value}} changement approuvé",
+    "recordChanges_other": "Enregistrer {{value}} changements approuvés",
+    "recordChanges_many": "Enregistrer {{value}} changements approuvés",
     "reviewControls_one": "Examiner {{value}} mesure",
     "reviewControls_other": "Examiner {{value}} mesures",
     "reviewControls_many": "Examiner {{value}} mesures",

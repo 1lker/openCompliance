@@ -145,6 +145,7 @@
     "roster": "Voorbeeldlijst (preview)",
     "linkPassword": "Aanmeldlink of wachtwoord",
     "linkPasswordPasskey": "Aanmeldlink, wachtwoord of passkey",
+    "linkPasskey": "Aanmeldlink of passkey",
     "identity": "Identiteit van de werkruimte",
     "signInAndAccess": "Aanmelden en toegang",
     "signInAdministratorsOnly": "Alleen leden met de rechten Beheerder kunnen aanmeldproviders en SAML wijzigen.",
@@ -1796,6 +1797,7 @@
       "policy_acknowledgements_overdue": "Achterstallige bevestigingen",
       "policy_acknowledgement_renewal": "Hernieuwde bevestiging",
       "training": "Training",
+      "device_statement": "Apparaat",
       "mention": "Vermelding",
       "ad_hoc_task": "Taak",
       "offboarding_overdue": "Achterstallige uitdiensttreding",
@@ -1841,10 +1843,12 @@
     "step": {
       "acknowledge_policy": "Lezen en bevestigen",
       "complete_training": "Training afronden",
+      "state_own_computer": "Antwoorden",
       "complete_task": "Taak voltooien",
       "upload_evidence": "Bewijs uploaden",
       "record_report": "Oorspronkelijk rapport vastleggen",
       "record_retest": "Hertest vastleggen",
+      "implement_change": "Uitvoering vastleggen",
       "assign_remediation": "Herstel toewijzen",
       "review_control": "Maatregel beoordelen",
       "open_check": "Controle openen",
@@ -1859,10 +1863,13 @@
       "send_reminders": "Herinneringen sturen",
       "review_access": "Toegang beoordelen"
     },
+    "stateComputer": "Instellingen van je computer opgeven",
     "scheduled": {
       "management_review": "Geplande directiebeoordeling",
       "internal_audit": "Geplande interne audit"
     },
+    "recordChanges_one": "{{value}} goedgekeurde wijziging vastleggen",
+    "recordChanges_other": "{{value}} goedgekeurde wijzigingen vastleggen",
     "reviewControls_one": "{{value}} maatregel beoordelen",
     "reviewControls_other": "{{value}} maatregelen beoordelen",
     "checks": {
