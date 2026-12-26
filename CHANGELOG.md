@@ -404,6 +404,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   other device manager. Before, its computers disappeared from **People** > **Devices**. If JumpCloud no longer manages
   computers, disconnect it and connect it again
   ([JumpCloud](docs/connectors/jumpcloud-setup.md)).
+- **Custom tests** no longer pass on devices that a device manager stopped listing: after you disconnect and reconnect
+  one, or connect JumpCloud to another organization, they give insufficient evidence until the next whole read. When
+  JumpCloud has no computers any more, its devices read "Not seen" among the assets, as with the other device managers.
 - **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
   FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
   implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the

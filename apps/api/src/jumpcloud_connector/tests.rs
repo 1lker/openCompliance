@@ -618,10 +618,12 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
     //    read without computers removes it, and a refusal after that adds none.
     let refused = || Reply::status(StatusCode::FORBIDDEN);
     let none = Reply::ok(json!({ "totalCount": 0, "results": [] }));
-    for (reply, stored) in [
-        (refused(), Some((false, 3))),
-        (none, None),
-        (refused(), None),
+    //    Among the assets, the devices then stop being active, and their listing counts only while
+    //    the latest read was whole.
+    for (reply, stored, active, whole) in [
+        (refused(), Some((false, 3)), 3, false),
+        (none, None, 0, true),
+        (refused(), None, 0, false),
     ] {
         fake.set("/api/systems?limit=100&skip=0&sort=_id", reply);
         let (status, ran) = post(&router, "/api/connectors/jumpcloud/runs", &operator, None).await;
@@ -635,6 +637,18 @@ async fn missing_scope_402_and_reset_key_401_are_classified_distinctly() {
         .await
         .unwrap();
         assert_eq!(roster, stored, "{ran}");
+        assert_eq!(ran["listsComputers"], stored.is_some(), "{ran}");
+        let assets: (i64, bool) = sqlx::query_as(
+            "SELECT (SELECT count(*) FROM assets WHERE workspace_id = $1 AND kind = 'device'
+                       AND provider = 'jumpcloud' AND state = 'active'), complete
+             FROM asset_syncs
+             WHERE workspace_id = $1 AND kind = 'device' AND provider = 'jumpcloud'",
+        )
+        .bind(&workspace)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(assets, (active, whole), "{ran}");
     }
 
     // 3. Reset API key (HTTP 401): verify returns 409 jumpcloud_api_key_refused + Revoked health,
