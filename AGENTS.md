@@ -76,6 +76,28 @@ The table names the layers, not every crate: `ls apps/api/crates` lists them, an
 - A new connector gets its own crate, copied from `crates/slack`, that depends on `core`, `connectors` and the client crates below them; it never depends on a sibling connector crate.
 - Run `cargo test --workspace`, never one `-p` crate alone, so dependency features stay the same as in the gate's build.
 
+## Migrations
+
+- **Widen a CHECK constraint with `NOT VALID`.** A migration that only lets a table accept one more value, such as a new `kind` of `access_events`, ends the new constraint with `NOT VALID`. Without it PostgreSQL reads every row again, about 3 seconds for 2 million entries, once for each migration in the update, while the server is down. `NOT VALID` skips only the rows already there, which the old, narrower rule has let in. Every later insert and update is checked as before. Don't add a `VALIDATE CONSTRAINT`: it reads the whole table again and finds nothing. Read the installed rule with `pg_get_expr`, as below, not with `pg_get_constraintdef` as some older migrations do: that returns the words `NOT VALID` as part of the text.
+
+  ```sql
+  DO $$
+  DECLARE
+      installed text;
+  BEGIN
+      SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
+      WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
+      ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
+      EXECUTE format(
+          'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind = %L) NOT VALID',
+          installed, 'example_recorded');
+  END $$;
+  ```
+
+  - The same holds for a rule about the new kind alone, `CASE WHEN kind = 'example_recorded' THEN <its rule> ELSE <installed rule> END`, as no stored row has that kind yet.
+  - Leave `NOT VALID` out when the new rule could refuse a stored row, and for foreign keys. Put all such changes to one table in one `ALTER TABLE`, which reads the table once.
+  - Never add `NOT VALID` to a migration that is already on main: its checksum would change, and servers that ran it would refuse to start.
+
 ## Web routes and data
 
 Every workspace screen is a route; `tests/workspace-routes.spec.ts` opens every view at its path and fails when one has no route. To add a screen, all in `apps/web/src`:
