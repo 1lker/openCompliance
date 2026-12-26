@@ -280,6 +280,22 @@
     margin-inline-start: auto;
   }
 
+  /* A connection's name keeps its words whole: the "⋯" and the status mark keep their 44 px, and a long name goes under its logo. */
+  .oc-page-type-connection [data-phone-actions] .oc-header-title-slot button {
+    inline-size: 44px;
+    min-inline-size: 44px;
+    padding-inline: 0;
+  }
+
+  .oc-page-type-connection [data-phone-actions] .oc-header-title-row > .oc-connection-unchecked {
+    margin-inline: 0;
+  }
+
+  .oc-page-type-connection [data-phone-actions] :is(.oc-mark-name, .oc-mark-name *) {
+    --_astryx-text-overflow-wrap: break-word;
+    overflow-wrap: break-word;
+  }
+
   .oc-status-badge {
     overflow-wrap: normal;
   }

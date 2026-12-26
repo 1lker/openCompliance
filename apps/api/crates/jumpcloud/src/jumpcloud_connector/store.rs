@@ -486,9 +486,8 @@ pub(crate) async fn latest_run(
 
 /// Returns whether `workspace` already has a JumpCloud row in `device_rosters`.
 ///
-/// Used so JumpCloud identity-only workspaces (HTTP 403 on `/api/systems` or zero enrolled
-/// systems) do not clobber another MDM's device roster, while workspaces where JumpCloud has
-/// previously recorded a roster still overwrite stale data on later failures or scope loss.
+/// Used so a workspace whose JumpCloud never listed a computer gets no device roster from a failed
+/// read, while one with a recorded roster has it marked incomplete by a later failure or scope loss.
 pub(crate) async fn has_device_roster(
     connection: &mut PgConnection,
     workspace: &str,

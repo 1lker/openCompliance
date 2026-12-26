@@ -4729,6 +4729,7 @@
       "theSealedAPIKeyIsDeletedAndScheduled": "De API-sleutel wordt verwijderd en uitvoeringen stoppen. Eerdere resultaten blijven.",
       "theServerCouldNotReadTheJumpCloudAPI": "De server kon het bestand met de JumpCloud API-sleutel niet lezen. Vraag de serverbeheerder om dit te controleren.",
       "theseAreJumpCloudOpenAPIScopesCheckedByThe": "Geef de beheerder van de API-sleutel de rol Read Only.",
+      "ifJumpCloudNoLongerManagesComputers": "Beheert JumpCloud geen computers meer, verbreek dan de verbinding en koppel het opnieuw.",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Deze API-sleutel heeft toegang tot meerdere organisaties. Voer een organisatie-ID in.",
       "undecided2": "Nog niet beslist",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Gebruik maximaal 128 tekens. Alleen letters, cijfers, koppeltekens en liggende streepjes zijn toegestaan.",

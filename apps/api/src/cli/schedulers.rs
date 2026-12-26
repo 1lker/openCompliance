@@ -267,6 +267,7 @@ pub(super) async fn start_and_layer(
         tokio::spawn(evidence_retention::job::run(
             state.pool.clone(),
             state.evidence_store.clone(),
+            startup.due_soon,
         ))
     });
     let evidence_prechecks = (background && !state.access.approval_example).then(|| {

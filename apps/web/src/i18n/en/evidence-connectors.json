@@ -4729,6 +4729,7 @@
       "theSealedAPIKeyIsDeletedAndScheduled": "The API key is deleted and runs stop. Earlier results stay.",
       "theServerCouldNotReadTheJumpCloudAPI": "The server could not read the JumpCloud API key file. Ask the server administrator to check it.",
       "theseAreJumpCloudOpenAPIScopesCheckedByThe": "Give the API key’s administrator the Read Only role.",
+      "ifJumpCloudNoLongerManagesComputers": "If JumpCloud no longer manages computers, disconnect it and connect it again.",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "This API key accesses multiple organizations. Enter an Organization ID.",
       "undecided2": "Undecided",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Use letters, numbers, hyphens or underscores, up to 128 characters.",

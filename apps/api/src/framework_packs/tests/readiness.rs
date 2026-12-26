@@ -11,7 +11,9 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::control_register::starter_controls::library;
-use crate::evidence_retention::engine::{DeleteRecordParams, delete_record_to_tombstone};
+use crate::evidence_retention::engine::{
+    DeleteRecordParams, ExecuteRunParams, delete_record_to_tombstone, execute_retention_run,
+};
 use crate::evidence_retention::{DeletionTrigger, EvidenceRetentionClass};
 use crate::evidence_store::EvidenceStore;
 
@@ -986,10 +988,117 @@ async fn a_past_day_counts_an_automated_item_through_the_controls_own_test() {
     }
     assert_eq!(f.met_by_day().await, [Some(1), Some(0), Some(0), Some(0)]);
 
-    // Once retention has deleted the result, the days it counted on are a gap, never a figure.
-    f.delete_result("run").await;
+    // Once retention has deleted the result, the days it counted on are a gap, never a figure. An audit
+    // that was over keeps the figure the run stored first.
+    let kept = f
+        .engagement(
+            "kept",
+            today - Days::new(90),
+            today - Days::new(TREND_DAYS - 1),
+            true,
+        )
+        .await;
+    // The other audit is one whose figure nobody could store in time.
+    sqlx::query(
+        "INSERT INTO audit_engagement_figures (workspace_id,engagement_id,pack_id,decided_before)
+         SELECT workspace_id,id,framework_pack_id,period_until::timestamp AT TIME ZONE 'UTC'
+         FROM audit_engagements WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&f.workspace)
+    .bind(&ended)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE checks SET retention_due_at=statement_timestamp()-interval '1 day'
+         WHERE workspace_id=$1 AND id='run'",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (_, before) = f.read_period(&kept).await;
+    assert!(before["readiness"]["kept"].is_null(), "{before}");
+    // An audit closed just now is not left for the next pass, and a run does not wait for a member who
+    // is adding evidence to an audit: that member would wait for the run in turn.
+    let closed_now = f
+        .engagement(
+            "closed-now",
+            today - Days::new(90),
+            today + Days::new(30),
+            true,
+        )
+        .await;
+    sqlx::query(
+        "UPDATE audit_engagements SET completed_at=statement_timestamp(),completed_by_member_id='operator'
+         WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(&f.workspace)
+    .bind(&closed_now)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let mut adding = f.pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM audit_engagements WHERE workspace_id=$1 FOR UPDATE")
+        .bind(&f.workspace)
+        .fetch_all(&mut *adding)
+        .await
+        .unwrap();
+    let run = tokio::time::timeout(
+        std::time::Duration::from_secs(20),
+        execute_retention_run(
+            &f.pool,
+            None,
+            ExecuteRunParams {
+                workspace_id: &f.workspace,
+                actor_member_id: "operator",
+                trigger: DeletionTrigger::Schedule,
+                evidence_class: None,
+                reason: None,
+                request_id: None,
+                request_digest: None,
+                due_soon: None,
+            },
+        ),
+    )
+    .await
+    .expect("the run waits for no audit's row")
+    .unwrap();
+    adding.rollback().await.unwrap();
+    assert_eq!(run.deleted_count, 1);
+    let stored: bool = sqlx::query_scalar(
+        "SELECT figure IS NOT NULL FROM audit_engagement_figures
+         WHERE workspace_id=$1 AND engagement_id=$2",
+    )
+    .bind(&f.workspace)
+    .bind(&closed_now)
+    .fetch_one(&f.pool)
+    .await
+    .unwrap();
+    assert!(stored);
     assert_eq!(f.met_by_day().await, [None, None, None, Some(0)]);
     assert_eq!(as_of_yesterday().await, None);
+    let (_, after) = f.read_period(&kept).await;
+    assert_eq!(after["readiness"]["figure"], before["readiness"]["figure"]);
+    assert_eq!(after["readiness"]["figure"]["met"], 1);
+    assert_eq!(after["readiness"]["resultsDeleted"], false);
+    assert_eq!(after["readiness"]["kept"]["listsMatch"], false);
+    // It is the audit's own moment that was stored: another period has no figure of its own.
+    for (moved, met) in [(1, None), (-1, Some(1))] {
+        sqlx::query("UPDATE audit_engagements SET period_until=period_until+$3 WHERE workspace_id=$1 AND id=$2")
+            .bind(&f.workspace)
+            .bind(&kept)
+            .bind(moved)
+            .execute(&f.pool)
+            .await
+            .unwrap();
+        let audited = f.get(&format!("/api/audit-engagements/{kept}")).await;
+        let audited = &audited["frameworkReadiness"];
+        assert_eq!(audited["resultsDeleted"], met.is_none(), "{audited}");
+        if met.is_some() {
+            assert_eq!(audited["figure"], before["readiness"]["figure"]);
+        }
+    }
 }
 
 /// A failed result somebody attaches today still held its control back on the days before.

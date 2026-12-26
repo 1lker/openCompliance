@@ -4820,6 +4820,7 @@
       "theSealedAPIKeyIsDeletedAndScheduled": "Se elimina la clave de API y se detienen las ejecuciones. Los resultados anteriores se conservan.",
       "theServerCouldNotReadTheJumpCloudAPI": "El servidor no pudo leer el archivo de clave de API de JumpCloud. Pida al administrador del servidor que lo revise.",
       "theseAreJumpCloudOpenAPIScopesCheckedByThe": "Asigne el rol Read Only al administrador de la clave de API.",
+      "ifJumpCloudNoLongerManagesComputers": "Si JumpCloud ya no gestiona ordenadores, desconéctelo y vuelva a conectarlo.",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Esta clave de API permite acceder a varias organizaciones. Introduzca un ID de organización.",
       "undecided2": "Sin determinar",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Use letras, números, guiones o guiones bajos, hasta un máximo de 128 caracteres.",

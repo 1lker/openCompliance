@@ -22,7 +22,7 @@ function readinessSegments(figure: ReadinessFigure): readonly BarSegment[] {
  * that shows them, a way to the requirements that are not met, and the rule the count follows. It counts requirements
  * and never says that the workspace complies.
  */
-export function FrameworkOutcome({ figure, notMetHref, isNotMetOpen = false, isPastPeriod = false, noFigure, levelAction }: {
+export function FrameworkOutcome({ figure, notMetHref, isNotMetOpen = false, isPastPeriod = false, noFigure, isKeptAlone = false, levelAction }: {
   figure: ReadinessFigure;
   notMetHref: string;
   /** The list the link opens is the one shown below. */
@@ -31,6 +31,8 @@ export function FrameworkOutcome({ figure, notMetHref, isNotMetOpen = false, isP
   isPastPeriod?: boolean;
   /** Why that past day has no figure to show. */
   noFigure?: string;
+  /** The figure stands as it was kept, but what was missing then can no longer be listed. */
+  isKeptAlone?: boolean;
   /** Chooses the level the figure counts, on a framework that has levels. */
   levelAction?: ReactNode;
 }) {
@@ -63,7 +65,7 @@ export function FrameworkOutcome({ figure, notMetHref, isNotMetOpen = false, isP
       rest={[excluded, outside].filter(Boolean).join(" ") || undefined}
     >
       <SegmentedBar isLead tone="solid" total={figure.applicable} segments={readinessSegments(figure).filter((segment) => segment.count > 0)} />
-      <OutcomeAttention items={figure.notMet > 0 ? [{
+      <OutcomeAttention items={figure.notMet > 0 && !isKeptAlone ? [{
         key: "notMet",
         label: t("frameworkNotMetLink", { count: figure.notMet }),
         target: { href: notMetHref, isCurrent: isNotMetOpen },
@@ -71,6 +73,7 @@ export function FrameworkOutcome({ figure, notMetHref, isNotMetOpen = false, isP
       <OutcomeDetails>
         <ContentStack>
           <Text type="supporting" color="secondary">{t("metWhenMappedControlsHaveCurrentEvidencePassing")}</Text>
+          {isKeptAlone && <Text color="secondary">{t("figureKeptAlone")}</Text>}
           {levelAction && <Actions>{levelAction}</Actions>}
         </ContentStack>
       </OutcomeDetails>

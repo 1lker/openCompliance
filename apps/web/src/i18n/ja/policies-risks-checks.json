@@ -2360,6 +2360,7 @@
     "tally": "合格 {{passed}}、不合格 {{failed}}、判定不可 {{undecided}}",
     "noneApply": "フィルターに一致するリソースはありません。",
     "emptyList": "リストは空です。",
+    "emptySource": "ソースにリソースはありません。",
     "incomplete": "最後の収集でソース全体を読み取れなかったため、証拠不足です。",
     "outdated": "最後の収集が古すぎるため、証拠不足です。",
     "passes": "合格",

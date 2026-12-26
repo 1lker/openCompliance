@@ -598,9 +598,9 @@ async fn run_claimed_body(
         });
     }
     // Guarded shared device_rosters write: JumpCloud contributes only while it manages computers.
-    // Dropping back to identity-only (zero managed systems or HTTP 403 on `/api/systems`) removes
-    // any prior JumpCloud row so it stops contributing; transient errors while JumpCloud owns a
-    // roster row mark that row incomplete so EDR checks fail closed.
+    // A whole read without managed systems removes any prior JumpCloud row so it stops contributing.
+    // Every failed read, an HTTP 403 on `/api/systems` included, keeps the last whole list and marks
+    // the row incomplete so EDR checks fail closed; without a row there is nothing to keep.
     let roster = rules::device_roster(&receipt.inputs);
     if roster.complete && !roster.devices.is_empty() {
         device_roster::record_with_postures(
@@ -611,9 +611,7 @@ async fn run_claimed_body(
             &rules::device_postures(&receipt.inputs),
         )
         .await?;
-    } else if (roster.complete && roster.devices.is_empty())
-        || receipt.inputs.systems_error == Some(SourceError::ScopeDenied)
-    {
+    } else if roster.complete {
         device_roster::remove(&mut tx, workspace, Provider::Jumpcloud).await?;
     } else if store::has_device_roster(&mut tx, workspace).await? {
         device_roster::record_with_postures(
