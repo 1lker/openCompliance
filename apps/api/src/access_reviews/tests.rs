@@ -1611,6 +1611,9 @@ async fn nobody_signs_off_a_review_whose_accounts_they_decided() {
     .await;
     assert_eq!(read["canSignOff"], false, "{read}");
     assert_eq!(read["participantSigns"], true);
+    // Who may sign it is named to the reviewer, who may not.
+    assert_eq!(read["nextSigners"][0]["id"], "priya", "{read}");
+    assert_eq!(read["nextSigners"].as_array().unwrap().len(), 1);
     let (status, body) = fixture.sign_off(&fixture.priya, "priya", &pair).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["review"]["signerTookPart"], true);

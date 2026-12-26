@@ -158,6 +158,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   HiBob hides people who left unless you allow them, so the test says so instead of passing. Somebody whose details you
   erase here does not come back with a later run, unless HiBob shows them again. Controls you already added from the
   starter library count the new test at once. Upgrade applies migration `0691_hibob_connector`.
+- An access review whose accounts are all finished names who can sign it off.
 - Records say more plainly who did what. The approval of a change names an approver who also submitted it. Whoever owned
   a corrective action when it was reported done, or reported it, cannot record its effectiveness review, also after
   handing it over. The form says so at once and how two people get on: its owner reports the action done, and the other
