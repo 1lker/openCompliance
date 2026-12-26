@@ -2165,7 +2165,19 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
     assert_eq!(status, StatusCode::OK, "{report}");
     let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
     let turns = turns.await.unwrap();
-    assert!(turns[&REPOSITORY.to_string()].rules.is_some());
+    let last = &turns[&REPOSITORY.to_string()];
+    assert!(last.rules.is_some() && last.counts);
+    // Connecting again ends every pass, so a run that does not reach the repository may not keep it.
+    sqlx::query(
+        "INSERT INTO connector_settings_removals (workspace_id, provider, restored_at)
+         VALUES ($1, 'github', clock_timestamp())",
+    )
+    .bind(&test.workspace)
+    .execute(&mut *database)
+    .await
+    .unwrap();
+    let turns = crate::github_tests::merged_checks::turns(&mut database, &test.workspace);
+    assert!(!turns.await.unwrap()[&REPOSITORY.to_string()].counts);
     drop(database);
     let outcomes = outcome_by_rule(&report["repositories"][0]);
     assert_eq!(
