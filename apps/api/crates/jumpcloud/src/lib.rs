@@ -7,8 +7,8 @@ pub mod jumpcloud_connector;
 mod routes;
 
 use open_compliance_connectors::{
-    connector_contract, connector_inventory, device_roster, hr_roster, saved_settings,
-    test_settings,
+    asset_inventory, connector_contract, connector_inventory, device_roster, hr_roster,
+    saved_settings, test_settings,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, config, errors, installation_identity, people,

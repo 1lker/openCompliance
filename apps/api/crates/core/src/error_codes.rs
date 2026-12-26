@@ -197,6 +197,7 @@ define_error_codes! {
     DomainAlreadyListed => "domain_already_listed",
     DoraFunctionInUse => "dora_function_in_use",
     DoraSubcontractorInUse => "dora_subcontractor_in_use",
+    DoraUnitInUse => "dora_unit_in_use",
     DpaReferenceRequired => "dpa_reference_required",
     DpiaAlreadyExists => "dpia_already_exists",
     DpiaNotRequired => "dpia_not_required",

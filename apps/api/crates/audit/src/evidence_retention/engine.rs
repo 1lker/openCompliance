@@ -17,7 +17,7 @@
 //!     `custom_lists::{push,remove}(PR)`.
 //!   - `S`: `vendors::store::revision_contacts(PR)`, `legal_holds::place_hold`, `create_check_redaction(CR)`, `remediation_tasks::store::open(CR)`,
 //!     `github_remediation_store::{assign,verify}(CR)`, `check_review::exceptions::retest::link(CR)`,
-//!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence}(CR, UD)`,
+//!     `github_store`/`github_window_store(CR)`, `audit_engagement::{create,added_evidence,complete,revoke}(CR, UD)`,
 //!     `change_records(UD)`, `platform_migration::execute(UD)`.
 //! - **L3(class)** — `pg_advisory_xact_lock[_shared](hashtextextended('evidence-retention-rule:' || ws || ':' || class, 0))`
 //!   in class rank order `CR < UD < PR < AL`.
@@ -81,7 +81,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{
         Query, State,
         rejection::{JsonRejection, QueryRejection},
@@ -113,6 +113,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
+    config::DueSoonWindow,
     control_register::policies::audience::ROSTER_REF_PATTERN,
     errors::{conflict, database_unavailable, invalid, not_found},
     evidence_store::{EvidenceStore, queue_removals},
@@ -281,6 +282,22 @@ pub(crate) async fn lock_lifecycle_exclusive(
     Ok(())
 }
 
+/// Holds back every deletion that could change an audit's framework figure (`L2(S)` of the two classes
+/// it rests on) while the audit is closed: a deletion before it is over sees no closed audit, and one
+/// after it stores the figure first. Taken after the engagement's row, as `added_evidence` does.
+pub(crate) async fn lock_before_closing(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<(), sqlx::Error> {
+    for class in [
+        EvidenceRetentionClass::ConnectorReceipts,
+        EvidenceRetentionClass::UploadedDocuments,
+    ] {
+        lock_lifecycle_shared(connection, workspace_id, class).await?;
+    }
+    Ok(())
+}
+
 /// Level 3 shared rule lock (`L3(S, c)`): serializes candidate selection and deletion against
 /// `PUT /api/retention/rules/{class}` in phased `EvidenceRetentionClass::ALL` order.
 pub(crate) async fn lock_rule_shared(
@@ -346,6 +363,8 @@ pub struct ExecuteRunParams<'a> {
     pub request_id: Option<&'a str>,
     /// 32-byte canonical digest paired with `request_id` for manual run replay/conflict checks.
     pub request_digest: Option<&'a [u8]>,
+    /// The deployment's due-soon window, for the audit figures stored before anything is deleted.
+    pub due_soon: Option<DueSoonWindow>,
 }
 
 /// Result of a retention run inside a transaction before post-commit blob cleanup.
@@ -4248,6 +4267,12 @@ async fn execute_step_in_tx(
     lock_lifecycle_exclusive(tx, params.workspace_id, &ordered)
         .await
         .map_err(database_unavailable)?;
+    crate::framework_packs::kept_figures::keep_before_deletion(
+        tx,
+        params.workspace_id,
+        params.due_soon,
+    )
+    .await?;
 
     let started_at: DateTime<Utc> = sqlx::query_scalar("SELECT statement_timestamp()")
         .fetch_one(&mut *tx)
@@ -4441,6 +4466,14 @@ async fn execute_step_in_tx(
             database_unavailable(error)
         }
     })?;
+
+    // The caller's transaction rolls back, and the next run stores that audit's figure first.
+    if deleted_count > 0
+        && crate::framework_packs::kept_figures::ended_during_deletion(tx, params.workspace_id)
+            .await?
+    {
+        return Err(conflict(ErrorCode::RetentionRunInProgress));
+    }
 
     let run: RetentionRunSummary = run_row.into();
     queue_removals(tx, &candidate_digests)
@@ -4652,6 +4685,7 @@ pub async fn preview(
 pub async fn run_manual(
     State(state): State<AppState>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<RunRetentionRequest>, JsonRejection>,
 ) -> Result<Json<RetentionRunResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -4716,6 +4750,7 @@ pub async fn run_manual(
             reason: reason.as_deref(),
             request_id: Some(&input.request_id),
             request_digest: Some(request_digest.as_slice()),
+            due_soon: window.map(|Extension(window)| window),
         },
     )
     .await?;

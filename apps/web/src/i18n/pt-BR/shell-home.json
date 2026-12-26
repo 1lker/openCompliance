@@ -1702,6 +1702,7 @@
     "people_person_corrected": "corrigiu os dados de <target/>",
     "people_person_left": "registrou a saída de <target/>",
     "people_departure_undone": "desfez a saída de <target/>",
+    "people_return_recorded": "registrou o retorno de <target/>",
     "people_membership_kept": "manteve aberto o acesso ao aplicativo após a saída de <target/>",
     "people_manager_changed": "alterou o gerente de <target/>",
     "scope_entry_added": "adicionou o item de escopo <target/>",
@@ -2235,6 +2236,9 @@
     "failed": "Não foi possível carregar as notas de versão",
     "onGitHub": "Versões no GitHub",
     "news": {
+      "knownExploited": "CVEs exploradas",
+      "ownData": "Testes com seus dados",
+      "reuseControls": "Reutilizar seus controles",
       "policyPdf": "Importar políticas de PDF",
       "allAccounts": "Lista de todas as contas",
       "auditFromEarlier": "Usar auditoria anterior",

@@ -2458,6 +2458,8 @@
     "previewFailed": "Impossible de prévisualiser le résultat. Réessayez.",
     "tally": "{{passed}} réussies, {{failed}} en échec, {{undecided}} indéterminées",
     "noneApply": "Aucune ressource ne correspond aux filtres.",
+    "emptyList": "La liste est vide.",
+    "emptySource": "La source ne contient aucune ressource.",
     "incomplete": "La dernière collecte n’a pas lu toute la source : les preuves sont insuffisantes.",
     "outdated": "La dernière collecte est trop ancienne : les preuves sont insuffisantes.",
     "passes": "Réussit",

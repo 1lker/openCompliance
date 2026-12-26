@@ -1662,6 +1662,7 @@
     "people_person_corrected": "kişinin bilgilerini düzeltti · <target/>",
     "people_person_left": "kişiyi ayrıldı olarak işaretledi · <target/>",
     "people_departure_undone": "ayrılışı geri aldı · <target/>",
+    "people_return_recorded": "dönüşü kaydetti · <target/>",
     "people_membership_kept": "ayrılıştan sonra uygulama üyeliğini açık bıraktı · <target/>",
     "people_manager_changed": "kişinin yöneticisini değiştirdi · <target/>",
     "scope_entry_added": "kapsam kaydı ekledi · <target/>",
@@ -2194,6 +2195,9 @@
     "failed": "Sürüm notları yüklenemedi",
     "onGitHub": "GitHub'daki sürümler",
     "news": {
+      "knownExploited": "Saldırıda kullanılan açıklar",
+      "ownData": "Kendi verinizle özel testler",
+      "reuseControls": "Kontrolleri yeniden kullanma",
       "policyPdf": "PDF'ten politika içe aktarma",
       "allAccounts": "Tüm hesaplar tek listede",
       "auditFromEarlier": "Önceki denetimden başlama",

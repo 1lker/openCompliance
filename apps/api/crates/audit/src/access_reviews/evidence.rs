@@ -12,8 +12,8 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    AccessDecision, AccessReview, AccessReviewDetail, AccessReviewSource, EarlierAccessDecision,
-    bound_to_session, read_detail,
+    AccessDecision, AccessReview, AccessReviewDeparture, AccessReviewDetail, AccessReviewSource,
+    EarlierAccessDecision, bound_to_session, read_detail,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -223,12 +223,22 @@ fn earlier_decision(earlier: &EarlierAccessDecision) -> String {
         .reason
         .as_ref()
         .map_or_else(String::new, |reason| format!(": {reason}"));
+    let left = match earlier.departure.as_ref().map(left) {
+        Some(left) if !left.is_empty() => format!(" ({left})"),
+        _ => String::new(),
+    };
     format!(
-        "{} by {} at {}{reason}",
+        "{} by {} at {}{left}{reason}",
         decision_word(earlier.decision),
         name(&earlier.decided_by),
         earlier.decided_at.to_rfc3339()
     )
+}
+
+/// That the account's person had left when it was decided. Control owners and auditors read the file,
+/// and on screen they would see neither the day nor what only the HR system said.
+fn left(departure: &AccessReviewDeparture) -> &'static str {
+    if departure.hr_only { "" } else { "left" }
 }
 
 /// The signed-off review as CSV: one line for each account, each naming the review it belongs to.
@@ -263,6 +273,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
             "reviewer",
             "decided_by",
             "decided_at",
+            "person_when_decided",
             "removed_on",
             "removal_reference",
             "removal_recorded_by",
@@ -319,6 +330,7 @@ fn render(detail: &AccessReviewDetail) -> Result<Vec<u8>, AppError> {
                 person(Some(reviewer)),
                 person(account.decided_by.as_ref()),
                 instant(account.decided_at),
+                account.departure.as_ref().map_or("", left).to_owned(),
                 day(account.removed_on),
                 text(account.removal_reference.as_deref()),
                 person(account.removal_recorded_by.as_ref()),

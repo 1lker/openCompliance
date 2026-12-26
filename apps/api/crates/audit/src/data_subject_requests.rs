@@ -1210,6 +1210,7 @@ pub async fn execute_erasure(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    window: Option<Extension<DueSoonWindow>>,
     payload: Result<Json<ExecuteDsrErasureRequest>, JsonRejection>,
 ) -> Result<Json<DsrErasureResultResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -1231,6 +1232,7 @@ pub async fn execute_erasure(
         digest,
         &targets,
         &retained_legal_bases,
+        window.map(|Extension(window)| window),
     )
     .await
     {
@@ -1257,6 +1259,7 @@ pub async fn execute_erasure(
         dsr_id: dsr_id.to_string(),
         tombstones: outcome.tombstones,
         retained_items: outcome.retained_items,
+        audit_figure_lost: outcome.audit_figure_lost,
     };
     people::as_seen_by(viewer_role, [&mut response]);
 

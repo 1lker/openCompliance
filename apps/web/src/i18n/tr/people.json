@@ -1403,9 +1403,9 @@
   "undoDeparture": {
     "undoDeparture": "Ayrılışı geri al",
     "question": "{{name}} için ayrılış geri alınsın mı?",
-    "consequence": "Yeniden çalışıyor sayılır ve onayını bekleyen politikalar yeniden açılır.",
-    "consequenceWithMembership": "Bekleyen politikalar ve üyelik ({{role}}), kimsenin devralmadığı risk ve görevlerle yeniden açılır. Geri gelmeyenler: API anahtarları, asistan bağlantıları, denetimlerdeki yeri, atanmış incelemeler, bildirim tercihleri.",
-    "consequenceMembershipStays": "Bekleyen politikaları yeniden açılır, ancak uygulama üyeliği kapalı kalır.",
+    "consequence": "Yeniden çalışıyor sayılır ve onayını bekleyen politikalar yeniden açılır. Ayrılış artık denetimlerde sayılmaz. Bağlı sistemlerdeki hesaplar olduğu gibi kalır.",
+    "consequenceWithMembership": "Bekleyen politikalar ve üyelik ({{role}}), kimsenin devralmadığı risk ve görevlerle yeniden açılır. Geri gelmeyenler: API anahtarları, asistan bağlantıları, denetimlerdeki yeri, atanmış incelemeler, bildirim tercihleri. Ayrılış artık denetimlerde sayılmaz. Bağlı sistemlerdeki hesaplar olduğu gibi kalır.",
+    "consequenceMembershipStays": "Bekleyen politikaları yeniden açılır, ancak uygulama üyeliği kapalı kalır. Ayrılış artık denetimlerde sayılmaz. Bağlı sistemlerdeki hesaplar olduğu gibi kalır.",
     "emailTaken": "Kişiler bölümünde bu e-posta artık başka birine ait. Önce ikisinden birini düzeltin.",
     "memberExists": "Bu e-posta artık başka bir üyeye ait. Önce Üyeler bölümünden değiştirin.",
     "administratorOnly": "Uygulama üyeliği bu ayrılışla birlikte kapatıldı. Ayrılışı bir yönetici geri alabilir.",
@@ -1420,6 +1420,30 @@
     "closed": "Ayrılışla birlikte kapatıldı",
     "closedSince": "Kapalı",
     "stillOpen": "Hâlâ açık"
+  },
+  "recordReturn": {
+    "recordReturn": "Dönüşü kaydet",
+    "question": "{{name}} için dönüş kaydedilsin mi?",
+    "consequence": "Bekleyen politikaları yeniden açılır ve ayrılış kaydı kalır. Uygulama üyeliği ve bağlı sistemlerdeki hesaplar olduğu gibi kalır.",
+    "returnedOn": "Döndüğü ilk gün",
+    "chooseDay": "{{leftOn}} tarihinden sonraki, en geç bugünkü bir günü seçin.",
+    "done": "{{name}}, {{date}} tarihinden beri yeniden çalışıyor olarak kaydedildi.",
+    "failed": "Dönüş kaydedilemedi. Yeniden deneyin."
+  },
+  "hrActive": {
+    "notice_one": "Ayrılan {{value}} kişi İK sisteminde aktif görünüyor",
+    "notice_other": "Ayrılan {{value}} kişi İK sisteminde aktif görünüyor",
+    "show": "Göster",
+    "filter": "İK sisteminde aktif",
+    "since_one": "{{source}} bu kişiyi {{date}} tarihinden beri yeniden aktif gösteriyor",
+    "since_other": "{{source}} bu kişiyi {{date}} tarihinden beri yeniden aktif gösteriyor",
+    "starts_one": "{{source}} ilk iş gününü {{date}} olarak gösteriyor",
+    "starts_other": "{{source}} ilk iş gününü {{date}} olarak gösteriyor",
+    "still_one": "{{source}} bu kişiyi hâlâ aktif gösteriyor ({{date}} itibarıyla)",
+    "still_other": "{{source}} bu kişiyi hâlâ aktif gösteriyor ({{date}} itibarıyla)",
+    "disagree_one": "İK sistemleri çelişiyor: {{source}} bu kişiyi ayrılmış gösteriyor.",
+    "disagree_other": "İK sistemleri çelişiyor: {{source}} bu kişiyi ayrılmış gösteriyor.",
+    "outdated": "{{date}} tarihli İK listesi, ayrılanlarla karşılaştırmak için çok eski."
   },
   "personRecord": {
     "openFullRecord": "Tam kaydı aç",

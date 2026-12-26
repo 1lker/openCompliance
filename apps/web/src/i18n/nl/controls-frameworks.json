@@ -2123,11 +2123,12 @@
   "figureInactiveShort": "Geen cijfer: normenkader was niet actief",
   "figureMissing": "Geen cijfer voor deze dag: een deel van het bewijs is verwijderd.",
   "figureMissingShort": "Geen cijfer: een deel van het bewijs verwijderd",
+  "figureKeptAlone": "Bewaard van die dag. Wat ontbrak, is niet meer op te sommen.",
   "frameworkLevel": {
     "choose": "Niveau kiezen",
     "change": "Niveau wijzigen",
     "title": "Naar welk niveau werkt u toe?",
-    "effect": "Alleen vereisten van dit niveau tellen mee. De andere blijven in de lijst.",
+    "effect": "Alleen vereisten van dit niveau tellen mee. De andere staan onder ‘Alle vereisten’.",
     "every": "Alle {{value}} vereisten",
     "lowBaseline": "Baseline laag",
     "moderateBaseline": "Baseline matig",
@@ -2145,6 +2146,7 @@
     "ended": "Het gekozen niveau geldt niet meer.",
     "since": "sinds {{date}}",
     "outside": "Buiten het niveau",
+    "allRequirements": "Alle vereisten",
     "outsideSentence_one": "{{total}} valt buiten het gekozen niveau ({{level}}).",
     "outsideSentence_other": "{{total}} vallen buiten het gekozen niveau ({{level}})."
   },

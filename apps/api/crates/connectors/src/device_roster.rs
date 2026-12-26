@@ -588,8 +588,36 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
 }
 
 /// Removes `provider`'s device roster row for `workspace` in the caller's transaction so a
-/// connector that disconnected or dropped back to identity-only stops contributing to EDR checks.
+/// connector that disconnected or changed its account stops contributing to EDR checks. Its devices
+/// stay among the assets as last read, but no test passes on them before the next whole read.
 pub async fn remove(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    delete(&mut *connection, workspace, provider).await?;
+    crate::asset_inventory::stop_counting_devices(connection, workspace, provider).await
+}
+
+/// Records that a whole read at `as_of` found no devices, for a manager that contributes only while
+/// it manages some: its roster row goes, and its devices are no longer seen.
+pub async fn record_none(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    as_of: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    delete(&mut *connection, workspace, provider).await?;
+    let none = Roster {
+        as_of,
+        complete: true,
+        devices: Vec::new(),
+    };
+    crate::asset_inventory::reconcile_devices(connection, workspace, provider, &none).await?;
+    Ok(())
+}
+
+async fn delete(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,

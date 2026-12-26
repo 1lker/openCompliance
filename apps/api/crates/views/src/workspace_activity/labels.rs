@@ -135,6 +135,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("people_person_added", "Person added"),
     ("people_person_left", "Person marked as left"),
     ("people_departure_undone", "Departure undone"),
+    ("people_return_recorded", "Return recorded"),
     (
         "offboarding_removal_days_changed",
         "Days to remove a leaver's access changed",

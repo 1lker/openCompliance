@@ -281,7 +281,7 @@ function DsrErasureDrawer({
         : result.retainedItems.length > 0 && result.tombstones.length === 0
           ? translate("dsr.basisRecorded")
           : translate("dsr.erasureCompleted");
-      onExecuted(message);
+      onExecuted(result.auditFigureLost ? `${message} ${translate("dsr.auditFigureLost")}` : message);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       const isRoleRefusal = failure instanceof ApiError

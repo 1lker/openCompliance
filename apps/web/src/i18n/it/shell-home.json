@@ -1702,6 +1702,7 @@
     "people_person_corrected": "ha corretto i dati di una persona · <target/>",
     "people_person_left": "ha registrato l’uscita di una persona · <target/>",
     "people_departure_undone": "ha annullato un’uscita · <target/>",
+    "people_return_recorded": "ha registrato un rientro · <target/>",
     "people_membership_kept": "ha lasciato aperto l’accesso all’app dopo un’uscita · <target/>",
     "people_manager_changed": "ha cambiato il superiore di una persona · <target/>",
     "scope_entry_added": "ha aggiunto una voce dell’ambito · <target/>",
@@ -2235,6 +2236,9 @@
     "failed": "Impossibile caricare le note di rilascio",
     "onGitHub": "Versioni su GitHub",
     "news": {
+      "knownExploited": "Vulnerabilità sfruttate",
+      "ownData": "Test sui propri dati",
+      "reuseControls": "Riutilizzare i controlli",
       "policyPdf": "Importare policy da PDF",
       "allAccounts": "Tutti gli account in un elenco",
       "auditFromEarlier": "Partire da un audit precedente",

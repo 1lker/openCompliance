@@ -2360,16 +2360,7 @@
       "policyText": "Politika metni",
       "inspectorFeed": {
         "switch": "Amazon Inspector bulgularını ekle",
-        "nextRun": "Sonraki çalıştırma bunları ekler.",
-        "read": "Son okuma: {{when}}.",
-        "partlyRead": "Son okuma {{when}} tarihinde eksik kaldı, okunamayan hiçbir şey kapatılmadı.",
-        "notScanning": "Amazon Inspector bu hesaplarda hiçbir şeyi taramıyor.",
-        "unrated_one": "{{amount}} bulgunun önem derecesi henüz yok, eklenmedi.",
-        "unrated_other": "{{amount}} bulgunun önem derecesi henüz yok, eklenmedi.",
-        "open": "Listeyi aç",
-        "turnedOn": "Bulgular sonraki çalıştırmadan itibaren eklenir.",
-        "turnedOff": "Artık bulgu eklenmez. Eklenmiş olanlar kalır.",
-        "saveFailed": "Ayar kaydedilemedi. Tekrar deneyin."
+        "notScanning": "Amazon Inspector bu hesaplarda hiçbir şeyi taramıyor."
       }
     },
     "azure": {
@@ -3177,7 +3168,20 @@
       "notEverythingWasReadRunAgain": "Her şey okunmadı. Tekrar çalıştırın.",
       "notEverythingWasReadRunAgainLater": "Her şey okunmadı. Daha sonra tekrar çalıştırın.",
       "disconnectDeletesKey": "Çalıştırmalar durur ve saklanan anahtar silinir. Önceki sonuçlar kalır.",
-      "testsNeedTokenAccess": "Token bu erişimi alana kadar ilgili testler karar veremez."
+      "testsNeedTokenAccess": "Token bu erişimi alana kadar ilgili testler karar veremez.",
+      "vulnerabilityFeed": {
+        "nextRun": "Sonraki çalıştırma bunları ekler.",
+        "read": "Son okuma: {{when}}.",
+        "partlyRead": "Son okuma {{when}} tarihinde eksik kaldı, okunamayan hiçbir şey kapatılmadı.",
+        "unrated_one": "{{amount}} bulgunun önem derecesi henüz yok, eklenmedi.",
+        "unrated_other": "{{amount}} bulgunun önem derecesi henüz yok, eklenmedi.",
+        "waiting_one": "Listede görünmeyen {{amount}} bulguya sonraki çalıştırmada bakılacak.",
+        "waiting_other": "Listede görünmeyen {{amount}} bulguya sonraki çalıştırmada bakılacak.",
+        "open": "Listeyi aç",
+        "turnedOn": "Bulgular sonraki çalıştırmadan itibaren eklenir.",
+        "turnedOff": "Artık bulgu eklenmez. Eklenmiş olanlar kalır.",
+        "saveFailed": "Ayar kaydedilemedi. Tekrar deneyin."
+      }
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Bir CrowdStrike Falcon çalıştırması zaten sürüyor.",
@@ -3978,7 +3982,11 @@
       "noEmergencyChangeIsWaiting": "Bu çekme isteğinde onay bekleyen acil değişiklik yok. Acil etiketini, değişiklik onayı testinin iki acil ayarını ve son tarihi kontrol edin.",
       "couldNotLoadEmergencyChanges": "Acil değişiklikler yüklenemedi",
       "unlistedRepository": "Listelenmeyen kod deposu",
-      "recordedBy": "Kaydeden"
+      "recordedBy": "Kaydeden",
+      "dependabotFeed": {
+        "switch": "Dependabot uyarılarını ekle",
+        "notScanning": "Seçili hiçbir depoda Dependabot uyarıları açık değil."
+      }
     },
     "gitlab": {
       "aGitLabCollectionRunIsAlreadyInProgress": "Bir GitLab veri toplama işlemi zaten sürüyor.",
@@ -4721,6 +4729,7 @@
       "theSealedAPIKeyIsDeletedAndScheduled": "API anahtarı silinir ve çalıştırmalar durur. Önceki sonuçlar kalır.",
       "theServerCouldNotReadTheJumpCloudAPI": "Sunucu JumpCloud API anahtarı dosyasını okuyamadı. Sunucu yöneticisinden dosyayı kontrol etmesini isteyin.",
       "theseAreJumpCloudOpenAPIScopesCheckedByThe": "API anahtarının yöneticisine Read Only rolünü verin.",
+      "ifJumpCloudNoLongerManagesComputers": "JumpCloud artık bilgisayar yönetmiyorsa bağlantısını kesip yeniden bağlayın.",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Bu API anahtarı birden çok kuruluşa erişiyor. Kuruluş kimliği girin.",
       "undecided2": "Karar verilmedi",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "En fazla 128 karakter olacak şekilde harf, rakam, kısa çizgi veya alt çizgi kullanın.",

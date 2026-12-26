@@ -15,6 +15,7 @@ import {
   arrangements, assessments, barriers, COST_MAX, endReasons, functionLabel, impacts, isCriticalContract, isHardToSubstitute, processesData, NOTICE_DAYS_MAX, reintegrations,
   reliances, sensitivities, services, substitutabilities,
 } from "./facts";
+import type { Company } from "./facts";
 import type { DoraFunction, IctContract } from "./transport";
 
 type Props = {
@@ -27,18 +28,30 @@ type Props = {
   overarching: readonly string[];
   /** The financial entity's functions. */
   functions: readonly DoraFunction[];
+  /** The companies of the register; more than one only in a group. */
+  companies: readonly Company[];
+  /** The companies and their branches, who can use a contract. */
+  users: readonly Pick<Company, "number" | "name">[];
+  /** Set where the vendor is a company of the group: the contracts with others it can rely on. */
+  linkable?: readonly string[];
   /** A subcontractor is recorded for the contract, which answers whether it depends on any. */
   hasRecordedSubcontractor: boolean;
 };
 
 /** A contract's facts. Those only a critical or important function needs show once the contract supports one. */
-export function ContractFields({ row, change, isDisabled, missingStatus, countries, overarching, functions, hasRecordedSubcontractor }: Props) {
+export function ContractFields({ row, change, isDisabled, missingStatus, countries, overarching, functions, companies, users, linkable, hasRecordedSubcontractor }: Props) {
   const { t } = useTranslation("dora-register");
   const countryOptions = useMemo(() => countryChoices(countries), [countries]);
   const currencyOptions = useMemo(() => currencyChoices(row.currency), [row.currency]);
   const isCritical = isCriticalContract(row, functions);
   const parents = row.overarchingReference && !overarching.includes(row.overarchingReference)
     ? [...overarching, row.overarchingReference] : overarching;
+  const linked = [...new Set([...linkable ?? [], ...row.linkedContracts])];
+  const named = (list: readonly Pick<Company, "number" | "name">[]) => list.map(({ number, name }) => ({ value: String(number), label: name }));
+  const subcontractors = !hasRecordedSubcontractor && (
+    <YesNoChoice label={t("hasSubcontractors")} description={row.hasSubcontractors ? t("subcontractorsElsewhere") : undefined}
+      value={row.hasSubcontractors} isDisabled={isDisabled} onChange={(hasSubcontractors) => change({ hasSubcontractors })} />
+  );
   const places = (key: "serviceCountries" | "storageCountries" | "processingCountries", label: string) => (
     <MultiSelector label={label} value={row[key]} options={countryOptions} triggerDisplay="labels" hasSearch hasClear
       isDisabled={isDisabled} onChange={(codes) => change({ [key]: codes })} />
@@ -67,6 +80,21 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
         </OpenFacts>
       </FormSection>
       <OpenFacts>
+        {users.length > 1 && (
+          <FormSection title={t("group")}>
+            {companies.length > 1 && (
+              <OpenChoice label={t("fact.contract_signer")} value={row.signedBy == null ? null : String(row.signedBy)} options={named(companies)}
+                isDisabled={isDisabled} onChange={(company) => change({ signedBy: company === null ? null : Number(company) })} />
+            )}
+            <MultiSelector label={t("fact.contract_users")} value={row.users.map(String)} options={named(users)} triggerDisplay="labels" hasSearch hasClear
+              isDisabled={isDisabled} onChange={(numbers) => change({ users: numbers.map(Number) })} />
+            {linkable && linked.length > 0 && (
+              <MultiSelector label={t("fact.linked_contract")} description={t("linkedHint")} value={row.linkedContracts} triggerDisplay="labels" hasSearch
+                hasClear isOptional isDisabled={isDisabled} options={linked.map((value) => ({ value, label: value }))}
+                onChange={(linkedContracts) => change({ linkedContracts })} />
+            )}
+          </FormSection>
+        )}
         <FormSection title={t("termAndCost")}>
           <FieldPair>
             <DateField label={t("fact.start_date")} utcSuffix={false} isDisabled={isDisabled} value={toDateValue(row.startsOn ?? "")}
@@ -93,7 +121,7 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
         <FormSection title={t("function")} description={functions.length === 0 ? t("functionsElsewhere") : undefined} isDescriptionShown>
           {functions.length > 0 && (
             <MultiSelector label={t("fact.functions")} value={row.functions.map(String)} triggerDisplay="labels" hasSearch hasClear
-              isDisabled={isDisabled} options={functions.map((entry) => ({ value: String(entry.number), label: functionLabel(entry) }))}
+              isDisabled={isDisabled} options={functions.map((entry) => ({ value: String(entry.number), label: functionLabel(entry, companies) }))}
               onChange={(numbers) => change({ functions: numbers.map(Number) })} />
           )}
           {row.functions.length === 0 && (
@@ -112,12 +140,9 @@ export function ContractFields({ row, change, isDisabled, missingStatus, countri
               <OpenChoice label={t("fact.governing_law")} value={row.governingLaw} options={countryOptions} hasSearch isDisabled={isDisabled}
                 onChange={(governingLaw) => change({ governingLaw })} />
               {places("serviceCountries", t("fact.service_countries"))}
-              {!hasRecordedSubcontractor && (
-                <YesNoChoice label={t("hasSubcontractors")} description={row.hasSubcontractors ? t("subcontractorsElsewhere") : undefined}
-                  value={row.hasSubcontractors} isDisabled={isDisabled} onChange={(hasSubcontractors) => change({ hasSubcontractors })} />
-              )}
             </>
           )}
+          {(isCritical || linkable) && subcontractors}
         </FormSection>
         {isCritical && (
           <FormSection title={t("data")}>

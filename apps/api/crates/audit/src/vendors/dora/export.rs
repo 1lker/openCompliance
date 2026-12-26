@@ -11,12 +11,7 @@ use axum::{
 use chrono::Utc;
 use open_compliance_core::register_csv_export::{self, CsvSeparator, ExportQuery, RegisterCsv};
 
-use super::{
-    companies::Companies,
-    gaps::{self, DoraGap},
-    register::Register,
-    tables::TEMPLATES,
-};
+use super::{companies::Companies, gaps::DoraGap, register::Register, tables::TEMPLATES};
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, attachment, errors, file_turns,
     handoff_package::zip,
@@ -35,11 +30,18 @@ These files are working tables. They are not the file an authority takes: they h
 not its file format, its codes for the options or its validation rules, and nobody has checked
 them against those rules.
 
-- They describe one financial entity that signs and uses every contract itself.
 - missing-facts.csv names what is still missing. Those cells are empty.
 - B_01.01.0050 (competent authority) is empty where none was recorded, and that is not counted as
   missing: only a report needs it.
 - B_01.01.0060 (date of the reporting) is always empty.
+- B_01.02 has the entity alone while no other company of a group is recorded.
+- B_01.02.0050 follows from the direct parents recorded. The option for a provider that all operational
+  activities are outsourced to is never written.
+- B_01.02.0080 is the day the company was recorded here. B_01.02.0090 is always 9999-12-31: a company
+  that was removed leaves the file.
+- B_02.02 names the functions of each company that uses a contract. A branch counts as its head office.
+- B_02.03 has the contracts recorded as linked. Nobody checked that none is missing.
+- B_03.03 has the contracts of vendors whose LEI is that of a financial entity of the group.
 - B_02.01.0050 is empty where the cost stands on the other level of an overarching arrangement, and
   that is not counted as missing.
 - B_05.01.0010 holds no passport or national number. Add it here yourself, in every table that
@@ -152,7 +154,7 @@ fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppE
         separator,
         &[
             "Vendor",
-            "Contract, subcontractor or function",
+            "Contract, subcontractor, function or company",
             "Column",
             "Missing",
         ],
@@ -165,8 +167,11 @@ fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppE
     };
     let companies = Companies::of(register);
     name("", "", register.entity_gaps())?;
+    for unit in &register.group.items {
+        name("", &unit.name, register.unit_gaps(unit))?;
+    }
     for function in &register.functions.items {
-        name("", &function.name, gaps::of_function(function))?;
+        name("", &function.name, register.function_gaps(function))?;
     }
     for vendor in register.providers() {
         name(&vendor.name, "", vendor.gaps(&companies))?;

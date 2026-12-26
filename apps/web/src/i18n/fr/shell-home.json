@@ -1702,6 +1702,7 @@
     "people_person_corrected": "a corrigé les informations d’une personne · <target/>",
     "people_person_left": "a enregistré le départ d’une personne · <target/>",
     "people_departure_undone": "a annulé un départ · <target/>",
+    "people_return_recorded": "a enregistré un retour · <target/>",
     "people_membership_kept": "a laissé l’accès à l’application ouvert après un départ · <target/>",
     "people_manager_changed": "a modifié le supérieur hiérarchique d’une personne · <target/>",
     "scope_entry_added": "a ajouté une entrée au périmètre · <target/>",
@@ -2235,6 +2236,9 @@
     "failed": "Impossible de charger les notes de version",
     "onGitHub": "Versions sur GitHub",
     "news": {
+      "knownExploited": "Vulnérabilités exploitées",
+      "ownData": "Tests sur vos données",
+      "reuseControls": "Réutiliser vos mesures",
       "policyPdf": "Politiques importées de PDF",
       "allAccounts": "Liste de tous les comptes",
       "auditFromEarlier": "Reprendre un audit passé",

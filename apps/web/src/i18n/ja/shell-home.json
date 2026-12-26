@@ -1662,6 +1662,7 @@
     "people_person_corrected": "<target/>：人の情報を修正",
     "people_person_left": "<target/>：退職済みとして記録",
     "people_departure_undone": "<target/>：退職を取り消しました",
+    "people_return_recorded": "<target/>：復帰を記録しました",
     "people_membership_kept": "<target/>：退職後もアプリのメンバーシップを維持しました",
     "people_manager_changed": "<target/>：上司を変更",
     "scope_entry_added": "<target/>：適用範囲の項目を追加",
@@ -2194,6 +2195,9 @@
     "failed": "変更履歴を読み込めませんでした",
     "onGitHub": "GitHub のリリース",
     "news": {
+      "knownExploited": "悪用が確認された脆弱性",
+      "ownData": "自社データを使うテスト",
+      "reuseControls": "管理策の再利用",
       "policyPdf": "PDF からポリシー取込",
       "allAccounts": "全アカウントの一覧",
       "auditFromEarlier": "以前の監査から開始",

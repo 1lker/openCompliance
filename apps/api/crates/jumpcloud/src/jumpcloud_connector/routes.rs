@@ -253,6 +253,8 @@ pub struct Connection {
     pub region: Option<Region>,
     pub health: HealthState,
     pub disconnected: bool,
+    /// Whether a list of the computers JumpCloud manages is stored, whole or not.
+    pub lists_computers: bool,
     pub scopes: Vec<Scope>,
     #[schema(required = true)]
     pub connection: Option<ConnectionDetails>,
@@ -282,6 +284,7 @@ async fn view(
             region: None,
             health: HealthState::NotConfigured,
             disconnected: false,
+            lists_computers: false,
             scopes: unread_scopes(),
             connection: None,
             latest_run: None,
@@ -347,11 +350,15 @@ async fn view(
         }
     });
 
+    let lists_computers = store::has_device_roster(tx, workspace)
+        .await
+        .map_err(errors::database_unavailable)?;
     Ok(Connection {
         configured: true,
         region: Some(config.region()),
         health,
         disconnected: inventory_disconnected,
+        lists_computers,
         scopes,
         connection,
         latest_run,

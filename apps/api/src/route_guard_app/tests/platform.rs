@@ -491,6 +491,17 @@ pub(super) async fn exercise(pool: &PgPool) {
         sqlx::query(statement).bind(&id).execute(&mut *review).await.unwrap();
     }
     review.commit().await.unwrap();
+    // The DORA register's own tables hang on the workspace, not on a vendor.
+    for statement in [
+        "INSERT INTO dora_register_entity_revisions(workspace_id,revision,entity,revised_by_member_id,
+             request_id,request_digest) VALUES($1,1,'{}','member','entity',decode(repeat('b',64),'hex'))",
+        "INSERT INTO dora_register_function_revisions(workspace_id,revision,items,last_number,revised_by_member_id,
+             request_id,request_digest) VALUES($1,1,'[]',0,'member','functions',decode(repeat('b',64),'hex'))",
+        "INSERT INTO dora_register_group_revisions(workspace_id,revision,items,last_number,revised_by_member_id,
+             request_id,request_digest) VALUES($1,1,'[]',0,'member','group',decode(repeat('b',64),'hex'))",
+    ] {
+        sqlx::query(statement).bind(&id).execute(pool).await.unwrap();
+    }
     assert!(
         sqlx::query(
             "DELETE FROM access_reviews WHERE workspace_id=$1 AND signed_off_at IS NOT NULL"
@@ -524,6 +535,9 @@ pub(super) async fn exercise(pool: &PgPool) {
         AND NOT EXISTS(SELECT 1 FROM access_reviews WHERE workspace_id=$1)
         AND NOT EXISTS(SELECT 1 FROM access_review_former_roles WHERE workspace_id=$1)
         AND NOT EXISTS(SELECT 1 FROM github_installation_servers WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM dora_register_entity_revisions WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM dora_register_function_revisions WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM dora_register_group_revisions WHERE workspace_id=$1)
         AND EXISTS(SELECT 1 FROM signing_requests WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM platform_calls WHERE target=$1 AND operation='delete' AND status=204)")

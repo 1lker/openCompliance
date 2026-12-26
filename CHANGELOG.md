@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- The hints for uploading a questionnaire and for an auditor's samples are shorter. When an audit engagement is created,
+  reviewers without a name show their ID, so they can be told apart.
 - **A control's page shows the state a linked check counts with.** The row of a linked check could read passed while the
   control counted it as failed or as insufficient evidence, or failed after a later run proved it fixed. It now shows what
   the control counts, and beside it the result it was linked with and the newer one, also when the AWS account of the
@@ -294,8 +296,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   asks for, recorded on the vendors you already have. The tab names what each contract, provider and the financial entity
   still lack, and **Download register** gives one CSV file for each official table. It is not an authority's filing
   package. Record the functions your ICT services support, assess the services behind the critical ones, and name the
-  subcontractors those depend on. Migrations `0696_dora_register`, `0701_dora_register_functions` and
-  `0713_dora_register_subcontractors`
+  subcontractors those depend on. A group keeps its companies and branches in one register, with who signs and who uses
+  each contract. Migrations `0696_dora_register`, `0701_dora_register_functions`, `0713_dora_register_subcontractors` and
+  `0724_dora_register_group`
   ([Vendor register](docs/vendor-register.md#dora-register-of-information)).
 - **Fixed: AWS policies that allow all but a few actions or resources passed as harmless.** Such a policy (`NotAction`,
   `NotResource`) gives full administrator access as long as it leaves IAM open, because its holder can use IAM to get
@@ -370,8 +373,12 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   dialog, a field the server refuses takes the focus once the answer is in, and a message about a failed save scrolls into view,
   as in a side panel.
 - **Access reviews** put the accounts of people who have left first, with their last day, and those of people whose HR
-  system names a last day. The reviewer still decides, one account at a time. An account that more than one person
-  may own gets no mark ([Access reviews](docs/access-reviews.md#review-and-remove-access)).
+  system names a last day. The reviewer still decides, one account at a time, and the signed-off review keeps
+  what they saw. An account that more than one person may own gets no mark
+  ([Access reviews](docs/access-reviews.md#review-and-remove-access)). Migration `0710_access_review_departures`.
+- **People** says when the HR system lists somebody who left as active, and names the systems when two disagree. Their
+  page offers **Record return**, which keeps the departure on record, and names a first day that is still ahead. A sync
+  still never reopens a leaver ([People](docs/people.md)). Migration `0712_return_activity`.
 - Findings of Amazon Inspector can enter **Vulnerabilities**, with an owner and a due date. Turn on **Add Amazon Inspector
   findings** on the AWS page; it is off until then and needs no new permission. A finding closes only when Inspector has
   scanned its resource, or says that it is gone, and no longer reports the finding, and never after a run that could not
@@ -393,19 +400,27 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   control **Change approval**, so one that passes today can also change to insufficient evidence, for example when checks
   became required less than 7 days ago. A run that cannot reach every repository keeps the last result of the others for up
   to 6 days, while it still counts and their rules stay the same, and a repository read after a longer wait is read back
-  to its last full reading, up to 28 days. The GitHub page shows the oldest day among the repositories a test sums up
+  to its last full reading, up to 28 days. The GitHub page shows the oldest day among the repositories a test sums up.
+  A later pass does not verify the task on a failed merge, which only left the period: close that task yourself
   ([GitHub](docs/connectors/github-app-setup.md#repository-and-organization-settings-tests)).
 - **People** > **Devices** can ask people without a managed computer to state their own computer's settings: disk
   encryption, screen lock, automatic updates and malware protection. They answer in **My work**, with 14 days from the
   day they can first be asked, and are asked again every 90 days. The answers are shown as the person's own word, only to
   them and to those who manage the program, and change no test result. Earlier answers are kept. Nobody is asked until
   you choose **Ask people** ([People](docs/people.md#without-a-device-manager)). Migration `0711_device_statements`.
+- When JumpCloud refuses to list its computers (HTTP `403`), the last whole list stays, marked incomplete, as with every
+  other device manager. Before, its computers disappeared from **People** > **Devices**. If JumpCloud no longer manages
+  computers, disconnect it and connect it again
+  ([JumpCloud](docs/connectors/jumpcloud-setup.md)).
+- **Custom tests** no longer pass on computers that JumpCloud stopped listing. After you connect JumpCloud to another
+  organization, they give insufficient evidence until its first whole read. When JumpCloud has no computers any more, its
+  devices read "Not seen" among the assets, as with the other device managers.
 - **A framework's progress counts the level you work towards.** Choose a baseline of NIST SP 800-53, a CMMC level, a
   FedRAMP class, an Essential Eight maturity level, a level of the Turkish information security guide or a CIS
-  implementation group on the framework's page. Only its requirements count then, on every screen and in every export; the
-  others stay listed as outside the level, and auditors see which level was chosen. Without a choice every requirement
-  that applies counts, as before ([Framework packs](docs/framework-packs.md#the-level-you-work-towards)). Migration
-  `0705_framework_levels`.
+  implementation group on the framework's page. Only its requirements count then, on every screen and in every export,
+  and the framework's list opens on them; **All requirements** above it also shows the others, as outside the level.
+  Auditors see which level was chosen. Without a choice every requirement that applies counts, as before ([Framework
+  packs](docs/framework-packs.md#the-level-you-work-towards)). Migration `0705_framework_levels`.
 - An uploaded questionnaire may be a **PDF without form fields**. Its tables and written questions are read, the upload
   form names the pages to compare, lists the questions so that you can join or split them, and your answers are exported
   as CSV. A scan is still refused
@@ -447,12 +462,17 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   counts the test results of that day, as **Trends** does. An audit closed early is judged at the moment it was closed
   and no longer follows today. The framework page read as of such an audit changes the same way. Where a result or
   document that counted then has been deleted, or the framework was added later, no figure is shown and the page says
-  so, in Trends too. A retention period therefore takes away older figures. A test marked as not applicable, or a
+  so, in Trends too. A retention period takes away older days there. A test marked as not applicable, or a
   framework switched on or off, counts from that day on, in Trends too. Your choice of which tests count holds for past
   days as it is set today. No record changes. Migration `0722_tests_followed_then`
   ([Framework packs](docs/framework-packs.md#readiness)).
 - The server raises its limit of open files at startup, up to 65,536 where the host allows it, and logs the limit in force
   ([self-hosting](docs/self-hosting.md#optional-container-resource-limits)).
+- **The figure of an audit that is over is kept.** The framework figure is stored when the audit's period ends or the
+  audit is closed, so a retention period no longer takes it away, and switching the framework off does not hide it. For
+  audits that were over before this update the figure is stored right after it, where it can still be worked out;
+  nothing is guessed. Older days in **Trends** still need their results. Migration `0725_audit_engagement_figures`
+  ([Framework packs](docs/framework-packs.md#readiness)).
 - **Past figures follow mappings and repository scope as they were.** Mapping a control or linking a policy again after
   it was taken off no longer fills the days in between, and a repository taken out of scope, or an AWS account added
   again, keeps what it said on the days before. This holds for changes made after the update, for the audit, the
@@ -465,6 +485,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   follows as `previousId`.
 - Recording a failed or undecided test result no longer slows down with every result a new workspace already has: the
   first runs after an install, or of a new workspace on a server that already has others, finish sooner.
+- Dependabot alerts of the selected repositories can enter **Vulnerabilities**, with an owner and a due date. Turn on **Add
+  Dependabot alerts** on the GitHub page; it is off until then and needs no new permission. An alert that GitHub calls fixed
+  closes, and nothing closes in a repository that could not be read to the end. Migration `0721_vulnerability_feed_waiting`
+  ([GitHub App setup](docs/connectors/github-app-setup.md#dependabot-alerts-in-the-vulnerability-register)).
 
 ## 0.4.0 (2026-12-25)
 

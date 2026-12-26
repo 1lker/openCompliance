@@ -81,7 +81,7 @@ The owner's words on 25 Dec 2026: far too much description text everywhere. A sc
 4. **In its place, in this order:** a better name for the heading, field or button; a labelled fact; an (i) beside the label for what is rarely needed.
 5. **Limits stay in view, in a few words:** "3 of 17 regions not read", "Cannot be undone".
 
-"1 answered request" with "Waiting for the audit team to accept the answer." under it becomes "1 answer waits for the audit team". Before a sentence goes, a fact found nowhere else moves into the name or a short line. Failure texts, emails and text people wrote are not helper sentences.
+"1 answered request" with "Waiting for the audit team to accept the answer." under it becomes "1 answer waits for the audit team". Before a sentence goes, a fact found nowhere else moves into the name or a short line. Failure texts, emails and text people wrote are not helper sentences. `pnpm --dir apps/web lint` refuses a new one over 12 words.
 
 ## The list
 

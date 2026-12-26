@@ -1356,7 +1356,7 @@
       "fixedLate": "Diese Schwachstelle wurde nach Ablauf der Frist behoben.",
       "fixed": "Diese Schwachstelle wurde behoben.",
       "earlierLate": "Eine frühere Behebung kam nach Ablauf der Frist.",
-      "unlisted": "{{scanner}} führt sie nicht mehr auf. Schließen Sie sie, wenn sie behoben ist oder die Ressource nicht mehr existiert.",
+      "unlisted": "{{scanner}} führt sie nicht mehr auf. Als behoben markieren, wenn sie behoben ist oder die Ressource nicht mehr existiert.",
       "acceptedUntil": "Das Risiko dieser Schwachstelle ist bis {{date}} akzeptiert.",
       "accepted": "Das Risiko dieser Schwachstelle ist akzeptiert.",
       "notFixed": "Sie ist nicht behoben.",

@@ -8,12 +8,21 @@ import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { comparisonText, conditionText, matchKeyLabel, sourceLabel, type CustomTestConditions } from "./conditions";
 import type { CustomTestEvaluation, CustomTestPreview, CustomTestResource } from "./transport";
 
-/** How many resources passed, failed and could not be decided; or that the filters left none. */
-export function EvaluationTally({ evaluation }: { evaluation: CustomTestEvaluation }) {
+/** Why a test had nothing to judge: its list or connected source holds nothing, or the filters left none. */
+export function nothingJudgedText({ listed }: CustomTestEvaluation, conditions: CustomTestConditions | null | undefined): string {
+  if (listed > 0) return translate("customTests.noneApply");
+  return translate(conditions?.source === "custom_list" ? "customTests.emptyList" : "customTests.emptySource");
+}
+
+/** How many resources passed, failed and could not be decided; or why there were none. */
+export function EvaluationTally({ evaluation, conditions }: {
+  evaluation: CustomTestEvaluation;
+  conditions: CustomTestConditions | null | undefined;
+}) {
   const { t } = useTranslation("policies-risks-checks");
   return (
     <Text type="supporting" color="secondary" hasTabularNumbers>
-      {evaluation.applies === 0 ? t("customTests.noneApply") : t("customTests.tally", {
+      {evaluation.applies === 0 ? nothingJudgedText(evaluation, conditions) : t("customTests.tally", {
         passed: formatInlineCount(evaluation.passed),
         failed: formatInlineCount(evaluation.failed),
         undecided: formatInlineCount(evaluation.undecided),
@@ -102,7 +111,7 @@ export function EvaluationSummary({ result, evaluation, conditions }: CustomTest
     <>
       <InlineRow>
         <CheckResultBadge result={result} />
-        <EvaluationTally evaluation={evaluation} />
+        <EvaluationTally evaluation={evaluation} conditions={conditions} />
       </InlineRow>
       {(evaluation.compared?.unmatchable || evaluation.compared?.shared) ? (
         <UnmatchedFacts evaluation={evaluation} conditions={conditions} />

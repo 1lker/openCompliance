@@ -73,7 +73,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 331] {
+fn writers() -> [Writer; 334] {
     [
         Writer {
             name: "list a website",
@@ -382,6 +382,13 @@ fn writers() -> [Writer; 331] {
             event: None,
         },
         Writer {
+            name: "replace the DORA register's group",
+            method: Method::PUT,
+            path: "/api/vendors/dora-register/group",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
             name: "save SAML settings",
             method: Method::PUT,
             path: "/api/workspace/saml",
@@ -612,6 +619,13 @@ fn writers() -> [Writer; 331] {
             path: "/api/program/people/1/departure/undo",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
             event: Some("people_departure_undone"),
+        },
+        Writer {
+            name: "record a person's return",
+            method: Method::POST,
+            path: "/api/program/people/1/departure/return",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "returnedOn": "2026-01-02"}),
+            event: Some("people_return_recorded"),
         },
         Writer {
             name: "choose the source of people",
@@ -1213,6 +1227,13 @@ fn writers() -> [Writer; 331] {
             path: "/api/connectors/aws/schedule",
             body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "intervalHours": 6, "enabled": false}),
             event: Some("aws_schedule_configured"),
+        },
+        Writer {
+            name: "let Dependabot's alerts into the register",
+            method: Method::POST,
+            path: "/api/connectors/github/dependabot-feed",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "enabled": true}),
+            event: Some("vulnerability_feed_turned_on"),
         },
         Writer {
             name: "let Amazon Inspector's findings into the register",

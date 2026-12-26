@@ -1356,7 +1356,7 @@
       "fixedLate": "Bu güvenlik açığı son tarihinden sonra giderildi.",
       "fixed": "Bu güvenlik açığı giderildi.",
       "earlierLate": "Daha önceki bir giderme son tarihten sonra yapılmıştı.",
-      "unlisted": "{{scanner}} bunu artık listelemiyor. Giderildiyse veya kaynak silindiyse kapatın.",
+      "unlisted": "{{scanner}} bunu artık listelemiyor. Giderildiyse veya kaynak silindiyse giderildi olarak işaretleyin.",
       "acceptedUntil": "Bu güvenlik açığının riski kabul edildi. Kabulün bitişi: {{date}}.",
       "accepted": "Bu güvenlik açığının riski kabul edildi.",
       "notFixed": "Açık giderilmedi.",

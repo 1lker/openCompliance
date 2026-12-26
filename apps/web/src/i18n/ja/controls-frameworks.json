@@ -2123,11 +2123,12 @@
   "figureInactiveShort": "数値なし（フレームワークが当時無効）",
   "figureMissing": "この日の数値はありません。証拠の一部が削除されました。",
   "figureMissingShort": "数値なし（証拠の一部が削除済み）",
+  "figureKeptAlone": "当日の値を保存しています。不足していた項目は一覧にできません。",
   "frameworkLevel": {
     "choose": "レベルを選択",
     "change": "レベルを変更",
     "title": "どのレベルを目指しますか？",
-    "effect": "このレベルの要求事項だけを数えます。ほかの要求事項も一覧に残ります。",
+    "effect": "このレベルの要求事項だけを数えます。ほかは「すべての要求事項」で確認できます。",
     "every": "全{{value}}件の要求事項",
     "lowBaseline": "低ベースライン",
     "moderateBaseline": "中ベースライン",
@@ -2145,6 +2146,7 @@
     "ended": "選択したレベルは適用されなくなりました。",
     "since": "{{date}}から",
     "outside": "レベルの対象外",
+    "allRequirements": "すべての要求事項",
     "outsideSentence_one": "{{total}}件は選択したレベル（{{level}}）の対象外です。",
     "outsideSentence_other": "{{total}}件は選択したレベル（{{level}}）の対象外です。"
   },

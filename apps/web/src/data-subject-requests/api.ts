@@ -604,6 +604,7 @@ function decodeErasureResultResponse(value: unknown): DsrErasureResultResponse {
     dsrId: requireString(row.dsrId, "dsrId"),
     tombstones: row.tombstones.map(decodeErasureTombstone),
     retainedItems: row.retainedItems.map(decodeErasureRetainedItem),
+    auditFigureLost: requireBool(row.auditFigureLost, "auditFigureLost"),
   };
 }
 

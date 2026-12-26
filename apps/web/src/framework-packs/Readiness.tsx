@@ -213,6 +213,13 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
     }
     const deleted = readiness.resultsDeleted ? t("figureMissing") : undefined;
     const noFigure = readiness.wasActive ? deleted : t("figureInactive");
+    const isKeptAlone = readiness.kept?.listsMatch === false;
+    // A stored figure whose records are gone has no list to open.
+    const tileLink = (part: MissingPart, label: string, data: { met: number; total: number }) => isKeptAlone ? {} : {
+      href: missingHref(pack, part, period),
+      isCurrent: part === active,
+      linkLabel: t("namedRatio", { value: label, second: data.met, third: formatInlineCount(data.total) }),
+    } as const;
     const parts = [
       { part: "controls", label: t("controlsWithCurrentEvidence"), data: readiness.controls },
       { part: "checks", label: t("checksPassing"), data: readiness.checks },
@@ -227,6 +234,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
           isNotMetOpen={active === "requirements"}
           isPastPeriod={Boolean(period)}
           noFigure={noFigure}
+          isKeptAlone={isKeptAlone}
           levelAction={levelAction}
         />
         <TileGrid maxColumns={4} aria-label={t("readinessParts")}>
@@ -237,9 +245,7 @@ export function ReadinessSummary({ pack, reading, periods, period, periodUnavail
               value={formatInlineCount(data.met)}
               unit={t("ofTotalUnit", { total: formatInlineCount(data.total) })}
               progress={{ label, value: data.met, max: Math.max(data.total, 1) }}
-              href={missingHref(pack, part, period)}
-              isCurrent={part === active}
-              linkLabel={t("namedRatio", { value: label, second: data.met, third: formatInlineCount(data.total) })}
+              {...tileLink(part, label, data)}
             />
           ))}
         </TileGrid>
