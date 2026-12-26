@@ -422,6 +422,45 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
             [0, 1, 0],
             0,
         ),
+        (
+            "other services",
+            plain,
+            vec![
+                resource(
+                    "",
+                    "aws_iam_policy",
+                    "admin",
+                    serde_json::json!({
+                        "policy": r#"{"Statement":[{"Effect":"Allow","Action":"*","Resource":"*"}]}"#,
+                    }),
+                    none(),
+                ),
+                resource(
+                    "",
+                    "aws_lambda_function_url",
+                    "open",
+                    serde_json::json!({"authorization_type": "NONE"}),
+                    none(),
+                ),
+                resource(
+                    "",
+                    "aws_kms_key",
+                    "late",
+                    none(),
+                    hidden("enable_key_rotation"),
+                ),
+                resource("", "aws_sqs_queue_policy", "late", none(), hidden("policy")),
+                resource(
+                    "",
+                    "aws_efs_file_system",
+                    "safe",
+                    serde_json::json!({"encrypted": true}),
+                    none(),
+                ),
+            ],
+            [2, 2, 1],
+            1,
+        ),
         ("repaired bucket", plain, repaired.to_vec(), [0, 0, 1], 0),
         ("policy let go", plain, let_go.to_vec(), [0, 1, 0], 0),
     ] {
@@ -456,6 +495,145 @@ fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
                 "{case}, {field}"
             );
         }
+    }
+    // Of a policy that names a new resource the plan holds no text. The code says who it lets in,
+    // and a value it does not spell out never reads as in order.
+    let written = tempfile::tempdir().unwrap();
+    let references = ["aws_sqs_queue.jobs.arn", "aws_sqs_queue.jobs"];
+    let mut late = plan(&[resource(
+        "",
+        "aws_sqs_queue_policy",
+        "jobs",
+        none(),
+        hidden("policy"),
+    )]);
+    late["configuration"] = serde_json::json!({"root_module": {"resources": [
+        code("aws_sqs_queue", "jobs", none()),
+        code("aws_sqs_queue_policy", "jobs", serde_json::json!({"policy": {"references": references}})),
+    ]}});
+    for (principal, result) in [
+        (r#""*""#, "broken"),
+        (r#"{ AWS = [aws_iam_role.app.arn] }"#, "inOrder"),
+        ("{ AWS = local.callers }", "undecided"),
+    ] {
+        fs::write(
+            written.path().join("main.tf"),
+            format!(
+                r#"
+                resource "aws_sqs_queue" "jobs" {{}}
+                resource "aws_sqs_queue_policy" "jobs" {{
+                  policy = jsonencode({{
+                    Statement = [{{
+                      Effect    = "Allow" # who may send
+                      Principal = {principal}
+                      Action    = "sqs:SendMessage"
+                      Resource  = aws_sqs_queue.jobs.arn
+                    }}]
+                  }})
+                }}
+                "#
+            ),
+        )
+        .unwrap();
+        let options = ["--source", written.path().to_str().unwrap()];
+        let (_, found) = check_plan(executable, &late, &options);
+        assert_eq!(found[result].as_u64(), Some(1), "{principal}");
+    }
+    // An exception lets a fault through until its last day, and the fault stays broken. Settings
+    // that cannot be read are never taken for none.
+    let public = plan(&[database(
+        serde_json::json!({"publicly_accessible": true}),
+        none(),
+    )]);
+    let today = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now()).date_naive();
+    let settings = folder.path().join("open-compliance.toml");
+    for (owner, ends, times, status) in [
+        ("owner", today, 1, 0),
+        ("owner", today - chrono::Days::new(1), 1, 1),
+        ("owner", today + chrono::Days::new(400), 1, 2),
+        ("ownr", today, 1, 2),
+        // Two for the same fault, where one would win unseen.
+        ("owner", today, 2, 2),
+    ] {
+        let exception = format!(
+            "[[exception]]\ntest = \"aws-rds-not-public\"\nresource = \"aws_db_instance.main\"\n\
+             {owner} = \"Platform\"\nreason = \"Moves next week\"\nends = {ends}\n"
+        );
+        fs::write(&settings, exception.repeat(times)).unwrap();
+        let (code, found) = check_plan(executable, &public, &["--source", source]);
+        assert_eq!(code, status, "{owner} until {ends}");
+        let broken = (status != 2).then_some(1);
+        assert_eq!(found["broken"].as_u64(), broken, "{owner} until {ends}");
+    }
+    // A new file nearer to the plan does not switch off the one above it unnoticed.
+    fs::write(&settings, "strict = true\n").unwrap();
+    let near = folder.path().join("near");
+    fs::create_dir_all(folder.path().join(".git")).unwrap();
+    fs::create_dir(&near).unwrap();
+    for (text, status) in [("", 2), ("root = true\n", 1)] {
+        fs::write(near.join("open-compliance.toml"), text).unwrap();
+        let options = ["--source", near.to_str().unwrap()];
+        assert_eq!(check_plan(executable, &public, &options).0, status);
+    }
+    fs::remove_dir_all(near).unwrap();
+    fs::remove_file(&settings).unwrap();
+    // A name from code nobody has read yet can neither start a workflow command, in an answer or in
+    // a refusal, nor put a link or a tag into the summary of a job.
+    let mut named = database(serde_json::json!({"publicly_accessible": true}), none());
+    named["address"] =
+        "aws_db_instance.main[\"\n::error::%0A|</details>[a](https://x.example)\"]".into();
+    let bracketed = named.clone();
+    named["address"] = "\u{a0}::stop-commands::`##[error] a@x.example".into();
+    let hostile = plan(&[named, bracketed]);
+    let [summary, file] = ["summary.md", "plan.json"].map(|name| folder.path().join(name));
+    fs::write(&file, hostile.to_string()).unwrap();
+    let output = Command::new(executable)
+        .args(["check", "plan", "--annotations", "--summary"])
+        .args([&summary, &file])
+        .output()
+        .unwrap();
+    let printed = String::from_utf8(output.stdout).unwrap();
+    let commands = printed
+        .lines()
+        .filter(|line| line.trim_start().starts_with("::"));
+    assert_eq!(commands.count(), 2, "{printed}");
+    assert!(!printed.contains("##["), "{printed}");
+    assert!(printed.contains("%250A"), "{printed}");
+    let summary = fs::read_to_string(summary).unwrap();
+    assert!(
+        summary.contains("| ` aws_db_instance.main[\"::error::%0A\u{a6}</details>")
+            && summary.contains("| `` \u{a0}::stop-commands::`##[error] a@x.example `` |"),
+        "{summary}"
+    );
+    fs::write(&settings, "frameworks = [\"##[error]x\"]\n").unwrap();
+    let output = Command::new(executable)
+        .args(["check", "plan", "--source", source])
+        .arg(&file)
+        .output()
+        .unwrap();
+    let refused = String::from_utf8(output.stderr).unwrap();
+    assert!(refused.contains("## [error]x"), "{refused}");
+    fs::remove_file(settings).unwrap();
+    // A fault from before the change stays broken, and `--only-new` lets it through. It does not
+    // let through what the change makes worse.
+    let days = |days: u8| serde_json::json!({"backup_retention_period": days});
+    for (before, after, counts, status) in [
+        (3, 3, [1, 0, 0], 0),
+        (3, 2, [1, 1, 0], 1),
+        (0, 8, [0, 0, 1], 0),
+    ] {
+        let mut now = database(days(after), none());
+        now["change"]["actions"] = serde_json::json!(["update"]);
+        now["change"]["before"] = database(days(before), none())["change"]["after"].clone();
+        now["change"]["before_sensitive"] = serde_json::json!({"password": true});
+        let plan = plan(&[now]);
+        let (code, found) = check_plan(executable, &plan, &["--only-new", "--source", source]);
+        let seen = ["broken", "brokenByThisChange", "repairedByThisChange"]
+            .map(|count| found[count].as_u64().unwrap());
+        assert_eq!((seen, code), (counts, status), "{before} to {after} days");
+        assert!(!found.to_string().contains(secret));
+        let (code, _) = check_plan(executable, &plan, &["--source", source]);
+        assert_eq!(code, i32::from(counts[0] > 0), "{before} to {after} days");
     }
     assert_eq!(
         check_plan(

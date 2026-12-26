@@ -1,6 +1,6 @@
 # Use oc in scripts and CI
 
-From the repository root, install the standalone Rust client with `cargo install --locked --path apps/cli`. Set `OPEN_COMPLIANCE_URL` to your deployment origin, for example `https://compliance.example.org`. Supply a personal API token or service account token in `OPEN_COMPLIANCE_API_TOKEN` through your CI secret store. Never pass credentials on the command line. The client accepts HTTP only on loopback and never follows redirects. It does not store credentials.
+Releases after 0.5.0 hold the `oc` command for Linux and macOS as `open-compliance-cli-X.Y.Z-PLATFORM.tar.gz`, each with a signed [build provenance](maintainers.md#verify-a-release). To build it yourself, run `cargo install --locked --path apps/cli` from the repository root. Set `OPEN_COMPLIANCE_URL` to your deployment origin, for example `https://compliance.example.org`. Supply a personal API token or service account token in `OPEN_COMPLIANCE_API_TOKEN` through your CI secret store. Never pass credentials on the command line. The client accepts HTTP only on loopback and never follows redirects. It does not store credentials.
 
 Create a **new** token in **Settings → API tokens** and select only the scopes your job needs. Deselect **Read status** if unused. Old tokens keep their grants. To change grants, issue a replacement, update the secret and revoke the old token. Assistant tokens and OAuth grants are separate.
 
@@ -27,25 +27,53 @@ oc check plan plan.json --framework iso-iec-27001 --framework tr-kvkk
 oc --json check plan plan.json | jq '.findings[] | select(.result == "broken")'
 ```
 
-It asks five of the [tests the AWS connector runs](connectors/aws-account-setup.md) on an account, and judges the settings the same way:
+To see an answer without Terraform or an account, run it on the [example](../actions/check-plan/example/main.tf) in a checkout of this repository, from its root. It needs an `oc` newer than 0.5.0, or one you build with `cargo install --locked --path apps/cli`:
+
+```sh
+oc check plan actions/check-plan/example/plan.json --source actions/check-plan/example
+```
+
+The example holds a new fault, an old one, one the change repairs, and an SSH rule that cannot be decided, which counts twice because two tests ask about it. It ends with status 1 on purpose, because of the two faults.
+
+It asks 15 of the [tests the AWS connector runs](connectors/aws-account-setup.md) on an account, and judges the settings the same way:
 
 - no S3 bucket allows public read or write access
-- no security group opens SSH or RDP to the internet
+- no security group opens SSH or RDP, or another high-risk port, to the internet
 - no database instance is publicly accessible
 - databases are encrypted at rest
 - databases keep automated backups for at least 7 days
+- no custom IAM policy allows every action on every resource
+- no SQS queue or SNS topic policy lets everyone in
+- EC2 instances and launch templates require IMDSv2
+- EBS volumes and EFS file systems are encrypted
+- KMS keys that AWS can rotate have automatic rotation on
+- CloudFront distributions do not answer over plain HTTP
+- Lambda function URLs require a sign-in
 
 Each result is one of three. **Breaks a requirement**: the code sets something the requirement does not allow. **Cannot be decided**: the plan does not hold the value yet, the value is marked as sensitive, or the code leaves it to AWS. **In order**: the plan settles it. The number of undecided results is always printed.
+
+The plan also holds how each resource is before the change, so `oc` asks the same tests about that. A broken requirement is **new with this change**, or it was **already so before**; one that is gone after the change is listed as **repaired**. A fault counts as already there only when the test found it before too and the change touches nothing the test read for it, on the resource or on what protects it, such as a public access block. It stays old when something new starts to use it: an old policy with full access attached to a new user, or an old open security group put on a running server. A fault that was already there is still broken. With `--only-new` it does not fail the command, so a team with old faults can start at once:
+
+```sh
+oc check plan plan.json --only-new
+```
+
+So a change next to an old fault can make it count as new although nothing got worse. Three changes that only close something stay old: fewer of the same open ports, a policy that loses statements that allow something, and more days of backups.
 
 | Exit status | Meaning |
 | --- | --- |
 | 0 | No requirement is broken. Some results may be undecided. |
-| 1 | A requirement is broken. With `--strict`, also when a result is undecided. |
+| 1 | A requirement is broken. With `--strict`, also when a result is undecided. With `--only-new`, only when this change brings it. |
 | 2 | Nothing was checked: the file is not a plan, the plan failed or covers only some resources, as with `-target`, or no test supports a requirement of a chosen framework. |
 
 - `--framework KEY` limits the answer to a framework, and can be repeated. A test that no chosen framework asks for is left out, and the number left out is printed.
 - `--source DIR` is the folder the plan was made in, the current one by default. It must hold the same commit the plan was made from: `oc` leaves the code unread and says so when its resources or their references differ from the plan, but it cannot notice a changed `locals` value. Where a `.tofu` file stands beside a `.tf` file, it reads the ones the plan fits. The plan names what an expression refers to but not how it is written, so `oc` reads the `.tf` and `.tofu` files there, and those of the modules, to see which bucket a policy or an access block belongs to. It follows plain references through variables, locals, outputs and `for_each`. A link it cannot follow, such as a name built from another bucket's name, leaves the result undecided. Without the code, buckets that do not exist yet are often undecided. Files outside the Git repository are never read. File names in the answer start at the top of the repository.
 - With `--strict`, tell the two causes of status 1 apart with `broken` and `undecided` in the JSON.
+- Where the code sets nothing, `oc` uses what AWS does with a new resource: a new Aurora cluster is encrypted, a new database without `backup_retention_period` has no backups or only one day. What depends on the account, such as the encryption of a disk the code does not mention, is undecided unless the same code holds `aws_ebs_encryption_by_default` and it was on before the change. That default never encrypts a disk that already exists.
+- A policy that names a resource which does not exist yet has no text in the plan. `oc` then reads it from an `aws_iam_policy_document`, or from the code when it is written out there with `jsonencode({…})` or as a heredoc. It evaluates nothing: a principal that comes from a variable, or a statement put together by a function, stays undecided.
+- The test of IAM policies looks for every action (`*`) on every resource (`*` or `arn:aws:*`), as the connector does. A statement that allows all but the actions (`NotAction`) or resources (`NotResource`) it names is broken too when the policy as a whole leaves IAM open: whoever can use IAM can get the rest. Where a condition or a part of the IAM resources decides that, it is undecided, and so is a policy that only lets its holder take over the permissions of somebody else, for example with a new access key. ARNs are read as those of the standard AWS partition, not of AWS China or GovCloud. Each policy is judged by itself, as in the connector's test of the same name: rights that two policies of one role add up to are not found, nor is `iam:*` alone or `iam:PassRole` on every role. For IAM users and permission sets, the connector's administrator tests weigh all policies together.
+- Only the newest version of a launch template is judged. A change that repairs a template is undecided, because whatever names an older version, or the default one, goes on with that.
+- An instance with a launch template is undecided for disk encryption, unless the account's default covers it: the disks its template adds are judged at the template. A machine image can add disks too, which the plan does not show.
 - What the running resource has but the code does not set, such as a rule added by hand to a security group, is undecided. A change that removes a public policy or an open rule reads as repaired. Taking an `aws_s3_bucket_acl` out of the code does not: the provider leaves the ACL on the bucket, so set it to `private` first. Neither does a `removed` block with `destroy = false`, or taking an `aws_default_security_group` out of the code: what was open before is then undecided, because it goes on running.
 - Moving a public access block to another name without a `moved` block is undecided: Terraform may destroy the old one after it makes the new one, and that opens the bucket.
 - A new backup period of a database that is running already takes effect in its next maintenance window, unless the code sets `apply_immediately`.
@@ -53,6 +81,87 @@ Each result is one of three. **Breaks a requirement**: the code sets something t
 - Terraform before 1.8 and OpenTofu do not write whether a plan is complete. `oc` then compares the plan with the code, and says that it cannot be sure.
 - A public bucket counts as a broken requirement when neither the bucket nor the account settings in the same plan block it. Block Public Access that is set on the account outside this code is not seen, and the result says so.
 - A plan file can hold passwords. `oc` never reads a value the plan marks as sensitive, but treat `plan.json` as a secret: do not keep it as a job artifact.
+
+### Show the answer in a pull request
+
+On GitHub, use the Action. It downloads the `oc` command of its own release, checks the signature, and shows the findings beside the code and in the summary of the job. It posts no comment and needs no permission beyond reading the code:
+
+```yaml
+name: Infrastructure
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Sign in to your cloud here, with a role that can only read.
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+      - run: |
+          terraform init -input=false
+          terraform plan -input=false -out=tf.plan
+          terraform show -json tf.plan > plan.json
+        working-directory: infra
+      - uses: 1lker/openCompliance/actions/check-plan@vX.Y.Z
+        with:
+          plan: infra/plan.json
+          source: infra
+          frameworks: aicpa-soc2-security iso-iec-27001
+          # Start with old faults: only what this change brings fails the job.
+          only-new: true
+```
+
+- Put the newest release in place of `vX.Y.Z`, the first one after 0.5.0. Better still, name the commit of that release, `check-plan@COMMIT # vX.Y.Z`: GitHub then runs the same Action even if somebody moves the tag. `git rev-parse 'vX.Y.Z^{commit}'` prints it. The first line of `git ls-remote` is the hash of the tag itself, which is another one.
+- Run it on `pull_request`, never on `pull_request_target`: a plan runs code of the pull request, and that event hands it your secrets.
+- `strict: true` fails also when something cannot be decided. `strict` and `only-new` take `true` or `false` and nothing else. `settings` names a settings file. `oc` names a command that is already on the runner, for one without internet access.
+- To keep the findings in code scanning, pass the output `sarif` to `github/codeql-action/upload-sarif`, with the permission `security-events: write`. Add `if: always()`, because the check ends with an error when it finds one.
+- The Action runs on Linux and macOS.
+
+Elsewhere, call `oc` yourself. Three options write the same answer for GitHub, or for a tool that reads SARIF. They need no token and post nothing.
+
+```sh
+oc check plan plan.json --only-new --annotations --summary "$GITHUB_STEP_SUMMARY" --sarif oc.sarif
+```
+
+- `--annotations` prints workflow commands behind the text, so GitHub shows each finding beside its line of code: an error for one that fails the check, a warning for another one, a notice for one with an exception. GitHub shows ten of each for a step.
+- `--summary FILE` adds the findings to a Markdown file, with the requirements each one breaks. It names up to 100 in each table.
+- `--sarif FILE` writes SARIF 2.1.0 for GitHub code scanning. Results that are in order are not in it. A finding whose line is not known, because the code is not at hand, stands at line 1 of `plan.json`.
+
+Names from the plan are escaped in each format, because a pull request can hold code nobody has read yet.
+
+### Settings and exceptions
+
+`oc` reads `open-compliance.toml` from the folder of the plan, or from the nearest folder above it in the same repository. `--settings FILE` names another file. If a second one lies further up, nothing is checked until the nearer file says `root = true`, so a new file cannot switch off the settings of the whole repository unnoticed. The answer then names the file that is not used. It always ends with the settings in force. Everything in the file is optional:
+
+```toml
+# Ask only the tests these frameworks need. --framework on the command line replaces the list.
+frameworks = ["aicpa-soc2-security", "iso-iec-27001"]
+# This file replaces one in a folder further up.
+root = false
+# The same as --strict and --only-new.
+strict = false
+only-new = true
+
+[limits]
+# Your own limit, from 7 to 35 days.
+backup-days = 14
+
+[[exception]]
+test = "aws-s3-buckets-not-public"
+resource = "aws_s3_bucket.website"
+owner = "Platform team"
+reason = "Public website without personal data"
+ends = 2027-03-31
+```
+
+- An exception covers one test on one resource, by the address the plan writes, with its key: `aws_s3_bucket.site["eu"]`. A wildcard is refused. The answer shows the ID of the test beside its name. An exception needs an owner, a reason and a last day at most one year ahead, in UTC. After that day the result counts again. A second exception for the same test and resource is refused, also when the first one has ended.
+- An excepted result still says that a requirement is broken. It only stops failing the command, and the answer names the owner, the reason and the last day. It covers whatever that test finds on the resource, so the answer marks it when the change brings the fault or makes it worse.
+- An exception that covers nothing any more is listed, so you can delete it. One whose address is not in the plan is listed as well: it may be misspelt, or belong to another plan of the repository.
+- A file with an unknown word or a wrong date ends with status 2. A typing error never loosens the check.
+- Whoever changes the code can change this file in the same pull request. Ask for a second pair of eyes with this line in `CODEOWNERS`, which matches the file in every folder: `open-compliance.toml @your-org/security`. Or pass the file of your main branch with `--settings`.
 
 The answer is about the code. It is not evidence about the running account, which the connector checks.
 

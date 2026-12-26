@@ -32,6 +32,7 @@ use aws_sdk_ssm::{
     types::{DocumentKeyValuesFilter, DocumentPermissionType},
 };
 use aws_sdk_sts::error::ProvideErrorMetadata;
+use open_compliance_posture::web::function_url_is_open;
 
 use super::{PROBE_NAME, Session, classify, named, next_page, posture::described_key, sigv4};
 use crate::aws_connector::{
@@ -249,10 +250,10 @@ fn function_url(function: &str, arn: &str, auth: &FunctionUrlAuthType) -> Functi
         Some(alias) if !alias.is_empty() => format!("{function}:{alias}"),
         _ => function.to_owned(),
     };
-    let auth = match auth {
-        FunctionUrlAuthType::AwsIam => UrlAuth::Iam,
-        FunctionUrlAuthType::None => UrlAuth::Open,
-        other => UrlAuth::Unknown(other.as_str().to_owned()),
+    let auth = match function_url_is_open(auth.as_str()) {
+        Some(false) => UrlAuth::Iam,
+        Some(true) => UrlAuth::Open,
+        None => UrlAuth::Unknown(auth.as_str().to_owned()),
     };
     FunctionUrl { name, auth }
 }
