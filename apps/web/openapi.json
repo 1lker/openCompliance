@@ -105396,6 +105396,14 @@
                               }
                             ]
                           },
+                          "renamedFrom": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The reference it had until this save, so that its subcontractors follow. It is not kept.",
+                            "writeOnly": true
+                          },
                           "sensitivity": {
                             "oneOf": [
                               {
@@ -105748,6 +105756,14 @@
                                 }
                               ]
                             },
+                            "renamedFrom": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The reference it had until this save, so that its subcontractors follow. It is not kept.",
+                              "writeOnly": true
+                            },
                             "sensitivity": {
                               "oneOf": [
                                 {
@@ -106031,6 +106047,14 @@
                               }
                             ]
                           },
+                          "renamedFrom": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The reference it had until this save, so that its subcontractors follow. It is not kept.",
+                            "writeOnly": true
+                          },
                           "sensitivity": {
                             "oneOf": [
                               {
@@ -106279,6 +106303,25 @@
                               }
                             ]
                           },
+                          "parentCountry": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentLatinName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The parent has a row of its own in the register, so it needs a name and a country, unless\nanother record holds them."
+                          },
                           "person": {
                             "oneOf": [
                               {
@@ -106450,6 +106493,25 @@
                                 }
                               ]
                             },
+                            "parentCountry": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "parentLatinName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "parentName": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "description": "The parent has a row of its own in the register, so it needs a name and a country, unless\nanother record holds them."
+                            },
                             "person": {
                               "oneOf": [
                                 {
@@ -106551,6 +106613,25 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "parentCountry": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentLatinName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "parentName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "description": "The parent has a row of its own in the register, so it needs a name and a country, unless\nanother record holds them."
                           },
                           "person": {
                             "oneOf": [
@@ -106686,7 +106767,9 @@
                           "name",
                           "provider",
                           "contracts",
-                          "services"
+                          "services",
+                          "servesVendor",
+                          "recipients"
                         ],
                         "properties": {
                           "contracts": {
@@ -106704,12 +106787,17 @@
                           "provider": {
                             "$ref": "#/components/schemas/VendorIctProvider"
                           },
-                          "recipient": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "description": "The name of the subcontractor it serves; null for the vendor itself."
+                          "recipients": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The names of the subcontractors it serves.",
+                            "maxItems": 99
+                          },
+                          "servesVendor": {
+                            "type": "boolean",
+                            "description": "Whether it serves the vendor itself."
                           },
                           "services": {
                             "type": "array",
@@ -106827,7 +106915,9 @@
                             "name",
                             "provider",
                             "contracts",
-                            "services"
+                            "services",
+                            "servesVendor",
+                            "recipients"
                           ],
                           "properties": {
                             "contracts": {
@@ -106845,12 +106935,17 @@
                             "provider": {
                               "$ref": "#/components/schemas/VendorIctProvider"
                             },
-                            "recipient": {
-                              "type": [
-                                "string",
-                                "null"
-                              ],
-                              "description": "The name of the subcontractor it serves; null for the vendor itself."
+                            "recipients": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The names of the subcontractors it serves.",
+                              "maxItems": 99
+                            },
+                            "servesVendor": {
+                              "type": "boolean",
+                              "description": "Whether it serves the vendor itself."
                             },
                             "services": {
                               "type": "array",
@@ -106899,7 +106994,9 @@
                           "name",
                           "provider",
                           "contracts",
-                          "services"
+                          "services",
+                          "servesVendor",
+                          "recipients"
                         ],
                         "properties": {
                           "contracts": {
@@ -106917,12 +107014,17 @@
                           "provider": {
                             "$ref": "#/components/schemas/VendorIctProvider"
                           },
-                          "recipient": {
-                            "type": [
-                              "string",
-                              "null"
-                            ],
-                            "description": "The name of the subcontractor it serves; null for the vendor itself."
+                          "recipients": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "The names of the subcontractors it serves.",
+                            "maxItems": 99
+                          },
+                          "servesVendor": {
+                            "type": "boolean",
+                            "description": "Whether it serves the vendor itself."
                           },
                           "services": {
                             "type": "array",
@@ -106949,7 +107051,7 @@
             }
           },
           "400": {
-            "description": "Invalid input, a wrong LEI, a passport or national number, two subcontractors with one name, or a chain that never reaches the vendor",
+            "description": "Invalid input, a wrong LEI, a passport or national number, two subcontractors with one name, or a chain that comes back to itself",
             "content": {
               "application/json": {
                 "schema": {
@@ -150867,6 +150969,12 @@
           "provider_personal_number",
           "provider_country",
           "provider_parent",
+          "parent_name",
+          "parent_latin_name",
+          "parent_country",
+          "parent_lei",
+          "provider_conflict",
+          "provider_currency",
           "unique_reference",
           "overarching_contract",
           "services",
@@ -241473,6 +241581,25 @@
                 "type": "null"
               }
             ]
+          },
+          "parentCountry": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parentLatinName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "parentName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The parent has a row of its own in the register, so it needs a name and a country, unless\nanother record holds them."
           },
           "person": {
             "oneOf": [

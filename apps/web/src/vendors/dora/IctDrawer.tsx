@@ -171,7 +171,7 @@ function ContractDrawer(props: Props) {
   );
 }
 
-type CodeField = "code" | "latinName" | "parentCode";
+type CodeField = "code" | "latinName" | "parentCode" | "parentName" | "parentLatinName";
 
 /** How the notice of a colleague's change names a provider's values, and what keeps them from being saved. */
 function useProviderWords(words: ReturnType<typeof useFormWords>) {
@@ -186,6 +186,9 @@ function useProviderWords(words: ReturnType<typeof useFormWords>) {
     { key: "country", label: t("fact.provider_country"), show: (row) => row.country ? countryName(row.country) : none },
     { key: "hasParent", label: t("fact.provider_parent"), show: (row) => row.hasParent == null ? none : t(row.hasParent ? "yes" : "no") },
     { key: "parentCode", label: t("parentCode"), show: (row) => code(row.parentCodeType, row.parentCode) },
+    { key: "parentName", label: t("fact.parent_name"), show: (row) => row.parentName ?? none },
+    { key: "parentLatinName", label: t("fact.parent_latin_name"), show: (row) => row.parentLatinName ?? none },
+    { key: "parentCountry", label: t("fact.parent_country"), show: (row) => row.parentCountry ? countryName(row.parentCountry) : none },
   ];
   const codeProblem = (kind: IctProvider["codeType"], value: string | null | undefined): string | undefined => {
     if (!value?.trim()) return undefined;
@@ -197,7 +200,8 @@ function useProviderWords(words: ReturnType<typeof useFormWords>) {
     const ownProblem = isPersonalNumber(row.codeType) ? undefined : codeProblem(row.codeType, row.code);
     const parentProblem = row.hasParent ? codeProblem(row.parentCodeType, row.parentCode) : undefined;
     return ownProblem ? ["code", ownProblem] : tooLong(row.latinName) ? ["latinName", words.limit]
-      : parentProblem ? ["parentCode", parentProblem] : null;
+      : parentProblem ? ["parentCode", parentProblem] : tooLong(row.parentName) ? ["parentName", words.limit]
+        : tooLong(row.parentLatinName) ? ["parentLatinName", words.limit] : null;
   };
   return { fields, missingIn };
 }
@@ -225,11 +229,13 @@ function SubcontractorDrawer(props: Props) {
   const { none } = words;
   const provider = useProviderWords(words);
   const vendorName = props.vendor.legalEntity ?? props.vendor.name;
+  const recipientNames = (row: IctSubcontractor) => [...(row.servesVendor ? [vendorName] : []), ...row.recipients].join(", ") || none;
   const { current, row, change, submit, isDirty, changes } = useDraft<IctSubcontractor>(props, EMPTY_SUBCONTRACTOR, [
     { key: "name", label: t("subcontractorName"), show: (row) => <bdi>{row.name}</bdi> },
     { key: "contracts", label: t("fact.subcontractor_contract"), show: (row) => row.contracts.join(", ") || none },
     { key: "services", label: t("fact.subcontractor_services"), show: (row) => row.services.map((service) => t(`services.${service}`)).join(", ") || none },
-    { key: "recipient", label: t("recipient"), show: (row) => row.recipient ?? vendorName },
+    { key: "servesVendor", label: t("recipient"), show: recipientNames },
+    { key: "recipients", label: t("recipient"), show: recipientNames },
     { key: "provider", label: t("identification"), show: (row) => <InlineFacts items={provider.fields.map(({ label, show }) => <>{label}: {show(row.provider)}</>)} /> },
   ], subcontractorToSave);
   const register = useQuery(doraRegisterQuery(props.access)).data;

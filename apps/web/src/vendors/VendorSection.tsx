@@ -43,7 +43,7 @@ function rowFacts(row: Item, access: WorkspaceAccess, vendor: Vendor) {
   };
   if ("provider" in row) return {
     status: <IctMissing subcontractor={row.name} access={access} vendorId={vendor.id} />,
-    body: <IctSubcontractorFacts row={row} access={access} vendorId={vendor.id} />,
+    body: <IctSubcontractorFacts row={row} access={access} vendorId={vendor.id} vendorName={vendor.legalEntity ?? vendor.name} />,
   };
   if ("hasParent" in row || "person" in row) return {
     status: <IctMissing access={access} vendorId={vendor.id} />,
@@ -159,7 +159,10 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onEdit
         const items: Item[] = item && "provider" in item && before && "provider" in before && before.name !== item.name
           ? withRecipientRenamed(read.items as IctSubcontractor[], before.name, item.name) : [...read.items];
         if (!item) items.splice(index, 1);
-        else items[index] = item;
+        // The vendor's subcontractors follow a contract's new reference.
+        else if ("reference" in item && before && "reference" in before && before.reference !== item.reference) {
+          items[index] = { ...item, renamedFrom: before.reference };
+        } else items[index] = item;
         return vendorSection(access, vendor.id, section, new AbortController().signal, {
           expectedRevision: read.revision, requestId: sent.requestId, items,
         });
@@ -183,6 +186,9 @@ export function VendorSection({ access, vendor, section, isLinked, isRow, onEdit
       client.setQueryData<Section>(key, current => current && current.revision > updated.revision ? current : updated);
       if (section === "agreements" && [...base.items, ...updated.items].some(row => "renewalOn" in row && row.renewalOn)) {
         void client.invalidateQueries(myWorkQueuesListing(access, ["vendor_agreement_renewal"]));
+      }
+      if (section === "ictContracts") {
+        void client.invalidateQueries({ queryKey: vendorKeys.section(access, vendor.id, "ictSubcontractors"), exact: true });
       }
       if (isIctSection(section)) void client.invalidateQueries({ queryKey: doraRegisterKey(access), exact: true });
       close();

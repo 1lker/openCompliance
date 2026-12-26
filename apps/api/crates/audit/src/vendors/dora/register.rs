@@ -10,11 +10,12 @@ use utoipa::ToSchema;
 
 use super::{
     super::{VendorStatus, sections::Section, today},
+    companies::Companies,
     entity::{self, DoraEntity},
     facts::{IctArrangement, VendorIctContract, VendorIctProvider, countries},
     functions::{self, DoraFunction, FunctionCriticality, Functions},
     gaps::{self, DoraGap, Links},
-    subcontractors::VendorIctSubcontractor,
+    subcontractors::{self, VendorIctSubcontractor},
 };
 use crate::{
     ApiError, AppError, AppState,
@@ -211,15 +212,38 @@ impl Register {
 }
 
 impl Provider {
-    pub(super) fn gaps(&self) -> Vec<DoraGap> {
-        gaps::of_provider(self.legal_name.as_deref(), self.facts.as_ref())
+    /// The subcontractors that work under one of its contracts.
+    pub(super) fn chained(&self) -> impl Iterator<Item = &VendorIctSubcontractor> {
+        self.subcontractors.iter().filter(|subcontractor| {
+            self.contracts
+                .iter()
+                .any(|contract| subcontractor.contracts.contains(&contract.reference))
+        })
     }
 
+    pub(super) fn gaps(&self, companies: &Companies) -> Vec<DoraGap> {
+        gaps::of_provider(&companies.of_vendor(self), companies)
+    }
+
+    /// Each subcontractor with what it lacks.
     pub(super) fn subcontractor_gaps(
         &self,
-        subcontractor: &VendorIctSubcontractor,
-    ) -> Vec<DoraGap> {
-        gaps::of_subcontractor(subcontractor, &self.subcontractors, &self.contracts)
+        companies: &Companies,
+    ) -> Vec<(&VendorIctSubcontractor, Vec<DoraGap>)> {
+        let unlinked = subcontractors::unlinked(&self.subcontractors, &self.contracts);
+        self.subcontractors
+            .iter()
+            .map(|subcontractor| {
+                let company = companies.of_subcontractor(subcontractor);
+                let mut gaps = gaps::of_company(&company, companies);
+                gaps.extend(gaps::of_chain(
+                    subcontractor,
+                    &self.contracts,
+                    !unlinked.contains(subcontractor.name.as_str()),
+                ));
+                (subcontractor, gaps)
+            })
+            .collect()
     }
 }
 
@@ -302,6 +326,7 @@ pub async fn read(
     let (mut tx, access) = access::guard(&state, &headers).await?;
     let register = Register::load(&mut tx, &access.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let companies = Companies::of(&register);
     let vendor = |vendor: &Provider| DoraRegisterVendor {
         id: vendor.id.to_string(),
         name: vendor.name.clone(),
@@ -310,7 +335,7 @@ pub async fn read(
         missing: if vendor.contracts.is_empty() {
             Vec::new()
         } else {
-            vendor.gaps()
+            vendor.gaps(&companies)
         },
         contracts: vendor
             .contracts
@@ -325,11 +350,11 @@ pub async fn read(
             Vec::new()
         } else {
             vendor
-                .subcontractors
-                .iter()
-                .map(|subcontractor| DoraRegisterSubcontractor {
+                .subcontractor_gaps(&companies)
+                .into_iter()
+                .map(|(subcontractor, missing)| DoraRegisterSubcontractor {
                     name: subcontractor.name.clone(),
-                    missing: vendor.subcontractor_gaps(subcontractor),
+                    missing,
                 })
                 .collect()
         },

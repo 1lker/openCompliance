@@ -6,6 +6,7 @@
 //! contracts and the assessment of what they provide. It does not hold the entity's group and
 //! branches, and it neither builds nor checks the file an authority takes.
 
+mod companies;
 pub mod entity;
 pub mod export;
 pub mod facts;

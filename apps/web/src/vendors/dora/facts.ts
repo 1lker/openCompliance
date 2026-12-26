@@ -64,10 +64,10 @@ export const EMPTY_FUNCTION: DoraFunction = {
 
 export const EMPTY_PROVIDER: IctProvider = {
   person: null, codeType: null, code: null, latinName: null, country: null, hasParent: null, parentCodeType: null,
-  parentCode: null,
+  parentCode: null, parentName: null, parentLatinName: null, parentCountry: null,
 };
 
-export const EMPTY_SUBCONTRACTOR: IctSubcontractor = { name: "", provider: EMPTY_PROVIDER, contracts: [], services: [], recipient: null };
+export const EMPTY_SUBCONTRACTOR: IctSubcontractor = { name: "", provider: EMPTY_PROVIDER, contracts: [], services: [], servesVendor: true, recipients: [] };
 
 const LEI_FORM = /^[0-9A-Z]{20}$/;
 
@@ -145,6 +145,9 @@ export function providerToSave(provider: IctProvider): IctProvider {
     codeType: provider.code?.trim() || isPersonalNumber(provider.codeType) ? provider.codeType : null,
     parentCode: hasParent ? provider.parentCode : null,
     parentCodeType: hasParent && provider.parentCode?.trim() ? provider.parentCodeType : null,
+    parentName: hasParent ? provider.parentName : null,
+    parentLatinName: hasParent ? provider.parentLatinName : null,
+    parentCountry: hasParent ? provider.parentCountry : null,
   };
 }
 
@@ -153,18 +156,16 @@ export const subcontractorToSave = (row: IctSubcontractor): IctSubcontractor =>
 
 /** The subcontractors that `name` can serve: the others, without those that serve it, directly or through one another. */
 export function possibleRecipients(name: string | undefined, all: readonly IctSubcontractor[]): string[] {
-  const servedBy = new Map(all.map((row) => [row.name, row.recipient]));
-  const reaches = (from: string) => {
-    let at: string | null | undefined = from;
-    for (let step = 0; at && step <= all.length; step += 1) {
-      if (at === name) return true;
-      at = servedBy.get(at);
-    }
-    return false;
-  };
-  return all.map((row) => row.name).filter((other) => !reaches(other));
+  const servedBy = new Map(all.map((row) => [row.name, row.recipients]));
+  const ofName = new Set(name === undefined ? [] : [name]);
+  // Those that serve one already found, until no more come: the list holds no circle.
+  for (let found = 0; found !== ofName.size;) {
+    found = ofName.size;
+    for (const [other, recipients] of servedBy) if (recipients.some((recipient) => ofName.has(recipient))) ofName.add(other);
+  }
+  return all.map((row) => row.name).filter((other) => !ofName.has(other));
 }
 
 /** The list with one row renamed, so that the subcontractors that serve it still name it. */
 export const withRecipientRenamed = (rows: readonly IctSubcontractor[], from: string, to: string): IctSubcontractor[] =>
-  rows.map((row) => row.recipient === from ? { ...row, recipient: to } : row);
+  rows.map((row) => ({ ...row, recipients: row.recipients.map((name) => name === from ? to : name) }));

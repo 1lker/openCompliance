@@ -59,13 +59,20 @@ export function IctProviderFacts({ row, access, vendorId }: { row: IctProvider; 
   );
 }
 
-export function IctSubcontractorFacts({ row, access, vendorId }: { row: IctSubcontractor; access: WorkspaceAccess; vendorId: string }) {
+export function IctSubcontractorFacts({ row, access, vendorId, vendorName }: {
+  row: IctSubcontractor;
+  access: WorkspaceAccess;
+  vendorId: string;
+  vendorName: string;
+}) {
   const { t } = useTranslation("dora-register");
   const gaps = useVendorGaps(access, vendorId)?.subcontractors.find(({ name }) => name === row.name)?.missing ?? [];
   const { code, codeType, country } = row.provider;
   const facts = [
     ...row.contracts.map((reference) => <bdi key={reference}>{reference}</bdi>),
-    ...(row.recipient ? [<>{t("recipient")} <bdi>{row.recipient}</bdi></>] : []),
+    // One that serves the vendor alone needs no word for it.
+    ...(row.recipients.length > 0
+      ? [<>{t("recipient")} <bdi>{[...(row.servesVendor ? [vendorName] : []), ...row.recipients].join(", ")}</bdi></>] : []),
     ...(code && codeType ? [`${t(`codeTypes.${codeType}`)} ${code}`] : []),
     ...(country ? [countryName(country)] : []),
   ];

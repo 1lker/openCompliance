@@ -2,7 +2,7 @@
 //! would harm a service that supports a critical or important function. They are a section of the
 //! vendor, and each serves the vendor itself or another of its subcontractors.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::{
     Json,
@@ -14,8 +14,8 @@ use sqlx::PgConnection;
 use utoipa::ToSchema;
 
 use super::{
-    super::sections::{self, ReplaceVendorSection, Section, VendorSection},
-    facts::{IctServiceType, VendorIctContract, VendorIctProvider, optional_line},
+    super::sections::{self, ReplaceVendorSection, Saved, Section, VendorSection},
+    facts::{IctServiceType, VendorIctContract, VendorIctProvider},
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -40,8 +40,11 @@ pub struct VendorIctSubcontractor {
     pub(super) contracts: Vec<String>,
     #[schema(max_items = 19)]
     pub(super) services: Vec<IctServiceType>,
-    /// The name of the subcontractor it serves; null for the vendor itself.
-    pub(super) recipient: Option<String>,
+    /// Whether it serves the vendor itself.
+    pub(super) serves_vendor: bool,
+    /// The names of the subcontractors it serves.
+    #[schema(max_items = 99)]
+    pub(super) recipients: Vec<String>,
 }
 
 impl VendorIctSubcontractor {
@@ -57,37 +60,21 @@ impl VendorIctSubcontractor {
             .collect()
     }
 
-    /// The subcontractor it serves; nothing where that is the vendor.
-    pub(super) fn recipient_in<'a>(&self, all: &'a [Self]) -> Option<&'a Self> {
-        let name = self.recipient.as_ref()?;
-        all.iter().find(|other| other.name == *name)
-    }
-
-    /// How many steps it stands below the vendor. A chain that never ends counts past `all`.
-    pub(super) fn depth(&self, all: &[Self]) -> usize {
-        let mut depth = 1;
-        let mut at = self;
-        while let Some(recipient) = at.recipient_in(all) {
-            depth += 1;
-            if depth > all.len() {
-                break;
-            }
-            at = recipient;
-        }
-        depth
-    }
-
     fn check(&mut self) -> Result<(), AppError> {
         self.name = single_line_text(&self.name, TITLE_MAX).ok_or_else(invalid)?;
         self.provider.check()?;
-        optional_line(&mut self.recipient)?;
         self.services.sort_unstable();
         self.services.dedup();
         for reference in &mut self.contracts {
             *reference = single_line_text(reference, TITLE_MAX).ok_or_else(invalid)?;
         }
-        self.contracts.sort_unstable();
-        self.contracts.dedup();
+        for name in &mut self.recipients {
+            *name = single_line_text(name, TITLE_MAX).ok_or_else(invalid)?;
+        }
+        for list in [&mut self.contracts, &mut self.recipients] {
+            list.sort_unstable();
+            list.dedup();
+        }
         if self.contracts.len() > CONTRACTS_MAX {
             return Err(invalid());
         }
@@ -112,29 +99,212 @@ impl Section for VendorIctSubcontractor {
         }
         if items
             .iter()
-            .filter_map(|item| item.recipient.as_ref())
+            .flat_map(|item| &item.recipients)
             .any(|name| !names.contains(name))
         {
             return Err(conflict(ErrorCode::DoraSubcontractorInUse));
         }
-        // A chain has to end at the vendor.
-        if items.iter().any(|item| is_circular(item, items)) {
+        if is_circular(items) {
             return Err(invalid());
         }
         Ok(())
     }
 }
 
-/// Whether following the recipients from `item` never reaches the vendor.
-fn is_circular(item: &VendorIctSubcontractor, all: &[VendorIctSubcontractor]) -> bool {
-    let mut at = item;
-    for _ in 0..all.len() {
-        match at.recipient_in(all) {
-            Some(recipient) => at = recipient,
-            None => return false,
+/// Whether one serves itself, through others or not.
+fn is_circular(items: &[VendorIctSubcontractor]) -> bool {
+    let mut settled = BTreeSet::new();
+    let mut left: Vec<_> = items.iter().collect();
+    while !left.is_empty() {
+        let before = left.len();
+        left.retain(|item| {
+            let is_settled = item
+                .recipients
+                .iter()
+                .all(|name| settled.contains(name.as_str()));
+            if is_settled {
+                settled.insert(item.name.as_str());
+            }
+            !is_settled
+        });
+        if left.len() == before {
+            return true;
         }
     }
-    true
+    false
+}
+
+/// Who a subcontractor serves in one contract and type of service.
+#[derive(Clone, Copy)]
+pub(super) enum Recipient<'a> {
+    Vendor,
+    Subcontractor(&'a VendorIctSubcontractor),
+    /// Nobody it names has a part in the same contract and service.
+    Unknown,
+}
+
+/// One link of a supply chain.
+pub(super) struct Link<'a> {
+    pub(super) subcontractor: &'a VendorIctSubcontractor,
+    pub(super) recipient: Recipient<'a>,
+    /// How many steps it stands below the vendor; none where nobody knows.
+    pub(super) depth: Option<usize>,
+}
+
+type Members<'a> = BTreeMap<&'a str, &'a VendorIctSubcontractor>;
+
+/// The subcontractors that have a part in one contract and type of service. Without a `service`, the
+/// contract names none yet and all of its subcontractors count.
+fn members<'a>(
+    all: &'a [VendorIctSubcontractor],
+    reference: &String,
+    service: Option<IctServiceType>,
+) -> Members<'a> {
+    all.iter()
+        .filter(|item| {
+            item.contracts.contains(reference)
+                && service.is_none_or(|service| item.services.contains(&service))
+        })
+        .map(|item| (item.name.as_str(), item))
+        .collect()
+}
+
+/// Those of the members that serve the vendor, through others or not.
+fn linked<'a>(members: &Members<'a>) -> BTreeSet<&'a str> {
+    let mut linked = BTreeSet::new();
+    let mut left: Vec<_> = members.values().collect();
+    loop {
+        let before = left.len();
+        left.retain(|item| {
+            let is_linked = item.serves_vendor
+                || item
+                    .recipients
+                    .iter()
+                    .any(|name| linked.contains(name.as_str()));
+            if is_linked {
+                linked.insert(item.name.as_str());
+            }
+            !is_linked
+        });
+        if left.len() == before {
+            return linked;
+        }
+    }
+}
+
+/// The chain behind one contract and type of service, nearest to the vendor first. `all` holds no
+/// circle.
+pub(super) fn chain<'a>(
+    all: &'a [VendorIctSubcontractor],
+    reference: &String,
+    service: Option<IctServiceType>,
+) -> Vec<Link<'a>> {
+    let members = members(all, reference, service);
+    let mut links = Vec::new();
+    // Those that serve the vendor, then those that serve them, and so on: one can stand at several depths.
+    let mut level: BTreeSet<&str> = members
+        .values()
+        .filter(|item| item.serves_vendor)
+        .map(|item| item.name.as_str())
+        .collect();
+    links.extend(level.iter().map(|name| Link {
+        subcontractor: members[name],
+        recipient: Recipient::Vendor,
+        depth: Some(1),
+    }));
+    let mut depth = 1;
+    while !level.is_empty() {
+        depth += 1;
+        let mut next = BTreeSet::new();
+        for item in members.values() {
+            for recipient in &item.recipients {
+                if level.contains(recipient.as_str()) {
+                    next.insert(item.name.as_str());
+                    links.push(Link {
+                        subcontractor: item,
+                        recipient: Recipient::Subcontractor(members[recipient.as_str()]),
+                        depth: Some(depth),
+                    });
+                }
+            }
+        }
+        level = next;
+    }
+    let linked = linked(&members);
+    links.extend(
+        members
+            .iter()
+            .filter(|(name, _)| !linked.contains(*name))
+            .map(|(_, item)| Link {
+                subcontractor: item,
+                recipient: Recipient::Unknown,
+                depth: None,
+            }),
+    );
+    links
+}
+
+/// The names of the subcontractors whose place in one of the contracts and services is unknown.
+pub(super) fn unlinked<'a>(
+    all: &'a [VendorIctSubcontractor],
+    contracts: &[VendorIctContract],
+) -> BTreeSet<&'a str> {
+    contracts
+        .iter()
+        .flat_map(|contract| {
+            let services: Vec<_> = if contract.services.is_empty() {
+                vec![None]
+            } else {
+                contract.services.iter().copied().map(Some).collect()
+            };
+            services.into_iter().flat_map(|service| {
+                let members = members(all, &contract.reference, service);
+                let linked = linked(&members);
+                members
+                    .into_keys()
+                    .filter(move |name| !linked.contains(name))
+            })
+        })
+        .collect()
+}
+
+/// Saves the vendor's subcontractors with the new references of `renamed` contracts.
+pub(super) async fn follow_contracts(
+    db: &mut PgConnection,
+    contracts: &Saved<'_, VendorIctContract>,
+    renamed: &BTreeMap<&str, &str>,
+) -> Result<(), AppError> {
+    if renamed.is_empty() {
+        return Ok(());
+    }
+    let (revision, mut items) =
+        sections::newest::<VendorIctSubcontractor>(&mut *db, contracts.member, contracts.vendor)
+            .await?;
+    let mut is_changed = false;
+    for reference in items.iter_mut().flat_map(|item| &mut item.contracts) {
+        if let Some(new) = renamed.get(reference.as_str()) {
+            (*new).clone_into(reference);
+            is_changed = true;
+        }
+    }
+    if !is_changed {
+        return Ok(());
+    }
+    let revision = revision
+        .checked_add(1)
+        .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
+    sections::add_revision(
+        db,
+        revision,
+        &Saved {
+            member: contracts.member,
+            vendor: contracts.vendor,
+            request_id: contracts.request_id,
+            digest: contracts.digest,
+            items: &items,
+        },
+    )
+    .await
 }
 
 #[utoipa::path(
@@ -163,7 +333,7 @@ pub async fn list(
     request_body = inline(ReplaceVendorSection<VendorIctSubcontractor>),
     responses(
         (status = 200, description = "Section saved or replayed", body = inline(VendorSection<VendorIctSubcontractor>)),
-        (status = 400, description = "Invalid input, a wrong LEI, a passport or national number, two subcontractors with one name, or a chain that never reaches the vendor", body = ApiError),
+        (status = 400, description = "Invalid input, a wrong LEI, a passport or national number, two subcontractors with one name, or a chain that comes back to itself", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
         (status = 404, description = "Record unavailable in this workspace", body = ApiError),

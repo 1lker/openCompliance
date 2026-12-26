@@ -1,5 +1,4 @@
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
-import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useTranslation } from "react-i18next";
 import { FormSection } from "../../ui/forms/FormSection";
@@ -30,7 +29,7 @@ export function SubcontractorFields({ row, change, isDisabled, nameStatus, vendo
   // Only the services of its contracts, and those chosen before a contract changed.
   const offered = services.filter((service) => row.services.includes(service)
     || contracts.some((contract) => row.contracts.includes(contract.reference) && contract.services.includes(service)));
-  const names = row.recipient && !recipients.includes(row.recipient) ? [...recipients, row.recipient] : recipients;
+  const names = [...new Set([...recipients, ...row.recipients])];
   return (
     <FormSection title={t("subcontractor")}>
       <TextInput label={t("subcontractorName")} value={row.name} isDisabled={isDisabled} status={nameStatus} onChange={(name) => change({ name })} />
@@ -44,12 +43,15 @@ export function SubcontractorFields({ row, change, isDisabled, nameStatus, vendo
         <MultiSelector label={t("fact.subcontractor_services")} value={row.services} triggerDisplay="labels" hasSearch hasClear
           isDisabled={isDisabled || offered.length === 0} options={offered.map((value) => ({ value, label: t(`services.${value}`) }))}
           onChange={(values) => change({ services: values as IctSubcontractor["services"] })} />
+        {(names.length > 0 || !row.servesVendor) && (
+          <MultiSelector label={t("recipient")} value={[...(row.servesVendor ? [VENDOR] : []), ...row.recipients.map(recipientOption)]}
+            triggerDisplay="labels" hasSearch isDisabled={isDisabled}
+            options={[{ value: VENDOR, label: vendorName }, ...names.map((name) => ({ value: recipientOption(name), label: name }))]}
+            onChange={(chosen) => change({
+              servesVendor: chosen.includes(VENDOR), recipients: names.filter((name) => chosen.includes(recipientOption(name))),
+            })} />
+        )}
       </OpenFacts>
-      {names.length > 0 && (
-        <Selector label={t("recipient")} value={row.recipient ? recipientOption(row.recipient) : VENDOR} isDisabled={isDisabled}
-          options={[{ value: VENDOR, label: vendorName }, ...names.map((name) => ({ value: recipientOption(name), label: name }))]}
-          onChange={(value) => change({ recipient: names.find((name) => recipientOption(name) === value) ?? null })} />
-      )}
     </FormSection>
   );
 }

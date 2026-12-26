@@ -27960,7 +27960,7 @@ export interface components {
          * @description A fact the register misses.
          * @enum {string}
          */
-        DoraGap: "entity_name" | "entity_lei" | "entity_country" | "entity_kind" | "legal_name" | "latin_name" | "provider_person" | "provider_code" | "provider_lei" | "provider_personal_number" | "provider_country" | "provider_parent" | "unique_reference" | "overarching_contract" | "services" | "start_date" | "end_date" | "end_reason" | "annual_cost" | "functions" | "notice_period" | "provider_notice_period" | "governing_law" | "service_countries" | "data_storage" | "storage_countries" | "data_sensitivity" | "reliance" | "substitutability" | "substitution_barrier" | "last_audit" | "exit_plan" | "reintegration" | "service_impact" | "alternatives" | "subcontractors" | "subcontractor_contract" | "subcontractor_services" | "subcontractor_recipient" | "function_activity" | "function_criticality" | "function_assessed" | "recovery_time" | "recovery_point" | "function_impact";
+        DoraGap: "entity_name" | "entity_lei" | "entity_country" | "entity_kind" | "legal_name" | "latin_name" | "provider_person" | "provider_code" | "provider_lei" | "provider_personal_number" | "provider_country" | "provider_parent" | "parent_name" | "parent_latin_name" | "parent_country" | "parent_lei" | "provider_conflict" | "provider_currency" | "unique_reference" | "overarching_contract" | "services" | "start_date" | "end_date" | "end_reason" | "annual_cost" | "functions" | "notice_period" | "provider_notice_period" | "governing_law" | "service_countries" | "data_storage" | "storage_countries" | "data_sensitivity" | "reliance" | "substitutability" | "substitution_barrier" | "last_audit" | "exit_plan" | "reintegration" | "service_impact" | "alternatives" | "subcontractors" | "subcontractor_contract" | "subcontractor_services" | "subcontractor_recipient" | "function_activity" | "function_criticality" | "function_assessed" | "recovery_time" | "recovery_point" | "function_impact";
         DoraRegister: {
             access: components["schemas"]["Member"];
             /** @description ISO 3166-1 alpha-2 codes a country field takes. */
@@ -54493,6 +54493,13 @@ export interface components {
             latinName?: string | null;
             parentCode?: string | null;
             parentCodeType?: components["schemas"]["ProviderCodeType"] | null;
+            parentCountry?: string | null;
+            parentLatinName?: string | null;
+            /**
+             * @description The parent has a row of its own in the register, so it needs a name and a country, unless
+             *     another record holds them.
+             */
+            parentName?: string | null;
             person?: components["schemas"]["ProviderPerson"] | null;
         };
         /**
@@ -139833,6 +139840,8 @@ export interface operations {
                             reference: string;
                             reintegration?: components["schemas"]["IctReintegration"] | null;
                             reliance?: components["schemas"]["IctReliance"] | null;
+                            /** @description The reference it had until this save, so that its subcontractors follow. It is not kept. */
+                            renamedFrom?: string | null;
                             sensitivity?: components["schemas"]["IctDataSensitivity"] | null;
                             serviceCountries: string[];
                             services: components["schemas"]["IctServiceType"][];
@@ -139967,6 +139976,8 @@ export interface operations {
                         reference: string;
                         reintegration?: components["schemas"]["IctReintegration"] | null;
                         reliance?: components["schemas"]["IctReliance"] | null;
+                        /** @description The reference it had until this save, so that its subcontractors follow. It is not kept. */
+                        renamedFrom?: string | null;
                         sensitivity?: components["schemas"]["IctDataSensitivity"] | null;
                         serviceCountries: string[];
                         services: components["schemas"]["IctServiceType"][];
@@ -140043,6 +140054,8 @@ export interface operations {
                             reference: string;
                             reintegration?: components["schemas"]["IctReintegration"] | null;
                             reliance?: components["schemas"]["IctReliance"] | null;
+                            /** @description The reference it had until this save, so that its subcontractors follow. It is not kept. */
+                            renamedFrom?: string | null;
                             sensitivity?: components["schemas"]["IctDataSensitivity"] | null;
                             serviceCountries: string[];
                             services: components["schemas"]["IctServiceType"][];
@@ -140155,6 +140168,13 @@ export interface operations {
                             latinName?: string | null;
                             parentCode?: string | null;
                             parentCodeType?: components["schemas"]["ProviderCodeType"] | null;
+                            parentCountry?: string | null;
+                            parentLatinName?: string | null;
+                            /**
+                             * @description The parent has a row of its own in the register, so it needs a name and a country, unless
+                             *     another record holds them.
+                             */
+                            parentName?: string | null;
                             person?: components["schemas"]["ProviderPerson"] | null;
                         }[];
                         /**
@@ -140239,6 +140259,13 @@ export interface operations {
                         latinName?: string | null;
                         parentCode?: string | null;
                         parentCodeType?: components["schemas"]["ProviderCodeType"] | null;
+                        parentCountry?: string | null;
+                        parentLatinName?: string | null;
+                        /**
+                         * @description The parent has a row of its own in the register, so it needs a name and a country, unless
+                         *     another record holds them.
+                         */
+                        parentName?: string | null;
                         person?: components["schemas"]["ProviderPerson"] | null;
                     }[];
                 };
@@ -140265,6 +140292,13 @@ export interface operations {
                             latinName?: string | null;
                             parentCode?: string | null;
                             parentCodeType?: components["schemas"]["ProviderCodeType"] | null;
+                            parentCountry?: string | null;
+                            parentLatinName?: string | null;
+                            /**
+                             * @description The parent has a row of its own in the register, so it needs a name and a country, unless
+                             *     another record holds them.
+                             */
+                            parentName?: string | null;
                             person?: components["schemas"]["ProviderPerson"] | null;
                         }[];
                         /**
@@ -140358,8 +140392,10 @@ export interface operations {
                             /** @description Its registered name, which no other subcontractor of the vendor has. */
                             name: string;
                             provider: components["schemas"]["VendorIctProvider"];
-                            /** @description The name of the subcontractor it serves; null for the vendor itself. */
-                            recipient?: string | null;
+                            /** @description The names of the subcontractors it serves. */
+                            recipients: string[];
+                            /** @description Whether it serves the vendor itself. */
+                            servesVendor: boolean;
                             services: components["schemas"]["IctServiceType"][];
                         }[];
                         /**
@@ -140438,8 +140474,10 @@ export interface operations {
                         /** @description Its registered name, which no other subcontractor of the vendor has. */
                         name: string;
                         provider: components["schemas"]["VendorIctProvider"];
-                        /** @description The name of the subcontractor it serves; null for the vendor itself. */
-                        recipient?: string | null;
+                        /** @description The names of the subcontractors it serves. */
+                        recipients: string[];
+                        /** @description Whether it serves the vendor itself. */
+                        servesVendor: boolean;
                         services: components["schemas"]["IctServiceType"][];
                     }[];
                 };
@@ -140460,8 +140498,10 @@ export interface operations {
                             /** @description Its registered name, which no other subcontractor of the vendor has. */
                             name: string;
                             provider: components["schemas"]["VendorIctProvider"];
-                            /** @description The name of the subcontractor it serves; null for the vendor itself. */
-                            recipient?: string | null;
+                            /** @description The names of the subcontractors it serves. */
+                            recipients: string[];
+                            /** @description Whether it serves the vendor itself. */
+                            servesVendor: boolean;
                             services: components["schemas"]["IctServiceType"][];
                         }[];
                         /**
@@ -140473,7 +140513,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Invalid input, a wrong LEI, a passport or national number, two subcontractors with one name, or a chain that never reaches the vendor */
+            /** @description Invalid input, a wrong LEI, a passport or national number, two subcontractors with one name, or a chain that comes back to itself */
             400: {
                 headers: {
                     [name: string]: unknown;

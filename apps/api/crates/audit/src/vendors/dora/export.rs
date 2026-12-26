@@ -12,6 +12,7 @@ use chrono::Utc;
 use open_compliance_core::register_csv_export::{self, CsvSeparator, ExportQuery, RegisterCsv};
 
 use super::{
+    companies::Companies,
     gaps::{self, DoraGap},
     register::Register,
     tables::TEMPLATES,
@@ -45,20 +46,25 @@ them against those rules.
   that is not counted as missing.
 - B_05.01.0010 holds no passport or national number. Add it here yourself, in every table that
   names the provider.
-- B_05.01.0100 adds up the costs recorded on the provider's own contracts. It is empty where they
-  are in several currencies, where one lacks its cost, and where the costs stand on contracts of
-  another provider. Only a contract that lacks its cost is counted as missing.
-- The register does not know where a parent company is. One outside the Union needs an LEI.
+- B_05.01.0100 adds up the costs recorded on the company's own contracts. It is empty where they are
+  in several currencies or one lacks its cost, which is counted as missing, and where the costs stand
+  on contracts of another provider, which is not.
 - B_06.01.0020 holds the licensed activity as it was typed, not checked against Annex II.
 - B_02.02 names every function of a contract beside each of its types of service. The register does
   not know which service supports which function.
 - B_07.01 has contracts that support a critical or important function. A contract is assessed as a
   whole, so each of its types of service repeats the same assessment.
 - B_05.02 holds the subcontractors recorded on each vendor. Nobody checked that none is missing.
-  A subcontractor has one recipient, so one that serves several keeps only that row here.
-- B_05.01.0090 and B_05.01.0100 are empty for a subcontractor: only a direct provider has a cost.
-- B_05.01 names a company once when its code is recorded for several vendors, and then holds the
-  facts of the direct provider, or else those of the first vendor.
+  Whom one serves holds for all of its contracts. Where that differs, correct the rows here.
+- B_05.02.0060 repeats the provider's own code at rank 1. The regulation leaves it empty there, but
+  it is part of the table's key, and the authorities refuse a file with an empty key (EBA FAQ, Q65).
+  B_05.02.0070 stays empty at rank 1.
+- Not Applicable stands in other key columns that have nothing to say for a contract, as the EBA
+  FAQ asks (Q59, Q61, Q63, Q64, Q124).
+- B_05.01 has one row for each code, also where the company is recorded for several vendors, as a
+  subcontractor or as an ultimate parent. A cell is empty where its records differ, and
+  missing-facts.csv says so. A company without a code takes a row for each record.
+- B_05.01.0090 and B_05.01.0100 are empty for a company that is no direct provider.
 - Where a contract has several countries, each takes a row. The countries in one row do not
   belong together.
 ";
@@ -159,12 +165,13 @@ fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppE
             write(&mut file, &[vendor, subject, column, words])
         })
     };
+    let companies = Companies::of(register);
     name("", "", register.entity_gaps())?;
     for function in &register.functions.items {
         name("", &function.name, gaps::of_function(function))?;
     }
     for vendor in register.providers() {
-        name(&vendor.name, "", vendor.gaps())?;
+        name(&vendor.name, "", vendor.gaps(&companies))?;
         for contract in &vendor.contracts {
             name(
                 &vendor.name,
@@ -172,12 +179,8 @@ fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppE
                 register.contract_gaps(vendor, contract),
             )?;
         }
-        for subcontractor in &vendor.subcontractors {
-            name(
-                &vendor.name,
-                &subcontractor.name,
-                vendor.subcontractor_gaps(subcontractor),
-            )?;
+        for (subcontractor, gaps) in vendor.subcontractor_gaps(&companies) {
+            name(&vendor.name, &subcontractor.name, gaps)?;
         }
     }
     add("missing-facts.csv", file.into_bytes())?;
