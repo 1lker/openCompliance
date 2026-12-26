@@ -138,7 +138,7 @@
   "emptyTokensHint": "Bir betiğin veya kurum içi aracın bu çalışma alanını kullanabilmesi için bir anahtar oluşturun.",
   "entireEvidenceClass": "Kanıt sınıfının tamamı",
   "erasureResult": "{{deleted}} kayıt silindi ve silme izi bırakıldı, {{retained}} kayıt yasal dayanakla saklandı",
-  "auditFigure": "Denetim sonucu",
+  "auditFigure": "Denetim rakamı",
   "auditFigureLost": "Kaybolmuş olabilir: önceden saklanamadı",
   "event": "Etkinlik",
   "events": {
