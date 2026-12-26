@@ -115,7 +115,11 @@ function currentEvidence(pack?: PackSummary) {
 function row(entry: FrameworkEntry, props: Props): ReadinessRow {
   const pack = entryPack(entry);
   const figure = entryReadiness(entry);
-  const note = entryRequirementCount(entry) === 0 ? translate("noRequirements") : figure && leftOutWords(figure);
+  // With a row for each category, each says its own count; the framework's line would say it twice.
+  const hasPartRows = entry.kind === "family" && entry.active.length > 1;
+  const note = entryRequirementCount(entry) === 0
+    ? translate("noRequirements")
+    : figure && !hasPartRows ? leftOutWords(figure) : undefined;
   const base: ReadinessRow = {
     key: entry.key,
     label: entryName(entry),
@@ -126,7 +130,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
     segments: segments(figure),
     figure: figureText(figure),
     figureLabel: figureLabel(figure),
-    evidence: entry.kind === "family" && entry.active.length > 1 ? undefined : currentEvidence(pack),
+    evidence: hasPartRows ? undefined : currentEvidence(pack),
     action: nextStep(entry, figure),
     menu: menu(entry, props),
   };
@@ -134,12 +138,13 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
   const addable = entry.members.filter((member) => member.pack && !member.pack.active);
   return {
     ...base,
-    children: entry.active.length < 2 ? [] : entry.active.map((member) => {
+    children: !hasPartRows ? [] : entry.active.map((member) => {
       const part = member.pack as PackSummary;
       return {
         key: member.framework,
         label: member.label,
         name: <Link href={packHref(part)} color="inherit">{member.label}</Link>,
+        meta: part.readiness ? leftOutWords(part.readiness) : undefined,
         total: part.readiness?.applicable ?? 0,
         segments: segments(part.readiness),
         figure: figureText(part.readiness),

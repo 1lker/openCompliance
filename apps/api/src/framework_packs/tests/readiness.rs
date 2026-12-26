@@ -465,6 +465,9 @@ async fn a_requirement_that_does_not_apply_leaves_every_figure_and_stays_listed(
     .execute(&f.pool)
     .await
     .unwrap();
+    // Neither does a decision made after it was closed, even on the same day, add to it.
+    let (status, later) = f.decide(PACK, "R3", leave_out()).await;
+    assert_eq!(status, StatusCode::OK, "{later}");
     for (request, active) in [("ops-off", false), ("ops-on", true)] {
         let (status, switched) = call(
             &f.app,
@@ -475,9 +478,13 @@ async fn a_requirement_that_does_not_apply_leaves_every_figure_and_stays_listed(
         .await;
         assert_eq!(status, StatusCode::OK, "{switched}");
         let kept = f.get(&format!("/api/audit-engagements/{open}")).await;
-        assert_eq!(kept["requirementsNotApplicable"][0]["identifier"], "R2");
+        let listed = kept["requirementsNotApplicable"].as_array().unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0]["identifier"], "R2");
     }
-    // The period of the other one ended before the decision, so its figure and its list have none.
+    let (status, back) = f.decide(PACK, "R3", json!({"applies":true})).await;
+    assert_eq!(status, StatusCode::OK, "{back}");
+    // The period of the other one ended before the decision, so its list has none.
     sqlx::query(
         "UPDATE audit_engagements SET revoked_at = statement_timestamp() - interval '1 day',
                 revoked_by_member_id = 'operator'

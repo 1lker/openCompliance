@@ -20,14 +20,14 @@ use axum::{
     },
     http::HeaderMap,
 };
-use chrono::{DateTime, NaiveDate, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, active_pack, catalogue::RequiredPolicyItem,
-    families::SHIPPED_FAMILIES, readiness::recorded_before,
+    families::SHIPPED_FAMILIES,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access,
@@ -253,7 +253,7 @@ pub struct AuditedApplicability {
 }
 
 /// The requirements that do not apply in an audit judged against the pack `framework` and `edition`,
-/// at the end of `on` (today when it is `None`). The audit's own framework counts whether or not it is
+/// from the records made before `before`. The audit's own framework counts whether or not it is
 /// active; an audit of one part of a framework that ships in parts also lists the parts active then.
 pub async fn for_audit(
     connection: &mut PgConnection,
@@ -261,12 +261,8 @@ pub async fn for_audit(
     origin: Origin,
     framework: &str,
     edition: &str,
-    on: Option<NaiveDate>,
+    before: Option<DateTime<Utc>>,
 ) -> Result<AuditedApplicability, AppError> {
-    let before = match on {
-        Some(day) => Some(recorded_before(day).ok_or_else(invalid)?),
-        None => None,
-    };
     let parts: Vec<&str> = SHIPPED_FAMILIES
         .iter()
         .find(|family| origin == Origin::Shipped && family.parts.contains(&framework))

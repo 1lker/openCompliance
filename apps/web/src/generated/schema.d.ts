@@ -20044,13 +20044,13 @@ export interface components {
             recordFeedback: components["schemas"]["RecordFeedback"];
             /**
              * Format: int32
-             * @description How many requirements of the framework the approved Statement of Applicability excludes on that day.
+             * @description How many requirements of the framework the approved Statement of Applicability excludes then.
              */
             requirementsExcludedInStatement?: number;
             /**
              * @description Requirements of the engagement's framework that the workspace decided do not apply, with who
-             *     decided it, when and why, on the day the readiness figure is judged on. The Statement of
-             *     Applicability is a record of its own.
+             *     decided it, when and why: those in force now, at the end of the period or when the engagement
+             *     was closed, whichever came first. The Statement of Applicability is a record of its own.
              */
             requirementsNotApplicable?: components["schemas"]["NotApplicableRequirement"][];
             /**

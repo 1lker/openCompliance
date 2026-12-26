@@ -882,9 +882,9 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const requirementBody = selected && !missingList ? (
     <ContentStack>
       {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
-      {deciding && selected.state === "not_applicable" && <RequirementApplicability {...deciding} />}
       {selected.description && <RequirementSummary>{selected.description}</RequirementSummary>}
       <RequirementLevels requirement={selected} />
+      {deciding && selected.state === "not_applicable" && <RequirementApplicability {...deciding} />}
       {selected.state === "section" && selected.controls.length > 0
         ? (
           <>

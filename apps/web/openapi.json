@@ -123294,7 +123294,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/EngagementFrameworkReadiness",
-                "description": "Framework readiness figure for the engagement's linked active pack (operators only,\njudged as of the period's last day once ended, the day it was closed when that came first, or\ntoday while open)."
+                "description": "Framework readiness figure for the engagement's linked active pack (operators only,\njudged as of the period's last day once ended or today while open)."
               },
               {
                 "type": "null"
@@ -123386,7 +123386,7 @@
           "requirementsExcludedInStatement": {
             "type": "integer",
             "format": "int32",
-            "description": "How many requirements of the framework the approved Statement of Applicability excludes on that day.",
+            "description": "How many requirements of the framework the approved Statement of Applicability excludes then.",
             "minimum": 0
           },
           "requirementsNotApplicable": {
@@ -123394,7 +123394,7 @@
             "items": {
               "$ref": "#/components/schemas/NotApplicableRequirement"
             },
-            "description": "Requirements of the engagement's framework that the workspace decided do not apply, with who\ndecided it, when and why, on the day the readiness figure is judged on. The Statement of\nApplicability is a record of its own."
+            "description": "Requirements of the engagement's framework that the workspace decided do not apply, with who\ndecided it, when and why: those in force now, at the end of the period or when the engagement\nwas closed, whichever came first. The Statement of Applicability is a record of its own."
           },
           "responsibilitiesShared": {
             "type": "boolean",

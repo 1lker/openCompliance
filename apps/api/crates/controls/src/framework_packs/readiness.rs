@@ -610,7 +610,7 @@ fn item_state_str(state: EvidenceItemState) -> &'static str {
 
 /// The moment records must have been made before to count as of `day`: the start of the next UTC
 /// day. `None` when the day is the last one a date can hold.
-pub(super) fn recorded_before(day: NaiveDate) -> Option<DateTime<Utc>> {
+fn recorded_before(day: NaiveDate) -> Option<DateTime<Utc>> {
     day.checked_add_days(Days::new(1))
         .map(|next| next.and_time(NaiveTime::MIN).and_utc())
 }
