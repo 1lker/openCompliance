@@ -316,6 +316,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Migration `0707_training_questions`.
 - Forms: after a save that names missing fields, the focus stays on the control you moved to in the meantime. Pressing
   **Cancel** with the keyboard right after such a save closes the form; now and then nothing happened.
+- **Access reviews** put the accounts of people who have left first, with their last day, and those of people whose HR
+  system names a last day. The reviewer still decides, one account at a time. An account that more than one person
+  may own gets no mark ([Access reviews](docs/access-reviews.md#review-and-remove-access)).
 
 ## 0.4.0 (2026-12-25)
 
