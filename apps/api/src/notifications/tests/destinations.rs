@@ -45,6 +45,8 @@ use crate::{
 };
 
 const DESTINATIONS: &str = "/api/notifications/destinations";
+const SLACK_MESSAGES: &str = "/api/notifications/slack-messages";
+const BOT_TOKEN: &str = "xoxb-synthetic-bot-token";
 const SETTINGS: &str = "/api/notifications/settings";
 const DELIVERIES: &str = "/api/notifications/deliveries";
 
@@ -190,6 +192,301 @@ async fn wait_for_captured(captured: &Arc<Mutex<Vec<CapturedHttp>>>, expected: u
         "timed out waiting for {expected} captured requests; got {}",
         captured.lock().unwrap().len()
     );
+}
+
+/// Calls a stand-in for the Slack Web API saw: the method and the body.
+type SlackCalls = Arc<Mutex<Vec<(String, Value)>>>;
+
+/// A stand-in for the Slack Web API with one person per case, each found by their address.
+async fn slack_stand_in() -> (Url, SlackCalls) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = Url::parse(&format!("http://{}/api/", listener.local_addr().unwrap())).unwrap();
+    let calls = SlackCalls::default();
+    let sink = calls.clone();
+    let answer = move |method: String, headers: HeaderMap, body: axum::body::Bytes| {
+        let sink = sink.clone();
+        async move {
+            assert_eq!(
+                headers[header::AUTHORIZATION],
+                format!("Bearer {BOT_TOKEN}")
+            );
+            let form: std::collections::HashMap<String, String> =
+                url::form_urlencoded::parse(&body).into_owned().collect();
+            let email = form.get("email").cloned().unwrap_or_default();
+            let sent = serde_json::from_slice(&body).unwrap_or_else(|_| json!(email));
+            sink.lock().unwrap().push((method.clone(), sent));
+            let person = |id: &str, more: Value| {
+                let mut user = json!({ "id": id, "team_id": "T1", "profile": { "email": email } });
+                user.as_object_mut()
+                    .unwrap()
+                    .extend(more.as_object().unwrap().clone());
+                json!({ "ok": true, "user": user })
+            };
+            let body = match method.as_str() {
+                "auth.test" => {
+                    json!({ "ok": true, "team_id": "T1", "team": "Northwind", "bot_id": "B1" })
+                }
+                "conversations.open" => json!({ "ok": true, "channel": { "id": "D1" } }),
+                "chat.postMessage" => json!({ "ok": true, "ts": "1.1" }),
+                _ if email.starts_with("found") => person("U1", json!({})),
+                _ if email.starts_with("other") => person(
+                    "U2",
+                    json!({ "profile": { "email": "someone@else.example" } }),
+                ),
+                _ if email.starts_with("stranger") => person("U3", json!({ "is_stranger": true })),
+                _ if email.starts_with("shared") => person("U4", json!({})),
+                _ => json!({ "ok": false, "error": "users_not_found" }),
+            };
+            (
+                [(
+                    "x-oauth-scopes",
+                    "chat:write,im:write,users:read,users:read.email,files:read",
+                )],
+                axum::Json(body),
+            )
+        }
+    };
+    let router = Router::new().route(
+        "/api/{method}",
+        axum::routing::post(
+            move |axum::extract::Path(method): axum::extract::Path<String>,
+                  headers: HeaderMap,
+                  body: axum::body::Bytes| answer(method, headers, body),
+        ),
+    );
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    (url, calls)
+}
+
+/// A direct Slack message goes only to the one person who certainly has the member's address, says
+/// no more than the email, follows the member's own choice, and its token never leaves the server.
+async fn direct_slack_messages_reach_only_a_certain_match(pool: &PgPool) {
+    let (slack, calls) = slack_stand_in().await;
+    let hooks = public_dns_hooks(Some(slack));
+    let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
+    let cfg = || config(None, None);
+    let app = app_with_destinations(pool, Some(cfg()), Some(seal.clone()), Some(hooks.clone()));
+    let workspace = unique("slack-direct");
+    let ada = sign_in(pool, &app, &workspace, "ada", Role::Operator).await;
+    for (name, address) in [
+        ("found", Some("found@northwind.example")),
+        ("quiet", Some("found-quiet@northwind.example")),
+        ("missing", Some("missing@northwind.example")),
+        ("other", Some("other@northwind.example")),
+        ("stranger", Some("stranger@northwind.example")),
+        ("shared-1", Some("shared@northwind.example")),
+        ("shared-2", Some("Shared@northwind.example")),
+        ("unknown", None),
+    ] {
+        member(pool, &workspace, name, Role::Operator, address).await;
+    }
+
+    let token = Some(json!({ "token": BOT_TOKEN }));
+    let (status, saved) =
+        call_method(&app, Method::PUT, SLACK_MESSAGES, Some(&ada), token.clone()).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["connection"]["teamName"], "Northwind");
+    assert!(!saved["createAppUrl"].as_str().unwrap().contains('+'));
+    assert_eq!(
+        saved["connection"]["extraPermissions"],
+        json!(["files:read"])
+    );
+    assert!(!saved.to_string().contains("xoxb"));
+    let sealed: Vec<u8> = sqlx::query_scalar(
+        "SELECT sealed_token FROM workspace_slack_messages WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert!(!sealed.windows(4).any(|part| part == b"xoxb"));
+    // Another workspace sees nothing of it.
+    let elsewhere = sign_in(pool, &app, &unique("slack-other"), "bob", Role::Operator).await;
+    let (_, other) = call(&app, SLACK_MESSAGES, Some(&elsewhere), None).await;
+    assert_eq!(other["connection"], Value::Null);
+
+    // A member turns it off for themselves.
+    let mine = "/api/me/notifications/preferences";
+    let quiet = sign_in(pool, &app, &workspace, "quiet", Role::Operator).await;
+    let choice = json!({ "categories": [
+        { "category": "assignments", "choice": "immediate", "inApp": true, "slack": false }
+    ], "digest": "daily" });
+    let (status, _) = call_method(&app, Method::PUT, mine, Some(&quiet), Some(choice)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let mut tx = pool.begin().await.unwrap();
+    for name in [
+        "found", "quiet", "missing", "other", "stranger", "shared-1", "unknown",
+    ] {
+        notification_events::emit(
+            &mut tx,
+            NewNotificationEvent::new(
+                &workspace,
+                NotificationEventKind::Assignment,
+                format!("assignment:{name}"),
+                NotificationTarget::new("control", "1", "Quarterly <!channel> review", "/my-work"),
+                RecipientScope::members([name]),
+            ),
+        )
+        .await
+        .unwrap();
+    }
+    tx.commit().await.unwrap();
+    worker::prepare_only(&super::app_state(pool, None), &cfg())
+        .await
+        .unwrap();
+    worker::deliver_due_with_hooks(pool, &cfg(), Some(&seal), Some(&workspace), Some(&hooks))
+        .await
+        .unwrap();
+    let logged: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT recipient_member_id, status, failure FROM notification_deliveries
+         WHERE workspace_id = $1 AND channel = 'slack_direct' ORDER BY recipient_member_id",
+    )
+    .bind(&workspace)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let logged: Vec<(&str, &str, Option<&str>)> = logged
+        .iter()
+        .map(|(member, status, failure)| (member.as_str(), status.as_str(), failure.as_deref()))
+        .collect();
+    assert_eq!(
+        logged,
+        [
+            ("found", "sent", None),
+            ("missing", "suppressed", Some("slack_person_not_found")),
+            ("other", "suppressed", Some("slack_person_unclear")),
+            ("shared-1", "suppressed", Some("slack_person_unclear")),
+            ("stranger", "suppressed", Some("slack_person_unclear")),
+            ("unknown", "suppressed", Some("no_contact_address")),
+        ]
+    );
+    let sent: Vec<Value> = calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(method, _)| method == "chat.postMessage")
+        .map(|(_, body)| body.clone())
+        .collect();
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(sent[0]["channel"], "D1");
+    // Like the email, it says what the assignment asks, and says nothing twice.
+    assert_eq!(
+        sent[0]["blocks"][1]["text"]["text"],
+        "You answer for this control and its evidence"
+    );
+    // A record's title cannot call a whole channel.
+    assert!(!sent[0]["text"].as_str().unwrap().contains("<!channel>"));
+
+    // A message already waiting for "quiet", who has Slack off, is not sent either.
+    sqlx::query(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, recipient_member_id, dedupe_key, message)
+         SELECT workspace_id, event, channel, 'quiet', 'waiting', message
+         FROM notification_deliveries
+         WHERE workspace_id = $1 AND channel = 'slack_direct' AND status = 'sent'",
+    )
+    .bind(&workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    // An alert from before the setup is not a backlog for Slack.
+    sqlx::query(
+        "INSERT INTO collection_alerts
+             (workspace_id, source, kind, run_id, incomplete_runs, reason, raised_at)
+         VALUES ($1, 'github', 'consecutive_incomplete_runs', 1, 2, 'source_timeout',
+                 statement_timestamp() - interval '1 hour')",
+    )
+    .bind(&workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    let (port, _) = fake_smtp().await;
+    worker::prepare_collection_alerts(pool, &config(Some(port), None))
+        .await
+        .unwrap();
+    worker::deliver_due_with_hooks(pool, &cfg(), Some(&seal), Some(&workspace), Some(&hooks))
+        .await
+        .unwrap();
+    for (member, event, reason) in [
+        ("quiet", "assignment", "opted_out"),
+        ("found", "collection_incomplete", "before_setup"),
+    ] {
+        let failure: Option<String> = sqlx::query_scalar(
+            "SELECT failure FROM notification_deliveries
+             WHERE workspace_id = $1 AND recipient_member_id = $2 AND channel = 'slack_direct'
+               AND status = 'suppressed' AND (message->>'event' = $3 OR event = $3)",
+        )
+        .bind(&workspace)
+        .bind(member)
+        .bind(event)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        assert_eq!(failure.as_deref(), Some(reason));
+    }
+
+    let missing = sign_in(pool, &app, &workspace, "missing", Role::Operator).await;
+    let (_, told) = call(&app, mine, Some(&missing), None).await;
+    assert_eq!(told["slackProblem"], "slack_person_not_found");
+
+    let (status, removed) =
+        call_method(&app, Method::DELETE, SLACK_MESSAGES, Some(&ada), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(removed["connection"], Value::Null);
+}
+
+/// A Slack that never answers holds up no email of the same workspace.
+async fn silent_slack_holds_up_no_email(pool: &PgPool) {
+    let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let hooks = public_dns_hooks(Some(
+        Url::parse(&format!("http://{}/api/", silent.local_addr().unwrap())).unwrap(),
+    ));
+    let seal = NotificationSeal::derive(&SEAL_BYTES);
+    let workspace = unique("slack-silent");
+    let address = format!("{workspace}@northwind.example");
+    member(pool, &workspace, "ada", Role::Operator, Some(&address)).await;
+    let (slack, _) = slack_stand_in().await;
+    let app = app_with_destinations(
+        pool,
+        None,
+        Some(Arc::new(NotificationSeal::derive(&SEAL_BYTES))),
+        Some(public_dns_hooks(Some(slack))),
+    );
+    let ada = sign_in(pool, &app, &workspace, "ada", Role::Operator).await;
+    let token = Some(json!({ "token": BOT_TOKEN }));
+    let (status, _) = call_method(&app, Method::PUT, SLACK_MESSAGES, Some(&ada), token).await;
+    assert_eq!(status, StatusCode::OK);
+    // The Slack message is first in the queue.
+    for (key, channel) in [("a", "slack_direct"), ("b", "email")] {
+        sqlx::query(
+            "INSERT INTO notification_deliveries
+                 (workspace_id, event, channel, recipient_member_id, dedupe_key, message)
+             VALUES ($1, 'test', $2, 'ada', $3, '{\"event\":\"test\"}'::jsonb)",
+        )
+        .bind(&workspace)
+        .bind(channel)
+        .bind(key)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    let (port, received) = fake_smtp().await;
+    let cfg = config(Some(port), None);
+    let delivering = async {
+        worker::deliver_due_with_hooks(pool, &cfg, Some(&seal), Some(&workspace), Some(&hooks))
+            .await
+            .unwrap()
+    };
+    let arrived = async {
+        while received_by(&received, &address).is_empty() {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    tokio::select! {
+        _ = delivering => panic!("the silent Slack answered before the email arrived"),
+        () = arrived => {}
+    }
 }
 
 #[tokio::test]
@@ -701,6 +998,11 @@ async fn ssrf_guard_blocks_private_metadata_and_retired_urls_at_save_and_at_send
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn slack_teams_webhook_test_delivery_signature_rotation_and_redirect_refusal() {
     let pool = pool().await;
+    with_isolated_pool("oc_slack_direct", |pool| async move {
+        direct_slack_messages_reach_only_a_certain_match(&pool).await;
+    })
+    .await;
+    silent_slack_holds_up_no_email(&pool).await;
     let seal = Arc::new(NotificationSeal::derive(&SEAL_BYTES));
     let status_code = Arc::new(AtomicU16::new(204));
     let (receiver_url, captured) = destination_receiver(status_code.clone(), None).await;
@@ -1008,6 +1310,46 @@ async fn slack_teams_webhook_test_delivery_signature_rotation_and_redirect_refus
     assert_eq!(stored["updates"][1]["text"], "A new hire step is overdue");
 }
 
+/// Adds a webhook destination at `host` and `count` messages for it that are due now.
+async fn queue_test_messages(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+    session: &str,
+    host: &str,
+    count: i64,
+) {
+    let (status, created) = call_method(
+        app,
+        Method::POST,
+        DESTINATIONS,
+        Some(session),
+        Some(json!({
+            "name": host,
+            "kind": "webhook",
+            "url": format!("https://{host}/hook"),
+            "events": ["connector_health"],
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    let destination = created["destination"]["id"].as_str().unwrap();
+    sqlx::query(
+        "INSERT INTO notification_deliveries
+             (workspace_id, event, channel, destination_id, destination_name_snapshot,
+              dedupe_key, message, status)
+         SELECT $1, 'test', 'webhook', $2, $3, $3 || number, '{\"event\":\"test\"}'::jsonb, 'pending'
+         FROM generate_series(1, $4::bigint) number",
+    )
+    .bind(workspace)
+    .bind(destination.parse::<i64>().unwrap())
+    .bind(host)
+    .bind(count)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL"]
 async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worker() {
@@ -1144,32 +1486,7 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
             (&workspace, &admin, "slow.northwind.example"),
             (&other, &neighbour, "quick.northwind.example"),
         ] {
-            let (status, created) = call_method(
-                &app,
-                Method::POST,
-                DESTINATIONS,
-                Some(session),
-                Some(json!({
-                    "name": host,
-                    "kind": "webhook",
-                    "url": format!("https://{host}/hook"),
-                    "events": ["connector_health"],
-                })),
-            )
-            .await;
-            assert_eq!(status, StatusCode::CREATED, "{created}");
-            sqlx::query(
-                "INSERT INTO notification_deliveries
-                     (workspace_id, event, channel, destination_id, destination_name_snapshot,
-                      dedupe_key, message, status)
-                 VALUES ($1, 'test', 'webhook', $2::bigint, $3, $3, '{\"event\":\"test\"}'::jsonb, 'pending')",
-            )
-            .bind(workspace)
-            .bind(created["destination"]["id"].as_str().unwrap().parse::<i64>().unwrap())
-            .bind(host)
-            .execute(&pool)
-            .await
-            .unwrap();
+            queue_test_messages(&pool, &app, workspace, session, host, 1).await;
         }
         let (receiver, _) = destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
         let under_way = Arc::new(tokio::sync::Notify::new());
@@ -1199,6 +1516,46 @@ async fn workspace_defaults_apply_to_digests_and_paused_installation_halts_worke
             let last = deliveries(&pool, workspace).await.pop().unwrap();
             assert_eq!((last.2.as_str(), last.3), ("sent", 1), "{workspace}");
         }
+
+        // Destinations that answer late take every turn once, then the quick one gets one of the
+        // next although its message is the newest. Those start together, so their order is chance.
+        let mut late = Vec::new();
+        for number in 0..4 {
+            let workspace = unique("ws-late");
+            member(&pool, &workspace, "priya", Role::Operator, None).await;
+            let session = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+            late.push((workspace, session, format!("late{number}.northwind.example")));
+        }
+        for (workspace, session, host) in &late {
+            queue_test_messages(&pool, &app, workspace, session, host, 2).await;
+        }
+        queue_test_messages(&pool, &app, &other, &neighbour, "prompt.northwind.example", 1).await;
+        let (receiver, _) = destination_receiver(Arc::new(AtomicU16::new(204)), None).await;
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let hosts = asked.clone();
+        let hooks = DestinationTestHooks {
+            dns_lookup: Arc::new(move |host, port| {
+                hosts.lock().unwrap().push(host.to_owned());
+                let is_late = host.starts_with("late");
+                Box::pin(async move {
+                    if is_late {
+                        tokio::time::sleep(Duration::from_millis(1_200)).await;
+                    }
+                    Ok(vec![SocketAddr::new("93.184.216.34".parse().unwrap(), port)])
+                })
+            }),
+            forward_to: Some(receiver),
+        };
+        let attempted =
+            worker::deliver_due_with_hooks(&pool, &cfg, Some(&seal), None, Some(&hooks))
+                .await
+                .unwrap();
+        assert_eq!(attempted, 9);
+        let asked = asked.lock().unwrap().clone();
+        assert!(
+            asked[4..8].contains(&"prompt.northwind.example".to_owned()),
+            "{asked:?}"
+        );
 
         // Pause installation -> worker halts and post_collecting routes return 409 collection_paused.
         let (_, created) = call_method(

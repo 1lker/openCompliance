@@ -59,6 +59,14 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/connectors/github/dependabot-feed",
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                github_tests::routes::set_dependabot_feed,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/connectors/github/app-manifest",
             route_guard::get(Members(ADMINISTER), github_tests::manifest::read),
         )

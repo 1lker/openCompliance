@@ -201,6 +201,8 @@ pub(crate) fn cloudwatch_log_group_protection(
     let mut never_expire_groups: usize = 0;
     let mut min_finite_retention_days: Option<i64> = None;
     let mut protected_log_group_arns: Vec<ProtectedResourceArn> = Vec::new();
+    let mut unmatched_prefixes: BTreeSet<&str> =
+        queried_prefixes.iter().map(String::as_str).collect();
     let mut verdicts: Vec<(String, RegionVerdict)> = Vec::with_capacity(region_count);
 
     match log_groups_by_region {
@@ -263,6 +265,7 @@ pub(crate) fn cloudwatch_log_group_protection(
 
                 let mut matched_in_region: usize = 0;
                 for group in by_name.values() {
+                    unmatched_prefixes.retain(|prefix| !group.name.starts_with(prefix));
                     let matches_prefix = queried_prefixes.iter().any(|prefix| {
                         !prefix.is_empty() && group.name.starts_with(prefix.as_str())
                     });
@@ -431,6 +434,21 @@ pub(crate) fn cloudwatch_log_group_protection(
         &mut eval.coverage,
     );
     eval.facts.push(iam_outcome.fact);
+
+    // The settings hold for every account, so a prefix may well name log groups of another one. It
+    // is named, because it may also be misspelled.
+    if in_scope_group_count > 0 && !any_list_error && !unmatched_prefixes.is_empty() {
+        let prefixes: Vec<&str> = unmatched_prefixes.into_iter().collect();
+        eval.facts.push(fact(
+            "unmatched-log-group-prefixes",
+            "Prefixes without a log group",
+            format!(
+                "No log group in the selected Regions of this account starts with: {}. Check the spelling, unless these log groups are in another account.",
+                prefixes.join(", ")
+            ),
+            DESCRIBE_LOG_GROUPS_CALL,
+        ));
+    }
 
     // Step 4: Build judged inputs and synchronize live outcome with the offline replay judge.
     let inputs = CloudWatchLogGroupProtectionInputs {

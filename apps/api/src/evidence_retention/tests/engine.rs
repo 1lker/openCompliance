@@ -494,6 +494,60 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
     .await
     .unwrap();
     sqlx::query(
+        "INSERT INTO gitlab_retrospective_approvals
+             (workspace_id, project_id, merge_request_iid, approver_member_id,
+              approver_gitlab_username, approver_email, approved_at, reason)
+         VALUES ($1, 101, 55, 'leaver-1', 'frank_gl', 'alice.secret@example.com', now(), 'Hotfix')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    // A hold on that approval keeps the member too, because erasing them clears its email.
+    let (status, approval_hold) = send_json(
+        &app,
+        Method::POST,
+        "/api/retention/legal-holds",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "hold-approval-55",
+            "evidenceClass": "people_records",
+            "recordId": "gitlab_retrospective_approval:101:55",
+            "title": "Hold on the approval",
+            "reason": "Preserve the approval as it was recorded",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{approval_hold}");
+    let approval_hold_id = approval_hold["hold"]["id"].as_str().unwrap();
+    let (status, held_member) = send_json(
+        &app,
+        Method::GET,
+        "/api/retention/records/people_records/member:leaver-1/status",
+        &operator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{held_member}");
+    assert_eq!(held_member["blockers"][0]["kind"], "legal_hold");
+    assert_eq!(held_member["blockers"][0]["id"], approval_hold_id);
+    let (status, released) = send_json(
+        &app,
+        Method::POST,
+        &format!("/api/retention/legal-holds/{approval_hold_id}/release"),
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "release-approval-55",
+            "reason": "The matter is closed",
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    sqlx::query(
         "INSERT INTO google_admin_accounts
              (workspace_id, user_id, primary_email, full_name, read_at)
          VALUES ($1, 'gadmin-exp', 'gadmin.secret@example.com', 'Expired Admin', '2025-01-01T00:00:00Z')",
@@ -747,6 +801,15 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
         .await
         .unwrap();
     assert!(disp.is_none() && email.is_none() && prof_tomb.is_some());
+    let approval_email: Option<String> = sqlx::query_scalar(
+        "SELECT approver_email FROM gitlab_retrospective_approvals
+         WHERE workspace_id = $1 AND approver_member_id = 'leaver-1'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(approval_email, None);
 
     let orphan_details: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM evidence_lifecycle_event_details
@@ -884,7 +947,7 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
             .await
             .unwrap()
     };
-    let scheduled_deleted = job::run_once(&pool, None).await.unwrap();
+    let scheduled_deleted = job::run_once(&pool, None, None).await.unwrap();
     assert!(store.read(&interrupted_hex).await.is_ok());
     assert_eq!(listed().await, std::slice::from_ref(&interrupted_hex));
     queue_removals(
@@ -893,7 +956,7 @@ async fn retention_run_and_scheduled_job(pool: PgPool) {
     )
     .await
     .unwrap();
-    job::run_once(&pool, Some(&store)).await.unwrap();
+    job::run_once(&pool, Some(&store), None).await.unwrap();
     assert!(store.read(&interrupted_hex).await.is_err());
     assert!(store.read(&tc_hex).await.is_ok());
     assert!(listed().await.is_empty());

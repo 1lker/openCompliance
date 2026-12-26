@@ -8,6 +8,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { personOf } from "../people/personRecord";
 import { isProgramRecordId } from "../program-scope/transport";
 import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
+import { SYSTEM_ACCOUNT_STATES } from "../people-register/accountsTransport";
 import type { PersonRecord } from "../ui/Person";
 import { meets } from "../workspace-session/capabilities";
 import {
@@ -38,6 +39,7 @@ import type {
   DataSubjectRequestPage,
   DataSubjectRequestSummary,
   DsrAffectedSystem,
+  DsrKeptAccount,
   DsrAuditEvent,
   DsrClockPause,
   DsrCounts,
@@ -139,6 +141,8 @@ const reasonKeys: Record<string, string> = {
   invalid_remediation_owner: "dsr.chooseOperator",
   remediation_conflict: "dsr.taskAlreadyClosed",
   remediation_fix_recorded: "dsr.verifyFix",
+  kept_account_open: "dsr.keptAccountOpen",
+  legal_hold_active: "dsr.keptAccountHeld",
   retention_legal_basis_required: "dsr.retentionBasisRequired",
   evidence_tombstoned: "dsr.alreadyErased",
   request_id_reused: "dsr.conflict",
@@ -574,6 +578,22 @@ function decodeBlockedItem(value: unknown): DsrErasureBlockedItem | null {
   }
 }
 
+function decodeKeptAccount(value: unknown): DsrKeptAccount {
+  const row = requireRecord(value, "DSR kept account");
+  return {
+    id: requireString(row.id, "keptAccount.id"),
+    groupId: requireString(row.groupId, "keptAccount.groupId"),
+    provider: requireString(row.provider, "keptAccount.provider"),
+    account: requireString(row.account, "keptAccount.account"),
+    email: optionalString(row.email, "keptAccount.email"),
+    state: requireEnum(row.state, SYSTEM_ACCOUNT_STATES, "keptAccount.state"),
+    fromPeopleSource: requireBool(row.fromPeopleSource, "keptAccount.fromPeopleSource"),
+    since: optionalString(row.since, "keptAccount.since"),
+    lastSeen: optionalString(row.lastSeen, "keptAccount.lastSeen"),
+    removable: requireBool(row.removable, "keptAccount.removable"),
+  };
+}
+
 function decodeErasureResultResponse(value: unknown): DsrErasureResultResponse {
   const row = requireRecord(value, "DSR erasure result");
   if (!Array.isArray(row.tombstones) || !Array.isArray(row.retainedItems)) {
@@ -584,6 +604,7 @@ function decodeErasureResultResponse(value: unknown): DsrErasureResultResponse {
     dsrId: requireString(row.dsrId, "dsrId"),
     tombstones: row.tombstones.map(decodeErasureTombstone),
     retainedItems: row.retainedItems.map(decodeErasureRetainedItem),
+    auditFigureLost: requireBool(row.auditFigureLost, "auditFigureLost"),
   };
 }
 
@@ -614,6 +635,8 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
   const erasureRetainedItems = Array.isArray(row.erasureRetainedItems)
     ? row.erasureRetainedItems.map(decodeErasureRetainedItem)
     : [];
+  if (!Array.isArray(row.erasureKeptAccounts)) throw new Error("Invalid DSR kept accounts");
+  const erasureKeptAccounts = row.erasureKeptAccounts.map(decodeKeptAccount);
   const hasRequesterDetails = Object.hasOwn(row, "requesterDetails") && row.requesterDetails !== undefined;
   return {
     ...summary,
@@ -647,6 +670,8 @@ function decodeDetail(value: unknown): DataSubjectRequestDetail {
     eventsNextBefore,
     erasureTombstones,
     erasureRetainedItems,
+    erasureKeptAccounts,
+    erasureKeptCount: requireCount(row.erasureKeptCount, "erasureKeptCount"),
     ...(hasRequesterDetails ? { requesterDetails: decodeRequesterDetails(row.requesterDetails) } : {}),
   };
 }
@@ -1130,6 +1155,21 @@ export function executeDsrErasure(
     signal,
     "POST",
     true,
+  );
+}
+
+/** Removes the chosen entries of accounts that an erasure kept. */
+export function removeDsrKeptAccount(
+  access: WorkspaceAccess,
+  id: string,
+  accountIds: string[],
+  signal: AbortSignal,
+): Promise<DataSubjectRequestDetailResponse> {
+  return postJson(
+    `/api/data-subject-requests/${encodeURIComponent(id)}/erasure/kept-accounts/remove`,
+    { workspaceId: access.workspaceId, memberId: access.memberId, accountIds },
+    decodeDetailResponse,
+    signal,
   );
 }
 

@@ -193,7 +193,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false, read
   pressing?: boolean;
   grants: readonly AccessGrant[];
   noun: ConnectorScreenDefinition<BaseConnection>["access"]["noun"];
-  description: string;
+  description?: string;
 }) {
   const { t } = useTranslation("workspace-admin");
   const narrow = useIsNarrow();
@@ -237,7 +237,7 @@ function AccessRegion({ label, grants, noun, description, pressing = false, read
           )}
         >
           <ContentStack>
-            <Text as="p" color="secondary">{description}</Text>
+            {description && <Text as="p" color="secondary">{description}</Text>}
             {rows}
           </ContentStack>
         </Collapsible>
@@ -289,6 +289,7 @@ function ConnectionContent({ provider, health, healthReason, settingsMissing, st
   );
   return (
     <Page
+      leadFacts={[t("evidence-connectors:providers.common.latestRun")]}
       {...(showConnection ? page : { title: page.title, notice: page.notice })}
       type="connection"
       mark={mark}
@@ -592,7 +593,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
           <MetadataListItem key={fact.label} label={fact.label}>{fact.value}</MetadataListItem>
         ))}
         <MetadataListItem label={t("connections.schedule")}>{scheduleOn ? intervalText(intervalHours) : t("connections.off")}</MetadataListItem>
-        <MetadataListItem label={t("connections.latest")}>
+        <MetadataListItem label={t("evidence-connectors:providers.common.latestRun")}>
           {run ? <DateText value={run.finishedAt} withTime /> : t("connections.noRun")}
         </MetadataListItem>
         <MetadataListItem label={t("connections.next")}>
@@ -673,6 +674,7 @@ function DefinedConnection<C extends BaseConnection>({ access, definition }: Def
       />
       <OutcomeBody>
       <ConnectorTestGroups
+        isUnderOutcome
         rows={rows}
         reasonOf={(row) => rowReason(row as ScreenTestRow, settingsNamedFor.has(row.ruleId), sourceNamed)}
       />

@@ -125,6 +125,7 @@
     "role": "Rôle à l’arrivée",
     "contributor": "Contributeur",
     "administrator": "Administrateur",
+    "administratorAlone": "Pour ouvrir mesures et politiques, ajoutez Responsable de la conformité sous Membres.",
     "emailed": "Chaque personne recevra un lien de connexion par e-mail à la fin de la configuration.",
     "links": "À la fin de la configuration, vous recevrez un lien de connexion distinct à transmettre à chaque personne.",
     "localLinks": "À la fin, vous obtenez un lien de connexion pour chaque personne. Ces liens ne s’ouvrent que sur cet ordinateur tant que le serveur n’a pas d’adresse accessible aux autres.",

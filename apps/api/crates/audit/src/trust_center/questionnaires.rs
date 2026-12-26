@@ -2,7 +2,10 @@
 //! to the visitor. An Excel file or a PDF form that can be filled in is kept with the questionnaire for the
 //! workspace, which gives it back with the answers.
 use super::*;
-use crate::validation::{single_line_text, valid_email};
+use crate::{
+    malware_scan,
+    validation::{single_line_text, valid_email},
+};
 use axum::extract::{FromRequest, Request};
 use base64::Engine;
 use evidence_documents::settings::DocumentLimits;
@@ -75,7 +78,9 @@ fn mailbox(value: &str) -> Option<String> {
         (status = 400, description = "Invalid contact or questionnaire", body = ApiError),
         (status = 404, description = "Questionnaire uploads unavailable", body = ApiError),
         (status = 413, description = "File too large", body = ApiError),
-        (status = 429, description = "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day", body = ApiError)
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
+        (status = 429, description = "Too many requests arrived at this workspace in the last hour, or came from this address in the last hour or day", body = ApiError),
+        (status = 503, description = "The malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn create(
@@ -127,6 +132,7 @@ pub async fn create(
     })
     .await
     .map_err(|_| invalid())??;
+    malware_scan::check_visitor(&bytes).await?;
     let uploaded = if form::is_pdf(&bytes) && !is_csv {
         // The turn is kept until the form is read, also when the visitor is gone.
         let turn = FORMS
@@ -159,27 +165,23 @@ pub async fn create(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    let retry: Option<bool> = sqlx::query_scalar(
-        "SELECT title = $4 AND requester = $5 AND requester_email = $6 AND file_digest = $7
-         FROM security_questionnaires
-         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    // Only the same submission is a retry. The same ID with other content is a questionnaire of its
+    // own, so every sender gets one answer and nothing sent is lost.
+    let submission = serde_json::to_vec(&(&input.request_id, &title, &name, &email, &digest))
+        .map_err(|_| invalid())?;
+    let request_id = open_compliance_core::canonical_json::sha256_hex(&submission);
+    let retry: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM security_questionnaires
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3)",
     )
     .bind(&slug)
     .bind(privacy::TRUST_CENTER_ACTOR)
-    .bind(&input.request_id)
-    .bind(&title)
-    .bind(&name)
-    .bind(&email)
-    .bind(&digest)
-    .fetch_optional(&mut *tx)
+    .bind(&request_id)
+    .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if let Some(same) = retry {
-        return if same {
-            Ok(StatusCode::ACCEPTED)
-        } else {
-            Err(invalid())
-        };
+    if retry {
+        return Ok(StatusCode::ACCEPTED);
     }
     let pending: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM security_questionnaires
@@ -204,7 +206,7 @@ pub async fn create(
          RETURNING id",
     )
     .bind(&slug)
-    .bind(&input.request_id)
+    .bind(&request_id)
     .bind(title)
     .bind(name)
     .bind(email)

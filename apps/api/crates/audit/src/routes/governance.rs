@@ -116,6 +116,51 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
+            "/vendors/dora-register",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::dora::register::read),
+        )
+        .route(
+            "/vendors/dora-register/export",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::dora::export::download),
+        )
+        .route(
+            "/vendors/dora-register/entity",
+            route_guard::put(Members(MANAGE_PROGRAM), vendors::dora::entity::replace)
+                .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/vendors/dora-register/functions",
+            route_guard::put(Members(MANAGE_PROGRAM), vendors::dora::functions::replace)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/vendors/{id}/ict-contracts",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::dora::facts::contracts)
+                .put(
+                    Members(MANAGE_PROGRAM),
+                    vendors::dora::facts::replace_contracts,
+                )
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/vendors/{id}/ict-provider",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::dora::facts::provider)
+                .put(
+                    Members(MANAGE_PROGRAM),
+                    vendors::dora::facts::replace_provider,
+                )
+                .layer(DefaultBodyLimit::max(crate::limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/vendors/{id}/ict-subcontractors",
+            route_guard::get(Members(MANAGE_PROGRAM), vendors::dora::subcontractors::list)
+                .put(
+                    Members(MANAGE_PROGRAM),
+                    vendors::dora::subcontractors::replace,
+                )
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
             "/vendors/{id}/revisions",
             route_guard::get(Members(READ_VENDORS), vendors::revisions)
                 .post(Members(MANAGE_PROGRAM), vendors::edit)

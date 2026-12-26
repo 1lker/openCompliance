@@ -13,7 +13,7 @@ import {
 } from "../assignment-members/transport";
 import { ControlScopeError, listControls, type Control } from "../controls/transport";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
-import { distinctContactEmail } from "../people/personRecord";
+import { memberOptionDescription } from "../people/personRecord";
 import { listScopeEntries, type ScopeEntry } from "../program-scope/transport";
 import { listRisks, type Risk } from "../risk-register/transport";
 import { sameMemberScope, sessionScopeKey } from "../shared/access";
@@ -73,7 +73,7 @@ const [DPIA_APPROVER_CAPABILITY, DPIA_APPROVER_REACH] = DPIA_APPROVAL_REQUIRES.s
   NonNullable<ListAssignmentMembersQuery["reach"]>,
 ];
 
-type DpiaApprover = { memberId: string; displayName?: string; email?: string };
+type DpiaApprover = { memberId: string; displayName?: string; identity?: string };
 
 async function loadAllDpiaApprovers(
   access: WorkspaceAccess,
@@ -104,7 +104,7 @@ async function loadAllDpiaApprovers(
       byId.set(memberId, {
         memberId,
         displayName: member?.displayName,
-        email: distinctContactEmail(member?.displayName, member?.contactEmail),
+        identity: member && memberOptionDescription(member, member.contactEmail),
       });
     }
     if (!page.nextAfter || seenCursors.has(page.nextAfter)) break;
@@ -294,7 +294,6 @@ export function ProcessorVendorsPicker({
       toOption={vendorOption}
       label={t("processing.processors")}
       resource="vendors"
-      description={t("processing.processorsHint")}
       placeholder={t("processing.chooseVendors")}
       emptyPlaceholder={t("processing.noVendors")}
       searchPlaceholder={t("processing.searchVendors")}
@@ -341,7 +340,6 @@ export function SecurityMeasureControlsPicker({
       toOption={controlOption}
       label={t("processing.securityMeasures")}
       resource="controls"
-      description={t("processing.controlsHint")}
       placeholder={t("processing.chooseControls")}
       emptyPlaceholder={t("processing.noControls")}
       searchPlaceholder={t("processing.searchControls")}
@@ -385,7 +383,6 @@ export function SystemScopePicker({
       toOption={scopeOption}
       label={t("processing.systems")}
       resource="scope"
-      description={t("processing.systemsHint")}
       placeholder={t("processing.chooseSystems")}
       emptyPlaceholder={t("processing.noScopeEntries")}
       searchPlaceholder={t("processing.searchScope")}
@@ -433,7 +430,6 @@ export function DpiaRisksPicker({
       toOption={riskOption}
       label={t("processing.linkedRisks")}
       resource="risks"
-      description={t("processing.risksHint")}
       placeholder={t("processing.chooseRisks")}
       emptyPlaceholder={t("processing.noRisks")}
       searchPlaceholder={t("processing.searchRisks")}
@@ -539,10 +535,10 @@ export function useDpiaApprovers(
   });
 
   const options = useMemo<PickerPerson[]>(
-    () => outOfScope ? [] : (query.data ?? []).map(({ memberId, displayName, email }) => ({
+    () => outOfScope ? [] : (query.data ?? []).map(({ memberId, displayName, identity }) => ({
       memberId,
       displayName: displayName ?? t("processing.unknownMember"),
-      detail: [t("processing.operator"), email].filter(Boolean).join(" · "),
+      detail: [t("processing.operator"), identity].filter(Boolean).join(" · "),
       disabledReason: memberId === access.memberId ? t("processing.cannotApprove") : undefined,
     })),
     [outOfScope, query.data, access.memberId, t],

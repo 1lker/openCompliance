@@ -228,13 +228,11 @@ function UnmatchedMachinesTable({ machines }: { machines: readonly MicrosoftDefe
  */
 export default function MicrosoftDefenderEndpointComputersRegion({
   connection,
-  runLabel,
 }: {
   connection: MicrosoftDefenderEndpointConnection;
-  runLabel: string;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const { settings, latestRun: run, disconnected } = connection;
+  const { settings, latestRun: run } = connection;
   const completedAssessment = run && run.failure === null && hasCompleteCollection(run.assessment)
     ? run.assessment
     : null;
@@ -271,9 +269,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
 
       {!run ? (
         <Text color="secondary">
-          {disconnected
-            ? t("providers.microsoftDefenderEndpoint.noRunYetReconnectMicrosoftDefenderForEndpoint")
-            : t("providers.microsoftDefenderEndpoint.noRunYetChooseToMatchTheWorkspace", { v0: runLabel })}
+          {t("providers.common.notRunYet")}
         </Text>
       ) : run.failure !== null ? (
         <Text color="secondary">
@@ -299,7 +295,7 @@ export default function MicrosoftDefenderEndpointComputersRegion({
         <Region
           level={3}
           title={t("providers.microsoftDefenderEndpoint.unmatchedDefenderMachines")}
-          meta={t("providers.microsoftDefenderEndpoint.machines", { count: unmatchedMachines.length, amount: connectorCount(unmatchedMachines.length) })}
+          meta={connectorCount(unmatchedMachines.length)}
           description={t("providers.microsoftDefenderEndpoint.notUniquelyMatchedToADeviceRosterComputer")}
         >
           <UnmatchedMachinesTable machines={unmatchedMachines} />

@@ -34,6 +34,28 @@
       "hint": "Tedarikçiyle ilgili iş, teknik destek ve güvenlik konularından sorumlu kişileri belirleyin.",
       "saved": "Paydaşlar güncellendi"
     },
+    "ictContracts": {
+      "title": "BİT sözleşmeleri",
+      "add": "BİT sözleşmesi ekle",
+      "edit": "BİT sözleşmesini düzenle",
+      "empty": "Kayıtlı BİT sözleşmesi yok",
+      "saved": "BİT sözleşmeleri güncellendi"
+    },
+    "ictProvider": {
+      "title": "BİT sağlayıcısı",
+      "add": "Sağlayıcı bilgisi ekle",
+      "edit": "Sağlayıcı bilgisini düzenle",
+      "empty": "Kayıtlı sağlayıcı bilgisi yok",
+      "saved": "Sağlayıcı bilgisi güncellendi"
+    },
+    "ictSubcontractors": {
+      "title": "BİT alt yüklenicileri",
+      "add": "BİT alt yüklenicisi ekle",
+      "edit": "BİT alt yüklenicisini düzenle",
+      "empty": "Kayıtlı BİT alt yüklenicisi yok",
+      "hint": "Yalnızca kritik veya önemli bir işlevin bağlı olduğu firmalar.",
+      "saved": "BİT alt yüklenicileri güncellendi"
+    },
     "role": "Rol",
     "member": "Çalışma alanı üyesi",
     "responsibility": "Sorumluluk",
@@ -742,5 +764,6 @@
   "signalsMetLead": "{{total}} sinyalden {{met}} tanesi karşılanıyor.",
   "signalsNotMet": "Karşılanmayan: {{names}}.",
   "signalsPartlyUnread": "Bazı sinyaller okunmadı",
-  "signalNotRead": "Okunmadı"
+  "signalNotRead": "Okunmadı",
+  "doraRegister": "DORA kaydı"
 }

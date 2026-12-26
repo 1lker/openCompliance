@@ -14,6 +14,7 @@ import { ConnectionStateText } from "./connectors/ConnectionStateText";
 import { onConnectorsReloaded } from "./connectors/connectorSettings";
 import { rowReason } from "./connectors/ConnectorResults";
 import { withheldRow } from "./connectors/countedRows";
+import VulnerabilityFeedRegion from "./connectors/VulnerabilityFeedRegion";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
@@ -210,7 +211,7 @@ function CapturePullRequest({
 
   return (
     <FormDrawer
-      title={t("providers.github.singlePullRequest")}
+      title={t("providers.github.recordPullRequest")}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={t("providers.github.recordPullRequest")}
@@ -545,6 +546,7 @@ function ConfiguredView({
       actions={headerActions}
       notice={notice}
       facts={facts}
+      leadFacts={[t("providers.common.repositories"), t("providers.common.coverage"), t("providers.github.lastCompleteRun")]}
       overlays={overlays}
       results={hasResults || disconnected ? {
         rows: hasResults ? rows : [],
@@ -578,6 +580,14 @@ function ConfiguredView({
         onSelectRepository={setDecidingRepositoryId}
         onOpenTests={(repositoryId) => onNavigateSearch(withOpenTests(search, repositoryId))}
       />
+      {report && (
+        <VulnerabilityFeedRegion
+          feed={report.dependabotFeed}
+          label={t("providers.github.dependabotFeed.switch")}
+          notScanning={t("providers.github.dependabotFeed.notScanning")}
+          save={settingsTests.saveDependabotFeed}
+        />
+      )}
       <EmergencyChangesRegion
         access={access}
         canRecord={!blocked}

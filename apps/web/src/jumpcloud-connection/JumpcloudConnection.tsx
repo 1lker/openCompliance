@@ -1,6 +1,7 @@
 import { PermissionLabel } from "../ui/layout/ConnectorHelp";
 import type { ConnectorActions } from "../connector-screen/ConnectorActions";
 import ConnectorScreen from "../connector-screen/ConnectorScreen";
+import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
 import { connectorCount, connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -61,6 +62,9 @@ import { TextLink } from "../ui/layout/TextLink";
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
+
+/** The scope that lists the computers JumpCloud manages. */
+const SYSTEMS_SCOPE = "systems.readonly";
 
 const REGION_LABELS: Record<JumpcloudRegion, string> = {
   get us() { return connectorText("providers.common.us"); },
@@ -201,7 +205,10 @@ function PageNotice({
         status="warning"
         role="status"
         title={t("providers.jumpcloud.jumpcloudDenied", { v0: missing.join(", ") })}
-        description={t("providers.jumpcloud.theseAreJumpCloudOpenAPIScopesCheckedByThe")}
+        description={[
+          t("providers.jumpcloud.theseAreJumpCloudOpenAPIScopesCheckedByThe"),
+          missing.includes(SYSTEMS_SCOPE) && connection.listsComputers && t("providers.jumpcloud.ifJumpCloudNoLongerManagesComputers"),
+        ].filter(Boolean).join(" ")}
       />
     );
   }
@@ -333,7 +340,10 @@ export default function JumpcloudConnection({ access }: { access: WorkspaceAcces
   });
   const { mutate: performDisconnect, isPending: disconnecting } = useMutation({
     mutationFn: () => disconnectJumpcloud(),
-    onSuccess: setConnection,
+    onSuccess: (connection) => {
+      setConnection(connection);
+      readAgainAfterKeyDeleted(queryClient, access, "jumpcloud");
+    },
   });
   const { mutate: performReconnect, isPending: reconnecting } = useMutation({
     mutationFn: () => setConnected(access, "jumpcloud", true),

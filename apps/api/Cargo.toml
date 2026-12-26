@@ -11,6 +11,11 @@ name = "open-compliance-api"
 path = "src/main.rs"
 test = false
 
+# The second half of the library's tests, built beside the first.
+[[test]]
+name = "program"
+path = "src/program_tests.rs"
+
 [dependencies]
 aws-config.workspace = true
 aws-sdk-kms.workspace = true
@@ -26,6 +31,7 @@ serde_json.workspace = true
 oauth2.workspace = true
 serde.workspace = true
 sqlx.workspace = true
+socket2.workspace = true
 tar.workspace = true
 tempfile.workspace = true
 tokio.workspace = true
@@ -48,6 +54,7 @@ open-compliance-google.workspace = true
 open-compliance-azure.workspace = true
 open-compliance-google-cloud.workspace = true
 open-compliance-email-domain.workspace = true
+open-compliance-websites.workspace = true
 open-compliance-slack.workspace = true
 open-compliance-identity.workspace = true
 open-compliance-controls.workspace = true

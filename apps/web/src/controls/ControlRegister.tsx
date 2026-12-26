@@ -1156,7 +1156,6 @@ export default function ControlRegister({
   const noMatch = (
     <OcEmptyState variant="no-results"
       headingLevel={2}
-      hint={t("changeOrClearTheSearchAndFiltersTo")}
       action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
       {t("noControlsMatch")}
     </OcEmptyState>
@@ -1195,7 +1194,7 @@ export default function ControlRegister({
                       label: t("newExcludedControl"),
                       onClick: () => setForm("excluded"),
                     } : undefined}
-                    count={section.rows.length}
+                    count={toolbar ? undefined : section.rows.length}
                     isOpen={isOpen}
                     onOpenChange={(open) => (chosenGroup ? setFoldedChoice(open ? null : section.key) : toggleGroup(section.foldKey, open))}
                   >
@@ -1224,7 +1223,7 @@ export default function ControlRegister({
                     {rows.length < section.rows.length && (
                       <Actions isFlush>
                         <ActionLink
-                          label={t("showAll1", { value: formatCount(section.rows.length) })}
+                          label={t("showMoreRows", { ns: "shell-home", value: formatCount(section.rows.length - rows.length) })}
                           onClick={() => {
                             focusAfterShowAll.current = section.key;
                             setShownInFull((current) => new Set(current).add(section.key));

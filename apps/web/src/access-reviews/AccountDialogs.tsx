@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useRef, useState } from "react";
@@ -18,6 +19,7 @@ import { Facts, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { Person } from "../ui/Person";
 import { DecidedAccounts } from "./DecidedAccounts";
+import { departureText } from "./accountRisk";
 import { decisionKey, EarlierDecisions } from "./EarlierDecisions";
 import { serviceScopeLabel } from "./serviceAccounts";
 import { systemLabel } from "./systems";
@@ -89,6 +91,7 @@ export function DecideAccountDialog({ access, reviewId, account: opened, label, 
   const write = useWrite();
   const toast = useActionToast();
   const service = account.serviceAccount;
+  const departure = departureText(account);
 
   /** After a save refused for a newer decision: what the person entered stays, beside the decision saved now. */
   function showSavedChanges(saved: AccessReviewAccount) {
@@ -119,8 +122,8 @@ export function DecideAccountDialog({ access, reviewId, account: opened, label, 
     setBusy(true);
     setError("");
     const input = decision === "revoke"
-      ? { accountId: account.id, expectedDecidedAt: account.decidedAt, decision, reason: text }
-      : { accountId: account.id, expectedDecidedAt: account.decidedAt, decision, ...(text ? { reason: text } : {}) };
+      ? { accountId: account.id, expectedDecidedAt: account.decidedAt, expectedDeparture: account.departure, decision, reason: text }
+      : { accountId: account.id, expectedDecidedAt: account.decidedAt, expectedDeparture: account.departure, decision, ...(text ? { reason: text } : {}) };
     void recordAccessDecision(access, reviewId, input, withRequestTimeout(controller.signal)).then(
       (detail) => {
         if (controller.signal.aborted) return;
@@ -170,20 +173,32 @@ export function DecideAccountDialog({ access, reviewId, account: opened, label, 
           lastChange={account.decidedBy ? { by: account.decidedBy, at: account.decidedAt ?? undefined } : undefined} />
       )}
       {account.earlierDecisions.length > 0 && <TightStack><EarlierDecisions account={account} /></TightStack>}
-      {account.provider && (
+      {(account.provider || departure) && (
         <Facts placement="peek">
-          <MetadataListItem label={t("system")}>
-            <Mark kind="connector" id={account.provider} inline>{systemLabel(account.provider)}</Mark>
-          </MetadataListItem>
-          {account.email && account.email !== account.account && (
-            <MetadataListItem label={t("email")}><bdi>{account.email}</bdi></MetadataListItem>
+          {departure && (
+            <MetadataListItem label={t("accountPerson")}>
+              <TightStack>
+                <Text>{departure}</Text>
+                {account.departure?.hrActive && <Text>{t("personHrActive")}</Text>}
+              </TightStack>
+            </MetadataListItem>
           )}
-          <MetadataListItem label={t("groups")}>
-            <bdi>{[account.role, ...(account.groups ?? [])].filter(Boolean).join(", ") || t("none")}</bdi>
-          </MetadataListItem>
-          <MetadataListItem label={t("mfa")}>{account.mfa == null ? t("unknown") : account.mfa ? t("enabled") : t("disabled")}</MetadataListItem>
-          {account.lastActivity && <MetadataListItem label={t("lastActive")}><DateText value={account.lastActivity} withTime /></MetadataListItem>}
-          {account.fetchedAt && <MetadataListItem label={t("fetched")}><DateText value={account.fetchedAt} withTime /></MetadataListItem>}
+          {account.provider && (
+            <>
+              <MetadataListItem label={t("system")}>
+                <Mark kind="connector" id={account.provider} inline>{systemLabel(account.provider)}</Mark>
+              </MetadataListItem>
+              {account.email && account.email !== account.account && (
+                <MetadataListItem label={t("email")}><bdi>{account.email}</bdi></MetadataListItem>
+              )}
+              <MetadataListItem label={t("groups")}>
+                <bdi>{[account.role, ...(account.groups ?? [])].filter(Boolean).join(", ") || t("none")}</bdi>
+              </MetadataListItem>
+              <MetadataListItem label={t("mfa")}>{account.mfa == null ? t("unknown") : account.mfa ? t("enabled") : t("disabled")}</MetadataListItem>
+              {account.lastActivity && <MetadataListItem label={t("lastActive")}><DateText value={account.lastActivity} withTime /></MetadataListItem>}
+              {account.fetchedAt && <MetadataListItem label={t("fetched")}><DateText value={account.fetchedAt} withTime /></MetadataListItem>}
+            </>
+          )}
         </Facts>
       )}
       {service && (

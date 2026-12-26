@@ -46,8 +46,6 @@
     "record": "Bewijs van acceptatie",
     "last": ", laatst",
     "title": "Toegangsverzoeken",
-    "waiting_one": "{{number}} in afwachting",
-    "waiting_other": "{{number}} in afwachting",
     "loading": "Toegangsverzoeken laden",
     "failed": "Kan toegangsverzoeken niet laden",
     "empty": "Nog geen verzoeken",
@@ -75,7 +73,11 @@
     "columnDocuments": "Documenten",
     "columnActions": "Acties",
     "columnAccess": "Toegang",
-    "unconfirmed": "Adres niet bevestigd"
+    "kept_one": "Nog {{number}} onbevestigde aanvraag wacht tot je over andere beslist.",
+    "kept_other": "Nog {{number}} onbevestigde aanvragen wachten tot je over andere beslist.",
+    "keptFull": "Nog {{number}} onbevestigde aanvragen wachten en oudere worden verwijderd.",
+    "unconfirmed": "Adres niet bevestigd",
+    "declineNote": "Teamnotitie: {{note}}"
   },
   "access": {
     "daysError": "Voer een geheel aantal dagen in van 1 tot en met {{max}}.",
@@ -95,14 +97,14 @@
     "before": "Bezoekers moeten de overeenkomst accepteren voordat ze afgeschermde documenten kunnen downloaden.",
     "nda": "Geheimhoudingsovereenkomst",
     "exempt": "Overeenkomst overslaan voor",
-    "exemptHint": "Adressen of zakelijke domeinen die documenten zonder akkoord mogen openen, bijvoorbeeld die van je auditor. Eén per regel.",
+    "exemptHint": "Zij openen documenten zonder akkoord. Eén adres of domein per regel.",
     "duration": "Geldigheidsduur van een link in dagen",
     "default": "De standaardwaarde bij goedkeuring van een verzoek.",
     "auto": "Direct goedkeuren",
-    "domains": "Verzoeken van adressen binnen deze zakelijke domeinen worden direct goedgekeurd. De link wordt per e-mail verstuurd. Eén domein per regel.",
-    "noMail": "Zodra deze server e-mail kan versturen, worden verzoeken van deze zakelijke domeinen direct goedgekeurd. Tot dan wachten ze op jou. Eén domein per regel.",
+    "domains": "Deze domeinen krijgen de link direct per e-mail. Eén per regel.",
+    "noMail": "Verzoeken wachten op jou tot deze server e-mail verstuurt. Eén domein per regel.",
     "blocked": "Geblokkeerde afzenders",
-    "blockedHint": "Toegangsaanvragen, vragenlijsten en abonnementen van deze adressen of domeinen (met hun subdomeinen) worden verwijderd zonder dat de afzender dat hoort. Privacyverzoeken bereiken je nog wel. Eén per regel.",
+    "blockedHint": "Verwijderd zonder bericht aan de afzender, behalve privacyverzoeken. Inclusief subdomeinen. Eén per regel.",
     "noneBlocked": "Niemand",
     "title": "Toegang tot afgeschermde documenten",
     "unset": "Niet ingesteld",
@@ -113,8 +115,8 @@
     "exemptions_one": "{{number}} adres of domein",
     "exemptions_other": "{{number}} adressen en domeinen",
     "everyone": "Iedereen moet akkoord gaan",
-    "download": "Via een privélink kunnen ze {{titles}} downloaden. Je deelt de huidige versies.",
-    "downloadNda": "Na aanvaarding van je geheimhoudingsovereenkomst kunnen ze {{titles}} downloaden via een privélink. Je deelt de huidige versies.",
+    "download": "Ze kunnen de huidige versies van {{titles}} downloaden.",
+    "downloadNda": "Na aanvaarding van je overeenkomst kunnen ze de huidige versies van {{titles}} downloaden.",
     "termsVersion": "Versie {{version}}, te accepteren vóór elke eerste download",
     "defaultDays_one": "Standaard {{number}} dag",
     "defaultDays_other": "Standaard {{number}} dagen"
@@ -156,7 +158,7 @@
     "edit": "Eigen domein bewerken",
     "add": "Eigen domein toevoegen",
     "clear": "Laat het veld leeg om het te verwijderen.",
-    "hint": "Beheert je server zijn HTTPS-certificaten niet zelf, stel dan het adres en het certificaat in op je proxy.",
+    "hint": "Zonder beheerde HTTPS-certificaten stel je adres en certificaat in op je proxy.",
     "save": "Domein opslaan",
     "name": "Domein",
     "title": "Eigen domein",
@@ -197,7 +199,6 @@
     "up": "Omhoog",
     "down": "Omlaag",
     "empty": "Nog geen vragen",
-    "emptyHint": "Beantwoord veelgestelde vragen van kopers zodat ze het antwoord vinden voordat ze contact opnemen.",
     "full": "De pagina bevat maximaal {{max}} vragen. Verwijder er een om een andere toe te voegen."
   },
   "framework": {
@@ -229,6 +230,7 @@
     "summary": "Openbare samenvatting",
     "who": "Wie mag dit downloaden?",
     "anyone": "Iedereen",
+    "whileVisible": "Alleen zolang het Trust Center zichtbaar is.",
     "request": "Op aanvraag",
     "existing": "Eerder verstuurde links werken tot ze verlopen.",
     "validUntil": "Geldig tot en met",
@@ -331,17 +333,17 @@
     "loadingDocument": "Documentversies laden",
     "noOther": "Geen andere versie geüpload",
     "openEvidence": "Openen in Bewijs",
-    "renamed": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}} en wordt gepubliceerd als ‘{{publicTitle}}’. Iedereen met de Trust Center-link kan het downloaden. Je kunt het later terugtrekken.",
-    "disclosure": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}}. Iedereen met de Trust Center-link kan het downloaden. Je kunt het later terugtrekken.",
+    "renamed": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}} en wordt gepubliceerd als ‘{{publicTitle}}’. Iedereen met de Trust Center-link kan het downloaden.",
+    "disclosure": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}}. Iedereen met de Trust Center-link kan het downloaden.",
     "onRequest": {
       "confirm": "Document met classificatie {{classification}} op aanvraag publiceren?",
       "action": "Op aanvraag publiceren",
-      "renamed": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}} en wordt gepubliceerd als ‘{{publicTitle}}’. Het Trust Center vermeldt het, en alleen mensen van wie de aanvraag is goedgekeurd kunnen het downloaden. Je kunt het later terugtrekken.",
-      "disclosure": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}}. Het Trust Center vermeldt het, en alleen mensen van wie de aanvraag is goedgekeurd kunnen het downloaden. Je kunt het later terugtrekken."
+      "renamed": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}} en wordt gepubliceerd als ‘{{publicTitle}}’. Het Trust Center vermeldt het, en alleen mensen van wie de aanvraag is goedgekeurd kunnen het downloaden.",
+      "disclosure": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}}. Het Trust Center vermeldt het, en alleen mensen van wie de aanvraag is goedgekeurd kunnen het downloaden."
     },
     "unstamped": {
       "confirm": "Deze pdf delen zonder de naam van de aanvrager?",
-      "description": "Deze pdf is versleuteld. Downloads kunnen de naam van de aanvrager daardoor niet bevatten. Mensen met goedgekeurde toegang krijgen het bestand precies zoals je het hebt geüpload. Hun downloads blijven zichtbaar bij de toegangsaanvraag.",
+      "description": "Het bestand is versleuteld, dus downloads noemen de aanvrager niet. Elke download wordt wel geregistreerd.",
       "action": "Ongewijzigd delen"
     }
   },
@@ -485,18 +487,18 @@
   "loadHint": "Kan de instellingen en gepubliceerde documenten van het Trust Center niet ophalen. Probeer het opnieuw.",
   "confirm": {
     "decline": "Verzoek van {{name}} weigeren?",
-    "declineHint": "Er wordt geen link gemaakt. Het verzoek blijft als geweigerd in de lijst staan. De bezoeker krijgt niet automatisch bericht.",
+    "declineHint": "De bezoeker krijgt geen bericht. Het verzoek blijft als geweigerd in de lijst.",
     "note": "Notitie voor je team",
     "declineAction": "Verzoek weigeren",
     "declineWaiting_one": "{{number}} wachtende aanvraag afwijzen?",
     "declineWaiting_other": "{{number}} wachtende aanvragen afwijzen?",
-    "declineWaitingHint": "Er worden geen links gemaakt. De aanvragen blijven als afgewezen in de lijst staan; bezoekers krijgen niet automatisch bericht.",
-    "declineMatchingHint": "Alleen de wachtende aanvragen die overeenkomen met je zoekopdracht worden afgewezen. Er worden geen links gemaakt. De aanvragen blijven als afgewezen in de lijst staan; bezoekers krijgen niet automatisch bericht.",
+    "declineWaitingHint": "De bezoekers krijgen geen bericht. De verzoeken blijven als geweigerd in de lijst.",
+    "declineMatchingHint": "Alleen wachtende verzoeken die aan je zoekopdracht voldoen worden geweigerd. De bezoekers krijgen geen bericht.",
     "declineWaitingAction": "Aanvragen afwijzen",
     "revoke": "Toegang voor {{name}} intrekken?",
-    "revokeHint": "De link werkt meteen niet meer. Het verzoek, de geaccepteerde overeenkomst en de downloads blijven geregistreerd.",
+    "revokeHint": "De link werkt meteen niet meer. Overeenkomst en downloads blijven geregistreerd.",
     "erase": "Contactgegevens van {{name}} wissen?",
-    "eraseHint": "De naam, het e-mailadres, het opgegeven doel, de notitie van je team bij een weigering en de ondertekende overeenkomst worden definitief verwijderd uit alle verzoeken van dit adres. Open toegang eindigt en wachtende verzoeken worden geweigerd. De organisatie, de documenten en welke overeenkomst wanneer is geaccepteerd, blijven bewaard.",
+    "eraseHint": "Verwijdert definitief naam, e-mailadres, doel, je weigeringsnotitie en de ondertekende overeenkomst uit alle verzoeken van dit adres. De toegang eindigt en wachtende verzoeken worden geweigerd. Organisatie, documenten, versie van de overeenkomst en datum van akkoord blijven bewaard.",
     "remove": "Deze vraag verwijderen?",
     "removeHint": "‘{{question}}’ verdwijnt van de openbare pagina.",
     "removeAction": "Vraag verwijderen",
@@ -509,8 +511,8 @@
     "proof_keep": "Nog steeds ‘Voldoet’, zonder document",
     "proofChoose": "Kies eerst wat bezoekers lezen.",
     "vendors": "Openbare lijst met subverwerkers uitschakelen?",
-    "vendorsHint": "Anonieme bezoekers zien de lijst met subverwerkers niet meer in het openbare Trust Center. Je leveranciersregister blijft ongewijzigd.",
-    "vendorsEmpty": "Er staan nu geen subverwerkers in het openbare Trust Center. Als je dit uitschakelt, verschijnen nieuwe actieve subverwerkers pas als je het weer inschakelt.",
+    "vendorsHint": "Bezoekers zien de lijst met subverwerkers niet meer. Je leveranciersregister blijft ongewijzigd.",
+    "vendorsEmpty": "Er wordt nu geen getoond. Nieuwe blijven verborgen tot je dit weer inschakelt.",
     "disable": "Uitschakelen"
   },
   "retry": "Opnieuw proberen",
@@ -521,15 +523,14 @@
     "public": "Openbaar Trust Center",
     "hidden": "Als je het Trust Center verbergt, blijven privélinks werken tot ze verlopen of worden ingetrokken.",
     "index": "Indexering door zoekmachines",
-    "indexHint": "Sta zoekmachines toe de zichtbare pagina te indexeren als deze openbare inhoud heeft.",
-    "frameworks": "Normenkaders tonen",
-    "frameworksHint": "Toon actieve normenkaders en hun status op de openbare pagina.",
+    "indexHint": "Geldt zolang de pagina zichtbaar is en openbare inhoud heeft.",
+    "frameworks": "Normenkaders en hun status tonen",
     "sections": {
       "commitments": "Beveiligingstoezeggingen tonen",
       "faqs": "Vragen en antwoorden tonen",
       "links": "Links tonen"
     },
-    "sectionHint": "Schakel uit om deze sectie niet op de openbare pagina te tonen. Wat je hebt geschreven blijft bewaard."
+    "sectionHint": "Een uitgeschakelde sectie bewaart wat je hebt geschreven."
   },
   "edit": "Bewerken",
   "icon": {

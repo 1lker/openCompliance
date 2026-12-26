@@ -59,10 +59,12 @@
     "passwordEmailShared": "Un altro membro ha la stessa email. Chiedere a un amministratore di correggerla in Membri.",
     "authenticatorUnreadable": "Il server non può verificare ora i codici dell’app di autenticazione. Chiedere a chi gestisce il server di ripristinare il segreto di cifratura.",
     "passwordAlreadySet": "Una password è già impostata. Modificarla, oppure accedere con un nuovo link da un amministratore per sostituire una password dimenticata.",
+    "passwordSignInAgain": "Per impostare una password, uscire, accedere di nuovo con la passkey e impostarla subito. L’accesso tramite un provider come Google non conta.",
     "passwordUnavailable": "Questa area di lavoro usa un altro metodo di accesso.",
     "passwordFailed": "Impossibile salvare. Riprovare.",
     "passwordTooShort_one": "Usare almeno {{count}} carattere.",
     "passwordTooShort_other": "Usare almeno {{count}} caratteri.",
+    "passwordGuessable": "Questa password è troppo facile da indovinare. Aggiungere cifre o segni a una password comune non serve. Usare più parole.",
     "passwordState_one": "Modificata <date/> · {{count}} codice di recupero rimanente",
     "passwordState_other": "Modificata <date/> · {{count}} codici di recupero rimanenti",
     "passwordLoadError": "Impossibile caricare i metodi di accesso.",
@@ -131,15 +133,15 @@
     "removePasskeyEffect": "“{{name}}” non consente più l’accesso e le altre sessioni vengono disconnesse.",
     "passkeyAddedToast": "Passkey aggiunta",
     "passkeyRemovedToast": "Passkey rimossa",
-    "passkeySignInAgain_one": "Per aggiungere una passkey, uscire e accedere di nuovo. È possibile aggiungerla nel primo minuto dopo l’accesso.",
-    "passkeySignInAgain_other": "Per aggiungere una passkey, uscire e accedere di nuovo. È possibile aggiungerla nei primi {{count}} minuti dopo l’accesso.",
+    "passkeySignInAgain_one": "Per aggiungere o rimuovere una passkey, uscire e accedere di nuovo con una password, una passkey o un link di accesso. È possibile farlo nel primo minuto successivo. L’accesso tramite un provider come Google non conta.",
+    "passkeySignInAgain_other": "Per aggiungere o rimuovere una passkey, uscire e accedere di nuovo con una password, una passkey o un link di accesso. È possibile farlo nei primi {{count}} minuti successivi. L’accesso tramite un provider come Google non conta.",
     "passkeyLimit_one": "Sono presenti {{count}} passkey, il massimo per un account. Rimuoverla per aggiungerne un’altra.",
     "passkeyLimit_other": "Sono presenti {{count}} passkey, il massimo per un account. Rimuoverne una per aggiungerne un’altra.",
     "passkeyAlreadyAdded": "Questa passkey è già associata a un account.",
     "passkeyOnDevice": "Questo dispositivo contiene già una passkey per l’account.",
     "passkeyTooSlow": "Il dispositivo ha impiegato troppo tempo a rispondere. Riprovare.",
     "passkeyLimit_many": "Sono presenti {{count}} passkey, il massimo per un account. Rimuoverne una per aggiungerne un’altra.",
-    "passkeySignInAgain_many": "Per aggiungere una passkey, uscire e accedere di nuovo. È possibile aggiungerla nei primi {{count}} minuti dopo l’accesso.",
+    "passkeySignInAgain_many": "Per aggiungere o rimuovere una passkey, uscire e accedere di nuovo con una password, una passkey o un link di accesso. È possibile farlo nei primi {{count}} minuti successivi. L’accesso tramite un provider come Google non conta.",
     "passkeyFailed": "Impossibile salvare. Riprovare.",
     "passkeyRemoveFailed": "Impossibile rimuovere. Riprovare.",
     "codesLabel_other": "{{count}} codici",
@@ -199,6 +201,7 @@
     "google-cloud": "Accedi per visualizzare Google Cloud",
     "slack": "Accedi per visualizzare Slack",
     "email-domains": "Accedi per visualizzare i domini email",
+    "websites": "Accedi per visualizzare i siti web",
     "azure": "Accedi per visualizzare la connessione ad Azure",
     "aws": "Accedi per visualizzare l’account AWS",
     "entra": "Accedi per visualizzare Microsoft Entra ID",
@@ -402,6 +405,14 @@
     "provider_no_member": {
       "title": "Questo account non appartiene a nessun membro qui",
       "description": "Chiedere a un amministratore di aggiungervi con l’indirizzo e-mail di questo account, oppure accedere in un altro modo."
+    },
+    "too_many_attempts": {
+      "title": "Troppi tentativi di accesso",
+      "description": "Attendere fino a mezz’ora, poi riprovare."
+    },
+    "server_busy": {
+      "title": "Il server non ha potuto completare l’accesso",
+      "description": "Non è stato modificato nulla. Riprovare tra un momento. Se il problema persiste, rivolgersi a un amministratore."
     }
   },
   "session": {
@@ -514,6 +525,7 @@
     "edit_process": "Modifica processo",
     "name_obligation": "Obbligo",
     "name_ai_system": "Nome del sistema",
+    "record_ai_system": "Sistema di IA",
     "name_process": "Processo",
     "search_obligation": "Cerca obblighi",
     "search_ai_system": "Cerca sistemi di IA",
@@ -775,6 +787,7 @@
     "testRetry": "Controllare le impostazioni del provider di identità e riprovare.",
     "testNotFinished": "Il test non è stato completato",
     "testNotFinishedHint": "La connessione è invariata. Controllare le impostazioni del provider di identità e riprovare.",
+    "testServerBusyHint": "La connessione è invariata. Il server era occupato o si è verificato un errore durante il test. Riprovare tra un momento.",
     "delete": "Elimina connessione",
     "deleteTitle": "Eliminare la connessione SAML?",
     "deleteWarning": "Tutte le sessioni SAML verranno chiuse, gli accessi in sospeso annullati e l’obbligo di usare SAML per i domini rimosso. I membri potranno usare il metodo di accesso già configurato sul server.",

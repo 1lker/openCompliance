@@ -13,7 +13,7 @@ use sqlx::{Connection, PgConnection, types::Json};
 
 use super::{
     CheckResult, Collection, Outcome, Provider, github::pull_request_number_sql,
-    health::provider_display_name,
+    health::provider_display_name, untested,
 };
 use crate::{
     access::DEMO_WORKSPACE,
@@ -229,6 +229,12 @@ async fn write(
             )
             .await?;
         }
+        if let Some(passed_over) = result.passed_over() {
+            if result.outcome() == Outcome::Passed {
+                untested::record(&mut write, workspace, &check_id, passed_over, None).await?;
+            }
+            untested::follow(&mut write, workspace, &check_id).await?;
+        }
         let provider = collection.rule.provider;
         if provider.reads_one_account() && collection.target.id != provider.as_str() {
             note_run_targets(
@@ -367,6 +373,115 @@ pub fn check_failed_dedupe_key(check_id: &str) -> String {
     }
 }
 
+/// Whether check `$2` of workspace `$1` has a newer result of its test `$4` of provider `$3` on target
+/// `$5` (and pull request `$6`, unless null), and the status of the result before it.
+///
+/// The target's results are found first (`OFFSET 0` keeps that order) and each is then read by its
+/// key. On a workspace the database has no statistics of yet, the planner otherwise compares every
+/// result of the workspace with every other one, or looks each result up in an index that holds the
+/// whole workspace. `BETWEEN id AND id ORDER BY id LIMIT 1` is `= id` written so that only the
+/// primary key gives the order without a sort.
+fn connector_history_sql() -> String {
+    let same_pull_request = format!(
+        "($6::text IS NULL OR {} = $6)",
+        pull_request_number_sql("other_rec")
+    );
+    let left = left_behind("$1", "$3", "$5", "other.checked_at");
+    // A failure from before its target was gone says nothing of it today, so one that is
+    // back and fails is news. A run that began before the target left is none: it is not back.
+    format!(
+        "WITH current_check AS (
+             SELECT checked_at
+             FROM checks
+             WHERE workspace_id = $1 AND id BETWEEN $2 AND $2 AND tombstoned_at IS NULL
+             ORDER BY id LIMIT 1
+         ),
+         history AS MATERIALIZED (
+             SELECT other.id, other.checked_at, other.status
+             FROM (
+                 SELECT other_rec.check_id
+                 FROM connector_check_records other_rec
+                 WHERE other_rec.workspace_id = $1
+                   AND other_rec.provider = $3
+                   AND other_rec.rule_id = $4
+                   AND other_rec.target_id = $5
+                   AND {same_pull_request}
+                 OFFSET 0
+             ) same_subject
+             CROSS JOIN LATERAL (
+                 SELECT checks.id, checks.checked_at, checks.status
+                 FROM checks
+                 WHERE checks.workspace_id = $1
+                   AND checks.id BETWEEN same_subject.check_id AND same_subject.check_id
+                   AND checks.tombstoned_at IS NULL
+                 ORDER BY checks.id LIMIT 1
+             ) other
+         )
+         SELECT
+             EXISTS (
+                 SELECT 1
+                 FROM current_check cur
+                 JOIN history other ON (other.checked_at, other.id) > (cur.checked_at, $2)
+             ),
+             (
+                 SELECT CASE WHEN {left} AND NOT EXISTS (
+                            SELECT 1 FROM connector_repositories_left known
+                            WHERE (known.workspace_id, known.provider, known.repository_id)
+                                  = ($1, $3, split_part($5, '#', 1))
+                              AND known.returned_at IS NULL
+                              AND known.left_at > (
+                                  SELECT (record.record #>> '{{run,startedAt}}')::timestamptz
+                                  FROM connector_check_records record
+                                  WHERE (record.workspace_id, record.check_id) = ($1, $2)))
+                        THEN NULL ELSE other.status::text END
+                 FROM current_check cur
+                 JOIN history other ON (other.checked_at, other.id) < (cur.checked_at, $2)
+                 ORDER BY other.checked_at DESC, other.id DESC
+                 LIMIT 1
+             )"
+    )
+}
+
+/// [`connector_history_sql`] for a custom test: check `$2` of workspace `$1`, test `$3`, subject `$4`.
+const CUSTOM_RULE_HISTORY_SQL: &str = "WITH current_check AS (
+         SELECT checked_at
+         FROM checks
+         WHERE workspace_id = $1 AND id BETWEEN $2 AND $2 AND tombstoned_at IS NULL
+         ORDER BY id LIMIT 1
+     ),
+     history AS MATERIALIZED (
+         SELECT other.id, other.checked_at, other.status
+         FROM (
+             SELECT other_res.check_id
+             FROM custom_rule_results other_res
+             WHERE other_res.workspace_id = $1
+               AND other_res.rule_id = $3
+               AND other_res.subject = $4
+             OFFSET 0
+         ) same_subject
+         CROSS JOIN LATERAL (
+             SELECT checks.id, checks.checked_at, checks.status
+             FROM checks
+             WHERE checks.workspace_id = $1
+               AND checks.id BETWEEN same_subject.check_id AND same_subject.check_id
+               AND checks.tombstoned_at IS NULL
+             ORDER BY checks.id LIMIT 1
+         ) other
+     )
+     SELECT
+         EXISTS (
+             SELECT 1
+             FROM current_check cur
+             JOIN history other ON (other.checked_at, other.id) > (cur.checked_at, $2)
+         ),
+         (
+             SELECT other.status::text
+             FROM current_check cur
+             JOIN history other ON (other.checked_at, other.id) < (cur.checked_at, $2)
+             ORDER BY other.checked_at DESC, other.id DESC
+             LIMIT 1
+         )";
+
 /// Emits one transactional `check_failed` outbox event inside the caller's write transaction when
 /// `outcome` is `Failed` or `InsufficientEvidence`, the check moved into that status from its
 /// subject's previous non-tombstoned run (and is not a historical backfill), and neither an active
@@ -454,60 +569,7 @@ pub async fn emit_check_failed_if_eligible(
             pull_request,
             ..
         } => {
-            let same_pull_request = format!(
-                "($6::text IS NULL OR {} = $6)",
-                pull_request_number_sql("other_rec")
-            );
-            let left = left_behind("$1", "$3", "$5", "other.checked_at");
-            // A failure from before its target was gone says nothing of it today, so one that is
-            // back and fails is news. A run that began before the target left is none: it is not back.
-            let query = format!(
-                "WITH current_check AS (
-                     SELECT checks.checked_at,
-                            (record.record #>> '{{run,startedAt}}')::timestamptz AS started_at
-                     FROM checks
-                     LEFT JOIN connector_check_records record
-                       ON (record.workspace_id, record.check_id) = (checks.workspace_id, checks.id)
-                     WHERE checks.workspace_id = $1 AND checks.id = $2
-                       AND checks.tombstoned_at IS NULL
-                 )
-                 SELECT
-                     EXISTS (
-                         SELECT 1
-                         FROM current_check cur
-                         JOIN connector_check_records other_rec
-                           ON other_rec.workspace_id = $1
-                          AND other_rec.provider = $3
-                          AND other_rec.rule_id = $4
-                          AND other_rec.target_id = $5
-                         JOIN checks other
-                           ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
-                         WHERE other.tombstoned_at IS NULL
-                           AND (other.checked_at, other.id) > (cur.checked_at, $2)
-                           AND {same_pull_request}
-                     ),
-                     (
-                         SELECT CASE WHEN {left} AND NOT EXISTS (
-                                    SELECT 1 FROM connector_repositories_left known
-                                    WHERE (known.workspace_id, known.provider, known.repository_id)
-                                          = ($1, $3, split_part($5, '#', 1))
-                                      AND known.returned_at IS NULL AND known.left_at > cur.started_at)
-                                THEN NULL ELSE other.status::text END
-                         FROM current_check cur
-                         JOIN connector_check_records other_rec
-                           ON other_rec.workspace_id = $1
-                          AND other_rec.provider = $3
-                          AND other_rec.rule_id = $4
-                          AND other_rec.target_id = $5
-                         JOIN checks other
-                           ON (other.workspace_id, other.id) = (other_rec.workspace_id, other_rec.check_id)
-                         WHERE other.tombstoned_at IS NULL
-                           AND (other.checked_at, other.id) < (cur.checked_at, $2)
-                           AND {same_pull_request}
-                         ORDER BY other.checked_at DESC, other.id DESC
-                         LIMIT 1
-                     )"
-            );
+            let query = connector_history_sql();
             sqlx::query_as(sqlx::AssertSqlSafe(&query[..]))
                 .bind(workspace)
                 .bind(check_id)
@@ -519,46 +581,13 @@ pub async fn emit_check_failed_if_eligible(
                 .await?
         }
         CheckAlertSubject::CustomRule { rule_id, subject } => {
-            sqlx::query_as(
-                "WITH current_check AS (
-                     SELECT checked_at
-                     FROM checks
-                     WHERE workspace_id = $1 AND id = $2 AND tombstoned_at IS NULL
-                 )
-                 SELECT
-                     EXISTS (
-                         SELECT 1
-                         FROM current_check cur
-                         JOIN custom_rule_results other_res
-                           ON other_res.workspace_id = $1
-                          AND other_res.rule_id = $3
-                          AND other_res.subject = $4
-                         JOIN checks other
-                           ON (other.workspace_id, other.id) = (other_res.workspace_id, other_res.check_id)
-                         WHERE other.tombstoned_at IS NULL
-                           AND (other.checked_at, other.id) > (cur.checked_at, $2)
-                     ),
-                     (
-                         SELECT other.status::text
-                         FROM current_check cur
-                         JOIN custom_rule_results other_res
-                           ON other_res.workspace_id = $1
-                          AND other_res.rule_id = $3
-                          AND other_res.subject = $4
-                         JOIN checks other
-                           ON (other.workspace_id, other.id) = (other_res.workspace_id, other_res.check_id)
-                         WHERE other.tombstoned_at IS NULL
-                           AND (other.checked_at, other.id) < (cur.checked_at, $2)
-                         ORDER BY other.checked_at DESC, other.id DESC
-                         LIMIT 1
-                     )",
-            )
-            .bind(workspace)
-            .bind(check_id)
-            .bind(rule_id)
-            .bind(subject)
-            .fetch_one(&mut *connection)
-            .await?
+            sqlx::query_as(CUSTOM_RULE_HISTORY_SQL)
+                .bind(workspace)
+                .bind(check_id)
+                .bind(rule_id)
+                .bind(subject)
+                .fetch_one(&mut *connection)
+                .await?
         }
         CheckAlertSubject::Standalone { .. } => (false, None),
     };

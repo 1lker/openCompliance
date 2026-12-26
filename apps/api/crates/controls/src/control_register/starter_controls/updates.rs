@@ -20,7 +20,7 @@ use utoipa::ToSchema;
 use super::{
     ActivePack, active_packs,
     library::{self, Library, LibraryEntry},
-    map_requirements, request_digest, require_owner,
+    map_and_cite_requirements, request_digest, require_owner,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -32,7 +32,7 @@ use crate::{
         revisions::{current_head, insert_revision, require_control},
     },
     errors,
-    framework_packs::{Origin, WriteBinding},
+    framework_packs::{Origin, WriteBinding, applicability::LeftOutOfShipped},
 };
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
@@ -86,6 +86,12 @@ pub(crate) struct RequirementRef {
     framework: String,
     edition: String,
     identifier: String,
+}
+
+impl RequirementRef {
+    pub(crate) fn names(&self, framework: &str, edition: &str, identifier: &str) -> bool {
+        self.framework == framework && self.edition == edition && self.identifier == identifier
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -214,8 +220,8 @@ async fn mapped(
     Ok(by_control)
 }
 
-/// Requirement mappings the operator declined in earlier updates of each control.
-async fn declined(
+/// Requirement mappings the operator declined in earlier updates of each control, or dismissed as suggestions.
+pub(crate) async fn declined(
     connection: &mut PgConnection,
     member: &Member,
     controls: &[i64],
@@ -226,12 +232,35 @@ async fn declined(
     )
     .bind(&member.workspace_id)
     .bind(controls)
-    .fetch_all(connection)
+    .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
     let mut by_control: HashMap<i64, HashSet<RequirementRef>> = HashMap::new();
     for (control, DbJson(requirements)) in rows {
         by_control.entry(control).or_default().extend(requirements);
+    }
+    let dismissed = sqlx::query_as::<_, (i64, String, String, String)>(
+        "SELECT d.control_id, p.framework, p.edition, r.identifier
+         FROM control_suggestion_decisions d
+         JOIN framework_pack_requirements r ON (r.workspace_id, r.id) = (d.workspace_id, d.requirement_id)
+         JOIN framework_packs p ON (p.workspace_id, p.id) = (r.workspace_id, r.pack_id)
+         WHERE d.workspace_id = $1 AND d.control_id = ANY($2)
+           AND NOT d.accepted AND p.origin = 'shipped'",
+    )
+    .bind(&member.workspace_id)
+    .bind(controls)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for (control, framework, edition, identifier) in dismissed {
+        by_control
+            .entry(control)
+            .or_default()
+            .insert(RequirementRef {
+                framework,
+                edition,
+                identifier,
+            });
     }
     Ok(by_control)
 }
@@ -248,7 +277,7 @@ fn target<'a>(library: &'a Library, row: &'a AdoptedRow) -> Option<&'a LibraryEn
 }
 
 /// Mappings an update offers: requirements of active packs in `target` that the control is not
-/// mapped to and the operator has not declined, and, from a newer version, requirements it adds
+/// mapped to, that apply and that the operator has not declined, and, from a newer version, requirements it adds
 /// in packs that are not active, for information.
 fn added_requirements(
     baseline: &LibraryEntry,
@@ -257,6 +286,7 @@ fn added_requirements(
     active: &[ActivePack],
     mapped: Option<&HashSet<RequirementRef>>,
     declined: Option<&HashSet<RequirementRef>>,
+    left_out: &LeftOutOfShipped,
 ) -> Vec<AddedRequirement> {
     let mut added = Vec::new();
     for mapping in &target.mappings {
@@ -267,6 +297,9 @@ fn added_requirements(
         });
         let before = baseline.codes(&mapping.framework, &mapping.edition);
         for code in &mapping.requirements {
+            if left_out.contains(&mapping.framework, &mapping.edition, code) {
+                continue;
+            }
             let requirement = AddedRequirement {
                 framework: mapping.framework.clone(),
                 edition: mapping.edition.clone(),
@@ -300,6 +333,7 @@ pub(super) async fn mapping_updates(
     let ids: Vec<i64> = rows.iter().map(|row| row.control_id).collect();
     let mapped = mapped(connection, member, &ids).await?;
     let declined = declined(connection, member, &ids).await?;
+    let left_out = LeftOutOfShipped::read(connection, &member.workspace_id).await?;
     let mut updates = Vec::new();
     for row in &rows {
         let DbJson(baseline) = &row.entry;
@@ -319,6 +353,7 @@ pub(super) async fn mapping_updates(
             active,
             mapped.get(&row.control_id),
             declined.get(&row.control_id),
+            &left_out,
         )
         .iter()
         .filter(|added| added.pack_active)
@@ -398,6 +433,7 @@ pub async fn difference(
         let ids = [control_id];
         let mapped = mapped(connection, &member, &ids).await?;
         let declined = declined(connection, &member, &ids).await?;
+        let left_out = LeftOutOfShipped::read(connection, &member.workspace_id).await?;
         added = added_requirements(
             baseline,
             entry,
@@ -405,6 +441,7 @@ pub async fn difference(
             &active,
             mapped.get(&control_id),
             declined.get(&control_id),
+            &left_out,
         );
     }
     Ok(LibraryUpdate {
@@ -588,7 +625,7 @@ pub async fn apply(
             .filter(|chosen| chosen.framework == pack.framework && chosen.edition == pack.edition)
             .map(|chosen| chosen.identifier.clone())
             .collect();
-        map_requirements(
+        map_and_cite_requirements(
             connection, &member, control_id, revision, pack, &codes, &prefix,
         )
         .await?;

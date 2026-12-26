@@ -294,12 +294,15 @@ pub struct NewerResult {
 /// (all expressions), as JSON; NULL when the check is the newest itself. A removed result is left
 /// out, and so is an imported Prowler finding, whose scans are compared on their own page. Pull
 /// requests of one repository are told apart, as `live_connector_heads` does. A later failure that
-/// stands ([`standing_failure`]) comes first, marked as replacing the check's own pass.
+/// stands ([`standing_failure`]) and has not ended (`linked_failures_ended`) comes first, marked as
+/// replacing the check's own pass.
 pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> String {
     let failure = standing_failure(workspace, check, checked_at, None);
     format!(
         "COALESCE((SELECT jsonb_build_object('result', 'failed', 'checkedAt', failure.checked_at, 'replacesPass', TRUE)
-          FROM ({failure}) failure),
+          FROM ({failure}) failure
+          WHERE NOT EXISTS (SELECT 1 FROM linked_failures_ended({workspace}, {check}, 'passed', NULL) ended
+                            WHERE ended.result IS NOT NULL)),
          (SELECT jsonb_build_object('result', newest.status, 'checkedAt', newest.checked_at, 'replacesPass', FALSE)
           FROM (
               SELECT run.id, run.status, run.checked_at
@@ -331,81 +334,79 @@ pub fn newer_result_json(workspace: &str, check: &str, checked_at: &str) -> Stri
     )
 }
 
-/// SQL: a query of at most one row, the `check_id` and `checked_at` of the failure that replaced the
-/// check `check` of `workspace` recorded at `checked_at` (all expressions): the latest later result
-/// on the same target ([`NewerResult`]) that gives an answer, when that answer is a failure. An
-/// insufficient result gives none, so it never brings back a pass that a failure replaced. A
-/// failure stands only while it counts itself ([`result_counts`]): not while its repository is out
-/// of scope, its account is no longer read or the workspace does not count its test
-/// (`test_rule_needed`). With `before` (a `timestamptz` expression) the
-/// answer is the one of that moment; a null value is now.
-pub fn standing_failure(
+/// Which later results of a check's target [`later_result`] reads.
+#[derive(Clone, Copy)]
+pub enum LaterResults {
+    /// Every result.
+    Any,
+    /// Those that passed or failed: an insufficient one gives no answer, and one that was not
+    /// applicable tested nothing.
+    Answers,
+    /// Those that passed.
+    Passes,
+}
+
+impl LaterResults {
+    /// SQL predicate on the status `status` of a run.
+    fn predicate(self, status: &str) -> String {
+        match self {
+            Self::Any => "TRUE".to_owned(),
+            Self::Answers => format!("{status} IN ('passed', 'failed')"),
+            Self::Passes => format!("{status} = 'passed'"),
+        }
+    }
+}
+
+/// SQL: a query of at most one row, the `check_id`, `status` and `checked_at` of the latest result
+/// on the same target ([`NewerResult`]) after the check `check` of `workspace` recorded at
+/// `checked_at` (all expressions), with its `provider`, `rule_id` and `target_id`, which are null for
+/// a result a script reported. Whether that result still counts is [`later_result_counts`]. With
+/// `before` (a `timestamptz` expression) it is the latest of that moment; a null value is now.
+pub fn later_result(
     workspace: &str,
     check: &str,
     checked_at: &str,
     before: Option<&str>,
+    results: LaterResults,
 ) -> String {
-    // Today's heads leave out an account removed since; a past moment reads its runs themselves.
-    let (heads, newer_head, account_left) = before.map_or_else(
-        || ("JOIN", format!("head.checked_at > {checked_at}"), "FALSE".to_owned()),
-        |before| {
-            (
-                "LEFT JOIN",
-                format!(
-                    "CASE WHEN head.check_id IS NULL THEN {before} IS NOT NULL ELSE head.checked_at > {checked_at} END"
-                ),
-                left_by_aws_account_at(
-                    workspace,
-                    "answer.provider",
-                    "answer.target_id",
-                    "answer.checked_at",
-                    &format!("COALESCE({before}, statement_timestamp())"),
-                ),
-            )
-        },
+    let newest_read = results.predicate("newest.status");
+    let run_read = results.predicate("run.status");
+    // Today's heads leave out an account removed since, so its runs are read themselves, as those of a
+    // past moment are. `before` may be NULL, which is today too.
+    let removed = left_by_aws_account(workspace, "own.provider", "own.target_id", checked_at);
+    let without_head = before.map_or_else(
+        || removed.clone(),
+        |before| format!("({before} IS NOT NULL OR {removed})"),
     );
-    let (head_known, earlier, received, at) = before.map_or_else(
-        || {
-            (
-                "TRUE".to_owned(),
-                "TRUE".to_owned(),
-                "TRUE".to_owned(),
-                "statement_timestamp()".to_owned(),
-            )
-        },
+    let newer_head = format!(
+        "CASE WHEN head.check_id IS NULL THEN {without_head} ELSE head.checked_at > {checked_at} END"
+    );
+    let (head_known, earlier, received) = before.map_or_else(
+        || ("TRUE".to_owned(), "TRUE".to_owned(), "TRUE".to_owned()),
         |before| {
             (
                 format!("({before} IS NULL OR head.checked_at < {before})"),
                 format!("({before} IS NULL OR run.checked_at < {before})"),
                 format!("({before} IS NULL OR other.received_at < {before})"),
-                format!("COALESCE({before}, statement_timestamp())"),
             )
         },
     );
-    let counts = result_counts_at(
-        workspace,
-        "answer.provider",
-        "answer.target_id",
-        "'failed'",
-        "answer.checked_at",
-        &at,
-    );
     format!(
-        "SELECT answer.check_id, answer.checked_at
+        "SELECT answer.*
          FROM (
              SELECT later.id AS check_id, later.status, later.checked_at, own.provider, own.rule_id, own.target_id
              FROM connector_check_records own
-             {heads} live_connector_heads head
+             LEFT JOIN live_connector_heads head
                ON (head.workspace_id, head.provider, head.rule_id, head.target_id, head.scope)
                 = (own.workspace_id, own.provider, own.rule_id, own.target_id, live_connector_scope(own))
               -- Follows from the same target; it lets `live_connector_heads_repository` find the row directly.
               AND split_part(head.target_id, '#', 1) = split_part(own.target_id, '#', 1)
-             {heads} checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
-             CROSS JOIN LATERAL (SELECT COALESCE({head_known} AND newest.status <> 'insufficient_evidence', FALSE) AS value) answered
+             LEFT JOIN checks newest ON (newest.workspace_id, newest.id) = (head.workspace_id, head.check_id)
+             CROSS JOIN LATERAL (SELECT COALESCE(newest.id IS NOT NULL AND {head_known} AND {newest_read}, FALSE) AS value) answered
              CROSS JOIN LATERAL (
                  SELECT newest.id, newest.status, newest.checked_at WHERE answered.value
                  UNION ALL
-                 -- The target's earlier runs are read only when its newest one gives no answer.
+                 -- The target's earlier runs are read only when its newest one is not the one asked for.
                  SELECT run.id, run.status, run.checked_at
                  FROM connector_check_records other
                  JOIN checks run ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
@@ -413,7 +414,7 @@ pub fn standing_failure(
                    AND (other.workspace_id, other.provider, other.rule_id, other.target_id)
                      = (own.workspace_id, own.provider, own.rule_id, own.target_id)
                    AND live_connector_scope(other) = live_connector_scope(own)
-                   AND run.tombstoned_at IS NULL AND run.status <> 'insufficient_evidence' AND {earlier}
+                   AND run.tombstoned_at IS NULL AND {run_read} AND {earlier}
              ) later
              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
                AND own.target_id NOT LIKE 'prowler:%' AND {newer_head}
@@ -427,17 +428,97 @@ pub fn standing_failure(
                ON (run.workspace_id, run.id) = (other.workspace_id, other.check_id)
               AND run.tombstoned_at IS NULL
              WHERE (own.workspace_id, own.check_id) = ({workspace}, {check})
-               AND run.status <> 'insufficient_evidence' AND {earlier} AND {received}
+               AND {run_read} AND {earlier} AND {received}
                AND NOT EXISTS (
                    SELECT 1 FROM connector_check_records judged
                    WHERE (judged.workspace_id, judged.check_id) = (own.workspace_id, own.check_id)
                )
              ORDER BY 3 DESC, 1 DESC LIMIT 1
          ) answer
-         WHERE answer.checked_at > {checked_at} AND answer.status = 'failed'
-           AND (answer.provider IS NULL
-                OR ({counts} AND NOT {account_left}
-                    AND test_rule_needed({workspace}, answer.provider, answer.rule_id)))"
+         WHERE answer.checked_at > {checked_at}"
+    )
+}
+
+/// SQL: whether the [`later_result`] row `later` counts itself ([`result_counts`]), at the moment
+/// `before` as there: not while its repository is out of scope, its account is no longer read or the
+/// workspace does not count its test (`test_rule_needed`), and a pass not once it is too old.
+pub fn later_result_counts(workspace: &str, later: &str, before: Option<&str>) -> String {
+    let moment = before.unwrap_or("NULL");
+    format!(
+        "({later}.provider IS NULL
+          OR ({read}
+              AND test_rule_needed({workspace}, {later}.provider, {later}.rule_id, {moment}::timestamptz)))",
+        read = later_result_still_read(workspace, later, before),
+    )
+}
+
+/// SQL: whether the [`later_result`] row `later` of a connector says something about what the
+/// workspace reads at the moment `before` as there, whether or not the workspace counts its test.
+fn later_result_still_read(workspace: &str, later: &str, before: Option<&str>) -> String {
+    let provider = format!("{later}.provider");
+    let target = format!("{later}.target_id");
+    let checked_at = format!("{later}.checked_at");
+    let at = before.map_or_else(
+        || "statement_timestamp()".to_owned(),
+        |before| format!("COALESCE({before}, statement_timestamp())"),
+    );
+    let counts = result_counts_at(
+        workspace,
+        &provider,
+        &target,
+        &format!("{later}.status::text"),
+        &checked_at,
+        &at,
+    );
+    let account_left = left_by_aws_account_at(workspace, &provider, &target, &checked_at, &at);
+    format!("({counts} AND NOT {account_left})")
+}
+
+/// SQL: whether the [`later_result`] row `later` is a failure of a target that is no longer read at the
+/// moment `before` as there: its repository, project, subscription or domain is out of scope or its
+/// account is no longer read. Nobody showed it fixed, so it does not count, but a pass before it says
+/// nothing any more either.
+pub fn left_failing(workspace: &str, later: &str, before: Option<&str>) -> String {
+    format!(
+        "({later}.status = 'failed' AND {later}.provider IS NOT NULL AND NOT {read})",
+        read = later_result_still_read(workspace, later, before),
+    )
+}
+
+/// SQL: a query of at most one row, the `check_id` and `checked_at` of the failure that replaced the
+/// check `check` of `workspace` recorded at `checked_at` (all expressions): the latest
+/// [`later_result`] that gives an answer, when that answer is a failure that counts
+/// ([`later_result_counts`]). An insufficient result gives none and neither does one that was not
+/// applicable, so they never bring back a pass that a failure replaced.
+pub fn standing_failure(
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: Option<&str>,
+) -> String {
+    format!(
+        "SELECT later.check_id, later.checked_at FROM ({answer}) later
+         WHERE later.status = 'failed' AND {counts}",
+        answer = later_result(workspace, check, checked_at, before, LaterResults::Answers),
+        counts = later_result_counts(workspace, "later", before),
+    )
+}
+
+/// SQL: whether the check `check` of `workspace`, recorded at `checked_at` (all expressions), was
+/// followed by a failure at the moment `before` that stands ([`standing_failure`]) or whose target is
+/// no longer read ([`left_failing`]).
+pub fn failed_since(
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: Option<&str>,
+) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM ({answer}) later
+                 WHERE (later.status = 'failed' AND {counts}) OR {left})",
+        answer = later_result(workspace, check, checked_at, before, LaterResults::Answers),
+        counts = later_result_counts(workspace, "later", before),
+        left = left_failing(workspace, "later", before),
     )
 }
 
@@ -969,8 +1050,9 @@ fn left_by_aws_account_at(
 ) -> String {
     format!(
         "({provider} = 'aws' AND EXISTS (
-            SELECT 1 FROM aws_accounts account
+            SELECT 1 FROM aws_account_times account
             WHERE (account.workspace_id, account.account_id) = ({workspace}, {target})
+              AND (account.over_at IS NULL OR account.over_at >= {at})
               AND (account.removed_at < {at}
                    OR (account.added_at < {at} AND {checked_at} < account.added_at))))"
     )
@@ -987,6 +1069,86 @@ pub fn failure_may_be_deleted(
     checked_at: &str,
     before: &str,
 ) -> String {
+    let deleted = format!(
+        "(SELECT gone.provider, gone.rule_id, run.status, run.checked_at,
+                 COALESCE(gone.replaced_at, run.tombstoned_at) AS over_at
+          FROM deleted_connector_results gone
+          JOIN checks run ON (run.workspace_id, run.id) = (gone.workspace_id, gone.check_id)
+          WHERE gone.workspace_id = {workspace})"
+    );
+    later_run_deleted(
+        &deleted,
+        workspace,
+        check,
+        checked_at,
+        before,
+        "lost.status = 'failed'",
+        "run.status IN ('passed', 'failed')",
+    )
+}
+
+/// SQL query: the runs that the retention rules deleted since the moment `before`, of those before it,
+/// for [`linked_result_may_be_lost`]. There can be many, so a query reads them once, and they are
+/// gathered by test and result: a linked check then reads only those that can matter to it.
+pub fn erased_runs(workspace: &str, before: &str) -> String {
+    format!(
+        "SELECT gone.provider, gone.rule_id, run.status, array_agg(run.checked_at) AS checked_at,
+                array_agg(COALESCE(gone.replaced_at, run.tombstoned_at)) AS over_at
+         FROM deleted_connector_results gone
+         JOIN checks run ON (run.workspace_id, run.id) = (gone.workspace_id, gone.check_id)
+         WHERE gone.workspace_id = {workspace} AND run.tombstoned_at >= {before} AND run.checked_at < {before}
+         GROUP BY gone.provider, gone.rule_id, run.status"
+    )
+}
+
+/// SQL condition: a run deleted under the retention rules may have changed what the linked check
+/// `link` (`control_evidence_links`) counts as at the moment `before`, a `timestamptz` expression:
+/// `counted` is the result it counts as without that run, and `erased` the relation of [`erased_runs`].
+/// - A linked pass: a failure, or, while it counts as something else, a run that took that away.
+/// - Any other: every run since, unless a failure followed it.
+///
+/// A run deleted by that moment was gone then too. One before the run that decides changed nothing,
+/// except where that run found nothing left to test: it also depends on the failures before it.
+pub fn linked_result_may_be_lost(erased: &str, link: &str, counted: &str, before: &str) -> String {
+    let matters = format!(
+        // First what the gathered runs can be told apart by, before each of them is read.
+        "(lost.status = 'failed' OR {link}.result::text <> 'passed' OR {counted}.result::text <> 'passed')
+         AND CASE WHEN {link}.result::text = 'passed'
+              THEN lost.status = 'failed'
+                   OR ({counted}.result::text <> 'passed' AND lost.status IN ('passed', 'not_applicable'))
+              ELSE TRUE END
+         AND NOT ({counted}.checked_at > lost.checked_at AND {counted}.result::text <> 'not_applicable')"
+    );
+    let settles = format!(
+        "(run.status = 'failed' OR (run.status = 'passed' AND {link}.result::text = 'passed'))"
+    );
+    let deleted = format!(
+        "(SELECT test.provider, test.rule_id, test.status, run.checked_at, run.over_at
+          FROM {erased} test CROSS JOIN LATERAL unnest(test.checked_at, test.over_at) run(checked_at, over_at))"
+    );
+    later_run_deleted(
+        &deleted,
+        &format!("{link}.workspace_id"),
+        &format!("{link}.check_id"),
+        &format!("{link}.checked_at"),
+        before,
+        &matters,
+        &settles,
+    )
+}
+
+/// SQL condition: a run of the test of `check` on its target after `checked_at` was deleted since, by the
+/// moment `before`. `deleted` is the relation of the deleted runs. `matters` is asked of the deleted run
+/// `lost`, and a kept run `run` after it that `settles` holds for leaves it without effect.
+fn later_run_deleted(
+    deleted: &str,
+    workspace: &str,
+    check: &str,
+    checked_at: &str,
+    before: &str,
+    matters: &str,
+    settles: &str,
+) -> String {
     format!(
         "EXISTS (
             SELECT 1 FROM (
@@ -1000,13 +1162,11 @@ pub fn failure_may_be_deleted(
                   AND NOT EXISTS (SELECT 1 FROM connector_check_records record
                                   WHERE (record.workspace_id, record.check_id) = ({workspace}, {check}))
             ) own
-            JOIN deleted_connector_results gone
-              ON gone.workspace_id = {workspace}
-             AND (gone.rule_id IS NULL
-                  OR (gone.rule_id = own.rule_id AND gone.provider IS NOT DISTINCT FROM own.provider))
-            JOIN checks failure ON (failure.workspace_id, failure.id) = ({workspace}, gone.check_id)
-            WHERE failure.status = 'failed' AND failure.checked_at > {checked_at}
-              AND ({before} IS NULL OR failure.checked_at < {before})
+            JOIN {deleted} lost
+              ON lost.rule_id IS NULL
+              OR (lost.rule_id = own.rule_id AND lost.provider IS NOT DISTINCT FROM own.provider)
+            WHERE {matters} AND lost.checked_at > {checked_at}
+              AND ({before} IS NULL OR lost.checked_at < {before})
               AND NOT EXISTS (
                   SELECT 1 FROM (
                       SELECT later.check_id FROM connector_check_records later
@@ -1019,12 +1179,12 @@ pub fn failure_may_be_deleted(
                           = ({workspace}, own.rule_id, own.target)
                   ) later
                   JOIN checks run ON (run.workspace_id, run.id) = ({workspace}, later.check_id)
-                  WHERE run.checked_at > failure.checked_at AND run.tombstoned_at IS NULL
-                    AND ((run.status <> 'insufficient_evidence'
+                  WHERE run.checked_at > lost.checked_at AND run.tombstoned_at IS NULL
+                    AND (({settles}
                           AND ({before} IS NULL OR run.checked_at < {before}))
                          -- This target ran before the deleted result was replaced: it was another's.
-                         OR (gone.rule_id IS NOT NULL
-                             AND run.checked_at < COALESCE(gone.replaced_at, failure.tombstoned_at)))
+                         OR (lost.rule_id IS NOT NULL
+                             AND run.checked_at < lost.over_at))
               ))"
     )
 }

@@ -1127,6 +1127,9 @@ pub async fn complete(
     if engagement.revoked_at.is_some() {
         return Err(conflict(ErrorCode::EngagementRevoked));
     }
+    crate::evidence_retention::engine::lock_before_closing(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
     sqlx::query(
         "UPDATE audit_engagements SET completed_at = statement_timestamp(), completed_by_member_id = $3
          WHERE workspace_id = $1 AND id = $2",

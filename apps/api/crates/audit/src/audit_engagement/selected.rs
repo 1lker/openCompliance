@@ -87,6 +87,9 @@ pub async fn revoke(
     team::hold_team(&mut tx, &member.workspace_id, &id).await?;
     let mut engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     if engagement.revoked_at.is_none() {
+        crate::evidence_retention::engine::lock_before_closing(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
         sqlx::query(
             "UPDATE audit_engagements SET revoked_at = statement_timestamp(), revoked_by_member_id = $3
              WHERE workspace_id = $1 AND id = $2",

@@ -27,11 +27,14 @@ export type TrainingState = Schemas["TrainingState"];
 export type TrainingMaterialKind = Schemas["TrainingMaterialKind"];
 export type TrainingMaterialFile = Schemas["TrainingMaterialFile"];
 export type MyTraining = Schemas["MyTraining"];
+export type MyTrainingAnswered = Schemas["MyTrainingAnswered"];
+export type TrainingQuestion = Schemas["TrainingQuestion"];
+export type TrainingQuestionVersion = Schemas["TrainingQuestionVersion"];
 export type TrainingAudienceInput = Schemas["TrainingAudienceInput"];
 export type TrainingInput = Omit<Schemas["UpdateTraining"], "workspaceId" | "memberId" | "expectedUpdatedAt">;
 
 export type PeopleStatus = "active" | "left" | "all";
-export type PeopleQuery = { q: string; status: PeopleStatus; overdue: boolean; group: string | null; page: number; erasable?: boolean };
+export type PeopleQuery = { q: string; status: PeopleStatus; overdue: boolean; hrActive?: boolean; group: string | null; page: number; erasable?: boolean };
 export type PeoplePage = {
   people: RegisterPerson[];
   total: number;
@@ -84,7 +87,9 @@ function isGroup(value: unknown): boolean {
 }
 
 const CONNECTOR_TRAINING_STATES = ["completed", "past_due", "incomplete", "cancelled", "unknown"] as const;
-const TRAINING_EVENT_KINDS = ["created", "changed", "archived", "completion_recorded", "completion_proof_added", "completion_withdrawn"] as const;
+const TRAINING_EVENT_KINDS = [
+  "created", "changed", "questions_changed", "archived", "completion_recorded", "questions_passed", "completion_proof_added", "completion_withdrawn",
+] as const;
 
 function isConnectorTraining(value: unknown): value is ConnectorTraining {
   return isRecord(value) && isNonBlankString(value.source) && isNullable(value.contentName, isNonBlankString)
@@ -93,7 +98,8 @@ function isConnectorTraining(value: unknown): value is ConnectorTraining {
 
 function isTrainingEvent(value: unknown): value is TrainingEvent {
   return isRecord(value) && isId(value.id) && isOneOf(TRAINING_EVENT_KINDS, value.kind) && isPersonRef(value.by)
-    && isNullable(value.personName, isNonBlankString) && isTimestamp(value.occurredAt);
+    && isNullable(value.personName, isNonBlankString) && isNullable(value.questionVersion, isNonNegativeSafeInteger)
+    && (value.kind !== "questions_passed" || value.questionVersion !== null) && isTimestamp(value.occurredAt);
 }
 
 function isRegisterPerson(value: unknown): value is RegisterPerson {
@@ -119,6 +125,17 @@ function isTrainingCounts(value: unknown): value is TrainingCounts {
     .every((key) => isNonNegativeSafeInteger(value[key]));
 }
 
+function isAsked(value: unknown): value is { question: string; options: string[] } {
+  return isRecord(value) && isNonBlankString(value.question)
+    && Array.isArray(value.options) && value.options.every(isNonBlankString);
+}
+
+function isQuestionVersion(value: unknown): value is TrainingQuestionVersion {
+  return isRecord(value) && isNonNegativeSafeInteger(value.version) && isTimestamp(value.createdAt)
+    && Array.isArray(value.questions) && value.questions.every((item) =>
+      isAsked(item) && "answer" in item && isNonNegativeSafeInteger(item.answer) && item.answer < item.options.length);
+}
+
 function isTraining(value: unknown): value is Training {
   if (!isRecord(value) || !isRecord(value.audience)) return false;
   const { audience } = value;
@@ -131,13 +148,14 @@ function isTraining(value: unknown): value is Training {
     && Array.isArray(audience.groups) && audience.groups.every(isGroup)
     && Array.isArray(audience.people)
     && audience.people.every((person) => isRecord(person) && isId(person.id) && isNonBlankString(person.displayName))
-    && isTrainingCounts(value.counts);
+    && isTrainingCounts(value.counts) && isNullable(value.questionVersion, isNonNegativeSafeInteger);
 }
 
 function isCompletion(value: unknown): value is TrainingCompletion {
   return isRecord(value) && isId(value.id) && isControlDate(value.completedOn)
     && isNullable(value.reference, isNonBlankString) && typeof value.selfAttested === "boolean"
     && isPersonRef(value.recordedBy) && isTimestamp(value.recordedAt)
+    && isNullable(value.questionVersion, isNonNegativeSafeInteger)
     && (value.document === null || (isRecord(value.document) && isId(value.document.id) && (value.document.title === undefined || isNonBlankString(value.document.title))));
 }
 
@@ -153,7 +171,8 @@ function isMyTraining(value: unknown): value is MyTraining {
     && isNullable(value.description, isNonBlankString) && isMaterial(value)
     && (value.renewalMonths === null || isNonNegativeSafeInteger(value.renewalMonths))
     && isOneOf(STATES, value.state) && isNullable(value.dueOn, isControlDate)
-    && isNullable(value.completedOn, isControlDate);
+    && isNullable(value.completedOn, isControlDate) && isNullable(value.questionVersion, isNonNegativeSafeInteger)
+    && Array.isArray(value.questions) && value.questions.every(isAsked);
 }
 
 async function answer(path: string, init: RequestInit) {
@@ -193,6 +212,7 @@ export async function listPeople(access: WorkspaceAccess, query: PeopleQuery, si
   if (query.q.trim()) params.set("q", query.q.trim());
   if (query.status !== "active") params.set("status", query.status);
   if (query.overdue) params.set("overdue", "true");
+  if (query.hrActive) params.set("hrActive", "true");
   if (query.group) params.set("group", query.group);
   if (query.erasable) params.set("erasable", "true");
   if (query.page > 1) params.set("page", String(query.page));
@@ -229,12 +249,18 @@ function isPersonAccount(value: unknown): value is PersonAccount {
     && isNullable(value.removedOn, isControlDate) && isNullable(value.changedOn, isControlDate) && isTimestamp(value.asOf);
 }
 
+function isHrListedActive(value: unknown): value is Schemas["HrListedActive"] {
+  const areNames = (names: unknown) => Array.isArray(names) && names.every(isNonBlankString);
+  return isRecord(value) && areNames(value.sources) && areNames(value.leftSources) && isNullable(value.since, isControlDate)
+    && isNullable(value.startsOn, isControlDate) && isTimestamp(value.readAt);
+}
+
 /** One person with each policy and training asked of them and their accounts in the connected systems and the newest access reviews. */
 export async function readPersonRecord(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<PersonRecord> {
   operatorOnly(access);
-  const { person, directoryPerson, newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail } =
+  const { person, directoryPerson, hrActive, newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail } =
     await send(`/api/program/people/${encodeURIComponent(id)}`, access, { signal });
-  if (!isRegisterPerson(person) || !(newHireId === null || isId(newHireId))
+  if (!isRegisterPerson(person) || !(hrActive === null || isHrListedActive(hrActive)) || !(newHireId === null || isId(newHireId))
     || !Array.isArray(policies) || !policies.every(isPersonTask) || !Array.isArray(trainings) || !trainings.every(isPersonTask)
     || !Array.isArray(accounts) || !accounts.every(isPersonAccount)
     || !Array.isArray(systemAccounts) || !systemAccounts.every(isSystemAccount)
@@ -242,7 +268,7 @@ export async function readPersonRecord(access: WorkspaceAccess, id: string, sign
     || !isNonNegativeSafeInteger(reviewedSystems) || typeof sharedEmail !== "boolean") {
     throw new Error("Invalid person");
   }
-  return { person, directoryPerson: decodeDirectoryPerson(directoryPerson), newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail };
+  return { person, directoryPerson: decodeDirectoryPerson(directoryPerson), hrActive, newHireId, policies, trainings, accounts, systemAccounts, systemSources, reviewedSystems, sharedEmail };
 }
 
 const trainingsPath = "/api/program/trainings";
@@ -310,12 +336,13 @@ export function myTrainingMaterialHref(id: string): string {
 }
 
 function decodeDetail(payload: Record<string, unknown>): TrainingDetail {
-  const { training, people, activity } = payload;
+  const { training, people, activity, questionVersions } = payload;
   if (!isTraining(training) || !Array.isArray(people) || !people.every(isPersonStatus)
-    || !Array.isArray(activity) || !activity.every(isTrainingEvent)) {
+    || !Array.isArray(activity) || !activity.every(isTrainingEvent)
+    || !Array.isArray(questionVersions) || !questionVersions.every(isQuestionVersion)) {
     throw new Error("Invalid training");
   }
-  return { training, people, activity };
+  return { training, people, activity, questionVersions };
 }
 
 export async function readTraining(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<TrainingDetail> {
@@ -371,6 +398,17 @@ export async function completeMyTraining(access: WorkspaceAccess, id: string, si
   return payload;
 }
 
+/** Checks the member's answers on the server, which records the completion when every answer is right. */
+export async function answerMyTraining(access: WorkspaceAccess, id: string, questionVersion: number, answers: number[],
+  signal: AbortSignal): Promise<MyTrainingAnswered> {
+  // Like a completion, the answer names no session.
+  const { payload } = await answer(`/api/trainings/${encodeURIComponent(id)}/answers`,
+    body(access, "POST", { questionVersion, answers }, signal));
+  if (!isRecord(payload) || !Array.isArray(payload.wrong) || !payload.wrong.every(isNonNegativeSafeInteger)
+    || !isMyTraining(payload.training)) throw new Error("Invalid training answers");
+  return { wrong: payload.wrong, training: payload.training };
+}
+
 export type PersonTrainingRecords = Omit<Schemas["PersonTrainingRecords"], "access">;
 
 /** What connected training tools hold for one person, read when their panel opens. */
@@ -402,6 +440,11 @@ export async function undoPersonDeparture(access: WorkspaceAccess, id: string,
   const { membershipOpened, membershipLost } = isRecord(payload) ? payload : {};
   if (typeof membershipOpened !== "boolean" || typeof membershipLost !== "boolean") throw new Error("Invalid departure");
   return { membershipOpened, membershipLost };
+}
+
+/** Records that somebody who left works here again since `returnedOn`. The departure stays on record. */
+export async function recordPersonReturn(access: WorkspaceAccess, id: string, returnedOn: string, signal: AbortSignal) {
+  await send(`/api/program/people/${id}/departure/return`, access, body(access, "POST", { returnedOn }, signal));
 }
 
 export async function setManager(access: WorkspaceAccess, id: string, managerId: string | null, signal: AbortSignal) {

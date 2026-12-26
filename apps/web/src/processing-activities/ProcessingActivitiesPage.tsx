@@ -48,7 +48,7 @@ import {
   ChangeReviewIntervalDialog,
   MarkReviewedDialog,
 } from "./ActivityReviewDialog";
-import DpiaRecordDrawer from "./DpiaRecordDrawer";
+import { ActivityDpiaDrawer } from "./ActivityDpiaDrawer";
 import DpiaScreeningDrawer from "./DpiaScreeningDrawer";
 import ProcessingActivityExportDialog from "./ProcessingActivityExportDialog";
 import SavedProcessingExportsDrawer from "./SavedProcessingExportsDrawer";
@@ -636,7 +636,7 @@ export default function ProcessingActivitiesPage({
 
       <OverlayPresence value={overlay?.kind === "dpia" ? overlay : null}>
         {(active) => (
-          <DpiaRecordDrawer
+          <ActivityDpiaDrawer
             access={access}
             activity={active.detail?.activity ?? active.activity}
             latestDpia={
@@ -839,7 +839,6 @@ export default function ProcessingActivitiesPage({
         ) : hasLoaded && isFiltered ? (
           <OcEmptyState variant="no-results"
             headingLevel={2}
-            hint={t("processing.noMatchHint")}
             action={<Button label={t("processing.clearFilters")} variant="secondary" onClick={clearFilters} />}>
             {t("processing.noMatch")}
           </OcEmptyState>
@@ -847,7 +846,6 @@ export default function ProcessingActivitiesPage({
           <EmptyState
             headingLevel={2}
             title={t("processing.empty")}
-            description={t("processing.emptyHint")}
           />
         ) : hasLoaded ? (
           <EmptyState

@@ -52,6 +52,7 @@ import {
   removeAwsAccount,
   runAwsTests,
   scheduleAwsTests,
+  setAwsInspectorFeed,
   verifyAwsConnection,
   type AwsAccount,
   type AwsConnection as Connection,
@@ -60,6 +61,7 @@ import {
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { CountedRows } from "../connectors/countedRows";
+import VulnerabilityFeedRegion from "../connectors/VulnerabilityFeedRegion";
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 
@@ -419,9 +421,7 @@ export default function AwsConnection({ access }: {
             level={2}
             title={t("providers.aws.prowlerAWSReportImport")}
             actions={<ActionLink href={views["prowler-scans"].href} label={t("providers.aws.openProwlerScans")} />}
-          >
-            <Text color="secondary">{t("providers.aws.importAWSSecurityScanReportsFromProwlerOpen")}</Text>
-          </Region>
+          />
         )}
       </ConnectorScreen>
     );
@@ -550,7 +550,7 @@ export default function AwsConnection({ access }: {
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.aws.disconnectAWS")}
-          description={t("providers.aws.noNewRunStartsIncludingScheduledRunsEvery")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
           actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
@@ -668,15 +668,22 @@ export default function AwsConnection({ access }: {
       {!isEveryAccountRead || latestRun === null ? accountsRegion : null}
 
       <ConnectorTestGroups
+        isUnderOutcome
         rows={rows}
         // When no account could be read, the opening sentence says why once for every test.
         reasonOf={lastRunFailed ? () => null : undefined}
       />
       {isEveryAccountRead && latestRun !== null ? accountsRegion : null}
 
+      <VulnerabilityFeedRegion
+        feed={connection.inspectorFeed}
+        label={t("providers.aws.inspectorFeed.switch")}
+        notScanning={t("providers.aws.inspectorFeed.notScanning")}
+        save={async (enabled) => { setConnection(await setAwsInspectorFeed(access, enabled)); }}
+      />
+
       <Region
         title={t("providers.common.access")}
-        description={t("providers.aws.openComplianceAssumesAReadOnlyRoleIn")}
         actions={(
           <Button
             label={t("providers.common.verifyConnection")}

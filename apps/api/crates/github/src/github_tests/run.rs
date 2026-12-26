@@ -12,8 +12,9 @@ use crate::test_settings::{self, Settings};
 use super::{
     alerts::{self, AlertSettings},
     code_security, collect,
+    dependabot_feed::{self, DependabotFeed, OpenFinding},
     evaluate::{self, AccountKind, Evaluation, Gap, RepositoryFacts, Source},
-    linked_people, owners,
+    linked_people, merged_checks, owners,
     rules::{
         COLLABORATORS_TWO_FACTOR, MEMBERS_TWO_FACTOR, ORGANIZATION_RULES, ORGANIZATION_TWO_FACTOR,
         REPOSITORY_RULES,
@@ -158,7 +159,8 @@ pub fn fitting(
     keeping(fitting)
 }
 
-/// The values the rules that judge with the operator's settings use in one run.
+/// What one run takes from the workspace before it starts: the values of the rules that judge with
+/// the operator's settings, and whose turn it is where a run may not reach every repository.
 #[derive(Clone, Debug)]
 pub struct RunSettings {
     pub alerts: AlertSettings,
@@ -167,6 +169,9 @@ pub struct RunSettings {
     pub linked_people: Settings,
     pub code_security: Settings,
     pub security_issues: Settings,
+    pub merge_turns: merged_checks::Turns,
+    /// The open Dependabot findings of the vulnerability register, when it takes Dependabot's alerts.
+    pub dependabot_feed: Option<Vec<OpenFinding>>,
 }
 
 impl RunSettings {
@@ -179,6 +184,8 @@ impl RunSettings {
             linked_people: Settings::defaults(linked_people::PARAMETERS.parameters),
             code_security: Settings::defaults(code_security::PARAMETERS.parameters),
             security_issues: Settings::defaults(security_issues::PARAMETERS.parameters),
+            merge_turns: merged_checks::Turns::new(),
+            dependabot_feed: None,
         }
     }
 
@@ -210,12 +217,14 @@ impl RunSettings {
                 &code_security::PARAMETERS,
             )
             .await?,
+            merge_turns: merged_checks::turns(&mut *connection, workspace).await?,
             security_issues: test_settings::resolve(
-                connection,
+                &mut *connection,
                 workspace,
                 &security_issues::PARAMETERS,
             )
             .await?,
+            dependabot_feed: dependabot_feed::open_findings(connection, workspace).await?,
         })
     }
 }
@@ -287,9 +296,10 @@ pub(crate) async fn collect_with_status<'a>(
     repositories: &[SelectedRepository],
     settings: &RunSettings,
     roster: impl Into<hr_roster::LatestRef<'a>>,
-) -> (RunHealth, Vec<CheckResult>) {
+) -> (RunHealth, Vec<CheckResult>, DependabotFeed) {
     let roster = roster.into();
     let started_at = Utc::now();
+    let mut feed = DependabotFeed::new(started_at);
     let transport = connection.transport();
     let described = match connection.credentials() {
         Ok(credentials) => {
@@ -307,6 +317,7 @@ pub(crate) async fn collect_with_status<'a>(
     };
     let workspace = connection.workspace();
     let issue_query = security_issues::query_params(&settings.security_issues, started_at);
+    let mut merges_of = Vec::with_capacity(repositories.len());
     let mut results = Vec::new();
     let mut current_repositories = Vec::with_capacity(repositories.len());
     for repository in repositories {
@@ -320,6 +331,7 @@ pub(crate) async fn collect_with_status<'a>(
                     issue_query
                         .as_ref()
                         .map(|(label, since)| (label.as_str(), *since)),
+                    settings.dependabot_feed.is_some(),
                     PREPARE_TIMEOUT,
                 )
                 .await;
@@ -328,6 +340,11 @@ pub(crate) async fn collect_with_status<'a>(
             }
             Err(error) => Err(collect::gap(*error)),
         };
+        feed.add(
+            transport.server().host(),
+            repository.id.get(),
+            facts.as_ref().map_err(|gap| *gap),
+        );
         // The name GitHub shows now, once the repository was read; a rename or a transfer leaves
         // the name stored at selection behind.
         let current_name = facts.as_ref().map_or_else(
@@ -376,12 +393,65 @@ pub(crate) async fn collect_with_status<'a>(
         ));
         results.push(security_issues::result(
             workspace,
-            target,
+            target.clone(),
             read,
             &settings.security_issues,
             started_at,
             finished_at,
         ));
+        merges_of.push((
+            repository.id,
+            target,
+            facts.map(|facts| (merged_checks::rules_of(&facts), facts.default_branch)),
+        ));
+    }
+    merges_of.sort_by_key(|(_, target, _)| {
+        settings
+            .merge_turns
+            .get(&target.id)
+            .map(|turn| turn.read_at)
+    });
+    let mut merge_reads = merged_checks::Budget::for_run();
+    for (id, target, read) in merges_of {
+        // Left out of the connection's health: the repository and its pull requests are read
+        // above, and a plan or an older GitHub Enterprise may refuse this history alone.
+        let merges = match (&described, &read) {
+            (Ok((credentials, installation)), Ok((rules, default_branch))) => {
+                let repository = merged_checks::Repository {
+                    id,
+                    full_name: &target.name,
+                    default_branch,
+                    rules: rules.as_deref(),
+                    turn: settings.merge_turns.get(&target.id),
+                };
+                let read = merged_checks::read(
+                    transport,
+                    credentials,
+                    installation,
+                    repository,
+                    started_at,
+                    &mut merge_reads,
+                );
+                match read.await {
+                    merged_checks::Reading::Judged(merges) => merges,
+                    merged_checks::Reading::Kept => continue,
+                }
+            }
+            (Err(error), _) => Err(collect::gap(*error)),
+            (_, Err(gap)) => Err(*gap),
+        };
+        results.push(merged_checks::result(
+            workspace,
+            target,
+            read.as_ref().ok().map(|(_, branch)| branch.as_str()),
+            merges.as_ref().map_err(|gap| *gap),
+            started_at,
+            Utc::now(),
+        ));
+    }
+    if let (Ok((credentials, _)), Some(open)) = (&described, &settings.dependabot_feed) {
+        feed.ask_about_missing(transport, credentials, open, PREPARE_TIMEOUT)
+            .await;
     }
     if let Ok((credentials, installation)) = &described
         && installation.organization
@@ -408,7 +478,7 @@ pub(crate) async fn collect_with_status<'a>(
             .map(|result| naming_server(workspace, result, server.host()))
             .collect();
     }
-    (health, results)
+    (health, results, feed)
 }
 
 /// `result` with the GitHub Enterprise it was read from, which its target's name does not say. One
@@ -448,10 +518,9 @@ pub(crate) async fn collect_latest(
     repositories: &[SelectedRepository],
     settings: &RunSettings,
     roster: &hr_roster::Latest,
-) -> Vec<CheckResult> {
-    collect_with_status(connection, repositories, settings, roster)
-        .await
-        .1
+) -> (Vec<CheckResult>, DependabotFeed) {
+    let (_, results, feed) = collect_with_status(connection, repositories, settings, roster).await;
+    (results, feed)
 }
 
 /// Every organization rule's result on the installation's organization, in

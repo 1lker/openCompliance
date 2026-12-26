@@ -34,10 +34,13 @@ async fn every_shipped_rule_appears_once_with_version_permissions_scope_cadence_
             listed["permissions"].as_array().unwrap().len(),
             shipped.rule.permissions.len()
         );
-        // Public DNS needs no permission; every other rule names what it reads.
+        // Public DNS and public websites need no permission; every other rule names what it reads.
         assert_eq!(
             listed["permissions"].as_array().unwrap().is_empty(),
-            shipped.rule.provider == Provider::EmailDomain,
+            matches!(
+                shipped.rule.provider,
+                Provider::EmailDomain | Provider::Websites
+            ),
             "{}",
             shipped.rule.id
         );

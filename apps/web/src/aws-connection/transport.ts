@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
+import { isVulnerabilityFeed } from "../connectors/vulnerabilityFeed";
 import type { components } from "../generated/schema";
 import {
   isNonBlankString,
@@ -67,7 +68,8 @@ function decodeConnection(payload: Record<string, unknown>): AwsConnection {
       && typeof schedule.enabled === "boolean" && isNullableTimestamp(schedule.nextRunAt)))
     || !isRun(latestRun)
     || !Array.isArray(payload.accounts) || !payload.accounts.every(isAccount)
-    || !Array.isArray(payload.tests) || !payload.tests.every(isTest)) {
+    || !Array.isArray(payload.tests) || !payload.tests.every(isTest)
+    || !isVulnerabilityFeed(payload.inspectorFeed)) {
     throw new Error("Invalid AWS connection");
   }
   return payload as unknown as AwsConnection;
@@ -177,4 +179,9 @@ export async function runAwsTests(access: WorkspaceAccess): Promise<AwsConnectio
 
 export async function scheduleAwsTests(access: WorkspaceAccess, intervalHours: number, enabled: boolean): Promise<AwsConnection> {
   return decodeConnection(await post(access, `${AWS_PATH}/schedule`, { intervalHours, enabled }) as Record<string, unknown>);
+}
+
+/** Lets Amazon Inspector's findings into the vulnerability register from the next run on, or stops adding them. */
+export async function setAwsInspectorFeed(access: WorkspaceAccess, enabled: boolean): Promise<AwsConnection> {
+  return decodeConnection(await post(access, `${AWS_PATH}/inspector-feed`, { enabled }) as Record<string, unknown>);
 }

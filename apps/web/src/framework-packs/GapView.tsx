@@ -8,6 +8,7 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { EmptyState as OcEmptyState } from "../ui/states/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
 import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -28,8 +29,12 @@ import { policyRecordHref } from "../policies/policyRoute";
 import PlaceControlsDrawer from "./PlaceControlsDrawer";
 import MapControlDrawer, { type MapStart } from "./MapControlDrawer";
 import { PackLicenceDrawer, PackLicenceTrigger } from "./PackLicence";
+import { ControlSuggestionsNotice, RequirementSuggestions, useControlSuggestions } from "./ControlSuggestions";
 import RequirementControlTests from "./RequirementControlTests";
 import RequirementCrosswalks from "./RequirementCrosswalks";
+import { FrameworkLevelButton } from "./FrameworkLevelButton";
+import { frameworkLevelName } from "./frameworkLevel";
+import { MarkRequirementNotApplicable, RequirementApplicability, mayDecideRequirement } from "./RequirementApplicability";
 import RequirementLevels from "./RequirementLevels";
 import {
   REQUIREMENT_FACETS,
@@ -56,6 +61,7 @@ import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { MappedControlFacts, RequirementSummary } from "../ui/layout/ReadinessRows";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
+  Actions,
   ContentStack,
   DividerRows,
   FilterBar,
@@ -86,16 +92,23 @@ import { useRecordTitle } from "../ui/documentTitle";
 import { libraryQuery } from "../starter-controls/queries";
 import type { StarterOpenTarget } from "../starter-controls/starterRoute";
 import { libraryPackKey } from "../starter-controls/transport";
-import { ADOPT_STARTER_CONTROLS_REQUIRES, lacksViewCapability, meets } from "../workspace-session/capabilities";
+import { ADOPT_STARTER_CONTROLS_REQUIRES, lacksViewCapability, meets, reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 
 const PEEK_CONTROL_PREFIX = "control:";
+/** How many letters the two names of the level switch may have together before a 360 px phone cuts them. */
+const PHONE_SWITCH_CHARACTERS = 35;
 
 /** The tree's Status menu; with no status chosen every requirement shows. */
 const STATUS_OPTIONS: { value: Exclude<GapFilter, "all">; label: string }[] = [
   { value: "no_control", get label() { return translate("noControl"); } },
   { value: "mapped", get label() { return translate("mapped"); } },
+  { value: "not_applicable", get label() { return translate("notApplicableText"); } },
 ];
+/** Offered while the workspace works towards a level that leaves requirements out. */
+const OUTSIDE_LEVEL_OPTION: (typeof STATUS_OPTIONS)[number] = {
+  value: "outside_level", get label() { return translate("frameworkLevel.outside"); },
+};
 
 const EMPTY_LINKED_POLICIES: ReadonlySet<string> = new Set();
 
@@ -146,12 +159,15 @@ function treeNotMetDetail(requirement: Requirement, policyGaps: PolicyGaps): str
 
 /** True when a non-section requirement matches the active state, metadata facet, and search filters. */
 function matchesFilter(
-  requirement: Pick<Requirement, "identifier" | "title" | "state" | "details">,
+  requirement: Pick<Requirement, "identifier" | "title" | "state" | "readiness" | "details">,
   filters: PackSearchFilters,
 ): boolean {
   if (requirement.state === "section") return false;
+  if (requirement.state === "outside_level" && filters.show !== "all") return false;
   const state = filters.state ?? "all";
-  if (state !== "all" && requirement.state !== state) return false;
+  // One whose mapped controls are all excluded does not apply either, and the figure above counts it so.
+  const isInState = requirement.state === state || (state === "not_applicable" && requirement.readiness === "not_applicable");
+  if (state !== "all" && !isInState) return false;
   if (!matchesFacetFilters(requirement, filters)) return false;
   const needle = (filters.q ?? "").trim().toLowerCase();
   return !needle || `${requirement.identifier} ${requirement.title}`.toLowerCase().includes(needle);
@@ -213,6 +229,10 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     const toPlaceLabel = translate("controlsToPlace", { count: controlCount, value: formatInlineCount(controlCount) });
     const status = requirement.state === "no_control"
       ? <CoverageText coverage="no_control" />
+      : requirement.state === "not_applicable"
+        ? <ReadinessText state="not_applicable" />
+      : requirement.state === "outside_level"
+        ? <ReadinessText state="outside_level" />
       : requirement.state === "section" && requirement.readiness
         ? <ReadinessText state={requirement.readiness} detail={controlCount > 0 ? toPlaceLabel : undefined} />
       : requirement.state === "mapped" && requirement.readiness
@@ -315,7 +335,7 @@ function MappedControls({ requirement, canOpenControls, narrow, peekedControlId,
               : t("all1PreviouslyMappedControlsWereRetiredMap", { value: formatInlineCount(requirement.retiredControlCount ?? 0) }))
             : requirement.notAdopted.length > 0
               ? t("notAdoptedFromTheStarterSet1Map", { value: requirement.notAdopted.map((entry) => entry.title).join(", ") })
-              : t("mapAControlToCoverThisRequirement")} />}
+              : undefined} />}
         columns={[
           {
             key: "title", header: t("control"),
@@ -410,6 +430,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       update.requirements.some((req) => libraryPackKey(req) === targetKey),
     );
   }, [pack, starterLibrary.data]);
+  const suggested = useControlSuggestions(access, pack, gaps.data !== undefined && !gaps.data.value.superseded);
   const readiness = useQuery(readinessQuery(access, pack, period));
   // A mapping and the controls the starter flow added change this framework's figure and the list's figures.
   const readAgain = useCallback(() => {
@@ -450,9 +471,17 @@ export default function GapView({ access, pack, requirement, missing, period, se
   const requirements = view?.requirements ?? [];
   const facets = useMemo(() => deriveRequirementFacets(requirements), [requirements, t]);
   const activeFacets = useMemo(() => resolveFacetFilters(rawFacets, facets), [rawFacets, facets]);
+  // The list opens on the chosen level. A link to what is outside it, and that status, list everything.
+  const showsAll = useMemo(
+    () => searchParams.get("show") === "all" || filter === "outside_level" || (
+      requirement !== null && !requirementMatches(requirements, requirement, {})
+      && requirementMatches(requirements, requirement, { show: "all" })
+    ),
+    [searchParams, filter, requirements, requirement],
+  );
   const filters: PackSearchFilters = useMemo(
-    () => ({ state: filter, q: query, ...activeFacets }),
-    [filter, query, activeFacets],
+    () => ({ state: filter, q: query, show: showsAll ? "all" : undefined, ...activeFacets }),
+    [filter, query, showsAll, activeFacets],
   );
 
   const { keep, matches: shown } = useMemo(
@@ -475,6 +504,19 @@ export default function GapView({ access, pack, requirement, missing, period, se
     ) => withSectionAndPeek(packSearch(pack, nextRequirement, nextMissing, nextPeriod, nextFilters), section, nextPeekControlId),
     [pack, period, filters, section],
   );
+  // A requirement opened from a missing list closes back to that list, for the period it was read for.
+  const shownList = useRef<{ missing: MissingPart; period: string | null } | null>(null);
+  const listOrigin = useRef<{ missing: MissingPart; period: string | null; requirement: string } | null>(null);
+  useEffect(() => {
+    if (missing) {
+      shownList.current = { missing, period };
+      listOrigin.current = null;
+      return;
+    }
+    if (shownList.current && requirement) listOrigin.current = { ...shownList.current, requirement };
+    shownList.current = null;
+  }, [missing, period, requirement]);
+
   const buildRequirementHref = useCallback(
     (
       nextRequirement?: string,
@@ -486,12 +528,13 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const open = useCallback((id: string | null) => {
-    onNavigateSearch(buildRequirementSearch(id ?? undefined, undefined, period, filters), {
+    const backTo = !id && listOrigin.current?.requirement === requirement ? listOrigin.current : null;
+    onNavigateSearch(buildRequirementSearch(id ?? undefined, backTo?.missing, backTo ? backTo.period : period, filters), {
       replace: Boolean(selectedId && id),
       unwindPeek: Boolean(selectedId && !id),
       settled: true,
     });
-  }, [buildRequirementSearch, filters, onNavigateSearch, period, selectedId]);
+  }, [buildRequirementSearch, filters, onNavigateSearch, period, requirement, selectedId]);
   const openControlPeek = useCallback((controlId: string, options?: { tab?: ControlTab; revision?: number }) => {
     setPeekTab(options?.tab);
     setPeekRevision(options?.revision);
@@ -513,6 +556,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [buildRequirementSearch, filters, missing, onNavigateSearch, selectedId]);
   const updateFilters = useCallback((patch: Partial<PackSearchFilters>) => {
     const nextFilters: PackSearchFilters = { ...filters, ...patch };
+    if (nextFilters.state === "outside_level") nextFilters.show = "all";
     const nextRequirement = requirementMatches(requirements, requirement, nextFilters)
       ? requirement ?? undefined
       : undefined;
@@ -533,7 +577,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
   }, [searchField, updateFilters]);
   const clearFilters = useCallback(() => {
     searchField.reset("");
-    const empty: PackSearchFilters = { state: "all", q: "" };
+    const empty: PackSearchFilters = { state: "all", q: "", show: filters.show };
     const nextRequirement = requirementMatches(requirements, requirement, empty)
       ? requirement ?? undefined
       : undefined;
@@ -541,7 +585,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       buildRequirementSearch(nextRequirement, undefined, period, empty),
       { replace: true, settled: true },
     );
-  }, [buildRequirementSearch, onNavigateSearch, period, requirement, requirements, searchField]);
+  }, [buildRequirementSearch, filters.show, onNavigateSearch, period, requirement, requirements, searchField]);
 
   // Drop a requirement from the URL once loaded data confirms it is not in the filtered requirement tree.
   useEffect(() => {
@@ -609,7 +653,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
 
   const isFiltering = Object.values(filters).some((value) => Boolean(value) && value !== "all");
   const ancestors = selected ? requirementAncestors(requirements, selected) : [];
-  const total = view.counts.noControl + view.counts.mapped;
+  const total = view.counts.noControl + view.counts.mapped + view.counts.notApplicable + (view.counts.outsideLevel ?? 0);
   const startMapping = (start: MapStart) => { setMapStart(start); setMapOpen(true); };
 
   const readinessFailed = readiness.isError && !periodUnavailable;
@@ -634,7 +678,9 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </>
   );
   // A missing list waits for the readiness it lists in its own skeleton; if the readiness cannot be read, the tree shows.
-  const missingList = !missing ? undefined
+  // A kept figure whose evidence was deleted since has no lists any more.
+  const isKeptAlone = reading?.readiness.kept?.listsMatch === false;
+  const missingList = !missing || isKeptAlone ? undefined
     : reading ? (
       <MissingList
         pack={pack}
@@ -735,7 +781,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
       <Selector
         label={t("requirementStatus")}
         isLabelHidden
-        options={STATUS_OPTIONS}
+        options={view.counts.outsideLevel ? [...STATUS_OPTIONS, OUTSIDE_LEVEL_OPTION] : STATUS_OPTIONS}
         value={filter === "all" ? null : filter}
         placeholder={t("status")}
         hasClear
@@ -757,15 +803,40 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </FilterBar>
   );
 
+  const chosenLevel = view.counts.outsideLevel ? view.levels?.chosen : undefined;
+  const showAll = () => updateFilters({ q: searchField.takeCommittedDraft(), show: "all" });
+  const matchesOutsideLevel = !tree.length && !showsAll && visibleIdentifiers(requirements, { ...filters, show: "all" }).matches > 0;
+  // The figure above names the level in full; a phone leaves its privacy part out of the switch.
+  const levelLabel = chosenLevel && frameworkLevelName(narrow ? { ...chosenLevel, withPrivacy: false } : chosenLevel);
+  const everyLabel = t("frameworkLevel.allRequirements");
+  const isSwitchLong = narrow && `${levelLabel}${everyLabel}`.length > PHONE_SWITCH_CHARACTERS;
+  const levelViews = chosenLevel && (
+    <SegmentedControl
+      label={t("requirements")}
+      value={filters.show ?? "level"}
+      onChange={(value) => value === "all" ? showAll() : updateFilters({
+        q: searchField.takeCommittedDraft(), show: undefined, state: filter === "outside_level" ? "all" : filter,
+      })}
+    >
+      <SegmentedControlItem value="level" label={levelLabel ?? ""} />
+      <SegmentedControlItem value="all" label={isSwitchLong ? t("all") : everyLabel} />
+    </SegmentedControl>
+  );
+
   const requirementsRegion = (
     <ContentStack as="section" aria-label={t("requirements")}>
       {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
+      {levelViews}
       <RequirementOutline key={packKey(view.pack)} items={tree} isFiltered={isFiltering}
         stateKey={packKey(view.pack)} aria-label={t("requirements")} toolbar={toolbar} />
       {!tree.length && (
         <OcEmptyState variant={isFiltering ? "no-results" : "first-use"} keepsFilters
-          hint={t("changeOrClearTheSearchAndFiltersToText")}
-          action={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}>
+          action={(
+            <Actions>
+              {matchesOutsideLevel && <Button label={t("frameworkLevel.allRequirements")} variant="secondary" onClick={showAll} />}
+              <Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />
+            </Actions>
+          )}>
           {t("noRequirementsMatch")}
         </OcEmptyState>
       )}
@@ -853,11 +924,21 @@ export default function GapView({ access, pack, requirement, missing, period, se
     </Region>
   ) : undefined;
 
+  // A past period keeps the level of its own day, so only today's figure offers the choice.
+  const levelAction = view.levels && !period && !view.superseded && reachesSection(access, "chooseFrameworkLevel")
+    ? <FrameworkLevelButton access={access} pack={pack} levels={view.levels} onAccessChange={onAccessChange} onChosen={() => { void gaps.load(); readAgain(); }} />
+    : undefined;
+  const deciding = selected && {
+    access, pack, requirement: selected, onAccessChange,
+    onDecided: () => { void gaps.load(); readAgain(); },
+  };
+  const canMark = selected && selected.state !== "not_applicable" && !view.superseded && mayDecideRequirement(access, selected);
   const requirementBody = selected && !missingList ? (
     <ContentStack>
       {judgedTodayText && <Text color="secondary">{judgedTodayText}</Text>}
       {selected.description && <RequirementSummary>{selected.description}</RequirementSummary>}
       <RequirementLevels requirement={selected} />
+      {deciding && selected.state === "not_applicable" && <RequirementApplicability {...deciding} />}
       {selected.state === "section" && selected.controls.length > 0
         ? (
           <>
@@ -880,6 +961,10 @@ export default function GapView({ access, pack, requirement, missing, period, se
               onMap={view.superseded ? undefined : () => startMapping({ requirement: selected.identifier, controlId: null })}
               onOpenControl={(controlId) => openControlPeek(controlId)}
             />
+            {suggested && selected.state === "no_control" && (
+              <RequirementSuggestions key={selected.identifier} access={access} pack={pack} identifier={selected.identifier}
+                found={suggested} onDecided={() => void gaps.load()} />
+            )}
             <RequirementPolicies requirement={selected} />
           </>
         )}
@@ -900,6 +985,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
         <RequirementCrosswalks access={access} pack={pack} identifier={selected.identifier}
           controlIds={selected.controls.map((control) => control.controlId)} onAccessChange={onAccessChange} />
       )}
+      {deciding && selected.state !== "not_applicable" && <RequirementApplicability {...deciding} />}
     </ContentStack>
   ) : undefined;
 
@@ -917,6 +1003,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         )}
         focusKey={selectedId}
+        footer={deciding && canMark ? <MarkRequirementNotApplicable key={selectedId} {...deciding} /> : undefined}
         onClose={() => open(null)}
       >
         {requirementBody}
@@ -1001,7 +1088,13 @@ export default function GapView({ access, pack, requirement, missing, period, se
   );
 
   const hasOriginLabel = view.pack.origin === "custom" || Boolean(view.pack.assignedIdentifiers);
-  const mappingsNotice = view.superseded ? (<Text color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : packUpdates.length > 0 ? (
+  const mappingsNotice = view.superseded ? (<Text color="secondary">{t("thisEarlierVersionIsReadOnly")}</Text>) : suggested && suggested.suggestions.length > 0 ? (
+    <ControlSuggestionsNotice access={access} pack={pack} name={packListName(view.pack)} found={suggested}
+      otherAction={packUpdates.length > 0
+        ? <Button label={t("reviewMappings")} variant="ghost" onClick={() => onAddStarter("mappings")} />
+        : undefined}
+      onDecided={() => void gaps.load()} />
+  ) : packUpdates.length > 0 ? (
     <RowWithAction
       summary={(
         <Text color="secondary">
@@ -1032,7 +1125,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     >
       <ReadinessSummary pack={pack} reading={reading} periods={periods} period={period}
         periodUnavailable={periodUnavailable} failed={readinessFailed} active={missingList ? missing : undefined}
-        onRetry={() => void readiness.refetch()} onReadOn={readOn} />
+        onRetry={() => void readiness.refetch()} onReadOn={readOn} levelAction={levelAction} />
       {reading?.period?.startsOn && (
         <EvidencePeriods period={reading.period} controls={reading.evidencePeriods} canOpenControls={canOpenControls} />
       )}

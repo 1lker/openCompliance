@@ -18,7 +18,7 @@ A review can be marked complete when no topic is left. Its date, topics, attende
 
 ## Follow corrective actions
 
-**Program → Corrective actions** lists what must be fixed, from audit findings, incidents and failed checks. Record the root cause and the action. The owner reports it as done, and someone else records an effectiveness review. The action closes only when a review finds the fix effective.
+**Program → Corrective actions** lists what must be fixed, from audit findings, incidents and failed checks. Record the root cause and the action. The owner reports it as done, and someone else records an effectiveness review. Whoever owned the action when it was reported done stays out of the review, after handing it over too, and so does whoever reported it for them. A team of two still gets on: the owner reports the action done themselves, opening it again first if the other member reported it, and the other member reviews it. The action closes only when a review finds the fix effective.
 
 ## See how results changed
 

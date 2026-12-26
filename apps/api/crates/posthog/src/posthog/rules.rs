@@ -271,6 +271,8 @@ pub enum SourceError {
     /// The local auth token file on the server could not be read, is not a regular file, exceeds
     /// the bounded size limit, or holds no usable token. PostHog was not contacted.
     SecretUnreadable,
+    /// The address leads to a private or reserved address. PostHog was not contacted.
+    AddressRefused,
     /// PostHog rejected the auth token (HTTP 401). Distinct from a missing scope.
     Authentication,
     /// PostHog returned HTTP 403 because the key or caller lacks permission.
@@ -299,6 +301,7 @@ pub(crate) fn coverage_reason(error: SourceError) -> CoverageReason {
         SourceError::Authentication => CoverageReason::CredentialRefused,
         SourceError::UnverifiedScope
         | SourceError::SecretUnreadable
+        | SourceError::AddressRefused
         | SourceError::NotFound
         | SourceError::Unavailable
         | SourceError::InvalidResponse
@@ -511,6 +514,9 @@ impl Receipt {
             }
             SourceError::InvalidResponse | SourceError::ResponseTooLarge => {
                 "PostHog answered in a form Open Compliance does not read."
+            }
+            SourceError::AddressRefused => {
+                "The PostHog address leads to a private or reserved address, which is not allowed. Use an address that is reachable from the internet."
             }
             SourceError::SecretUnreadable
             | SourceError::Authentication

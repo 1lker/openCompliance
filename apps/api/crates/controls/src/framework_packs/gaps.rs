@@ -17,7 +17,9 @@ use utoipa::ToSchema;
 
 use super::{
     Origin, PackPath, REQUIREMENT_IS_SECTION, WriteBinding, active_pack,
+    applicability::{self, Applicability},
     format::RequirementDetails,
+    levels::{self, FrameworkLevels},
     packs,
     readiness::{self, ControlEvidence, PreloadedPack, RequirementReadiness},
     section_sums_up,
@@ -53,6 +55,10 @@ pub(crate) enum RequirementState {
     NoControl,
     /// At least one control is mapped.
     Mapped,
+    /// Decided as not applicable, whatever is mapped to it.
+    NotApplicable,
+    /// Outside the level the workspace works towards, whatever is mapped to it.
+    OutsideLevel,
     /// Groups other requirements; its children carry the state.
     Section,
 }
@@ -128,6 +134,13 @@ pub(crate) struct Requirement {
     not_adopted: Vec<NotAdoptedEntry>,
     /// Policies currently linked to the mapped controls, each once.
     policies: Vec<PolicyStanding>,
+    /// What was decided about whether it applies, if anything ever was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    applicability: Option<Applicability>,
+    /// Whether an approver may decide here that it does not apply. False on a section, an ISO
+    /// management system clause and an Annex A control of ISO/IEC 27001.
+    decided_here: bool,
 }
 
 #[derive(Default, Serialize, ToSchema)]
@@ -135,6 +148,15 @@ pub(crate) struct Requirement {
 pub(crate) struct StateCounts {
     no_control: usize,
     mapped: usize,
+    not_applicable: usize,
+    /// Requirements outside the level the workspace works towards.
+    #[serde(skip_serializing_if = "is_none_counted")]
+    #[schema(required = false)]
+    outside_level: usize,
+}
+
+fn is_none_counted(count: &usize) -> bool {
+    *count == 0
 }
 
 /// A free-text citation on a control that is not yet mapped to this pack.
@@ -163,6 +185,11 @@ pub struct GapView {
     /// Requirements in pack order after filters; the ancestors of each match are kept for context.
     requirements: Vec<Requirement>,
     unmapped_citations: Vec<UnmappedCitation>,
+    /// The levels the framework sorts its requirements into, and the one in force. Absent on a preview
+    /// and on a framework without levels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    levels: Option<FrameworkLevels>,
 }
 
 #[derive(Deserialize)]
@@ -352,6 +379,8 @@ pub async fn requirements(
     } else {
         HashMap::new()
     };
+    let mut decided = applicability::of_pack(&mut tx, &member.workspace_id, pack.id).await?;
+    let levels = levels::of_pack(&mut tx, &member.workspace_id, &path, pack.id).await?;
     tx.commit().await.map_err(database_unavailable)?;
 
     let mut by_requirement: HashMap<i64, Vec<MappedControl>> = HashMap::new();
@@ -373,8 +402,18 @@ pub async fn requirements(
     let mut requirements = Vec::with_capacity(rows.len());
     for row in &rows {
         let controls = by_requirement.remove(&row.id).unwrap_or_default();
+        let applicability = decided.remove(&row.id);
         let state = if row.section {
             RequirementState::Section
+        } else if applicability
+            .as_ref()
+            .is_some_and(|decided| decided.not_applicable)
+        {
+            counts.not_applicable += 1;
+            RequirementState::NotApplicable
+        } else if judged.requirements.get(&row.id) == Some(&RequirementReadiness::OutsideLevel) {
+            counts.outside_level += 1;
+            RequirementState::OutsideLevel
         } else if controls.is_empty() {
             counts.no_control += 1;
             RequirementState::NoControl
@@ -425,6 +464,8 @@ pub async fn requirements(
             retired_control_count,
             not_adopted: not_adopted.remove(&row.identifier).unwrap_or_default(),
             policies,
+            applicability,
+            decided_here: !row.section && applicability::refusal(&path, &row.identifier).is_none(),
         });
     }
     let summary = pack
@@ -455,6 +496,7 @@ pub async fn requirements(
         counts,
         requirements,
         unmapped_citations,
+        levels,
     }))
 }
 
@@ -493,6 +535,8 @@ fn preview_response(
             retired_control_count: 0,
             not_adopted: Vec::new(),
             policies: Vec::new(),
+            applicability: None,
+            decided_here: false,
         });
     }
     let summary = summary.with_counts(counts.no_control as i64, 0);
@@ -517,6 +561,7 @@ fn preview_response(
         counts,
         requirements,
         unmapped_citations: Vec::new(),
+        levels: None,
     }))
 }
 
@@ -612,7 +657,7 @@ impl From<ReplayMapping> for Mapping {
     }
 }
 
-async fn record_mapping_event(
+pub(super) async fn record_mapping_event(
     connection: &mut PgConnection,
     member: &Member,
     control: i64,

@@ -78,6 +78,8 @@ import {
   VULNERABILITY_STATUSES,
   VULNERABILITY_TIMELINESS_FILTERS,
 } from "./labels";
+import { ExploitedListText, ExploitedRowFact } from "./exploited";
+import { LikelihoodListText, LikelihoodRowFact } from "./likelihood";
 import { useVulnerabilityOwnerSave } from "./ownerSave";
 import { isSectionedRegister, useVulnerabilitySections, type VulnerabilitySection, type VulnerabilitySectionKey } from "./sections";
 import {
@@ -358,6 +360,7 @@ export default function VulnerabilitiesView({
     route.filters.severity,
     route.filters.source,
     route.filters.timeliness,
+    route.filters.exploited !== undefined,
     // A first and a last day are one filter, the date range.
     route.filters.foundFrom || route.filters.foundTo,
   ].filter(Boolean).length;
@@ -496,6 +499,18 @@ export default function VulnerabilitiesView({
         hasClear
         onChange={(value) => updateFilters({ timeliness: (value as VulnerabilityTimeliness | null) ?? undefined })}
       />
+      <Selector
+        label={t("vulnerabilities.exploited.label")}
+        isLabelHidden
+        value={route.filters.exploited === undefined ? null : String(route.filters.exploited)}
+        options={[
+          { value: "true", label: t("vulnerabilities.exploited.listed") },
+          { value: "false", label: t("vulnerabilities.exploited.notListed") },
+        ]}
+        placeholder={t("vulnerabilities.exploited.label")}
+        hasClear
+        onChange={(value) => updateFilters({ exploited: value ? value === "true" : undefined })}
+      />
     </>
   );
 
@@ -526,27 +541,43 @@ export default function VulnerabilitiesView({
       : t("vulnerabilities.listedOfTotal", { number: formatInlineCount(listedCount), total: formatInlineCount(pageData.summary.total) }))
     : undefined;
   // An open vulnerability past its policy deadline is counted across every page, in ink, when there is one; the link
-  // narrows the list to them.
+  // narrows the list to them. Where the Past due section states the count, the link leaves it out.
   const openPastDue = pageData && !hasFilters ? pageData.summary.openPastDue : 0;
-  const countFacts = countText && openPastDue > 0
+  const openExploited = pageData && !hasFilters ? pageData.summary.openExploited : 0;
+  const filterLink = (key: string, label: string, filter: Partial<VulnerabilityListFilters>) => (
+    <Link
+      key={key}
+      href={vulnerabilityRegisterHref({ ...route, filters: { ...route.filters, ...filter }, page: 1, peekId: null })}
+      type="supporting"
+      color="inherit"
+      onClick={(event) => {
+        if (!isPlainLinkClick(event)) return;
+        event.preventDefault();
+        updateFilters(filter);
+      }}
+    >
+      <Text as="span" type="supporting" color="primary">{label}</Text>
+    </Link>
+  );
+  // Filtered by it, the register says which list it was compared with.
+  const comparedList = pageData && route.filters.exploited !== undefined ? pageData.exploitedList : undefined;
+  // Ordered by it, the rows show the EPSS score, and the register the day of the scores.
+  const isByLikelihood = route.filters.sort === "likelihood_first";
+  const scoredList = pageData && isByLikelihood ? pageData.likelihoodList : undefined;
+  const countFacts = countText && (openPastDue > 0 || openExploited > 0 || comparedList || scoredList)
     ? (
       <Text type="supporting" color="secondary" role="status" hasTabularNumbers>
         <InlineFacts
           items={[
             countText,
-            <Link
-              key="open-past-due"
-              href={vulnerabilityRegisterHref({ ...route, filters: { ...route.filters, timeliness: "open_past_due" }, page: 1, peekId: null })}
-              type="supporting"
-              color="inherit"
-              onClick={(event) => {
-                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                event.preventDefault();
-                updateFilters({ timeliness: "open_past_due" });
-              }}
-            >
-              <Text as="span" type="supporting" color="primary">{t("vulnerabilities.overdueCount", { number: formatInlineCount(openPastDue) })}</Text>
-            </Link>,
+            openPastDue > 0 && filterLink("open-past-due",
+              drawnSections.some((section) => section.key === "past_due")
+                ? timelinessLabels.open_past_due
+                : t("vulnerabilities.overdueCount", { number: formatInlineCount(openPastDue) }), { timeliness: "open_past_due" }),
+            openExploited > 0 && filterLink("open-exploited",
+              t("vulnerabilities.exploited.count", { number: formatInlineCount(openExploited) }), { exploited: true }),
+            comparedList && <ExploitedListText key="list" list={comparedList} />,
+            scoredList && <LikelihoodListText key="scores" list={scoredList} />,
           ]}
         />
       </Text>
@@ -597,7 +628,17 @@ export default function VulnerabilitiesView({
     key: "vulnerability",
     header: t("vulnerabilities.vulnerability"),
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (item) => (
+    renderCell: (item) => {
+      const isScored = Boolean(scoredList?.scoredAt) && item.cveIds.length > 0;
+      const exploitation = item.knownExploited.length > 0 || isScored ? (
+        <InlineFacts
+          items={[
+            item.knownExploited.length > 0 && <ExploitedRowFact key="listed" vulnerability={item} />,
+            isScored && <LikelihoodRowFact key="likelihood" vulnerability={item} />,
+          ]}
+        />
+      ) : undefined;
+      return (
       <RowSummary
         title={titleLink(item)}
         status={item.status === groupStatus ? undefined : <VulnerabilityStatusText status={item.status} />}
@@ -631,6 +672,8 @@ export default function VulnerabilitiesView({
             ]}
           />
         )}
+        columnsDetail={exploitation}
+        stackedDetail={exploitation}
         date={shownProperty("deadline") && <VulnerabilityDeadlineFact vulnerability={item} />}
         menu={rowMenuItems(item).length > 0 ? (
           <MoreMenu
@@ -640,7 +683,8 @@ export default function VulnerabilitiesView({
           />
         ) : undefined}
       />
-    ),
+      );
+    },
   }];
   const defaultSort = defaultVulnerabilitySort(sectioned);
   const currentSort = sort ?? defaultSort;
@@ -767,7 +811,13 @@ export default function VulnerabilitiesView({
     <FilterBar
       committedSearch={route.filters.q ?? ""}
       label={t("vulnerabilities.filter")}
-      count={countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : undefined}
+      count={countText ? (
+        <>
+          <VisuallyHidden role="status">{countText}</VisuallyHidden>
+          {comparedList && <Text type="supporting" color="secondary"><ExploitedListText list={comparedList} /></Text>}
+          {scoredList && <Text type="supporting" color="secondary"><LikelihoodListText list={scoredList} /></Text>}
+        </>
+      ) : undefined}
       endContent={sortControl}
     >
       {searchInput}
@@ -889,6 +939,8 @@ export default function VulnerabilitiesView({
         access={access}
         vulnerabilityId={modalActive ? null : route.peekId}
         listed={peekListed}
+        listedAgainst={pageData?.exploitedList}
+        scoredAgainst={pageData?.likelihoodList}
         fromSearch={fromSearch}
         previousId={previousId}
         nextId={nextId}

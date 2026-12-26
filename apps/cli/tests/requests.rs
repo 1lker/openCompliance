@@ -1,4 +1,4 @@
-//! What the built `oc` command sends to a server and prints.
+//! What the built `oc` command sends to a server, prints and says about a plan.
 
 use std::{
     fs,
@@ -10,9 +10,10 @@ use std::{
 
 use serde_json::Value;
 
-// A redirect, even to the same origin, must never replay the token.
+// A redirect, even to the same origin, must never replay the token, and a plan that leaves
+// something open must never read as in order.
 #[test]
-fn the_cli_does_not_replay_bearer_credentials() {
+fn the_cli_keeps_secrets_and_never_passes_what_a_plan_leaves_open() {
     let executable = env!("CARGO_BIN_EXE_oc");
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
@@ -29,6 +30,8 @@ fn the_cli_does_not_replay_bearer_credentials() {
         let mut child = Command::new(executable)
             .env("OPEN_COMPLIANCE_URL", &origin)
             .env("OPEN_COMPLIANCE_API_TOKEN", &secret)
+            // Nothing listens there: a request to this machine never goes through a proxy.
+            .env("http_proxy", "http://127.0.0.1:9")
             .args(["list", "controls", "--all"])
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
@@ -82,7 +85,7 @@ fn the_cli_does_not_replay_bearer_credentials() {
                 ("malformed", 2) => ("200 OK", serde_json::json!([])),
                 ("recover" | "exhaust", 2..=4) => (
                     "429 Too Many Requests\r\nRetry-After: 0",
-                    serde_json::json!({"error":"bad\u{9b}code","message":format!("wait\u{7f}\u{9b}{secret}")}),
+                    serde_json::json!({"error":"bad\u{9b}code","message":format!("wait\u{7f}\u{9b}{secret}"),"field":"treatment.strategy","problem":secret}),
                 ),
                 _ => panic!("unexpected request"),
             };
@@ -118,6 +121,8 @@ fn the_cli_does_not_replay_bearer_credentials() {
                 let error: Value = serde_json::from_str(stderr.lines().next().unwrap()).unwrap();
                 assert_eq!(error["error"], "http_error");
                 assert_eq!(error["message"], "wait[REDACTED]");
+                assert_eq!(error["field"], "treatment.strategy");
+                assert_eq!(error["problem"], Value::Null);
             }
         }
     }
@@ -200,4 +205,265 @@ fn the_cli_does_not_replay_bearer_credentials() {
         assert!(!output.status.success());
         assert!(!String::from_utf8_lossy(&output.stderr).contains(&secret));
     }
+    a_plan_is_judged_without_a_token(executable, &secret);
+}
+
+/// Runs `oc check plan` on `plan` with no server and no token: the exit status and the findings.
+fn check_plan(executable: &str, plan: &Value, options: &[&str]) -> (i32, Value) {
+    let mut child = Command::new(executable)
+        .env_remove("OPEN_COMPLIANCE_URL")
+        .env_remove("OPEN_COMPLIANCE_API_TOKEN")
+        .args(["--json", "check", "plan", "-"])
+        .args(options)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(plan.to_string().as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    (
+        output.status.code().unwrap(),
+        serde_json::from_slice(&output.stdout).unwrap_or_default(),
+    )
+}
+
+fn a_plan_is_judged_without_a_token(executable: &str, secret: &str) {
+    let folder = tempfile::tempdir().unwrap();
+    let source = folder.path().to_str().unwrap();
+    // The plan says the same of both ways to write the bucket, only the text tells them apart.
+    let write_code = |bucket: &str| {
+        fs::write(
+            folder.path().join("main.tf"),
+            format!(
+                r#"
+                resource "aws_db_instance" "main" {{
+                  publicly_accessible = terraform_data.late.output
+                }}
+                resource "aws_s3_bucket" "logs" {{}}
+                resource "aws_s3_bucket_policy" "logs" {{ bucket = aws_s3_bucket.logs.id }}
+                module "guard" {{
+                  source = "./guard"
+                  bucket = {bucket} # the bucket to guard
+                }}
+                "#
+            ),
+        )
+        .unwrap();
+    };
+    fs::create_dir(folder.path().join("guard")).unwrap();
+    fs::write(
+        folder.path().join("guard/main.tf"),
+        r#"resource "aws_s3_bucket_public_access_block" "this" { bucket = var.bucket }"#,
+    )
+    .unwrap();
+    let resource = |module: &str, kind: &str, name: &str, after: Value, unknown: Value| {
+        serde_json::json!({
+            "address": format!("{module}{}{kind}.{name}", if module.is_empty() { "" } else { "." }),
+            "module_address": module, "mode": "managed", "type": kind, "name": name,
+            "change": {
+                "actions": ["create"], "after": after, "after_unknown": unknown,
+                "after_sensitive": {"password": true},
+            },
+        })
+    };
+    let code = |kind: &str, name: &str, expressions: Value| {
+        serde_json::json!({
+            "mode": "managed", "type": kind, "name": name, "expressions": expressions,
+        })
+    };
+    let database = |setting: Value, unknown: Value| {
+        let mut after = serde_json::json!({
+            "engine": "postgres", "password": secret, "publicly_accessible": false,
+            "storage_encrypted": true, "backup_retention_period": 7,
+        });
+        after
+            .as_object_mut()
+            .unwrap()
+            .extend(setting.as_object().unwrap().clone());
+        resource("", "aws_db_instance", "main", after, unknown)
+    };
+    let everyone = r#"{"Statement":[{"Effect":"Allow","Principal":"*","Action":"s3:GetObject"}]}"#;
+    let bucket_in_module = |restrict: Value, unknown: Value| {
+        [
+            resource(
+                "",
+                "aws_s3_bucket",
+                "logs",
+                serde_json::json!({}),
+                serde_json::json!({"bucket": true}),
+            ),
+            resource(
+                "",
+                "aws_s3_bucket_policy",
+                "logs",
+                serde_json::json!({"policy": everyone}),
+                serde_json::json!({"bucket": true}),
+            ),
+            // The block reaches its bucket only through a variable of the module.
+            resource(
+                "module.guard",
+                "aws_s3_bucket_public_access_block",
+                "this",
+                serde_json::json!({"restrict_public_buckets": restrict}),
+                unknown,
+            ),
+        ]
+    };
+    // The running bucket still has the policy this plan makes private.
+    let repaired = {
+        let private = r#"{"Statement":[{"Effect":"Deny","Principal":"*","Action":"s3:*"}]}"#;
+        let state =
+            |policy: &str| serde_json::json!({"id": "logs", "bucket": "logs", "policy": policy});
+        let mut bucket = resource("", "aws_s3_bucket", "logs", state(everyone), Value::Null);
+        bucket["change"]["actions"] = serde_json::json!(["no-op"]);
+        bucket["change"]["before"] = state(everyone);
+        let mut policy = resource(
+            "",
+            "aws_s3_bucket_policy",
+            "logs",
+            state(private),
+            Value::Null,
+        );
+        policy["change"]["actions"] = serde_json::json!(["update"]);
+        policy["change"]["before"] = state(everyone);
+        [bucket, policy]
+    };
+    // A policy the code only lets go of stays on the running bucket.
+    let mut let_go = repaired.clone();
+    let_go[1]["change"]["actions"] = serde_json::json!(["forget"]);
+    let_go[1]["change"]["after"] = Value::Null;
+    let plan = |resources: &[Value]| {
+        let bucket =
+            serde_json::json!({"references": ["aws_s3_bucket.logs.id", "aws_s3_bucket.logs"]});
+        serde_json::json!({
+            "format_version": "1.2", "complete": true, "errored": false, "planned_values": {},
+            "resource_changes": resources,
+            "configuration": {"root_module": {
+                "resources": [
+                    code("aws_db_instance", "main", serde_json::json!({
+                        "publicly_accessible": {"references": ["terraform_data.late.output"]},
+                    })),
+                    code("aws_s3_bucket", "logs", serde_json::json!({})),
+                    code("aws_s3_bucket_policy", "logs", serde_json::json!({"bucket": bucket})),
+                ],
+                "module_calls": {"guard": {
+                    "source": "./guard",
+                    "expressions": {"bucket": bucket},
+                    "module": {"resources": [code("aws_s3_bucket_public_access_block", "this",
+                        serde_json::json!({"bucket": {"references": ["var.bucket"]}, "restrict_public_buckets": {}}),
+                    )]},
+                }},
+            }},
+        })
+    };
+    let none = || serde_json::json!({});
+    let hidden = |name: &str| serde_json::json!({name: true});
+    // Each plan with the counts of broken, undecided and in order, and the exit status.
+    let plain = "aws_s3_bucket.logs.id";
+    for (case, bucket, resources, counts, status) in [
+        (
+            "safe database",
+            plain,
+            vec![database(none(), none())],
+            [0, 0, 3],
+            0,
+        ),
+        (
+            "public database",
+            plain,
+            vec![database(
+                serde_json::json!({"publicly_accessible": true}),
+                none(),
+            )],
+            [1, 0, 2],
+            1,
+        ),
+        (
+            "late value",
+            plain,
+            vec![database(
+                serde_json::json!({"publicly_accessible": null}),
+                hidden("publicly_accessible"),
+            )],
+            [0, 1, 2],
+            0,
+        ),
+        (
+            "blocked bucket",
+            plain,
+            bucket_in_module(true.into(), none()).to_vec(),
+            [0, 0, 1],
+            0,
+        ),
+        (
+            "open bucket",
+            plain,
+            bucket_in_module(false.into(), none()).to_vec(),
+            [1, 0, 0],
+            1,
+        ),
+        (
+            "late block",
+            plain,
+            bucket_in_module(Value::Null, hidden("restrict_public_buckets")).to_vec(),
+            [0, 1, 0],
+            0,
+        ),
+        (
+            "block of another bucket",
+            r#""${aws_s3_bucket.logs.id}-replica""#,
+            bucket_in_module(true.into(), none()).to_vec(),
+            [0, 1, 0],
+            0,
+        ),
+        ("repaired bucket", plain, repaired.to_vec(), [0, 0, 1], 0),
+        ("policy let go", plain, let_go.to_vec(), [0, 1, 0], 0),
+    ] {
+        write_code(bucket);
+        let plan = plan(&resources);
+        let (code, found) = check_plan(executable, &plan, &["--source", source]);
+        let seen = ["broken", "undecided", "inOrder"].map(|count| found[count].as_u64().unwrap());
+        assert_eq!((seen, code), (counts, status), "{case}");
+        assert!(!found.to_string().contains(secret), "{case}");
+        // The stricter switch fails on what could not be decided too.
+        let strict = i32::from(counts[0] + counts[1] > 0);
+        // Nor is one no test was asked about.
+        let untested = check_plan(executable, &plan, &["--framework", "iso-iec-27701"]);
+        assert_eq!(untested.0, 2, "{case}");
+        assert_eq!(
+            check_plan(executable, &plan, &["--strict", "--source", source]).0,
+            strict,
+            "{case}"
+        );
+        // A plan that covers only a part, or failed, is never a clean one. Older versions do not
+        // write whether it is complete, but the code here holds more than each plan does.
+        for (field, value) in [
+            ("complete", Value::Bool(false)),
+            ("complete", Value::Null),
+            ("errored", Value::Bool(true)),
+        ] {
+            let mut partial = plan.clone();
+            partial[field] = value;
+            assert_eq!(
+                check_plan(executable, &partial, &[]).0,
+                2,
+                "{case}, {field}"
+            );
+        }
+    }
+    assert_eq!(
+        check_plan(
+            executable,
+            &serde_json::json!({"format_version": "1.0"}),
+            &[]
+        )
+        .0,
+        2
+    );
 }

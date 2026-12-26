@@ -1,5 +1,7 @@
 import { useListSearch } from "../../routes/useListSearch";
+import { KEPT_REQUESTS_MAX } from "../../shared/limits";
 import { formatCount } from "../../ui/format";
+import { useEffect, useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -48,9 +50,12 @@ function AskedDocuments({ request, isLabelled }: {
   );
 }
 
-/** What became of an approved request: how it was approved, the agreement and the downloads. */
+/** What became of a request: the team's note on a decline, or how it was approved, the agreement and the downloads. */
 function GrantFacts({ request }: { request: TrustCenterAccessRequest }) {
   const { t } = useTranslation("trust-center");
+  if (request.status === "declined" && request.declineReason) {
+    return <WrittenText color="secondary">{t("requests.declineNote", { note: request.declineReason })}</WrittenText>;
+  }
   if (request.status !== "approved" && request.status !== "expired" && request.status !== "revoked") return null;
   return (
     <InlineFacts>
@@ -99,6 +104,7 @@ function GrantFacts({ request }: { request: TrustCenterAccessRequest }) {
  */
 export default function AccessRequestsSection({
   requests,
+  keptCount,
   status,
   refreshFailed,
   hasOnRequestDocuments,
@@ -114,6 +120,8 @@ export default function AccessRequestsSection({
   onDeclineWaiting,
 }: {
   requests: readonly TrustCenterAccessRequest[] | undefined;
+  /** Unconfirmed requests that join the list once the team has decided on others. */
+  keptCount: number;
   status: "loading" | "ready" | "error";
   /** The list on screen is older than the last attempt to read it. */
   refreshFailed: boolean;
@@ -137,6 +145,15 @@ export default function AccessRequestsSection({
     request.requesterEmail, request.purpose, ...request.documents.map((doc) => doc.title))) ?? [];
   const pending = requests?.filter((request) => request.status === "pending").length ?? 0;
   const waiting = visible.filter((request) => request.status === "pending");
+  const hasMenu = waiting.length > 1;
+  const menuUsed = useRef(false);
+  const { restoreFocus } = search;
+  // The menu goes once it has declined what waited; the keyboard then continues at the search.
+  useEffect(() => {
+    if (hasMenu || !menuUsed.current) return;
+    menuUsed.current = false;
+    restoreFocus();
+  }, [hasMenu, restoreFocus]);
   const erase = (request: TrustCenterAccessRequest) => ({
     label: t("requests.erase"), variant: "destructive" as const, isDisabled: busy, onClick: () => onErase(request),
   });
@@ -245,28 +262,29 @@ export default function AccessRequestsSection({
       />
     ),
   }];
+  // The tab above already says how many wait.
+  const declineAll = hasMenu ? (
+    <MoreMenu
+      label={t("requests.moreAll")}
+      alignment="end"
+      items={[{
+        label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
+        variant: "destructive",
+        isDisabled: busy,
+        onClick: () => { menuUsed.current = true; onDeclineWaiting(waiting, waiting.length < pending); },
+      }]}
+    />
+  ) : undefined;
   return (
     <Region
       title={t("requests.title")}
       isTitleHidden
-      meta={pending > 0 ? t("requests.waiting", { count: pending, number: formatCount(pending) }) : undefined}
-      actions={waiting.length > 1 ? (
-        <MoreMenu
-          label={t("requests.moreAll")}
-          alignment="end"
-          items={[{
-            label: t("requests.declineWaiting", { count: waiting.length, number: formatCount(waiting.length) }),
-            variant: "destructive",
-            isDisabled: busy,
-            onClick: () => onDeclineWaiting(waiting, waiting.length < pending),
-          }]}
-        />
-      ) : undefined}
     >
       {refreshFailed && (
         <PageFailure kind="refresh" headingLevel={3} title={t("requests.refreshFailed")} loadedAt={loadedAt} onRetry={onRetry} />
       )}
-      {(requests?.length || search.q) ? <FilterBar committedSearch={search.q}>{search.input}</FilterBar> : null}
+      {(requests?.length || search.q) ? <FilterBar committedSearch={search.q} endContent={declineAll}>{search.input}</FilterBar> : null}
+      {keptCount > 0 && <Text color="secondary">{t(keptCount < KEPT_REQUESTS_MAX ? "requests.kept" : "requests.keptFull", { count: keptCount, number: formatCount(keptCount) })}</Text>}
       {requests?.length && !visible.length ? (
         <SearchEmpty variant="no-results" />
       ) : status === "loading" && !requests ? (

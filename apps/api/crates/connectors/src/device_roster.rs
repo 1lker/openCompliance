@@ -60,6 +60,36 @@ pub fn reported_before(
     observed_at - contact > Duration::days(i64::from(days))
 }
 
+/// What firmware states in place of a serial number nobody set, in lowercase.
+const PLACEHOLDER_SERIALS: [&str; 15] = [
+    "none",
+    "n/a",
+    "na",
+    "not available",
+    "not specified",
+    "not applicable",
+    "invalid",
+    "unknown",
+    "default string",
+    "system serial number",
+    "chassis serial number",
+    "to be filled by o.e.m.",
+    "123456789",
+    "0123456789",
+    "1234567890",
+];
+
+/// The hardware serial number that identifies one machine, or `None` for a blank and for what
+/// firmware states on many machines: a known placeholder, or one character repeated, such as `0`.
+pub fn real_serial(text: &str) -> Option<&str> {
+    let text = text.trim();
+    let mut characters = text.chars();
+    let first = characters.next()?;
+    let repeated = characters.all(|character| character == first);
+    let lower = text.to_ascii_lowercase();
+    (!repeated && !PLACEHOLDER_SERIALS.contains(&lower.as_str())).then_some(text)
+}
+
 /// Joins two statements about one setting of one device: one that says it is off wins.
 pub fn stricter(a: Option<bool>, b: Option<bool>) -> Option<bool> {
     match (a, b) {
@@ -172,7 +202,8 @@ pub struct Roster {
     /// False whenever the device listing stopped early, failed a page, redacted required fields,
     /// or lacked permission. An incomplete roster never decides any test.
     pub complete: bool,
-    /// Managed active devices, sorted deterministically by `id`. Empty when `!complete`.
+    /// Managed active devices, sorted deterministically by `id`. Empty when `!complete` in every roster
+    /// a test reads; the stored row keeps those of the last complete read.
     pub devices: Vec<Device>,
 }
 
@@ -373,16 +404,8 @@ pub async fn lock_connected_since(
     crate::connector_inventory::connected_since(connection, workspace, provider, fence).await
 }
 
-/// Enforces the persistence invariant before writing: an incomplete roster holds no devices, and
-/// a complete roster keeps its devices sorted deterministically by `id`.
+/// A complete roster as it is stored: its devices sorted deterministically by `id`.
 fn stored_roster(roster: &Roster) -> Roster {
-    if !roster.complete {
-        return Roster {
-            as_of: roster.as_of,
-            complete: false,
-            devices: Vec::new(),
-        };
-    }
     let mut devices = roster.devices.clone();
     devices.sort_by(|a, b| a.id.cmp(&b.id));
     Roster {
@@ -393,9 +416,9 @@ fn stored_roster(roster: &Roster) -> Roster {
 }
 
 /// Records `roster` as the latest one `provider` read for `workspace`, in the caller's
-/// transaction. It replaces an earlier one, also when it was read in part, since the managed
-/// devices are then not known; an incomplete roster is stored with no devices; it never replaces
-/// a roster read later. The roster is stored with no device posture.
+/// transaction. A complete one replaces an earlier one; one read in part only marks the earlier one
+/// incomplete ([`record_incomplete`]). Neither replaces a roster read later. The roster is stored with
+/// no device posture.
 pub async fn record(
     connection: &mut PgConnection,
     workspace: &str,
@@ -406,8 +429,9 @@ pub async fn record(
 }
 
 /// [`record`], with what the device connector reported about each device's security settings and
-/// assigned user. Only the postures of the roster's devices are kept, and none for an incomplete
-/// roster. A user's email is stored only as [`owner_digest`], so the stored roster names nobody;
+/// assigned user. Only the postures of the roster's devices are kept, and a roster read in part
+/// leaves the stored devices and postures as they were, so a failed read does not make the people
+/// they belong to look like people without a managed computer. A user's email is stored only as [`owner_digest`], so the stored roster names nobody;
 /// the People register finds a person's devices by the digest of their email.
 pub async fn record_with_postures(
     connection: &mut PgConnection,
@@ -416,6 +440,9 @@ pub async fn record_with_postures(
     roster: &Roster,
     postures: &[DevicePosture],
 ) -> Result<(), sqlx::Error> {
+    if !roster.complete {
+        return record_incomplete(connection, workspace, provider, roster.as_of).await;
+    }
     let stored = stored_roster(roster);
     let stored_postures = stored_postures(&stored, postures);
     sqlx::query(
@@ -525,9 +552,6 @@ pub fn owner_digest(email: &str) -> Option<String> {
 }
 
 fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPosture> {
-    if !roster.complete {
-        return Vec::new();
-    }
     let ids: BTreeSet<&str> = roster
         .devices
         .iter()
@@ -564,8 +588,36 @@ fn stored_postures(roster: &Roster, postures: &[DevicePosture]) -> Vec<StoredPos
 }
 
 /// Removes `provider`'s device roster row for `workspace` in the caller's transaction so a
-/// connector that disconnected or dropped back to identity-only stops contributing to EDR checks.
+/// connector that disconnected or changed its account stops contributing to EDR checks. Its devices
+/// stay among the assets as last read, but no test passes on them before the next whole read.
 pub async fn remove(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+) -> Result<(), sqlx::Error> {
+    delete(&mut *connection, workspace, provider).await?;
+    crate::asset_inventory::stop_counting_devices(connection, workspace, provider).await
+}
+
+/// Records that a whole read at `as_of` found no devices, for a manager that contributes only while
+/// it manages some: its roster row goes, and its devices are no longer seen.
+pub async fn record_none(
+    connection: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    as_of: DateTime<Utc>,
+) -> Result<(), sqlx::Error> {
+    delete(&mut *connection, workspace, provider).await?;
+    let none = Roster {
+        as_of,
+        complete: true,
+        devices: Vec::new(),
+    };
+    crate::asset_inventory::reconcile_devices(connection, workspace, provider, &none).await?;
+    Ok(())
+}
+
+async fn delete(
     connection: &mut PgConnection,
     workspace: &str,
     provider: Provider,
@@ -1108,13 +1160,6 @@ mod tests {
                 .contains("example.com")
         );
         assert_eq!(owner_digest("  "), None);
-
-        let incomplete = Roster {
-            as_of,
-            complete: false,
-            devices: vec![device("a", Platform::Macos)],
-        };
-        assert!(stored_postures(&incomplete, &postures).is_empty());
     }
 
     fn device(id: &str, platform: Platform) -> Device {

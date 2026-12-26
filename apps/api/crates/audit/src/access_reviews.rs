@@ -8,12 +8,15 @@
 //! member who created one and the member responsible for it count as its owners, so neither decides
 //! on it.
 
+mod departures;
 pub mod evidence;
 pub mod keep;
 pub mod list_file;
 pub mod live;
 pub mod schedule;
 pub mod work;
+pub use departures::{AccessReviewDeparture, AccessReviewDepartureState};
+
 use axum::response::{IntoResponse, Response};
 use open_compliance_connectors::connector_inventory::accounts;
 use std::collections::{BTreeMap, BTreeSet};
@@ -215,6 +218,12 @@ pub struct AccessReviewAccount {
     /// the open review off: they could be the signer, and nobody else looked at it.
     #[sqlx(default)]
     pub decide_again: bool,
+    /// The account's person has left or is leaving: now while the review is open, and as the decider
+    /// could see it once it is signed off. Null on the viewer's own account, when nobody or more
+    /// than one person may own the account, and for a decision made before this was kept.
+    #[sqlx(skip)]
+    #[schema(required = true)]
+    pub departure: Option<AccessReviewDeparture>,
     /// A service account of the workspace, as it stood when a workspace members review started.
     /// Null for a member or an account of another system.
     #[sqlx(json(nullable))]
@@ -231,6 +240,9 @@ pub struct EarlierAccessDecision {
     pub reason: Option<String>,
     pub decided_by: PersonRef,
     pub decided_at: DateTime<Utc>,
+    /// That the account's person had left or was leaving, as whoever decided could see it.
+    #[schema(required = true)]
+    pub departure: Option<AccessReviewDeparture>,
 }
 
 /// A service account frozen in a workspace members review. Its last use is the account's
@@ -342,6 +354,12 @@ pub struct AccessReviewDetail {
     /// Whether everybody who may sign the open review off took part in it, so that the signed-off
     /// review will say so. The same for every viewer.
     pub participant_signs: bool,
+    /// The members who may sign the open review off. Empty for a viewer who reads only a part of the review.
+    pub next_signers: Vec<PersonRef>,
+    /// Whether the list of the HR system or identity provider that people come from is missing,
+    /// incomplete or too old, so that some who left or are leaving may carry no mark. False for a
+    /// viewer who may not read the people records.
+    pub leavers_unread: bool,
     /// When somebody who took part signs or signed: the program managers who could have signed
     /// instead, but lost that role or left the workspace after the review started. Empty for a viewer
     /// who reads only a part of the review.
@@ -425,6 +443,11 @@ pub struct RecordAccessDecision {
     #[serde(default, deserialize_with = "stated")]
     #[schema(value_type = Option<DateTime<Utc>>, required = false)]
     pub expected_decided_at: Option<Option<DateTime<Utc>>>,
+    /// The account's `departure` as the member read it, null when it had none. The decision keeps it. If the account
+    /// has another one now, nothing is saved and the answer is `revision_changed`.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub expected_departure: Option<AccessReviewDeparture>,
 }
 
 /// Records the removal of one revoked account.
@@ -568,9 +591,11 @@ const ACCOUNT_SELECT: &str = concat!(
                 'decidedBy', ",
     person_sql!("account.workspace_id", "earlier.decided_by_member_id"),
     ",
-                'decidedAt', earlier.decided_at) ORDER BY earlier.decided_at)
+                'decidedAt', earlier.decided_at,
+                'departure', earlier.departure) ORDER BY earlier.decided_at)
              FROM jsonb_to_recordset(account.earlier_decisions) AS earlier(
-                 decision text, reason text, decided_by_member_id text, decided_at timestamptz
+                 decision text, reason text, decided_by_member_id text, decided_at timestamptz,
+                 departure jsonb
              )), '[]') AS earlier_decisions,
             account.removed_on,
             account.removal_reference, ",
@@ -856,6 +881,29 @@ async fn read_detail(
             .iter()
             .any(|again| again.to_string() == account.id);
     }
+    let departures = if open {
+        departures::read(&mut *connection, member, id).await
+    } else {
+        departures::read_stored(&mut *connection, member, id).await
+    }
+    .map_err(errors::database_unavailable)?;
+    for account in &mut accounts {
+        account.departure = departures.of(&account.id);
+        for earlier in &mut account.earlier_decisions {
+            earlier.departure = earlier
+                .departure
+                .take()
+                .filter(|_| !account.own)
+                .and_then(|departure| departure.seen_by(member));
+        }
+    }
+    let mut next_signers = if open && all_accounts {
+        work::read_signers(&mut *connection, &member.workspace_id, id)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        Vec::new()
+    };
     let mut former_managers =
         if all_accounts && (signers.participants_only || review.signer_took_part) {
             work::read_former_managers(&mut *connection, &member.workspace_id, id)
@@ -875,6 +923,7 @@ async fn read_detail(
     people::as_seen_by(member.role, [&mut review]);
     people::as_seen_by(member.role, &mut accounts);
     people::as_seen_by(member.role, &mut former_managers);
+    people::as_seen_by(member.role, &mut next_signers);
     let is_reviewer = review.reviewer.id == member.member_id
         || review
             .system_reviewers
@@ -887,6 +936,8 @@ async fn read_detail(
         lacks_signer: signers.nobody,
         needs_other_decision: !decide_again.is_empty(),
         participant_signs: signers.participants_only,
+        next_signers,
+        leavers_unread: departures.unread,
         former_managers,
         evidence: added,
         suggested_control,
@@ -1558,6 +1609,12 @@ async fn freeze_service_accounts(
                               JOIN custom_rules rule
                                 ON (rule.workspace_id, rule.id) = (grant_row.workspace_id, grant_row.rule_id)
                               WHERE (grant_row.workspace_id, grant_row.token_id) = (service.workspace_id, service.id)
+                              UNION ALL
+                              SELECT jsonb_build_object('kind', 'list', 'id', list.id::text, 'title', list.name)
+                              FROM api_token_custom_lists grant_row
+                              JOIN custom_lists list
+                                ON (list.workspace_id, list.id) = (grant_row.workspace_id, grant_row.list_id)
+                              WHERE (grant_row.workspace_id, grant_row.token_id) = (service.workspace_id, service.id)
                           ) granted), '[]'::jsonb)
          FROM (SELECT account.workspace_id, account.id, account.name, first.created_at,
                       first.created_by_member_id AS created_by,
@@ -1633,7 +1690,7 @@ async fn freeze_pasted_list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "The viewer's own account (access_review_own_account), or the session does not match", body = ApiError),
         (status = 404, description = "Access review or account unavailable in this scope", body = ApiError),
-        (status = 409, description = "The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt (revision_changed)", body = ApiError),
+        (status = 409, description = "The review is signed off (access_review_completed), the account's removal is already recorded (access_review_removal_recorded), or somebody decided the account since expectedDecidedAt or its departure is not expectedDeparture (revision_changed)", body = ApiError),
         (status = 500, description = "Decision could not be stored", body = ApiError)
     )
 )]
@@ -1671,10 +1728,22 @@ pub async fn decide(
     {
         return Err(errors::conflict(ErrorCode::RevisionChanged));
     }
+    let departures = departures::read(&mut tx, &member, id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let is_shown = departures.is_shown(&input.account_id, input.expected_departure.as_ref());
+    if !saved && !is_shown {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
+    let departure = departures.to_store(&input.account_id);
     sqlx::query(
         "UPDATE access_review_accounts
          SET decision = $4, reason = $5, decided_by_member_id = $6,
-             decided_at = statement_timestamp()
+             decided_at = statement_timestamp(),
+             departure_state = CASE WHEN $11 THEN $7 ELSE departure_state END,
+             departure_last_day = CASE WHEN $11 THEN $8 ELSE departure_last_day END,
+             departure_hr_only = CASE WHEN $11 THEN $9 ELSE departure_hr_only END,
+             departure_hr_active = CASE WHEN $11 THEN $10 ELSE departure_hr_active END
          WHERE workspace_id = $1 AND review_id = $2 AND id = $3",
     )
     .bind(&member.workspace_id)
@@ -1683,6 +1752,11 @@ pub async fn decide(
     .bind(input.decision)
     .bind(&reason)
     .bind(&member.member_id)
+    .bind(departure.map(|departure| departure.state))
+    .bind(departure.and_then(|departure| departure.last_day))
+    .bind(departure.map(|departure| departure.hr_only))
+    .bind(departure.map(|departure| departure.hr_active))
+    .bind(is_shown)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;

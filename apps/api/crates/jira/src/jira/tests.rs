@@ -10,8 +10,8 @@ use super::{
     observe,
     rules::{self, ACCESS_JUDGE, ACCESS_RULE, JUDGE, Outcome, RULE, TicketStanding},
     test_support::{
-        ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, SITE_URL, default_settings,
-        settings_with, token_file, token_file_with,
+        ACCOUNT_EMAIL, API_TOKEN, APPROVER_ID, CLOUD_ID, FakeJira, REQUESTER_ID, SITE_URL,
+        default_settings, settings_with, token_file, token_file_with,
     },
 };
 use crate::connector_contract::{health::HealthState, portable};
@@ -146,6 +146,117 @@ async fn approved_fixture_passes_replays_offline_and_uses_get_metadata_only() {
             "CHG-102"
         )]
     );
+
+    // A type or status Jira does not have leaves tickets out, or misses an approval, without an
+    // error. The failure stays, without a complete list; nothing passes.
+    for (types, statuses, approved, missing) in [
+        (
+            vec!["Change", "Chnage"],
+            vec!["Implemented"],
+            vec!["Approved"],
+            "chnage",
+        ),
+        (
+            vec!["Change"],
+            vec!["Implemented", "Closd"],
+            vec!["Approved"],
+            "closd",
+        ),
+        (
+            vec!["Change"],
+            vec!["Implemented"],
+            vec!["Approved", "Aproved"],
+            "aproved",
+        ),
+    ] {
+        let misspelled = settings_with(Some(vec!["CHG"]), Some(types), Some(statuses), Some(30))
+            .with_for(
+                rules::PARAMETERS.parameters,
+                rules::APPROVED_STATUSES.key,
+                crate::test_settings::Value::Names {
+                    names: approved.into_iter().map(str::to_owned).collect(),
+                },
+            );
+        for expected in [Outcome::Failed, Outcome::InsufficientEvidence] {
+            // The approved statuses count for projects outside Service Management only.
+            let approver = if expected == Outcome::Failed {
+                REQUESTER_ID
+            } else {
+                APPROVER_ID
+            };
+            if missing == "aproved" {
+                fake.serve_software_change(Utc::now(), approver);
+            } else if expected == Outcome::Failed {
+                fake.serve_self_approved(Utc::now());
+            } else {
+                fake.serve_approved(Utc::now());
+            }
+            let collected = observe(&config, &misspelled, super::deadline()).await;
+            assert_eq!(collected.receipt.inputs.unknown_names, [missing]);
+            assert_eq!(collected.health.state, HealthState::Verified);
+            let result = rules::result(
+                "northwind",
+                config.cloud_id(),
+                &config.target_name(),
+                &collected.receipt.inputs,
+                &collected.receipt.assessment,
+                &collected.settings,
+                collected.started_at,
+            );
+            assert_eq!(verify_portable("northwind", &result), expected);
+            assert!(result.failing_resources().is_empty());
+            assert!(
+                result
+                    .observations()
+                    .iter()
+                    .any(|fact| { fact.key == "names-not-found" && fact.detail.contains(missing) })
+            );
+        }
+        if missing == "aproved" {
+            fake.serve_approved(Utc::now());
+            let collected = observe(&config, &misspelled, super::deadline()).await;
+            assert!(collected.receipt.inputs.unknown_names.is_empty());
+            assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+        }
+    }
+
+    // A name that differs only in upper and lower case is the same name, in Turkish and German too.
+    for (configured, read, expected) in [
+        (&["İptal"][..], "iptal", "İptal"),
+        (&["iptal"], "İPTAL", "iptal"),
+        (&["kapalı"], "KAPALI", "kapalı"),
+        (&["änderung"], "Änderung", "änderung"),
+        // Another letter is another name, and a name in the settings stays as it is.
+        (&["Onaylı"], "Onayli", "Onayli"),
+        (&["onayli"], "Onaylı", "Onaylı"),
+        (&["kapali", "kapalı"], "Kapalı", "Kapalı"),
+        (&["kapali", "kapalı"], "kapali", "kapali"),
+    ] {
+        let mut name = read.to_owned();
+        crate::ticketing_approval::ConfiguredNames::new(configured.iter().copied())
+            .adopt(&mut name);
+        assert_eq!(name, expected);
+    }
+    let other_case = settings_with(
+        Some(vec!["CHG"]),
+        Some(vec!["Change"]),
+        Some(vec!["ımplemented"]),
+        Some(30),
+    );
+    fake.serve_approved(Utc::now());
+    let collected = observe(&config, &other_case, super::deadline()).await;
+    assert!(collected.receipt.inputs.unknown_names.is_empty());
+    assert_eq!(collected.receipt.assessment.outcome, Outcome::Passed);
+
+    // A refused look-up leaves the test undecided, and says nothing about the connection.
+    fake.refuse_name_lists();
+    let collected = observe(&config, &other_case, super::deadline()).await;
+    assert_eq!(
+        collected.receipt.assessment.outcome,
+        Outcome::InsufficientEvidence
+    );
+    assert_eq!(collected.receipt.assessment.sampled_tickets, 1);
+    assert_eq!(collected.health.state, HealthState::Verified);
 }
 
 #[tokio::test]

@@ -5,10 +5,17 @@ import collections
 import http.client
 import json
 import os
+import re
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
+# How long ZAP may take, after the last request of a pass, to read the answers it still holds.
+PASSIVE_WAIT_SECONDS = 600
+# ZAP's rule "PII Disclosure", which looks for card numbers.
+PII_RULE = "10062"
+DIGEST = re.compile(r"[0-9a-f]{64}")
 EXCLUDED_PATH_PREFIXES = (
     "/api/session",
     "/api/example/session",
@@ -94,6 +101,33 @@ def collect_all_alerts(zap_api_fn, target, page_size=5000):
         if len(batch) < page_size:
             break
     return alerts
+
+
+def is_part_of_digest(evidence, body):
+    """Whether every place where the text stands in the answer lies inside a hexadecimal digest."""
+    runs = [run for run in re.findall(r"[0-9A-Za-z]+", body) if evidence in run]
+    return bool(runs) and all(DIGEST.fullmatch(run) for run in runs)
+
+
+def without_card_numbers_in_digests(alerts, zap_api):
+    """ZAP takes thirteen digits in a row for a card number, also in the middle of a SHA-256 digest."""
+    def is_digest(alert):
+        if alert.get("pluginId") != PII_RULE or not alert.get("evidence"):
+            return False
+        message = zap_api("core/view/message/", {"id": alert["messageId"]})["message"]
+        return is_part_of_digest(alert["evidence"], message["responseBody"])
+
+    return [alert for alert in alerts if not is_digest(alert)]
+
+
+def high_alerts(alerts):
+    """Each kind of High alert once: how often it came up, and the first place by alphabet."""
+    places = collections.defaultdict(list)
+    for alert in alerts:
+        if alert.get("risk") == "High":
+            path = urllib.parse.urlsplit(alert.get("url", "")).path
+            places[alert.get("alert", "Unknown")].append(f"{alert.get('method')} {path}")
+    return {name: {"count": len(found), "place": min(found)} for name, found in sorted(places.items())}
 
 
 def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir):
@@ -227,22 +261,27 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
                 break
             time.sleep(1)
 
+        reads_answered = 0
         for gp in get_paths:
             try:
                 with proxy_opener.open(target + gp, timeout=10) as r:
                     r.read()
+                reads_answered += 1
+            except urllib.error.HTTPError as refused:
+                # ZAP answers 502 or 504 itself when the app does not.
+                reads_answered += refused.code < 500
             except Exception:
                 pass
 
-        for _ in range(120):
-            rem = int(zap_api("pscan/view/recordsToScan/").get("recordsToScan", "0"))
-            if rem == 0:
+        for _ in range(PASSIVE_WAIT_SECONDS):
+            unread = int(zap_api("pscan/view/recordsToScan/").get("recordsToScan", "0"))
+            if unread == 0:
                 break
             time.sleep(1)
 
         alive_after = check_session_alive(cookie_pair) if cookie_pair else None
         total_messages, api_200 = collect_pass_messages(zap_api, target)
-        alerts = collect_all_alerts(zap_api, target)
+        alerts = without_card_numbers_in_digests(collect_all_alerts(zap_api, target), zap_api)
         risks = collections.Counter(a.get("risk", "Unknown") for a in alerts)
         with open(os.path.join(out_dir, f"alerts-{label}.json"), "w", encoding="utf-8") as fh:
             json.dump(
@@ -260,6 +299,9 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
                 indent=2,
             )
         summary["passes"][label] = {
+            "reads_tried": len(get_paths),
+            "reads_answered": reads_answered,
+            "unread_answers": unread,
             "session_alive_before": alive_before,
             "session_alive_after": alive_after,
             "total_messages": total_messages,
@@ -267,6 +309,7 @@ def run_zap_scan(zport, key_file, target, origin, openapi_src, out_dir, tmp_dir)
             "authenticated_200_ok": len(api_200) > 0,
             "alert_count": len(alerts),
             "risk_counts": dict(risks),
+            "high_alerts": high_alerts(alerts),
         }
         clear_replacer()
 

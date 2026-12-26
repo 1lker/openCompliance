@@ -14,13 +14,15 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use chrono::{DateTime, Utc};
+use open_compliance_core::file_pieces::held_body;
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use utoipa::ToSchema;
 
 use super::{
     DEFAULT_TITLE, IntakeForm, MAX_ACCESS_DAYS, Visitor, bind_actor, branding, extras, is_blocked,
-    limit_intake, mail, mailbox_key, nda_pdf, record_download, subscriptions::SubscriptionLanguage,
+    limit_intake, mail, mailbox_key, nda_pdf, open_downloads, record_download,
+    subscriptions::SubscriptionLanguage,
 };
 use crate::{
     AppError, AppState, ErrorCode,
@@ -41,7 +43,7 @@ use crate::{
     people::{PersonRef, person_json},
     route_guard::MANAGE_PROGRAM,
     valid_id,
-    validation::{optional_text, single_line_text, valid_mailbox},
+    validation::{mailbox_spellings, optional_text, seen_label, single_line_text, valid_mailbox},
     workspace_logo::{self, PrintLogo, StoredLogo},
 };
 
@@ -65,6 +67,14 @@ const LIST_LIMIT: i64 = 200;
 /// is read.
 const MAX_WATERMARK_BYTES: usize = crate::evidence_store::MAX_OBJECT_BYTES;
 const REQUEST_ID_LEN: usize = 32;
+/// Unconfirmed requests kept for a workspace whose list has no place for them; beyond that the
+/// oldest go, so that new visitors are never refused. The web app says so (`KEPT_REQUESTS_MAX` in
+/// `shared/limits.ts`).
+const MAX_KEPT_REQUESTS: i64 = 1000;
+/// Days a request is kept at most while it finds no place on the list.
+pub(super) const KEPT_DAYS: i32 = 30;
+/// Days after which a request goes in any case, also one that could never be handed over.
+pub(super) const KEPT_DAYS_AT_MOST: i32 = 90;
 /// Most emails one public form sends in a day to an address nobody confirmed, so that it cannot be
 /// used to fill a stranger's mailbox.
 pub(super) const MAX_UNCONFIRMED_MAILS: usize = 3;
@@ -180,6 +190,8 @@ pub struct TrustCenterAccessRequestList {
     access: Member,
     requests: Vec<TrustCenterAccessRequest>,
     pending_count: i64,
+    /// Unconfirmed requests that join the list once the team has decided on others.
+    kept_count: i64,
 }
 
 /// Request body to approve a waiting access request.
@@ -328,6 +340,12 @@ struct CheckedRequest {
     document_ids: Vec<String>,
 }
 
+/// A name typed into a public form, without the characters that hide or reorder the text around
+/// them. One that shapes the letters beside it, as in some Persian names, stays.
+fn typed_name(value: &str) -> Option<String> {
+    single_line_text(&seen_label(value), TITLE_MAX)
+}
+
 impl CreateAccessRequest {
     fn check(self) -> Result<CheckedRequest, AppError> {
         let mut document_ids = self.document_ids;
@@ -340,8 +358,8 @@ impl CreateAccessRequest {
             return Err(invalid());
         }
         Ok(CheckedRequest {
-            name: single_line_text(&self.name, TITLE_MAX).ok_or_else(invalid)?,
-            organisation: single_line_text(&self.organisation, TITLE_MAX).ok_or_else(invalid)?,
+            name: typed_name(&self.name).ok_or_else(invalid)?,
+            organisation: typed_name(&self.organisation).ok_or_else(invalid)?,
             email: valid_mailbox(&self.email).ok_or_else(invalid)?,
             purpose: optional_text(self.purpose.as_deref(), TEXT_MAX)?,
             language: self.language,
@@ -611,6 +629,7 @@ fn new_token() -> Result<(String, [u8; 32]), AppError> {
 )]
 pub async fn list(
     State(state): State<AppState>,
+    mailer: Option<Extension<Mailer>>,
     headers: HeaderMap,
 ) -> Result<Json<TrustCenterAccessRequestList>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -639,11 +658,13 @@ pub async fn list(
         .iter()
         .filter(|r| r.status == AccessRequestStatus::Pending)
         .count() as i64;
+    let kept_count = kept_count(&mut tx, &member.workspace_id, mailer.is_some()).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrustCenterAccessRequestList {
         access: member,
         requests,
         pending_count,
+        kept_count,
     }))
 }
 
@@ -761,10 +782,13 @@ pub async fn approve(
     let request = load_request(&mut tx, &member.workspace_id, &id)
         .await?
         .ok_or_else(not_found)?;
+    let sends_email = mailer.is_some();
     let delivery = LinkDelivery::prepare(&mut tx, mailer, &request, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let access_url = access_url(&state.access, &member.workspace_id, &token);
     let link_email = delivery.send(&request, &access_url, false).await;
+    // After the email, which a browser that gives up meanwhile must not cost.
+    fill_places(&state, &member.workspace_id, sends_email).await;
     Ok(Json(AccessRequestDecision {
         access: member,
         request,
@@ -790,6 +814,7 @@ pub async fn decline(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
+    mailer: Option<Extension<Mailer>>,
     payload: Result<Json<DeclineAccessRequest>, JsonRejection>,
 ) -> Result<Json<AccessRequestDecision>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -824,6 +849,7 @@ pub async fn decline(
         .await?
         .ok_or_else(not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    fill_places(&state, &member.workspace_id, mailer.is_some()).await;
     Ok(Json(AccessRequestDecision {
         access: member,
         request,
@@ -845,6 +871,7 @@ pub async fn decline(
 pub async fn decline_waiting(
     State(state): State<AppState>,
     headers: HeaderMap,
+    mailer: Option<Extension<Mailer>>,
     payload: Result<Json<DeclineWaitingRequests>, JsonRejection>,
 ) -> Result<Json<DeclinedWaitingRequests>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -878,6 +905,7 @@ pub async fn decline_waiting(
         drop_waiting_notice(&mut tx, &member.workspace_id, id).await?;
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
+    fill_places(&state, &member.workspace_id, mailer.is_some()).await;
     Ok(Json(DeclinedWaitingRequests {
         access: member,
         declined: declined.len() as i64,
@@ -1034,20 +1062,32 @@ pub async fn erase_requester(
     )
     .await
     .map_err(errors::database_unavailable)?;
+    let address: Option<String> = sqlx::query_scalar(
+        "SELECT requester_email FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND id = $2 AND requester_email IS NOT NULL",
+    )
+    .bind(&member.workspace_id)
+    .bind(&id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let spellings = address
+        .as_deref()
+        .map(mailbox_spellings)
+        .unwrap_or_default();
     // One person can have asked more than once: every request of the address is locked, in one order.
     // now() is the same in both statements, so what is recorded is what was changed.
     let requests: Vec<(String, String, bool)> = sqlx::query_as(
         "SELECT r.id, r.status, coalesce(r.expires_at <= now(), false)
          FROM trust_center_access_requests r
          WHERE r.workspace_id = $1 AND r.requester_erased_at IS NULL
-           AND lower(r.requester_email) = (
-               SELECT lower(asked.requester_email) FROM trust_center_access_requests asked
-               WHERE asked.workspace_id = $1 AND asked.id = $2)
+           AND lower(r.requester_email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)
          ORDER BY r.id
          FOR UPDATE OF r",
     )
     .bind(&member.workspace_id)
-    .bind(&id)
+    .bind(&spellings)
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1067,13 +1107,12 @@ pub async fn erase_requester(
         return Err(conflict(ErrorCode::LegalHoldActive));
     }
     sqlx::query(
-        "DELETE FROM trust_center_unconfirmed_requests u
-         USING trust_center_access_requests r
-         WHERE u.workspace_id = $1 AND (r.workspace_id, r.id) = ($1, $2)
-           AND lower(u.requester_email) = lower(r.requester_email)",
+        "DELETE FROM trust_center_unconfirmed_requests
+         WHERE workspace_id = $1 AND lower(requester_email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)",
     )
     .bind(&member.workspace_id)
-    .bind(&id)
+    .bind(&spellings)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1168,15 +1207,16 @@ pub async fn create(
     }
     // Every submission counts toward the hourly limit, also one that adds to a waiting request.
     limit_intake(&mut tx, &slug, IntakeForm::AccessRequest, &visitor).await?;
-    require_room(&mut tx, &slug).await?;
     // Without email nobody can confirm an address, so the request goes straight to the team. So it
     // does on a restored copy that nobody confirmed yet, which mails no visitor.
     let confirm_by_email = mailer.is_some()
         && !open_compliance_core::installation_identity::is_paused_held(&mut tx)
             .await
             .map_err(errors::database_unavailable)?;
+    require_room(&mut tx, &slug, confirm_by_email).await?;
     if !is_blocked(&mut tx, &slug, &request.email).await? {
-        if confirm_by_email {
+        // Beside a confirmed request of the address, one nobody can confirm is kept for later too.
+        if confirm_by_email || waits_confirmed(&mut tx, &slug, &request.email).await? {
             ask_to_confirm(&mut tx, &slug, &request).await?;
         } else {
             receive(&mut tx, &slug, &request, false).await?;
@@ -1192,6 +1232,24 @@ pub async fn create(
     ))
 }
 
+/// Whether the address already waits on the team's list with a request it confirmed.
+async fn waits_confirmed(
+    connection: &mut PgConnection,
+    slug: &str,
+    email: &str,
+) -> Result<bool, AppError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM trust_center_access_requests
+         WHERE workspace_id = $1 AND lower(requester_email) = lower($2) AND status = 'pending'
+           AND email_confirmed_at IS NOT NULL)",
+    )
+    .bind(slug)
+    .bind(email)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
 /// Keeps a request aside and queues the email that asks its address to confirm it. An address that
 /// was sent [`MAX_UNCONFIRMED_MAILS`] in a day and confirmed none gets no more.
 async fn ask_to_confirm(
@@ -1199,14 +1257,16 @@ async fn ask_to_confirm(
     slug: &str,
     request: &CheckedRequest,
 ) -> Result<(), AppError> {
-    // The hourly cleanup may run late, so the age is checked here too.
+    // The hourly cleanup may run late, so the age is checked here too. Those kept for the team are
+    // sent no more emails and can be many, so only the last day's are read.
     let asked: Vec<String> = sqlx::query_scalar(
         "SELECT requester_email FROM trust_center_unconfirmed_requests
          WHERE workspace_id = $1
-           AND (next_attempt IS NOT NULL
+           AND ((next_attempt IS NOT NULL AND attempts < $2)
                 OR requested_at > statement_timestamp() - interval '24 hours')",
     )
     .bind(slug)
+    .bind(CONFIRMATION_ATTEMPTS)
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1318,7 +1378,7 @@ pub async fn confirm(
     if request.document_ids.is_empty() {
         return Err(not_found());
     }
-    require_room(&mut tx, &slug).await?;
+    require_room(&mut tx, &slug, mailer.is_some()).await?;
     if is_blocked(&mut tx, &slug, &request.email).await? {
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(StatusCode::NO_CONTENT);
@@ -1393,11 +1453,43 @@ async fn lock_requests(connection: &mut PgConnection, slug: &str) -> Result<(), 
 
 /// Kept requests whose confirmation nobody will be sent: the email was given up ($2 attempts), or
 /// this server sends none ($1 is false).
-const UNSENT_SQL: &str = "next_attempt IS NOT NULL
+pub(super) const UNSENT_SQL: &str = "next_attempt IS NOT NULL
     AND (NOT $1 OR (attempts >= $2 AND next_attempt <= statement_timestamp()))";
 
-/// Gives the team every request whose visitor could not be asked to confirm it.
-pub(super) async fn hand_over_due(state: &AppState, sends_email: bool) -> Result<(), AppError> {
+/// Whether the address of the kept request `u` waits on the list with a confirmed request, which an
+/// unconfirmed one must not change.
+const BEHIND_CONFIRMED_SQL: &str = "EXISTS (SELECT FROM trust_center_access_requests listed
+    WHERE listed.workspace_id = u.workspace_id AND listed.status = 'pending'
+      AND listed.email_confirmed_at IS NOT NULL
+      AND lower(listed.requester_email) = lower(u.requester_email))";
+
+/// How many requests wait for a place on the team's list. One about to be handed over is not counted.
+async fn kept_count(
+    connection: &mut PgConnection,
+    slug: &str,
+    sends_email: bool,
+) -> Result<i64, AppError> {
+    let is_full = room(connection, slug, false).await? == 0;
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FROM trust_center_unconfirmed_requests u
+         WHERE u.workspace_id = $3 AND {UNSENT_SQL} AND ($4 OR {BEHIND_CONFIRMED_SQL}) AND {}",
+        super::is_public_sql("$3")
+    )))
+    .bind(sends_email)
+    .bind(CONFIRMATION_ATTEMPTS)
+    .bind(slug)
+    .bind(is_full)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+/// Gives the team every request whose visitor could not be asked to confirm it, and answers the
+/// workspaces whose requests stayed where they were: theirs wait longer, up to [`KEPT_DAYS_AT_MOST`].
+pub(super) async fn hand_over_due(
+    state: &AppState,
+    sends_email: bool,
+) -> Result<Vec<String>, AppError> {
     let slugs: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT DISTINCT workspace_id FROM trust_center_unconfirmed_requests
          WHERE {UNSENT_SQL} AND {}",
@@ -1408,50 +1500,105 @@ pub(super) async fn hand_over_due(state: &AppState, sends_email: bool) -> Result
     .fetch_all(&state.pool)
     .await
     .map_err(errors::database_unavailable)?;
+    let mut left = Vec::new();
     for slug in slugs {
-        // One workspace that fails holds up no other; the next round tries it again.
-        if hand_over(state, &slug, sends_email).await.is_err() {
-            tracing::warn!(workspace = %slug, "Could not hand unconfirmed Trust Center requests to the team");
+        match hand_over(state, &slug, sends_email).await {
+            Ok(true) => (),
+            Ok(false) => left.push(slug),
+            Err(_) => {
+                // One workspace that fails holds up no other; the next round tries it again.
+                tracing::warn!(workspace = %slug, "Could not hand unconfirmed Trust Center requests to the team");
+                left.push(slug);
+            }
         }
     }
-    Ok(())
+    Ok(left)
+}
+
+/// After a decision made places free: the requests kept behind the list take them at once, so that
+/// the next read of the list shows them. One that fails is tried again by [`hand_over_due`].
+async fn fill_places(state: &AppState, slug: &str, sends_email: bool) {
+    let _ = hand_over(state, slug, sends_email).await;
 }
 
 /// Puts the kept requests of one workspace that no email will ask about on the team's list, marked
-/// as unconfirmed. The number that already waits is no reason to lose one: the hourly limit
-/// admitted it. A restored copy that nobody confirmed yet leaves them where they are.
-pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Result<(), AppError> {
+/// as unconfirmed, the oldest first. One that finds no [`room`], or whose address waits with a
+/// confirmed request, stays kept until the team has decided on others, for [`KEPT_DAYS`] and among
+/// the newest [`MAX_KEPT_REQUESTS`]. A restored copy that nobody confirmed yet leaves them where
+/// they are and answers false.
+pub async fn hand_over(state: &AppState, slug: &str, sends_email: bool) -> Result<bool, AppError> {
     let mut tx = lock_intake(state, slug).await?;
     if open_compliance_core::installation_identity::is_paused_held(&mut tx)
         .await
         .map_err(errors::database_unavailable)?
     {
-        return Ok(());
+        return Ok(false);
     }
-    let kept: Vec<sqlx::types::Json<CreateAccessRequest>> =
-        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+    // A request that is dropped, such as one of a sender blocked meanwhile, leaves its place to the
+    // next one before the oldest are cut.
+    loop {
+        let room = room(&mut tx, slug, false).await?;
+        if room == 0 {
+            break;
+        }
+        let kept: Vec<(i64, serde_json::Value)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "WITH unsent AS (
                  DELETE FROM trust_center_unconfirmed_requests
-                 WHERE workspace_id = $3 AND {UNSENT_SQL} RETURNING id, request)
-             SELECT request FROM unsent ORDER BY id"
+                 WHERE workspace_id = $3 AND id IN (
+                     SELECT u.id FROM trust_center_unconfirmed_requests u
+                     WHERE u.workspace_id = $3 AND {UNSENT_SQL} AND NOT {BEHIND_CONFIRMED_SQL}
+                     ORDER BY u.id LIMIT $4)
+                 RETURNING id, request)
+             SELECT id, request FROM unsent ORDER BY id"
         )))
         .bind(sends_email)
         .bind(CONFIRMATION_ATTEMPTS)
         .bind(slug)
+        .bind(room)
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    for sqlx::types::Json(request) in kept {
-        // A request the rules of a newer version refuse cannot be shown either.
-        let Ok(mut request) = request.check() else {
-            continue;
-        };
-        request.document_ids = on_request(&mut tx, slug, &request.document_ids).await?;
-        if !request.document_ids.is_empty() && !is_blocked(&mut tx, slug, &request.email).await? {
-            receive(&mut tx, slug, &request, false).await?;
+        if kept.is_empty() {
+            break;
+        }
+        for (id, request) in kept {
+            // A request that a newer version cannot read or refuses cannot be shown either, and must
+            // not hold up the others.
+            let Ok(request) = serde_json::from_value::<CreateAccessRequest>(request) else {
+                tracing::warn!(workspace = %slug, id, "Dropped a kept Trust Center request that this version cannot read");
+                continue;
+            };
+            let Ok(mut request) = request.check() else {
+                tracing::warn!(workspace = %slug, id, "Dropped a kept Trust Center request that this version's rules refuse");
+                continue;
+            };
+            request.document_ids = on_request(&mut tx, slug, &request.document_ids).await?;
+            if !request.document_ids.is_empty()
+                && !is_blocked(&mut tx, slug, &request.email).await?
+            {
+                receive(&mut tx, slug, &request, false).await?;
+            }
         }
     }
-    tx.commit().await.map_err(errors::database_unavailable)
+    let dropped = sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DELETE FROM trust_center_unconfirmed_requests
+         WHERE workspace_id = $3 AND id IN (
+             SELECT id FROM trust_center_unconfirmed_requests
+             WHERE workspace_id = $3 AND {UNSENT_SQL} ORDER BY id DESC OFFSET $4)"
+    )))
+    .bind(sends_email)
+    .bind(CONFIRMATION_ATTEMPTS)
+    .bind(slug)
+    .bind(MAX_KEPT_REQUESTS)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .rows_affected();
+    if dropped > 0 {
+        tracing::warn!(workspace = %slug, dropped, "Too many unconfirmed Trust Center requests are kept, so the oldest were dropped");
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(true)
 }
 
 /// Which of `ids` are published on request now.
@@ -1472,18 +1619,31 @@ async fn on_request(
     .map_err(errors::database_unavailable)
 }
 
-/// Refuses a request while [`MAX_PENDING_REQUESTS`] wait, also for an address that already waits:
-/// another answer would tell who has asked.
-async fn require_room(connection: &mut PgConnection, slug: &str) -> Result<(), AppError> {
+/// How many more requests may wait for the team. Those from a confirmed address and the others
+/// have [`MAX_PENDING_REQUESTS`] each, so that made-up addresses never close the form for a
+/// visitor who confirms theirs.
+async fn room(connection: &mut PgConnection, slug: &str, confirmed: bool) -> Result<i64, AppError> {
     let pending: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND status = 'pending'",
+         WHERE workspace_id = $1 AND status = 'pending'
+           AND (email_confirmed_at IS NOT NULL) = $2",
     )
     .bind(slug)
+    .bind(confirmed)
     .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if pending >= MAX_PENDING_REQUESTS {
+    Ok((MAX_PENDING_REQUESTS - pending).max(0))
+}
+
+/// Refuses a request that finds no [`room`], also for an address that already waits: another
+/// answer would tell who has asked.
+async fn require_room(
+    connection: &mut PgConnection,
+    slug: &str,
+    confirmed: bool,
+) -> Result<(), AppError> {
+    if room(connection, slug, confirmed).await? == 0 {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
     Ok(())
@@ -1491,6 +1651,9 @@ async fn require_room(connection: &mut PgConnection, slug: &str) -> Result<(), A
 
 /// Puts a request before the team, or approves it when its confirmed address is at an approved work
 /// domain; that answers the request's ID, the approval and the logo for its email.
+///
+/// It replaces the details of a request the address already has waiting, so one that nobody confirmed
+/// must not come here beside a confirmed one ([`waits_confirmed`]).
 async fn receive(
     tx: &mut PgConnection,
     slug: &str,
@@ -1509,11 +1672,14 @@ async fn receive(
     // Locked, so that a decision made meanwhile leaves this submission a request of its own.
     let existing: Option<String> = sqlx::query_scalar(
         "SELECT id FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND lower(requester_email) = lower($2) AND status = 'pending'
+         WHERE workspace_id = $1 AND lower(requester_email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)
+           AND status = 'pending'
+         ORDER BY id LIMIT 1
          FOR UPDATE",
     )
     .bind(slug)
-    .bind(email)
+    .bind(mailbox_spellings(email))
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -1527,7 +1693,8 @@ async fn receive(
                 "UPDATE trust_center_access_requests
                  SET requester_name = $3, organisation = $4, purpose = $5,
                      requested_at = statement_timestamp(), language = coalesce($6, language),
-                     email_confirmed_at = CASE WHEN $7 THEN statement_timestamp() END
+                     email_confirmed_at = CASE WHEN $7 THEN statement_timestamp()
+                         ELSE email_confirmed_at END
                  WHERE workspace_id = $1 AND id = $2",
             )
             .bind(slug)
@@ -1635,13 +1802,14 @@ async fn last_access_was_revoked(
 ) -> Result<bool, AppError> {
     let last: Option<String> = sqlx::query_scalar(
         "SELECT status FROM trust_center_access_requests
-         WHERE workspace_id = $1 AND lower(requester_email) = lower($2)
+         WHERE workspace_id = $1 AND lower(requester_email)
+               = ANY(SELECT lower(spelling) FROM unnest($2::text[]) spelling)
            AND status IN ('approved', 'revoked')
          ORDER BY coalesce(revoked_at, decided_at) DESC, id DESC
          LIMIT 1",
     )
     .bind(slug)
-    .bind(email)
+    .bind(mailbox_spellings(email))
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?;
@@ -2189,7 +2357,7 @@ pub async fn accept_terms(
 ) -> Result<Json<PublicAccessGrant>, AppError> {
     public_slug(&state, &slug)?;
     let Json(input) = payload.map_err(|_| invalid())?;
-    let name = single_line_text(&input.name, TITLE_MAX).ok_or_else(invalid)?;
+    let name = typed_name(&input.name).ok_or_else(invalid)?;
     let mut tx = state
         .pool
         .begin()
@@ -2252,6 +2420,7 @@ pub async fn accept_terms(
         (status = 403, description = "The confidentiality terms must be accepted first", body = crate::ApiError),
         (status = 404, description = "Unknown link, or the document is not part of this grant or was withdrawn", body = crate::ApiError),
         (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = crate::ApiError),
         (status = 500, description = "Stored bytes are missing or no longer match the digest (document_unavailable), or the PDF cannot carry the requester's line and is not served: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = crate::ApiError),
         (status = 503, description = "Document storage is not configured, or there is not enough memory to watermark the PDF (pdf_insufficient_memory)", body = crate::ApiError)
     )
@@ -2260,6 +2429,7 @@ pub async fn download(
     State(state): State<AppState>,
     method: Method,
     Path((slug, token, id)): Path<(String, String, String)>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     public_slug(&state, &slug)?;
     if !valid_id(&id) {
@@ -2301,23 +2471,23 @@ pub async fn download(
     .ok_or_else(not_found)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
 
-    // An operator accepted that this encrypted file goes out without the line, so it is sent as stored.
-    let slot = match unstamped {
-        true => None,
-        false => Some(watermark::reserve(&content_type).await),
-    };
+    let place = open_downloads::download(&visitor)?;
     let store = evidence_documents::storage(&state)?;
-    let bytes = store.read(&digest).await.map_err(|_| {
-        tracing::error!("Granted Trust Center document bytes are missing or changed");
-        AppError::internal(ErrorCode::DocumentUnavailable)
-    })?;
-    // A HEAD request is stamped too, so that it answers as a GET would; it sends no file, so it
-    // is not a download.
-    let bytes = match slot {
-        None => bytes,
-        Some(slot) => slot
+    // An operator accepted that this encrypted file goes out without the line, so it is sent as
+    // stored, like every file that is not a PDF.
+    let body = if unstamped || !watermark::stamps(&content_type) {
+        evidence_documents::stored_pieces(store, &digest)
+            .await?
+            .body(Vec::new(), place)
+    } else {
+        let slot = watermark::reserve(&content_type).await;
+        let stored = evidence_documents::read_stored(store, &digest).await?;
+        let size = stored.len();
+        // A HEAD request is stamped too, so that it answers as a GET would; it sends no file, so
+        // it is not a download.
+        let stamped = slot
             .served(
-                bytes,
+                stored,
                 watermark::line(&grant.requester_email, &grant.title, Utc::now()),
             )
             .await
@@ -2331,7 +2501,16 @@ pub async fn download(
                 } else {
                     AppError::internal(reason.code())
                 }
-            })?,
+            })?;
+        // The line follows the stored file, so only what was added stays in memory.
+        let added = stamped
+            .get(size..)
+            .ok_or_else(|| AppError::internal(ErrorCode::DocumentUnavailable))?
+            .to_vec();
+        drop(stamped);
+        evidence_documents::stored_pieces(store, &digest)
+            .await?
+            .body(added, place)
     };
     if method != Method::HEAD {
         record_download(&state, &slug, &id, version, Some(&grant.id)).await;
@@ -2339,7 +2518,7 @@ pub async fn download(
     Ok(evidence_documents::attachment(
         &content_type,
         &file_name,
-        bytes,
+        body,
     ))
 }
 
@@ -2440,12 +2619,14 @@ pub async fn nda_record(
     responses(
         (status = 200, description = "The requester's own PDF record of accepting the confidentiality terms", content_type = "application/pdf", body = Vec<u8>),
         (status = 404, description = "Unknown link, or the terms were not accepted", body = crate::ApiError),
-        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError)
+        (status = 410, description = "The link was revoked or its access has ended", body = crate::ApiError),
+        (status = 429, description = "This address, or all visitors together, have too many files open; try again when one has arrived", body = crate::ApiError)
     )
 )]
 pub async fn public_nda_record(
     State(state): State<AppState>,
     Path((slug, token)): Path<(String, String)>,
+    visitor: Visitor,
 ) -> Result<Response, AppError> {
     public_slug(&state, &slug)?;
     let mut tx = state
@@ -2461,7 +2642,7 @@ pub async fn public_nda_record(
     Ok(evidence_documents::attachment(
         "application/pdf",
         &nda_pdf::file_name(&grant.id),
-        bytes,
+        held_body(bytes, open_downloads::download(&visitor)?),
     ))
 }
 

@@ -15,6 +15,47 @@ Create a **new** token in **Settings → API tokens** and select only the scopes
 
 A personal token depends on its creator’s current access. A service account retains its granted permissions independently of its creator. Manual evidence requires contribution access to the control. Export requires program management and access to the engagement. Activity identifies the token that requested the operation. Include reads to see record requests. A request entry alone does not indicate success.
 
+## Check a Terraform plan
+
+`oc check plan` reads the JSON of a Terraform or OpenTofu plan and says which framework requirements the change would break, before it is applied. It needs no server and no token, sends nothing, and never runs Terraform.
+
+```sh
+terraform plan -out=tf.plan
+terraform show -json tf.plan > plan.json
+oc check plan plan.json
+oc check plan plan.json --framework iso-iec-27001 --framework tr-kvkk
+oc --json check plan plan.json | jq '.findings[] | select(.result == "broken")'
+```
+
+It asks five of the [tests the AWS connector runs](connectors/aws-account-setup.md) on an account, and judges the settings the same way:
+
+- no S3 bucket allows public read or write access
+- no security group opens SSH or RDP to the internet
+- no database instance is publicly accessible
+- databases are encrypted at rest
+- databases keep automated backups for at least 7 days
+
+Each result is one of three. **Breaks a requirement**: the code sets something the requirement does not allow. **Cannot be decided**: the plan does not hold the value yet, the value is marked as sensitive, or the code leaves it to AWS. **In order**: the plan settles it. The number of undecided results is always printed.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | No requirement is broken. Some results may be undecided. |
+| 1 | A requirement is broken. With `--strict`, also when a result is undecided. |
+| 2 | Nothing was checked: the file is not a plan, the plan failed or covers only some resources, as with `-target`, or no test supports a requirement of a chosen framework. |
+
+- `--framework KEY` limits the answer to a framework, and can be repeated. A test that no chosen framework asks for is left out, and the number left out is printed.
+- `--source DIR` is the folder the plan was made in, the current one by default. It must hold the same commit the plan was made from: `oc` leaves the code unread and says so when its resources or their references differ from the plan, but it cannot notice a changed `locals` value. Where a `.tofu` file stands beside a `.tf` file, it reads the ones the plan fits. The plan names what an expression refers to but not how it is written, so `oc` reads the `.tf` and `.tofu` files there, and those of the modules, to see which bucket a policy or an access block belongs to. It follows plain references through variables, locals, outputs and `for_each`. A link it cannot follow, such as a name built from another bucket's name, leaves the result undecided. Without the code, buckets that do not exist yet are often undecided. Files outside the Git repository are never read. File names in the answer start at the top of the repository.
+- With `--strict`, tell the two causes of status 1 apart with `broken` and `undecided` in the JSON.
+- What the running resource has but the code does not set, such as a rule added by hand to a security group, is undecided. A change that removes a public policy or an open rule reads as repaired. Taking an `aws_s3_bucket_acl` out of the code does not: the provider leaves the ACL on the bucket, so set it to `private` first. Neither does a `removed` block with `destroy = false`, or taking an `aws_default_security_group` out of the code: what was open before is then undecided, because it goes on running.
+- Moving a public access block to another name without a `moved` block is undecided: Terraform may destroy the old one after it makes the new one, and that opens the bucket.
+- A new backup period of a database that is running already takes effect in its next maintenance window, unless the code sets `apply_immediately`.
+- A security group rule that lets in a prefix list is undecided, because the entries of the list are not read. Ranges that hold every public address only together, such as `0.0.0.0/1` and `128.0.0.0/1`, count as open to the internet when one security group or rule holds them all, not when they stand in separate rule resources.
+- Terraform before 1.8 and OpenTofu do not write whether a plan is complete. `oc` then compares the plan with the code, and says that it cannot be sure.
+- A public bucket counts as a broken requirement when neither the bucket nor the account settings in the same plan block it. Block Public Access that is set on the account outside this code is not seen, and the result says so.
+- A plan file can hold passwords. `oc` never reads a value the plan marks as sensitive, but treat `plan.json` as a secret: do not keep it as a job artifact.
+
+The answer is about the code. It is not evidence about the running account, which the connector checks.
+
 ## Read a register or record
 
 ```sh
@@ -79,7 +120,7 @@ oc --json create tasks - --idempotency-key accounts-1 <<'JSON'
 JSON
 ```
 
-The receipt contains `id` and `version`. Retry the same payload with the same key within 30 days. See [record writes](api.md#create-and-update-records) for key format and permissions. The token API creates no evidence request and no standalone document. You can upload to an existing control or request.
+The receipt contains `id` and `version`. Retry the same payload with the same key within 30 days. See [record writes](api.md#create-and-update-records) for key format and permissions. When a field does not fit, the error on stderr names it: `"error":"invalid_request","field":"nextReviewOn","problem":"invalid"`. The token API creates no evidence request and no standalone document. You can upload to an existing control or request.
 
 ## Submit evidence
 

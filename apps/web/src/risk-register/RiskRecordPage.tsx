@@ -32,6 +32,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
 import RiskAcceptanceSection from "./RiskAcceptanceSection";
+import RiskAssetLinks from "./RiskAssetLinks";
 import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
 import RiskHistory from "./RiskHistory";
@@ -316,7 +317,7 @@ export default function RiskRecordPage({
       ) : undefined}
       facts={facts}
       plainFacts
-      leadFacts={[t("risks.owner"), t("risks.treatment"), ...(isReviewDueOrLate ? [t("risks.nextReview")] : [])]}
+      leadFacts={[t("risks.owner"), t("risks.residualRating"), t("risks.treatment"), t("risks.acceptance"), ...(isReviewDueOrLate ? [t("risks.nextReview")] : [])]}
       overlays={overlays}
     >
       {activeTab === "controls" && (
@@ -342,6 +343,10 @@ export default function RiskRecordPage({
             onReloadRisk={(signal) => onReloadRisk(risk, signal)}
             onPeekControl={onPeekControl}
           />
+          {reachesSection(access, "riskAssets") && (
+            <RiskAssetLinks key={`assets:${risk.id}`} access={access} of="risk" recordId={risk.id}
+              canChange={{ link: !isClosed, unlink: !isClosed }} onAccessError={onAccessError} />
+          )}
           {reachesSection(access, "riskVendorFindings") && <RiskVendorFindings access={access} riskId={risk.id} />}
           {annexACodes.length > 0 && (
             <Region

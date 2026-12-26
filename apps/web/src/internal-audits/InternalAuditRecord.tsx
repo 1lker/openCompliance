@@ -529,6 +529,7 @@ export default function InternalAuditRecord({
       {tab === "findings" && (
         <Region
           title={t("findings")}
+          isTitleHidden
           actions={canMutate
             ? <Button label={t("recordFinding")} variant="secondary" onClick={() => onAddFinding(detail)} />
             : undefined}
@@ -538,9 +539,7 @@ export default function InternalAuditRecord({
               isCompact
               headingLevel={3}
               title={t("noFindingsRecorded")}
-              description={canMutate
-                ? t("recordNonconformitiesObservationsOrOpportunitiesForImprovementFrom")
-                : t("noFindingsWereRecordedOnTheRevisionsShared")}
+              description={canMutate ? undefined : t("noFindingsWereRecordedOnTheRevisionsShared")}
             />
           ) : (
             <Rows aria-label={t("auditFindings")}>

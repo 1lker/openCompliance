@@ -892,6 +892,7 @@ async fn read_with_issues(
         &installation,
         NonZeroU64::new(REPOSITORY).unwrap(),
         query,
+        false,
         limit,
     );
     let repository = if limit == UNLIMITED {
@@ -1018,6 +1019,24 @@ async fn synthetic_github_handles_missing_permission_disabled_issues_410_401_and
         Some(Err(Gap::because(CoverageReason::RateLimit)))
     );
     assert_eq!(decided(Ok(&facts), &cfg), Outcome::InsufficientEvidence);
+
+    // GitHub answers a label it does not know with an empty list. That is not a clean repository,
+    // even when it is confirmed to track security issues with the label.
+    let misspelled = Synthetic::new(&EVERY);
+    let read = read_with_issues(&misspelled, Some(("security", since)), UNLIMITED)
+        .await
+        .unwrap();
+    assert_eq!(decided(Ok(&read), &cfg), Outcome::Passed);
+    misspelled.with(|github| {
+        github.refused.insert(
+            "/repos/northwind/payments-api/labels/security".to_owned(),
+            StatusCode::NOT_FOUND,
+        );
+    });
+    let read = read_with_issues(&misspelled, Some(("security", since)), UNLIMITED)
+        .await
+        .unwrap();
+    assert_eq!(decided(Ok(&read), &cfg), Outcome::InsufficientEvidence);
 
     // Stalled `/issues` leaves base repository settings and alerts read.
     let stalled = Synthetic::new(&EVERY);

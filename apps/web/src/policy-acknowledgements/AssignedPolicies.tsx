@@ -15,7 +15,7 @@ import { ControlScopeError } from "../controls/transport";
 import { policyCount, skippedNotice, type SkippedItem } from "../policies/batchNotice";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
-import { withRequestTimeout } from "../shared/timeouts";
+import { LARGE_DOWNLOAD_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { useRecordTitle } from "../ui/documentTitle";
@@ -59,6 +59,7 @@ import {
 } from "./transport";
 import { useAssignedPolicies } from "./useAssignedPolicies";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 function parseAssignmentParam(search?: string): string | null {
   if (!search) return null;
@@ -113,7 +114,13 @@ function AssignmentDetail({
 
   const dueOrStatus =
     assignment.acknowledgedAt !== null ? (
-      <LifecycleText kind="policy_acknowledgement" state="acknowledged" />
+      <TightStack>
+        <LifecycleText kind="policy_acknowledgement" state="acknowledged" />
+        <Text type="supporting" color="secondary">
+          <CheckTimestamp value={assignment.acknowledgedAt} />
+          {assignment.acknowledgedLanguage && ` · ${t("policies.readInLanguage", { language: policyLanguageName(assignment.acknowledgedLanguage) })}`}
+        </Text>
+      </TightStack>
     ) : assignment.state === "overdue" && policy.dueOn ? (
       <DueText date={policy.dueOn} state="overdue" />
     ) : policy.dueOn ? (
@@ -127,11 +134,10 @@ function AssignmentDetail({
   return (
     <ContentStack as="section" aria-labelledby="assigned-revision-heading">
       <TightStack>
-        <Heading id="assigned-revision-heading" level={2} ref={heading} tabIndex={-1}>
-          {t("ack.assignedRevision")}
-        </Heading>
         <InlineRow wrap="nowrap" fill="start" justify="between">
-          <Heading level={3}>{text.title}</Heading>
+          <Heading id="assigned-revision-heading" level={3} accessibilityLevel={2} ref={heading} tabIndex={-1}>
+            {text.title}
+          </Heading>
           <Actions align="end">
             <IconButton
               label={t("ack.downloadPdf")}
@@ -154,16 +160,6 @@ function AssignmentDetail({
             components={{ date: <CheckTimestamp value={policy.publishedAt} /> }}
           />
         </Text>
-        {assignment.acknowledgedAt && (
-          <Text type="supporting" color="secondary">
-            <Trans
-              ns="policies-risks-checks"
-              i18nKey="ack.acknowledgedOn"
-              components={{ date: <CheckTimestamp value={assignment.acknowledgedAt} /> }}
-            />
-            {assignment.acknowledgedLanguage && ` · ${t("policies.readInLanguage", { language: policyLanguageName(assignment.acknowledgedLanguage) })}`}
-          </Text>
-        )}
       </TightStack>
 
       <Facts
@@ -190,7 +186,7 @@ function AssignmentDetail({
       {policy.secondText && (
         <PolicyLanguageSwitch second={policy.secondText} value={language} onChange={setLanguage} isDisabled={model.saving} />
       )}
-      <MarkdownText text={withoutTitleHeading(text.content, text.title)} pictures={policy.pictures} />
+      <MarkdownText text={withoutTitleHeading(text.content, text.title, { plainTemplateTitle: true })} pictures={policy.pictures} />
 
       {model.error && <Banner role="alert" status="error" title={model.error} />}
 
@@ -295,12 +291,12 @@ export default function AssignedPolicies({
     if (downloading) return;
     setDownloading(true);
     try {
-      const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout(), allowMissingCharacters, language);
+      const file = await downloadAssignedPolicyPdf(assignmentId, withRequestTimeout(undefined, LARGE_DOWNLOAD_TIMEOUT_MS), allowMissingCharacters, language);
       saveBlob(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
       else if (!incompletePdf.offer(failure, () => void downloadPdf(assignmentId, language, true))) {
-        toast.failed(t("ack.downloadFailed"), { retry: () => void downloadPdf(assignmentId, language) });
+        toast.failed(downloadFailureText(failure, t("ack.downloadFailed")), { retry: () => void downloadPdf(assignmentId, language) });
       }
     } finally {
       setDownloading(false);

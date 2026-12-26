@@ -54,6 +54,12 @@ pub trait NamesPeople {
     fn people(&mut self) -> Vec<&mut PersonRef>;
 }
 
+impl NamesPeople for PersonRef {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![self]
+    }
+}
+
 /// Leaves membership status out of `records` unless `viewer` is an operator: testers, reviewers
 /// and participants see who a record names, never whether that member left the workspace.
 pub fn as_seen_by<'a, T: NamesPeople + 'a>(
@@ -90,6 +96,27 @@ macro_rules! profile_display_name_sql {
     };
 }
 pub use crate::profile_display_name_sql;
+
+/// The display names of `members` in `workspace`, by member ID. A member without one is left out:
+/// the email address never stands in for it.
+pub async fn display_names(
+    conn: &mut sqlx::PgConnection,
+    workspace: &str,
+    members: &[String],
+) -> Result<std::collections::BTreeMap<String, String>, sqlx::Error> {
+    if members.is_empty() {
+        return Ok(Default::default());
+    }
+    let names: Vec<(String, String)> = sqlx::query_as(
+        "SELECT member_id, display_name FROM workspace_member_profiles
+         WHERE workspace_id = $1 AND member_id = ANY($2) AND display_name IS NOT NULL",
+    )
+    .bind(workspace)
+    .bind(members)
+    .fetch_all(conn)
+    .await?;
+    Ok(names.into_iter().collect())
+}
 
 /// SQL literal: the member `$member` of workspace `$workspace` (both SQL expressions given as
 /// string literals) as a person object, or NULL when `$member` is NULL. `active` is whether the

@@ -38,10 +38,7 @@ async fn fixture() -> Fixture {
     let _ = sign_in(&pool, &app, &workspace, "deputy", Role::Operator).await;
     let participant = sign_in(&pool, &app, &workspace, "participant", Role::Participant).await;
     let foreign = sign_in(&pool, &app, &foreign_workspace, "operator", Role::Operator).await;
-    let today = sqlx::query_scalar("SELECT (statement_timestamp() AT TIME ZONE 'UTC')::date")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let today = open_compliance_core::test_support::utc_today(&pool).await;
     let (status, scope) = call(
         &app,
         "/api/program/scope",

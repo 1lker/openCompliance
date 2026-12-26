@@ -3,6 +3,7 @@
 //! asked for. Each function adds one event to the notification outbox in the caller's transaction, so a
 //! change that rolls back tells nobody. The member who acts is never told.
 
+use serde_json::{Map, Value};
 use sqlx::PgConnection;
 
 use crate::{
@@ -15,6 +16,9 @@ use crate::{
     },
     route_guard::Admits,
 };
+
+/// The payload field that says what a tester's report came to.
+pub const REPORT_OUTCOME: &str = "outcome";
 
 /// The payload field of work that came back while nobody is there to change it.
 pub const UNASSIGNED: &str = "unassigned";
@@ -225,13 +229,34 @@ pub async fn returned_unassigned(
     change: Change<'_>,
     occurrence: &str,
 ) -> Result<(), sqlx::Error> {
+    let payload = Map::from_iter([(UNASSIGNED.to_owned(), true.into())]);
+    tell_managers(connection, change, occurrence, payload).await
+}
+
+/// What was handed in was sent back, and anybody who manages the program may change it.
+pub async fn returned_to_managers(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    occurrence: &str,
+) -> Result<(), sqlx::Error> {
+    tell_managers(connection, change, occurrence, Map::new()).await
+}
+
+/// Tells those who manage the program that something was sent back.
+async fn tell_managers(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    occurrence: &str,
+    payload: Map<String, Value>,
+) -> Result<(), sqlx::Error> {
     if change.workspace == DEMO_WORKSPACE {
         return Ok(());
     }
     let kind = NotificationEventKind::ReturnedForChanges;
-    let mut event = change.event(kind, &format!("returned:{occurrence}"), Vec::new());
+    let mut event = change
+        .event(kind, &format!("returned:{occurrence}"), Vec::new())
+        .with_payload(payload);
     event.recipient_scope = RecipientScope::capability(Capability::ProgramManagement);
-    event.payload.insert(UNASSIGNED.to_owned(), true.into());
     emit_in_connection(connection, event).await?;
     Ok(())
 }
@@ -256,6 +281,37 @@ pub async fn retest_ready(
     let occurrence = format!("retest:{occurrence}");
     let kind = NotificationEventKind::RetestReady;
     tell_one(connection, change, kind, &occurrence, tester).await
+}
+
+/// Report `revision` of the finding was recorded and came to `outcome`. Told: `members`, who assigned the
+/// finding or answer for its fix, or everyone who manages the program when there are none.
+pub async fn finding_reported(
+    connection: &mut PgConnection,
+    change: Change<'_>,
+    revision: i32,
+    outcome: &str,
+    mut members: Vec<String>,
+) -> Result<(), sqlx::Error> {
+    members.retain(|member| change.actor != Some(member.as_str()));
+    members.sort_unstable();
+    members.dedup();
+    if change.workspace == DEMO_WORKSPACE {
+        return Ok(());
+    }
+    let scope = if members.is_empty() {
+        RecipientScope::capability(Capability::ProgramManagement)
+    } else {
+        RecipientScope::members(members)
+    };
+    let mut payload = Map::new();
+    payload.insert(REPORT_OUTCOME.to_owned(), Value::from(outcome));
+    let kind = NotificationEventKind::FindingReported;
+    let mut event = change
+        .event(kind, &format!("report:{revision}"), Vec::new())
+        .with_payload(payload);
+    event.recipient_scope = scope;
+    emit_in_connection(connection, event).await?;
+    Ok(())
 }
 
 /// Tells one member, unless the change is their own.

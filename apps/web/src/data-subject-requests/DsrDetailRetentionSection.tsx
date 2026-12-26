@@ -55,6 +55,7 @@ import {
   readDataSubjectRequestEventPage,
 } from "./api";
 import { DsrErasureTargetField } from "./DsrErasureTargetField";
+import { DsrKeptAccounts } from "./DsrKeptAccounts";
 import { formatDate, hasIdentifyingValues, isDsrClosed } from "./format";
 import type {
   DataSubjectRequestDetail,
@@ -280,7 +281,7 @@ function DsrErasureDrawer({
         : result.retainedItems.length > 0 && result.tombstones.length === 0
           ? translate("dsr.basisRecorded")
           : translate("dsr.erasureCompleted");
-      onExecuted(message);
+      onExecuted(result.auditFigureLost ? `${message} ${translate("dsr.auditFigureLost")}` : message);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       const isRoleRefusal = failure instanceof ApiError
@@ -452,7 +453,8 @@ export function DsrDetailRetentionSection({
     && hasPrivacyAccess(access)
     && allowedErasureClasses.length > 0;
   const showErasureSection = isErasureRequest
-    && (canExecuteErasure || erasureTombstones.length > 0 || erasureRetainedItems.length > 0);
+    && (canExecuteErasure || erasureTombstones.length > 0 || erasureRetainedItems.length > 0
+      || request.erasureKeptCount > 0);
 
   function handlePageChange(target: number) {
     if (target < pageNumber) {
@@ -557,6 +559,8 @@ export function DsrDetailRetentionSection({
                 </Rows>
               </TightStack>
             )}
+
+            <DsrKeptAccounts access={access} request={request} onAccessChange={onAccessChange} />
 
             {erasureTombstones.length === 0 && erasureRetainedItems.length === 0 && (
               <Text color="secondary">{t("dsr.nothingErased")}</Text>

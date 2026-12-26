@@ -231,6 +231,7 @@ async fn b75c_356_45b_retention_vs_0162_code_host_writers_no_deadlock() {
                 reason: Some("Cycle b GitLab canonical order check"),
                 request_id: Some("b75c-45b-gl-ret"),
                 request_digest: Some(&[4u8; 32]),
+                due_soon: None,
             },
         )
         .await

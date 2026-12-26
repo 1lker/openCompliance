@@ -81,13 +81,15 @@ pub async fn read_user(
     ))]
 pub async fn replace_user(
     State(state): State<AppState>,
+    mailer: Option<Extension<Mailer>>,
     headers: HeaderMap,
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
     body: Result<Json<Value>, JsonRejection>,
 ) -> Result<Response, AppError> {
-    serve(
+    serve_and_tell(
         state,
+        mailer,
         headers,
         path,
         query,
@@ -110,13 +112,15 @@ pub async fn replace_user(
     ))]
 pub async fn patch_user(
     State(state): State<AppState>,
+    mailer: Option<Extension<Mailer>>,
     headers: HeaderMap,
     Path(path): Path<Params>,
     query: Result<Query<Page>, QueryRejection>,
     body: Result<Json<Value>, JsonRejection>,
 ) -> Result<Response, AppError> {
-    serve(
+    serve_and_tell(
         state,
+        mailer,
         headers,
         path,
         query,

@@ -86,6 +86,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "google-cloud"
     || requestedView === "slack"
     || requestedView === "email-domains"
+    || requestedView === "websites"
     || requestedView === "azure"
     || requestedView === "aws"
     || requestedView === "entra"
@@ -170,7 +171,7 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "questionnaires" || view === "trends" || view === "soc2-documents" || view === "controls" || view === "activity" || view === "members" || view === "scim" || view === "api-tokens" || view === "ai-assistants"
     || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "governance" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
-    || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "my-work" || view === "inbox" || view === "google-workspace" || view === "email-domains"
+    || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "my-work" || view === "inbox" || view === "google-workspace" || view === "email-domains" || view === "websites"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
     || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty"
@@ -250,7 +251,7 @@ export function isRoleRestricted(
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "scim" || view === "api-tokens" || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "assets" || view === "email-domains" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "fleet" || view === "anthropic" || view === "oci" || view === "openai" || view === "clerk" || view === "doppler" || view === "hetzner" || view === "terraform" || view === "kubernetes" || view === "sentry" || view === "posthog" || view === "notion" || view === "confluence" || view === "zendesk" || view === "tailscale" || view === "personio" || view === "hibob" || view === "auth0" || view === "sentinelone" || view === "sophos-central" || view === "snowflake" || view === "tenable-vm" || view === "qualys-vmdr" || view === "people-joins" || view === "cookie-banner" || view === "processing-activities" || view === "prowler-scans" || view === "task-sync" || view === "evidence-retention")
+    ((view === "controls" || view === "activity" || view === "members" || view === "scim" || view === "api-tokens" || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "assets" || view === "email-domains" || view === "websites" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "fleet" || view === "anthropic" || view === "oci" || view === "openai" || view === "clerk" || view === "doppler" || view === "hetzner" || view === "terraform" || view === "kubernetes" || view === "sentry" || view === "posthog" || view === "notion" || view === "confluence" || view === "zendesk" || view === "tailscale" || view === "personio" || view === "hibob" || view === "auth0" || view === "sentinelone" || view === "sophos-central" || view === "snowflake" || view === "tenable-vm" || view === "qualys-vmdr" || view === "people-joins" || view === "cookie-banner" || view === "processing-activities" || view === "prowler-scans" || view === "task-sync" || view === "evidence-retention")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -317,7 +318,11 @@ export function resolveInternalNavigationTarget(
     return null;
   }
   const destination = new URL(link.href);
-  if (destination.origin !== origin || canonicalOrLegacyViewForPath(destination.pathname) === undefined || destination.hash) {
+  if (destination.origin !== origin || canonicalOrLegacyViewForPath(destination.pathname) === undefined) {
+    return null;
+  }
+  // The browser itself follows a link to a part of this page, and one to "/#…", which can carry a sign-in code.
+  if (destination.hash && (destination.pathname === "/" || isCurrentPage(destination))) {
     return null;
   }
   const search = viewSearchForLocation(destination.pathname, destination.search);
@@ -331,7 +336,11 @@ export function resolveInternalNavigationTarget(
     : legacyActivityId !== undefined
       ? processingActivityRecordHref(legacyActivityId, new URLSearchParams(destination.search))
       : hrefForViewSearch(search);
-  return { href, search, link };
+  return { href: `${href}${destination.hash}`, search, link };
+}
+
+function isCurrentPage(destination: URL): boolean {
+  return destination.pathname === window.location.pathname && destination.search === window.location.search;
 }
 
 function summarize(check: Check, previous?: CheckSummary): CheckSummary {

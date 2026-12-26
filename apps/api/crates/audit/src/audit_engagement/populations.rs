@@ -40,10 +40,13 @@ use crate::{
     validation::positive_id,
 };
 
+mod administrators;
 mod draw;
 mod github;
 mod people_register;
 mod records;
+
+pub use administrators::AdministratorDirectory;
 
 /// Rows one population may hold.
 const MAX_ROWS: usize = 10_000;
@@ -331,6 +334,21 @@ pub struct PopulationSource {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     roster_id: Option<String>,
+    /// The directory, for administrator account populations.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    directory: Option<AdministratorDirectory>,
+    /// For administrator account populations, when the list the population would hold was read to
+    /// its end. Left out when no read since the period started was complete: such a list is
+    /// refused.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    read_at: Option<DateTime<Utc>>,
+    /// Sent with true when `readAt` is left out although the last run missed nothing: running the
+    /// connection again is all it takes. Otherwise the connection shows what could not be read.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    needs_run: bool,
     label: String,
 }
 
@@ -386,6 +404,9 @@ pub struct GeneratePopulation {
     /// populations.
     #[serde(default)]
     roster_id: Option<String>,
+    /// The directory, for administrator account populations. Google Workspace when left out.
+    #[serde(default)]
+    directory: Option<AdministratorDirectory>,
     /// An engagement control the population tests.
     #[serde(default)]
     control_id: Option<String>,
@@ -431,6 +452,14 @@ fn actor(workspace_id: &str, member_id: &str, member: &Member) -> Result<(), App
         return Err(errors::forbidden(ErrorCode::SessionBindingMismatch));
     }
     Ok(())
+}
+
+/// The engagement's period: from its first moment to the first moment after it.
+fn period(engagement: &AuditEngagement) -> (DateTime<Utc>, DateTime<Utc>) {
+    (
+        engagement.period_from.and_time(NaiveTime::MIN).and_utc(),
+        engagement.period_until.and_time(NaiveTime::MIN).and_utc(),
+    )
 }
 
 /// Summary columns of populations aliased `p`; `$1` is the workspace.
@@ -620,28 +649,39 @@ pub async fn list(
                 kind: PopulationKind::GithubMergedPullRequests,
                 repository_id: Some(repository_id),
                 roster_id: None,
+                directory: None,
+                read_at: None,
+                needs_run: false,
                 label,
             });
         }
-        let mut record_sources = vec![
+        let record_sources = [
             (PopulationKind::PeopleJoined, "People register"),
             (PopulationKind::PeopleLeft, "People register"),
             (PopulationKind::CheckExceptions, "Check exceptions"),
             (PopulationKind::RemediationTasks, "Remediation tasks"),
         ];
-        let from = engagement.period_from.and_time(NaiveTime::MIN).and_utc();
-        if records::administrators_read_at(&mut tx, &member.workspace_id, from)
-            .await?
-            .is_some()
-        {
-            record_sources.push((PopulationKind::AdministratorAccounts, "Google Workspace"));
-        }
         for (kind, label) in record_sources {
             sources.push(PopulationSource {
                 kind,
                 repository_id: None,
                 roster_id: None,
+                directory: None,
+                read_at: None,
+                needs_run: false,
                 label: label.to_owned(),
+            });
+        }
+        let (from, until) = period(&engagement);
+        for source in administrators::sources(&mut tx, &member.workspace_id, from, until).await? {
+            sources.push(PopulationSource {
+                kind: PopulationKind::AdministratorAccounts,
+                repository_id: None,
+                roster_id: None,
+                directory: Some(source.directory),
+                read_at: source.read_at,
+                needs_run: source.needs_run,
+                label: source.directory.label().to_owned(),
             });
         }
         for (roster_id, label) in
@@ -651,6 +691,9 @@ pub async fn list(
                 kind: PopulationKind::PolicyAcknowledgements,
                 repository_id: None,
                 roster_id: Some(roster_id),
+                directory: None,
+                read_at: None,
+                needs_run: false,
                 label,
             });
         }
@@ -680,7 +723,7 @@ pub async fn list(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
         (status = 404, description = "Engagement or source unavailable in this scope", body = ApiError),
-        (status = 409, description = "The engagement is completed or revoked, its period has not started, the control is not in the engagement, or the population is too large", body = ApiError)
+        (status = 409, description = "The engagement is completed or revoked, its period has not started, the control is not in the engagement, the population is too large, or no complete list of administrators was read since the period started", body = ApiError)
     )
 )]
 pub async fn generate(
@@ -711,6 +754,9 @@ pub async fn generate(
         (_, None, None) => (None, None),
         _ => return Err(invalid()),
     };
+    if input.directory.is_some() && input.kind != PopulationKind::AdministratorAccounts {
+        return Err(invalid());
+    }
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     team::require_changeable(&engagement)?;
     if let Some(control) = control_id {
@@ -732,12 +778,8 @@ pub async fn generate(
         .fetch_one(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    let from = engagement.period_from.and_time(NaiveTime::MIN).and_utc();
-    let until = engagement
-        .period_until
-        .and_time(NaiveTime::MIN)
-        .and_utc()
-        .min(now);
+    let (from, period_until) = period(&engagement);
+    let until = period_until.min(now);
     if from >= until {
         return Err(conflict(ErrorCode::PopulationPeriodNotStarted));
     }
@@ -759,6 +801,18 @@ pub async fn generate(
         ) =>
         {
             people_register::build(&mut tx, &member.workspace_id, input.kind, from, until).await?
+        }
+        None if input.kind == PopulationKind::AdministratorAccounts => {
+            administrators::build(
+                &mut tx,
+                &member.workspace_id,
+                input
+                    .directory
+                    .unwrap_or(AdministratorDirectory::GoogleWorkspace),
+                from,
+                until,
+            )
+            .await?
         }
         None => records::build(
             &mut tx,

@@ -6,6 +6,11 @@
 mod collect;
 mod files;
 
+use std::{
+    collections::HashMap,
+    sync::{Arc, LazyLock, Mutex, PoisonError, Weak},
+};
+
 use axum::{
     Json,
     body::Body,
@@ -20,6 +25,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{PgConnection, Postgres, Transaction, types::Json as SqlJson};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, SemaphorePermit};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
@@ -31,10 +37,56 @@ use crate::{
     evidence_documents,
     evidence_retention::types::bind_actor,
     framework_packs::{self, Origin, PackPath},
+    governance::valid_date,
     handoff_package::package::{Archive, PackageArtifact, PackageDocument, PackageError},
     people::profile_display_name_sql,
     validation::positive_id,
 };
+
+/// How many archives are put together at once, their counts included; the others wait without a
+/// database connection. One can take tens of megabytes of memory while it is made.
+static ARCHIVES: Semaphore = Semaphore::const_new(2);
+
+/// The one turn each workspace has on a server that holds several, while a request uses or awaits it.
+static WORKSPACES: LazyLock<Mutex<HashMap<String, Weak<Semaphore>>>> =
+    LazyLock::new(Mutex::default);
+
+/// A place among the [`ARCHIVES`], kept until the answer starts, so a slow download keeps nobody
+/// waiting.
+struct Turn {
+    _archive: SemaphorePermit<'static>,
+    _workspace: Option<OwnedSemaphorePermit>,
+}
+
+/// Waits for a [`Turn`] with no database connection held. On a server with several workspaces each
+/// one holds or awaits at most one place, so that many requests of one never keep the others waiting.
+async fn turn(state: &AppState, headers: &HeaderMap) -> Result<Turn, AppError> {
+    // The semaphores are never closed.
+    let closed = |_| errors::database_unavailable(sqlx::Error::PoolClosed);
+    let workspace = if state.access.multi_workspace {
+        let member = access::current_member(state, headers).await?;
+        let own = workspace_turns(&member.workspace_id);
+        Some(own.acquire_owned().await.map_err(closed)?)
+    } else {
+        None
+    };
+    Ok(Turn {
+        _archive: ARCHIVES.acquire().await.map_err(closed)?,
+        _workspace: workspace,
+    })
+}
+
+/// The semaphore of one workspace. Those nobody uses any more are forgotten on the way.
+fn workspace_turns(workspace: &str) -> Arc<Semaphore> {
+    let mut workspaces = WORKSPACES.lock().unwrap_or_else(PoisonError::into_inner);
+    workspaces.retain(|_, turns| turns.strong_count() > 0);
+    if let Some(turns) = workspaces.get(workspace).and_then(Weak::upgrade) {
+        return turns;
+    }
+    let turns = Arc::new(Semaphore::new(1));
+    workspaces.insert(workspace.to_owned(), Arc::downgrade(&turns));
+    turns
+}
 
 /// The first and last day the evidence is about. Without them the archive holds the evidence in
 /// use now.
@@ -49,14 +101,13 @@ pub struct ArchivePeriod {
 }
 
 impl ArchivePeriod {
-    /// The days asked for; `None` for the evidence in use now.
+    /// The days asked for, in years the database can hold; `None` for the evidence in use now.
     fn window(self) -> Result<Option<EvidenceWindow>, AppError> {
         match (self.from, self.to) {
             (None, None) => Ok(None),
-            (Some(from), Some(to)) if from <= to => Ok(Some(EvidenceWindow::period(
-                from,
-                to.succ_opt().ok_or_else(invalid)?,
-            ))),
+            (Some(from), Some(to)) if from <= to && valid_date(from) && valid_date(to) => Ok(Some(
+                EvidenceWindow::period(from, to.succ_opt().ok_or_else(invalid)?),
+            )),
             _ => Err(invalid()),
         }
     }
@@ -187,6 +238,7 @@ pub async fn framework_summary(
     path: Result<Path<PackPath>, PathRejection>,
     period: Result<Query<ArchivePeriod>, QueryRejection>,
 ) -> Result<Json<EvidenceArchiveSummary>, AppError> {
+    let _turn = turn(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let subject = framework(&mut tx, &member, path).await?;
     summary(tx, member, &subject, period).await
@@ -211,6 +263,7 @@ pub async fn control_summary(
     Path(id): Path<String>,
     period: Result<Query<ArchivePeriod>, QueryRejection>,
 ) -> Result<Json<EvidenceArchiveSummary>, AppError> {
+    let _turn = turn(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let subject = control(&mut tx, &member, &id).await?;
     summary(tx, member, &subject, period).await
@@ -275,6 +328,7 @@ pub async fn framework_download(
     path: Result<Path<PackPath>, PathRejection>,
     payload: Result<Json<DownloadEvidenceArchive>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    let _turn = turn(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let window = bound_window(&member, payload)?;
     let subject = framework(&mut tx, &member, path).await?;
@@ -302,6 +356,7 @@ pub async fn control_download(
     Path(id): Path<String>,
     payload: Result<Json<DownloadEvidenceArchive>, JsonRejection>,
 ) -> Result<Response, AppError> {
+    let _turn = turn(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let window = bound_window(&member, payload)?;
     let subject = control(&mut tx, &member, &id).await?;

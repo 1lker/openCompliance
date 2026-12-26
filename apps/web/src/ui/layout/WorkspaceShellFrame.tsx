@@ -6,7 +6,7 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { MobileNav } from "@astryxdesign/core/MobileNav";
 import { SideNavRenderContext } from "@astryxdesign/core/SideNav";
 import { ShortcutTooltip } from "../ShortcutTooltip";
-import { use, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { HomeIcon } from "../nav-icons";
 import { useIsCompact } from "../breakpoints";
 import {
@@ -62,15 +62,19 @@ function readRailCollapsed(): boolean {
   }
 }
 
+/** Opens the list of keyboard shortcuts from the account menu, which the frame shows but does not build. */
+const OpenShortcutsContext = createContext<(() => void) | undefined>(undefined);
+
 export function SignedRailDockSlot({
   renderAccountMenu,
 }: {
-  renderAccountMenu: (options: { compactRail: boolean; isInDrawer: boolean }) => ReactNode;
+  renderAccountMenu: (options: { compactRail: boolean; isInDrawer: boolean; openShortcuts?: () => void }) => ReactNode;
 }) {
   const mode = use(DockModeContext);
+  const openShortcuts = use(OpenShortcutsContext);
   return (
     <div className="workspace-rail-dock" data-mode={mode}>
-      {renderAccountMenu({ compactRail: mode === "rail", isInDrawer: mode === "drawer" })}
+      {renderAccountMenu({ compactRail: mode === "rail", isInDrawer: mode === "drawer", openShortcuts })}
     </div>
   );
 }
@@ -315,7 +319,7 @@ export function WorkspaceShellFrame({
       inbox={inbox}
       settings={pinnedFooterNav}
       updateNotice={updateNotice}
-      dock={footer}
+      dock={<OpenShortcutsContext value={hasCommandMenu ? openShortcuts : undefined}>{footer}</OpenShortcutsContext>}
       workspaceName={workspaceName}
       workspaceMark={workspaceMark}
       workspaceNote={workspaceNote}

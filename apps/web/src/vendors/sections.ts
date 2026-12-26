@@ -8,16 +8,33 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { dataSharedLabels, type Vendor } from "./transport";
 
 export const sectionNames = ["agreements", "services", "subprocessors", "stakeholders"] as const;
-export type SectionName = typeof sectionNames[number];
-export type Section = operations[`listVendor${Capitalize<SectionName>}`]["responses"][200]["content"]["application/json"];
+/** What the register of information of DORA needs; shown only where the workspace keeps one. */
+export const ictSectionNames = ["ictContracts", "ictProvider", "ictSubcontractors"] as const;
+export type IctSectionName = typeof ictSectionNames[number];
+export type PlainSectionName = typeof sectionNames[number];
+export type SectionName = PlainSectionName | IctSectionName;
+type SectionOf<Name extends SectionName> = operations[`listVendor${Capitalize<Name>}`]["responses"][200]["content"]["application/json"];
+export type Section = SectionOf<SectionName>;
 export type Item = Section["items"][number];
+/** A row of the sections every vendor has. */
+export type PlainItem = SectionOf<PlainSectionName>["items"][number];
 export type Agreement = Extract<Item, { kind: string }>;
 export const stakeholderRoles = ["business_owner", "technical_owner", "security_contact"] as const;
 export const agreementKinds = ["dpa", "msa", "nda", "other"] as const;
 
 export function isSection(value: string): value is SectionName {
-  return isOneOf(sectionNames, value);
+  return isOneOf(sectionNames, value) || isIctSection(value);
 }
+
+export function isIctSection(value: string): value is IctSectionName {
+  return isOneOf(ictSectionNames, value);
+}
+
+/** The section's part of its API address. */
+const sectionPaths: Partial<Record<SectionName, string>> = {
+  ictContracts: "ict-contracts", ictProvider: "ict-provider",
+  ictSubcontractors: "ict-subcontractors",
+};
 
 function validItem(section: SectionName, row: unknown): row is Item {
   if (!isRecord(row)) return false;
@@ -34,6 +51,14 @@ function validItem(section: SectionName, row: unknown): row is Item {
         && [row.signedOn, row.renewalOn].every(date => date == null || isControlDate(date))
         && (row.file == null || (isRecord(row.file) && isNonEmptyString(row.file.documentId)
           && isPositiveSafeInteger(row.file.version)));
+    case "ictContracts":
+      return isNonEmptyString(row.reference)
+        && [row.services, row.serviceCountries, row.storageCountries, row.processingCountries].every(Array.isArray)
+        && [row.startsOn, row.endsOn].every(date => date == null || isControlDate(date));
+    case "ictProvider":
+      return true;
+    case "ictSubcontractors":
+      return isNonEmptyString(row.name) && isRecord(row.provider) && [row.contracts, row.services].every(Array.isArray);
   }
 }
 
@@ -41,7 +66,7 @@ export async function vendorSection(
   access: WorkspaceAccess, id: string, section: SectionName, signal: AbortSignal,
   write?: { expectedRevision: number; requestId: string; items: Item[] },
 ): Promise<Section> {
-  const response = await fetch(`/api/vendors/${encodeURIComponent(id)}/${section}`, {
+  const response = await fetch(`/api/vendors/${encodeURIComponent(id)}/${sectionPaths[section] ?? section}`, {
     cache: "no-store", signal: withRequestTimeout(signal),
     ...(write && {
       method: "PUT",
@@ -69,8 +94,12 @@ export function knownMembers(access: WorkspaceAccess, vendor: Vendor) {
 /** Two rows hold the same values; rows have no IDs. */
 const sameItem = (left: Item, right: Item) => JSON.stringify(left) === JSON.stringify(right);
 
-/** What tells one row of a section from another: a stakeholder's role, an agreement's title, any other row's name. */
-export const itemKey = (item: Item): string => "role" in item ? item.role : "title" in item ? item.title : item.name;
+/**
+ * What tells one row of a section from another: a stakeholder's role, an agreement's title, an ICT contract's reference,
+ * any other row's name. A vendor is one provider, so its row needs none.
+ */
+export const itemKey = (item: Item): string => "role" in item ? item.role : "title" in item ? item.title
+  : "reference" in item ? item.reference : "name" in item ? item.name : "";
 
 /** The rows of `items` that `other` does not hold, counting equal rows. */
 function rowsMissingFrom(items: readonly Item[], other: readonly Item[]): Item[] {

@@ -100,7 +100,9 @@ fn label(value: &str) -> Result<String, AppError> {
     single_line_text(value, TITLE_MAX).ok_or_else(invalid)
 }
 
-trait Section: 'static + Send + Sync + Unpin + Serialize + DeserializeOwned + Sized {
+pub(super) trait Section:
+    'static + Send + Sync + Unpin + Serialize + DeserializeOwned + Sized
+{
     const NAME: &'static str;
     /// Checks the new `items`; `current` are those they replace.
     async fn validate(
@@ -109,6 +111,53 @@ trait Section: 'static + Send + Sync + Unpin + Serialize + DeserializeOwned + Si
         items: &mut [Self],
         current: &[Self],
     ) -> Result<(), AppError>;
+    /// What else changes with the saved items, in the same transaction.
+    async fn after_save(_: &mut PgConnection, _: &Saved<'_, Self>) -> Result<(), AppError> {
+        Ok(())
+    }
+}
+
+/// A section that was just saved.
+pub(super) struct Saved<'a, T> {
+    pub(super) member: &'a Member,
+    pub(super) vendor: i64,
+    pub(super) request_id: &'a str,
+    pub(super) digest: &'a [u8],
+    pub(super) items: &'a [T],
+}
+
+/// The newest items of a section. The caller holds the vendor's row.
+pub(super) async fn newest<T: Section>(
+    db: &mut PgConnection,
+    member: &Member,
+    vendor: i64,
+) -> Result<(i32, Vec<T>), AppError> {
+    snapshot(db, member, vendor, None).await
+}
+
+/// Adds a revision to a section of the vendor. The caller holds the vendor's row.
+pub(super) async fn add_revision<T: Section>(
+    db: &mut PgConnection,
+    revision: i32,
+    saved: &Saved<'_, T>,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO vendor_section_revisions
+        (workspace_id,vendor_id,section,revision,revised_by_member_id,request_id,request_digest,items)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
+    )
+    .bind(&saved.member.workspace_id)
+    .bind(saved.vendor)
+    .bind(T::NAME)
+    .bind(revision)
+    .bind(&saved.member.member_id)
+    .bind(saved.request_id)
+    .bind(saved.digest)
+    .bind((T::NAME != VendorAgreement::NAME).then_some(DbJson(saved.items)))
+    .execute(db)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
 }
 
 impl Section for VendorService {
@@ -207,7 +256,7 @@ impl Section for VendorAgreement {
     }
 }
 
-async fn read<T: Section>(
+pub(super) async fn read<T: Section>(
     state: AppState,
     headers: HeaderMap,
     id: String,
@@ -260,7 +309,7 @@ async fn snapshot<T: Section>(
     Ok((revision, items))
 }
 
-async fn replace<T: Section>(
+pub(super) async fn replace<T: Section>(
     state: AppState,
     headers: HeaderMap,
     id: String,
@@ -316,22 +365,15 @@ async fn replace<T: Section>(
         }
         let (_, replaced) = snapshot::<T>(&mut tx, &access, vendor, Some(current)).await?;
         T::validate(&mut tx, &access, &mut input.items, &replaced).await?;
-        sqlx::query(
-            "INSERT INTO vendor_section_revisions
-            (workspace_id,vendor_id,section,revision,revised_by_member_id,request_id,request_digest,items)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)",
-        )
-        .bind(&access.workspace_id)
-        .bind(vendor)
-        .bind(T::NAME)
-        .bind(revision)
-        .bind(&access.member_id)
-        .bind(&binding.request_id)
-        .bind(digest.as_slice())
-        .bind((T::NAME != VendorAgreement::NAME).then_some(DbJson(&input.items)))
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_input)?;
+        let saved = Saved {
+            member: &access,
+            vendor,
+            request_id: &binding.request_id,
+            digest: &digest,
+            items: &input.items,
+        };
+        add_revision(&mut tx, revision, &saved).await?;
+        T::after_save(&mut tx, &saved).await?;
         if T::NAME == VendorAgreement::NAME {
             sqlx::query(
                 "INSERT INTO vendor_agreements

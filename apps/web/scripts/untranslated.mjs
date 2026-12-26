@@ -67,7 +67,7 @@ for (const path of en.keys()) {
 // A questionnaire file is read by its column headers in every language the app or the public Trust
 // Center is shown in, so a new language needs its header words too.
 const headerWords = JSON.parse(
-  readFileSync("../api/crates/controls/src/security_questionnaires/header-words.json", "utf8"),
+  readFileSync("../api/crates/parsers/src/security_questionnaires/header-words.json", "utf8"),
 );
 const shownLanguages = [...appLanguages, ...Object.keys(JSON.parse(readFileSync("src/visitor-languages.json", "utf8")))];
 for (const column of ["question", "section", "answer", "comment", "other", "theirs", "ours", "lower", "closed", "prompts"]) {

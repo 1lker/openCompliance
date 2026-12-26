@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 import type { WorkspaceAccess } from "../api";
+import { readAgainAfterKeyDeleted } from "../connectors/connectorSettings";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { testCatalogKey } from "../test-catalog/queries";
 import { changeSetting, type SettingChange, type TestSetting } from "../test-catalog/settings";
@@ -147,6 +148,7 @@ export function useBitbucketConnection(access: WorkspaceAccess) {
     onSuccess: (next) => {
       setView(next);
       toast.done(t("providers.bitbucket.bitbucketCloudIsDisconnected"));
+      readAgainAfterKeyDeleted(queryClient, access, "bitbucket");
     },
   });
 

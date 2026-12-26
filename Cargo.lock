@@ -409,9 +409,9 @@ dependencies = [
 
 [[package]]
 name = "aws-sdk-ec2"
-version = "1.290.0"
+version = "1.291.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "480fac10df7dc8459b852f87bbb681817a0fb6daa3e6c41e382950336d6b9848"
+checksum = "6e31df5a212307f7b42b858dc7cc10bda995a2270c50a32c44e5e4552458e728"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -530,9 +530,9 @@ dependencies = [
 
 [[package]]
 name = "aws-sdk-iam"
-version = "1.145.0"
+version = "1.145.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7aa8f11128fa86908ea9eac7f535eddc4dae09d57677ad771f5af738e7731d44"
+checksum = "c1e65020dfb3484c8584c20197927f3ec4867876fd39d1bdca12f1d7101897eb"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -579,9 +579,9 @@ dependencies = [
 
 [[package]]
 name = "aws-sdk-lambda"
-version = "1.166.0"
+version = "1.167.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4476307d588146486a2569bbf894dcb7720cffb9a3f499ed15d1bec618cd164c"
+checksum = "4b1e059dad93c8ea324c304efbf9e7f5da7a68658ca351fe71b833c18e18197d"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -3569,6 +3569,7 @@ dependencies = [
 name = "oc"
 version = "0.1.0"
 dependencies = [
+ "open-compliance-posture",
  "reqwest",
  "rustls",
  "serde_json",
@@ -3698,6 +3699,7 @@ dependencies = [
  "open-compliance-terraform",
  "open-compliance-vercel",
  "open-compliance-views",
+ "open-compliance-websites",
  "open-compliance-zendesk",
  "openidconnect",
  "rcgen",
@@ -3708,6 +3710,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "socket2",
  "sqlx",
  "tar",
  "tempfile",
@@ -3820,6 +3823,7 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-migrations",
+ "open-compliance-posture",
  "reqwest",
  "serde",
  "serde_json",
@@ -3970,16 +3974,19 @@ dependencies = [
  "reqwest",
  "ring",
  "rustix",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "tracing-subscriber",
  "url",
  "utoipa",
+ "webpki-roots",
  "x509-cert",
 ]
 
@@ -3995,7 +4002,6 @@ dependencies = [
  "futures-util",
  "harfrust",
  "icu_segmenter",
- "image",
  "lopdf",
  "open-compliance-anthropic",
  "open-compliance-auth0",
@@ -4059,6 +4065,7 @@ dependencies = [
  "open-compliance-tenable-vm",
  "open-compliance-terraform",
  "open-compliance-vercel",
+ "open-compliance-websites",
  "open-compliance-zendesk",
  "pdf-writer",
  "pulldown-cmark",
@@ -4082,7 +4089,6 @@ dependencies = [
  "url",
  "utoipa",
  "whatlang",
- "yaml-rust2",
  "zip",
 ]
 
@@ -4096,6 +4102,8 @@ dependencies = [
  "chrono",
  "ctor-lite",
  "getrandom 0.4.4",
+ "http-body",
+ "idna",
  "image",
  "open-compliance-migrations",
  "openidconnect",
@@ -4104,6 +4112,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "sha2 0.11.3",
  "sqlx",
  "tar",
@@ -4211,15 +4220,12 @@ dependencies = [
  "open-compliance-connectors",
  "open-compliance-core",
  "reqwest",
- "rustls",
  "serde",
  "serde_json",
  "sqlx",
  "tokio",
- "tokio-rustls",
  "tracing",
  "utoipa",
- "webpki-roots",
  "x509-cert",
 ]
 
@@ -4266,6 +4272,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
+ "futures-util",
  "open-compliance-connectors",
  "open-compliance-core",
  "open-compliance-github-client",
@@ -4828,9 +4835,11 @@ name = "open-compliance-parsers"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.23.1",
  "chrono",
  "csv",
  "flate2",
+ "image",
  "open-compliance-core",
  "quick-xml",
  "serde",
@@ -4841,6 +4850,7 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+ "yaml-rust2",
  "zip",
 ]
 
@@ -4882,6 +4892,13 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+]
+
+[[package]]
+name = "open-compliance-posture"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -5221,6 +5238,7 @@ dependencies = [
  "open-compliance-tenable-vm",
  "open-compliance-terraform",
  "open-compliance-vercel",
+ "open-compliance-websites",
  "open-compliance-zendesk",
  "reqwest",
  "serde",
@@ -5230,6 +5248,26 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
+ "utoipa",
+]
+
+[[package]]
+name = "open-compliance-websites"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "futures-util",
+ "open-compliance-connectors",
+ "open-compliance-core",
+ "rcgen",
+ "reqwest",
+ "rustls",
+ "serde",
+ "sqlx",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
  "utoipa",
 ]
 
@@ -7667,9 +7705,9 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "x509-cert"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e9f58ad685a2945c7c063f5d69b5c27105d75bb85c740380d8fc64e79a098417"
+checksum = "f475459b263c01a885f4bae7ebff1d4a936bc24a82e0e96188e4c4c70b92704d"
 dependencies = [
  "const-oid 0.10.3",
  "der 0.8.3",
@@ -7845,9 +7883,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.9.0"
+version = "9.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
+checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
 dependencies = [
  "constant_time_eq",
  "crc32fast",

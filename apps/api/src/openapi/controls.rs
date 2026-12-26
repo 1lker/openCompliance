@@ -7,6 +7,7 @@ use crate::{
     security_questionnaires, training, vulnerabilities,
 };
 use open_compliance_controls::check_basis;
+use open_compliance_controls::custom_lists;
 use open_compliance_controls::custom_tests;
 use open_compliance_controls::evidence_forms;
 use open_compliance_controls::evidence_prechecks;
@@ -22,6 +23,11 @@ define_openapi! {
         custom_rules::revise,
         custom_rules::retire,
         custom_rules::push,
+        custom_lists::list,
+        custom_lists::create,
+        custom_lists::remove,
+        custom_lists::find_records,
+        custom_lists::push,
         custom_tests::sources,
         custom_tests::preview,
         custom_tests::create,
@@ -249,8 +255,12 @@ define_openapi! {
         framework_packs::gaps::map,
         framework_packs::gaps::unmap,
         framework_packs::gaps::for_control,
+        framework_packs::applicability::decide,
+        framework_packs::levels::choose,
         framework_packs::control_tests::read,
         framework_packs::crosswalks::read,
+        framework_packs::suggestions::list,
+        framework_packs::suggestions::decide,
         check_drafts::read,
         check_drafts::generate,
         check_drafts::decide,
@@ -275,6 +285,8 @@ define_openapi! {
         change_records::routes::reject,
         change_records::routes::implement,
         change_records::routes::close,
+        change_records::routes::not_carried_out,
+        change_records::routes::several_not_carried_out,
         change_records::csv_import::preview,
         change_records::csv_import::commit,
         change_records::automation::record,
@@ -383,6 +395,7 @@ define_openapi! {
         people_register::set_manager,
         people_register::details::correct,
         people_register::departures::undo,
+        people_register::departures::record_return,
         people_register::training_records,
         people_source::accounts,
         people_source::confirm_by_hand,
@@ -393,6 +406,9 @@ define_openapi! {
         people_source::read_now,
         devices::list,
         devices::list_mine,
+        devices::statements::state_own,
+        devices::statements::list,
+        devices::statements::ask,
         training::list,
         training::create,
         training::detail,
@@ -402,6 +418,7 @@ define_openapi! {
         training::withdraw_completion,
         training::list_mine,
         training::complete_mine,
+        training::questions::answer_mine,
         training::upload_material,
         training::download_material,
         training::download_my_material,

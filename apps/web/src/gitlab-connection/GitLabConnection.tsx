@@ -658,7 +658,7 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
           title={t("providers.gitlab.disconnectGitLab")}
-          description={t("providers.gitlab.theSealedGitLabTokenIsDeletedAndScheduled")}
+          description={t("providers.common.disconnectDeletesKey")}
           actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnectMutation.isPending}
@@ -723,7 +723,6 @@ export default function GitLabConnection({ access }: { access: WorkspaceAccess }
         <>
           <Region
             title={t("providers.gitlab.instance")}
-            description={t("providers.gitlab.connectAGitLabInstanceToDiscoverGroupsAnd")}
           >
             <EmptyState
               variant="first-use"

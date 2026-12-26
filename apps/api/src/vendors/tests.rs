@@ -14,9 +14,9 @@ use tower::ServiceExt;
 use super::*;
 use crate::{
     access::AccessPolicy,
+    clock_skew::skewed_pool,
     connector_contract::Provider,
     control_register::tests::{ORIGIN, call, export_csv, import_csv, outcomes, sign_in},
-    github_routes::tests::harness::skewed_pool,
     my_work,
 };
 
@@ -87,10 +87,7 @@ async fn fixture_on(pool: PgPool, due_soon_days: Option<u16>) -> Fixture {
     .execute(&pool)
     .await
     .unwrap();
-    let today = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT {TODAY_UTC}")))
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let today = open_compliance_core::test_support::utc_today(&pool).await;
     Fixture {
         pool,
         app,
@@ -904,6 +901,7 @@ async fn catalog_vendor_id_lookup_and_reads_enforce_workspace_and_reviewer_isola
     assert_eq!(foreign_rev_body, missing_rev_body);
 
     suggestions_stay_decided_and_in_their_workspace(&fx, &foreign).await;
+    dora_register::keeps_its_facts_in_its_workspace(&fx, &foreign, selected).await;
 
     // A reviewer reads securityPageUrl and catalogVendorId only on vendors in their open engagement.
     let (status, engagement) = fx
@@ -1589,6 +1587,7 @@ async fn list_filters_by_status_tier_and_owner_and_scopes_owners_by_role() {
 }
 
 mod catalog;
+mod dora_register;
 mod public_signals;
 mod questions;
 mod remediation;

@@ -39,6 +39,10 @@
     "now": "Ora",
     "changedTo": "modificato in"
   },
+  "download": {
+    "serverBusy": "Il server è occupato. Riprovare il download tra un minuto.",
+    "inProgress": "È già in preparazione un altro download. Riprovare quando è pronto."
+  },
   "dialog": {
     "back": "Indietro",
     "otherActions": "Altre azioni",
@@ -474,7 +478,7 @@
       "late": "Completata in ritardo",
       "open": "Aperta",
       "overdue": "In ritardo",
-      "nothing_to_check": "Nulla da verificare"
+      "nothing_to_check": "Nulla di monitorato"
     },
     "new_hire": {
       "in_progress": "In corso",
@@ -497,7 +501,7 @@
       "late": "Rimosso in ritardo",
       "open": "Aperta",
       "overdue": "In ritardo",
-      "nothing_to_check": "Nulla da verificare"
+      "nothing_to_check": "Nulla di monitorato"
     },
     "training": {
       "complete": "Completato",
@@ -556,6 +560,11 @@
       "docx": "Documento Word",
       "pptx": "PowerPoint"
     }
+  },
+  "fileScan": {
+    "found": "La scansione antimalware ha trovato qualcosa in questo file, che non è stato salvato.",
+    "notScannable": "La scansione antimalware non può leggere tutto questo file, ad esempio perché ha una password. Non è stato salvato.",
+    "unavailable": "La scansione antimalware non risponde, quindi il file non è stato salvato. Riprova più tardi."
   },
   "pdfCharacters": {
     "title": "In questo PDF mancano alcuni caratteri",

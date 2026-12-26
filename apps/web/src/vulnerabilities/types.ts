@@ -34,6 +34,13 @@ export type Vulnerability = Omit<Schemas["Vulnerability"], "description"> & {
   description: string | null;
 };
 
+export type KnownExploited = Schemas["KnownExploited"];
+/** The public list of exploited vulnerabilities the register is compared with. */
+export type ExploitedList = Schemas["ExploitedList"];
+export type ExploitLikelihood = Schemas["ExploitLikelihood"];
+/** The public EPSS scores the register is compared with. */
+export type LikelihoodList = Schemas["LikelihoodList"];
+
 export type VulnerabilitySummary = Schemas["VulnerabilitySummary"];
 export type VulnerabilityListPage = Omit<Schemas["VulnerabilityPage"], "vulnerabilities"> & {
   vulnerabilities: Vulnerability[];
@@ -73,6 +80,8 @@ export interface VulnerabilityListFilters {
   severity?: VulnerabilitySeverity;
   source?: VulnerabilitySource;
   timeliness?: VulnerabilityTimeliness;
+  /** Whether CISA lists a CVE of the vulnerability as exploited in attacks. */
+  exploited?: boolean;
   scopeId?: string;
   ownerMemberId?: string;
   foundFrom?: string;

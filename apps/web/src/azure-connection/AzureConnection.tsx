@@ -239,7 +239,7 @@ function NotConfigured({ connection, access }: {
       setup={{ access }}
     >
       {/* The example workspace shows Azure as connected, with a result for each of these tests. */}
-      {settled && !isExampleWorkspace && <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={t("providers.common.tests22", { v0: connection.tests.length })}>
+      {settled && !isExampleWorkspace && <ConnectorTestsRegion title={t("providers.azure.testsThatRunOnceAzureIsConnected")} meta={connectorCount(connection.tests.length)}>
         <Rows aria-label={t("providers.azure.azureTests")}>
           {connection.tests.map((test) => <ListItem key={test.ruleId} label={<Text>{testTitle(test.title)}</Text>} />)}
         </Rows>
@@ -405,7 +405,7 @@ export default function AzureConnection({ access }: {
       }}
     >
       {connection.results.length > 0 && subscriptions.length > 1 && (
-        <Region title={t("providers.azure.subscriptions")} description={t("providers.azure.eachTestSLatestResultPerSubscriptionA")}>
+        <Region title={t("providers.azure.subscriptions")}>
           <ConnectorFindingScope rows={connection.results.flatMap((subscription) => subscription.tests)}>
             <ContentStack>
               {subscriptions.map((subscription) => (
@@ -418,7 +418,6 @@ export default function AzureConnection({ access }: {
 
       <Region
         title={t("providers.common.access")}
-        description={t("providers.azure.aReadOnlyIdentityReadsEachConfiguredSubscription")}
         actions={
           <Actions>
             {canFind && (

@@ -5,13 +5,16 @@ use axum::{
     http::HeaderMap,
     response::Response,
 };
-use open_compliance_core::register_csv_export::{
-    CsvSeparator, ExportQuery, RegisterCsv, day, list, moment, refuse_more,
+use open_compliance_core::{
+    file_turns,
+    register_csv_export::{
+        CsvSeparator, ExportQuery, RegisterCsv, day, list, moment, refuse_more, write_file,
+    },
 };
 use serde_json::Value;
 
 use super::{
-    ASSET_COLUMNS, Asset, ConnectorDecision, FILTERS, FilterQuery, Filters, OPENAPI_TAG,
+    ASSET_COLUMNS, Asset, ConnectorDecision, FILTERS, FilterQuery, Filters, OPENAPI_TAG, ORDER,
     RECORD_DETAILS,
 };
 use crate::{ApiError, AppError, AppState, access, errors, limits::EXPORT_ROWS_MAX};
@@ -97,7 +100,9 @@ fn cells(asset: &Asset) -> [String; HEADER.len()] {
         (status = 400, description = "A filter is not one the list knows", body = ApiError),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 403, description = "Program management or administrator access is required", body = ApiError),
-        (status = 422, description = "More than 50,000 assets match (`export_too_large`)", body = ApiError)
+        (status = 409, description = "Another download of the member is being prepared (`download_in_progress`)", body = ApiError),
+        (status = 422, description = "More than 50,000 assets match (`export_too_large`)", body = ApiError),
+        (status = 503, description = "Other downloads are being put together (`server_busy`); try again shortly", body = ApiError)
     )
 )]
 pub async fn export(
@@ -105,6 +110,7 @@ pub async fn export(
     headers: HeaderMap,
     query: RawQuery,
 ) -> Result<Response, AppError> {
+    let turn = file_turns::large_download(&state, &headers).await?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let mut query = ExportQuery::read(query)?;
     let separator = query.take("separator")?.unwrap_or_default();
@@ -112,7 +118,7 @@ pub async fn export(
     let sql = format!(
         "SELECT {ASSET_COLUMNS}, {RECORD_DETAILS}
          FROM assets asset WHERE {FILTERS}
-         ORDER BY lower(asset.name), asset.id LIMIT $10"
+         ORDER BY {ORDER} LIMIT $11"
     );
     let assets = filters
         .bind(
@@ -125,9 +131,12 @@ pub async fn export(
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     refuse_more(assets.len() > EXPORT_ROWS_MAX)?;
-    let mut file = RegisterCsv::new(separator, &HEADER);
-    for asset in &assets {
-        file.row(&cells(asset));
-    }
-    Ok(file.download("assets"))
+    write_file(turn, move || {
+        let mut file = RegisterCsv::new(separator, &HEADER);
+        for asset in &assets {
+            file.row(&cells(asset));
+        }
+        file.download("assets")
+    })
+    .await
 }

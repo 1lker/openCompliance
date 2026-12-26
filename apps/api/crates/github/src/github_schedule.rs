@@ -508,7 +508,7 @@ async fn run_settings_tests(
         database.commit().await?;
         (settings, roster)
     };
-    let results =
+    let (results, feed) =
         github_tests::run::collect_latest(connection, repositories, &settings, &roster).await;
     // The inventory follows the schedule too, so a custom test judges what GitHub lists now. A
     // listing that fails is noted there, and never stops the schedule.
@@ -540,6 +540,7 @@ async fn run_settings_tests(
             listed.as_deref(),
         )
         .await?;
+        github_tests::dependabot_feed::store(&mut tx, &job.workspace, None, &feed).await?;
     }
     tx.commit().await?;
     Ok(true)

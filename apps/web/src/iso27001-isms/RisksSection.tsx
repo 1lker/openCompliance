@@ -60,6 +60,7 @@ import {
 } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 function FreezeSnapshotDialog({
   access,
@@ -138,7 +139,7 @@ function FreezeSnapshotDialog({
     <FormDialog
       cancelLabel={t("cancel")}
       title={t("freezeRiskAssessmentSnapshot")}
-      subtitle={t("capturesAnImmutableDatedCopyOfThe")}
+      subtitle={t("laterEditsToLiveRisksTreatmentPlan")}
       isOpen
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
@@ -146,8 +147,6 @@ function FreezeSnapshotDialog({
       isSubmitting={busy}
       error={error || undefined}
     >
-      <Text color="secondary">
-        {t("laterEditsToLiveRisksTreatmentPlan")}</Text>
       <TextInput
         label={t("snapshotTitle")}
         value={title}
@@ -283,7 +282,7 @@ export default function RisksSection({
         return;
       }
       if (!incompletePdf.offer(failure, () => void handleExportSnapshot(id, format, true))) {
-        toast.failed(t("couldNotExportTheRiskAssessmentSnapshot"));
+        toast.failed(downloadFailureText(failure, t("couldNotExportTheRiskAssessmentSnapshot")));
       }
     } finally {
       if (exportControllerRef.current === controller) {

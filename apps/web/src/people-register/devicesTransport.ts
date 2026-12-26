@@ -4,6 +4,7 @@ import type { components } from "../generated/schema";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonBlankString, isNonNegativeSafeInteger, isOneOf, isRecord, isTimestamp } from "../shared/decoders";
+import { decodeOwnComputer, type OwnComputer } from "./computerStatements";
 
 type Schemas = components["schemas"];
 export type PostureDevice = Schemas["PostureDevice"];
@@ -22,7 +23,7 @@ export type DevicesPage = {
   page: number;
   pageSize: number;
 };
-export type MyDevices = { devices: PostureDevice[] };
+export type MyDevices = { devices: PostureDevice[]; ownComputer: OwnComputer | null };
 
 const STANDINGS = ["meets", "attention", "partly_reported", "not_reported"] as const satisfies readonly DeviceStanding[];
 export type DeviceSetting = Schemas["DeviceSetting"];
@@ -97,13 +98,13 @@ export async function listDevices(access: WorkspaceAccess, query: DevicesQuery, 
   return { devices, sources, summary, total, page, pageSize };
 }
 
-/** The managed devices assigned to the signed-in member's work email. */
+/** The managed devices assigned to the signed-in member's work email, and what they state about their own computer. */
 export async function listMyDevices(access: WorkspaceAccess, signal: AbortSignal): Promise<MyDevices> {
-  const { devices } = await send("/api/devices/mine", access, signal);
+  const { devices, ownComputer } = await send("/api/devices/mine", access, signal);
   if (!Array.isArray(devices) || !devices.every(isDevice)) {
     throw new Error("Invalid devices");
   }
-  return { devices };
+  return { devices, ownComputer: decodeOwnComputer(ownComputer) };
 }
 
 /** A device's key in the URL and in lists: its device manager and that manager's own ID. */

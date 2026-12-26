@@ -71,13 +71,12 @@ import {
   ASSET_TYPES,
   MANUAL_SOURCE,
   attentionLabels,
-  kindLabels,
   kindPluralLabels,
+  assetKindText,
   assetListParams,
   isCloudSystem,
   providerLabel,
   reassignAssetOwners,
-  sourceLabel,
   typeLabels,
   stateLabels,
   type Asset,
@@ -132,12 +131,6 @@ const attentionCount: Record<AssetAttention, keyof AssetCounts> = {
   unscoped: "unscoped",
   review_due: "reviewDue",
 };
-
-/** What an asset is and where it comes from, in two words: `GitHub repository`, or `System` for one recorded by hand. */
-export function assetKindText(asset: Pick<Asset, "kind" | "provider">): string {
-  const source = sourceLabel(asset);
-  return source ? translate(`source_${asset.kind}`, { source }) : kindLabels[asset.kind];
-}
 
 export function AssetStateText({ state }: { state: AssetState }) {
   return <RegisterLifecycle kind="asset" state={state} />;
@@ -527,7 +520,6 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           ) : page && filtered ? (
             <OcEmptyState variant="no-results"
               headingLevel={2}
-              hint={t("changeOrClearTheSearchOrFilters")}
               action={(
                 <Button
                   label={t("clearFilters")}

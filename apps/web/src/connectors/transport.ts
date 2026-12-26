@@ -50,6 +50,13 @@ export const INVENTORY_PROVIDERS = [
 ] as const satisfies readonly ConnectorProvider[];
 export type InventoryProvider = (typeof INVENTORY_PROVIDERS)[number];
 
+/** A provider that is connected and set up: all but the lists a workspace sends itself. */
+export type ConnectedProvider = Exclude<ConnectorProvider, "custom_lists">;
+
+export function isConnectedProvider(provider: ConnectorProvider): provider is ConnectedProvider {
+  return provider !== "custom_lists";
+}
+
 export function isInventoryProvider(provider: ConnectorProvider): provider is InventoryProvider {
   return (INVENTORY_PROVIDERS as readonly ConnectorProvider[]).includes(provider);
 }
@@ -66,6 +73,19 @@ const RECONNECT_ON_OWN_SCREEN: ReadonlySet<ConnectorProvider> = new Set([
 
 export function reconnectsOnOwnScreen(provider: ConnectorProvider): boolean {
   return RECONNECT_ON_OWN_SCREEN.has(provider);
+}
+
+/** Inventory providers whose disconnect deletes the key, also the one saved in the app: connecting again asks for it. */
+const DELETES_KEY_ON_DISCONNECT: ReadonlySet<ConnectorProvider> = new Set([
+  ...RECONNECT_ON_OWN_SCREEN,
+  "digitalocean",
+  "jumpcloud",
+  "mongodb_atlas",
+  "render",
+]);
+
+export function deletesKeyOnDisconnect(provider: ConnectorProvider): boolean {
+  return DELETES_KEY_ON_DISCONNECT.has(provider);
 }
 
 const collectionStates: Record<ConnectorCollectionState, true> = {

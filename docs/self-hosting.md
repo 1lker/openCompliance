@@ -315,6 +315,8 @@ Compose runs `app`, `db`, and `proxy` without container memory or process limits
 | `OPEN_COMPLIANCE_PROXY_MEM_LIMIT` | Memory limit (`mem_limit`) for the `proxy` service (`compose.https.yaml`) | Off (unlimited) |
 | `OPEN_COMPLIANCE_PROXY_PIDS_LIMIT` | Process and thread limit (`pids_limit`) for the `proxy` service (`compose.https.yaml`) | Off (unlimited) |
 
+At startup the server raises its soft limit of open files to 65,536, or to the hard limit where that is lower, and logs `Open files allowed` with the limit in force. To allow it fewer, lower the hard limit, for example with `ulimits.nofile` in a Compose override.
+
 ## Workspace settings
 
 ### My work
@@ -339,9 +341,13 @@ Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list impor
 
 ### New release notice
 
-Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.4.1 is available", and the newest release with a link to its notes under **About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
+Administrators see a row above **Settings** in the sidebar when a newer release is out, such as "0.4.1 is available", and the newest release with a link to its notes under **Help → About**. The server asks GitHub's public API for the newest release (`api.github.com/repos/1lker/openCompliance/releases/latest`) at most twice a day, and the request carries nothing about the installation: no identifier, no count and not its own version. Only a release build (`0.1.5`, not `main` or a local build) is compared. A shared installation (`multi`) and the public demo never ask.
 
 Set `OPEN_COMPLIANCE_UPDATE_CHECK=off` on a server without internet access, or one that must not reach out, and the notice never shows. The server does not start with a value other than on or off. [Keep Open Compliance up to date](updates.md) explains how to update.
+
+### What's new
+
+**Help** in the account menu names the newest features and opens the changelog of the version that is running. The server serves both itself, so they also show without internet access. Outside auditors, testers and participants do not see them. **Documentation** opens the guides on secoa.ai.
 
 ### Vendors' public signals
 
@@ -357,9 +363,15 @@ The server reads the public signals of vendors' domains on its own, every day by
 
 The server does not start with any other value. `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES=off` stops only the requests to the breach catalogue. [Reads on a schedule](vendor-register.md#reads-on-a-schedule) explains what is read and when a change is announced.
 
+### Known exploited vulnerabilities
+
+Once a day the server reads the whole [CISA catalogue of known exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) from CISA's repository on GitHub (`raw.githubusercontent.com/cisagov/kev-data`) and compares it with the register in its own database. It reads the [EPSS scores](https://www.first.org/epss/) of all CVEs the same way, about 3 MB a day, from their publisher's repository on GitHub (`raw.githubusercontent.com/empiricalsec/epss_scores`). The requests name no vulnerability and carry nothing about the installation. The scores take about 40 MB in the database and 2 MB in a backup.
+
+Set `OPEN_COMPLIANCE_EXPLOITED_LIST_READS=off` on a closed network. It stops both reads. The server then uses the list and the scores that came with its release, so updates bring newer ones: the list with each release, the scores about once a month. The server does not start with a value other than on or off.
+
 ### Send feedback
 
-**Send feedback** in the account menu opens a page on this project's GitHub repository: a bug report, a discussion for an idea or a question, or the private form for a security problem. The app posts nothing itself. The dialog shows what is filled in (the version, the page's address without any record, the browser and the language), which reaches GitHub in the link when the member opens it. The member completes the form and sends it from their own GitHub account. Bug reports and discussions are public, so only internal members are offered this; outside auditors, testers and participants are not.
+**Send feedback**, under **Help** in the account menu, opens a page on this project's GitHub repository: a bug report, a discussion for an idea or a question, or the private form for a security problem. The app posts nothing itself. The dialog shows what is filled in (the version, the page's address without any record, the browser and the language), which reaches GitHub in the link when the member opens it. The member completes the form and sends it from their own GitHub account. Bug reports and discussions are public, so only internal members are offered this; outside auditors, testers and participants are not.
 
 `OPEN_COMPLIANCE_FEEDBACK` changes where it leads:
 

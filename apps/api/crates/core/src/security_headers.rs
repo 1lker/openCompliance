@@ -18,6 +18,10 @@ const PERMISSIONS_POLICY_HEADER: HeaderName = HeaderName::from_static("permissio
 
 const X_CONTENT_TYPE_OPTIONS: &str = "nosniff";
 const X_FRAME_OPTIONS: &str = "DENY";
+/// What the file server sends for an HTML file.
+const HTML_WITHOUT_CHARSET: &str = "text/html";
+/// Every page the app serves is UTF-8, and says so.
+const HTML_UTF_8: &str = "text/html; charset=utf-8";
 /// Omits `Referer` on all cross-origin requests while preserving the same-origin `Origin` header on
 /// native `<form method="post">` navigations (such as `/api/oidc/start`), which `no-referrer`
 /// causes browsers to serialize as `Origin: null` per the Fetch standard.
@@ -99,6 +103,7 @@ impl FrameOrigins {
                     | "deel"
                     | "digitalocean"
                     | "email-domains"
+                    | "websites"
                     | "entra"
                     | "evidence"
                     | "fleet"
@@ -232,6 +237,13 @@ impl Policy {
         headers
             .entry(header::X_CONTENT_TYPE_OPTIONS)
             .or_insert(HeaderValue::from_static(X_CONTENT_TYPE_OPTIONS));
+        // The file server names a page's type without its character set.
+        if headers
+            .get(header::CONTENT_TYPE)
+            .is_some_and(|kind| kind == HTML_WITHOUT_CHARSET)
+        {
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(HTML_UTF_8));
+        }
         headers
             .entry(header::REFERRER_POLICY)
             .or_insert(HeaderValue::from_static(REFERRER_POLICY));

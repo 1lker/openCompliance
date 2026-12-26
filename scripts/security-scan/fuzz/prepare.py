@@ -4,7 +4,8 @@
     python3 scripts/security-scan/fuzz/prepare.py <source checkout> <harness directory>
 
 The harness is its own Cargo workspace: Cargo.toml (from Cargo.toml.in, pointing at the
-checkout's parser crate) and fuzz_targets/. Cargo.lock is left to the caller.
+checkout's crates), fuzz_targets/ and, in corpus/, the example inputs in seeds/. Inputs already in
+corpus/ stay. Cargo.lock is left to the caller.
 """
 
 import glob
@@ -29,6 +30,7 @@ def main() -> None:
         os.remove(stale)
     for target in glob.glob(os.path.join(HERE, "fuzz_targets", "*.rs")):
         shutil.copy(target, targets)
+    shutil.copytree(os.path.join(HERE, "seeds"), os.path.join(out, "corpus"), dirs_exist_ok=True)
     with open(os.path.join(out, "Cargo.toml"), "w", encoding="utf-8") as fh:
         fh.write(manifest)
 

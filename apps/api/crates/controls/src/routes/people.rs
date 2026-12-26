@@ -37,6 +37,14 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/program/people/{id}/departure/return",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                people_register::departures::record_return,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/program/people-source",
             route_guard::get(Members(MANAGE_PROGRAM), people_source::read)
                 .put_collecting(Members(MANAGE_PROGRAM), people_source::choose)
@@ -210,12 +218,34 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(ANY_MEMBER), devices::list_mine),
         )
         .route(
+            "/devices/mine/statement",
+            route_guard::put(
+                Members(devices::statements::STAFF),
+                devices::statements::state_own,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/program/device-statements",
+            route_guard::get(Members(MANAGE_PROGRAM), devices::statements::list),
+        )
+        .route(
+            "/program/device-statements/asking",
+            route_guard::put(Members(MANAGE_PROGRAM), devices::statements::ask)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/trainings/mine",
             route_guard::get(Members(ANY_MEMBER), training::list_mine),
         )
         .route(
             "/trainings/{id}/material",
             route_guard::get(Members(ANY_MEMBER), training::download_my_material),
+        )
+        .route(
+            "/trainings/{id}/answers",
+            route_guard::post(Members(ANY_MEMBER), training::questions::answer_mine)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/trainings/{id}/complete",

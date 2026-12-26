@@ -8,7 +8,7 @@ use axum::{
     extract::{Path, State, rejection::JsonRejection},
     http::HeaderMap,
 };
-use open_compliance_connectors::{hr_roster, training_roster};
+use open_compliance_connectors::{hr_roster, saved_settings, training_roster};
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -23,6 +23,7 @@ use crate::{
         secret_reference::{self, ReferenceError},
         store,
     },
+    connector_settings_routes::seals_connection,
     crowdstrike_falcon, datadog, deel, device_roster, digitalocean_connector, entra, errors, fleet,
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
@@ -75,10 +76,10 @@ fn refused(state: &AppState) -> Vec<Refused> {
     if state.access.multi_workspace {
         return Vec::new();
     }
-    open_compliance_connectors::saved_settings::registry::CONNECTIONS
+    saved_settings::registry::CONNECTIONS
         .iter()
         .filter_map(|connection| {
-            open_compliance_connectors::saved_settings::refusal(connection).map(|reason| Refused {
+            saved_settings::refusal(connection).map(|reason| Refused {
                 provider: connection.provider,
                 // The list names a setting as its connection form does.
                 reason: connection.fields.iter().fold(reason, |reason, field| {
@@ -1251,6 +1252,9 @@ pub(crate) async fn connected_count(state: &AppState, workspace: &str) -> Result
             Provider::EmailDomain => {
                 open_compliance_email_domain::email_domain::has_domains(&mut db, workspace).await
             }
+            Provider::Websites => {
+                open_compliance_websites::websites::has_websites(&mut db, workspace).await
+            }
             Provider::PeopleJoins => {
                 open_compliance_hr::people_joins::store::health_state(&mut db, workspace)
                     .await
@@ -1848,6 +1852,13 @@ async fn set_connected(
         provider,
     )
     .await?;
+    let deletes_key = !connected && seals_connection(provider);
+    if deletes_key {
+        // Whoever connects locks the saved settings before the inventory.
+        saved_settings::lock_own(&mut *tx, &member.workspace_id, provider)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     // Azure DevOps, Bitbucket Cloud and GitLab wipe their stored credentials on disconnect, so
     // reconnecting through inventory alone would leave the connection table disconnected and
     // credential-less. Operators must reconnect on the provider screen.
@@ -2062,10 +2073,17 @@ async fn set_connected(
             }
         }
     }
+    let forgotten = if deletes_key {
+        saved_settings::forget(&mut tx, provider, &member.workspace_id, &member.member_id)
+            .await
+            .map_err(errors::database_unavailable)?
+    } else {
+        saved_settings::Forgotten::default()
+    };
     let mut connector = describe(&mut tx, &member.workspace_id, &bootstrap)
         .await
         .map_err(errors::database_unavailable)?;
-    if !connected && unconfigured_hr {
+    if !connected && (unconfigured_hr || forgotten.unconfigured) {
         connector.mark_unconfigured();
     }
     entra_next_run(
@@ -2077,6 +2095,7 @@ async fn set_connected(
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    forgotten.reload();
     Ok(Json(Change {
         access: member,
         connector,
@@ -2110,7 +2129,7 @@ async fn entra_next_run(
     tag = OPENAPI_TAG,
     params(("provider" = String, Path, description = "github, google_workspace, azure, aws, google_cloud, entra, okta, rippling, jumpcloud, supabase, vercel, cloudflare, netlify, render, digitalocean, mongodb_atlas, intune, jamf_pro, kandji, azure_devops, bitbucket, gitlab, crowdstrike_falcon, microsoft_defender_endpoint, datadog, knowbe4, onepassword, pagerduty, bamboohr, deel, jira, linear, snyk, sophos_central, snowflake, tenable_vm, qualys_vmdr, fleet, sentinelone, tailscale, auth0, personio, hibob, anthropic, oci, openai, clerk, doppler, hetzner, terraform, kubernetes, sentry, posthog, notion, confluence or zendesk")),
     responses(
-        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential is deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
+        (status = 200, description = "Collection stopped; for Google Workspace the stored token is also revoked at Google where Google answers and deleted, and for JumpCloud, Render, DigitalOcean, MongoDB Atlas, Azure DevOps, Bitbucket Cloud and GitLab any stored sealed credential and the settings saved in the app are deleted and the schedule is disabled. Every earlier run, check and receipt stays readable and exportable", body = Change),
         (status = 401, description = "A current session is required", body = ApiError),
         (status = 403, description = "Operator access or request origin was refused", body = ApiError),
         (status = 404, description = "No such connector in this workspace", body = ApiError)

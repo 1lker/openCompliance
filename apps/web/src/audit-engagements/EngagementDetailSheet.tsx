@@ -44,7 +44,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { RecordNotFound } from "../ui/states";
 import { clearToasts, useActionToast } from "../ui/feedback";
-import { formatCount, isOpenEnded } from "../ui/format";
+import { formatCount, formatDate, isOpenEnded } from "../ui/format";
 import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -69,7 +69,7 @@ import type { MemberRow, OneTimeCode } from "../members/transport";
 import { HandoffExportPanel } from "../handoff-package/HandoffExportPanel";
 import { opinionFact } from "./opinionNotice";
 import { loadHandoffExports } from "../handoff-package/transport";
-import { readinessWords } from "../framework-packs/Readiness";
+import { auditReadinessWords } from "../framework-packs/Readiness";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates } from "../program-scope/ScopeStatus";
 import AddEvidenceDrawer from "./AddEvidenceDrawer";
 import AssuranceChanges from "./AssuranceChanges";
@@ -135,6 +135,10 @@ import {
   type FeedbackDrawerKind,
 } from "./ReviewerFeedbackForms";
 import EngagementResponsibilities from "./EngagementResponsibilities";
+import { RequirementsNotApplicable } from "./RequirementsNotApplicable";
+import { frameworkLevelName } from "../framework-packs/frameworkLevel";
+import { outsideLevelWords } from "../framework-packs/pack-display";
+import { translate as controlsText } from "../i18n/controlsFrameworks";
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
@@ -375,6 +379,7 @@ export function EngagementDetailSheet({
   const restrictionsTriggerRef = useRef<HTMLElement | null>(null);
   const withdrawTriggerRef = useRef<HTMLElement | null>(null);
   const selectionMenuRefs = useRef(new Map<string, HTMLButtonElement | null>());
+  const [threadEntryIds, setThreadEntryIds] = useState<ReadonlySet<string>>(() => new Set());
   const [raisingException, setRaisingException] = useState<AuditFeedbackEvent | null>(null);
   useEffect(() => () => withdrawController.current?.abort(), []);
   const [inspectedPolicy, setInspectedPolicy] = useState<{ policyId: string; revision: number } | null>(null);
@@ -963,6 +968,9 @@ export function EngagementDetailSheet({
     || engagement.assuranceType === "iso27001_surveillance"
     || engagement.frameworkPack?.framework === "iso-iec-27001";
   const canReviewSelections = access.role === "reviewer" && !locked;
+  const requirementsNotApplicable = canReadPinned ? detail.requirementsNotApplicable ?? [] : [];
+  const excludedInStatement = canReadPinned ? detail.requirementsExcludedInStatement ?? 0 : 0;
+  const hasNotApplicableSection = requirementsNotApplicable.length > 0 || excludedInStatement > 0;
   const pinnedPolicies = canReadPinned ? detail.policies ?? [] : [];
   const pinnedPolicyRosters = canReadPinned ? detail.policyRosters ?? [] : [];
   const pinnedControls = canReadPinned ? detail.controls ?? [] : [];
@@ -1248,9 +1256,19 @@ export function EngagementDetailSheet({
             <Mark kind="framework" id={engagement.frameworkPack.framework} inline>
               <Text>{auditT("valueEditionEdition", { value: frameworkName(engagement.frameworkPack), edition: engagement.frameworkPack.edition })}</Text>
             </Mark>
+            {/* The figure below names its level itself; without one, as for an auditor, the level stands here. */}
+            {detail.frameworkLevel && !detail.frameworkReadiness && (
+              <Text type="supporting" color="secondary" hasTabularNumbers>
+                {[
+                  frameworkLevelName(detail.frameworkLevel),
+                  outsideLevelWords(detail.frameworkLevel),
+                  controlsText("frameworkLevel.since", { date: formatDate(detail.frameworkLevel.chosenAt) }),
+                ].filter(Boolean).join(" · ")}
+              </Text>
+            )}
             {detail.frameworkReadiness && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                {readinessWords(detail.frameworkReadiness.figure, "short")} {auditT("asOf2")}{" "}
+                {auditReadinessWords(detail.frameworkReadiness)} {auditT("asOf2")}{" "}
                 <DateText value={detail.frameworkReadiness.judgedOn} />
               </Text>
             )}
@@ -1658,7 +1676,8 @@ export function EngagementDetailSheet({
   const governanceCount = heldPolicyCount + pinnedPolicyRosters.length
     + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0) + (pinnedStatement ? 1 : 0)
     + (engagement.assuranceChanges?.length ?? 0)
-    + (selectedIsoSoa ? 1 : 0) + selectedRiskSnapshots.length + (detail.githubWindowSample ? 1 : 0);
+    + (selectedIsoSoa ? 1 : 0) + selectedRiskSnapshots.length + (detail.githubWindowSample ? 1 : 0)
+    + requirementsNotApplicable.length;
   const hasResponsibilitiesSection = responsibilitiesShared || canShareResponsibilities;
   const hasPinnedPoliciesOrScope = Boolean(
     pinnedPolicies.length > 0
@@ -1670,6 +1689,7 @@ export function EngagementDetailSheet({
     || hasRiskSnapshotsSection
     || responsibilitiesShared
     || pinnedStatement
+    || hasNotApplicableSection
     || Boolean(detail.githubWindowSample),
   );
   // A failed read is shown inside the tab, but does not create the tab on its own.
@@ -1983,6 +2003,12 @@ export function EngagementDetailSheet({
         notice={notice}
         facts={facts}
         plainFacts
+        leadFacts={[
+          engagement.asOfOn ? auditT("asOfUTC") : auditT("periodUTC"),
+          auditT("access"),
+          auditT("exportRestrictions"),
+          ...(isAuditTypeStated(engagement.assuranceType) ? [] : [auditT("auditType")]),
+        ]}
         overlays={overlays}
       >
         {(isOverview || hasReviewSummary) && (
@@ -2041,7 +2067,6 @@ export function EngagementDetailSheet({
         {showEvidence && (
           <Region
             title={auditT("selectedEvidenceHeading")}
-            meta={selectedEvidenceCount > 0 && inlineCount(selectedEvidenceCount)}
             headingId="selected-evidence-heading"
             level={2}
             isTitleHidden={!hasReviewSummary && !addEvidence}
@@ -2057,7 +2082,7 @@ export function EngagementDetailSheet({
                   hasGovernancePinned || hasGovernanceRecords
                     ? auditT("policiesRisksAndScopeRecordsForThisEngagementLive")
                     : canAddEvidence
-                      ? auditT("addChecksReportsDocumentsOrControlsForTheAudit")
+                      ? undefined
                       : auditT("noChecksReportsDocumentsOrControlsWereSelectedFor")
                 }
                 actions={
@@ -2335,6 +2360,10 @@ export function EngagementDetailSheet({
               />
             )}
 
+            {hasNotApplicableSection && (
+              <RequirementsNotApplicable requirements={requirementsNotApplicable} excludedInStatement={excludedInStatement} />
+            )}
+
             {hasResponsibilitiesSection && (
               <EngagementResponsibilities
                 key={`responsibilities:${engagement.id}`}
@@ -2425,7 +2454,6 @@ export function EngagementDetailSheet({
               <EmptyState
                 headingLevel={2}
                 title={auditT("noPoliciesOrScopePinned")}
-                description={auditT("policiesAcknowledgementRostersProgramScopeAndContinuityRecordsIncluded")}
                 actions={canAddEvidence ? (
                   <Button
                     label={auditT("addEvidence")}
@@ -2484,6 +2512,7 @@ export function EngagementDetailSheet({
             followUpId={requestedFollowUpId}
             refreshNonce={feedbackRefresh}
             onClose={onCloseFollowUp}
+            onEntriesShown={setThreadEntryIds}
             onInspectSelection={inspectFeedbackTarget}
             onFeedbackCommitted={() => {
               refreshLedger();
@@ -2501,6 +2530,7 @@ export function EngagementDetailSheet({
             isTitleHidden={!requestedFollowUpId && !hasReviewSummary}
             titles={titles}
             entries={feedbackEntries}
+            shownInThread={threadEntryIds}
             followUpStates={feedbackFollowUpStates}
             nextBefore={feedbackNextBefore}
             loading={feedbackLoading}

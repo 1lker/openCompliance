@@ -23,7 +23,7 @@ The pictures come from a prototype with example data, at 1440 and 360 px. They s
 1. **A page says the result first.** One sentence, built from the page's own data, tells what happened: "Lena Brandt reviewed 21 accounts in Google Workspace, GitHub, and AWS. Three lost access, two had access changed, and 16 stayed as they were." Its first half is in primary ink, the rest calmer. It never gives a verdict such as "compliant" or "ready for audit".
 2. **What waits for work stands first.** The first section holds what is broken or needs a decision. What is in order follows, quieter.
 3. **One strong button on a screen.** The filled button is for the screen's main task. Every other button is quiet. A primary that cannot be pressed yet is neutral.
-4. **Each fact is said once.** Under a group named "Check failed" a row does not say "Check failed" again; it adds something: "2 of 18 checks failed".
+4. **Each fact is said once.** Under a group named "Check failed" a row does not say "Check failed" again; it adds something: "2 of 18 checks failed". A count in the tab, the heading or the panel above does not come back in the line below it. Two numbers that can differ are not a repeat.
 5. **What is missing or unknown is said.** An empty place says in one line what is missing ("No evidence linked"), so a gap never disappears from a page. An unknown value is written out ("No reason recorded"), never left blank and never shown as zero.
 
 ## Preserve visible information and actions
@@ -48,7 +48,8 @@ Anything else that leaves a screen needs its own question with before and after 
 
 - **Header:** title, state, actions. Tabs under it only where the record has more than one page of content.
 - **The panel:** one soft surface with the opening sentence, one proportion bar with its legend and, where the record has a course, its steps with date and person. Pressing a step goes to its section. A record without a course has a shorter panel, so the work stays in the first window.
-- **The facts** (owner, dates, systems, requirements) stand to the right, label over value, with no box, and stay in view. On a phone the most important two stand under the title and the rest after the content.
+- **The facts** (owner, dates, systems, requirements) stand to the right, label beside value on one edge, with no box, and stay in view.
+- **Where they have no room beside the content** (a phone, a tablet), they stand under the title as pills, in this order: the state on a phone, who owns the record, when it is due. The others open in place behind "3 more"; one alone is shown. Then the main action, first in its row. The owner's pill needs no word for it; any other person's says the role. A fact that is late or missing is among the pills, in words. A fact that is a sentence stands in the opened part with its label.
 - **The sections** follow the decision: `Needs work`, then `In place`; or `What changed`, then `Kept with high access`. A row has a mark, a title with one quiet line under it, and at its end the result with its date and at most one button.
 - On the pages that follow, the first section is: a risk's missing treatments, a vendor's overdue review and missing documents, a policy's people who have not acknowledged it, an incident's timeline. Each is designed with its own data before it is built.
 
@@ -116,7 +117,7 @@ Pixels, as size / line height. They reach screens through tokens and shared comp
 | Corner of a row's fill | 12 | 12 |
 | Proportion bar over a page | 12 high | 12 high |
 | Tab | 32 high, pill | 32 high, 44 to touch |
-| Content | 770, and 208 for the facts beside it; lists and work screens 1120 | one column |
+| Content | 784 at most, and 304 for the facts beside it; lists and work screens 1120 | one column |
 
 Text and rows start on the page title's edge; a row's fill reaches 12 past it. Pages not yet moved to a model keep the sizes in [Colour, type, size and motion](docs/design/reference/foundations.md).
 

@@ -1,23 +1,19 @@
 //! Populations built from records the product keeps itself: the people on a policy
-//! acknowledgement roster frozen for the engagement, check exceptions proposed in the period,
-//! remediation tasks opened in the period, and the administrator accounts Google Workspace held
-//! when the directory was last read in full.
+//! acknowledgement roster frozen for the engagement, check exceptions proposed in the period
+//! and remediation tasks opened in the period.
 //!
 //! Exceptions and remediation tasks exist only in the product, so those lists are complete. A
 //! roster's audience comes from the People register, which is kept by hand, so it is recorded as
-//! unverified. The administrator list is a list at one moment, and its rule says which.
+//! unverified.
 
 use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, types::Json};
 
-use super::{Built, GapState, NewRow, PopulationCompleteness, PopulationGap, PopulationKind};
+use super::{Built, NewRow, PopulationCompleteness, PopulationKind};
 use crate::{AppError, errors};
 
-/// The source key of the one Google Workspace directory a workspace connects.
-const GOOGLE_WORKSPACE: &str = "google_workspace";
-
-fn label(text: &str) -> String {
+pub(super) fn label(text: &str) -> String {
     let text: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if text.is_empty() {
         "Unnamed".to_owned()
@@ -56,24 +52,6 @@ fn roster_label(title: &str, revision: i32, as_of: NaiveDate) -> String {
     )
 }
 
-/// When Google Workspace last listed its administrators in full, if it did so at or after
-/// `from`: a list read before the period started says nothing about the period.
-pub(super) async fn administrators_read_at(
-    connection: &mut PgConnection,
-    workspace: &str,
-    from: DateTime<Utc>,
-) -> Result<Option<DateTime<Utc>>, AppError> {
-    sqlx::query_scalar::<_, DateTime<Utc>>(
-        "SELECT discovered_at FROM google_roster_state
-         WHERE workspace_id = $1 AND discovered_at >= $2",
-    )
-    .bind(workspace)
-    .bind(from)
-    .fetch_optional(connection)
-    .await
-    .map_err(errors::database_unavailable)
-}
-
 /// The population of `kind`, or `None` when its source is not available to this engagement.
 pub(super) async fn build(
     connection: &mut PgConnection,
@@ -95,9 +73,6 @@ pub(super) async fn build(
             remediation_tasks(connection, workspace, from, until)
                 .await
                 .map(Some)
-        }
-        (PopulationKind::AdministratorAccounts, None) => {
-            administrators(connection, workspace, from, until).await
         }
         _ => Ok(None),
     }
@@ -283,66 +258,4 @@ async fn remediation_tasks(
         completeness: PopulationCompleteness::Complete,
         gaps: Vec::new(),
     })
-}
-
-async fn administrators(
-    connection: &mut PgConnection,
-    workspace: &str,
-    from: DateTime<Utc>,
-    until: DateTime<Utc>,
-) -> Result<Option<Built>, AppError> {
-    let Some(read_at) = administrators_read_at(connection, workspace, from).await? else {
-        return Ok(None);
-    };
-    let mut rows: Vec<NewRow> = sqlx::query_as::<_, (String, bool, bool, bool, Option<String>)>(
-        "SELECT found.admin->>'userId',
-                COALESCE((found.admin->>'superAdmin')::boolean, false),
-                COALESCE((found.admin->>'delegated')::boolean, false),
-                COALESCE((found.admin->>'viaGroup')::boolean, false),
-                COALESCE(account.full_name, account.primary_email)
-         FROM google_roster_state state
-         CROSS JOIN LATERAL jsonb_array_elements(state.administrators) AS found (admin)
-         LEFT JOIN google_admin_accounts account
-           ON (account.workspace_id, account.user_id) = (state.workspace_id, found.admin->>'userId')
-         WHERE state.workspace_id = $1 AND found.admin->>'userId' IS NOT NULL
-         ORDER BY found.admin->>'userId'",
-    )
-    .bind(workspace)
-    .fetch_all(connection)
-    .await
-    .map_err(errors::database_unavailable)?
-    .into_iter()
-    .map(|(user, super_admin, delegated, via_group, name)| NewRow {
-        item_key: format!("google_user:{user}"),
-        label: label(name.as_deref().unwrap_or(&user)),
-        occurred_at: read_at,
-        facts: json!({
-            "userId": user,
-            "superAdmin": super_admin,
-            "delegated": delegated,
-            "viaGroup": via_group,
-        }),
-    })
-    .collect();
-    rows.dedup_by(|left, right| left.item_key == right.item_key);
-    let read = read_at.to_rfc3339_opts(SecondsFormat::Secs, true);
-    // The list is one moment: the population ends there when that moment is in the period.
-    let until = until.min(read_at.max(from + chrono::Duration::seconds(1)));
-    Ok(Some(Built {
-        until,
-        source_key: GOOGLE_WORKSPACE.to_owned(),
-        source_label: "Google Workspace".to_owned(),
-        rule: format!(
-            "Every account that held an administrator role in Google Workspace when the directory was last read in full, at {read}. The list is that one moment: an account that held a role earlier in the period and lost it before then is not listed, and one that gained a role after the period ended is."
-        ),
-        rows,
-        // One read never shows who held a role through the period, so the list is never complete.
-        completeness: PopulationCompleteness::Incomplete,
-        gaps: vec![PopulationGap {
-            from,
-            until,
-            state: GapState::NotCollected,
-            reason: None,
-        }],
-    }))
 }

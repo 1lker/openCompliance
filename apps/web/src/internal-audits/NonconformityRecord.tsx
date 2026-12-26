@@ -268,7 +268,7 @@ export default function NonconformityRecord({
     canManageProgram || (canUpdateNonconformity && nc.ownerMemberId === access.memberId)
   );
   const canReviewEffectiveness = !isPinned && open && canManageProgram;
-  const promoteEffectiveness = canReviewEffectiveness && isReadyForEffectivenessReview(access.memberId, nc);
+  const promoteEffectiveness = canReviewEffectiveness && isReadyForEffectivenessReview(access.memberId, nc, detail.reportedDone);
 
   const noticeItems = [
     isPinned ? (
@@ -401,7 +401,7 @@ export default function NonconformityRecord({
       notice={noticeItems.length > 0 ? <ContentStack>{noticeItems}</ContentStack> : undefined}
       facts={facts}
       plainFacts
-      leadFacts={[t("owner"), t("severity")]}
+      leadFacts={[t("owner"), t("dueDate"), t("severity")]}
       overlays={overlays}
     >
       {tab === "details" && (
@@ -540,7 +540,7 @@ export default function NonconformityRecord({
       )}
 
       {tab === "effectiveness" && (
-        <Region title={t("effectivenessReviews")}>
+        <Region title={t("effectivenessReviews")} isTitleHidden>
           {detail.effectivenessReviews.length === 0 ? (
             <EmptyState
               isCompact

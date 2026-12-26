@@ -29,7 +29,9 @@ use super::{
 };
 use crate::{
     access::AccessPolicy,
-    connector_contract::{CoverageReason, health::HealthState, portable},
+    connector_contract::{
+        CoverageReason, health::HealthState, portable, untested::passes_once_stopped,
+    },
     test_settings::Value as SettingValue,
 };
 
@@ -412,6 +414,23 @@ async fn observe_works_with_api_key_and_oauth_and_never_leaks_secrets() {
     let mut inputs = collected_key.receipt.inputs.clone();
     inputs.services[0].escalation_policy_id = None;
     inputs.services[1].escalation_policy_id = None;
+    let coverage = |inputs: &super::rules::Inputs| {
+        service_coverage_result(
+            "northwind",
+            &key_config.target_id(),
+            &key_config.target_name(),
+            inputs,
+            &super::rules::assess_all(inputs, &settings).service_coverage,
+            collected_key.started_at,
+        )
+    };
+    // Disabling a service without anyone on call is no proof that it was fixed.
+    let mut in_use = collected_key.receipt.inputs.clone();
+    in_use.services[0].escalation_policy_id = None;
+    let mut disabled = in_use.clone();
+    disabled.services[0].status = "disabled".to_owned();
+    let stopped = passes_once_stopped(&[coverage(&in_use)], &[coverage(&disabled)]);
+    assert_eq!(stopped.len(), 1);
     inputs.incidents[0].log_acknowledged_at = None;
     inputs.incident_reviews.clear();
     inputs.action_items.clear();

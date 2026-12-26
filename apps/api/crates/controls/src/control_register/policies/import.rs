@@ -2,14 +2,13 @@
 //! text as Markdown, titled by its first heading or else by its file name. The pictures of a Word file
 //! are kept with it.
 
-mod docx;
-
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
 use base64::Engine;
+use open_compliance_parsers::control_register::policies::docx;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -22,7 +21,7 @@ use super::{
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access::Member, control_register::invalid, errors,
-    file_turns,
+    file_turns, malware_scan,
 };
 
 /// The leading bytes of every ZIP archive, and so of every Word document.
@@ -159,16 +158,13 @@ fn content(format: &Format, bytes: &[u8]) -> Result<Taken, AppError> {
 }
 
 /// The draft a file becomes: its title, and its text as policy Markdown with its pictures.
-fn draft(file_name: &str, file_content: &str) -> Result<(String, Taken), AppError> {
+fn draft(file_name: &str, bytes: &[u8]) -> Result<(String, Taken), AppError> {
     let file_name = file_name.trim();
     if file_name.is_empty() || file_name.chars().any(char::is_control) {
         return Err(invalid());
     }
     let format = format(file_name).ok_or_else(type_not_allowed)?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(file_content.as_bytes())
-        .map_err(|_| invalid())?;
-    let mut taken = content(&format, &bytes)?;
+    let mut taken = content(&format, bytes)?;
     let content = &taken.markdown;
     if content.trim().is_empty() {
         return Err(errors::invalid_code(ErrorCode::DocumentEmpty));
@@ -192,9 +188,9 @@ fn draft(file_name: &str, file_content: &str) -> Result<(String, Taken), AppErro
         (status=409,description="Request ID already used for a different file",body=ApiError),
         (status=413,description="The text is longer than a policy may be, or a part of the Word file unpacks past its limit (document_too_large)",body=ApiError),
         (status=415,description="Not a .md, .markdown or .docx file, Markdown that is not UTF-8, or a .docx that is not a ZIP archive (document_type_not_allowed)",body=ApiError),
-        (status=422,description="A Word file that cannot be read (archive_invalid)",body=ApiError),
+        (status=422,description="A Word file that cannot be read (archive_invalid), or the malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable)",body=ApiError),
         (status=500,description="Policy could not be saved",body=ApiError),
-        (status=503,description="Another Word file is being read (server_busy); try again shortly",body=ApiError)
+        (status=503,description="Another Word file is being read (server_busy); try again shortly. Or the malware scanner did not answer (malware_scanner_unavailable)",body=ApiError)
     )
 )]
 pub async fn import(
@@ -218,13 +214,18 @@ pub async fn import(
         file_content,
         ..
     } = input;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(file_content.as_bytes())
+        .map_err(|_| invalid())?;
+    // The draft keeps the pictures of a Word file.
+    malware_scan::check(&state.pool, &member, &file_name, &bytes).await?;
     let turn = match format(&file_name) {
         Some(Format::Word) => Some(file_turns::word_policy().await?),
         _ => None,
     };
     let (title, taken) = tokio::task::spawn_blocking(move || {
         let _turn = turn;
-        draft(&file_name, &file_content)
+        draft(&file_name, &bytes)
     })
     .await
     .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))??;

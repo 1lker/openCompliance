@@ -71,6 +71,7 @@ import {
   type Iso27001SoaSummary,
 } from "./transport";
 import { saveBlob } from "../shared/download";
+import { downloadFailureText } from "../shared/downloadFailure";
 
 type EntryFilter = "all" | "applicable" | "excluded" | "needs_justification" | "suggested_exclusion";
 
@@ -458,7 +459,7 @@ export default function SoaSection({
         return;
       }
       if (!incompletePdf.offer(failure, () => void handleExport(ver, format, true))) {
-        toast.failed(t("couldNotExportTheStatementOfApplicability"));
+        toast.failed(downloadFailureText(failure, t("couldNotExportTheStatementOfApplicability")));
       }
     } finally {
       if (exportControllerRef.current === controller) {
@@ -853,7 +854,8 @@ export default function SoaSection({
 
           <Region
             isDescriptionShown
-            title={t("annexAControls93")}
+            title={t("annexAControls")}
+            meta={detail ? formatCount(detail.entries.length) : undefined}
             description={
               currentVersion?.status === "draft"
                 ? canManageSoa ? t("selectAnyRowToRecordApplicabilityJustification") : undefined
@@ -862,7 +864,7 @@ export default function SoaSection({
           >
             <FilterBar overflowLabels={overflowLabels}
               label={t("filterAnnexAControls")}
-              count={detail ? t("ofControls", { length: formatCount(filteredEntries.length), length2: formatCount(detail.entries.length) }) : undefined}
+              count={detail && filteredEntries.length !== detail.entries.length ? t("ofControls", { length: formatCount(filteredEntries.length), length2: formatCount(detail.entries.length) }) : undefined}
             >
               <TextInput
                 label={t("searchAnnexAControls")}
@@ -944,7 +946,6 @@ export default function SoaSection({
           {versions.length > 1 && (
             <Region
               title={t("versionHistory")}
-              description={t("earlierApprovedVersionsRemainReadableWithTheir")}
             >
               <RegisterTable<Iso27001SoaHeader>
                 kind="records"

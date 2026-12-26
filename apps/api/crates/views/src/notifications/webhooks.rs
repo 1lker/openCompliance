@@ -15,6 +15,9 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use errors::database_unavailable as db;
+use open_compliance_core::invalid_field::{
+    InvalidFieldError, invalid_field, missing_field, refused_body,
+};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;
@@ -95,7 +98,7 @@ pub async fn list(
 
 #[utoipa::path(post,path="/api/v1/webhooks",operation_id="createWebhook",request_body=CreateWebhook,
     responses((status=201,description="Webhook and one-time secret",body=CreatedWebhook),
-    (status=400,description="Invalid subscription or URL",body=ApiError),
+    (status=400,description="Invalid subscription, which `field` and `problem` name, or URL",body=InvalidFieldError),
     (status=403,description="Requires manage_webhooks",body=ApiError)))]
 pub async fn create(
     State(state): State<AppState>,
@@ -104,11 +107,11 @@ pub async fn create(
     hooks: Option<Extension<DestinationTestHooks>>,
     payload: Result<Json<CreateWebhook>, JsonRejection>,
 ) -> Result<(StatusCode, Json<CreatedWebhook>), AppError> {
-    let Json(input) = payload.map_err(|_| errors::invalid())?;
-    let name =
-        validation::single_line_text(&input.name, limits::TITLE_MAX).ok_or_else(errors::invalid)?;
+    let Json(input) = payload.map_err(refused_body)?;
+    let name = validation::single_line_text(&input.name, limits::TITLE_MAX)
+        .ok_or_else(|| invalid_field("name"))?;
     if input.events.is_empty() && input.record_events.is_empty() {
-        return Err(errors::invalid());
+        return Err(missing_field("events"));
     }
     let Extension(seal) =
         seal.ok_or_else(|| errors::conflict(ErrorCode::EncryptionNotConfigured))?;
@@ -149,6 +152,7 @@ pub async fn create(
 
 #[utoipa::path(put,path="/api/v1/webhooks/{id}",operation_id="updateWebhook",params(("id"=String,Path)),request_body=UpdateNotificationDestinationRequest,
     responses((status=200,description="Masked webhook",body=NotificationDestination),
+    (status=400,description="Invalid subscription, which `field` and `problem` name, or URL",body=InvalidFieldError),
     (status=403,description="Requires manage_webhooks",body=ApiError),
     (status=404,description="Webhook not found",body=ApiError)))]
 pub async fn update(
@@ -160,11 +164,13 @@ pub async fn update(
     payload: Result<Json<UpdateNotificationDestinationRequest>, JsonRejection>,
 ) -> Result<Json<NotificationDestination>, AppError> {
     let id = validation::positive_id(&raw)?;
-    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let Json(input) = payload.map_err(refused_body)?;
     let name = input
         .name
         .as_deref()
-        .map(|s| validation::single_line_text(s, limits::TITLE_MAX).ok_or_else(errors::invalid))
+        .map(|s| {
+            validation::single_line_text(s, limits::TITLE_MAX).ok_or_else(|| invalid_field("name"))
+        })
         .transpose()?;
     let target = if let Some(url) = input.url {
         Some(
@@ -197,7 +203,13 @@ pub async fn update(
     .await?
     .ok_or_else(errors::not_found)?;
     if row.events.is_empty() && row.record_events.is_empty() {
-        return Err(errors::invalid());
+        return Err(if input.events.is_some() {
+            invalid_field("events")
+        } else if input.record_events.is_some() {
+            invalid_field("recordEvents")
+        } else {
+            missing_field("events")
+        });
     }
     finish(tx, &token, true).await?;
     Ok(Json(row))

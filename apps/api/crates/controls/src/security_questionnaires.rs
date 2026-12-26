@@ -37,14 +37,13 @@ use crate::{
     evidence_store::{cleanup_unreferenced_blobs, queue_removals},
     file_turns,
     limits::TITLE_MAX,
+    malware_scan,
     pdf_process::Unstampable,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id, validation,
 };
 use open_compliance_core::register_csv_export::{CsvDownloadQuery, CsvSeparator, RegisterCsv};
 
-mod active;
-mod document;
 pub mod draft;
 pub mod form;
 mod language;
@@ -52,10 +51,10 @@ pub mod library;
 pub mod library_import;
 pub mod library_undo;
 pub mod original;
-pub mod parse;
 pub mod suggest;
 pub(crate) mod topics;
-pub mod workbook;
+
+pub use open_compliance_parsers::security_questionnaires::{document, parse, workbook};
 
 /// Whether a questionnaire is still being answered or was completed and sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
@@ -274,6 +273,11 @@ pub struct CreateSecurityQuestionnaire {
     /// The file as the customer sent it, base64-encoded: an Excel workbook (.xlsx), a Word document
     /// (.docx), a PDF with form fields or CSV text.
     pub file: String,
+    /// The file is the text of a PDF without form fields, written as Markdown by the browser that
+    /// read its pages. Its answers are exported as CSV.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub pdf_text: bool,
     /// The file's name, which it keeps when it is given back with the answers. Absent names it
     /// after the title.
     #[serde(default)]
@@ -311,6 +315,32 @@ pub struct QuestionnaireSheetChoice {
     #[serde(default)]
     #[schema(required = false)]
     pub comment_column: Option<u32>,
+    /// What the person joined and split in the questions found. Only for the text of a PDF.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub changes: Option<QuestionnaireQuestionChanges>,
+}
+
+/// What a person changed in the list of questions found in a sheet: places only, never text.
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QuestionnaireQuestionChanges {
+    /// How many questions the preview listed for the sheet.
+    pub found: usize,
+    /// The questions, from 0, that are joined with the one above them.
+    pub joined: Vec<usize>,
+    /// Where a question is split, so that another one starts there.
+    pub splits: Vec<QuestionnaireQuestionSplit>,
+}
+
+/// A place between two words of a question.
+#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct QuestionnaireQuestionSplit {
+    /// The question, from 0, in the list of the preview.
+    pub question: usize,
+    /// The character, from 0, the second question starts with.
+    pub at: usize,
 }
 
 impl From<QuestionnaireSheetChoice> for parse::SheetChoice {
@@ -324,6 +354,15 @@ impl From<QuestionnaireSheetChoice> for parse::SheetChoice {
                 answer_column: choice.answer_column,
                 comment_column: choice.comment_column,
             },
+            changes: choice.changes.map(|changes| parse::QuestionChanges {
+                found: changes.found,
+                joined: changes.joined.into_iter().collect(),
+                splits: changes
+                    .splits
+                    .into_iter()
+                    .map(|split| (split.question, split.at))
+                    .collect(),
+            }),
         }
     }
 }
@@ -337,7 +376,13 @@ pub struct PreviewSecurityQuestionnaire {
     /// The file, base64-encoded: an Excel workbook (.xlsx), a Word document (.docx), a PDF with
     /// form fields or CSV text.
     pub file: String,
-    /// The questionnaire was answered before and is read for its answers. A PDF is refused then.
+    /// The file is the text of a PDF without form fields, written as Markdown by the browser that
+    /// read its pages. Its answers are exported as CSV.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub pdf_text: bool,
+    /// The questionnaire was answered before and is read for its answers. A PDF and its
+    /// text are refused then.
     #[serde(default)]
     #[schema(required = false)]
     pub answered: bool,
@@ -374,7 +419,7 @@ pub struct QuestionnaireSheetPreview {
     /// The sheet's name; in a Word document the line above a table. Empty for CSV text, and for
     /// the questions a document asks outside its tables.
     pub name: String,
-    /// The number of a Word document's table, when no line above names it.
+    /// The number of a table in a Word document or a PDF, when no line above names it.
     #[schema(required = true)]
     pub table_number: Option<u32>,
     /// The header row's number (from 1), found or suggested. Null reads every row.
@@ -396,6 +441,8 @@ pub struct QuestionnaireSheetPreview {
     pub columns: Vec<QuestionnaireColumnPreview>,
     /// How many questions the found columns read.
     pub question_count: usize,
+    /// Those questions, for the text of a PDF only: a person compares them with its pages.
+    pub questions: Vec<String>,
     /// How many of them have no cell for their answer in the file, when it can be given back.
     pub without_cell: usize,
     /// How many of them have an answer beside them, in a file read for its answers.
@@ -848,7 +895,7 @@ struct ValidCreate {
 }
 
 impl CreateSecurityQuestionnaire {
-    async fn validate(self, member: &Member) -> Result<ValidCreate, AppError> {
+    async fn validate(self, state: &AppState, member: &Member) -> Result<ValidCreate, AppError> {
         bound_to_session(&self.workspace_id, &self.member_id, member)?;
         if !valid_id(&self.request_id) {
             return Err(errors::invalid());
@@ -865,9 +912,13 @@ impl CreateSecurityQuestionnaire {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(self.file.trim())
             .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
+        malware_scan::check(&state.pool, member, &name, &bytes).await?;
         let sheets: Option<Vec<parse::SheetChoice>> = self
             .sheets
             .map(|sheets| sheets.into_iter().map(Into::into).collect());
+        if self.pdf_text && workbook::is_archive(&bytes) {
+            return Err(errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable));
+        }
         let file = if form::is_pdf(&bytes) {
             if sheets.is_some() {
                 return Err(errors::invalid());
@@ -880,6 +931,9 @@ impl CreateSecurityQuestionnaire {
             tokio::task::spawn_blocking(move || {
                 let _turn = turn;
                 let questions = match sheets {
+                    sheets if self.pdf_text => {
+                        parse::parse_pdf_text(bytes.clone(), sheets.as_deref())
+                    }
                     None => parse::parse(bytes.clone()),
                     Some(sheets) => parse::parse_chosen(bytes.clone(), &sheets),
                 }?;
@@ -954,6 +1008,9 @@ pub async fn preview(
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(input.file.trim())
         .map_err(|_| errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable))?;
+    if input.pdf_text && (input.answered || workbook::is_archive(&bytes)) {
+        return Err(errors::invalid_code(ErrorCode::QuestionnaireFileUnreadable));
+    }
     let keeps_files = state.evidence_store.is_some();
     if form::is_pdf(&bytes) {
         if input.answered {
@@ -978,9 +1035,10 @@ pub async fn preview(
     }
     // A large workbook takes a while to read: off the async workers, like the other file imports.
     let turn = file_turns::workbook().await?;
+    let is_pdf_text = input.pdf_text;
     let (sheets, file_problem, is_document) = tokio::task::spawn_blocking(move || {
         let _turn = turn;
-        let is_document = document::is_document(&bytes);
+        let is_document = input.pdf_text || document::is_document(&bytes);
         if input.answered {
             // Nothing is written into this file, so no cell is looked for.
             let sheets = parse::preview_answered(bytes)?;
@@ -988,12 +1046,16 @@ pub async fn preview(
             return Ok((sheets, None, is_document));
         }
         let problem = original::problem(&bytes, false, keeps_files);
-        let mut sheets = parse::preview(bytes.clone())?;
-        let found: Vec<_> = sheets
-            .iter_mut()
-            .flat_map(|sheet| std::mem::take(&mut sheet.found))
-            .collect();
+        let mut sheets = if input.pdf_text {
+            parse::preview_pdf_text(bytes.clone())
+        } else {
+            parse::preview(bytes.clone())
+        }?;
         let mut asked = if problem.is_none() {
+            let found: Vec<_> = sheets
+                .iter_mut()
+                .flat_map(|sheet| std::mem::take(&mut sheet.found))
+                .collect();
             original::locate(bytes.clone(), false, &found)
         } else {
             Vec::new()
@@ -1045,7 +1107,9 @@ pub async fn preview(
                     }
                     Err(_) => (0, Some(QuestionnaireSheetProblem::NoQuestions)),
                 };
+                let questions = sheet.found.iter().filter(|_| is_pdf_text);
                 QuestionnaireSheetPreview {
+                    questions: questions.map(|asked| asked.question.clone()).collect(),
                     answer_count: sheet
                         .found
                         .iter()
@@ -1093,7 +1157,9 @@ pub async fn preview(
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "requestId was already used for a different questionnaire", body = ApiError),
         (status = 413, description = "The file is larger than an import may be (import_too_large)", body = ApiError),
-        (status = 500, description = "Security questionnaire could not be stored", body = ApiError)
+        (status = 422, description = "The malware scanner found something in the file (file_malware_found) or could not look into all of it (file_not_scannable); nothing was stored", body = ApiError),
+        (status = 500, description = "Security questionnaire could not be stored", body = ApiError),
+        (status = 503, description = "The malware scanner did not answer (malware_scanner_unavailable)", body = ApiError)
     )
 )]
 pub async fn create(
@@ -1104,7 +1170,7 @@ pub async fn create(
     // The file is read before the write transaction opens: a large one takes a while.
     let member = access::current_member(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
-    let valid = input.validate(&member).await?;
+    let valid = input.validate(&state, &member).await?;
     let mut tx = state
         .pool
         .begin()
@@ -1526,8 +1592,6 @@ mod tests {
              Access;'=Do you enforce MFA?;\r\n\
              Access;'=Do you enforce MFA?;\r\n"
         );
-        workbook::tests::only_the_answer_cells_change_and_no_answer_becomes_a_formula();
-        document::tests::only_the_answer_places_change_and_a_tick_box_takes_no_answer();
         form::tests::only_the_answered_field_changes_and_a_script_is_never_given_back();
     }
 }

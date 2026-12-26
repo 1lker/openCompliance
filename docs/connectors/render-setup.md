@@ -125,8 +125,9 @@ key file, and set `OPEN_COMPLIANCE_RENDER_ORG_ID`):
 4. **Schedule (`POST /api/connectors/render/schedule`)** — Enables periodic runs every 1–168
    hours in `render_check_schedules`.
 5. **Disconnect (`POST /api/connectors/render/disconnect` or `POST /api/connectors/inventory/render/disconnect`)** — Deletes sealed tokens from
-   `render_connections`, disables the schedule, marks the connector disconnected in
-   `connector_inventory`, resets health to `not_configured`, and records `render_disconnected`.
+   `render_connections` and the keys typed in the app from `connector_settings`, disables the
+   schedule, marks the connector disconnected in `connector_inventory`, resets health to
+   `not_configured`, and records `render_disconnected`.
    Revoke the API key(s) in the Render Dashboard afterwards (Render has no API revocation
    endpoint).
 
