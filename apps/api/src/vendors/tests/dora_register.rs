@@ -186,7 +186,7 @@ pub(super) async fn keeps_its_facts_in_its_workspace(fx: &Fixture, foreign: &str
 
     // Each takes 19 services times every country, over 4,000 rows: together more than one download.
     let services: Vec<_> = (1..=19).map(|kind| format!("S{kind:02}")).collect();
-    let large: Vec<_> = (0..12)
+    let large: Vec<_> = (0..45)
         .map(|index| {
             let mut large = contract(&format!("L-{index}"), "standalone", Value::Null, json!(5));
             large["services"] = json!(services);

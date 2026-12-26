@@ -5,7 +5,7 @@
   "download": "Baixar registro",
   "downloaded": "Registro DORA baixado.",
   "downloadFailed": "Não foi possível baixar o registro DORA.",
-  "downloadTooLarge": "O registro tem linhas demais para um único download.",
+  "downloadTooLarge": "O registro passa de 200.000 linhas. Verifique contratos com muitas funções, serviços e países.",
   "limit": "O download não é um pacote de envio para uma autoridade.",
   "empty": "Nenhum contrato de TIC registrado",
   "entity": "Entidade financeira",

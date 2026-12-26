@@ -5,7 +5,7 @@
   "download": "Download register",
   "downloaded": "DORA register downloaded.",
   "downloadFailed": "The DORA register could not be downloaded.",
-  "downloadTooLarge": "The register has too many rows for one download.",
+  "downloadTooLarge": "The register has over 200,000 rows. Check contracts that list many functions, services and countries.",
   "limit": "The download is not an authority’s filing package.",
   "empty": "No ICT contracts recorded",
   "entity": "Financial entity",

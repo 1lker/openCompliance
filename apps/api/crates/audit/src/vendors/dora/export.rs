@@ -9,10 +9,7 @@ use axum::{
     response::Response,
 };
 use chrono::Utc;
-use open_compliance_core::{
-    limits::EXPORT_ROWS_MAX,
-    register_csv_export::{self, CsvSeparator, ExportQuery, RegisterCsv},
-};
+use open_compliance_core::register_csv_export::{self, CsvSeparator, ExportQuery, RegisterCsv};
 
 use super::{
     gaps::{self, DoraGap},
@@ -22,6 +19,10 @@ use super::{
 use crate::{
     ApiError, AppError, AppState, ErrorCode, access, attachment, errors, handoff_package::zip,
 };
+
+/// The most rows the files hold together. More than the other registers' `EXPORT_ROWS_MAX`: a contract
+/// takes a row for each combination of its lists, and no filter makes this download smaller.
+const ROWS_MAX: usize = 200_000;
 
 const NOTE: &str = "Register of information (Regulation (EU) 2022/2554, Article 28(3))
 
@@ -67,7 +68,7 @@ them against those rules.
         (status = 400, description = "Unknown separator", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management required", body = ApiError),
-        (status = 422, description = "The files together hold more than 50,000 rows (`export_too_large`)", body = ApiError),
+        (status = 422, description = "The files together hold more than 200,000 rows (`export_too_large`)", body = ApiError),
         (status = 500, description = "Database unavailable", body = ApiError)
     )
 )]
@@ -82,7 +83,10 @@ pub async fn download(
         .unwrap_or_default();
     let register = Register::load(&mut tx, &access.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let archive = archive(&register, separator)?;
+    // Very many rows take a while, and other requests must not wait for them.
+    let archive = tokio::task::spawn_blocking(move || archive(&register, separator))
+        .await
+        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))??;
     Ok(attachment::response(
         "application/zip",
         &format!("dora-register-{}.zip", Utc::now().date_naive()),
@@ -90,7 +94,7 @@ pub async fn download(
     ))
 }
 
-/// The whole archive in memory, so its files together hold at most [`EXPORT_ROWS_MAX`] rows.
+/// The whole archive in memory, so its files together hold at most [`ROWS_MAX`] rows.
 fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppError> {
     let mut writer = zip::Writer::new(Utc::now());
     let mut archive = Vec::new();
@@ -105,7 +109,7 @@ fn archive(register: &Register, separator: CsvSeparator) -> Result<Vec<u8>, AppE
     let mut rows = 0;
     let mut write = |file: &mut RegisterCsv, row: &[&str]| {
         rows += 1;
-        register_csv_export::refuse_more(rows > EXPORT_ROWS_MAX)?;
+        register_csv_export::refuse_more(rows > ROWS_MAX)?;
         file.row(row);
         Ok::<_, AppError>(())
     };

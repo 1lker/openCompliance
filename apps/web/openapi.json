@@ -103844,7 +103844,7 @@
             }
           },
           "422": {
-            "description": "The files together hold more than 50,000 rows (`export_too_large`)",
+            "description": "The files together hold more than 200,000 rows (`export_too_large`)",
             "content": {
               "application/json": {
                 "schema": {
