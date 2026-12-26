@@ -1662,6 +1662,7 @@
     "people_person_corrected": "corrected the details of <target/>",
     "people_person_left": "marked <target/> as left",
     "people_departure_undone": "undid the departure of <target/>",
+    "people_return_recorded": "recorded the return of <target/>",
     "people_membership_kept": "kept the app membership of <target/> open after they left",
     "people_manager_changed": "changed the manager of <target/>",
     "scope_entry_added": "added <target/> to the program scope",

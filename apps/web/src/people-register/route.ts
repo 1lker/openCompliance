@@ -24,6 +24,9 @@ export type LeaverStateFilter = "all" | "unresolved" | "overdue" | "late" | "ope
 export type NewHireStateFilter = "all" | "unfinished" | "overdue" | "completed" | "left";
 
 const PERIODS: readonly LeaverPeriod[] = ["all", "90d", "12m", "year", "last_year"];
+/** The address's `show` for the leavers the HR system lists as active. */
+const HR_ACTIVE = "hr_active";
+
 const LEAVER_STATES: readonly LeaverStateFilter[] = ["all", "unresolved", "overdue", "late", "open", "on_time", "nothing_to_check"];
 
 const NEW_HIRE_STATES: readonly NewHireStateFilter[] = ["all", "unfinished", "overdue", "completed", "left"];
@@ -92,6 +95,7 @@ export function parsePeopleRoute(search: string): PeopleRoute {
     q: (params.get("q") ?? "").slice(0, TITLE_MAX),
     status: status === "left" || status === "all" ? status : "active",
     overdue: params.get("overdue") === "true",
+    hrActive: parsedTab === "people" && show === HR_ACTIVE,
     group: group && ID.test(group) ? group : null,
     page: parsePageParam(params.get("page")),
     peek: peek && (parsedTab === "devices" ? DEVICE_KEY : ID).test(peek) ? peek : null,
@@ -112,6 +116,7 @@ function params(next: Partial<PeopleRoute>): Record<string, string> {
   if (next.q?.trim()) result.q = next.q.trim();
   if (next.status && next.status !== "active") result.status = next.status;
   if (next.overdue) result.overdue = "true";
+  if ((next.tab ?? "people") === "people" && next.hrActive) result.show = HR_ACTIVE;
   if (next.group) result.group = next.group;
   if (next.page && next.page > 1) result.page = String(next.page);
   if (next.peek) result.peek = next.peek;
