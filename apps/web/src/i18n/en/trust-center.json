@@ -231,6 +231,7 @@
     "summary": "Public summary",
     "who": "Who can download it",
     "anyone": "Anyone",
+    "whileVisible": "Only while the Trust Center is visible.",
     "request": "On request",
     "existing": "Links already sent work until they end.",
     "validUntil": "Valid until",
