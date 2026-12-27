@@ -1397,17 +1397,6 @@ pub async fn append_timeline(
     input.correction_of_entry_id = correction_of.map(|v| v.to_string());
     let digest = request_digest("append_timeline", &input)?;
 
-    // Ensure incident exists in this workspace before checking replay / inserting.
-    sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
-    )
-    .bind(&member.workspace_id)
-    .bind(incident_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
-
     let target = incident_id.to_string();
     if record_idempotency(
         &mut tx,
@@ -1452,6 +1441,18 @@ pub async fn append_timeline(
             }),
         ));
     }
+
+    // The receipt comes first and the incident second, as in every other change to an incident: two
+    // requests that take them in opposite order wait for each other until PostgreSQL ends one.
+    sqlx::query_scalar::<_, bool>(
+        "SELECT true FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(incident_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
 
     if let Some(target_entry_id) = correction_of {
         sqlx::query_scalar::<_, bool>(
