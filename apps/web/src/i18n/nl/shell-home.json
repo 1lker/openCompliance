@@ -2196,6 +2196,7 @@
     "failed": "De release-opmerkingen konden niet worden geladen",
     "onGitHub": "Releases op GitHub",
     "news": {
+      "chooseMenu": "Menu van het team kiezen",
       "knownExploited": "Misbruikte kwetsbaarheden",
       "ownData": "Tests op eigen gegevens",
       "reuseControls": "Maatregelen hergebruiken",

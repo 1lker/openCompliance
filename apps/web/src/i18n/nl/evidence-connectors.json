@@ -6017,8 +6017,8 @@
     "saveConnection": "Verbinding opslaan",
     "notConnected": "{{name}} is niet verbonden",
     "what": {
-      "linear": "Gekoppelde taken en corrigerende acties houden in Linear en hier dezelfde eigenaar en afrondingsstatus.",
-      "asana": "Gekoppelde taken en corrigerende acties houden in Asana en hier dezelfde eigenaar en afrondingsstatus.",
+      "linear": "Gekoppelde taken en corrigerende maatregelen houden in Linear en hier dezelfde eigenaar en afrondingsstatus.",
+      "asana": "Gekoppelde taken en corrigerende maatregelen houden in Asana en hier dezelfde eigenaar en afrondingsstatus.",
       "slack": "Mensen zien wat er openstaat en ronden hun taken af met de opdracht /compliance."
     },
     "token": {
@@ -6052,19 +6052,19 @@
     "userAlreadyMapped": "Deze gebruikers-ID is al gekoppeld.",
     "memberAlreadyMapped": "Al gekoppeld",
     "linkRecord": "Record koppelen",
-    "record": "Taak of corrigerende actie",
+    "record": "Taak of corrigerende maatregel",
     "recordHint": "Geef beide dezelfde eigenaar en status voordat je ze koppelt.",
     "chooseRecord": "Kies een record",
     "recordOption": {
       "task": "Taak · {{title}}",
-      "action": "Corrigerende actie · {{title}}"
+      "action": "Corrigerende maatregel · {{title}}"
     },
     "remoteId": "{{name}}-record-ID",
     "remoteIdHint": "De issue- of taak-ID van de provider: letters, cijfers en koppeltekens.",
     "enterRecordId": "Voer de issue- of taak-ID uit {{name}} in.",
     "remoteIdShape": "Gebruik alleen letters, cijfers en koppeltekens.",
     "remoteAlreadyLinked": "Dit record is al gekoppeld.",
-    "nothingToLink": "Er is geen open taak of corrigerende actie meer om te koppelen.",
+    "nothingToLink": "Er is geen open taak of corrigerende maatregel meer om te koppelen.",
     "setByTheServerFile": "Het serverbestand bepaalt de taaksynchronisatie",
     "setByTheServerFileDetail": "Wijzig dit in het bestand dat OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE aanwijst, of verwijder die instelling om het hier te beheren.",
     "aValueIsMissingOrAlreadyUsed": "Een waarde ontbreekt, is te lang of is al in gebruik.",
@@ -6094,14 +6094,14 @@
     "personRemoved": "Koppeling verwijderd",
     "linkedRecords": "Gekoppelde records",
     "noLinks": "Nog geen records gekoppeld",
-    "noLinksHint": "Koppel een taak of corrigerende actie aan een {{name}}-record om beide gelijk te houden.",
+    "noLinksHint": "Koppel een taak of corrigerende maatregel aan een {{name}}-record om beide gelijk te houden.",
     "removeLink": "Koppeling verwijderen",
     "recordLinked": "Record gekoppeld",
     "linkRemoved": "Koppeling verwijderd",
     "recordGone": "Record bestaat niet meer",
     "kind": {
       "task": "Taak",
-      "action": "Corrigerende actie"
+      "action": "Corrigerende maatregel"
     },
     "connected": "{{name}} verbonden",
     "connectionSaved": "{{name}}-verbinding opgeslagen",

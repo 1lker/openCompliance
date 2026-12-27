@@ -2237,6 +2237,7 @@
     "failed": "Impossibile caricare le note di rilascio",
     "onGitHub": "Versioni su GitHub",
     "news": {
+      "chooseMenu": "Scegliere il menu del team",
       "knownExploited": "Vulnerabilità sfruttate",
       "ownData": "Test sui propri dati",
       "reuseControls": "Riutilizzare i controlli",
