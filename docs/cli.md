@@ -1,6 +1,6 @@
 # Use oc in scripts and CI
 
-Releases after 0.5.0 hold the `oc` command for Linux and macOS as `open-compliance-cli-X.Y.Z-PLATFORM.tar.gz`, each with a signed [build provenance](maintainers.md#verify-a-release). To build it yourself, run `cargo install --locked --path apps/cli` from the repository root. Set `OPEN_COMPLIANCE_URL` to your deployment origin, for example `https://compliance.example.org`. Supply a personal API token or service account token in `OPEN_COMPLIANCE_API_TOKEN` through your CI secret store. Never pass credentials on the command line. The client accepts HTTP only on loopback and never follows redirects. It does not store credentials.
+Releases from 0.6.0 on hold the `oc` command for Linux and macOS as `open-compliance-cli-X.Y.Z-PLATFORM.tar.gz`, each with a signed [build provenance](maintainers.md#verify-a-release). To build it yourself, run `cargo install --locked --path apps/cli` from the repository root. Set `OPEN_COMPLIANCE_URL` to your deployment origin, for example `https://compliance.example.org`. Supply a personal API token or service account token in `OPEN_COMPLIANCE_API_TOKEN` through your CI secret store. Never pass credentials on the command line. The client accepts HTTP only on loopback and never follows redirects. It does not store credentials.
 
 Check the file you downloaded before you unpack it, with the [GitHub CLI](https://cli.github.com). `PLATFORM` is `linux-x86_64`, `linux-aarch64`, `macos-aarch64` or `macos-x86_64`:
 
@@ -36,7 +36,7 @@ oc check plan plan.json --framework iso-iec-27001 --framework tr-kvkk
 oc --json check plan plan.json | jq '.findings[] | select(.result == "broken")'
 ```
 
-To see an answer without Terraform or an account, run it on the [example](../actions/check-plan/example/main.tf) in a checkout of this repository, from its root. It needs an `oc` newer than 0.5.0, or one you build with `cargo install --locked --path apps/cli`:
+To see an answer without Terraform or an account, run it on the [example](../actions/check-plan/example/main.tf) in a checkout of this repository, from its root. It needs `oc` 0.6.0 or newer, or one you build with `cargo install --locked --path apps/cli`:
 
 ```sh
 oc check plan actions/check-plan/example/plan.json --source actions/check-plan/example
@@ -130,7 +130,7 @@ jobs:
           only-new: true
 ```
 
-- Put the newest release in place of `vX.Y.Z`, the first one after 0.5.0. Better still, name the commit of that release, `check-plan@COMMIT # vX.Y.Z`: GitHub then runs the same Action even if somebody moves the tag. `git rev-parse 'vX.Y.Z^{commit}'` prints it. The first line of `git ls-remote` is the hash of the tag itself, which is another one.
+- Put the newest release in place of `vX.Y.Z`, `v0.6.0` or later. Better still, name the commit of that release, `check-plan@COMMIT # vX.Y.Z`: GitHub then runs the same Action even if somebody moves the tag. `git rev-parse 'vX.Y.Z^{commit}'` prints it. The first line of `git ls-remote` is the hash of the tag itself, which is another one.
 - Run it on `pull_request`, never on `pull_request_target`: a plan runs code of the pull request, and that event hands it your secrets.
 - `strict: true` fails also when something cannot be decided. `strict` and `only-new` take `true` or `false` and nothing else. `settings` names a settings file. `oc` names a command that is already on the runner, for one without internet access.
 - To keep the findings in code scanning, pass the output `sarif` to `github/codeql-action/upload-sarif`, with the permission `security-events: write`. Add `if: always()`, because the check ends with an error when it finds one. The upload warns about an "inconsistent fingerprint value" for each finding. That is expected: the check sets its own from the test and the address, so that GitHub keeps apart the resources of one `for_each`, which share a line.
