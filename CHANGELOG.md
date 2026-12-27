@@ -7,6 +7,36 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+## 0.6.0 (2026-12-28)
+
+Open Compliance is still in **alpha**: keep backups, and read "Before you update" first.
+
+This release finds AWS administrators that earlier versions missed. You can go straight to it from any earlier version;
+coming from 0.4.0 or older, read "Before you update" of 0.5.0 too.
+
+**New in this release**
+
+- **Check infrastructure code before it goes live** with `oc check plan`, also as a GitHub Action in pull requests.
+- **The `oc` command as a signed file** for Linux and macOS.
+- **A menu that fits your workspace:** features you do not use can leave it, under **Settings > Features**.
+
+**Before you update**
+
+- **The first run of the retention can delete records.** Until now nothing in a workspace was deleted while the figure
+  of an ended audit could not be stored. Now people records and the Activity log are deleted on time there too. Check
+  the periods under **Settings > Evidence retention** before you update.
+- **Tests on AWS administrators can turn from passed to failed**, because two policies that together give administrator
+  access now count.
+- **Exceptions to three AWS tests end**: the ones on MFA for administrators, on approved Identity Center administrators
+  and on custom policies. Propose them again where they still hold.
+- **Back up first**, as before every update ([Before an update](docs/updates.md#before-an-update)). 0.5.0 refuses a
+  database that 0.6.0 has migrated.
+
+**Migrations** the update applies (2):
+`0726_workspace_areas_activity`, `0727_more_optional_areas`.
+
+**Everything that changed**
+
 - **Settings has a Features page.** Each feature a workspace can take off its menu says which active frameworks use it
   and what work is open, and taking it off asks first when it has either. The Trust Center stays in the menu while its
   page is public or an access request waits.
