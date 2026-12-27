@@ -1111,6 +1111,7 @@ impl ApiRoutes {
                     security_headers.apply(response)
                 }
             }))
+            .layer(middleware::from_fn(crate::unread_body::middleware))
             .layer(middleware::from_fn(crate::request_id::middleware))
     }
 
@@ -1174,6 +1175,7 @@ impl ApiRoutes {
                 let security_headers = security_headers.clone();
                 async move { security_headers.apply(next.run(request).await) }
             }))
+            .layer(middleware::from_fn(crate::unread_body::middleware))
             .layer(middleware::from_fn(crate::request_id::middleware))
     }
 
