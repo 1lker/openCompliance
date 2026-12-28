@@ -39,13 +39,13 @@ jobs:
       - { id: tag_bad, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@v0.6.0, with: { plan: trial/infra/plan-true.json, source: trial/infra, frameworks: aicpa-soc2-security iso-iec-27001, only-new: true } }
       - { id: commit_ok, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@1e226283dac51c14801ed6cc9e6abb3e90dd2aeb, with: { plan: trial/infra/plan-false.json, source: trial/infra } }
       - { id: commit_bad, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@1e226283dac51c14801ed6cc9e6abb3e90dd2aeb, with: { plan: actions/check-plan/example/plan.json, source: actions/check-plan/example } }
-      - { id: main, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@1e226283dac51c14801ed6cc9e6abb3e90dd2aeb, with: { plan: trial/infra/plan-false.json, source: trial/infra } }
+      - { id: later, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@e1d388c7093d2381c7ac3389f22e04101b4e3be9, with: { plan: trial/infra/plan-false.json, source: trial/infra } }
       - run: |
           echo "RESULT tag_ok ${{ steps.tag_ok.outcome }} sarif=${{ steps.tag_ok.outputs.sarif != '' }}"
           echo "RESULT tag_bad ${{ steps.tag_bad.outcome }} sarif=${{ steps.tag_bad.outputs.sarif != '' }}"
           echo "RESULT commit_ok ${{ steps.commit_ok.outcome }} sarif=${{ steps.commit_ok.outputs.sarif != '' }}"
           echo "RESULT commit_bad ${{ steps.commit_bad.outcome }} sarif=${{ steps.commit_bad.outputs.sarif != '' }}"
-          echo "RESULT main ${{ steps.main.outcome }} sarif=${{ steps.main.outputs.sarif != '' }}"
+          echo "RESULT later ${{ steps.later.outcome }} sarif=${{ steps.later.outputs.sarif != '' }}"
       - if: runner.os == 'macOS'
         run: |
           oc=$(find "$RUNNER_TEMP" -name oc -type f | head -1); cp "$oc" ./oc; ./oc --version
