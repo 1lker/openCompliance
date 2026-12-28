@@ -108,6 +108,7 @@ pub(super) async fn load_control_evidence(
          WHERE m.workspace_id = $1
            AND m.control_id = ANY($2)
            AND m.unmapped_at IS NULL
+           AND NOT p.superseded
            AND {PACK_ACTIVE}
            AND (p.legacy_framework = 'iso27001'
                 OR lower(p.framework) IN ('iso-iec-27001', 'iso27001'))
