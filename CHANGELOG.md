@@ -13,6 +13,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   apply, and the chosen level goes on. Lists, evidence requests, My work and new applicability statements go by the
   edition in use, also for a custom framework that was published again in the editor. Migration
   `0667_framework_edition_moves`.
+- A workspace that moved to a later edition of a shipped framework and then switched every shipped framework off counts
+  every test again. The earlier edition still left out the tests that belong to a framework. Migration
+  `0729_replaced_editions_ask_no_test`.
 
 ## 0.6.0 (2026-12-28)
 
