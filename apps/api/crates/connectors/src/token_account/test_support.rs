@@ -9,6 +9,7 @@ use std::{
 
 use axum::{
     Json,
+    body::Bytes,
     extract::State,
     handler::Handler,
     http::{HeaderMap, Method, StatusCode, Uri, header},
@@ -17,8 +18,9 @@ use axum::{
 use base64::{Engine, engine::general_purpose::STANDARD};
 use open_compliance_core::access;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use serde_json::Value;
+use serde_json::{Value, json};
 use tokio::{net::TcpListener, sync::Notify};
+use url::form_urlencoded;
 
 use super::{Connector, EncryptionSecret, PgPool, TokenAccount, Url};
 
@@ -100,6 +102,18 @@ impl OwnAccounts {
         gate
     }
 
+    /// The access token for the client ID and secret in `form`, which have to belong together. It is
+    /// the secret itself, so [`Self::take_used`] shows the secret a run was made with.
+    fn access_token(&self, form: &[u8]) -> Option<String> {
+        let sent: HashMap<_, _> = form_urlencoded::parse(form).into_owned().collect();
+        let secret = sent.get("client_secret")?;
+        let inner = self.inner.lock().unwrap();
+        let account = inner.accounts.get(secret)?;
+        let name = sent.get("client_id")?.strip_prefix(CLIENT)?;
+        (sent.get("grant_type")? == "client_credentials" && *account == self.id(name))
+            .then(|| secret.clone())
+    }
+
     /// The account the token of a request opens; none for the provider's usual token.
     pub async fn opened_by(&self, headers: &HeaderMap) -> Option<String> {
         let token = match (basic(headers), headers.get(header::AUTHORIZATION)) {
@@ -121,6 +135,14 @@ impl OwnAccounts {
         Some(account)
     }
 }
+
+/// The client ID that goes with the secrets of the account a test calls `name`, at a provider that
+/// gives an access token for both.
+pub fn client_id(name: &str) -> String {
+    format!("{CLIENT}{name}")
+}
+
+const CLIENT: &str = "client-";
 
 fn basic(headers: &HeaderMap) -> Option<(String, String)> {
     let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
@@ -179,7 +201,14 @@ async fn reply(
     method: Method,
     uri: Uri,
     headers: HeaderMap,
+    body: Bytes,
 ) -> Response {
+    if method == Method::POST && uri.path().ends_with("/oauth/token") {
+        return match accounts.access_token(&body) {
+            Some(token) => Json(json!({"access_token": token})).into_response(),
+            None => StatusCode::UNAUTHORIZED.into_response(),
+        };
+    }
     if method != Method::GET {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }

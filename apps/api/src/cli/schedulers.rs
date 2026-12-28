@@ -441,14 +441,9 @@ pub(super) async fn start_and_layer(
     let hibob_schedule = hibob
         .clone()
         .map(|config| tokio::spawn(hibob::schedule(state.pool.clone(), config)));
-    let auth0 = enabled_or_off("Auth0", auth0::Config::load(&state.access, oidc));
-    let auth0_schedule = auth0
-        .clone()
-        .map(|config| tokio::spawn(auth0::schedule(state.pool.clone(), config)));
-    let tailscale = enabled_or_off("Tailscale", tailscale::Config::load(&state.access, oidc));
-    let tailscale_schedule = tailscale
-        .clone()
-        .map(|config| tokio::spawn(tailscale::schedule(state.pool.clone(), config)));
+    let (auth0, auth0_schedule) = account_connector(state, oidc, "Auth0", auth0::Config::load);
+    let (tailscale, tailscale_schedule) =
+        account_connector(state, oidc, "Tailscale", tailscale::Config::load);
     let sentinelone = enabled_or_off(
         "SentinelOne",
         sentinelone::Config::load(&state.access, oidc),

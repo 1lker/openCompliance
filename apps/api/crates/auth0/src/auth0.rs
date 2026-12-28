@@ -7,11 +7,14 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::{Host, Url};
 use utoipa::ToSchema;
 
@@ -20,17 +23,18 @@ use self::{
     rules::{Inputs, MfaParameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_AUTH0_WORKSPACE";
@@ -44,12 +48,13 @@ pub const SETTINGS: [&str; 4] = [WORKSPACE, DOMAIN, CLIENT_ID, CLIENT_SECRET_FIL
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "auth0_collected";
 
-/// The Auth0 connection settings of this installation. The client secret is read from its
-/// file when each run starts, so a rotated secret needs no restart; it never prints.
+/// The Auth0 tenant that one workspace reads. The client secret is read when each run starts, so a
+/// rotated one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     scope_id: String,
-    secret_file: PathBuf,
+    client_id: String,
+    secret: TokenSource,
     auth0: Auth0,
 }
 
@@ -93,28 +98,96 @@ pub(crate) fn tenant_origin(value: &str) -> Option<Url> {
     matches!(url.host(), Some(Host::Domain(host)) if host == domain).then_some(url)
 }
 
+/// The host of a tenant that a workspace of a shared installation may name: one under Auth0's own
+/// domain. An administrator of the installation may also name a custom domain, but one of a
+/// workspace must not point the server at a host of the installation's network.
+fn own_tenant(value: &str) -> Option<String> {
+    let host = tenant_origin(value)?.host_str()?.to_owned();
+    host.ends_with(".auth0.com").then_some(host)
+}
+
+/// The Auth0 connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Auth0;
+
+    const PROVIDER: Provider = Provider::Auth0;
+    const ACCOUNT: &'static str = DOMAIN;
+    const TOKEN: &'static str = CLIENT_SECRET_FILE;
+    const REST: &'static [&'static str] = &[CLIENT_ID];
+    const ORIGIN: &'static str = "https://auth0.com/";
+
+    fn client(origin: Url) -> Option<Auth0> {
+        Auth0::for_tenants(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        own_tenant(account).is_some()
+    }
+
+    fn valid_rest(_key: &str, client_id: &str) -> bool {
+        valid_client_id(client_id.trim())
+    }
+
+    fn named(account: String) -> Option<String> {
+        own_tenant(&account)
+    }
+
+    fn new(workspace: String, scope_id: String, secret: TokenSource, auth0: Auth0) -> Self {
+        let auth0 = auth0.at(&scope_id);
+        Self {
+            workspace,
+            scope_id,
+            client_id: String::new(),
+            secret,
+            auth0,
+        }
+    }
+
+    fn with_rest(self, rest: Vec<String>) -> Self {
+        let client_id = rest.into_iter().next().unwrap_or_default();
+        Self { client_id, ..self }
+    }
+
+    fn rest(&self) -> &[String] {
+        std::slice::from_ref(&self.client_id)
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The tenant domain, such as `example.eu.auth0.com`.
+    fn target(&self) -> &str {
+        &self.scope_id
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.secret
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Probe only the configured target. This read does not record a run or health event.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
         let Some(token) = ClientSecret::new(value) else {
             return false;
         };
-        let reading = self.auth0.read_mfa(&token, deadline()).await;
+        let reading = self
+            .auth0
+            .read_mfa(&self.client_id, &token, deadline())
+            .await;
         reading.policies.is_ok() && reading.factors.is_ok()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The tenant domain, such as `example.eu.auth0.com`.
-    pub fn scope_id(&self) -> &str {
-        &self.scope_id
-    }
-
-    /// Where the client secret is read from; the secret itself stays in memory only.
-    pub fn secret_file(&self) -> String {
-        self.secret_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Auth0 setting is present. Refuses to start
@@ -172,14 +245,11 @@ impl Config {
                     "must name the Auth0 application client secret file on the server",
                 )
             })?;
-        let auth0 = Auth0::new(origin, client_id)
-            .map_err(|_| io::Error::other("no HTTPS client for Auth0"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            scope_id,
-            secret_file,
-            auth0,
-        })))
+        let auth0 =
+            Auth0::new(origin).map_err(|_| io::Error::other("no HTTPS client for Auth0"))?;
+        let secret = TokenSource::File(secret_file);
+        let account = Self::new(workspace, scope_id, secret, auth0);
+        Ok(Some(Arc::new(account.with_rest(vec![client_id]))))
     }
 }
 
@@ -257,8 +327,8 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads the tenant for one run without holding a transaction: loads the client secret through
-/// `secret_file::read`, reads the MFA policy and factors, and evaluates `auth0.mfa-required@1`.
+/// Reads the tenant for one run without holding a transaction: reads the client secret, the
+/// MFA policy and the factors, and evaluates `auth0.mfa-required@1`.
 pub async fn observe(
     config: &Config,
     settings: &Settings,
@@ -275,13 +345,7 @@ pub async fn observe(
         factors_error: None,
     };
 
-    let secret = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Auth0,
-        CLIENT_SECRET_FILE,
-        &config.secret_file,
-        ClientSecret::new,
-    )
-    .await;
+    let secret = config.read_token(ClientSecret::new).await;
 
     let failure = match secret {
         None => {
@@ -290,7 +354,10 @@ pub async fn observe(
             Some(Failure::SecretUnreadable)
         }
         Some(secret) => {
-            let reading = config.auth0.read_mfa(&secret, deadline).await;
+            let reading = config
+                .auth0
+                .read_mfa(&config.client_id, &secret, deadline)
+                .await;
             match reading.policies {
                 Ok(policies) => inputs.policies = Some(policies),
                 Err(error) => inputs.policies_error = Some(error),

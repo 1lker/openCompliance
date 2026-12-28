@@ -10,7 +10,9 @@ use std::{fmt, time::Duration};
 
 use chrono::Utc;
 use open_compliance_connectors::{
-    http::retry_after_header, http_support::build_server_client, secret_file,
+    http::retry_after_header,
+    http_support::{build_accounts_client, build_server_client},
+    secret_file,
 };
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
 use reqwest::{Client, RequestBuilder, StatusCode, header};
@@ -126,10 +128,10 @@ pub(crate) fn valid_client_id(value: &str) -> bool {
 }
 
 /// Read-only HTTP client for one Auth0 tenant.
+#[derive(Clone)]
 pub struct Auth0 {
     client: Client,
     origin: Url,
-    client_id: String,
     backoff_unit: Duration,
 }
 
@@ -143,15 +145,29 @@ impl fmt::Debug for Auth0 {
 }
 
 impl Auth0 {
-    pub fn new(origin: Url, client_id: String) -> Result<Self, SourceError> {
-        let client =
-            build_server_client(&origin, REQUEST_TIMEOUT).map_err(|_| SourceError::Unavailable)?;
+    /// The client for the tenant at `origin`, which may be a custom domain.
+    pub fn new(origin: Url) -> Result<Self, SourceError> {
+        Self::with(build_server_client(&origin, REQUEST_TIMEOUT), origin)
+    }
+
+    /// A client for the tenants under the domain at `origin`, Auth0's own. [`Self::at`] picks one.
+    pub(super) fn for_tenants(origin: Url) -> Result<Self, SourceError> {
+        Self::with(build_accounts_client(&origin, REQUEST_TIMEOUT), origin)
+    }
+
+    fn with(client: reqwest::Result<Client>, origin: Url) -> Result<Self, SourceError> {
         Ok(Self {
-            client,
+            client: client.map_err(|_| SourceError::Unavailable)?,
             origin,
-            client_id,
             backoff_unit: BACKOFF_UNIT,
         })
+    }
+
+    /// The same client for the tenant at `host`, which `tenant_origin` made.
+    pub(super) fn at(mut self, host: &str) -> Self {
+        // It is a host name, so this never fails.
+        let _ = self.origin.set_host(Some(host));
+        self
     }
 
     fn url(&self, path: &str) -> Url {
@@ -228,6 +244,7 @@ impl Auth0 {
     /// The audience is the tenant's own Management API.
     async fn token(
         &self,
+        client_id: &str,
         secret: &ClientSecret,
         deadline: Instant,
     ) -> Result<AccessToken, SourceError> {
@@ -237,7 +254,7 @@ impl Auth0 {
                 || {
                     Ok(self.client.post(self.url(TOKEN_PATH)).form(&[
                         ("grant_type", "client_credentials"),
-                        ("client_id", self.client_id.as_str()),
+                        ("client_id", client_id),
                         ("client_secret", secret.0.as_str()),
                         ("audience", audience.as_str()),
                     ]))
@@ -309,10 +326,15 @@ impl Auth0 {
             .collect())
     }
 
-    /// Reads the tenant's MFA policy and factors. A failed token exchange is the error of both
-    /// reads; otherwise each read succeeds or fails on its own.
-    pub async fn read_mfa(&self, secret: &ClientSecret, deadline: Instant) -> Reading {
-        let token = match self.token(secret, deadline).await {
+    /// Reads the tenant's MFA policy and factors as the application `client_id`. A failed token
+    /// exchange is the error of both reads; otherwise each read succeeds or fails on its own.
+    pub async fn read_mfa(
+        &self,
+        client_id: &str,
+        secret: &ClientSecret,
+        deadline: Instant,
+    ) -> Reading {
+        let token = match self.token(client_id, secret, deadline).await {
             Ok(token) => token,
             Err(error) => {
                 return Reading {

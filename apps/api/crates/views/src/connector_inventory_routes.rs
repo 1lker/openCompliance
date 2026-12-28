@@ -16,7 +16,7 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    auth0, aws_connector, azure, azure_devops, bamboohr, bitbucket,
+    aws_connector, azure, azure_devops, bamboohr, bitbucket,
     connector_contract::{Provider, health},
     connector_inventory::{
         self, Bootstrap, Connector, SecretReference, describe, lock_provider,
@@ -30,7 +30,7 @@ use crate::{
     gitlab, google_cloud, google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector,
     knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
     onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector, rippling,
-    sentinelone, snowflake, snyk, sophos_central, tailscale, tenable_vm,
+    sentinelone, snowflake, snyk, sophos_central, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
@@ -532,32 +532,8 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = auth0::routes::configured_for(&platforms.auth0, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Auth0,
-            resources: vec![config.scope_id().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.secret_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
-    if let Some(config) = tailscale::routes::configured_for(&platforms.tailscale, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Tailscale,
-            resources: vec![config.scope_id().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.secret_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.auth0, database, workspace).await?);
+    items.extend(account_read(&platforms.tailscale, database, workspace).await?);
     if let Some(config) = sentinelone::routes::configured_for(&platforms.sentinelone, workspace) {
         items.push(Bootstrap {
             provider: Provider::Sentinelone,

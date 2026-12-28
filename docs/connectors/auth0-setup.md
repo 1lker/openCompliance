@@ -16,6 +16,8 @@ The **Connect Auth0** form asks for **Tenant domain**, **Client ID** and **Clien
 
 Connected looks like this: the **Auth0** row on **Connectors** reads **Connected** and the MFA check shows a result.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Auth0 tenant with its own application, and no other workspace can see or use them. The domain has to end with `.auth0.com`.
+
 ## Auth0 settings
 
 | Setting | Value |

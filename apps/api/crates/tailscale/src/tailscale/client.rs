@@ -2,24 +2,23 @@
 //! (`POST /api/v2/oauth/token`) for a short-lived access token, then
 //! `GET /api/v2/tailnet/{tailnet}/devices`.
 //!
-//! Redirects are disabled (`Policy::none()`) so neither the client secret nor the access token
-//! leaks cross-origin. The token exchange is the only request that is not a `GET`; it changes
+//! Redirects are disabled (`build_hardened_client`) so neither the client secret nor the access
+//! token leaks cross-origin. The token exchange is the only request that is not a `GET`; it changes
 //! nothing in the tailnet. Never requests keys, the policy file, or any other endpoint.
 
 use std::{collections::BTreeSet, fmt, time::Duration};
 
 use chrono::{DateTime, Datelike, Utc};
-use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_connectors::{
+    http::retry_after_header, http_support::build_hardened_client, secret_file,
+};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, RequestBuilder, StatusCode, header, redirect::Policy};
+use reqwest::{Client, RequestBuilder, StatusCode, header};
 use serde::{Deserialize, Deserializer};
 use tokio::time::Instant;
 use url::Url;
 
 use super::rules::{Device, SourceError};
-
-/// The one origin this connector talks to.
-pub(crate) const API_ORIGIN: &str = "https://api.tailscale.com";
 
 /// OAuth client credentials exchange (`POST`).
 pub(crate) const TOKEN_PATH: &str = "/api/v2/oauth/token";
@@ -199,12 +198,11 @@ pub(crate) fn valid_client_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
 }
 
-/// Read-only HTTP client for one tailnet.
+/// Read-only HTTP client for the Tailscale API.
+#[derive(Clone)]
 pub struct Tailscale {
     client: Client,
     origin: Url,
-    tailnet: String,
-    client_id: String,
     backoff_unit: Duration,
 }
 
@@ -212,26 +210,18 @@ impl fmt::Debug for Tailscale {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("Tailscale")
-            .field("tailnet", &self.tailnet)
+            .field("origin", &self.origin.as_str())
             .finish_non_exhaustive()
     }
 }
 
 impl Tailscale {
-    pub fn new(tailnet: String, client_id: String) -> Result<Self, SourceError> {
-        let origin = Url::parse(API_ORIGIN).map_err(|_| SourceError::Unavailable)?;
-        let client = Client::builder()
-            .https_only(true)
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
+    pub fn new(origin: Url) -> Result<Self, SourceError> {
+        let client = build_hardened_client(origin.scheme() == "https", REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,
-            tailnet,
-            client_id,
             backoff_unit: BACKOFF_UNIT,
         })
     }
@@ -242,11 +232,11 @@ impl Tailscale {
         url
     }
 
-    fn devices_url(&self) -> Result<Url, SourceError> {
+    fn devices_url(&self, tailnet: &str) -> Result<Url, SourceError> {
         let mut url = self.origin.clone();
         url.path_segments_mut()
             .map_err(|()| SourceError::Unavailable)?
-            .extend(["api", "v2", "tailnet", self.tailnet.as_str(), "devices"]);
+            .extend(["api", "v2", "tailnet", tailnet, "devices"]);
         Ok(url)
     }
 
@@ -316,6 +306,7 @@ impl Tailscale {
     /// ID or secret with HTTP 400 or 401.
     async fn token(
         &self,
+        client_id: &str,
         secret: &ClientSecret,
         deadline: Instant,
     ) -> Result<AccessToken, SourceError> {
@@ -324,7 +315,7 @@ impl Tailscale {
                 || {
                     Ok(self.client.post(self.token_url()).form(&[
                         ("grant_type", "client_credentials"),
-                        ("client_id", self.client_id.as_str()),
+                        ("client_id", client_id),
                         ("client_secret", secret.0.as_str()),
                     ]))
                 },
@@ -340,17 +331,23 @@ impl Tailscale {
     }
 
     /// Reads `GET /api/v2/tailnet/{tailnet}/devices`, which answers with every device in one
-    /// response. A device without an ID makes the listing invalid.
-    pub async fn list_devices(&self, secret: &ClientSecret, deadline: Instant) -> Listing {
+    /// response, as the OAuth client `client_id`. A device without an ID makes the listing invalid.
+    pub async fn list_devices(
+        &self,
+        tailnet: &str,
+        client_id: &str,
+        secret: &ClientSecret,
+        deadline: Instant,
+    ) -> Listing {
         let failed = |error: SourceError| Listing {
             devices: Vec::new(),
             error: Some(error),
         };
-        let token = match self.token(secret, deadline).await {
+        let token = match self.token(client_id, secret, deadline).await {
             Ok(token) => token,
             Err(error) => return failed(error),
         };
-        let url = match self.devices_url() {
+        let url = match self.devices_url(tailnet) {
             Ok(url) => url,
             Err(error) => return failed(error),
         };

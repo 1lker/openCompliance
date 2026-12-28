@@ -16,6 +16,8 @@ The **Connect Tailscale** form asks for **Tailnet ID**, **OAuth client ID** and 
 
 Connected looks like this: the **Tailscale** row on **Connectors** reads **Connected** and the key expiry check shows results.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own tailnet with its own OAuth client, and no other workspace can see or use them.
+
 ## Tailscale settings
 
 | Setting | Value |

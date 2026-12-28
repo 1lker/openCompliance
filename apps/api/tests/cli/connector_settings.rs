@@ -13,12 +13,13 @@ use std::{
 
 use axum::http::StatusCode;
 use open_compliance_anthropic::anthropic;
+use open_compliance_auth0::auth0;
 use open_compliance_clerk::clerk;
 use open_compliance_cloudflare::cloudflare::{self, test_support::FakeCloudflare};
 use open_compliance_confluence::confluence;
 use open_compliance_connectors::token_account::{
     Connector, TokenAccount,
-    test_support::{OwnAccounts, run_due_once, serve},
+    test_support::{OwnAccounts, client_id, run_due_once, serve},
 };
 use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_doppler::doppler;
@@ -27,6 +28,7 @@ use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
 use open_compliance_notion::notion;
 use open_compliance_openai::openai;
 use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
+use open_compliance_tailscale::tailscale;
 use open_compliance_vercel::vercel::{self, test_support::FakeVercel};
 use serde_json::{Value, json};
 use url::Url;
@@ -1592,15 +1594,18 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
             format!("https://{id}")
         }
     });
-    let target = if provider == "kandji" {
-        ("api_host", "apiHost")
-    } else {
-        ("target", "target")
+    let target = match provider {
+        "kandji" => ("api_host", "apiHost"),
+        "auth0" | "tailscale" => ("scope_id", "scopeId"),
+        _ => ("target", "target"),
     };
     // The other settings that go with an account's token, such as an email address.
-    let rest = |name: &str| {
-        let value = format!("admin@{name}.example");
-        A::REST.iter().map(move |key| (*key, value.clone()))
+    let rest = |name: &'static str| {
+        let value = move |key: &str| match key.ends_with("_CLIENT_ID") {
+            true => client_id(name),
+            false => format!("admin@{name}.example"),
+        };
+        A::REST.iter().map(move |key| (*key, value(key)))
     };
     let [north_rest, south_rest, moved_rest] =
         ["north", "south", "moved"].map(|name| rest(name).collect::<Vec<_>>());
@@ -1694,6 +1699,18 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     let own = (token_setting, Some(north_token.as_str()));
     let mut all_wrong = vec![vec![(account_setting, Some(unfit)), own], vec![own]];
     all_wrong[0].extend(set(&north_rest));
+    // An administrator of the installation may name these, but not one of a workspace: a host
+    // outside the provider's own domain, and whichever account a token belongs to.
+    let not_own = match provider {
+        "auth0" => Some("auth.north.example"),
+        "tailscale" => Some("-"),
+        _ => None,
+    };
+    if let Some(account) = not_own {
+        let mut wrong = vec![(account_setting, Some(account)), own];
+        wrong.extend(set(&north_rest));
+        all_wrong.push(wrong);
+    }
     for (missing, _) in &north_rest {
         for value in [None, Some("no address")] {
             let mut wrong = vec![(account_setting, Some(&*north_account)), own];
@@ -2241,6 +2258,12 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::under(".api.kandji.io", "");
     let origin = serve(accounts.clone(), kandji::test_support::own_tenant).await;
     workspaces_read_with_their_own_token::<kandji::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::under(".eu.auth0.com", "");
+    let origin = serve(accounts.clone(), auth0::test_support::own_tenant).await;
+    workspaces_read_with_their_own_token::<auth0::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::under(".example", "tskey-client-");
+    let origin = serve(accounts.clone(), tailscale::test_support::own_tailnet).await;
+    workspaces_read_with_their_own_token::<tailscale::Config>(pool, &origin, accounts, None).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

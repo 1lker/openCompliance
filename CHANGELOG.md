@@ -11,6 +11,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   workspace from Connectors. Migration `0728_own_account_identities`.
 - Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from
   Connectors.
+- Shared installations: each workspace can also connect its own Auth0 tenant and tailnet (Tailscale) from Connectors.
 - Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
   now also takes its devices off the Devices list and out of endpoint security tests.
 

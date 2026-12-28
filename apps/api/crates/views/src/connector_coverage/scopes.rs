@@ -519,32 +519,31 @@ impl Configured {
             }
         }
         listed.push((Provider::Hibob, Listed::Only(hibob_scopes)));
-        let mut auth0_scopes = BTreeSet::new();
         let mut auth0_decided = BTreeSet::new();
-        if let Some(config) = auth0::routes::configured_for(&platforms.auth0, workspace) {
-            auth0_scopes.insert(config.scope_id().to_owned());
+        let auth0 = token_account::configured_for(&platforms.auth0, connection, workspace).await?;
+        if let Some(config) = &auth0 {
             for rule in auth0::rules::RULES {
-                if auth0::rule_scope_decided(connection, workspace, config.scope_id(), rule.id)
+                if auth0::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
                 {
                     auth0_decided.insert(rule.id);
                 }
             }
         }
-        listed.push((Provider::Auth0, Listed::Only(auth0_scopes)));
-        let mut tailscale_scopes = BTreeSet::new();
+        listed.push(one_account(auth0.as_deref()));
         let mut tailscale_decided = BTreeSet::new();
-        if let Some(config) = tailscale::routes::configured_for(&platforms.tailscale, workspace) {
-            tailscale_scopes.insert(config.scope_id().to_owned());
+        let tailscale =
+            token_account::configured_for(&platforms.tailscale, connection, workspace).await?;
+        if let Some(config) = &tailscale {
             for rule in tailscale::rules::RULES {
-                if tailscale::rule_scope_decided(connection, workspace, config.scope_id(), rule.id)
+                if tailscale::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
                 {
                     tailscale_decided.insert(rule.id);
                 }
             }
         }
-        listed.push((Provider::Tailscale, Listed::Only(tailscale_scopes)));
+        listed.push(one_account(tailscale.as_deref()));
         let mut sentinelone_scopes = BTreeSet::new();
         let mut sentinelone_decided = BTreeSet::new();
         if let Some(config) = sentinelone::routes::configured_for(&platforms.sentinelone, workspace)

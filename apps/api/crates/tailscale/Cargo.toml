@@ -23,3 +23,5 @@ utoipa.workspace = true
 open-compliance-core.workspace = true
 open-compliance-connectors.workspace = true
 
+[features]
+test-support = ["open-compliance-connectors/test-support"]

@@ -67,6 +67,7 @@ impl<'a> Scope<'a> {
 /// workspace yet.
 pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Anthropic,
+    Provider::Auth0,
     Provider::Clerk,
     Provider::Cloudflare,
     Provider::Confluence,
@@ -80,6 +81,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Openai,
     Provider::Render,
     Provider::Supabase,
+    Provider::Tailscale,
     Provider::Vercel,
 ];
 
@@ -330,6 +332,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         // Their one secret field that is not optional in the registry, so the key is written in
         // one place.
         Provider::Anthropic
+        | Provider::Auth0
         | Provider::Clerk
         | Provider::Cloudflare
         | Provider::Confluence
@@ -339,6 +342,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Notion
         | Provider::Openai
         | Provider::Supabase
+        | Provider::Tailscale
         | Provider::Vercel => {
             let mut fields = connection(provider)?.fields.iter();
             fields

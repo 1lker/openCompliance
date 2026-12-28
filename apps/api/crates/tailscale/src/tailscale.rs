@@ -7,11 +7,15 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
+use url::Url;
 use utoipa::ToSchema;
 
 use self::{
@@ -19,17 +23,18 @@ use self::{
     rules::{Inputs, KeyExpiryParameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_TAILSCALE_WORKSPACE";
@@ -43,12 +48,13 @@ pub const SETTINGS: [&str; 4] = [WORKSPACE, TAILNET, CLIENT_ID, CLIENT_SECRET_FI
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "tailscale_collected";
 
-/// The Tailscale connection settings of this installation. The client secret is read from its
-/// file when each run starts, so a rotated secret needs no restart; it never prints.
+/// The tailnet that one workspace reads. The client secret is read when each run starts, so a
+/// rotated one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     scope_id: String,
-    secret_file: PathBuf,
+    client_id: String,
+    secret: TokenSource,
     tailscale: Tailscale,
 }
 
@@ -62,6 +68,74 @@ impl fmt::Debug for Config {
     }
 }
 
+/// The Tailscale connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Tailscale;
+
+    const PROVIDER: Provider = Provider::Tailscale;
+    const ACCOUNT: &'static str = TAILNET;
+    const TOKEN: &'static str = CLIENT_SECRET_FILE;
+    const REST: &'static [&'static str] = &[CLIENT_ID];
+    const ORIGIN: &'static str = "https://api.tailscale.com/";
+
+    fn client(origin: Url) -> Option<Tailscale> {
+        Tailscale::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        let account = account.trim();
+        // `-` is whichever tailnet a client belongs to, so a new secret could open another one.
+        account != "-" && valid_tailnet(account)
+    }
+
+    fn valid_rest(_key: &str, client_id: &str) -> bool {
+        valid_client_id(client_id.trim())
+    }
+
+    fn new(workspace: String, scope_id: String, secret: TokenSource, tailscale: Tailscale) -> Self {
+        Self {
+            workspace,
+            scope_id,
+            client_id: String::new(),
+            secret,
+            tailscale,
+        }
+    }
+
+    fn with_rest(self, rest: Vec<String>) -> Self {
+        let client_id = rest.into_iter().next().unwrap_or_default();
+        Self { client_id, ..self }
+    }
+
+    fn rest(&self) -> &[String] {
+        std::slice::from_ref(&self.client_id)
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The tailnet name, such as `example.com`.
+    fn target(&self) -> &str {
+        &self.scope_id
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.secret
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Read from the connected target without recording evidence or changing health.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
@@ -69,24 +143,10 @@ impl Config {
             return false;
         };
         self.tailscale
-            .list_devices(&token, deadline())
+            .list_devices(&self.scope_id, &self.client_id, &token, deadline())
             .await
             .error
             .is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The tailnet name, such as `example.com`.
-    pub fn scope_id(&self) -> &str {
-        &self.scope_id
-    }
-
-    /// Where the client secret is read from; the secret itself stays in memory only.
-    pub fn secret_file(&self) -> String {
-        self.secret_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Tailscale setting is present. Refuses to start
@@ -141,14 +201,9 @@ impl Config {
                     "must name the Tailscale OAuth client secret file on the server",
                 )
             })?;
-        let tailscale = Tailscale::new(scope_id.clone(), client_id)
-            .map_err(|_| io::Error::other("no HTTPS client for Tailscale"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            scope_id,
-            secret_file,
-            tailscale,
-        })))
+        let secret = TokenSource::File(secret_file);
+        let account = Self::new(workspace, scope_id, secret, Self::production()?);
+        Ok(Some(Arc::new(account.with_rest(vec![client_id]))))
     }
 }
 
@@ -226,8 +281,8 @@ fn run_health(inputs: &Inputs, failure: Option<Failure>) -> HealthChange {
     }
 }
 
-/// Reads the tailnet for one run without holding a transaction: loads the client secret through
-/// the active credential source, lists `GET /api/v2/tailnet/{tailnet}/devices`, and evaluates
+/// Reads the tailnet for one run without holding a transaction: reads the client secret,
+/// lists `GET /api/v2/tailnet/{tailnet}/devices`, and evaluates
 /// `tailscale.device-key-expiry-enabled@1` under the resolved settings.
 pub async fn observe(
     config: &Config,
@@ -243,13 +298,7 @@ pub async fn observe(
         devices_error: None,
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Tailscale,
-        CLIENT_SECRET_FILE,
-        &config.secret_file,
-        ClientSecret::new,
-    )
-    .await;
+    let token = config.read_token(ClientSecret::new).await;
 
     let failure = match token {
         None => {
@@ -257,7 +306,10 @@ pub async fn observe(
             Some(Failure::SecretUnreadable)
         }
         Some(token) => {
-            let listing = config.tailscale.list_devices(&token, deadline).await;
+            let listing = config
+                .tailscale
+                .list_devices(&config.scope_id, &config.client_id, &token, deadline)
+                .await;
             inputs.devices = listing.devices;
             inputs.devices_error = listing.error;
             match listing.error {
