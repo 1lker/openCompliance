@@ -6,13 +6,19 @@ data through the last two releases to `main` and restores it onto a new server (
 backup taken before the update into a new install ([Backup, restore, and upgrade](docs/workspace-recovery.md)).
 
 ## Unreleased
-
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
   workspace from Connectors. Migration `0728_own_account_identities`.
 - Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from
   Connectors.
 - Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
   now also takes its devices off the Devices list and out of endpoint security tests.
+
+- A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
+  the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
+  mappings, and an audit under way stays on it. A requirement that did not change keeps the decision that it does not
+  apply, and the chosen level goes on. Lists, evidence requests, My work and new applicability statements go by the
+  edition in use, also for a custom framework that was published again in the editor. Migration
+  `0667_framework_edition_moves`.
 
 ## 0.6.0 (2026-12-28)
 
