@@ -2327,6 +2327,8 @@
     "connection": "Connection",
     "sourceDisconnected": "This test's source is not connected",
     "sourceDisconnectedHint": "Connect it and let it collect once to edit the test.",
+    "sourceWaits": "This test's source has not been read since it was connected",
+    "sourceWaitsHint": "The test runs after the next read, and can be edited then.",
     "openConnectors": "Open connectors",
     "sourcesFailed": "Could not load the connected sources.",
     "loadingSources": "Loading connected sources",

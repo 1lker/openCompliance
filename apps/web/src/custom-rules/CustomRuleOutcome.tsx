@@ -17,8 +17,8 @@ type Say = TFunction<"policies-risks-checks">;
 const isInsufficient = (result: CustomRuleResult | undefined) => result?.result === "insufficient_evidence";
 
 /**
- * Whether a pass still stands: not while the source is disconnected, the results are late, or the latest one decided
- * nothing. Failures and missing evidence are said and drawn all the same.
+ * Whether a pass still stands: not while the source is disconnected or waits for its next read, the results are late,
+ * or the latest one decided nothing. Failures and missing evidence are said and drawn all the same.
  */
 function passStands({ state }: CustomCatalogEntry, latest: CustomRuleResult | undefined): boolean {
   return (state === "reported" || state === "retired") && !isInsufficient(latest);
@@ -56,7 +56,8 @@ function opening(t: Say, entry: CustomCatalogEntry, latest: CustomRuleResult | u
   const { rule, state } = entry;
   const isTest = isConnectedTest(rule);
   // A reviewer reads the results shared with them, so an old one may stand behind newer runs: its day is said instead.
-  const isShared = isReviewer && state === "not_reported" && entry.latestReportedAt !== null;
+  const isOlder = isReviewer && entry.latestReportedAt !== null;
+  const isShared = isOlder && state === "not_reported";
   const isPassShown = isShared || passStands(entry, latest);
   // On an older page of the results only the counts are known, and a test has one result for its whole source.
   const found = isTest
@@ -67,8 +68,11 @@ function opening(t: Say, entry: CustomCatalogEntry, latest: CustomRuleResult | u
     return { lead: t("rules.say.retired", { date: formatDate(rule.retirement.retiredAt) }), rest: found };
   }
   if (state === "source_disconnected") return { lead: asSentence(t("customTests.sourceDisconnected")), rest: found };
+  if (state === "source_waiting" && !isOlder) {
+    return { lead: `${asSentence(t("customTests.sourceWaits"))} ${t("customTests.sourceWaitsHint")}`, rest: found };
+  }
   if (!found) return { lead: t(isTest ? "customTests.say.waits" : "rules.say.waits") };
-  if (isShared) return { lead: t("rules.say.shared", { date: formatDate(entry.latestReportedAt!) }), rest: found };
+  if (isShared || state === "source_waiting") return { lead: t("rules.say.shared", { date: formatDate(entry.latestReportedAt!) }), rest: found };
   if (state === "not_reported") return { lead: t(isTest ? "customTests.say.late" : "rules.say.late"), rest: found };
   return { lead: found };
 }

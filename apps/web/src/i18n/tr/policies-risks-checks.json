@@ -2327,6 +2327,8 @@
     "connection": "Bağlantı",
     "sourceDisconnected": "Bu testin kaynağı bağlı değil",
     "sourceDisconnectedHint": "Testi düzenlemek için kaynağı bağlayın ve bir kez veri toplamasını bekleyin.",
+    "sourceWaits": "Bu testin kaynağı bağlandığından beri okunmadı",
+    "sourceWaitsHint": "Test bir sonraki okumadan sonra çalışır ve o zaman düzenlenebilir.",
     "openConnectors": "Entegrasyonları aç",
     "sourcesFailed": "Bağlı kaynaklar yüklenemedi.",
     "loadingSources": "Bağlı kaynaklar yükleniyor",

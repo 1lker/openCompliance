@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A custom test says that its source is connected and waits for its next read, instead of that it is not connected. In
+  the API such a test has the state `source_waiting`, and its preview answers `409 source_not_read_yet`.
+
 ## 0.6.0 (2026-12-28)
 
 Open Compliance is still in **alpha**: keep backups, and read "Before you update" first.

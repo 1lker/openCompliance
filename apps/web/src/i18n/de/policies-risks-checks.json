@@ -2327,6 +2327,8 @@
     "connection": "Verbindung",
     "sourceDisconnected": "Die Quelle dieses Tests ist nicht verbunden",
     "sourceDisconnectedHint": "Verbinden Sie sie und warten Sie eine Erfassung ab, um den Test zu bearbeiten.",
+    "sourceWaits": "Die Quelle dieses Tests wurde seit dem Verbinden noch nicht gelesen",
+    "sourceWaitsHint": "Der Test läuft nach dem nächsten Lesen und lässt sich dann bearbeiten.",
     "openConnectors": "Konnektoren öffnen",
     "sourcesFailed": "Die verbundenen Quellen konnten nicht geladen werden.",
     "loadingSources": "Verbundene Quellen werden geladen",

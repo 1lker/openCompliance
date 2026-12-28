@@ -2327,6 +2327,8 @@
     "connection": "接続",
     "sourceDisconnected": "このテストのソースは接続されていません",
     "sourceDisconnectedHint": "テストを編集するには、ソースを接続し、一度収集が完了するまでお待ちください。",
+    "sourceWaits": "このテストのソースは、接続後まだ読み取られていません",
+    "sourceWaitsHint": "次の読み取りの後にテストが実行され、編集できるようになります。",
     "openConnectors": "コネクタを開く",
     "sourcesFailed": "接続済みのソースを読み込めませんでした。",
     "loadingSources": "接続済みのソースを読み込み中",

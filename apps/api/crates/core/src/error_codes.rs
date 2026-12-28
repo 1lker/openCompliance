@@ -792,6 +792,7 @@ define_error_codes! {
     SophosCentralRunInProgress => "sophos_central_run_in_progress",
     SourceAuthenticationFailed => "source_authentication_failed",
     SourceCoverageIncomplete => "source_coverage_incomplete",
+    SourceNotReadYet => "source_not_read_yet",
     SourcePageLimit => "source_page_limit",
     SourceRateLimited => "source_rate_limited",
     SourceScopeUnavailable => "source_scope_unavailable",
