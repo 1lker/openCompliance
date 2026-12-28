@@ -13,8 +13,6 @@
 
 On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Clerk instance with its own secret key, and no other workspace can see or use them.
 
-On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Clerk instance with its own secret key, and no other workspace can see or use them.
-
 ## Clerk settings
 
 | Setting | Value |
