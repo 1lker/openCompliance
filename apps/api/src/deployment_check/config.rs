@@ -456,7 +456,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::knowbe4::api_key_readable(Path::new(&config.api_key_file())).await {
+        if let Some(path) = config.token_file()
+            && live::knowbe4::api_key_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid

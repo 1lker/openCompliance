@@ -506,7 +506,7 @@ async fn restored_install_pauses_collection_blocks_provider_requests_and_confirm
             kandji_due_while_paused,
             "2026-01-01T00:00:00Z".parse::<DateTime<Utc>>().unwrap()
         );
-        assert!(crate::knowbe4::claim_due(&pool, &workspace).await.unwrap().is_none());
+        assert!(claim_due::<crate::knowbe4::Config>(&pool, Some(&*workspace)).await.unwrap().is_none());
         let dns = crate::email_domain::system_resolver();
         assert!(
             !crate::email_domain::schedule::run_once(&pool, dns.as_ref())

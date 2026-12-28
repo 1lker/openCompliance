@@ -775,13 +775,14 @@ impl Configured {
                     .await?;
         }
         listed.push((Provider::Datadog, Listed::Only(datadog_scopes)));
-        // KnowBe4 reads the deployment's regional base URL. Keeping that target in scope preserves
+        // KnowBe4 reads one console, by its regional base URL. Keeping that target in scope preserves
         // unread scopes, partial reasons, unset settings, and earlier complete run times while
         // `knowbe4_decided` keeps the test uncovered unless the latest run replays to a decided
         // outcome under current settings.
-        let mut knowbe4_scopes = BTreeSet::new();
         let mut knowbe4_decided = false;
-        if let Some(config) = knowbe4::routes::configured_for(&platforms.knowbe4, workspace) {
+        let knowbe4 =
+            token_account::configured_for(&platforms.knowbe4, connection, workspace).await?;
+        if let Some(config) = &knowbe4 {
             names.insert(
                 (
                     Provider::Knowbe4.as_str(),
@@ -790,14 +791,13 @@ impl Configured {
                 ),
                 config.target_name(),
             );
-            knowbe4_scopes.insert(config.base_url().to_owned());
             let settings =
                 test_settings::resolve(connection, workspace, &knowbe4::PARAMETERS).await?;
             knowbe4_decided =
                 knowbe4::latest_run_decided(connection, workspace, config.base_url(), &settings)
                     .await?;
         }
-        listed.push((Provider::Knowbe4, Listed::Only(knowbe4_scopes)));
+        listed.push(one_account(knowbe4.as_deref()));
         // 1Password reads one account. Keeping that target in scope preserves unread
         // scopes, partial reasons, unset settings, and earlier complete run times while
         // `onepassword_decided` keeps the test uncovered unless the latest run replays to a decided

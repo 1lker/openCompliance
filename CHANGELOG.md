@@ -13,6 +13,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   Connectors.
 - Shared installations: each workspace can also connect its own Auth0 tenant and tailnet (Tailscale) from Connectors.
 - Shared installations: each workspace can also connect its own 1Password account from Connectors.
+- Shared installations: each workspace can also connect its own KnowBe4 console from Connectors.
 - Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
   now also takes its devices off the Devices list and out of endpoint security tests.
 

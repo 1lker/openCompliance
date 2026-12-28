@@ -50,6 +50,7 @@ impl Inventory for Configs {
                 Provider::Anthropic => account!(anthropic),
                 Provider::Cloudflare => account!(cloudflare),
                 Provider::Doppler => account!(doppler),
+                Provider::Knowbe4 => account!(knowbe4),
                 Provider::Netlify => account!(netlify),
                 Provider::Notion => account!(notion),
                 Provider::Onepassword => account!(onepassword),
@@ -112,7 +113,6 @@ impl Configs {
         Some(match provider {
             Provider::Sentry => bound!(sentry).target().to_owned(),
             Provider::Zendesk => bound!(zendesk).target().to_owned(),
-            Provider::Knowbe4 => bound!(knowbe4).base_url().to_owned(),
             Provider::Snowflake => bound!(snowflake).account().to_owned(),
             Provider::Pagerduty => bound!(pagerduty_connector).target_id(),
             Provider::Slack => bound!(slack_connector).team_id().to_owned(),

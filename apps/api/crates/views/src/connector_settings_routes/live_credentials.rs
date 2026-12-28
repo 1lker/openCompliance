@@ -388,7 +388,10 @@ pub(super) async fn verify(
             }
             Provider::Deel => same_account!(deel),
             Provider::Rippling => same_account!(rippling),
-            Provider::Knowbe4 => same_account!(knowbe4),
+            Provider::Knowbe4 => {
+                let config = read_account!(knowbe4);
+                Box::pin(config.accepts_replacement(&proposed, account)).await
+            }
             Provider::Pagerduty => same_account!(pagerduty),
             Provider::Snyk => same_account!(snyk),
             _ => false,

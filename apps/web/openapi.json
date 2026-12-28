@@ -183813,7 +183813,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a KnowBe4 console connected in deployment settings."
+            "description": "Whether this workspace has a KnowBe4 console connected: in the deployment settings or, on a\nserver that hosts several workspaces, with the region and the API key it saved."
           },
           "disconnected": {
             "type": "boolean",

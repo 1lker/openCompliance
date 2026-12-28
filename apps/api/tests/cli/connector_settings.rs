@@ -24,6 +24,7 @@ use open_compliance_connectors::token_account::{
 use open_compliance_core::scratch_database::ScratchDatabase;
 use open_compliance_doppler::doppler;
 use open_compliance_kandji::kandji;
+use open_compliance_knowbe4::knowbe4;
 use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
 use open_compliance_notion::notion;
 use open_compliance_onepassword::onepassword;
@@ -1585,10 +1586,17 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
             .layer(axum::Extension(secret.clone()))
     });
     let (provider, account_setting, token_setting) = (A::PROVIDER.as_str(), A::ACCOUNT, A::TOKEN);
+    // The account as the connector's page and its runs name it. KnowBe4 names the region it is served
+    // in, which two workspaces can share.
+    let read_as = |name: &str| match (provider, name) {
+        ("knowbe4", "moved") => "https://eu.api.knowbe4.com".to_owned(),
+        ("knowbe4", _) => "https://us.api.knowbe4.com".to_owned(),
+        _ => accounts.id(name),
+    };
     // Where the provider serves each account at an address of its own, the setting is the address
     // and the account its host name.
     let [north_account, south_account, moved_account] = ["north", "south", "moved"].map(|name| {
-        let id = accounts.id(name);
+        let id = read_as(name);
         if A::valid_account(&id) {
             id
         } else {
@@ -1599,6 +1607,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         "kandji" => ("api_host", "apiHost"),
         "auth0" | "tailscale" => ("scope_id", "scopeId"),
         "onepassword" => ("account_id", "accountId"),
+        "knowbe4" => ("base_url", "baseUrl"),
         _ => ("target", "target"),
     };
     // The other settings that go with an account's token, such as an email address.
@@ -1660,7 +1669,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         .await
         .unwrap()
     };
-    let run = |workspace: &str| (workspace.to_owned(), accounts.id(workspace));
+    let run = |workspace: &str| (workspace.to_owned(), read_as(workspace));
     // Compared without printing: a failure message would show the secrets.
     let assert_used = |tokens: [&String; 2]| {
         let second = second.as_ref().map(|(_, token)| token);
@@ -1741,7 +1750,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
     let shown = north.read().await;
     assert_eq!(
         (&shown["configured"], &shown[target.1]),
-        (&json!(true), &json!(accounts.id("north")))
+        (&json!(true), &json!(read_as("north")))
     );
     // Access reviews list it only when it reads accounts.
     let reads_accounts = connector_inventory::accounts::provider(provider).is_some();
@@ -1838,10 +1847,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         assert_eq!(status, StatusCode::OK, "{body}");
         release.notify_one();
     });
-    assert_eq!(
-        runs,
-        [("north".to_owned(), accounts.id("moved")), run("south")]
-    );
+    assert_eq!(runs, [("north".to_owned(), read_as("moved")), run("south")]);
     // What was set up for the earlier account never gets the token of the new one.
     let token = earlier.read_token(|token| Some(token.to_owned())).await;
     assert!(token.is_none(), "a token goes only to its own account");
@@ -2271,6 +2277,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let origin = serve(accounts.clone(), onepassword::test_support::own_account).await;
     workspaces_read_with_their_own_token::<onepassword::Config>(pool, &origin, accounts, None)
         .await;
+    let accounts = OwnAccounts::named("console-", "");
+    let origin = serve(accounts.clone(), knowbe4::test_support::own_console).await;
+    workspaces_read_with_their_own_token::<knowbe4::Config>(pool, &origin, accounts, None).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

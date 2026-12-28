@@ -265,10 +265,12 @@ impl TestHarness {
             secret_path.clone(),
             secret_path.clone(),
         )))
-        .layer(Extension(crate::knowbe4::Config::fixture(
-            &workspace,
-            synthetic_origin.clone(),
-            secret_path.clone(),
+        .layer(Extension(crate::knowbe4::Connector::of(
+            crate::knowbe4::Config::fixture(
+                &workspace,
+                synthetic_origin.clone(),
+                secret_path.clone(),
+            ),
         )))
         .layer(Extension(crate::onepassword::Connector::of(
             crate::onepassword::Config::fixture(

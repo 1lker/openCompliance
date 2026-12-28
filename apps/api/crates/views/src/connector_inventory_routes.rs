@@ -28,7 +28,7 @@ use crate::{
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
     gitlab, google_cloud, google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector,
-    knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
+    linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
     pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
     snyk, sophos_central, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
@@ -700,19 +700,7 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = knowbe4::routes::configured_for(&platforms.knowbe4, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Knowbe4,
-            resources: vec![config.base_url().to_owned()],
-            selected_by_id: false,
-            secret: config.secret_reference(),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.knowbe4, database, workspace).await?);
     items.extend(account_read(&platforms.onepassword, database, workspace).await?);
     if let Some(config) =
         pagerduty_connector::routes::configured_for(&platforms.pagerduty, workspace)
