@@ -17,7 +17,6 @@ use std::{fmt, io, path::PathBuf, sync::Arc};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-#[cfg(any(test, feature = "test-support"))]
 use url::Url;
 use utoipa::ToSchema;
 
@@ -32,16 +31,15 @@ pub use self::{
         ALL_PARAMETERS, CATALOG, JUDGES, LEAVERS_RULE, LEGACY_PERMISSION_RULES, MFA_RULE, RULES,
         Receipt, RuleSettings,
     },
-    schedule::{deadline, run, run_logged, schedule},
-    store::{
-        Claim, RunError, RunSummary, claim_due, interval_hours, rule_scope_decided, store_run,
-    },
+    schedule::{deadline, run, run_logged},
+    store::{RunError, RunSummary, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
-    connector_contract::health::HealthChange,
+    connector_contract::{Provider, health::HealthChange},
     hr_roster,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE";
@@ -57,15 +55,16 @@ pub const SETTINGS: [&str; 6] = [WORKSPACE, ACCOUNT, USER, ROLE, WAREHOUSE, PRIV
 /// Activity event recorded when an operator triggers a manual Snowflake collection.
 pub const COLLECTED: &str = "snowflake_collected";
 
-/// Deployment settings for one workspace's Snowflake connection.
-/// Neither `private_key_file` nor key contents ever print in `Debug`.
+/// The Snowflake account that one workspace reads. The private key never prints in `Debug`.
 pub struct Config {
     workspace: String,
     account: String,
+    /// The user, role and warehouse as the settings hold them.
+    rest: [String; 3],
     user: String,
     role: String,
     warehouse: String,
-    private_key_file: PathBuf,
+    private_key: TokenSource,
     client: SnowflakeClient,
 }
 
@@ -79,6 +78,94 @@ impl fmt::Debug for Config {
             .field("role", &self.role)
             .field("warehouse", &self.warehouse)
             .finish_non_exhaustive()
+    }
+}
+
+/// The Snowflake connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = SnowflakeClient;
+
+    const PROVIDER: Provider = Provider::Snowflake;
+    const ACCOUNT: &'static str = ACCOUNT;
+    const TOKEN: &'static str = PRIVATE_KEY_FILE;
+    const REST: &'static [&'static str] = &[USER, ROLE, WAREHOUSE];
+    const ORIGIN: &'static str = "https://snowflakecomputing.com";
+
+    fn client(origin: Url) -> Option<SnowflakeClient> {
+        // Plain HTTP is a local test fixture.
+        SnowflakeClient::new(origin, cfg!(any(test, feature = "test-support"))).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        Self::named(account.to_owned()).is_some()
+    }
+
+    fn valid_rest(_key: &str, value: &str) -> bool {
+        normalize_identifier(value).is_some()
+    }
+
+    fn named(account: String) -> Option<String> {
+        normalize_identifier(&account).filter(|account| canonical_base_url(account).is_some())
+    }
+
+    fn new(
+        workspace: String,
+        account: String,
+        private_key: TokenSource,
+        client: SnowflakeClient,
+    ) -> Self {
+        let client = match canonical_base_url(&account) {
+            Some(url) => client.at(&url),
+            // `named` lets no other account through.
+            None => client,
+        };
+        Self {
+            workspace,
+            account,
+            rest: Default::default(),
+            user: String::new(),
+            role: String::new(),
+            warehouse: String::new(),
+            private_key,
+            client,
+        }
+    }
+
+    fn with_rest(mut self, rest: Vec<String>) -> Self {
+        self.rest = rest.try_into().unwrap_or_default();
+        // Neither a save nor a start of the server takes a value that is no identifier.
+        [self.user, self.role, self.warehouse] = self
+            .rest
+            .each_ref()
+            .map(|value| normalize_identifier(value).unwrap_or_default());
+        self
+    }
+
+    fn rest(&self) -> &[String] {
+        &self.rest
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    fn target(&self) -> &str {
+        &self.account
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.private_key
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
     }
 }
 
@@ -103,10 +190,6 @@ impl Config {
             && result.login_history_error.is_none()
     }
 
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
     pub fn account(&self) -> &str {
         &self.account
     }
@@ -125,10 +208,6 @@ impl Config {
 
     pub fn target_name(&self) -> String {
         format!("Snowflake {}", self.account)
-    }
-
-    pub fn private_key_file(&self) -> String {
-        self.private_key_file.display().to_string()
     }
 
     pub fn client(&self) -> &SnowflakeClient {
@@ -212,21 +291,14 @@ impl Config {
                 )
             })?;
 
-        let base_url = canonical_base_url(&account).ok_or_else(|| {
+        let account = Self::named(account).ok_or_else(|| {
             invalid_setting(ACCOUNT, "could not derive valid Snowflake SQL API URL")
         })?;
-        let client = SnowflakeClient::new(base_url, false)
-            .map_err(|_| io::Error::other("could not construct Snowflake HTTPS client"))?;
-
-        Ok(Some(Arc::new(Self {
-            workspace,
-            account,
-            user,
-            role,
-            warehouse,
-            private_key_file,
-            client,
-        })))
+        let key = TokenSource::File(private_key_file);
+        let config = Self::new(workspace, account, key, Self::production()?);
+        Ok(Some(Arc::new(
+            config.with_rest(vec![user, role, warehouse]),
+        )))
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -242,15 +314,17 @@ impl Config {
         let client = SnowflakeClient::new(origin, true)
             .expect("valid loopback Snowflake fixture origin")
             .with_backoff_unit(Duration::from_millis(1));
-        Arc::new(Self {
+        let config = Self {
             workspace: workspace.to_owned(),
             account: normalize_identifier(account).expect("valid Snowflake test account"),
-            user: normalize_identifier(user).expect("valid Snowflake test user"),
-            role: normalize_identifier(role).expect("valid Snowflake test role"),
-            warehouse: normalize_identifier(warehouse).expect("valid Snowflake test warehouse"),
-            private_key_file,
+            rest: Default::default(),
+            user: String::new(),
+            role: String::new(),
+            warehouse: String::new(),
+            private_key: TokenSource::File(private_key_file),
             client,
-        })
+        };
+        Arc::new(config.with_rest([user, role, warehouse].map(str::to_owned).to_vec()))
     }
 }
 
@@ -300,20 +374,16 @@ pub async fn observe_latest(
     let started_at = Utc::now();
     let (roster, hr_roster_conflicts) = roster.into_parts();
 
-    let credential = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Snowflake,
-        PRIVATE_KEY_FILE,
-        &config.private_key_file,
-        |pem| {
+    let credential = config
+        .read_token(|pem| {
             Some(client::mint_bearer_token_from_pem(
                 &config.account,
                 &config.user,
                 pem,
                 started_at.timestamp(),
             ))
-        },
-    )
-    .await;
+        })
+        .await;
     let (collection, failure) = match credential {
         None => (
             CollectionOutput {

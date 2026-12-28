@@ -968,26 +968,26 @@ impl Configured {
                 sophos_central::latest_run_decided(connection, workspace, &settings).await?;
         }
         listed.push((Provider::SophosCentral, Listed::Only(sophos_central_scopes)));
-        let mut snowflake_scopes = BTreeSet::new();
         let mut snowflake_decided = BTreeSet::new();
-        if let Some(config) = snowflake::routes::configured_for(&platforms.snowflake, workspace) {
-            let account = config.account().to_owned();
+        let snowflake =
+            token_account::configured_for(&platforms.snowflake, connection, workspace).await?;
+        if let Some(config) = &snowflake {
             names.insert(
                 (
                     Provider::Snowflake.as_str(),
                     ScopeKind::Account,
-                    account.clone(),
+                    config.account().to_owned(),
                 ),
                 config.target_name(),
             );
-            snowflake_scopes.insert(account.clone());
+            let account = config.account();
             for rule in snowflake::RULES {
-                if snowflake::rule_scope_decided(connection, workspace, &account, rule.id).await? {
+                if snowflake::rule_scope_decided(connection, workspace, account, rule.id).await? {
                     snowflake_decided.insert(rule.id);
                 }
             }
         }
-        listed.push((Provider::Snowflake, Listed::Only(snowflake_scopes)));
+        listed.push(one_account(snowflake.as_deref()));
         // Tenable VM reads assets and vulnerability exports from the deployment's official cloud
         // origin (`cloud` or `fedcloud`). Keeping that scope listed preserves unread scopes,
         // partial reasons, unset settings, and earlier complete run times while

@@ -82,6 +82,7 @@ pub const WORKSPACE_PROVIDERS: &[Provider] = &[
     Provider::Onepassword,
     Provider::Openai,
     Provider::Render,
+    Provider::Snowflake,
     Provider::Supabase,
     Provider::Tailscale,
     Provider::Vercel,
@@ -345,6 +346,7 @@ fn read_every_time(provider: Provider) -> Option<&'static str> {
         | Provider::Notion
         | Provider::Onepassword
         | Provider::Openai
+        | Provider::Snowflake
         | Provider::Supabase
         | Provider::Tailscale
         | Provider::Vercel => {

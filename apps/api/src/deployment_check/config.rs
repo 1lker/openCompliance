@@ -567,7 +567,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::snowflake::key_readable(Path::new(&config.private_key_file())).await {
+        if let Some(path) = config.token_file()
+            && live::snowflake::key_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid

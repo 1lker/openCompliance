@@ -29,8 +29,8 @@ use crate::{
     github_routes::{self, ActiveKey, Connection},
     gitlab, google_cloud, google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector,
     linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
-    pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
-    snyk, sophos_central, tenable_vm,
+    pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snyk,
+    sophos_central, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
@@ -905,19 +905,7 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = snowflake::routes::configured_for(&platforms.snowflake, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Snowflake,
-            resources: vec![config.account().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::setting("OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE"),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.snowflake, database, workspace).await?);
     if let Some(config) = tenable_vm::routes::configured_for(&platforms.tenable_vm, workspace) {
         items.push(Bootstrap {
             provider: Provider::TenableVm,

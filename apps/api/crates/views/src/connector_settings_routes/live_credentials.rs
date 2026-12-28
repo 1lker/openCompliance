@@ -554,7 +554,7 @@ pub(super) async fn verify(
             Provider::JamfPro => verify!(jamf_pro),
             Provider::CrowdstrikeFalcon => verify!(crowdstrike_falcon),
             Provider::SophosCentral => verify!(sophos_central),
-            Provider::Snowflake => verify!(snowflake),
+            Provider::Snowflake => verify_account!(snowflake),
             Provider::Jira => verify!(jira),
             Provider::Linear => verify!(linear),
             Provider::Bamboohr => verify!(bamboohr),

@@ -21,3 +21,5 @@ The **Connect Snowflake** form asks for **Account identifier**, **User**, **Role
 5. Delete the key files from your computer.
 
 Connected looks like this: the **Snowflake** row on **Connectors** reads **Connected** and the two checks show results.
+
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Snowflake account with its own user and private key, and no other workspace can see or use them.

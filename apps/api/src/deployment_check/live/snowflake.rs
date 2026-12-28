@@ -3,6 +3,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     snowflake::{Config, SETTINGS, client::key_pem_valid},
@@ -106,7 +108,9 @@ pub(crate) async fn key_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::SnowflakeConnection;
-    if key_readable(Path::new(&config.private_key_file())).await {
+    if let Some(path) = config.token_file()
+        && key_readable(path).await
+    {
         Probe::ok(id, "configured").with_hint(
             "Reads the Snowflake RSA private key PEM from OPEN_COMPLIANCE_SNOWFLAKE_PRIVATE_KEY_FILE.",
         )

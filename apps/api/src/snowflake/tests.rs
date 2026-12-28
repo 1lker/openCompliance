@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config,
+    Config, Connector,
     rules::{LEAVER_GRACE_DAYS, LEAVERS_RULE, MAX_ROSTER_AGE_DAYS},
     test_support::{
         ACCOUNT, FakeSnowflake, ROLE, ScriptedResult, USER, WAREHOUSE, test_rsa_keypair, user_row,
@@ -173,7 +173,7 @@ async fn snowflake_role_boundaries_fixtures_coverage_and_offline_replay() {
         fake.origin(),
         key_path,
     );
-    let deployment = app(&pool, None).layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
 
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     let reviewer = sign_in(&pool, &deployment, &workspace, "auditor", Role::Reviewer).await;
@@ -616,7 +616,7 @@ async fn snowflake_unavailable_role_check_reports_null_for_every_permission() {
         fake.origin(),
         key_path,
     );
-    let deployment = app(&pool, None).layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     let (st, _) = post(

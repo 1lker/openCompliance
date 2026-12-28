@@ -29,6 +29,7 @@ use open_compliance_netlify::netlify::{self, test_support::FakeNetlify};
 use open_compliance_notion::notion;
 use open_compliance_onepassword::onepassword;
 use open_compliance_openai::openai;
+use open_compliance_snowflake::snowflake;
 use open_compliance_supabase::supabase::{self, test_support::FakeSupabase};
 use open_compliance_tailscale::tailscale;
 use open_compliance_vercel::vercel::{self, test_support::FakeVercel};
@@ -1608,6 +1609,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         "auth0" | "tailscale" => ("scope_id", "scopeId"),
         "onepassword" => ("account_id", "accountId"),
         "knowbe4" => ("base_url", "baseUrl"),
+        "snowflake" => ("account", "account"),
         _ => ("target", "target"),
     };
     // The other settings that go with an account's token, such as an email address.
@@ -1615,6 +1617,7 @@ async fn workspaces_read_with_their_own_token<A: TokenAccount>(
         let value = move |key: &str| match key {
             "OPEN_COMPLIANCE_ONEPASSWORD_BASE_URL" => "https://api.1password.eu".to_owned(),
             key if key.ends_with("_CLIENT_ID") => client_id(name),
+            key if key.starts_with("OPEN_COMPLIANCE_SNOWFLAKE_") => "READER".to_owned(),
             _ => format!("admin@{name}.example"),
         };
         A::REST.iter().map(move |key| (*key, value(key)))
@@ -2280,6 +2283,9 @@ async fn shared_installation_controls(pool: &sqlx::PgPool) {
     let accounts = OwnAccounts::named("console-", "");
     let origin = serve(accounts.clone(), knowbe4::test_support::own_console).await;
     workspaces_read_with_their_own_token::<knowbe4::Config>(pool, &origin, accounts, None).await;
+    let accounts = OwnAccounts::of_length(8, "").signing(snowflake::test_support::KEYS);
+    let origin = snowflake::test_support::serve_own(accounts.clone()).await;
+    workspaces_read_with_their_own_token::<snowflake::Config>(pool, &origin, accounts, None).await;
 
     // Both workspaces' own settings stay saved below. Neither mode may serve or change them.
     let before = snapshot().await;

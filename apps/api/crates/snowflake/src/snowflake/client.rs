@@ -28,7 +28,7 @@ use super::model::{
 use crate::{
     http_support::{
         BACKOFF_DOUBLINGS, BodyReadError, CheckedResponseBody, MAX_PAGES, MAX_RESPONSE_BODY_BYTES,
-        REQUEST_TIMEOUT, RedactedHeaderToken, backoff_delay, build_hardened_client,
+        REQUEST_TIMEOUT, RedactedHeaderToken, backoff_delay, build_accounts_client,
         rate_limit_wait, read_response_status_first,
     },
     secret_file,
@@ -136,13 +136,20 @@ impl SnowflakeClient {
     pub fn new(base_url: Url, allow_loopback_http: bool) -> Result<Self, &'static str> {
         let validated = validate_base_url(base_url.as_str(), allow_loopback_http)
             .ok_or("invalid Snowflake URL")?;
-        let http = build_hardened_client(!allow_loopback_http, REQUEST_TIMEOUT)
+        let http = build_accounts_client(&validated, REQUEST_TIMEOUT)
             .map_err(|_| "failed to construct HTTP client")?;
         Ok(Self {
             http,
             base_url: validated,
             backoff_unit: crate::http_support::BACKOFF_UNIT,
         })
+    }
+
+    /// The same client for the account at the host of `account`, which `canonical_base_url` made.
+    pub(super) fn at(mut self, account: &Url) -> Self {
+        // It is a host name, so this never fails.
+        let _ = self.base_url.set_host(account.host_str());
+        self
     }
 
     pub fn with_backoff_unit(mut self, unit: Duration) -> Self {

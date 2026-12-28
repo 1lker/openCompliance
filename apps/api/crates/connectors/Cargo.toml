@@ -7,7 +7,7 @@ publish.workspace = true
 
 [features]
 # Test helpers other crates' tests use. Enabled only through [dev-dependencies].
-test-support = []
+test-support = ["open-compliance-core/test-support"]
 
 [dependencies]
 axum.workspace = true
