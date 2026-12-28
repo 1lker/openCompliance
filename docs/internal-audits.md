@@ -22,6 +22,6 @@ A review can be marked complete when no topic is left. Its date, topics, attende
 
 ## See how results changed
 
-**Audits → Trends** shows how test results and the requirements met in each active framework changed over a period of up to two years, as a chart or a table. Test results can be grouped by connector or by framework. **Export PDF** gives a copy for the management review.
+**Audits → Trends** shows how test results and the requirements met in each active framework changed over a period of up to two years, as a chart or a table. A framework edition that a later one replaced is left out with its past figures. Test results can be grouped by connector or by framework. **Export PDF** gives a copy for the management review.
 
 A stretch in which nothing ran is shown as a gap. Where results were deleted under the retention rules, the counts say so and the requirements met have no figure for that day. The figures use the tests that [count](tests.md#choose-which-tests-count) today, also for past dates. There is no single figure for the whole workspace.

@@ -125,8 +125,8 @@ const placeOf = ({ source, sourceList }: CustomTestPlace): CustomTestPlace => ({
 
 /**
  * A source as the form offers it. A list without records names no fact and no key, so it keeps those the saved
- * conditions read: the test can still be renamed or edited. A list that still names its columns keeps the other facts
- * alone, since a column it does not name is no longer sent.
+ * conditions read: the test can still be renamed or edited. A list with records keeps the other facts alone, since a
+ * column that none of them holds is no longer sent.
  */
 function withSaved(item: CustomTestSourceChoice, saved: readonly CustomTestCondition[], matchBy?: CustomTestMatchKey): CustomTestSourceChoice {
   if (item.source !== "custom_list") return item;
@@ -140,7 +140,8 @@ function withSaved(item: CustomTestSourceChoice, saved: readonly CustomTestCondi
       operators: operators.includes(operator) ? operators : [...operators, operator], options: [],
     });
   }
-  const kept = [...fields.values()].filter(({ field }) => item.fields.length === 0
+  const isEmpty = item.resources === 0 && item.fields.length === 0;
+  const kept = [...fields.values()].filter(({ field }) => isEmpty
     || (field !== "column" && !item.fields.some((offered) => offered.field === field)));
   return {
     ...item,
@@ -155,19 +156,21 @@ function sharedKeys(judged: CustomTestSourceChoice, other: CustomTestSourceChoic
 }
 
 /** One condition's fields: the fact, a tag's key, the comparison and the value it takes. */
-function ConditionFields({ draft, number, choices, isDisabled, showProblems, onChange, onRemove }: {
+function ConditionFields({ draft, number, from, isDisabled, showProblems, onChange, onRemove }: {
   draft: Draft;
   number: number;
-  choices: readonly CustomTestFieldChoice[];
+  /** The source whose facts the condition reads; none while the form knows no such source. */
+  from: CustomTestSourceChoice | undefined;
   isDisabled: boolean;
   showProblems: boolean;
   onChange: (draft: Draft) => void;
   onRemove: () => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
+  const choices = from?.fields ?? [];
   const choice = choiceOf(choices, draft);
   // The column is no longer sent, or its values have another type than the condition was written for.
-  const isChanged = draft.field === "column" && !choice && choices.length > 0;
+  const isChanged = draft.field === "column" && !choice && from !== undefined;
   const now = isChanged ? choices.find((item) => item.field === "column" && item.key === draft.key) : undefined;
   const at = { number: formatInlineCount(number) };
   const problem = (fits: boolean) => (showProblems && !fits
@@ -351,8 +354,8 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
     });
   }
 
-  const list = (drafts: Draft[], set: (drafts: Draft[]) => void, facts = choices) => drafts.map((draft, index) => (
-    <ConditionFields key={draft.id} draft={draft} number={index + 1} choices={facts} isDisabled={busy}
+  const list = (drafts: Draft[], set: (drafts: Draft[]) => void, from: CustomTestSourceChoice | undefined) => drafts.map((draft, index) => (
+    <ConditionFields key={draft.id} draft={draft} number={index + 1} from={from} isDisabled={busy}
       showProblems={submitted || previewed}
       onChange={(next) => { set(drafts.map((item) => (item.id === draft.id ? next : item))); changedConditions(); }}
       onRemove={() => { set(drafts.filter((item) => item.id !== draft.id)); changedConditions(); }} />
@@ -442,7 +445,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
           {source && (
             <>
               <FormSection title={t("customTests.appliesTo")} actions={add(appliesTo, setAppliesTo, t("customTests.addFilter"))}>
-                {appliesTo.length > 0 ? list(appliesTo, setAppliesTo) : <Text color="secondary">{t("customTests.everyResource")}</Text>}
+                {appliesTo.length > 0 ? list(appliesTo, setAppliesTo, chosen) : <Text color="secondary">{t("customTests.everyResource")}</Text>}
               </FormSection>
               <FormSection title={t("rules.passesWhen")} actions={add(passesWhen, setPassesWhen, t("customTests.addCondition"))}>
                 {passesWhen.length > 1 && (
@@ -452,7 +455,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                     <RadioListItem value="any" label={t("customTests.matchAny")} />
                   </RadioList>
                 )}
-                {list(passesWhen, setPassesWhen)}
+                {list(passesWhen, setPassesWhen, chosen)}
                 {passesWhen.length === 0 && comparison && <Text color="secondary">{t("customTests.compare.only")}</Text>}
                 {passesWhen.length === 0 && !comparison && (submitted || previewed) && <Notice status="error" title={t("customTests.addCondition")} />}
               </FormSection>
@@ -505,7 +508,7 @@ export default function CustomTestDrawer({ access, rule, controls: linked = [], 
                       {comparison.having.length > 0 && (
                         <Text type="label" display="block">{t("customTests.compare.having")}</Text>
                       )}
-                      {list(comparison.having, setHaving, comparedChoices)}
+                      {list(comparison.having, setHaving, compared)}
                       <Actions>{add(comparison.having, setHaving, t("customTests.addCondition"), comparedChoices)}</Actions>
                     </>
                   )}

@@ -124,6 +124,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("framework_activated", "Framework turned on"),
     ("framework_deactivated", "Framework turned off"),
     (
+        "framework_edition_moved",
+        "Moved to another framework edition",
+    ),
+    (
         "framework_requirement_not_applicable",
         "Requirement marked as not applicable",
     ),

@@ -2,10 +2,13 @@ import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query"
 import type { WorkspaceAccess } from "../api";
 import { connectorCoverageKeys } from "../connector-coverage/queries";
 import { ControlScopeError } from "../controls/transport";
+import { myWorkKeys } from "../my-work/queries";
+import { testSelectionKeys } from "../settings/testSelection";
+import { starterKeys } from "../starter-controls/queries";
 import { ApiError } from "../shared/apiError";
 import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
-import { listPacks, packKey, readGaps, readReadiness, readSuggestions, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
+import { compareEditions, listPacks, packKey, readGaps, readReadiness, readSuggestions, type PackKey, type PackSummary, type ReadinessReading } from "./transport";
 import { STALE_TIME } from "../shared/queryTiming";
 
 /** Query keys of the framework packs, all scoped to the signed-in session. */
@@ -24,6 +27,8 @@ export const packKeys = {
   /** Keyed by the mapped controls too, so mapping a control reads the linked requirements again. */
   crosswalks: (access: WorkspaceAccess, pack: PackKey, identifier: string, controlIds: string[]) =>
     [...packKeys.all(access), "crosswalks", packKey(pack), identifier, ...controlIds] as const,
+  comparison: (access: WorkspaceAccess, pack: PackKey, laterEdition: string) =>
+    [...packKeys.all(access), "comparison", packKey(pack), laterEdition] as const,
   /** Every framework's suggested controls: a mapping in one framework changes what is suggested in the others. */
   suggestionReadings: (access: WorkspaceAccess) => [...packKeys.all(access), "control-suggestions"] as const,
   suggestions: (access: WorkspaceAccess, pack: PackKey) => [...packKeys.suggestionReadings(access), packKey(pack)] as const,
@@ -133,6 +138,26 @@ export function previewGapsQuery(access: WorkspaceAccess, pack: PackKey) {
     queryFn: ({ signal }) => readGaps(access, pack, withRequestTimeout(signal), { preview: true }),
     staleTime: STALE_TIME.standard,
   });
+}
+
+/** What changes between an edition and a later one. Read again every time the form opens: mappings may have changed. */
+export function comparisonQuery(access: WorkspaceAccess, pack: PackKey, laterEdition: string) {
+  return queryOptions({
+    queryKey: packKeys.comparison(access, pack, laterEdition),
+    queryFn: ({ signal }) => compareEditions(access, pack, laterEdition, withRequestTimeout(signal)),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** Invalidates what other screens derive from which frameworks are active, after one was switched or replaced. */
+export function invalidateActivationReads(queryClient: QueryClient, access: WorkspaceAccess) {
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: starterKeys.library(access), exact: true }),
+    queryClient.invalidateQueries({ queryKey: connectorCoverageKeys.view(access), exact: true }),
+    queryClient.invalidateQueries({ queryKey: testSelectionKeys.read(access), exact: true }),
+    queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) }),
+  ]);
 }
 
 /** The own controls suggested for the requirements of one active framework that have none. */

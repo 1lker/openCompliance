@@ -31,7 +31,7 @@ import { useActionToast } from "../ui/feedback";
 import {
   ActionLink, Actions, ContentStack, DividerRow, DividerRows, Page, PageFailure, Region, TightStack,
 } from "../ui/layout";
-import { packListName } from "../framework-packs/frameworkFamilies";
+import { currentEditions, packListName } from "../framework-packs/frameworkFamilies";
 import { Mark } from "../ui/marks/Mark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { lacksViewCapability } from "../workspace-session/capabilities";
@@ -163,8 +163,9 @@ function ProfileSteps({ access, onAccessChange, profile, reloaded, onStale, pack
   const suggestions = suggestedFrameworks(answers);
   const reasons = new Map(suggestions.map(({ framework, reason }) => [framework, reason]));
   const reasonFor = (pack: PackSummary) => pack.origin === "shipped" ? reasons.get(pack.framework) : undefined;
-  const inactive = (packs ?? []).filter((pack) => !pack.active);
-  const activeNames = (packs ?? []).filter((pack) => pack.active).map((pack) => pack.name);
+  const current = currentEditions(packs ?? []);
+  const inactive = current.filter((pack) => !pack.active);
+  const activeNames = current.filter((pack) => pack.active).map((pack) => pack.name);
   const selectedPacks = inactive.filter((pack) => selected.includes(packKey(pack)));
   const names = (items: PackSummary[]) => new Intl.ListFormat(i18n.language).format(items.map(packListName));
 
