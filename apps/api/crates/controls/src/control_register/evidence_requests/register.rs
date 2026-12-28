@@ -26,8 +26,8 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
     control_register::{
-        ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PAGE_SIZE, TEXT_MAX,
-        TITLE_MAX, TODAY_UTC, date_overdue,
+        ControlActivity, LATEST_CONTROL_REVISION, ORIGINAL_DEFINITION, PACK_ACTIVE, PAGE_SIZE,
+        TEXT_MAX, TITLE_MAX, TODAY_UTC, date_overdue,
         evidence_schedule::{
             freshness_join,
             periods::{PersonRef, person},
@@ -334,12 +334,6 @@ impl NamesPeople for EvidenceRegister {
             .collect()
     }
 }
-
-/// SQL predicate: framework pack `pack` is active in its workspace.
-const PACK_ACTIVE: &str =
-    "COALESCE((SELECT activation.active FROM framework_pack_activations activation
-    WHERE (activation.workspace_id,activation.pack_id)=(pack.workspace_id,pack.id)
-    ORDER BY activation.id DESC LIMIT 1),FALSE)";
 
 /// The register's requests under its filters, as the CTEs `classified` (every request with its
 /// state), `filtered` (the owner, control, framework and search filters) and `matching` (the state

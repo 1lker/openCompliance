@@ -402,25 +402,25 @@ pub async fn for_audit(
     }))
 }
 
-/// Keeps the level chosen for the earlier edition of the workspace's own framework, with who chose it
-/// and when. Answers whether that level ended instead: no requirement of the new edition belongs to it,
-/// so every requirement counts there.
+/// Keeps the level chosen for the earlier edition of a framework in a later one, with who chose it and
+/// when, unless somebody already chose for the later one. Answers whether that level ended instead: no
+/// requirement of the later edition belongs to it, so every requirement counts there.
 pub(super) async fn carry_over(
     connection: &mut PgConnection,
     workspace: &str,
-    framework: &str,
-    new_pack: i64,
+    earlier_pack: i64,
+    later_pack: i64,
 ) -> Result<bool, AppError> {
     let earlier: Option<(i64, Option<String>)> = sqlx::query_as(
         "SELECT choice.id, choice.level FROM framework_level_choices choice
-         WHERE choice.workspace_id = $1 AND choice.pack_id = (
-             SELECT max(p.id) FROM framework_packs p
-             WHERE p.workspace_id = $1 AND p.origin = 'custom' AND p.framework = $2 AND p.id < $3)
+         WHERE (choice.workspace_id, choice.pack_id) = ($1, $2)
+           AND NOT EXISTS (SELECT 1 FROM framework_level_choices own
+                           WHERE (own.workspace_id, own.pack_id) = ($1, $3))
          ORDER BY choice.id DESC LIMIT 1",
     )
     .bind(workspace)
-    .bind(framework)
-    .bind(new_pack)
+    .bind(earlier_pack)
+    .bind(later_pack)
     .fetch_optional(&mut *connection)
     .await
     .map_err(database_unavailable)?;
@@ -440,7 +440,7 @@ pub(super) async fn carry_over(
     )
     .bind(workspace)
     .bind(choice)
-    .bind(new_pack)
+    .bind(later_pack)
     .execute(connection)
     .await
     .map_err(database_input)?;

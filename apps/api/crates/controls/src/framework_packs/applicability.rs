@@ -298,13 +298,15 @@ pub async fn for_audit(
     })
 }
 
-/// Keeps the decisions about requirements that a new edition of the workspace's own framework carries
-/// over unchanged, with who decided them and when.
+/// Keeps the decisions about requirements that a later edition carries over unchanged, with who decided
+/// them and when. Those are the ones named in `unchanged`, or without it the ones with the same
+/// identifier and title. A decision somebody already made in the later edition stands.
 pub(super) async fn carry_over(
     connection: &mut PgConnection,
     workspace: &str,
-    framework: &str,
-    new_pack: i64,
+    earlier_pack: i64,
+    later_pack: i64,
+    unchanged: Option<&[&str]>,
 ) -> Result<(), AppError> {
     sqlx::query(
         "INSERT INTO requirement_applicability_decisions
@@ -314,15 +316,17 @@ pub(super) async fn carry_over(
          JOIN framework_pack_requirements earlier
            ON (earlier.workspace_id, earlier.id) = ($1, excluded.requirement_id)
          JOIN framework_pack_requirements current
-           ON (current.workspace_id, current.pack_id, current.identifier, current.title)
-            = ($1, $3, earlier.identifier, earlier.title)
-         WHERE earlier.pack_id = (
-             SELECT max(p.id) FROM framework_packs p
-             WHERE p.workspace_id = $1 AND p.origin = 'custom' AND p.framework = $2 AND p.id < $3)",
+           ON (current.workspace_id, current.pack_id, current.identifier) = ($1, $3, earlier.identifier)
+          AND CASE WHEN $4::text[] IS NULL THEN current.title = earlier.title
+                   ELSE current.identifier = ANY($4) END
+         WHERE earlier.pack_id = $2 AND NOT excluded.in_statement
+           AND NOT EXISTS (SELECT 1 FROM requirement_applicability_decisions own
+                           WHERE (own.workspace_id, own.requirement_id) = ($1, current.id))",
     )
     .bind(workspace)
-    .bind(framework)
-    .bind(new_pack)
+    .bind(earlier_pack)
+    .bind(later_pack)
+    .bind(unchanged)
     .execute(connection)
     .await
     .map_err(database_input)?;

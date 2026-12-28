@@ -37,7 +37,7 @@ function nextStep(entry: FrameworkEntry, figure?: ReadinessFigure) {
   const pack = entryPack(entry);
   if (!pack) return null;
   if (figure?.notMet) return <ActionLink tone="accent" href={packHref(pack, undefined, "requirements")} label={translate("reviewGaps")} />;
-  if (!pack.superseded && entryMappedCount(entry) < entryRequirementCount(entry)) {
+  if (entryMappedCount(entry) < entryRequirementCount(entry)) {
     return <ActionLink tone="accent" href={workspaceHref("frameworks", { pack: packKey(pack), state: "no_control" })} label={translate("mapControls")} />;
   }
   return <ActionLink tone="accent" href={workspaceHref("frameworks", { pack: packKey(pack), tab: "requirements" })} label={translate("reviewRequirements")} />;

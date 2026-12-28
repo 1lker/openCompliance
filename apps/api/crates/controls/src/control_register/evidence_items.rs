@@ -669,9 +669,11 @@ fn statement_asked_sql(workspace: &str, before: Option<&str>) -> String {
         .join(", ");
     let recorded = recorded_before("activation.recorded_at", before);
     let created = recorded_before("statement.created_at", before);
+    // An edition the workspace left asks for nothing since then; no day is kept for one the editor replaced.
+    let left = recorded_before("COALESCE(pack.moved_at, 'infinity')", before);
     let active = format!(
         "SELECT 1 FROM framework_packs pack
-              WHERE pack.workspace_id = {workspace}
+              WHERE pack.workspace_id = {workspace} AND NOT (pack.superseded AND {left})
                 AND (SELECT activation.active FROM framework_pack_activations activation
                      WHERE (activation.workspace_id, activation.pack_id) = (pack.workspace_id, pack.id)
                        AND {recorded}
