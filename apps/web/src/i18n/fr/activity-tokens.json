@@ -678,6 +678,7 @@
     "people_person_corrected": "Informations d’une personne corrigées",
     "framework_activated": "Référentiel activé",
     "framework_deactivated": "Référentiel désactivé",
+    "framework_edition_moved": "Passage à une autre édition du référentiel",
     "framework_level_chosen": "Niveau du référentiel modifié",
     "framework_requirement_not_applicable": "Exigence marquée comme non applicable",
     "framework_requirement_applicable_again": "Exigence marquée à nouveau comme applicable",
