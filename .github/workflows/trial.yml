@@ -1,0 +1,63 @@
+name: Trial of the real download
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  files:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - run: |
+          gh release download v0.6.0 --repo 1lker/openCompliance --pattern 'open-compliance-cli-*'
+          sha256sum *.gz
+          id=https://github.com/1lker/openCompliance/.github/workflows/release.yml@refs/tags
+          for f in *.gz; do
+            gh attestation verify "$f" --repo 1lker/openCompliance --cert-identity "$id/v0.6.0" --format json --jq '.[].verificationResult.signature.certificate.sourceRepositoryDigest' | sed "s/^/GOOD $f /"
+          done
+          f=open-compliance-cli-0.6.0-linux-x86_64.tar.gz
+          gh attestation verify "$f" --repo 1lker/openCompliance --cert-identity "$id/v0.5.0" > /dev/null 2>&1 && echo WRONG || echo "REFUSED other tag"
+          printf x >> "$f"
+          gh attestation verify "$f" --repo 1lker/openCompliance --cert-identity "$id/v0.6.0" > /dev/null 2>&1 && echo WRONG || echo "REFUSED changed file"
+  action:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with: { terraform_wrapper: false }
+      - working-directory: trial/infra
+        run: |
+          terraform init -input=false > /dev/null
+          for n in false true; do
+            terraform plan -input=false -var open=$n -out=tf.plan > /dev/null
+            terraform show -json tf.plan > plan-$n.json
+          done
+      - { id: tag_ok, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@v0.6.0, with: { plan: trial/infra/plan-false.json, source: trial/infra } }
+      - { id: tag_bad, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@v0.6.0, with: { plan: trial/infra/plan-true.json, source: trial/infra, frameworks: aicpa-soc2-security iso-iec-27001, only-new: true } }
+      - { id: commit_ok, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@1e226283dac51c14801ed6cc9e6abb3e90dd2aeb, with: { plan: trial/infra/plan-false.json, source: trial/infra } }
+      - { id: commit_bad, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@1e226283dac51c14801ed6cc9e6abb3e90dd2aeb, with: { plan: actions/check-plan/example/plan.json, source: actions/check-plan/example } }
+      - { id: main, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@1e226283dac51c14801ed6cc9e6abb3e90dd2aeb, with: { plan: trial/infra/plan-false.json, source: trial/infra } }
+      - run: |
+          echo "RESULT tag_ok ${{ steps.tag_ok.outcome }} sarif=${{ steps.tag_ok.outputs.sarif != '' }}"
+          echo "RESULT tag_bad ${{ steps.tag_bad.outcome }} sarif=${{ steps.tag_bad.outputs.sarif != '' }}"
+          echo "RESULT commit_ok ${{ steps.commit_ok.outcome }} sarif=${{ steps.commit_ok.outputs.sarif != '' }}"
+          echo "RESULT commit_bad ${{ steps.commit_bad.outcome }} sarif=${{ steps.commit_bad.outputs.sarif != '' }}"
+          echo "RESULT main ${{ steps.main.outcome }} sarif=${{ steps.main.outputs.sarif != '' }}"
+      - if: runner.os == 'macOS'
+        run: |
+          oc=$(find "$RUNNER_TEMP" -name oc -type f | head -1); cp "$oc" ./oc; ./oc --version
+          codesign -dv ./oc 2>&1 | head -5 || true
+          xattr -w com.apple.quarantine "0081;00000000;Safari;" ./oc
+          spctl --status || true
+          spctl -a -t exec -vv ./oc 2>&1 || true
+          (./oc --version & p=$!; sleep 20; kill $p 2>/dev/null; wait $p; echo "QUARANTINED exit $?") || true
+          xattr -d com.apple.quarantine ./oc; ./oc --version; echo "AFTER exit $?"
+  tag_hash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - { id: t, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@11ec8060a5ad60f4dc916f172431a978890bbcbc, with: { plan: actions/check-plan/example/plan.json, source: actions/check-plan/example } }
+      - run: echo "RESULT tag_hash ${{ steps.t.outcome }} sarif=${{ steps.t.outputs.sarif != '' }}"
