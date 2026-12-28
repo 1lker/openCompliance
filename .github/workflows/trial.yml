@@ -25,18 +25,17 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v4
-        with: { terraform_wrapper: false }
-      - working-directory: trial/infra
-        run: |
-          terraform init -input=false > /dev/null
-          for n in false true; do
-            terraform plan -input=false -var open=$n -out=tf.plan > /dev/null
-            terraform show -json tf.plan > plan-$n.json
-          done
-      - { id: tag_ok, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@v0.6.0, with: { plan: trial/infra/plan-false.json, source: trial/infra } }
-      - { id: tag_bad, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@v0.6.0, with: { plan: trial/infra/plan-true.json, source: trial/infra, frameworks: aicpa-soc2-security iso-iec-27001, only-new: true } }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: { ref: v0.6.0, path: release }
+      - id: tag_ok
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", GITHUB_ACTION_PATH: "${{ github.workspace }}/release/actions/check-plan", ACTION_REF: v0.6.0, INPUT_PLAN: trial/infra/plan-false.json, INPUT_SOURCE: trial/infra, INPUT_FRAMEWORKS: "", INPUT_SETTINGS: "", INPUT_ONLY_NEW: "false", INPUT_STRICT: "false", INPUT_OC: "" }
+        run: release/actions/check-plan/run.sh
+      - id: tag_bad
+        continue-on-error: true
+        env: { GH_TOKEN: "${{ github.token }}", GITHUB_ACTION_PATH: "${{ github.workspace }}/release/actions/check-plan", ACTION_REF: v0.6.0, INPUT_PLAN: trial/infra/plan-true.json, INPUT_SOURCE: trial/infra, INPUT_FRAMEWORKS: "aicpa-soc2-security iso-iec-27001", INPUT_SETTINGS: "", INPUT_ONLY_NEW: "true", INPUT_STRICT: "false", INPUT_OC: "" }
+        run: release/actions/check-plan/run.sh
       - { id: commit_ok, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@1e226283dac51c14801ed6cc9e6abb3e90dd2aeb, with: { plan: trial/infra/plan-false.json, source: trial/infra } }
       - { id: commit_bad, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@1e226283dac51c14801ed6cc9e6abb3e90dd2aeb, with: { plan: actions/check-plan/example/plan.json, source: actions/check-plan/example } }
       - { id: later, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@e1d388c7093d2381c7ac3389f22e04101b4e3be9, with: { plan: trial/infra/plan-false.json, source: trial/infra } }
@@ -58,6 +57,6 @@ jobs:
   tag_hash:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - { id: t, continue-on-error: true, uses: 1lker/openCompliance/actions/check-plan@11ec8060a5ad60f4dc916f172431a978890bbcbc, with: { plan: actions/check-plan/example/plan.json, source: actions/check-plan/example } }
       - run: echo "RESULT tag_hash ${{ steps.t.outcome }} sarif=${{ steps.t.outputs.sarif != '' }}"
