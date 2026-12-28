@@ -3,6 +3,6 @@
   "private": true,
   "dependencies": {
     "github-slugger": "2.0.0",
-    "markdown-it": "15.1.0"
+    "markdown-it": "15.2.0"
   }
 }
