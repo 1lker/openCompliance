@@ -23,6 +23,7 @@ use crate::{
 };
 use open_compliance_connectors::{
     asset_inventory::{self, Kind, Observed, Source},
+    connector_inventory::store::set_connected,
     device_roster::{self, Device, DevicePosture, Platform, Roster},
 };
 use open_compliance_controls::custom_tests::evaluate;
@@ -1450,6 +1451,45 @@ async fn a_result_marked_incomplete_or_without_coverage_never_shows_as_passed() 
     assert_eq!(without_result().await, 2);
     let disconnected = get(&app, &cookie, &second_path).await;
     assert_eq!(disconnected.body["entry"]["state"], "source_disconnected");
+    let conditions = repository_test("preview", "archived", "false", &[])["conditions"].clone();
+    let preview = async || {
+        let path = format!("{CUSTOM_TESTS}/preview");
+        post(&app, &cookie, &path, json!({ "conditions": conditions })).await
+    };
+    let waiting = async || {
+        let sources = get(&app, &cookie, &format!("{CUSTOM_TESTS}/sources")).await;
+        let named = |list: &str, source: &dyn Fn(&Value) -> bool| {
+            sources.body[list].as_array().unwrap().iter().any(source)
+        };
+        [
+            named("sources", &|row| row["source"] == "github_repositories"),
+            named("waiting", &|row| row == "github_repositories"),
+        ]
+    };
+    let refused = preview().await;
+    assert_eq!(refused.status, StatusCode::NOT_FOUND, "{}", refused.text);
+    assert_eq!(waiting().await, [false, false]);
+
+    // Connected again it waits for its next read, and its earlier pass still counts for nothing.
+    set_connected(
+        &mut pool.acquire().await.unwrap(),
+        &workspace,
+        Provider::Github,
+        true,
+        "operator",
+    )
+    .await
+    .unwrap();
+    let connected_again = get(&app, &cookie, &second_path).await;
+    assert_eq!(connected_again.body["entry"]["state"], "source_waiting");
+    assert_eq!(connected_again.body["sourceDisconnectedAt"], Value::Null);
+    let refused = preview().await;
+    assert_eq!(
+        (refused.status, refused.error()),
+        (StatusCode::CONFLICT, "source_not_read_yet")
+    );
+    assert_eq!(waiting().await, [false, true]);
+    assert_eq!(health(&pinning).await, [Some(0), Some(1)]);
 
     // Retiring a failing test closes its task, which no later run could, and none opens again.
     let open = || test_owners::open_for_workspace(&pool, &workspace);
