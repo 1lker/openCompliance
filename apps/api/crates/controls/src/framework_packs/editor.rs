@@ -368,8 +368,20 @@ pub async fn write(
         .execute(&mut *tx)
         .await
         .map_err(database_input)?;
-        applicability::carry_over(&mut tx, ws, &doc.framework, row.id).await?;
-        level_ended = levels::carry_over(&mut tx, ws, &doc.framework, row.id).await?;
+        let earlier: Option<i64> = sqlx::query_scalar(
+            "SELECT max(id) FROM framework_packs
+             WHERE workspace_id = $1 AND origin = 'custom' AND framework = $2 AND id < $3",
+        )
+        .bind(ws)
+        .bind(&doc.framework)
+        .bind(row.id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
+        if let Some(earlier) = earlier {
+            applicability::carry_over(&mut tx, ws, earlier, row.id, None).await?;
+            level_ended = levels::carry_over(&mut tx, ws, earlier, row.id).await?;
+        }
     }
     sqlx::query(
         "INSERT INTO framework_pack_editors (workspace_id, framework, revision, draft, edited_by_member_id)

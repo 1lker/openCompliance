@@ -7,6 +7,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- A workspace can move from one edition of a framework to a later one. The framework's page compares the two, moves
+  the controls of unchanged requirements and asks where the others go. The earlier edition stays readable with its
+  mappings, and an audit under way stays on it. A requirement that did not change keeps the decision that it does not
+  apply, and the chosen level goes on. Lists, evidence requests, My work and new applicability statements go by the
+  edition in use, also for a custom framework that was published again in the editor. Migration
+  `0667_framework_edition_moves`.
+
 ## 0.6.0 (2026-12-28)
 
 Open Compliance is still in **alpha**: keep backups, and read "Before you update" first.

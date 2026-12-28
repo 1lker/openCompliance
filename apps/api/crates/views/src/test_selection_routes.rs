@@ -97,7 +97,7 @@ async fn read(connection: &mut PgConnection, workspace: &str) -> Result<Selectio
             .await?;
     let active_frameworks: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM framework_packs p
-         WHERE p.workspace_id = $1 AND p.origin = 'shipped'
+         WHERE p.workspace_id = $1 AND p.origin = 'shipped' AND NOT p.superseded
            AND COALESCE((SELECT a.active FROM framework_pack_activations a
                          WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
                          ORDER BY a.id DESC LIMIT 1), false)",
