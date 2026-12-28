@@ -54,6 +54,7 @@ impl Inventory for Configs {
                 Provider::Netlify => account!(netlify),
                 Provider::Notion => account!(notion),
                 Provider::Onepassword => account!(onepassword),
+                Provider::Sentry => account!(sentry),
                 Provider::Snowflake => account!(snowflake),
                 Provider::Supabase => account!(supabase),
                 Provider::Vercel => account!(vercel),
@@ -112,7 +113,6 @@ impl Configs {
         // For a database-managed target the platform binds the current connection
         // under the workspace key. An empty filter never selects another workspace.
         Some(match provider {
-            Provider::Sentry => bound!(sentry).target().to_owned(),
             Provider::Zendesk => bound!(zendesk).target().to_owned(),
             Provider::Pagerduty => bound!(pagerduty_connector).target_id(),
             Provider::Slack => bound!(slack_connector).team_id().to_owned(),

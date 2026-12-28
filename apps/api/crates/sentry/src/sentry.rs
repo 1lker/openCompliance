@@ -7,12 +7,15 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::http_support::https_host_origin;
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::Url;
 use utoipa::ToSchema;
 
@@ -21,17 +24,18 @@ use self::{
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_SENTRY_WORKSPACE";
@@ -48,13 +52,15 @@ pub const SETTINGS: [&str; 4] = [WORKSPACE, API_URL, ORGANIZATION, AUTH_TOKEN_FI
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "sentry_collected";
 
-/// The Sentry connection settings of this installation. The auth token is read from its file
-/// when each run starts, so a rotated token needs no restart; it never prints.
+/// The Sentry organization that one workspace reads. The auth token is read when each run starts, so a
+/// rotated token needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
     organization: String,
-    token_file: PathBuf,
+    /// Where Sentry answers, as the settings hold it: empty for Sentry's own service.
+    address: String,
+    token: TokenSource,
     sentry: Sentry,
 }
 
@@ -85,7 +91,107 @@ pub(crate) fn organization_slug(value: &str) -> Option<String> {
     .then(|| slug.to_owned())
 }
 
+/// Whether a workspace of a shared installation may name this address: Sentry's own service, also in
+/// one of its regions. An administrator of the installation may also name a self-hosted Sentry, but
+/// one of a workspace must not point the server at a host of the installation's network.
+fn own_address(value: &str) -> bool {
+    api_origin(value).is_some_and(|origin| {
+        let host = origin.host_str().unwrap_or_default();
+        origin.port().is_none() && (host == "sentry.io" || host.ends_with(".sentry.io"))
+    })
+}
+
+/// The Sentry connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Sentry;
+
+    const PROVIDER: Provider = Provider::Sentry;
+    const ACCOUNT: &'static str = ORGANIZATION;
+    const TOKEN: &'static str = AUTH_TOKEN_FILE;
+    const REST: &'static [&'static str] = &[API_URL];
+    const OPTIONAL: &'static [&'static str] = Self::REST;
+    const ORIGIN: &'static str = DEFAULT_API_URL;
+
+    fn client(origin: Url) -> Option<Sentry> {
+        Sentry::for_own_service(origin).ok()
+    }
+
+    fn valid_account(organization: &str) -> bool {
+        organization_slug(organization).is_some()
+    }
+
+    fn valid_rest(_key: &str, address: &str) -> bool {
+        own_address(address)
+    }
+
+    fn named(organization: String) -> Option<String> {
+        organization_slug(&organization)
+    }
+
+    fn new(workspace: String, organization: String, token: TokenSource, sentry: Sentry) -> Self {
+        let config = Self {
+            workspace,
+            target: String::new(),
+            organization,
+            address: String::new(),
+            token,
+            sentry,
+        };
+        config.at(String::new())
+    }
+
+    fn with_rest(self, rest: Vec<String>) -> Self {
+        self.at(rest.into_iter().next().unwrap_or_default())
+    }
+
+    fn rest(&self) -> &[String] {
+        std::slice::from_ref(&self.address)
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The organization the connection reads, as host and slug, such as `sentry.io/northwind`.
+    fn target(&self) -> &str {
+        &self.target
+    }
+
+    fn account(&self) -> &str {
+        &self.organization
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
+    /// The same organization at `address`, as the settings hold it.
+    fn at(mut self, address: String) -> Self {
+        let named = Some(address.as_str()).filter(|address| !address.is_empty());
+        // Neither a save nor a start of the server takes a value that is no address.
+        if let Some(origin) = api_origin(named.unwrap_or(DEFAULT_API_URL)) {
+            let host = origin.host_str().unwrap_or_default();
+            let port = origin.port().map(|port| format!(":{port}"));
+            self.target = format!("{host}{}/{}", port.unwrap_or_default(), self.organization);
+            self.sentry = self.sentry.at(host);
+        }
+        self.address = address;
+        self
+    }
+
     /// Probe only the configured target. This read does not record a run or health event.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
         let Some(token) = AuthToken::new(value) else {
@@ -98,23 +204,9 @@ impl Config {
             .is_none()
     }
 
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The organization the connection reads, as host and slug, such as `sentry.io/northwind`.
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
     /// The organization slug.
     pub fn organization(&self) -> &str {
         &self.organization
-    }
-
-    /// Where the auth token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Sentry setting is present. Refuses to start
@@ -146,8 +238,9 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
+        let address = read(API_URL);
         let origin =
-            api_origin(read(API_URL).as_deref().unwrap_or(DEFAULT_API_URL)).ok_or_else(|| {
+            api_origin(address.as_deref().unwrap_or(DEFAULT_API_URL)).ok_or_else(|| {
                 invalid_setting(
                     API_URL,
                     "must be the https:// address of Sentry, with a DNS name and no path",
@@ -172,20 +265,17 @@ impl Config {
                     "must name the Sentry auth token file on the server",
                 )
             })?;
-        let host = match origin.port() {
-            Some(port) => format!("{}:{port}", origin.host_str().unwrap_or_default()),
-            None => origin.host_str().unwrap_or_default().to_owned(),
-        }
-        .to_ascii_lowercase();
         let sentry =
             Sentry::new(origin).map_err(|_| io::Error::other("no HTTPS client for Sentry"))?;
-        Ok(Some(Arc::new(Self {
+        let config = Self::new(
             workspace,
-            target: format!("{host}/{organization}"),
             organization,
-            token_file,
+            TokenSource::File(token_file),
             sentry,
-        })))
+        );
+        Ok(Some(Arc::new(
+            config.with_rest(vec![address.unwrap_or_default()]),
+        )))
     }
 }
 
@@ -280,13 +370,7 @@ pub async fn observe(
         source_error: None,
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Sentry,
-        AUTH_TOKEN_FILE,
-        &config.token_file,
-        AuthToken::new,
-    )
-    .await;
+    let token = config.read_token(AuthToken::new).await;
 
     let failure = match token {
         None => {

@@ -656,10 +656,10 @@ impl Configured {
             }
         }
         listed.push((Provider::Kubernetes, Listed::Only(kubernetes_scopes)));
-        let mut sentry_scopes = BTreeSet::new();
         let mut sentry_decided = BTreeSet::new();
-        if let Some(config) = sentry::routes::configured_for(&platforms.sentry, workspace) {
-            sentry_scopes.insert(config.target().to_owned());
+        let sentry =
+            token_account::configured_for(&platforms.sentry, connection, workspace).await?;
+        if let Some(config) = &sentry {
             for rule in sentry::rules::RULES {
                 if sentry::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -668,7 +668,7 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Sentry, Listed::Only(sentry_scopes)));
+        listed.push(one_account(sentry.as_deref()));
         let mut posthog_scopes = BTreeSet::new();
         let mut posthog_decided = BTreeSet::new();
         if let Some(config) = posthog::routes::configured_for(&platforms.posthog, workspace) {

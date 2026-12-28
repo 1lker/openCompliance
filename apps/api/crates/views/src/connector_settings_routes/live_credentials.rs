@@ -531,7 +531,7 @@ pub(super) async fn verify(
             Provider::Vercel => verify_account!(vercel),
             Provider::Supabase => verify_account!(supabase),
             Provider::Netlify => verify_account!(netlify),
-            Provider::Sentry => verify!(sentry),
+            Provider::Sentry => verify_account!(sentry),
             Provider::Auth0 => verify_account!(auth0),
             Provider::Confluence => verify_account!(confluence),
             Provider::Zendesk => {
