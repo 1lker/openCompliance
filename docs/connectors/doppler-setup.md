@@ -13,8 +13,6 @@ Doppler keeps a team's environment secrets, so who can sign in to it matters. Th
 
 On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Doppler workplace with its own tokens, and no other workspace can see or use them. To connect another workplace, remove the settings and connect again.
 
-On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Doppler workplace with its own tokens, and no other workspace can see or use them. To connect another workplace, remove the settings and connect again.
-
 ## Doppler settings
 
 | Setting | Value |
