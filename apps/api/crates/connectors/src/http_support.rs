@@ -171,6 +171,21 @@ pub fn build_server_client(origin: &Url, timeout: Duration) -> Result<Client, re
     builder.build()
 }
 
+/// Builds a client for a provider that serves each account at a host name of its own under the
+/// domain at `origin`: the settings of [`build_hardened_client`], HTTPS only for an HTTPS origin.
+pub fn build_accounts_client(origin: &Url, timeout: Duration) -> Result<Client, reqwest::Error> {
+    let https_only = origin.scheme() == "https";
+    let builder = hardened(https_only, timeout);
+    // Plain HTTP is a local test fixture: no setting accepts it.
+    #[cfg(any(test, feature = "test-support"))]
+    let builder = if https_only {
+        builder
+    } else {
+        builder.dns_resolver(Arc::new(crate::token_account::test_support::LocalNames))
+    };
+    builder.build()
+}
+
 fn hardened(https_only: bool, timeout: Duration) -> ClientBuilder {
     Client::builder()
         .https_only(https_only)

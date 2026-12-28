@@ -4,6 +4,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     kandji::{Config, SETTINGS, client::ApiToken},
@@ -95,7 +97,9 @@ pub(crate) async fn token_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::KandjiConnection;
-    if token_readable(Path::new(&config.token_file())).await {
+    if let Some(path) = config.token_file()
+        && token_readable(path).await
+    {
         Probe::ok(id, "configured")
             .with_hint("Reads the Bearer API token from OPEN_COMPLIANCE_KANDJI_API_TOKEN_FILE.")
     } else {

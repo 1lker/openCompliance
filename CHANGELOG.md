@@ -9,6 +9,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
   workspace from Connectors. Migration `0728_own_account_identities`.
+- Shared installations: each workspace can also connect its own Confluence site and Kandji (Iru) tenant from
+  Connectors.
+- Removing the saved settings of a device manager such as Jamf Pro or Kandji (Iru), or entering another account,
+  now also takes its devices off the Devices list and out of endpoint security tests.
 
 ## 0.6.0 (2026-12-28)
 

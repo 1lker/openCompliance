@@ -28,13 +28,13 @@ use crate::{
     github_inventory::{self as github, ResourceCheck},
     github_routes::{self, ActiveKey, Connection},
     gitlab, google_cloud, google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector,
-    kandji, knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
+    knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
     onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector, rippling,
     sentinelone, snowflake, snyk, sophos_central, tailscale, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
-use crate::{confluence, hetzner, kubernetes, oci, posthog, sentry, terraform, zendesk};
+use crate::{hetzner, kubernetes, oci, posthog, sentry, terraform, zendesk};
 
 /// The OpenAPI tag the published contract groups these routes under.
 const OPENAPI_TAG: &str = "connector_inventory::routes";
@@ -492,19 +492,7 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = kandji::routes::configured_for(&platforms.kandji, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Kandji,
-            resources: vec![config.api_host().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.kandji, database, workspace).await?);
     if let Some(config) = fleet::routes::configured_for(&platforms.fleet, workspace) {
         items.push(Bootstrap {
             provider: Provider::Fleet,
@@ -667,19 +655,7 @@ async fn bootstraps(
         });
     }
     items.extend(account_read(&platforms.notion, database, workspace).await?);
-    if let Some(config) = confluence::routes::configured_for(&platforms.confluence, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Confluence,
-            resources: vec![config.target().to_owned()],
-            selected_by_id: false,
-            secret: SecretReference::file(config.token_file()),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.confluence, database, workspace).await?);
     if let Some(config) = zendesk::routes::configured_for(&platforms.zendesk, workspace) {
         items.push(Bootstrap {
             provider: Provider::Zendesk,

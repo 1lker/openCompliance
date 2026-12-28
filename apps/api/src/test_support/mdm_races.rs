@@ -6,7 +6,7 @@ use std::{future::Future, path::PathBuf, sync::Arc, time::Duration};
 use axum::{Extension, Router, http::StatusCode};
 use chrono::{DateTime, Utc};
 use open_compliance_connectors::{
-    connector_contract::Provider, connector_inventory, device_roster,
+    connector_contract::Provider, connector_inventory, device_roster, token_account,
 };
 use open_compliance_entra::entra::Credentials;
 use serde_json::json;
@@ -30,7 +30,7 @@ pub(crate) enum MdmRaceTarget {
 }
 
 enum MdmClaim {
-    Kandji(kandji::Claim),
+    Kandji(token_account::Claim),
     Intune(intune::Claim),
     JamfPro(jamf_pro::Claim),
     Rippling(rippling::Claim),
@@ -52,12 +52,34 @@ fn intune_config(ws: &str, file: PathBuf) -> Arc<intune::Config> {
     intune::Config::fixture(ws, intune::test_support::TENANT_ID, creds)
 }
 
+/// The claims of Kandji, whose schedule the shared part of the connectors keeps.
+mod kandji_claims {
+    use super::*;
+
+    pub(super) async fn claim_due(
+        pool: &PgPool,
+        ws: &str,
+    ) -> Result<Option<token_account::Claim>, sqlx::Error> {
+        token_account::claim_due::<kandji::Config>(pool, Some(ws)).await
+    }
+
+    pub(super) async fn claim_now(
+        connection: &mut sqlx::PgConnection,
+        ws: &str,
+    ) -> Result<Option<token_account::Claim>, sqlx::Error> {
+        token_account::claim_now::<kandji::Config>(connection, ws).await
+    }
+}
+
 macro_rules! dispatch_claim {
     ($target:expr, $method:ident, $db:expr, $ws:expr) => {{
         type T = MdmRaceTarget;
         type C = MdmClaim;
         match $target {
-            T::Kandji(..) => kandji::$method($db, $ws).await.unwrap().map(C::Kandji),
+            T::Kandji(..) => kandji_claims::$method($db, $ws)
+                .await
+                .unwrap()
+                .map(C::Kandji),
             T::Intune(..) => intune::$method($db, $ws).await.unwrap().map(C::Intune),
             T::JamfPro(..) => jamf_pro::$method($db, $ws).await.unwrap().map(C::JamfPro),
             T::Rippling(..) => rippling::$method($db, $ws).await.unwrap().map(C::Rippling),
@@ -79,7 +101,9 @@ impl MdmRaceTarget {
         type T = MdmRaceTarget;
         let b = app(pool, None);
         match self.clone() {
-            T::Kandji(o, p) => b.layer(Extension(kandji::Config::with_origin_for_test(ws, o, p))),
+            T::Kandji(o, p) => b.layer(Extension(kandji::Connector::of(
+                kandji::Config::with_origin_for_test(ws, o, p),
+            ))),
             T::Intune(_, p) => b.layer(Extension(intune_config(ws, p))),
             T::JamfPro(o, p) => b.layer(Extension(jamf_pro::Config::fixture(ws, o, p))),
             T::Rippling(o, p) => b.layer(Extension(rippling::Config::fixture(ws, o, p))),

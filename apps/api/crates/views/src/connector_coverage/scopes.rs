@@ -467,19 +467,19 @@ impl Configured {
             }
         }
         listed.push((Provider::JamfPro, Listed::Only(jamf_pro_scopes)));
-        let mut kandji_scopes = BTreeSet::new();
         let mut kandji_decided = BTreeSet::new();
-        if let Some(config) = kandji::routes::configured_for(&platforms.kandji, workspace) {
-            kandji_scopes.insert(config.api_host().to_owned());
+        let kandji =
+            token_account::configured_for(&platforms.kandji, connection, workspace).await?;
+        if let Some(config) = &kandji {
             for rule in kandji::rules::RULES {
-                if kandji::rule_scope_decided(connection, workspace, config.api_host(), rule.id)
+                if kandji::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
                 {
                     kandji_decided.insert(rule.id);
                 }
             }
         }
-        listed.push((Provider::Kandji, Listed::Only(kandji_scopes)));
+        listed.push(one_account(kandji.as_deref()));
         let mut fleet_scopes = BTreeSet::new();
         let mut fleet_decided = BTreeSet::new();
         if let Some(config) = fleet::routes::configured_for(&platforms.fleet, workspace) {
@@ -690,10 +690,10 @@ impl Configured {
             }
         }
         listed.push(one_account(notion.as_deref()));
-        let mut confluence_scopes = BTreeSet::new();
         let mut confluence_decided = BTreeSet::new();
-        if let Some(config) = confluence::routes::configured_for(&platforms.confluence, workspace) {
-            confluence_scopes.insert(config.target().to_owned());
+        let confluence =
+            token_account::configured_for(&platforms.confluence, connection, workspace).await?;
+        if let Some(config) = &confluence {
             for rule in confluence::rules::RULES {
                 if confluence::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -702,7 +702,7 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Confluence, Listed::Only(confluence_scopes)));
+        listed.push(one_account(confluence.as_deref()));
         let mut zendesk_scopes = BTreeSet::new();
         let mut zendesk_decided = BTreeSet::new();
         if let Some(config) = zendesk::routes::configured_for(&platforms.zendesk, workspace) {

@@ -161,7 +161,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::kandji::token_readable(Path::new(&config.token_file())).await {
+        if let Some(path) = config.token_file()
+            && live::kandji::token_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid
@@ -385,7 +387,9 @@ impl OptionalConfiguration {
         let Ok(Some(config)) = result else {
             return Self::from_result(result);
         };
-        if live::confluence::token_readable(Path::new(&config.token_file())).await {
+        if let Some(path) = config.token_file()
+            && live::confluence::token_readable(path).await
+        {
             Self::Configured
         } else {
             Self::Invalid

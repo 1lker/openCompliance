@@ -11,9 +11,11 @@ use std::{collections::BTreeSet, fmt, time::Duration};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use chrono::Utc;
-use open_compliance_connectors::{http::retry_after_header, secret_file};
+use open_compliance_connectors::{
+    http::retry_after_header, http_support::build_accounts_client, secret_file,
+};
 use open_compliance_core::http_defaults::{BACKOFF_DOUBLINGS, BACKOFF_UNIT, REQUEST_TIMEOUT};
-use reqwest::{Client, StatusCode, header, redirect::Policy};
+use reqwest::{Client, StatusCode, header};
 use serde::Deserialize;
 use tokio::time::Instant;
 use url::Url;
@@ -186,6 +188,7 @@ enum Next {
 }
 
 /// Read-only HTTP client for one Confluence Cloud site.
+#[derive(Clone)]
 pub struct Confluence {
     client: Client,
     origin: Url,
@@ -203,18 +206,20 @@ impl fmt::Debug for Confluence {
 
 impl Confluence {
     pub fn new(origin: Url) -> Result<Self, SourceError> {
-        let client = Client::builder()
-            .https_only(origin.scheme() == "https")
-            .redirect(Policy::none())
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(open_compliance_core::http_defaults::USER_AGENT)
-            .build()
+        let client = build_accounts_client(&origin, REQUEST_TIMEOUT)
             .map_err(|_| SourceError::Unavailable)?;
         Ok(Self {
             client,
             origin,
             backoff_unit: BACKOFF_UNIT,
         })
+    }
+
+    /// The same client for the site at `host`, which `site_host` made.
+    pub(super) fn at(mut self, host: &str) -> Self {
+        // It is a host name, so this never fails.
+        let _ = self.origin.set_host(Some(host));
+        self
     }
 
     fn page_url(&self, path: &str, current_only: bool, cursor: Option<&str>) -> Url {

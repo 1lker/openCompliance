@@ -428,10 +428,7 @@ pub(super) async fn start_and_layer(
     let jamf_pro_schedule = jamf_pro
         .clone()
         .map(|config| tokio::spawn(jamf_pro::schedule(state.pool.clone(), config)));
-    let kandji = enabled_or_off("Kandji", kandji::Config::load(&state.access, oidc));
-    let kandji_schedule = kandji
-        .clone()
-        .map(|config| tokio::spawn(kandji::schedule(state.pool.clone(), config)));
+    let (kandji, kandji_schedule) = account_connector(state, oidc, "Kandji", kandji::Config::load);
     let fleet = enabled_or_off("Fleet", fleet::Config::load(&state.access, oidc));
     let fleet_schedule = fleet
         .clone()
@@ -490,10 +487,8 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(posthog::schedule(state.pool.clone(), config)));
     let (notion, notion_schedule) = account_connector(state, oidc, "Notion", notion::Config::load);
-    let confluence = enabled_or_off("Confluence", confluence::Config::load(&state.access, oidc));
-    let confluence_schedule = confluence
-        .clone()
-        .map(|config| tokio::spawn(confluence::schedule(state.pool.clone(), config)));
+    let (confluence, confluence_schedule) =
+        account_connector(state, oidc, "Confluence", confluence::Config::load);
     let zendesk = enabled_or_off("Zendesk", zendesk::Config::load(&state.access, oidc));
     let zendesk_schedule = zendesk
         .clone()

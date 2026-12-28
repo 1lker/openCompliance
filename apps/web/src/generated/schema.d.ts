@@ -24001,7 +24001,10 @@ export interface components {
         };
         ConfluenceConnection: {
             access: components["schemas"]["Member"];
-            /** @description Whether this workspace has a Confluence site configured. */
+            /**
+             * @description Whether this workspace has a Confluence site configured: in the deployment settings or, on a
+             *     server that hosts several workspaces, with the site, email address and API token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now
@@ -36670,7 +36673,10 @@ export interface components {
             access: components["schemas"]["Member"];
             /** @description The Kandji (Iru) tenant API hostname, such as `northwind.api.kandji.io`. */
             apiHost: string | null;
-            /** @description Whether this workspace has a Kandji (Iru) tenant configured in deployment settings. */
+            /**
+             * @description Whether this workspace has a Kandji (Iru) tenant configured: in the deployment settings or, on
+             *     a server that hosts several workspaces, with the address and API token it saved.
+             */
             configured: boolean;
             /**
              * @description True when the connector was disconnected in the inventory: scheduled runs stop and Run now

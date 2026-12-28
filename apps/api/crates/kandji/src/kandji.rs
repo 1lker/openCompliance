@@ -17,6 +17,7 @@ use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::{Host, Url};
 use utoipa::ToSchema;
 
@@ -28,17 +29,18 @@ use self::{
     },
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, claim_now, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_KANDJI_WORKSPACE";
@@ -60,12 +62,12 @@ const OFFICIAL_SUFFIXES: [&str; 4] = [
 
 const MAX_DNS_LABEL_LEN: usize = 63;
 
-/// The Kandji (Iru) connection settings of this installation. The Bearer API token is read from
-/// its file when each run starts, so a rotated token needs no restart; it never prints.
+/// The Kandji (Iru) tenant that one workspace reads. The Bearer API token is read when each run
+/// starts, so a rotated one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     api_host: String,
-    token_file: PathBuf,
+    token: TokenSource,
     kandji: Kandji,
 }
 
@@ -133,6 +135,62 @@ pub(crate) fn api_origin(value: &str) -> Option<Url> {
     Url::parse(&format!("https://{lower}")).ok()
 }
 
+/// The Kandji (Iru) connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Kandji;
+
+    const PROVIDER: Provider = Provider::Kandji;
+    const ACCOUNT: &'static str = API_URL;
+    const TOKEN: &'static str = API_TOKEN_FILE;
+    const ORIGIN: &'static str = "https://api.kandji.io/";
+
+    fn client(origin: Url) -> Option<Kandji> {
+        Kandji::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        api_origin(account).is_some()
+    }
+
+    fn named(account: String) -> Option<String> {
+        Some(api_origin(&account)?.host_str()?.to_owned())
+    }
+
+    fn new(workspace: String, api_host: String, token: TokenSource, kandji: Kandji) -> Self {
+        let kandji = kandji.at(&api_host);
+        Self {
+            workspace,
+            api_host,
+            token,
+            kandji,
+        }
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The Kandji (Iru) tenant API hostname, such as `northwind.api.kandji.io`.
+    fn target(&self) -> &str {
+        &self.api_host
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Read from the connected target without recording evidence or changing health.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
@@ -151,20 +209,6 @@ impl Config {
                 .await
                 .error
                 .is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The Kandji (Iru) tenant API hostname, such as `northwind.api.kandji.io`.
-    pub fn api_host(&self) -> &str {
-        &self.api_host
-    }
-
-    /// Where the Bearer API token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Kandji setting is present. Refuses to start
@@ -215,15 +259,10 @@ impl Config {
                     "must name the Kandji (Iru) API token file on the server",
                 )
             })?;
-        let api_host = origin.host_str().unwrap_or_default().to_ascii_lowercase();
-        let kandji = Kandji::new(origin)
-            .map_err(|_| io::Error::other("no HTTPS client for Kandji (Iru)"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            api_host,
-            token_file,
-            kandji,
-        })))
+        let api_host = origin.host_str().unwrap_or_default().to_owned();
+        let token = TokenSource::File(token_file);
+        let account = Self::new(workspace, api_host, token, Self::production()?);
+        Ok(Some(Arc::new(account)))
     }
 
     /// A connector served from a test origin (`http://127.0.0.1:<port>`), for unit and router
@@ -247,7 +286,7 @@ impl Config {
         Arc::new(Self {
             workspace: workspace.to_owned(),
             api_host: api_host.to_owned(),
-            token_file,
+            token: TokenSource::File(token_file),
             kandji,
         })
     }
@@ -352,13 +391,7 @@ pub async fn observe(
         firewall: Vec::new(),
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Kandji,
-        API_TOKEN_FILE,
-        &config.token_file,
-        ApiToken::new,
-    )
-    .await;
+    let token = config.read_token(ApiToken::new).await;
 
     let failure = match token {
         None => {

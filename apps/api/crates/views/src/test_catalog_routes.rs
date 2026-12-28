@@ -66,7 +66,7 @@ pub(crate) type DigitaloceanConfig = Option<Extension<Arc<digitalocean_connector
 pub(crate) type MongodbAtlasConfig = Option<Extension<Arc<mongodb_atlas_connector::Config>>>;
 pub(crate) type IntuneConfig = Option<Extension<Arc<intune::Config>>>;
 pub(crate) type JamfProConfig = Option<Extension<Arc<jamf_pro::Config>>>;
-pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Config>>>;
+pub(crate) type KandjiConfig = Option<Extension<Arc<kandji::Connector>>>;
 pub(crate) type FleetConfig = Option<Extension<Arc<fleet::Config>>>;
 pub(crate) type PersonioConfig = Option<Extension<Arc<personio::Config>>>;
 pub(crate) type HibobConfig = Option<Extension<Arc<hibob::Config>>>;
@@ -84,7 +84,7 @@ pub(crate) type KubernetesConfig = Option<Extension<Arc<kubernetes::Config>>>;
 pub(crate) type SentryConfig = Option<Extension<Arc<sentry::Config>>>;
 pub(crate) type PosthogConfig = Option<Extension<Arc<posthog::Config>>>;
 pub(crate) type NotionConfig = Option<Extension<Arc<notion::Connector>>>;
-pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Config>>>;
+pub(crate) type ConfluenceConfig = Option<Extension<Arc<confluence::Connector>>>;
 pub(crate) type ZendeskConfig = Option<Extension<Arc<zendesk::Config>>>;
 pub(crate) type AzureDevopsConfig = Option<Extension<Arc<azure_devops::Config>>>;
 pub(crate) type BitbucketConfig = Option<Extension<Arc<bitbucket::Config>>>;
@@ -247,7 +247,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             kandji: parts
                 .extensions
-                .get::<Arc<kandji::Config>>()
+                .get::<Arc<kandji::Connector>>()
                 .cloned()
                 .map(Extension),
             fleet: parts
@@ -337,7 +337,7 @@ impl<S: Send + Sync> FromRequestParts<S> for PlatformConfigs {
                 .map(Extension),
             confluence: parts
                 .extensions
-                .get::<Arc<confluence::Config>>()
+                .get::<Arc<confluence::Connector>>()
                 .cloned()
                 .map(Extension),
             zendesk: parts
@@ -923,14 +923,8 @@ pub(crate) async fn sources(
         "jamf_pro_check_schedules",
     )
     .await?;
-    let (kandji, kandji_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Kandji,
-        kandji::routes::configured_for(&platforms.kandji, workspace).is_some(),
-        "kandji_check_schedules",
-    )
-    .await?;
+    let (kandji, kandji_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.kandji).await?;
     let (fleet, fleet_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,
@@ -1037,14 +1031,8 @@ pub(crate) async fn sources(
     .await?;
     let (notion, notion_interval_hours) =
         account_health_and_schedule(tx, workspace, &platforms.notion).await?;
-    let (confluence, confluence_interval_hours) = inventory_connector_health_and_schedule(
-        tx,
-        workspace,
-        Provider::Confluence,
-        confluence::routes::configured_for(&platforms.confluence, workspace).is_some(),
-        "confluence_check_schedules",
-    )
-    .await?;
+    let (confluence, confluence_interval_hours) =
+        account_health_and_schedule(tx, workspace, &platforms.confluence).await?;
     let (zendesk, zendesk_interval_hours) = inventory_connector_health_and_schedule(
         tx,
         workspace,

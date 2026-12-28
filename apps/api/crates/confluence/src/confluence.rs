@@ -8,12 +8,15 @@ pub mod routes;
 pub mod rules;
 pub mod schedule;
 pub mod store;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 pub(crate) use open_compliance_connectors::email::account_email;
 use std::{fmt, io, path::PathBuf, sync::Arc};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use url::Url;
 use utoipa::ToSchema;
 
@@ -22,17 +25,18 @@ use self::{
     rules::{Inputs, Parameters, Receipt, SourceError},
 };
 pub use self::{
-    schedule::{deadline, run, run_logged, schedule},
-    store::{Claim, RunError, claim_due, rule_scope_decided, store_run},
+    schedule::{deadline, run, run_logged},
+    store::{RunError, rule_scope_decided, store_run},
 };
 use crate::{
     access,
     config::{invalid_setting, setting},
     connector_contract::{
-        CoverageReason,
+        CoverageReason, Provider,
         health::{HealthChange, HealthState},
     },
     test_settings::Settings,
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 const WORKSPACE: &str = "OPEN_COMPLIANCE_CONFLUENCE_WORKSPACE";
@@ -46,13 +50,13 @@ pub const SETTINGS: [&str; 4] = [WORKSPACE, SITE, EMAIL, API_TOKEN_FILE];
 /// The Activity event of a run an operator started.
 pub const COLLECTED: &str = "confluence_collected";
 
-/// The Confluence connection settings of this installation. The API token is read from its file
-/// when each run starts, so a rotated token needs no restart; it never prints.
+/// The Confluence site that one workspace reads. The API token is read when each run starts, so a
+/// rotated one needs no restart; it never prints.
 pub struct Config {
     workspace: String,
     target: String,
     email: String,
-    token_file: PathBuf,
+    token: TokenSource,
     confluence: Confluence,
 }
 
@@ -94,6 +98,82 @@ pub fn valid_changes(
     })
 }
 
+/// The host of a Confluence Cloud [`site`].
+fn site_host(value: &str) -> Option<String> {
+    Some(format!("{}.atlassian.net", site(value)?))
+}
+
+/// The Confluence connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = Confluence;
+
+    const PROVIDER: Provider = Provider::Confluence;
+    const ACCOUNT: &'static str = SITE;
+    const TOKEN: &'static str = API_TOKEN_FILE;
+    const REST: &'static [&'static str] = &[EMAIL];
+    const ORIGIN: &'static str = "https://atlassian.net/";
+
+    fn client(origin: Url) -> Option<Confluence> {
+        Confluence::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        site(account).is_some()
+    }
+
+    fn valid_rest(_key: &str, email: &str) -> bool {
+        account_email(email).is_some()
+    }
+
+    fn named(account: String) -> Option<String> {
+        site_host(&account)
+    }
+
+    fn new(workspace: String, target: String, token: TokenSource, confluence: Confluence) -> Self {
+        let confluence = confluence.at(&target);
+        Self {
+            workspace,
+            target,
+            email: String::new(),
+            token,
+            confluence,
+        }
+    }
+
+    fn with_rest(self, rest: Vec<String>) -> Self {
+        let email = rest.into_iter().next().unwrap_or_default();
+        Self { email, ..self }
+    }
+
+    fn rest(&self) -> &[String] {
+        std::slice::from_ref(&self.email)
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The site the connection reads, as its host, such as `northwind.atlassian.net`.
+    fn target(&self) -> &str {
+        &self.target
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.token
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, Trigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Probe only the configured target. This read does not record a run or health event.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
@@ -105,20 +185,6 @@ impl Config {
             .await
             .error
             .is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
-    }
-
-    /// The site the connection reads, as its host, such as `northwind.atlassian.net`.
-    pub fn target(&self) -> &str {
-        &self.target
-    }
-
-    /// Where the API token is read from; the token itself stays in memory only.
-    pub fn token_file(&self) -> String {
-        self.token_file.display().to_string()
     }
 
     /// Reads the settings at startup. `None` when no Confluence setting is present. Refuses to start
@@ -150,7 +216,7 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let site = read(SITE).as_deref().and_then(site).ok_or_else(|| {
+        let target = read(SITE).as_deref().and_then(site_host).ok_or_else(|| {
             invalid_setting(
                 SITE,
                 "must be the Confluence Cloud site, the first part of its atlassian.net address",
@@ -175,18 +241,9 @@ impl Config {
                     "must name the Atlassian API token file on the server",
                 )
             })?;
-        let target = format!("{site}.atlassian.net");
-        let origin = Url::parse(&format!("https://{target}"))
-            .map_err(|_| invalid_setting(SITE, "is not a Confluence Cloud site"))?;
-        let confluence = Confluence::new(origin)
-            .map_err(|_| io::Error::other("no HTTPS client for Confluence"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            target,
-            email,
-            token_file,
-            confluence,
-        })))
+        let token = TokenSource::File(token_file);
+        let account = Self::new(workspace, target, token, Self::production()?);
+        Ok(Some(Arc::new(account.with_rest(vec![email]))))
     }
 }
 
@@ -281,13 +338,8 @@ pub async fn observe(
         source_error: None,
     };
 
-    let token = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Confluence,
-        API_TOKEN_FILE,
-        &config.token_file,
-        |value| Credential::new(&config.email, value),
-    )
-    .await;
+    let token = config.read_token(|value| Credential::new(&config.email, value));
+    let token = token.await;
 
     let failure = match token {
         None => {

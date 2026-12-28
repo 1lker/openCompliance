@@ -24,11 +24,11 @@ use utoipa::ToSchema;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
-    anthropic, aws_connector, azure_devops, bitbucket, clerk, cloudflare,
+    anthropic, aws_connector, azure_devops, bitbucket, clerk, cloudflare, confluence,
     connector_contract::{Provider, schedule},
     connector_inventory, device_roster, digitalocean_connector, doppler, errors, gitlab,
-    jumpcloud_connector, mongodb_atlas_connector, netlify, notion, openai, render_connector,
-    supabase,
+    jumpcloud_connector, kandji, mongodb_atlas_connector, netlify, notion, openai,
+    render_connector, supabase,
     test_catalog_routes::{GitlabConfig, JumpcloudConfig, PlatformConfigs},
     token_account::valid_setup,
     vercel,
@@ -322,11 +322,6 @@ async fn remove_sealed(
     let provider = connection.provider;
     let workspace = &member.workspace_id;
     let actor = &member.member_id;
-    if provider == Provider::Jumpcloud {
-        device_roster::lock(tx, workspace, provider)
-            .await
-            .map_err(errors::database_unavailable)?;
-    }
     let inventory = sqlx::query_scalar::<_, bool>(
         "SELECT disconnected_at IS NULL FROM connector_inventory
          WHERE workspace_id=$1 AND provider=$2 FOR UPDATE",
@@ -597,7 +592,7 @@ pub async fn save(
     // An edit is checked whole, with the reason, once the fields it leaves alone are known.
     if !payload.replace
         && connection.provider == Provider::Confluence
-        && !crate::confluence::valid_changes(&changes)
+        && !confluence::valid_changes(&changes)
     {
         return Err(errors::invalid());
     }
@@ -683,6 +678,12 @@ pub async fn save(
         .await
         .map_err(errors::database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
+    if device_roster::is_provider(connection.provider) {
+        // Before any other lock of the connector, as its runs do.
+        device_roster::lock(&mut tx, &member.workspace_id, connection.provider)
+            .await
+            .map_err(errors::database_unavailable)?;
+    }
     if let Scope::Workspace(workspace) = scope {
         saved_settings::lock_own(&mut *tx, workspace, connection.provider)
             .await
@@ -702,7 +703,9 @@ pub async fn save(
             Provider::Anthropic => Some(valid_setup::<anthropic::Config> as ValidSetup),
             Provider::Clerk => Some(valid_setup::<clerk::Config> as ValidSetup),
             Provider::Cloudflare => Some(valid_setup::<cloudflare::Config> as ValidSetup),
+            Provider::Confluence => Some(valid_setup::<confluence::Config> as ValidSetup),
             Provider::Doppler => Some(valid_setup::<doppler::Config> as ValidSetup),
+            Provider::Kandji => Some(valid_setup::<kandji::Config> as ValidSetup),
             Provider::Netlify => Some(valid_setup::<netlify::Config> as ValidSetup),
             Provider::Notion => Some(valid_setup::<notion::Config> as ValidSetup),
             Provider::Openai => Some(valid_setup::<openai::Config> as ValidSetup),

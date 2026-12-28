@@ -14,6 +14,8 @@ The **Connect Kandji (Iru)** form asks for **API address** and **API token**.
 
 Connected looks like this: the **Kandji (Iru)** row on **Connectors** reads **Connected** and its checks show results. If the reads answer `404`, ask Kandji support to turn on API access.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Kandji (Iru) tenant with its own API token, and no other workspace can see or use them.
+
 ## Kandji (Iru) settings
 
 | Setting | Value |

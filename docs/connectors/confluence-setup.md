@@ -17,6 +17,8 @@ To change the site or the account email later, open the connector's **…** menu
 
 Connected looks like this: the **Confluence** row on **Connectors** reads **Connected** and the anonymous access check shows a result.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Confluence site with its own account email and API token, and no other workspace can see or use them.
+
 ## Confluence settings
 
 | Setting | Value |
