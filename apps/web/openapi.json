@@ -195118,7 +195118,7 @@
           },
           "configured": {
             "type": "boolean",
-            "description": "Whether this workspace has a Notion workspace configured."
+            "description": "Whether this workspace has a Notion workspace configured: in the deployment settings or, on\na server that hosts several workspaces, with the name and integration token it saved."
           },
           "disconnected": {
             "type": "boolean",

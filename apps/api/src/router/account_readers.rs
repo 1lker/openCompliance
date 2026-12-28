@@ -51,6 +51,7 @@ impl Inventory for Configs {
                 Provider::Cloudflare => account!(cloudflare),
                 Provider::Doppler => account!(doppler),
                 Provider::Netlify => account!(netlify),
+                Provider::Notion => account!(notion),
                 Provider::Supabase => account!(supabase),
                 Provider::Vercel => account!(vercel),
                 Provider::Jumpcloud => set_up!(jumpcloud_connector),
@@ -109,7 +110,6 @@ impl Configs {
         // under the workspace key. An empty filter never selects another workspace.
         Some(match provider {
             Provider::Sentry => bound!(sentry).target().to_owned(),
-            Provider::Notion => bound!(notion).target().to_owned(),
             Provider::Zendesk => bound!(zendesk).target().to_owned(),
             Provider::Knowbe4 => bound!(knowbe4).base_url().to_owned(),
             Provider::Onepassword => bound!(onepassword).account_id().to_owned(),

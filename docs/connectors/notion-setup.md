@@ -16,6 +16,8 @@ The **Connect Notion** form asks for **Notion workspace name** and **Integration
 
 Connected looks like this: the **Notion** row on **Connectors** reads **Connected** and the email domain check shows a result.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own Notion workspace with its own integration token, and no other workspace can see or use them.
+
 ## Notion settings
 
 | Setting | Value |

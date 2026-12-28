@@ -677,10 +677,10 @@ impl Configured {
             posthog_decided.extend(posthog::rules::RULES.map(|rule| rule.id));
         }
         listed.push((Provider::Posthog, Listed::Only(posthog_scopes)));
-        let mut notion_scopes = BTreeSet::new();
         let mut notion_decided = BTreeSet::new();
-        if let Some(config) = notion::routes::configured_for(&platforms.notion, workspace) {
-            notion_scopes.insert(config.target().to_owned());
+        let notion =
+            token_account::configured_for(&platforms.notion, connection, workspace).await?;
+        if let Some(config) = &notion {
             for rule in notion::rules::RULES {
                 if notion::rule_scope_decided(connection, workspace, config.target(), rule.id)
                     .await?
@@ -689,7 +689,7 @@ impl Configured {
                 }
             }
         }
-        listed.push((Provider::Notion, Listed::Only(notion_scopes)));
+        listed.push(one_account(notion.as_deref()));
         let mut confluence_scopes = BTreeSet::new();
         let mut confluence_decided = BTreeSet::new();
         if let Some(config) = confluence::routes::configured_for(&platforms.confluence, workspace) {

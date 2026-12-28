@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Shared installations (`OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`): each workspace can also connect its own Notion
+  workspace from Connectors. Migration `0728_own_account_identities`.
+
 ## 0.6.0 (2026-12-28)
 
 Open Compliance is still in **alpha**: keep backups, and read "Before you update" first.
