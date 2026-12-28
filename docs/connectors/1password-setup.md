@@ -14,6 +14,8 @@ The **Connect 1Password** form asks for **API address**, **Account ID**, **Clien
 
 Accounts that use automated provisioning cannot list users through this API; those checks then read insufficient evidence. Connected looks like this: the **1Password** row on **Connectors** reads **Connected** and the checks show results.
 
+On a [shared installation](../self-hosting.md#deployment-mode) the steps are the same. Each workspace connects its own 1Password account with its own API client, and no other workspace can see or use them.
+
 ## Create the OAuth 2.0 API client
 
 1. Under **Integrations**, select **Directory** if you already have integrations. Choose **OAuth Application** > **Client credentials** > **Next** and name the application Open Compliance. After selecting the scopes below, choose **Next** and note your 26-character uppercase alphanumeric **Account ID** (for example `WX52YXL2MVEPBK43P3R4XMWKXI`), **Client ID**, and **Client Secret**.

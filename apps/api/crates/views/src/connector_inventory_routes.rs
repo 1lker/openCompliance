@@ -29,8 +29,8 @@ use crate::{
     github_routes::{self, ActiveKey, Connection},
     gitlab, google_cloud, google_routes, hibob, intune, jamf_pro, jira, jumpcloud_connector,
     knowbe4, linear, microsoft_defender_endpoint, mongodb_atlas_connector, okta_connector,
-    onepassword, pagerduty_connector, personio, qualys_vmdr, render_connector, rippling,
-    sentinelone, snowflake, snyk, sophos_central, tenable_vm,
+    pagerduty_connector, personio, qualys_vmdr, render_connector, rippling, sentinelone, snowflake,
+    snyk, sophos_central, tenable_vm,
     test_catalog_routes::{AzureDevopsConfig, BitbucketConfig, GitlabConfig, PlatformConfigs},
     token_account::{self, TokenAccount},
 };
@@ -713,19 +713,7 @@ async fn bootstraps(
             has_connection: true,
         });
     }
-    if let Some(config) = onepassword::routes::configured_for(&platforms.onepassword, workspace) {
-        items.push(Bootstrap {
-            provider: Provider::Onepassword,
-            resources: vec![config.account_id().to_owned()],
-            selected_by_id: false,
-            secret: config.secret_reference(),
-            runtime_changes: false,
-            collected: None,
-            rotatable: false,
-            secret_problem: None,
-            has_connection: true,
-        });
-    }
+    items.extend(account_read(&platforms.onepassword, database, workspace).await?);
     if let Some(config) =
         pagerduty_connector::routes::configured_for(&platforms.pagerduty, workspace)
     {

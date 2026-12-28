@@ -16,7 +16,6 @@ use std::{fmt, io, path::PathBuf, sync::Arc, time::Duration};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, PgPool, types::Json};
-#[cfg(any(test, feature = "test-support"))]
 use url::Url;
 use utoipa::ToSchema;
 
@@ -30,12 +29,13 @@ use crate::{
     connector_contract::{
         CheckResult, Provider,
         health::{self, HealthChange, HealthState},
-        schedule::{LEASE_SECONDS, POLL_INTERVAL, release_unrecorded},
+        schedule::LEASE_SECONDS,
         store,
     },
-    connector_inventory::{self, CollectionState, SecretReference},
+    connector_inventory::{self, CollectionState},
     hr_roster,
     test_settings::{self, Settings},
+    token_account::{self, Claim, TokenAccount, TokenSource},
 };
 
 pub use self::rules::{
@@ -66,16 +66,16 @@ pub const SETTINGS: [&str; 5] = [
 /// The Activity event recorded when an operator triggers a manual 1Password run.
 pub const COLLECTED: &str = "onepassword_collected";
 
-/// Deployment settings for one workspace's 1Password connection. The client secret file is read
-/// fresh at run time so rotation requires no restart; neither the file path nor secret contents
-/// ever print in `Debug`.
+/// The 1Password account that one workspace reads. The client secret is read fresh at run time so
+/// rotation requires no restart; it never prints in `Debug`.
 pub struct Config {
     workspace: String,
     base_url: String,
     region_label: String,
     account_id: String,
-    client_id: String,
-    client_secret_file: PathBuf,
+    /// The base URL and the client ID as the settings hold them.
+    rest: [String; 2],
+    client_secret: TokenSource,
     client: OnePassword,
 }
 
@@ -86,7 +86,7 @@ impl fmt::Debug for Config {
             .field("workspace", &self.workspace)
             .field("base_url", &self.base_url)
             .field("account_id", &self.account_id)
-            .field("client_id", &self.client_id)
+            .field("client_id", &self.client_id())
             .finish_non_exhaustive()
     }
 }
@@ -98,6 +98,89 @@ fn valid_client_id(value: &str) -> bool {
             .all(|byte| byte.is_ascii_graphic() && byte != b':')
 }
 
+/// The 1Password connector of this server.
+pub type Connector = token_account::Connector<Config>;
+
+impl TokenAccount for Config {
+    type Client = OnePassword;
+
+    const PROVIDER: Provider = PROVIDER;
+    const ACCOUNT: &'static str = ACCOUNT_ID;
+    const TOKEN: &'static str = CLIENT_SECRET_FILE;
+    const REST: &'static [&'static str] = &[BASE_URL, CLIENT_ID];
+    const ORIGIN: &'static str = client::REGION_ORIGINS[0].0;
+
+    fn client(origin: Url) -> Option<OnePassword> {
+        OnePassword::new(origin).ok()
+    }
+
+    fn valid_account(account: &str) -> bool {
+        client::valid_account_id(account.trim())
+    }
+
+    fn valid_rest(key: &str, value: &str) -> bool {
+        match key {
+            BASE_URL => client::parse_region_origin(value).is_some(),
+            _ => valid_client_id(value.trim()),
+        }
+    }
+
+    fn new(
+        workspace: String,
+        account_id: String,
+        client_secret: TokenSource,
+        client: OnePassword,
+    ) -> Self {
+        let (base_url, region_label) = client::REGION_ORIGINS[0];
+        Self {
+            workspace,
+            base_url: base_url.to_owned(),
+            region_label: region_label.to_owned(),
+            account_id,
+            rest: Default::default(),
+            client_secret,
+            client,
+        }
+    }
+
+    fn with_rest(mut self, rest: Vec<String>) -> Self {
+        self.rest = rest.try_into().unwrap_or_default();
+        // Neither a save nor a start of the server takes the address of another host.
+        if let Some((origin, label)) = client::parse_region_origin(&self.rest[0]) {
+            self.base_url = client::canonical_base_url(&origin);
+            self.region_label = label.to_owned();
+            self.client = self.client.at(&origin);
+        }
+        self
+    }
+
+    fn rest(&self) -> &[String] {
+        &self.rest
+    }
+
+    fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The 26-character uppercase alphanumeric 1Password Account ID.
+    fn target(&self) -> &str {
+        &self.account_id
+    }
+
+    fn token(&self) -> &TokenSource {
+        &self.client_secret
+    }
+
+    async fn run_scheduled(
+        &self,
+        pool: &PgPool,
+        claim: &Claim,
+        deadline: tokio::time::Instant,
+    ) -> bool {
+        run_logged(pool, self, claim, deadline, RunTrigger::Scheduled, None).await
+    }
+}
+
 impl Config {
     /// Read from the connected target without recording evidence or changing health.
     pub async fn accepts_replacement(&self, value: &str) -> bool {
@@ -105,7 +188,7 @@ impl Config {
             return false;
         };
         let until = deadline();
-        let Ok(access) = self.client.token(&self.client_id, &token, until).await else {
+        let Ok(access) = self.client.token(self.client_id(), &token, until).await else {
             return false;
         };
         self.client
@@ -113,10 +196,6 @@ impl Config {
             .await
             .error
             .is_none()
-    }
-
-    pub fn workspace(&self) -> &str {
-        &self.workspace
     }
 
     /// Canonical 1Password regional HTTPS origin without trailing slash (for example
@@ -130,28 +209,13 @@ impl Config {
         &self.region_label
     }
 
-    /// The 26-character uppercase alphanumeric 1Password Account ID — canonical scope/target key.
-    pub fn account_id(&self) -> &str {
-        &self.account_id
-    }
-
     /// Human-readable target display name for contract checks.
     pub fn target_name(&self) -> String {
         format!("1Password ({})", self.region_label)
     }
 
     pub fn client_id(&self) -> &str {
-        &self.client_id
-    }
-
-    /// Where the client secret is read from; the secret itself stays in memory only.
-    pub fn client_secret_file(&self) -> String {
-        self.client_secret_file.display().to_string()
-    }
-
-    /// Connector inventory secret reference for this deployment bootstrap.
-    pub fn secret_reference(&self) -> SecretReference {
-        SecretReference::file(self.client_secret_file())
+        self.rest[1].trim()
     }
 
     /// Reads deployment settings at startup. Returns `Ok(None)` when none of the 1Password
@@ -183,9 +247,8 @@ impl Config {
             .ok_or_else(|| {
                 invalid_setting(WORKSPACE, "must name the workspace that owns the connector")
             })?;
-        let (origin, label) = read(BASE_URL)
-            .as_deref()
-            .and_then(client::parse_region_origin)
+        let base_url = read(BASE_URL)
+            .filter(|url| client::parse_region_origin(url).is_some())
             .ok_or_else(|| {
                 invalid_setting(
                     BASE_URL,
@@ -220,18 +283,9 @@ impl Config {
                     "must name the client secret file on the server",
                 )
             })?;
-        let base_url = client::canonical_base_url(&origin);
-        let client = OnePassword::new(origin)
-            .map_err(|_| io::Error::other("no HTTPS client for 1Password"))?;
-        Ok(Some(Arc::new(Self {
-            workspace,
-            base_url,
-            region_label: label.to_owned(),
-            account_id,
-            client_id,
-            client_secret_file,
-            client,
-        })))
+        let secret = TokenSource::File(client_secret_file);
+        let account = Self::new(workspace, account_id, secret, Self::production()?);
+        Ok(Some(Arc::new(account.with_rest(vec![base_url, client_id]))))
     }
 
     /// A connector served from a local synthetic HTTP origin in tests.
@@ -249,11 +303,11 @@ impl Config {
             .unwrap_or_else(|| "1Password.com (US)".to_owned());
         Arc::new(Self {
             workspace: workspace.to_owned(),
+            rest: [base_url.clone(), client_id.to_owned()],
             base_url,
             region_label,
             account_id: account_id.to_owned(),
-            client_id: client_id.to_owned(),
-            client_secret_file,
+            client_secret: TokenSource::File(client_secret_file),
             client: OnePassword::new(origin).unwrap(),
         })
     }
@@ -274,11 +328,11 @@ impl Config {
             .unwrap_or_else(|| "1Password.com (US)".to_owned());
         Arc::new(Self {
             workspace: workspace.to_owned(),
+            rest: [base_url.clone(), client_id.to_owned()],
             base_url,
             region_label,
             account_id: account_id.to_owned(),
-            client_id: client_id.to_owned(),
-            client_secret_file,
+            client_secret: TokenSource::File(client_secret_file),
             client: OnePassword::new(origin)
                 .unwrap()
                 .with_backoff_unit(backoff_unit),
@@ -404,13 +458,7 @@ pub async fn observe_latest(
         missing_scopes: Vec::new(),
     };
 
-    let secret = open_compliance_connectors::saved_settings::credential(
-        crate::connector_contract::Provider::Onepassword,
-        CLIENT_SECRET_FILE,
-        &config.client_secret_file,
-        ClientSecret::new,
-    )
-    .await;
+    let secret = config.read_token(ClientSecret::new).await;
 
     let failure = match secret {
         None => {
@@ -420,7 +468,7 @@ pub async fn observe_latest(
         }
         Some(secret) => match config
             .client
-            .token(&config.client_id, &secret, deadline)
+            .token(config.client_id(), &secret, deadline)
             .await
         {
             Ok(token) => {
@@ -544,13 +592,6 @@ pub fn deadline() -> tokio::time::Instant {
     tokio::time::Instant::now() + Duration::from_secs(u64::from(LEASE_SECONDS.unsigned_abs()))
 }
 
-/// A run's hold on the workspace's schedule row; only the newest claim may record.
-#[derive(Clone, Debug)]
-pub struct Claim {
-    pub(crate) workspace: String,
-    pub(crate) fence: i64,
-}
-
 /// Whether a run finished without a connection or provider gap. A check left undecided only by
 /// an unset test setting does not mark the run incomplete.
 pub(crate) fn run_complete(
@@ -574,13 +615,15 @@ pub async fn store_run(
     member: Option<&str>,
     mut collected: Collected,
 ) -> Result<RunSummary, RunError> {
-    if connector_inventory::disconnected_held(connection, &config.workspace, PROVIDER).await? {
+    if connector_inventory::disconnected_held(connection, &config.workspace, PROVIDER).await?
+        || !config.still_set_up(connection).await?
+    {
         return Err(RunError::Disconnected);
     }
     let target_name = config.target_name();
     let enrolment_result = rules::result(
         &config.workspace,
-        config.account_id(),
+        config.target(),
         &target_name,
         &collected.receipt.inputs,
         &collected.receipt.assessment,
@@ -593,7 +636,7 @@ pub async fn store_run(
         });
     let mfa_result = rules::mfa_result(
         &config.workspace,
-        config.account_id(),
+        config.target(),
         &target_name,
         &collected.receipt.inputs,
         &mfa_assessment,
@@ -614,7 +657,7 @@ pub async fn store_run(
          RETURNING id",
     )
     .bind(&config.workspace)
-    .bind(config.account_id())
+    .bind(config.target())
     .bind(config.base_url())
     .bind(match trigger {
         RunTrigger::Scheduled => "scheduled",
@@ -726,20 +769,6 @@ pub async fn rule_scope_decided(
     Ok(false)
 }
 
-/// The enabled schedule interval in hours for `workspace`, if any.
-pub async fn interval_hours(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<i32>, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT interval_hours FROM onepassword_check_schedules
-         WHERE workspace_id = $1 AND enabled",
-    )
-    .bind(workspace)
-    .fetch_optional(connection)
-    .await
-}
-
 /// Current recorded connection health for `workspace`.
 pub async fn health(
     connection: &mut PgConnection,
@@ -773,17 +802,17 @@ pub async fn run(
         drop(connection);
         let collected = collect(pool, config, deadline).await?;
         let mut tx = pool.begin().await?;
-        if !lock_claim(&mut tx, claim).await? {
+        if !token_account::lock_claim::<Config>(&mut tx, claim).await? {
             return Err(RunError::Superseded);
         }
         let summary = store_run(&mut tx, config, trigger, member, collected).await?;
-        release(&mut tx, claim).await?;
+        token_account::release::<Config>(&mut tx, claim).await?;
         tx.commit().await?;
         Ok(summary)
     }
     .await;
     if recorded.is_err() {
-        release_unrecorded(pool, PROVIDER, &claim.workspace, claim.fence).await;
+        token_account::release_unrecorded::<Config>(pool, claim).await;
     }
     recorded
 }
@@ -818,7 +847,7 @@ pub async fn run_scheduled(
 }
 
 /// Runs a claimed collection with failures logged; a failed run is recorded and the schedule
-/// continues.
+/// continues. Returns whether the database took what the run had to say.
 pub async fn run_logged(
     pool: &PgPool,
     config: &Config,
@@ -826,130 +855,19 @@ pub async fn run_logged(
     deadline: tokio::time::Instant,
     trigger: RunTrigger,
     member: Option<&str>,
-) {
+) -> bool {
     match run(pool, config, claim, deadline, trigger, member).await {
-        Ok(_) | Err(RunError::Disconnected) => {}
+        Ok(_) | Err(RunError::Disconnected) => true,
         Err(RunError::Superseded) => {
             tracing::warn!(
+                workspace = %claim.workspace,
                 "1Password run outlived its lease and a later run took it; it recorded nothing"
             );
+            true
         }
-        Err(RunError::Store) => tracing::error!("1Password run could not be recorded"),
-    }
-}
-
-/// Takes the claim and a fresh lease; `$1` is the lease in seconds.
-const TAKE: &str = "claim_fence = onepassword_check_schedules.claim_fence + 1,
-     lease_until = statement_timestamp() + make_interval(secs => $1)";
-
-/// Claims the workspace's schedule when enabled, due, not paused, and no run currently holds the
-/// lease.
-pub async fn claim_due(pool: &PgPool, workspace: &str) -> Result<Option<Claim>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    if open_compliance_core::installation_identity::is_paused_held(&mut tx).await? {
-        return Ok(None);
-    }
-    let claim = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
-        "UPDATE onepassword_check_schedules
-         SET {TAKE}, next_due_at = statement_timestamp() + make_interval(hours => interval_hours)
-         WHERE workspace_id = $2 AND enabled AND next_due_at <= statement_timestamp()
-           AND (lease_until IS NULL OR lease_until <= statement_timestamp())
-         RETURNING claim_fence"
-    )))
-    .bind(f64::from(LEASE_SECONDS))
-    .bind(workspace)
-    .fetch_optional(&mut *tx)
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-    });
-    tx.commit().await?;
-    Ok(claim)
-}
-
-/// Takes the lease for a manual run in the caller's transaction; returns `None` while another run
-/// holds the lease.
-pub async fn claim_now(
-    connection: &mut PgConnection,
-    workspace: &str,
-) -> Result<Option<Claim>, sqlx::Error> {
-    Ok(crate::connector_contract::schedule::claim_manual(
-        connection,
-        crate::connector_contract::Provider::Onepassword,
-        workspace,
-    )
-    .await?
-    .map(|fence| Claim {
-        workspace: workspace.to_owned(),
-        fence,
-    }))
-}
-
-async fn lock_claim(connection: &mut PgConnection, claim: &Claim) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query_scalar::<_, bool>(
-        "SELECT true FROM onepassword_check_schedules
-         WHERE workspace_id = $1 AND claim_fence = $2
-         FOR UPDATE",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .fetch_optional(connection)
-    .await?
-    .is_some())
-}
-
-async fn release(connection: &mut PgConnection, claim: &Claim) -> Result<(), sqlx::Error> {
-    sqlx::query(
-        "UPDATE onepassword_check_schedules SET lease_until = NULL
-         WHERE workspace_id = $1 AND claim_fence = $2",
-    )
-    .bind(&claim.workspace)
-    .bind(claim.fence)
-    .execute(connection)
-    .await?;
-    Ok(())
-}
-
-/// Background scheduler loop: polls the workspace's schedule and runs due checks while connected.
-pub async fn schedule(pool: PgPool, config: Arc<Config>) {
-    let mut tick = tokio::time::interval(POLL_INTERVAL);
-    loop {
-        tick.tick().await;
-        let disconnected = match pool.acquire().await {
-            Ok(mut connection) => connector_inventory::collection_state(
-                &mut connection,
-                &config.workspace,
-                PROVIDER,
-                true,
-            )
-            .await
-            .map(|state| state == CollectionState::Disconnected),
-            Err(error) => Err(error),
-        };
-        match disconnected {
-            Ok(true) => continue,
-            Ok(false) => {}
-            Err(_) => {
-                tracing::error!("1Password connection state could not be read");
-                continue;
-            }
-        }
-        let deadline = deadline();
-        match claim_due(&pool, &config.workspace).await {
-            Ok(Some(claim)) => {
-                run_logged(
-                    &pool,
-                    &config,
-                    &claim,
-                    deadline,
-                    RunTrigger::Scheduled,
-                    None,
-                )
-                .await;
-            }
-            Ok(None) => {}
-            Err(_) => tracing::error!("1Password schedule could not be read"),
+        Err(RunError::Store) => {
+            tracing::error!(workspace = %claim.workspace, "1Password run could not be recorded");
+            false
         }
     }
 }

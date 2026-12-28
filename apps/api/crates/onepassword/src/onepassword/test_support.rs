@@ -18,6 +18,7 @@ use axum::{
 };
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_connectors::token_account::test_support::asks_host;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use url::Url;
@@ -619,4 +620,13 @@ async fn handle(
     }
 
     StatusCode::NOT_FOUND.into_response()
+}
+
+/// What 1Password answers an access token of `account` that asks for its users and events in the
+/// EU region: none.
+pub fn own_account(account: &str, uri: &Uri, headers: &HeaderMap) -> Option<Value> {
+    let users = format!("/v1/accounts/{account}/users");
+    let events = format!("/v3/accounts/{account}/audit-events");
+    let asked = uri.path() == users || uri.path() == events;
+    (asked && asks_host(headers, "api.1password.eu")).then(|| json!({"results": []}))
 }

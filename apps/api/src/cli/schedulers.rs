@@ -529,10 +529,8 @@ pub(super) async fn start_and_layer(
     let knowbe4_schedule = knowbe4
         .clone()
         .map(|config| tokio::spawn(knowbe4::schedule(state.pool.clone(), config)));
-    let onepassword = enabled_or_off("1Password", onepassword::Config::load(&state.access, oidc));
-    let onepassword_schedule = onepassword
-        .clone()
-        .map(|config| tokio::spawn(onepassword::schedule(state.pool.clone(), config)));
+    let (onepassword, onepassword_schedule) =
+        account_connector(state, oidc, "1Password", onepassword::Config::load);
     let pagerduty = enabled_or_off(
         "PagerDuty",
         pagerduty_connector::Config::load(&state.access, oidc),

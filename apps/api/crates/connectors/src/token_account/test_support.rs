@@ -29,6 +29,8 @@ use super::{Connector, EncryptionSecret, PgPool, TokenAccount, Url};
 pub struct OwnAccounts {
     /// What the provider starts its account IDs with, and what it ends them with.
     account: (&'static str, &'static str),
+    /// How long its account IDs are, for one that writes them in capital letters and digits.
+    length: Option<usize>,
     /// What the provider starts its tokens with.
     token: &'static str,
     inner: Arc<Mutex<Inner>>,
@@ -54,6 +56,7 @@ impl OwnAccounts {
     pub fn named(account: &'static str, token: &'static str) -> Self {
         Self {
             account: (account, ""),
+            length: None,
             token,
             inner: Arc::default(),
         }
@@ -64,13 +67,25 @@ impl OwnAccounts {
     pub fn under(domain: &'static str, token: &'static str) -> Self {
         Self {
             account: ("", domain),
+            length: None,
             token,
             inner: Arc::default(),
         }
     }
 
+    /// None yet, for a provider whose account IDs are `length` capital letters and digits.
+    pub fn of_length(length: usize, token: &'static str) -> Self {
+        Self {
+            length: Some(length),
+            ..Self::named("", token)
+        }
+    }
+
     /// The ID of the account that a test calls `name`.
     pub fn id(&self, name: &str) -> String {
+        if let Some(length) = self.length {
+            return format!("{:0<length$}", name.to_ascii_uppercase());
+        }
         let (start, end) = self.account;
         format!("{start}{name}{end}")
     }
@@ -102,16 +117,18 @@ impl OwnAccounts {
         gate
     }
 
-    /// The access token for the client ID and secret in `form`, which have to belong together. It is
-    /// the secret itself, so [`Self::take_used`] shows the secret a run was made with.
-    fn access_token(&self, form: &[u8]) -> Option<String> {
+    /// The access token for a client ID and secret that belong together, from the header or from
+    /// `form`. It is the secret itself, so [`Self::take_used`] shows the secret a run was made with.
+    fn access_token(&self, headers: &HeaderMap, form: &[u8]) -> Option<String> {
         let sent: HashMap<_, _> = form_urlencoded::parse(form).into_owned().collect();
-        let secret = sent.get("client_secret")?;
-        let inner = self.inner.lock().unwrap();
-        let account = inner.accounts.get(secret)?;
-        let name = sent.get("client_id")?.strip_prefix(CLIENT)?;
-        (sent.get("grant_type")? == "client_credentials" && *account == self.id(name))
-            .then(|| secret.clone())
+        let field = |key: &str| sent.get(key).cloned();
+        let (client, secret) = match basic(headers) {
+            Some(pair) => pair,
+            None => (field("client_id")?, field("client_secret")?),
+        };
+        let own = self.id(client.strip_prefix(CLIENT)?);
+        let opens = self.inner.lock().unwrap().accounts.get(&secret) == Some(&own);
+        (opens && field("grant_type")? == "client_credentials").then_some(secret)
     }
 
     /// The account the token of a request opens; none for the provider's usual token.
@@ -204,7 +221,7 @@ async fn reply(
     body: Bytes,
 ) -> Response {
     if method == Method::POST && uri.path().ends_with("/oauth/token") {
-        return match accounts.access_token(&body) {
+        return match accounts.access_token(&headers, &body) {
             Some(token) => Json(json!({"access_token": token})).into_response(),
             None => StatusCode::UNAUTHORIZED.into_response(),
         };

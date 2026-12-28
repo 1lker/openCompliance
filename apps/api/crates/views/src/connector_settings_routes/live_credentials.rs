@@ -541,7 +541,7 @@ pub(super) async fn verify(
             }
             Provider::Anthropic => verify_account!(anthropic),
             Provider::Openai => verify_account!(openai),
-            Provider::Onepassword => verify!(onepassword),
+            Provider::Onepassword => verify_account!(onepassword),
             Provider::Kandji => verify_account!(kandji),
             Provider::Personio => verify!(personio),
             Provider::Hibob => verify!(hibob),

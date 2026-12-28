@@ -3,6 +3,8 @@
 
 use std::{path::Path, sync::Arc};
 
+use open_compliance_connectors::token_account::TokenAccount;
+
 use crate::{
     access::AccessPolicy,
     onepassword::{Config, SETTINGS, client::ClientSecret},
@@ -102,7 +104,9 @@ pub(crate) async fn secret_readable(path: &Path) -> bool {
 
 async fn check(config: &Config) -> Probe {
     let id = ProbeId::OnepasswordConnection;
-    if secret_readable(Path::new(&config.client_secret_file())).await {
+    if let Some(path) = config.token_file()
+        && secret_readable(path).await
+    {
         Probe::ok(id, "configured").with_hint(
             "Reads the client secret from OPEN_COMPLIANCE_ONEPASSWORD_CLIENT_SECRET_FILE.",
         )

@@ -9,12 +9,13 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{NaiveDate, Utc};
+use open_compliance_connectors::token_account::{claim_due, claim_now};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
 use super::{
-    Config, RunError, claim_due, deadline,
+    Config, Connector, RunError, deadline,
     rules::{
         APPROVED_UNMATCHED_ACCOUNTS, LEAVER_GRACE_DAYS, MFA_RULE, Outcome, RULE, Receipt,
         SSO_ENFORCED,
@@ -250,7 +251,7 @@ async fn end_to_end_hr_roster_to_onepassword_passes_replays_covers_and_pins() {
         secret_path,
     );
 
-    let deployment = app(&pool, None).layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
 
     // Seed a complete HR people roster directly into hr_rosters (same table HR connectors write).
@@ -498,7 +499,7 @@ async fn fail_and_insufficient_evidence_cases_replay_and_report_scopes_accuratel
         secret_path,
     );
 
-    let deployment = app(&pool, None).layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
     let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
@@ -938,7 +939,7 @@ async fn permissions_cross_workspace_404_disconnect_schedule_and_secret_redactio
         secret_path.clone(),
     );
 
-    let deployment = app(&pool, None).layer(Extension(config.clone()));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config.clone())));
     let unconfigured = app(&pool, None);
 
     let priya = sign_in(&pool, &deployment, &owner, "priya", Role::Operator).await;
@@ -1177,7 +1178,11 @@ async fn permissions_cross_workspace_404_disconnect_schedule_and_secret_redactio
     .execute(&pool)
     .await
     .unwrap();
-    let claim = claim_due(&pool, &owner).await.unwrap().unwrap();
+    let due = claim_due::<Config>(&pool, Some(&owner)).await.unwrap();
+    assert!(due.is_none(), "a disconnected connector is not claimed");
+    let mut tx = pool.begin().await.unwrap();
+    let claim = claim_now::<Config>(&mut tx, &owner).await.unwrap().unwrap();
+    tx.commit().await.unwrap();
     let scheduled_outcome = run_scheduled(&pool, &config, &claim, deadline()).await;
     assert!(matches!(scheduled_outcome, Err(RunError::Disconnected)));
     assert_eq!(fake.token_hits(), hits_before_disconnect);
@@ -1231,7 +1236,7 @@ async fn unmatched_accounts_and_mfa_disable_end_to_end_settings_coverage_and_rep
         secret_path,
     );
 
-    let deployment = app(&pool, None).layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
     let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });
@@ -1842,7 +1847,7 @@ async fn mfa_audit_events_gaps_yield_insufficient_evidence_and_no_coverage() {
         Duration::from_millis(5),
     );
 
-    let deployment = app(&pool, None).layer(Extension(config));
+    let deployment = app(&pool, None).layer(Extension(Connector::of(config)));
     let operator = sign_in(&pool, &deployment, &workspace, "priya", Role::Operator).await;
     activate_iso_27001(&deployment, &operator, &workspace, "priya").await;
     let member_body = json!({ "workspaceId": workspace, "memberId": "priya" });

@@ -26,6 +26,7 @@ use crate::{
     access::AccessPolicy,
     connector_contract::{CoverageReason, Outcome as ContractOutcome, Provider, portable},
     hr_roster::Status as HrStatus,
+    token_account::TokenAccount,
 };
 
 fn lookup<'a>(entries: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
@@ -126,7 +127,7 @@ fn config_validates_regions_account_id_policy_and_redacts_secrets() {
         .unwrap()
         .unwrap();
     assert_eq!(config.workspace(), "northwind");
-    assert_eq!(config.account_id(), ACCOUNT_ID);
+    assert_eq!(config.target(), ACCOUNT_ID);
     assert_eq!(config.base_url(), "https://api.1password.com");
     assert_eq!(config.target_name(), "1Password (1Password.com (US))");
     let config_debug = format!("{config:?}");
